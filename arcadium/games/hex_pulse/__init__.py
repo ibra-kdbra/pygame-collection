@@ -1,0 +1,84 @@
+"""Hex Pulse: orbit a pulsing hexagon and slip through the gaps of shrinking walls."""
+
+import math
+
+import pygame
+
+from ...gfx import draw, theme
+from ..base import GameInfo
+from .render import HEX_A, ORBIT, SECTOR, corner_vectors, draw_hexagon, draw_player, draw_walls, mix
+
+_SPACING = 118.0   # world units between rows in the preview
+_SPEED = 1.15      # rows per second in the preview
+
+
+def _gap(n: int) -> int:
+    return (n * 5 + n // 2) % 6
+
+
+def _smooth(x: float) -> float:
+    x = max(0.0, min(1.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def thumbnail(surf, t):
+    w, h = surf.get_size()
+    cx, cy = w / 2, h / 2
+    k = min(w, h) * 0.5 / 320.0
+    accent = theme.PINK
+    pulse = max(0.0, 1.0 - ((t * 2.0) % 1.0) * 2.2)
+    rot = t * 0.45
+    corners = corner_vectors(rot)
+    far = math.hypot(w, h)
+    surf.fill(mix(theme.BG, accent, 0.05))
+    light = mix(theme.BG, accent, 0.11 + 0.05 * pulse)
+    for i in range(0, 6, 2):
+        u0, u1 = corners[i], corners[i + 1]
+        pygame.draw.polygon(surf, light, [(cx, cy), (cx + u0[0] * far, cy + u0[1] * far),
+                                          (cx + u1[0] * far, cy + u1[1] * far)])
+    draw.glow(surf, (cx, cy), int(min(w, h) * 0.6), accent, 0.22 + 0.12 * pulse)
+
+    q = t * _SPEED
+    rows = []
+    for n in range(int(q) - 1, int(q) + 5):
+        a = ORBIT + (n - q) * _SPACING
+        if a + 30 < HEX_A or a > 330:
+            continue
+        rows.append((a, 30.0, 63 & ~(1 << _gap(n))))
+    draw_walls(surf, cx, cy, k, corners, rows, accent, mix(accent, theme.WHITE, 0.55))
+
+    nxt = math.ceil(q)
+    d = nxt - q
+    a0 = (_gap(nxt - 1) + 0.5) * SECTOR
+    a1 = (_gap(nxt) + 0.5) * SECTOR
+    diff = (a1 - a0 + math.pi) % math.tau - math.pi
+    angle = a0 + diff * _smooth(1.0 - d / 0.6)
+    s = 1.0 + 0.14 * pulse
+    draw_hexagon(surf, cx, cy, HEX_A * k * s * 1.15, rot, theme.SURFACE, mix(accent, theme.WHITE, 0.35),
+                 max(1, 4 * k))
+    px, py = draw_player(surf, cx, cy, k, rot, angle, theme.WHITE, 1.25)
+    draw.glow(surf, (px, py), max(6, int(26 * k)), theme.CYAN, 0.9)
+
+
+INFO = GameInfo(
+    id="hex_pulse",
+    title="Hex Pulse",
+    tagline="Orbit the pulse and slip through the gaps.",
+    description="You are a tiny triangle circling a beating hexagon. Walls close in, each with a gap or two: spin left "
+                "or right to slip through. Survive as the world speeds up and the patterns get meaner.",
+    category="arcade",
+    entry="game:HexPulse",
+    controls=[("Left / Right  ·  A / D", "Rotate around the hexagon"),
+              ("Hold left / right side", "Mouse or touch steering"),
+              ("Esc / P", "Pause")],
+    color=theme.PINK,
+    thumbnail=thumbnail,
+    modes=["Normal", "Hard", "Hyper"],
+    score_label="Time",
+    higher_is_better=True,
+    format_score=lambda v: f"{v:.1f} sec",
+    music="action",
+    order=20,
+    replaces=None,
+    year_style="Rhythmic survival",
+)

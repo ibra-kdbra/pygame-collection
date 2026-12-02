@@ -1,0 +1,596 @@
+"""Dune Runner gameplay: an endless desert dash with a day/night cycle and secret codes."""
+
+from __future__ import annotations
+
+import math
+import random
+
+import pygame
+
+from ...config import HEIGHT, WIDTH
+from ...core.tween import clamp, damp, in_out_sine, lerp
+from ...gfx import draw, icons, theme
+from ...gfx.text import draw_vtext, measure
+from ..base import GameScene
+from . import art
+
+GROUND_Y = 560
+FOX_X = 250
+GRAVITY = 2700.0
+JUMP_V = -880.0
+ZONE_Y = 430                   # mouse / touch: below this line means "duck", above means "jump"
+DAY_LENGTH = 110.0
+
+STAND_W, STAND_H = 44, 68
+DUCK_W, DUCK_H = 64, 32
+
+# sky keyframes (top, bottom) at phase 0, .25, .5, .75 = dawn, day, dusk, night
+SKY = [((70, 60, 130), (255, 170, 140)), ((40, 96, 176), (255, 214, 150)),
+       ((56, 40, 112), (255, 120, 90)), ((6, 8, 28), (36, 30, 74))]
+FAR = [(150, 110, 150), (206, 150, 120), (120, 70, 120), (24, 26, 62)]
+MID = [(120, 80, 130), (186, 120, 92), (88, 48, 100), (16, 18, 44)]
+SAND = [(214, 156, 124), (236, 188, 120), (176, 104, 104), (44, 46, 92)]
+
+CODES = {"IMMORTAL": "immortal", "NIGHTFALL": "nightfall", "AUTOPILOT": "autopilot", "TURBO": "turbo"}
+CHEAT_INFO = {
+    "immortal": ("IMMORTAL", theme.CYAN, "heart", "No more crashes"),
+    "nightfall": ("NIGHTFALL", theme.VIOLET, "sparkle", "Day and night swap"),
+    "autopilot": ("AUTOPILOT", theme.GREEN, "play", "The fox runs itself"),
+    "turbo": ("TURBO", theme.AMBER, "bolt", "Extra speed"),
+}
+
+
+def _ease(f):
+    return f * f * (3 - 2 * f)
+
+
+def _blend(table, phase):
+    k = (phase % 1.0) * 4
+    i = int(k) % 4
+    f = _ease(k - int(k))
+    a, b = table[i], table[(i + 1) % 4]
+    return tuple(int(a[j] + (b[j] - a[j]) * f) for j in range(3))
+
+
+class Obstacle:
+    """A ground obstacle (spire / cactus) or a flying drone."""
+
+    __slots__ = ("kind", "x", "y", "w", "h", "hit", "passed", "phase", "whooshed")
+
+    def __init__(self, kind: str, x: float):
+        self.kind = kind
+        self.x = x
+        self.passed = False
+        self.whooshed = False
+        self.phase = random.uniform(0, 6.28)
+        if kind.startswith("drone"):
+            self.w, self.h = art.DRONE_W, art.DRONE_H
+            self.y = GROUND_Y - (96 if kind == "drone_mid" else 56)
+            self.hit = (16, 26, 62, 22)                  # offset x, offset y, width, height inside the sprite
+        else:
+            spec = art.OBSTACLES[kind]
+            self.w, self.h = spec["w"] + 8, spec["h"] + 8
+            self.y = GROUND_Y - spec["h"] - 4
+            il, ir, it = spec["inset"]
+            w, h = spec["w"], spec["h"]
+            self.hit = (4 + w * il, 4 + h * it, w * (1 - il - ir), h * (1 - it))
+
+    @property
+    def flyer(self) -> bool:
+        return self.kind.startswith("drone")
+
+    def rect(self) -> pygame.Rect:
+        bob = math.sin(self.phase) * 4 if self.flyer else 0
+        ox, oy, w, h = self.hit
+        return pygame.Rect(int(self.x + ox), int(self.y + oy + bob), int(w), int(h))
+
+
+class DuneRunner(GameScene):
+    def __init__(self, app, info, mode=None):
+        super().__init__(app, info, mode)
+        self.started = False
+        self.dead = False
+        self.t = 0.0
+        self.dist = 0.0
+        self.speed = 160.0
+        self.fy = GROUND_Y
+        self.vy = 0.0
+        self.on_ground = True
+        self.ducking = False
+        self.jump_age = 0.0
+        self.run_clock = 0.0
+        self.dust_t = 0.0
+        self.obstacles: list[Obstacle] = []
+        self.cooldown = 0.0
+        self.next_kind = "spire_s"
+        self.last_flyer = False
+        self.dodged = 0
+        self.jumps = 0
+        self.top_speed = 0.0
+        self.milestone = 0
+        self.phase = 0.1
+        self.phase_offset = 0.0
+        self.cheats = {k: False for k in CHEAT_INFO}
+        self.cheated = False
+        self.code_buf = ""
+        self.code_t = -99.0
+        self.press_zone = None
+        self.press_start = (0, 0, 0.0)
+        self.swipe_t = 0.0
+        self.shooting: list[list] = []
+        self.shoot_cd = 4.0
+        self.hint_t = 0.0
+        self.shield = 0.0
+        rnd = random.Random(12)
+        self.stars = [(rnd.uniform(0, WIDTH), rnd.uniform(0, GROUND_Y - 150), rnd.random(), rnd.uniform(1.5, 4.0))
+                      for _ in range(110)]
+        self.clouds = [(rnd.uniform(0, WIDTH + 400), rnd.uniform(70, 300), rnd.randrange(3), rnd.uniform(0.3, 1.0))
+                       for _ in range(6)]
+        self.sky = pygame.Surface((WIDTH, GROUND_Y + 8))
+        self._strip = pygame.Surface((1, 72))
+        self._sky_tick = None
+        self._tint_tick = None
+        self._layers: dict[str, pygame.Surface] = {}
+        self.dust_col = (226, 176, 120)
+        self._refresh_sky()
+        self._refresh_tints()
+        self.next_kind = self._pick_kind()
+        self.app.audio.warm("jump", "land", "hit", "coin", "powerup")
+
+    # ------------------------------------------------------------------ difficulty
+    @property
+    def target_speed(self) -> float:
+        v = 360.0 + 620.0 * (1.0 - math.exp(-self.t / 75.0))
+        return v * (1.35 if self.cheats["turbo"] else 1.0)
+
+    def _pick_kind(self) -> str:
+        t = self.t
+        kinds = ["spire_s", "cactus_s"]
+        if t > 6:
+            kinds += ["spire_t", "cactus_a"]
+        if t > 14:
+            kinds += ["spire_2", "spire_t", "cactus_a"]
+        if t > 26:
+            kinds += ["spire_3", "spire_2"]
+        if t > 16 and not self.last_flyer and random.random() < min(0.36, 0.14 + (t - 16) * 0.006):
+            return random.choice(("drone_mid", "drone_low"))
+        return random.choice(kinds)
+
+    def _spawn(self):
+        kind = self.next_kind
+        self.obstacles.append(Obstacle(kind, WIDTH + 60))
+        self.last_flyer = kind.startswith("drone")
+        self.next_kind = self._pick_kind()
+        v = max(self.speed, 300.0)
+        ease = lerp(1.35, 1.0, clamp(self.t / 60.0))
+        gap = v * random.uniform(1.0, 1.5) * ease + 60
+        if self.next_kind.startswith("drone"):
+            # drones fly faster than the ground scrolls, so leave extra room before them
+            gap += (WIDTH + 60 - FOX_X) * 150.0 / (v + 150.0)
+        self.cooldown = gap
+
+    # ------------------------------------------------------------------ secret codes
+    def handle(self, e):
+        if e.type != pygame.KEYDOWN or self.over or not (pygame.K_a <= e.key <= pygame.K_z):
+            return
+        ch = chr(e.key).upper()
+        if self.time - self.code_t > 2.2:
+            self.code_buf = ""
+        self.code_t = self.time
+        self.code_buf = (self.code_buf + ch)[-12:]
+        # P is also the pause key: swallow it while it is part of a code being typed
+        if ch == "P" and any(self.code_buf.endswith(w[:n]) for w in CODES for n in range(2, len(w))
+                             if w[n - 1] == "P"):
+            self.input.pressed_keys.discard(pygame.K_p)
+        for word, name in CODES.items():
+            if self.code_buf.endswith(word):
+                self.code_buf = ""
+                self._toggle_cheat(name)
+                break
+
+    def _toggle_cheat(self, name: str):
+        on = not self.cheats[name]
+        self.cheats[name] = on
+        label, color, _, blurb = CHEAT_INFO[name]
+        if name == "nightfall":
+            self.phase_offset_target = getattr(self, "phase_offset_target", 0.0) + 0.5
+            self.tweens.to(self, "phase_offset", self.phase_offset_target, 1.6, in_out_sine)
+        if on and name in ("immortal", "autopilot"):
+            self.cheated = True
+        state = "" if name == "nightfall" else (" ON" if on else " OFF")
+        self.floaters.add(WIDTH / 2, 170, f"{label}{state}", color, 30, 1.9, 24)
+        self.floaters.add(WIDTH / 2, 206, blurb if on or name == "nightfall" else "Back to normal", theme.TEXT_DIM, 14,
+                          1.9, 24)
+        self.flash.trigger(color, 0.25)
+        self.app.audio.play("powerup" if on else "toggle", 0.7)
+        if name == "immortal":
+            self.shield = 1.0 if on else 0.0
+
+    # ------------------------------------------------------------------ input
+    def _read_input(self):
+        """Returns (jump_pressed, jump_held, duck_held) from keyboard, pointer and the autopilot."""
+        inp = self.input
+        jump = inp.pressed("up") or inp.pressed("action") or inp.pressed("confirm")
+        held = inp.held("up") or inp.held("action") or inp.held("confirm")
+        duck = inp.held("down")
+        mx, my = inp.mouse_pos
+        if inp.clicked(1):
+            self.press_zone = "duck" if my >= ZONE_Y else "jump"
+            self.press_start = (mx, my, self.time)
+            if self.press_zone == "jump":
+                jump = True
+        if self.press_zone and not inp.mouse_down(1):
+            self.press_zone = None
+        if self.press_zone == "jump":
+            held = True
+            sx, sy, st = self.press_start
+            if my - sy > 56 and self.time - st < 0.35:      # swipe down: duck / slam
+                self.swipe_t = 0.45
+                self.press_zone = None
+        elif self.press_zone == "duck":
+            duck = True
+        if self.swipe_t > 0:
+            duck = True
+        if self.cheats["autopilot"]:
+            return self._autopilot(jump, held, duck)
+        return jump, held, duck
+
+    def _autopilot(self, jump, held, duck):
+        v = max(self.speed, 200.0)
+        for o in self.obstacles:
+            right = o.x + o.w
+            if right < FOX_X - 40:
+                continue
+            vr = v + (150.0 if o.flyer else 0.0)
+            if o.kind == "drone_mid":
+                if o.x - (FOX_X + 30) < vr * 0.26:
+                    duck = True
+                continue
+            centre = o.x + o.w / 2 - FOX_X
+            if self.on_ground and 0 < centre <= vr * 0.33:
+                jump = True
+        return jump, held or not self.on_ground, duck
+
+    # ------------------------------------------------------------------ actions
+    def _jump(self):
+        self.on_ground = False
+        self.vy = JUMP_V
+        self.jump_age = 0.0
+        self.ducking = False
+        self.jumps += 1
+        self.app.audio.play("jump", 0.4, pitch=random.uniform(0.95, 1.05))
+        self.particles.emit(FOX_X - 10, GROUND_Y, 7, self.dust_col, speed=(30, 140), angle=(180, 330), life=(0.3, 0.6),
+                            size=(3, 6), drag=2.5)
+
+    def _land(self):
+        self.on_ground = True
+        self.fy = GROUND_Y
+        self.vy = 0.0
+        self.app.audio.play("land", 0.3, cooldown=0.05)
+        self.particles.emit(FOX_X, GROUND_Y, 8, self.dust_col, speed=(40, 160), angle=(190, 350), life=(0.3, 0.6),
+                            size=(3, 6), drag=2.5)
+
+    def _crash(self, o: Obstacle):
+        self.dead = True
+        self.hitstop(0.1)
+        self.shake.add(0.8)
+        self.flash.trigger(theme.RED, 0.4)
+        x, y = FOX_X, self.fy - 30
+        self.particles.burst(x, y, theme.ORANGE, 40, 1.3, colors=[theme.ORANGE, theme.WHITE, theme.AMBER, theme.CYAN])
+        self.particles.emit(x, y, 10, self.dust_col, speed=(60, 240), life=(0.5, 1.0), size=(4, 8), drag=2.0,
+                            gravity=300)
+        self.app.audio.play("hit", 0.9)
+        self.app.audio.play("hurt", 0.5)
+        mins, secs = divmod(int(self.t), 60)
+        stats = [("Time", f"{mins}:{secs:02d}"), ("Top speed", f"{int(self.top_speed / 8)} km/h"),
+                 ("Dodged", self.dodged), ("Jumps", self.jumps)]
+        if self.cheated:
+            self.game_over(self.score, subtitle="Cheats were used, so this run is not saved", stats=stats, submit=False)
+        else:
+            self.game_over(self.score, stats=stats)
+
+    # ------------------------------------------------------------------ frame
+    def update(self, dt):
+        super().update(dt)
+        self.phase += dt / DAY_LENGTH
+        self.hint_t += dt
+        self.shield = damp(self.shield, 1.0 if self.cheats["immortal"] else 0.0, 8, dt)
+        self._shooting_stars(dt)
+        if self.frozen:
+            return
+        goal = 0.0 if self.dead else (self.target_speed if self.started else 150.0)
+        self.speed = damp(self.speed, goal, 1.2 if not self.dead else 5.0, dt)
+        self.dist += self.speed * dt
+        self.top_speed = max(self.top_speed, self.speed)
+        self.swipe_t = max(0.0, self.swipe_t - dt)
+        if self.dead:
+            self._slide(dt)
+            return
+
+        jump, held, duck = self._read_input()
+        if not self.started:
+            if jump or self.input.any_pressed():
+                self.started = True
+                self.cooldown = max(self.speed, 300.0) * 1.9
+        else:
+            self.t += dt
+            self.score = int(self.dist / 34)
+            self.cooldown -= self.speed * dt
+            if self.cooldown <= 0:
+                self._spawn()
+        self._milestones()
+
+        # fox physics
+        if self.on_ground:
+            if jump:
+                self._jump()
+            self.ducking = duck and self.on_ground
+        else:
+            self.jump_age += dt
+            g = GRAVITY
+            if self.vy < 0 and not held and self.jump_age > 0.11:
+                g *= 2.2                                  # releasing early shortens the hop
+            if duck:
+                g *= 2.6                                  # slam back down
+            self.vy += g * dt
+            self.fy += self.vy * dt
+            if self.fy >= GROUND_Y:
+                self._land()
+                self.ducking = duck
+        self.run_clock += dt * (6.0 + self.speed * 0.016)
+        if self.on_ground and self.started:
+            self.dust_t -= dt
+            if self.dust_t <= 0:
+                self.dust_t = 0.11 if not self.ducking else 0.05
+                self.particles.emit(FOX_X - 24, GROUND_Y, 1, self.dust_col, speed=(20, 70), angle=(190, 250),
+                                    life=(0.25, 0.5), size=(2, 4.5), drag=2.0)
+
+        self._obstacles(dt)
+
+    def _slide(self, dt):
+        """After a crash the world coasts to a stop and the fox slumps."""
+        for o in self.obstacles:
+            o.x -= self.speed * dt
+
+    def _shooting_stars(self, dt):
+        if self.night > 0.6:
+            self.shoot_cd -= dt
+            if self.shoot_cd <= 0:
+                self.shoot_cd = random.uniform(5, 10)
+                x, y = random.uniform(200, WIDTH - 100), random.uniform(40, 220)
+                self.shooting.append([x, y, -random.uniform(380, 520), random.uniform(160, 240), 0.7])
+        for s in self.shooting:
+            s[0] += s[2] * dt
+            s[1] += s[3] * dt
+            s[4] -= dt
+        self.shooting = [s for s in self.shooting if s[4] > 0]
+
+    def _milestones(self):
+        step = self.score // 100
+        if step > self.milestone and self.started:
+            self.milestone = step
+            self.floaters.add(FOX_X + 20, self.fy - 110, f"{step * 100}", theme.WHITE, 24, 1.0, 40)
+            self.flash.trigger(theme.ORANGE, 0.1)
+            self.app.audio.play("coin", 0.5, pitch=1.2)
+
+    def _fox_rect(self) -> pygame.Rect:
+        if self.ducking and self.on_ground:
+            return pygame.Rect(FOX_X - DUCK_W // 2, int(self.fy) - DUCK_H, DUCK_W, DUCK_H)
+        return pygame.Rect(FOX_X - STAND_W // 2, int(self.fy) - STAND_H, STAND_W, STAND_H)
+
+    def _obstacles(self, dt):
+        fox = self._fox_rect()
+        keep = []
+        for o in self.obstacles:
+            o.x -= (self.speed + (150.0 if o.flyer else 0.0)) * dt
+            o.phase += dt * 5
+            if o.flyer and not o.whooshed and o.x < FOX_X + 420:
+                o.whooshed = True
+                self.app.audio.play("whoosh", 0.25, pitch=1.4)
+            if o.x + o.w < -30:
+                continue
+            if not o.passed and o.x + o.w < FOX_X - 30:
+                o.passed = True
+                self.dodged += 1
+            if self.started and fox.colliderect(o.rect()):
+                if self.cheats["immortal"]:
+                    if random.random() < 0.3:
+                        self.particles.sparks(FOX_X, self.fy - 30, theme.CYAN, 4, direction=0, spread=180)
+                else:
+                    self._crash(o)
+                    return
+            keep.append(o)
+        self.obstacles = keep
+
+    # ------------------------------------------------------------------ cached backdrops
+    @property
+    def sky_phase(self) -> float:
+        return self.phase + self.phase_offset
+
+    @property
+    def night(self) -> float:
+        d = abs(((self.sky_phase - 0.75 + 0.5) % 1.0) - 0.5)
+        return clamp(1.0 - d / 0.17)
+
+    def _refresh_sky(self):
+        tick = int(self.sky_phase * 300)
+        if tick == self._sky_tick:
+            return
+        self._sky_tick = tick
+        top = _blend([c[0] for c in SKY], self.sky_phase)
+        bot = _blend([c[1] for c in SKY], self.sky_phase)
+        n = self._strip.get_height()
+        for y in range(n):
+            t = (y / (n - 1)) ** 1.6
+            self._strip.set_at((0, y), tuple(int(top[j] + (bot[j] - top[j]) * t) for j in range(3)))
+        pygame.transform.smoothscale(self._strip, self.sky.get_size(), self.sky)
+
+    def _refresh_tints(self):
+        tick = int(self.sky_phase * 120)
+        if tick == self._tint_tick:
+            return
+        self._tint_tick = tick
+        p = self.sky_phase
+        for name, table in (("far", FAR), ("mid", MID)):
+            s = art.dune_mask(name, WIDTH).copy()
+            s.fill((*_blend(table, p), 255), special_flags=pygame.BLEND_RGBA_MULT)
+            self._layers[name] = s
+        sand = _blend(SAND, p)
+        g = art.ground_texture(WIDTH, HEIGHT - GROUND_Y + 4).copy()
+        g.fill(sand, special_flags=pygame.BLEND_RGB_MULT)
+        self._layers["ground"] = g
+        self.dust_col = theme.mix(sand, theme.WHITE, 0.15)
+
+    # ------------------------------------------------------------------ drawing
+    def draw(self, surf):
+        ox, oy = self.shake.offset
+        self._refresh_sky()
+        self._refresh_tints()
+        surf.blit(self.sky, (0, 0))
+        self._draw_sky_objects(surf)
+        self._draw_layer(surf, "far", GROUND_Y - 214, 0.04, ox, oy)
+        self._draw_layer(surf, "mid", GROUND_Y - 118, 0.14, ox, oy)
+        self._draw_ground(surf, ox, oy)
+        for o in self.obstacles:
+            self._draw_obstacle(surf, o, ox, oy)
+        self._draw_fox(surf, ox, oy)
+        self._draw_speed_lines(surf)
+        self.draw_fx(surf, (ox, oy))
+        self._draw_hud(surf)
+
+    def _draw_sky_objects(self, surf):
+        t = self.time
+        night = self.night
+        if night > 0.04:
+            for x, y, ph, sp in self.stars:
+                c = int(255 * night * (0.55 + 0.45 * math.sin(t * sp + ph * 6.28)))
+                if c > 20:
+                    big = 2 if ph > 0.85 else 1
+                    surf.fill((c, c, min(255, c + 30)), (int(x), int(y), big, big))
+        for sx, sy, vx, vy, life in self.shooting:
+            k = clamp(life / 0.7)
+            c = int(255 * k)
+            pygame.draw.line(surf, (c, c, c), (sx, sy), (sx - vx * 0.09, sy - vy * 0.09), 2)
+        p = self.sky_phase % 1.0
+        u = (p % 0.5) / 0.5
+        bx = WIDTH * (0.1 + 0.8 * u)
+        by = GROUND_Y - 90 - math.sin(u * math.pi) * 380
+        if p < 0.5:
+            low = clamp(1.0 - math.sin(u * math.pi) * 1.8)
+            col = theme.mix((255, 236, 170), (255, 120, 70), low)
+            draw.glow(surf, (bx, by), 190, col, 0.5)
+            draw.circle(surf, col, (bx, by), 42)
+            draw.circle(surf, theme.mix(col, theme.WHITE, 0.5), (bx, by), 24)
+        else:
+            draw.glow(surf, (bx, by), 150, (170, 190, 255), 0.4)
+            draw.circle(surf, (232, 236, 255), (bx, by), 32)
+            for dx, dy, r in ((-10, -6, 7), (9, 10, 5), (11, -11, 3.5)):
+                draw.circle(surf, (200, 206, 238), (bx + dx, by + dy), r)
+        k = p * 4
+        a = int(lerp((210, 255, 200, 40)[int(k) % 4], (210, 255, 200, 40)[(int(k) + 1) % 4], _ease(k % 1.0)))
+        for x, y, kind, f in self.clouds:
+            sprite = art.cloud_streak(kind)
+            cx = (x - self.dist * 0.03 * f - t * 8 * f) % (WIDTH + 400) - 200
+            sprite.set_alpha(a)
+            surf.blit(sprite, (cx, y))
+
+    def _draw_layer(self, surf, name, y, factor, ox, oy):
+        layer = self._layers[name]
+        off = int(self.dist * factor) % WIDTH
+        surf.blit(layer, (-off + ox, y + oy))
+        surf.blit(layer, (WIDTH - off + ox, y + oy))
+
+    def _draw_ground(self, surf, ox, oy):
+        layer = self._layers["ground"]
+        off = int(self.dist) % WIDTH
+        surf.blit(layer, (-off + ox, GROUND_Y - 4 + oy))
+        surf.blit(layer, (WIDTH - off + ox, GROUND_Y - 4 + oy))
+
+    def _draw_speed_lines(self, surf):
+        if self.speed < 560 or self.dead:
+            return
+        k = clamp((self.speed - 560) / 500)
+        col = theme.mix(_blend(SAND, self.sky_phase), theme.WHITE, 0.35)
+        for i in range(5):
+            x = (WIDTH - ((self.dist * 1.6 + i * 331) % (WIDTH + 200))) + 60
+            y = GROUND_Y + 14 + (i * 37) % 120
+            pygame.draw.line(surf, col, (x, y), (x + 40 + 70 * k, y), 2)
+
+    def _draw_obstacle(self, surf, o, ox, oy):
+        x, y = o.x + ox, o.y + oy
+        if o.flyer:
+            bob = math.sin(o.phase) * 4
+            y += bob
+            # shadow on the sand
+            sh = art.shadow(60)
+            surf.blit(sh, sh.get_rect(center=(x + o.w / 2, GROUND_Y + 14)))
+            draw.glow(surf, (x + 22, y + 37), 34, (255, 60, 80), 0.6 + 0.2 * math.sin(o.phase * 2))
+            draw.glow(surf, (x + 48, y + 56), 22, (255, 170, 80), 0.5)
+            surf.blit(art.drone(), (x, y))
+            blade = 54 * (0.25 + 0.75 * abs(math.sin(self.time * 38 + o.phase)))
+            pygame.draw.ellipse(surf, (214, 224, 255), (x + 48 - blade / 2, y + 10, blade, 5))
+            pygame.draw.line(surf, (120, 132, 200), (x + 48, y + 12), (x + 48, y + 24), 2)
+            return
+        w = o.w - 8
+        sh = art.shadow(int(w * 1.3))
+        surf.blit(sh, sh.get_rect(center=(x + o.w / 2, GROUND_Y + 2)))
+        surf.blit(art.obstacle(o.kind), (x, y))
+
+    def _draw_fox(self, surf, ox, oy):
+        ducking = self.ducking and self.on_ground
+        x, feet = FOX_X + ox, self.fy + oy
+        idx = int(self.run_clock) % art.RUN_FRAMES
+        centre_y = feet + art.OUT_H / 2 - art.FOX_FEET * art.FOX_SCALE   # canvas centre with paws on the ground
+        if not self.on_ground:
+            frame = pygame.transform.rotozoom(art.fox_frame("jump"), clamp(-self.vy * 0.012, -14, 12), 1.0)
+            centre_y += 10                                # tucked legs: lower the body towards the hitbox
+        else:
+            frame = art.fox_frame("duck" if ducking else "run", idx)
+        sh = art.shadow(int(70 * clamp(1.0 - (GROUND_Y - self.fy) / 260.0, 0.45, 1.0)))
+        surf.blit(sh, sh.get_rect(center=(x, GROUND_Y + 3 + oy)))
+        night = self.night
+        if night > 0.1:
+            draw.glow(surf, (x - 16, feet - 32), 60, (60, 226, 214), 0.35 * night)
+        surf.blit(frame, frame.get_rect(center=(round(x), round(centre_y))))
+        if self.shield > 0.02:
+            r = 58 + 3 * math.sin(self.time * 6)
+            c = (x, feet - 32)
+            draw.glow(surf, c, int(r * 1.5), theme.CYAN, 0.5 * self.shield)
+            draw.circle(surf, (*theme.CYAN, int(150 * self.shield)), c, r, 2)
+
+    def _draw_hud(self, surf):
+        self.draw_score(surf, center=(WIDTH // 2, 54), size=46, label="distance")
+        self.draw_best(surf, (WIDTH - 32, 32), "topright")
+        # speed gauge, top left
+        frac = clamp((self.speed - 150) / 900)
+        draw_vtext(surf, f"SPEED {int(self.speed / 8)}", (32, 32), 14, theme.TEXT, weight=1.0)
+        bar = pygame.Rect(32, 58, 130, 6)
+        draw.round_rect(surf, bar, theme.SURFACE_2, 3)
+        if frac > 0.02:
+            draw.round_rect(surf, (bar.x, bar.y, max(6, int(bar.w * frac)), bar.h),
+                            theme.mix(theme.AMBER, theme.RED, frac), 3)
+        # active codes
+        chips = [(CHEAT_INFO[k][0], CHEAT_INFO[k][1], CHEAT_INFO[k][2]) for k, on in self.cheats.items()
+                 if on and k != "nightfall"]
+        if self.cheats["nightfall"]:
+            chips.append((CHEAT_INFO["nightfall"][0], CHEAT_INFO["nightfall"][1], CHEAT_INFO["nightfall"][2]))
+        x = 32
+        for label, color, icon in chips:
+            w = measure(label, 12, 1.0) + 46
+            r = pygame.Rect(x, 82, w, 28)
+            draw.round_rect(surf, r, (*theme.SURFACE, 220), 14, 1, color)
+            icons.draw_icon(surf, icon, (r.x + 16, r.centery), 14, color)
+            draw_vtext(surf, label, (r.x + 30, r.centery), 12, theme.TEXT, anchor="midleft", weight=1.0)
+            x += w + 8
+        if self.cheated and not self.dead:
+            draw_vtext(surf, "SCORE WON'T BE SAVED", (32, 122), 11, theme.AMBER)
+        # pointer zones are explained while they matter
+        show_zones = self.input.last_device in ("mouse", "touch") and self.hint_t < (60 if not self.started else 10)
+        if show_zones:
+            y = ZONE_Y
+            for x in range(0, WIDTH, 28):
+                pygame.draw.line(surf, theme.TEXT_FAINT, (x, y), (x + 12, y), 1)
+            draw_vtext(surf, "TAP ABOVE: JUMP", (WIDTH - 32, y - 22), 12, theme.TEXT_DIM, anchor="topright")
+            draw_vtext(surf, "HOLD BELOW: DUCK", (WIDTH - 32, y + 12), 12, theme.TEXT_DIM, anchor="topright")
+        if not self.started:
+            self.draw_prompt(surf, "Press Space or tap to run", HEIGHT - 70)

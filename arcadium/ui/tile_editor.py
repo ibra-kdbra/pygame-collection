@@ -478,20 +478,20 @@ class TileEditor:
             tool = "erase" if inp.clicked(3) else self.tool
             self.apply(c, r, tool)
             self.last_cell = (c, r)
-        elif (inp.mouse_down(1) or erase_btn) and self.stroke_open and self.tool != "fill":
-            if (c, r) != self.last_cell:
-                tool = "erase" if erase_btn else self.tool
-                # Fill in skipped cells so quick drags draw continuous lines.
-                if self.last_cell:
-                    lc, lr = self.last_cell
-                    steps = max(abs(c - lc), abs(r - lr))
-                    for k in range(1, steps + 1):
-                        self.apply(round(lc + (c - lc) * k / steps), round(lr + (r - lr) * k / steps), tool)
-                else:
-                    self.apply(c, r, tool)
-                self.last_cell = (c, r)
-                if self.map.in_bounds(c, r):
-                    self.cursor = [c, r]
+        elif ((inp.mouse_down(1) or erase_btn) and self.stroke_open and self.tool != "fill"
+              and (c, r) != self.last_cell):
+            tool = "erase" if erase_btn else self.tool
+            # Fill in skipped cells so quick drags draw continuous lines.
+            if self.last_cell:
+                lc, lr = self.last_cell
+                steps = max(abs(c - lc), abs(r - lr))
+                for k in range(1, steps + 1):
+                    self.apply(round(lc + (c - lc) * k / steps), round(lr + (r - lr) * k / steps), tool)
+            else:
+                self.apply(c, r, tool)
+            self.last_cell = (c, r)
+            if self.map.in_bounds(c, r):
+                self.cursor = [c, r]
         if inp.mouse_up(1) or inp.mouse_up(3):
             self.end_stroke()
 
