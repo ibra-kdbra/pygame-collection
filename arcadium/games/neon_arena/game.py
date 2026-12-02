@@ -44,7 +44,7 @@ class Enemy:
         self.kind = kind
         self.x, self.y = x, y
         self.vx = self.vy = 0.0
-        self.r = {"c": 11.0, "w": 12.0, "s": 17.0, "n": 12.0, "h": 24.0}[kind]
+        self.r = {"c": 13.0, "w": 14.0, "s": 19.0, "n": 14.0, "h": 26.0}[kind]
         self.hp = {"c": 1, "w": 1, "s": 3, "n": 3, "h": 14}[kind]
         self.ang = random.uniform(0, math.tau)
         self.t = 0.0
@@ -81,6 +81,7 @@ class NeonArena(GameScene):
         self.firing = False
         self.sticks = {"L": None, "R": None}
         self.bomb_req = False
+        self.bomb_buf = 0.0
         self.btn_ids: set = set()
         self.bullets: list[list] = []
         self.enemies: list[Enemy] = []
@@ -228,9 +229,14 @@ class NeonArena(GameScene):
         super().update(dt)
         self.grid.update(dt)
         self.border_pulse = max(0.0, self.border_pulse - dt * 2.5)
+        mx, my, aim_vec, fire, bomb = self._read_input()
+        # a press made during a hitstop freeze is kept for a moment instead of being lost
+        self.bomb_buf = max(0.0, self.bomb_buf - dt)
+        if bomb:
+            self.bomb_buf = 0.2
         if self.frozen:
             return
-        mx, my, aim_vec, fire, bomb = self._read_input()
+        bomb = self.bomb_buf > 0
         if not self.started and (mx or my or aim_vec or bomb or self.input.any_pressed() or self.sticks["L"]
                                  or self.sticks["R"]):
             self.started = True
@@ -242,6 +248,7 @@ class NeonArena(GameScene):
         if self.alive:
             self._update_player(dt, mx, my, aim_vec, fire)
             if bomb and self.bombs > 0 and self.started:
+                self.bomb_buf = 0.0
                 self._bomb()
         else:
             self.dead_t -= dt
@@ -695,7 +702,7 @@ class NeonArena(GameScene):
             for i in range(3):
                 m = Enemy("s", e.x, e.y)
                 m.mini = True
-                m.r, m.hp = 8.0, 1
+                m.r, m.hp = 10.0, 1
                 a = e.ang + i * math.tau / 3 + 0.4
                 m.vx, m.vy = math.cos(a) * 260, math.sin(a) * 260
                 m.born = 0.25
@@ -730,7 +737,7 @@ class NeonArena(GameScene):
     # ------------------------------------------------------------------ score, geoms
     def _add_score(self, pts, x, y, col=theme.WHITE, quiet=False):
         self.score += pts
-        if not quiet:
+        if not quiet and (pts >= 200 or random.random() < 0.45):
             self.floaters.add(x, y - 12, f"+{pts:,}", col, 14 if pts < 500 else 20, 0.7, 36)
         if self.score >= self.next_bomb_score:
             self.next_bomb_score += BOMB_EVERY
@@ -898,13 +905,13 @@ class NeonArena(GameScene):
             pygame.draw.lines(surf, art.PLAYER, True, pts, 2)
         for i in range(self.bombs):
             icons.draw_icon(surf, "bomb", (58 + i * 30, 66), 20, theme.AMBER, 2.2)
-        self.draw_score(surf, center=(WIDTH // 2, 38), size=34, glow=theme.BLUE)
+        self.draw_score(surf, center=(WIDTH // 2, 36), size=32, glow=theme.BLUE)
         m = self.mult
-        draw_vtext(surf, f"x{m}", (WIDTH // 2 - 6, 70), 17, art.GEOM if m > 1 else theme.TEXT_DIM, anchor="midright",
+        draw_vtext(surf, f"x{m}", (WIDTH // 2 - 6, 72), 17, art.GEOM if m > 1 else theme.TEXT_DIM, anchor="midright",
                    weight=1.1)
         frac = (self.geom_count % GEOMS_PER_MULT) / GEOMS_PER_MULT if m < MAX_MULT else 1.0
-        pygame.draw.rect(surf, theme.SURFACE_3, (WIDTH // 2 + 2, 66, 86, 8), border_radius=4)
-        pygame.draw.rect(surf, art.GEOM, (WIDTH // 2 + 2, 66, int(86 * frac), 8), border_radius=4)
+        pygame.draw.rect(surf, theme.SURFACE_3, (WIDTH // 2 + 2, 68, 86, 8), border_radius=4)
+        pygame.draw.rect(surf, art.GEOM, (WIDTH // 2 + 2, 68, int(86 * frac), 8), border_radius=4)
         if self.waves_mode:
             draw_vtext(surf, f"WAVE {max(1, self.wave)} / {len(WAVES)}", (WIDTH - 40, 28), 18, theme.TEXT,
                        anchor="topright", weight=1.0)
@@ -921,7 +928,7 @@ class NeonArena(GameScene):
                        weight=1.1, glow=theme.BLUE, glow_strength=0.6, alpha=int(255 * a))
         if not self.started:
             touch = self.input.last_device == "touch"
-            txt = "Touch a stick to start" if touch else "Move to start"
+            txt = "Touch a stick to start" if touch else "Press a key or click to start"
             self.draw_prompt(surf, txt, y=HEIGHT - 150)
             hint = ("LEFT STICK MOVES  /  RIGHT STICK AIMS AND FIRES" if touch or not self.kb_used and
                     self.input.last_device == "mouse" else "WASD MOVE  /  MOUSE OR ARROWS AIM AND FIRE  /  SPACE BOMB")

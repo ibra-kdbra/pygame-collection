@@ -116,9 +116,10 @@ def draw_spawn(surf, sp, ox, oy, t):
     kind, x, y, left, total = sp[2], sp[0] + ox, sp[1] + oy, sp[3], sp[4]
     col = COLORS[kind]
     k = 1.0 - left / total
-    rad = 12 + 34 * (1 - k) ** 2
+    rad = 14 + 40 * (1 - k) ** 2
     flick = 0.55 + 0.45 * math.sin(t * 22)
     c = theme.mix(BG, col, 0.35 + 0.65 * k)
+    pygame.draw.circle(surf, halo(col, 0.3 * k + 0.1), (x, y), rad + 1, 6)
     pygame.draw.circle(surf, c, (x, y), rad, 2)
     a = t * 5
     for q in range(4):
@@ -127,11 +128,11 @@ def draw_spawn(surf, sp, ox, oy, t):
                          (x + math.cos(aa) * (rad + 9), y + math.sin(aa) * (rad + 9)), 2)
     ghost = theme.mix(BG, col, 0.5 * flick * k + 0.1)
     if kind == "c":
-        pygame.draw.lines(surf, ghost, True, xform(_DIAMOND, x, y, a, 10), 1)
+        pygame.draw.lines(surf, ghost, True, xform(_DIAMOND, x, y, a, 12), 1)
     elif kind == "w":
-        pygame.draw.lines(surf, ghost, True, xform(_PINWHEEL, x, y, a, 11), 1)
+        pygame.draw.lines(surf, ghost, True, xform(_PINWHEEL, x, y, a, 13), 1)
     elif kind == "s":
-        pygame.draw.lines(surf, ghost, True, xform(_SQUARE, x, y, a, 11), 1)
+        pygame.draw.lines(surf, ghost, True, xform(_SQUARE, x, y, a, 13), 1)
     elif kind == "n":
         for q in range(4):
             pygame.draw.circle(surf, ghost, (x - q * 8 + 8, y), 4 - q * 0.6, 1)
@@ -143,12 +144,12 @@ def draw_player(surf, x, y, ang, ox, oy, blink, moving, t):
     px, py = x + ox, y + oy
     draw.glow(surf, (px, py), 34, theme.WHITE, 0.22)
     col = theme.CYAN if blink else PLAYER
-    poly(surf, col, xform(PLAYER_SHAPE, px, py, ang, 1.15), 2)
+    poly(surf, col, xform(PLAYER_SHAPE, px, py, ang, 1.5), 2)
     for claw in _CLAW:
-        pygame.draw.lines(surf, col, False, xform(claw, px, py, ang, 1.15), 2)
+        pygame.draw.lines(surf, col, False, xform(claw, px, py, ang, 1.5), 2)
     if moving:
         f = 7 + 4 * math.sin(t * 40)
-        a = xform([(-5, 0), (-5 - f, 0)], px, py, ang, 1.15)
+        a = xform([(-5, 0), (-5 - f, 0)], px, py, ang, 1.5)
         pygame.draw.line(surf, (255, 190, 110), a[0], a[1], 2)
 
 

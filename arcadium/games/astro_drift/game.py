@@ -112,6 +112,7 @@ class AstroDrift(GameScene):
         self.wave_deaths = 0
         self.tutorial_t = 0.0
         self.pointer_prev = False
+        self.jump_buf = 0.0
         self._bg = None
         self._define_sounds()
         self._spawn_wave(1)
@@ -230,9 +231,14 @@ class AstroDrift(GameScene):
         super().update(dt)
         self._update_stars(dt)
         self._update_shards(dt)
+        c = self._controls()
+        # buffer the jump press so a hitstop freeze cannot swallow it
+        self.jump_buf = max(0.0, self.jump_buf - dt)
+        if c["jump"]:
+            self.jump_buf = 0.2
         if self.frozen:
             return
-        c = self._controls()
+        c["jump"] = self.jump_buf > 0
         if not self.started and (c["rot"] or c["thrust"] or c["fire"] or c["jump"] or c["any"]
                                  or self.input.any_pressed()):
             self.started = True
@@ -330,6 +336,7 @@ class AstroDrift(GameScene):
         self.svy -= sa * 6
 
     def _jump(self):
+        self.jump_buf = 0.0
         self.jump_t = JUMP_TIME
         self.jump_cd = JUMP_COOLDOWN
         self.audio.play("ad_jump", 0.8)

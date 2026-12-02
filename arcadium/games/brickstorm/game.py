@@ -113,6 +113,7 @@ class Brickstorm(GameScene):
         self.hint_t = 0.0
         self.ui_hit = False
         self.shown_score = 0.0
+        self._tap_t = 0.0
         self._define_sounds()
         self._load_stage(self.stage)
 
@@ -169,6 +170,7 @@ class Brickstorm(GameScene):
         self.bolts.clear()
         self.pending.clear()
         self.state = "serve"
+        self._tap_t = 0.0
         self.base_speed = min(600.0, 430.0 + 8.0 * min(n, 26)) if not self.endless else min(620.0, 430.0 + 9.0 * n)
         self._new_serve()
         self.hint_t = 0.0
@@ -199,6 +201,12 @@ class Brickstorm(GameScene):
         ang = clamp(offset + lean, -1, 1) * MAX_ANGLE
         return math.sin(ang), -math.cos(ang)
 
+    def _take_tap(self) -> bool:
+        """A tap stays valid for a few frames so a hitstop freeze cannot swallow it."""
+        hit = self._tap_t > 0
+        self._tap_t = 0.0
+        return hit
+
     # ------------------------------------------------------------------ paddle
     def _move_paddle(self, dt):
         inp = self.input
@@ -223,6 +231,9 @@ class Brickstorm(GameScene):
     def update(self, dt):
         super().update(dt)
         self.shown_score += (self.score - self.shown_score) * min(1.0, dt * 10)
+        self._tap_t = max(0.0, self._tap_t - dt)
+        if self.input.tap():
+            self._tap_t = 0.15
         if self.over:
             return
         self.life_flash = max(0.0, self.life_flash - dt * 2.5)
@@ -254,7 +265,9 @@ class Brickstorm(GameScene):
 
         self.ui_hit = False
         self._stage_picker()
-        if not self.ui_hit:
+        if self.ui_hit:
+            self._tap_t = 0.0
+        else:
             self._handle_launch_and_fire(dt)
 
         self._update_balls(dt)
@@ -302,7 +315,7 @@ class Brickstorm(GameScene):
     # ------------------------------------------------------------------ launch / fire / release
     def _handle_launch_and_fire(self, dt):
         inp = self.input
-        tap = inp.tap()
+        tap = self._take_tap()
         stuck = [b for b in self.balls if b.stuck]
         if tap and stuck:
             for b in stuck:
@@ -716,7 +729,7 @@ class Brickstorm(GameScene):
                                      glow=False)
             if self.tally_shown >= len(self.tally):
                 self.tally_ready = True
-            if self.input.tap():
+            if self.tally_t > 0.25 and self._take_tap():
                 if not self.tally_ready:
                     self.tally_t = len(self.tally) * 0.45 + 0.01
                 elif self.stage >= len(LEVELS) and not self.endless:
