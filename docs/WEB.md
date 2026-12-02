@@ -20,7 +20,8 @@ serves static files over HTTP(S).
 
 ## Publishing on GitHub Pages
 
-`.github/workflows/pages.yml` builds and deploys on every push to `main`.
+`.github/workflows/pages.yml` builds and checks the bundle on every push and pull
+request, and deploys it on every push to `main`.
 Enable it once in the repository settings: **Settings → Pages → Build and
 deployment → Source: GitHub Actions**. The game is then served at
 `https://<owner>.github.io/<repository>/`.

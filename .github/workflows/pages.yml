@@ -1,16 +1,18 @@
 name: Web build
 
+# Every push builds the browser bundle so a broken web build shows up before
+# merging; only main is published to GitHub Pages.
 on:
   push:
-    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: web-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -30,12 +32,31 @@ jobs:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: python tools/build_web.py
+      - name: Check the bundle
+        run: |
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+          out = Path("web/arcadium/build/web")
+          assert (out / "index.html").is_file(), "index.html missing"
+          apk = out / "arcadium.apk"
+          assert apk.is_file(), "bundle missing"
+          if zipfile.is_zipfile(apk):
+              names = zipfile.ZipFile(apk).namelist()
+              assert any(n.endswith("main.py") for n in names), "entry script missing"
+              assert any("arcadium/games/" in n for n in names), "games missing"
+              leaked = [n for n in names if {"tests", "tools", "docs"} & set(n.split("/"))]
+              assert not leaked, f"dev files in bundle: {leaked[:5]}"
+              print(f"{len(names)} files")
+          print(f"bundle {apk.stat().st_size / 1e6:.2f} MB")
+          PY
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/arcadium/build/web
 
   deploy:
     needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       pages: write
