@@ -157,11 +157,19 @@ def robot(ts, facing, frame):
 
 
 def star(surf, center, r, filled, color=theme.AMBER):
-    pts = draw.star_points(center, r, r * 0.45)
-    if filled:
-        draw.polygon(surf, color, pts)
-    else:
-        draw.polyline(surf, theme.mix(theme.BG_2, theme.TEXT_FAINT, 0.9), pts, max(1.4, r * 0.18), closed=True)
+    """Five-point star, filled when earned and outlined when not (shape cue plus brightness)."""
+    def make():
+        size = int(r * 2) + 6
+        img = pygame.Surface((size, size), pygame.SRCALPHA)
+        pts = draw.star_points((size / 2, size / 2 + r * 0.06), r, r * 0.45)
+        if filled:
+            draw.polygon(img, color, pts)
+        else:
+            draw.polyline(img, theme.mix(theme.BG_2, theme.TEXT_FAINT, 0.9), pts, max(1.4, r * 0.18), closed=True)
+        return img
+
+    img = draw.cached(("cc_star", round(r, 1), filled, tuple(color)), make)
+    surf.blit(img, (round(center[0] - img.get_width() / 2), round(center[1] - img.get_height() / 2)))
 
 
 def preview(level, w, h, key):

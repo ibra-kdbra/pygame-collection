@@ -13,9 +13,9 @@ def thumbnail(surf, t):
     w, h = surf.get_size()
     surf.blit(draw.vgradient((w, h), (14, 30, 40), (8, 14, 28)), (0, 0))
     u = min(w / 16, h / 10)                      # board unit, scales with any thumbnail size
-    ox, oy = (w - u * 16) / 2, (h - u * 10) / 2
+    sx, sy = w / 16, h / 10                      # stretch the layout to any aspect ratio
     pts = [(-0.5, 2), (5, 2), (5, 7), (10, 7), (10, 3), (16.5, 3)]
-    P = [(ox + x * u, oy + y * u) for x, y in pts]
+    P = [(x * sx, y * sy) for x, y in pts]
     width = max(3, int(u * 1.5))
     pygame.draw.lines(surf, (46, 58, 96), False, P, width)
     pygame.draw.lines(surf, (92, 108, 170), False, P, max(1, width // 6))
@@ -40,7 +40,7 @@ def thumbnail(surf, t):
         x, y = at(d)
         enemies.append((x, y, i))
     for (tx, ty), col, rng in towers:
-        cx, cy = ox + tx * u, oy + ty * u
+        cx, cy = tx * sx, ty * sy
         draw.circle(surf, (*col, 38), (cx, cy), rng * u, 1)
         near = min(enemies, key=lambda e: (e[0] - cx) ** 2 + (e[1] - cy) ** 2)
         if (near[0] - cx) ** 2 + (near[1] - cy) ** 2 < (rng * u) ** 2 and int(t * 6 + tx) % 2 == 0:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import pygame
 
 from ...config import HEIGHT, WIDTH
-from ...core.input import Input
 from ...core.tilemap import LevelError, TileMap
 from ...core.tween import damp
 from ...gfx import draw, icons, theme
@@ -203,7 +202,6 @@ class TouchPad:
     DOWN = (1046, 668, 34)
 
     def __init__(self):
-        self.fingers: dict = {}
         self.sticky = 0
         self.hold_dir = 0
         self.hold_t = 0.0
@@ -216,13 +214,6 @@ class TouchPad:
         self.show_up = False
         self.show_down = False
 
-    def handle(self, event):
-        t = event.type
-        if t in (pygame.FINGERDOWN, pygame.FINGERMOTION):
-            self.fingers[event.finger_id] = Input.finger_pos(event)
-        elif t == pygame.FINGERUP:
-            self.fingers.pop(event.finger_id, None)
-
     @staticmethod
     def _hit(btn, p, pad=14):
         return (p[0] - btn[0]) ** 2 + (p[1] - btn[1]) ** 2 <= (btn[2] + pad) ** 2
@@ -231,7 +222,7 @@ class TouchPad:
         self.show_up, self.show_down = ctx_up, ctx_down
         want = active and inp.last_device in ("touch", "mouse")
         self.alpha = damp(self.alpha, 1.0 if want else 0.0, 10, dt)
-        pts = list(self.fingers.values())
+        pts = list(inp.touches.values())
         if inp.mouse_down(1):
             pts.append(inp.mouse_pos)
         held = {"left": False, "right": False, "jump": False, "up": False, "down": False}
@@ -248,7 +239,7 @@ class TouchPad:
                 if ctx_down and self._hit(self.DOWN, p):
                     held["down"] = True
         # mouse-only latching
-        if want and inp.last_device == "mouse" and not self.fingers:
+        if want and inp.last_device == "mouse" and not inp.touches:
             if inp.clicked(1):
                 for name, d in (("left", -1), ("right", 1)):
                     if held[name]:
@@ -483,8 +474,8 @@ class JungleLeap(GameScene):
         self.particles.clear()
         self.floaters.items.clear()
         self.world = World(self, m, m.meta.get("theme", "canopy"))
+        m.prewarm()  # render all chunks now so the first scroll never hitches
         self.state = "play"
-        self.touch.fingers.clear()
         self.touch.sticky = 0
 
     def restart(self):
@@ -513,6 +504,15 @@ class JungleLeap(GameScene):
             self.state = "select"
             self.world = None
         self.kind = None
+
+    def pause_actions(self) -> list:
+        if self.state != "play":
+            return []
+        if self.kind == "test":
+            return [("Back to editor", "grid", self._leave_level)]
+        if self.kind == "custom":
+            return [("My levels", "grid", self._leave_level)]
+        return [("Level select", "grid", self._leave_level)]
 
     def on_pause_request(self) -> bool:
         """Esc during a play-test goes back to the editor instead of opening the pause menu."""
@@ -582,10 +582,6 @@ class JungleLeap(GameScene):
                        stats=stats, delay=0.3, submit=False)
 
     # ------------------------------------------------------------------ input
-    def handle(self, event):
-        if event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP):
-            self.touch.handle(event)
-
     def _controls(self, active=True) -> Ctl:
         inp = self.input
         c = Ctl()
@@ -597,7 +593,7 @@ class JungleLeap(GameScene):
         c.up_held = inp.held("up") or inp.axis()[1] < -0.5
         c.down_held = inp.held("down") or inp.axis()[1] > 0.5
         t = self.touch
-        if t.alpha > 0.5 or t.fingers or inp.last_device in ("touch", "mouse"):
+        if t.alpha > 0.5 or inp.touches or inp.last_device in ("touch", "mouse"):
             if t.move:
                 c.move = t.move
             c.jump_pressed = c.jump_pressed or t.jump_pressed
