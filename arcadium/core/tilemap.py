@@ -329,6 +329,19 @@ class TileMap:
             for dr in (-1, 0, 1):
                 self._dirty_chunks.add(((c + dc) // per, (r + dr) // per))
 
+    def prewarm(self, rect: pygame.Rect | None = None) -> None:
+        """Render the chunks under ``rect`` (world pixels; default: the whole map) now, so
+        the first scroll over them does not hitch."""
+        if self._drawer is None:
+            return
+        per_px = max(1, self._chunk_px // self.tile) * self.tile
+        area = rect or pygame.Rect(0, 0, self.cols * self.tile, self.rows * self.tile)
+        for cy in range(max(0, area.top // per_px), (area.bottom - 1) // per_px + 1):
+            for cx in range(max(0, area.left // per_px), (area.right - 1) // per_px + 1):
+                if (cx, cy) not in self._chunks or (cx, cy) in self._dirty_chunks:
+                    self._render_chunk(cx, cy)
+                    self._dirty_chunks.discard((cx, cy))
+
     def _render_chunk(self, cx, cy):
         per = max(1, self._chunk_px // self.tile)
         t = self.tile

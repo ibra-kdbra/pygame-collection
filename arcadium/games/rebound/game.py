@@ -283,12 +283,16 @@ class Rebound(GameScene):
 
     def _prewarm(self):
         """Render every map chunk now so scrolling never hitches."""
-        tm = self.tm
-        per = max(1, tm._chunk_px // tm.tile)
-        for cy in range((tm.rows - 1) // per + 1):
-            for cx in range((tm.cols - 1) // per + 1):
-                tm._render_chunk(cx, cy)
-                tm._dirty_chunks.discard((cx, cy))
+        self.tm.prewarm()
+
+    def pause_actions(self):
+        if self.screen != "play" or not self.level_ctx:
+            return []
+        if self.level_ctx["kind"] == "campaign":
+            return [("Level select", "grid", self.open_select)]
+        if self.level_ctx["kind"] == "custom":
+            return [("My levels", "grid", lambda: self.open_slots(False))]
+        return []
 
     def restart(self):
         if self.screen == "play" and self.level_ctx:

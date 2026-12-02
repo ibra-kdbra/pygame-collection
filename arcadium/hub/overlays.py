@@ -84,17 +84,29 @@ class PauseOverlay(Overlay):
         self.game = game
         info = game.info
         accent = info.color
+        # Games may add up to two entries of their own, e.g. ("Level select", "grid", callback).
+        extras = [tuple(a) for a in (game.pause_actions() or [])][:2]
+        self.panel_h = 470 + 56 * len(extras)
         w = 300
         x = CENTER[0] - w // 2
-        y0 = CENTER[1] - 70
-        self.ui = UI(app, [
-            Button((x, y0, w, 52), "Resume", self.resume_game, "primary", "play", accent),
-            Button((x, y0 + 62, w, 48), "Restart", lambda: self.close(game.restart), icon="restart", accent=accent),
-            Button((x, y0 + 118, w, 48), "How to play", self.show_help, icon="help", accent=accent),
-            Button((x, y0 + 174, w, 48), "Settings", self.show_settings, icon="settings", accent=accent),
-            Button((x, y0 + 230, w, 48), "Quit to menu", lambda: self.close(game.quit_to_menu), icon="home",
-                   accent=accent),
-        ])
+        y = CENTER[1] - self.panel_h // 2 + 165
+        buttons = [Button((x, y, w, 52), "Resume", self.resume_game, "primary", "play", accent)]
+        y += 62
+        rows = [("Restart", "restart", game.restart)] + extras + [
+            ("How to play", "help", None), ("Settings", "settings", None), ("Quit to menu", "home", game.quit_to_menu)]
+        for label, icon, fn in rows:
+            if label == "How to play":
+                action = self.show_help
+            elif label == "Settings":
+                action = self.show_settings
+            else:
+                action = self._closer(fn)
+            buttons.append(Button((x, y, w, 48), label, action, icon=icon, accent=accent))
+            y += 56
+        self.ui = UI(app, buttons)
+
+    def _closer(self, fn):
+        return lambda: self.close(fn)
 
     def enter(self):
         super().enter()
@@ -124,13 +136,13 @@ class PauseOverlay(Overlay):
 
     def draw(self, surf):
         self.draw_backdrop(surf)
-        rect = self.panel_rect(380, 470)
+        rect = self.panel_rect(380, self.panel_h)
         surf_alpha = clamp(self.appear)
         self.draw_panel(surf, rect, self.game.info.color)
         draw_vtext(surf, "PAUSED", (rect.centerx, rect.y + 52), 34, theme.TEXT, anchor="center", weight=1.15,
                    glow=self.game.info.color, glow_strength=0.5)
         draw_vtext(surf, self.game.info.title.upper(), (rect.centerx, rect.y + 92), 13, theme.TEXT_DIM, anchor="center")
-        offset = rect.y - (CENTER[1] - 235)
+        offset = rect.y - (CENTER[1] - self.panel_h // 2)
         for w in self.ui.widgets:
             w.rect.y += offset
         self.ui.draw(surf)

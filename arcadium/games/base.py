@@ -169,6 +169,10 @@ class GameScene(Scene):
     def quit_to_menu(self) -> None:
         self.app.back_to_hub()
 
+    def pause_actions(self) -> list:
+        """Extra pause-menu entries as ``(label, icon_name, callback)``; at most two are shown."""
+        return []
+
     # ------------------------------------------------------------------ game feel
     def hitstop(self, seconds: float = 0.05) -> None:
         """Freeze gameplay for a few frames on a big impact (sells the hit)."""
