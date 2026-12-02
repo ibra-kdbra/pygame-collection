@@ -109,7 +109,13 @@ inp.right_axis()          # right stick (twin-stick aiming)
 inp.mouse_pos, inp.clicked(1), inp.mouse_down(1), inp.mouse_up(1), inp.wheel
 inp.key_pressed(pygame.K_h), inp.key_held(...)   # raw keys when really needed
 inp.last_device           # "keyboard" | "mouse" | "touch" | "gamepad" — adapt hints
+inp.touches               # {finger_id: (x, y)} every finger held now (multi-touch)
+inp.touches_started, inp.touches_ended   # fingers that went down / up this frame
+inp.touch_in(rect), inp.touch_started_in(rect)   # finger id inside rect, or None
 ```
+
+The mouse fields follow only the first finger. Use `touches` for twin sticks or
+on-screen buttons that must work while another finger is down.
 
 Every game must be playable with **keyboard alone** and with **mouse/touch
 alone**. Gamepad works automatically through the actions above.

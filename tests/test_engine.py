@@ -70,3 +70,28 @@ def test_synth_presets_render_both_paths():
             assert data.shape[0] == int(spec.duration * 22050)
         loop = synth.render_track(synth.TRACKS["menu"], 11025)
         assert loop is not None and float(abs(loop).max()) <= 1.0
+
+
+def test_multi_touch_tracking():
+    import pygame
+
+    from arcadium.core.input import Input
+
+    inp = Input()
+    inp.begin_frame()
+    for fid, x in ((1, 0.25), (2, 0.75)):
+        inp.process(pygame.event.Event(pygame.FINGERDOWN, finger_id=fid, x=x, y=0.5, dx=0, dy=0, touch_id=0,
+                                       pressure=1.0))
+    assert set(inp.touches) == {1, 2} and set(inp.touches_started) == {1, 2}
+    assert inp.last_device == "touch"
+    left = pygame.Rect(0, 0, 640, 720)
+    assert inp.touch_in(left) == 1 and inp.touch_started_in(left.move(640, 0)) == 2
+    inp.begin_frame()
+    assert not inp.touches_started and len(inp.touches) == 2
+    inp.process(pygame.event.Event(pygame.FINGERMOTION, finger_id=2, x=0.1, y=0.5, dx=0, dy=0, touch_id=0,
+                                   pressure=1.0))
+    inp.process(pygame.event.Event(pygame.FINGERUP, finger_id=1, x=0.25, y=0.5, dx=0, dy=0, touch_id=0,
+                                   pressure=1.0))
+    assert set(inp.touches) == {2} and 1 in inp.touches_ended and inp.touches[2][0] < 640
+    inp.release_all()
+    assert not inp.touches

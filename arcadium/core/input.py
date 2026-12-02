@@ -56,6 +56,12 @@ class Input:
         self.wheel = 0
         self.text = ""
 
+        # Every finger on a touch screen, in logical canvas coordinates, keyed by finger id.
+        # The mouse fields above only follow the first finger; use these for multi-touch.
+        self.touches: dict[int, tuple[float, float]] = {}
+        self.touches_started: dict[int, tuple[float, float]] = {}
+        self.touches_ended: dict[int, tuple[float, float]] = {}
+
         self.held_pad: set[int] = set()
         self.pressed_pad: set[int] = set()
         self.released_pad: set[int] = set()
@@ -112,6 +118,8 @@ class Input:
         self.mouse_rel = (0, 0)
         self.wheel = 0
         self.text = ""
+        self.touches_started.clear()
+        self.touches_ended.clear()
         self.consumed = False
 
     def end_frame(self, dt: float) -> None:
@@ -156,6 +164,18 @@ class Input:
                 return
             self.mouse_held.discard(e.button)
             self.mouse_released.add(e.button)
+        elif t == pygame.FINGERDOWN:
+            pos = self.finger_pos(e)
+            self.touches[e.finger_id] = pos
+            self.touches_started[e.finger_id] = pos
+            self.last_device = "touch"
+        elif t == pygame.FINGERMOTION:
+            if e.finger_id in self.touches:
+                self.touches[e.finger_id] = self.finger_pos(e)
+        elif t == pygame.FINGERUP:
+            pos = self.finger_pos(e)
+            self.touches.pop(e.finger_id, None)
+            self.touches_ended[e.finger_id] = pos
         elif t == pygame.MOUSEWHEEL:
             self.wheel += e.y
             self.last_device = "mouse"
@@ -196,11 +216,26 @@ class Input:
     def release_all(self) -> None:
         self.held_keys.clear()
         self.mouse_held.clear()
+        self.touches.clear()
         self.held_pad.clear()
         self._stick_dirs.clear()
         self.axes = [0.0] * 6
 
     # ------------------------------------------------------------------ helpers
+    def touch_in(self, rect) -> int | None:
+        """Id of a finger currently held inside ``rect``, or None."""
+        for fid, (x, y) in self.touches.items():
+            if rect.collidepoint(x, y):
+                return fid
+        return None
+
+    def touch_started_in(self, rect) -> int | None:
+        """Id of a finger that touched down inside ``rect`` this frame, or None."""
+        for fid, (x, y) in self.touches_started.items():
+            if rect.collidepoint(x, y):
+                return fid
+        return None
+
     @staticmethod
     def finger_pos(event) -> tuple[float, float]:
         """Map a FINGER* event (normalised window coordinates) onto the logical canvas.
