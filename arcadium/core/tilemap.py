@@ -85,6 +85,7 @@ class TileMap:
         self.entities: list[dict] = []
         self.meta: dict = {}
         self._chunks: dict = {}
+        self._chunk_area: dict = {}  # opaque part of each chunk; empty sky is never blitted
         self._dirty_chunks: set = set()
         self._drawer = None
         self._chunk_px = 512
@@ -318,6 +319,7 @@ class TileMap:
 
     def invalidate(self) -> None:
         self._chunks.clear()
+        self._chunk_area.clear()
         self._dirty_chunks.clear()
 
     def _mark_dirty(self, c, r):
@@ -357,6 +359,7 @@ class TileMap:
                 v = row[c]
                 if v:
                     self._drawer(surf, v, pygame.Rect((c - cx * per) * t, (r - cy * per) * t, t, t), c, r, self)
+        self._chunk_area[(cx, cy)] = surf.get_bounding_rect()
         return surf
 
     def draw(self, surf: pygame.Surface, offset=(0, 0)) -> None:
@@ -376,7 +379,11 @@ class TileMap:
                 if chunk is None or key in self._dirty_chunks:
                     chunk = self._render_chunk(cx, cy)
                     self._dirty_chunks.discard(key)
-                surf.blit(chunk, (cx * size + ox, cy * size + oy))
+                area = self._chunk_area.get(key)
+                if area is None:  # an empty Rect is falsy, so test for None explicitly
+                    area = self._chunk_area[key] = chunk.get_bounding_rect()
+                if area.w:
+                    surf.blit(chunk, (cx * size + ox + area.x, cy * size + oy + area.y), area)
 
     # ------------------------------------------------------------------ serialisation
     def to_dict(self) -> dict:
