@@ -173,6 +173,7 @@ def measure(text: str, size: float, weight: float = 0.9, tracking: float = 1.55)
     return int(math.ceil(total * size / 6)) + 2
 
 
+@lru_cache(maxsize=1024)
 def fit_vtext(text: str, size: float, max_width: int, min_size: float = 12, weight: float = 0.9,
               tracking: float = 1.55) -> tuple[str, float]:
     """Shrink (down to ``min_size``) then truncate with an ellipsis so text fits."""

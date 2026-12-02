@@ -99,9 +99,14 @@ def shadow_surface(size, radius, blur=14, alpha=110, color=(0, 0, 0)) -> pygame.
 
     def make():
         pad = blur * 2
-        s = pygame.Surface((w + pad * 2, h + pad * 2), pygame.SRCALPHA)
-        pygame.draw.rect(s, (*color, alpha), (pad, pad, w, h), border_radius=radius)
-        return pygame.transform.gaussian_blur(s, max(1, blur // 2))
+        full = (w + pad * 2, h + pad * 2)
+        # Blurring at full size costs tens of ms for big panels. A soft shadow
+        # has no fine detail, so blur a quarter-size copy and scale it back up.
+        k = 4 if blur >= 8 and min(full) >= 64 else 1
+        small = pygame.Surface((max(1, full[0] // k), max(1, full[1] // k)), pygame.SRCALPHA)
+        pygame.draw.rect(small, (*color, alpha), (pad / k, pad / k, w / k, h / k), border_radius=max(0, radius // k))
+        small = pygame.transform.gaussian_blur(small, max(1, blur // (2 * k)))
+        return small if k == 1 else pygame.transform.smoothscale(small, full)
 
     return cached(key, make)
 
