@@ -349,7 +349,13 @@ class Toast:
         self.items: list[list] = []
 
     def show(self, txt, color=theme.CYAN, icon=None, duration=2.2):
+        # Repeating a message that is still on screen just keeps it up longer.
+        for it in self.items:
+            if it[0] == txt:
+                it[3] = max(it[3], duration)
+                return
         self.items.append([txt, color, icon, duration, duration, 0.0])
+        del self.items[:-3]  # never more than three at once
 
     def update(self, dt):
         for it in self.items:

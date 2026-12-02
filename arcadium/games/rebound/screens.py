@@ -154,7 +154,7 @@ class LevelSelect:
             draw_text(surf, "Locked", (body.x + 14, base_y), 14, theme.TEXT_FAINT, anchor="midleft")
         if not open_:
             veil = pygame.Surface(prev.size, pygame.SRCALPHA)
-            veil.fill((8, 10, 22, 190))
+            veil.fill((8, 10, 22, 150))
             surf.blit(veil, prev.topleft)
             icons.draw_icon(surf, "lock", prev.center, 38, theme.TEXT_DIM)
         if sel:
