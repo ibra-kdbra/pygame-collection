@@ -19,8 +19,7 @@ env/
 htmlcov/
 
 # Web build output (pygbag)
-web/build/
-web/stage/
+web/arcadium/
 *.apk
 
 # Local saves / screenshots produced while testing
