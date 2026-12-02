@@ -63,6 +63,7 @@ def thumbnail(surf, t):
 INFO = GameInfo(
     id="noughts",
     title="Noughts & Crosses",
+    short_title="Noughts",
     tagline="Best of five on a classic grid, or go ultimate.",
     description="Line up three marks before your rival does. Play the CPU, a friend on the same screen, or the "
                 "ultimate 9x9 board where every square you choose decides which board your opponent must play "

@@ -57,3 +57,13 @@ def test_settings_overlay_changes_values(app):
     key(pygame.K_ESCAPE)
     app.step(20)
     assert isinstance(app.top, HomeScene)
+
+
+def test_every_card_title_fits(app):
+    from arcadium.games.base import discover
+    from arcadium.gfx.text import fit_vtext
+    from arcadium.hub.home import CARD_W
+
+    for g in discover():
+        text, _ = fit_vtext(g.card_title.upper(), 13, CARD_W - 28, 11, 1.0)
+        assert not text.endswith("…"), f"{g.id}: title too long for a card; set short_title"

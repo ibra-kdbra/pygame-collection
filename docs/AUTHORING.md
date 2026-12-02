@@ -41,6 +41,7 @@ INFO = GameInfo(
     order=10,                         # sort order inside the category
     replaces="Arc Dash",              # legacy title it replaces (docs only), or None
     year_style="One-tap timing game", # short genre note shown in the launcher
+    short_title="",                   # optional shorter name if the title is too long for a card
 )
 ```
 
