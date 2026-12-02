@@ -44,7 +44,12 @@ class GameInfo:
     order: int = 100
     replaces: str | None = None          # legacy game this title replaces (docs only)
     year_style: str = ""                 # genre/era note shown in the launcher
+    short_title: str = ""                # optional shorter name for small launcher cards
     package: str = ""
+
+    @property
+    def card_title(self) -> str:
+        return self.short_title or self.title
 
     def load_scene(self):
         mod_name, _, cls_name = self.entry.partition(":")
