@@ -294,6 +294,7 @@ self.editor = TileEditor(self.app, tilemap, palette, title="Slot 1", accent=INFO
 ```
 
 * `palette` is a list of `PaletteItem(label, tile=id)` or `PaletteItem(label, entity="coin", unique=False)`.
+  The sidebar shows twelve items; for more, page them like `JungleEditor` in `jungle_leap/game.py`.
 * Call `picker.update/draw` or `editor.update/draw` from the scene's own `update/draw`.
 * While play-testing, Esc should return to the editor: override
   `on_pause_request(self) -> bool` on the scene and return True after switching back.

@@ -122,7 +122,9 @@ def shadow(surf, rect, radius=theme.RADIUS_M, blur=14, offset=(0, 8), alpha=110,
 def glow_surface(radius: int, color, strength: float = 1.0, falloff: float = 2.2) -> pygame.Surface:
     """Radial glow meant to be drawn with additive blending."""
     radius = max(2, int(radius))
-    key = ("gl", radius, tuple(color[:3]), round(strength, 2), falloff)
+    # 5% brightness steps: animated glows then reuse a handful of cached surfaces.
+    strength = round(strength * 20) / 20
+    key = ("gl", radius, tuple(color[:3]), strength, falloff)
 
     def make():
         size = radius * 2
