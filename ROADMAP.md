@@ -9,7 +9,7 @@ a screenshot review of every screen it touched, fixes, and then a commit.
 | 1 | Engine (scenes, input, tweening, audio synth, storage, rendering helpers, UI kit) and the launcher hub | Done |
 | 2 | Rewrites of the arcade / hypercasual games | Done |
 | 3 | Rewrites of the classic, board and puzzle games | Done |
-| 4 | Rewrites of the platformers and action games, built-in level editor | In progress (editor done) |
+| 4 | Rewrites of the platformers and action games, built-in level editor | Done |
 | 5 | New original games in genres popular from 2000 to 2020 | In progress |
 | 6 | 3D and pseudo-3D games | In progress (renderer done) |
 | 7 | Web build (WebAssembly), CI, security hardening | Done |
