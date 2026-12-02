@@ -18,6 +18,26 @@ from . import draw
 X, Y, VX, VY, LIFE, MAX, SIZE, END, COLOR, GRAV, DRAG, KIND, GLOW, SPIN, ANG = range(15)
 
 
+# Glows are quantised (radius in 4 px steps, 8 brightness levels) so a busy scene
+# reuses a few dozen cached surfaces instead of minting a new one per particle per frame.
+_GLOW_LEVELS = 8
+
+
+def _glow(radius: float, color, t: float) -> pygame.Surface:
+    r = max(4, (int(radius) + 3) // 4 * 4)
+    level = max(1, min(_GLOW_LEVELS, round(t * _GLOW_LEVELS)))
+    rgb = (int(color[0]), int(color[1]), int(color[2]))
+    key = ("pglow", r, rgb, level)
+
+    def make():
+        out = draw.glow_surface(r, rgb, 0.55).copy()
+        k = 255 * level // _GLOW_LEVELS
+        out.fill((k, k, k), special_flags=pygame.BLEND_MULT)
+        return out
+
+    return draw.cached(key, make)
+
+
 class Particles:
     def __init__(self, density: float = 1.0, limit: int = 1800):
         self.items: list[list] = []
@@ -115,7 +135,7 @@ class Particles:
                 disc = draw.circle_surface(size, c)
                 blits.append((disc, (x - disc.get_width() / 2, y - disc.get_height() / 2)))
             if p[GLOW]:
-                g = draw.glow_surface(int(size * 4 + 4), c, 0.55 * t)
+                g = _glow(size * 4 + 4, c, t)
                 add.append((g, (x - g.get_width() / 2, y - g.get_height() / 2)))
         if blits:
             surf.fblits(blits)

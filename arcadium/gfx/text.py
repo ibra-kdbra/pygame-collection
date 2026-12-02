@@ -254,7 +254,13 @@ def vtext_glow(text: str, size: float, color, weight: float = 0.9, tracking: flo
         pad = blur * 2
         s = pygame.Surface((src.get_width() + pad * 2, src.get_height() + pad * 2), pygame.SRCALPHA)
         s.blit(src, (pad, pad))
-        s = pygame.transform.gaussian_blur(s, blur)
+        # Blur at half size with two box passes: same soft halo, a fraction of the cost.
+        k = 2 if blur >= 6 else 1
+        w, h = s.get_size()
+        small = pygame.transform.smoothscale(s, (max(1, w // k), max(1, h // k))) if k > 1 else s
+        r = max(1, round(blur / k * 0.7))
+        small = pygame.transform.box_blur(pygame.transform.box_blur(small, r), r)
+        s = pygame.transform.smoothscale(small, (w, h)) if k > 1 else small
         surf = pygame.Surface(s.get_size())
         surf.fill((0, 0, 0))
         surf.blit(s, (0, 0))

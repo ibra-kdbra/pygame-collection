@@ -49,12 +49,13 @@ def round_rect_surface(size, radius, color, border=0, border_color=None, ss=3) -
     key = ("rr", w, h, radius, _rgba(color), border, _rgba(border_color) if border_color else None)
 
     def make():
-        big = pygame.Surface((w * ss, h * ss), pygame.SRCALPHA)
-        r = int(radius * ss)
+        k = ss if w * h <= 120_000 else min(ss, 2)  # big panels: 2x is visually identical and far cheaper
+        big = pygame.Surface((w * k, h * k), pygame.SRCALPHA)
+        r = int(radius * k)
         if border and border_color:
             pygame.draw.rect(big, _rgba(border_color), big.get_rect(), border_radius=r)
-            inner = big.get_rect().inflate(-border * 2 * ss, -border * 2 * ss)
-            pygame.draw.rect(big, _rgba(color), inner, border_radius=max(0, r - border * ss))
+            inner = big.get_rect().inflate(-border * 2 * k, -border * 2 * k)
+            pygame.draw.rect(big, _rgba(color), inner, border_radius=max(0, r - border * k))
         else:
             pygame.draw.rect(big, _rgba(color), big.get_rect(), border_radius=r)
         return pygame.transform.smoothscale(big, (w, h))
@@ -105,7 +106,7 @@ def shadow_surface(size, radius, blur=14, alpha=110, color=(0, 0, 0)) -> pygame.
         k = 4 if blur >= 8 and min(full) >= 64 else 1
         small = pygame.Surface((max(1, full[0] // k), max(1, full[1] // k)), pygame.SRCALPHA)
         pygame.draw.rect(small, (*color, alpha), (pad / k, pad / k, w / k, h / k), border_radius=max(0, radius // k))
-        small = pygame.transform.gaussian_blur(small, max(1, blur // (2 * k)))
+        small = soft_blur(small, max(1, blur // (2 * k)))
         return small if k == 1 else pygame.transform.smoothscale(small, full)
 
     return cached(key, make)
@@ -315,11 +316,17 @@ def _dim_surface(size, alpha, color):
     return s
 
 
+def soft_blur(surf: pygame.Surface, radius: int) -> pygame.Surface:
+    """Two box-blur passes: close to a gaussian and several times faster in pygame-ce."""
+    r = max(1, round(radius * 0.7))
+    return pygame.transform.box_blur(pygame.transform.box_blur(surf, r), r)
+
+
 def blurred(surf: pygame.Surface, radius: int = 12, scale: float = 0.25) -> pygame.Surface:
     """Fast blur of a full frame: downscale, gaussian blur, upscale."""
     w, h = surf.get_size()
     small = pygame.transform.smoothscale(surf, (max(1, int(w * scale)), max(1, int(h * scale))))
-    small = pygame.transform.gaussian_blur(small, max(1, int(radius * scale)))
+    small = soft_blur(small, max(1, int(radius * scale)))
     return pygame.transform.smoothscale(small, (w, h))
 
 
