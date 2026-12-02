@@ -118,28 +118,26 @@ def game_shots(out: Path, info, frames: int):
 
 
 def main():
-    args = sys.argv[1:]
-    if not args:
-        print(__doc__)
-        return
-    out = Path(args[0])
-    out.mkdir(parents=True, exist_ok=True)
-    rest = args[1:]
-    frames = 600
-    if "--frames" in rest:
-        i = rest.index("--frames")
-        frames = int(rest[i + 1])
-        del rest[i:i + 2]
-    if "--hub" in rest:
-        rest.remove("--hub")
-        hub_shots(out)
-    ids = rest or ([] if "--hub" in args else [g.id for g in discover()])
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Render screenshots of the launcher, overlays and games.")
+    parser.add_argument("out", type=Path, help="folder for the PNG files")
+    parser.add_argument("games", nargs="*", help="game ids (default: every game)")
+    parser.add_argument("--hub", action="store_true", help="also capture the launcher and shared overlays")
+    parser.add_argument("--frames", type=int, default=600, help="frames to simulate per mode")
+    args = parser.parse_args()
+    if args.out.name.startswith("-"):
+        parser.error("the output folder must not start with '-'")
+    args.out.mkdir(parents=True, exist_ok=True)
+    if args.hub:
+        hub_shots(args.out)
+    ids = args.games or ([] if args.hub else [g.id for g in discover()])
     for gid in ids:
         info = by_id(gid)
         if info is None:
             print("unknown", gid)
             continue
-        game_shots(out, info, frames)
+        game_shots(args.out, info, max(1, args.frames))
         print("shot", gid)
 
 
