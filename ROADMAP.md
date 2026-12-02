@@ -7,13 +7,13 @@ a screenshot review of every screen it touched, fixes, and then a commit.
 |---|---|---|
 | 0 | Audit, license, security policy, project metadata | Done |
 | 1 | Engine (scenes, input, tweening, audio synth, storage, rendering helpers, UI kit) and the launcher hub | Done |
-| 2 | Rewrites of the arcade / hypercasual games | Planned |
-| 3 | Rewrites of the classic, board and puzzle games | Planned |
-| 4 | Rewrites of the platformers and action games, built-in level editor | Planned |
-| 5 | New original games in genres popular from 2000 to 2020 | Planned |
-| 6 | 3D and pseudo-3D games | Planned |
-| 7 | Web build (WebAssembly), CI, security hardening | Planned |
-| 8 | Legacy removal, documentation, full QA pass | Planned |
+| 2 | Rewrites of the arcade / hypercasual games | Done |
+| 3 | Rewrites of the classic, board and puzzle games | Done |
+| 4 | Rewrites of the platformers and action games, built-in level editor | In progress (editor done) |
+| 5 | New original games in genres popular from 2000 to 2020 | In progress |
+| 6 | 3D and pseudo-3D games | In progress (renderer done) |
+| 7 | Web build (WebAssembly), CI, security hardening | Done |
+| 8 | Legacy removal, documentation, full QA pass | In progress |
 
 ## Principles
 
