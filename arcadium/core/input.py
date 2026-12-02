@@ -1,0 +1,281 @@
+"""Unified input: keyboard, mouse, touch and gamepad mapped to named actions.
+
+Scenes ask questions such as ``inp.pressed("confirm")`` or ``inp.axis()`` and
+never need to know which device the player is holding. ``last_device`` lets the
+UI show matching button hints.
+"""
+
+from __future__ import annotations
+
+import math
+
+import pygame
+
+# Standard SDL game-controller button ids (stable across Xbox / PlayStation /
+# Switch pads thanks to SDL's controller database).
+PAD_A, PAD_B, PAD_X, PAD_Y = 0, 1, 2, 3
+PAD_BACK, PAD_GUIDE, PAD_START = 4, 5, 6
+PAD_LS, PAD_RS, PAD_LB, PAD_RB = 7, 8, 9, 10
+PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT = 11, 12, 13, 14
+
+K = pygame
+ACTIONS: dict[str, tuple[tuple[int, ...], tuple[int, ...]]] = {
+    # action: (keyboard keys, pad buttons)
+    "up": ((K.K_UP, K.K_w), (PAD_UP,)),
+    "down": ((K.K_DOWN, K.K_s), (PAD_DOWN,)),
+    "left": ((K.K_LEFT, K.K_a), (PAD_LEFT,)),
+    "right": ((K.K_RIGHT, K.K_d), (PAD_RIGHT,)),
+    "confirm": ((K.K_RETURN, K.K_KP_ENTER, K.K_SPACE), (PAD_A,)),
+    "back": ((K.K_ESCAPE, K.K_BACKSPACE), (PAD_B,)),
+    "pause": ((K.K_ESCAPE, K.K_p), (PAD_START,)),
+    "action": ((K.K_SPACE, K.K_z, K.K_j), (PAD_A,)),
+    "action2": ((K.K_x, K.K_k, K.K_LSHIFT), (PAD_X,)),
+    "action3": ((K.K_c, K.K_l), (PAD_Y,)),
+    "restart": ((K.K_r,), (PAD_BACK,)),
+    "tab_prev": ((K.K_q, K.K_PAGEUP), (PAD_LB,)),
+    "tab_next": ((K.K_e, K.K_PAGEDOWN, K.K_TAB), (PAD_RB,)),
+}
+
+STICK_DEADZONE = 0.28
+NAV_DELAY = 0.38
+NAV_RATE = 0.075
+
+
+class Input:
+    def __init__(self) -> None:
+        self.held_keys: set[int] = set()
+        self.pressed_keys: set[int] = set()
+        self.released_keys: set[int] = set()
+
+        self.mouse_pos = (0, 0)
+        self.mouse_rel = (0, 0)
+        self.mouse_held: set[int] = set()
+        self.mouse_pressed: set[int] = set()
+        self.mouse_released: set[int] = set()
+        self.mouse_moved = False
+        self.wheel = 0
+        self.text = ""
+
+        self.held_pad: set[int] = set()
+        self.pressed_pad: set[int] = set()
+        self.released_pad: set[int] = set()
+        self.axes = [0.0] * 6  # lx, ly, rx, ry, lt, rt
+        self._stick_dirs: set[str] = set()
+        self._stick_pressed: set[str] = set()
+
+        self.last_device = "keyboard"
+        self._controllers: dict[int, object] = {}
+        self._joysticks: dict[int, pygame.joystick.JoystickType] = {}
+        self._nav_timers: dict[str, float] = {}
+        self._nav_fired: set[str] = set()
+        self.consumed = False
+        self._init_pads()
+
+    # ------------------------------------------------------------------ devices
+    def _init_pads(self) -> None:
+        self._ctrl = None
+        try:
+            from pygame._sdl2 import controller as ctrl
+
+            ctrl.init()
+            self._ctrl = ctrl
+        except Exception:  # noqa: S110 - controllers are optional (web, headless)
+            pass
+        try:
+            pygame.joystick.init()
+        except Exception:  # noqa: S110
+            pass
+
+    def _add_device(self, index: int) -> None:
+        try:
+            if self._ctrl and self._ctrl.is_controller(index):
+                pad = self._ctrl.Controller(index)
+                self._controllers[pad.as_joystick().get_instance_id()] = pad
+        except Exception:  # noqa: S110
+            pass
+
+    @property
+    def has_gamepad(self) -> bool:
+        return bool(self._controllers)
+
+    # ------------------------------------------------------------------ frame
+    def begin_frame(self) -> None:
+        self.pressed_keys.clear()
+        self.released_keys.clear()
+        self.mouse_pressed.clear()
+        self.mouse_released.clear()
+        self.pressed_pad.clear()
+        self.released_pad.clear()
+        self._stick_pressed.clear()
+        self._nav_fired.clear()
+        self.mouse_moved = False
+        self.mouse_rel = (0, 0)
+        self.wheel = 0
+        self.text = ""
+        self.consumed = False
+
+    def end_frame(self, dt: float) -> None:
+        """Update key-repeat timers used by :meth:`nav`."""
+        for name in ("up", "down", "left", "right"):
+            if self.held(name):
+                if name in self._nav_timers:
+                    self._nav_timers[name] -= dt
+                else:
+                    self._nav_timers[name] = NAV_DELAY
+            else:
+                self._nav_timers.pop(name, None)
+
+    def process(self, e: pygame.event.Event) -> None:
+        t = e.type
+        if t == pygame.KEYDOWN:
+            self.held_keys.add(e.key)
+            self.pressed_keys.add(e.key)
+            self.last_device = "keyboard"
+        elif t == pygame.KEYUP:
+            self.held_keys.discard(e.key)
+            self.released_keys.add(e.key)
+        elif t == pygame.TEXTINPUT:
+            self.text += e.text
+        elif t == pygame.MOUSEMOTION:
+            self.mouse_pos = e.pos
+            rx, ry = self.mouse_rel
+            self.mouse_rel = (rx + e.rel[0], ry + e.rel[1])
+            self.mouse_moved = True
+            if not getattr(e, "touch", False) and (abs(e.rel[0]) + abs(e.rel[1]) > 1):
+                self.last_device = "mouse"
+        elif t == pygame.MOUSEBUTTONDOWN:
+            self.mouse_pos = e.pos
+            if e.button in (4, 5):  # legacy wheel buttons, handled by MOUSEWHEEL
+                return
+            self.mouse_held.add(e.button)
+            self.mouse_pressed.add(e.button)
+            self.last_device = "touch" if getattr(e, "touch", False) else "mouse"
+        elif t == pygame.MOUSEBUTTONUP:
+            self.mouse_pos = e.pos
+            if e.button in (4, 5):
+                return
+            self.mouse_held.discard(e.button)
+            self.mouse_released.add(e.button)
+        elif t == pygame.MOUSEWHEEL:
+            self.wheel += e.y
+            self.last_device = "mouse"
+        elif t == getattr(pygame, "CONTROLLERDEVICEADDED", -1):
+            self._add_device(e.device_index)
+        elif t == getattr(pygame, "CONTROLLERDEVICEREMOVED", -1):
+            self._controllers.pop(e.instance_id, None)
+        elif t == getattr(pygame, "CONTROLLERBUTTONDOWN", -1):
+            self.held_pad.add(e.button)
+            self.pressed_pad.add(e.button)
+            self.last_device = "gamepad"
+        elif t == getattr(pygame, "CONTROLLERBUTTONUP", -1):
+            self.held_pad.discard(e.button)
+            self.released_pad.add(e.button)
+        elif t == getattr(pygame, "CONTROLLERAXISMOTION", -1):
+            if 0 <= e.axis < 6:
+                self.axes[e.axis] = max(-1.0, min(1.0, e.value / 32767))
+                self._update_stick()
+        elif t in (pygame.WINDOWFOCUSLOST,):
+            self.release_all()
+
+    def _update_stick(self) -> None:
+        lx, ly = self.axes[0], self.axes[1]
+        dirs = set()
+        if lx < -0.55:
+            dirs.add("left")
+        elif lx > 0.55:
+            dirs.add("right")
+        if ly < -0.55:
+            dirs.add("up")
+        elif ly > 0.55:
+            dirs.add("down")
+        if max(abs(lx), abs(ly)) > STICK_DEADZONE:
+            self.last_device = "gamepad"
+        self._stick_pressed |= dirs - self._stick_dirs
+        self._stick_dirs = dirs
+
+    def release_all(self) -> None:
+        self.held_keys.clear()
+        self.mouse_held.clear()
+        self.held_pad.clear()
+        self._stick_dirs.clear()
+        self.axes = [0.0] * 6
+
+    # ------------------------------------------------------------------ queries
+    def pressed(self, action: str) -> bool:
+        if self.consumed:
+            return False
+        keys, pads = ACTIONS[action]
+        if any(k in self.pressed_keys for k in keys) or any(b in self.pressed_pad for b in pads):
+            return True
+        return action in self._stick_pressed
+
+    def held(self, action: str) -> bool:
+        keys, pads = ACTIONS[action]
+        if any(k in self.held_keys for k in keys) or any(b in self.held_pad for b in pads):
+            return True
+        return action in self._stick_dirs
+
+    def released(self, action: str) -> bool:
+        keys, pads = ACTIONS[action]
+        return any(k in self.released_keys for k in keys) or any(b in self.released_pad for b in pads)
+
+    def nav(self, action: str) -> bool:
+        """Like :meth:`pressed` but auto-repeats while held (menus, grids)."""
+        if self.pressed(action):
+            return True
+        timer = self._nav_timers.get(action)
+        if timer is not None and timer <= 0 and action not in self._nav_fired and not self.consumed:
+            self._nav_timers[action] = NAV_RATE
+            self._nav_fired.add(action)
+            return True
+        return False
+
+    def key_pressed(self, key: int) -> bool:
+        return not self.consumed and key in self.pressed_keys
+
+    def key_held(self, key: int) -> bool:
+        return key in self.held_keys
+
+    def clicked(self, button: int = 1) -> bool:
+        return not self.consumed and button in self.mouse_pressed
+
+    def mouse_down(self, button: int = 1) -> bool:
+        return button in self.mouse_held
+
+    def mouse_up(self, button: int = 1) -> bool:
+        return button in self.mouse_released
+
+    def any_pressed(self) -> bool:
+        """Any key, click, tap or pad button this frame (for "press to start")."""
+        if self.consumed:
+            return False
+        ignored = {pygame.K_ESCAPE, pygame.K_F3, pygame.K_F11, pygame.K_F12, pygame.K_p}
+        return bool(self.pressed_keys - ignored) or bool(self.mouse_pressed) or bool(
+            self.pressed_pad - {PAD_START, PAD_B}
+        )
+
+    def tap(self) -> bool:
+        """Primary one-button action: click/tap, Space, Enter, Up or pad A."""
+        return self.clicked(1) or self.pressed("action") or self.pressed("confirm") or self.key_pressed(pygame.K_UP)
+
+    def axis(self) -> tuple[float, float]:
+        """Movement vector from WASD/arrows, d-pad or left stick (length <= 1)."""
+        x = (self.held("right") - self.held("left")) * 1.0
+        y = (self.held("down") - self.held("up")) * 1.0
+        lx, ly = self.axes[0], self.axes[1]
+        if abs(lx) > STICK_DEADZONE or abs(ly) > STICK_DEADZONE:
+            x, y = lx, ly
+        length = math.hypot(x, y)
+        if length > 1:
+            x, y = x / length, y / length
+        return x, y
+
+    def right_axis(self) -> tuple[float, float]:
+        rx, ry = self.axes[2], self.axes[3]
+        if math.hypot(rx, ry) < STICK_DEADZONE:
+            return 0.0, 0.0
+        return rx, ry
+
+    def consume(self) -> None:
+        """Swallow this frame's presses so lower layers do not react twice."""
+        self.consumed = True

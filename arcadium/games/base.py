@@ -1,0 +1,261 @@
+"""Game metadata, discovery and the ``GameScene`` base class.
+
+Adding a game
+-------------
+Create ``arcadium/games/<game_id>/__init__.py`` that defines ``INFO`` (a
+:class:`GameInfo`) and put the scene in ``game.py``. The launcher finds it
+automatically. See ``docs/AUTHORING.md`` for the full guide.
+"""
+
+from __future__ import annotations
+
+import importlib
+import pkgutil
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+import pygame
+
+from ..config import HEIGHT, WIDTH
+from ..core.scene import Scene
+from ..gfx import draw, theme
+from ..gfx.fx import Flash, Shake
+from ..gfx.particles import FloatingText, Particles
+from ..gfx.text import draw_text, draw_vtext
+
+
+@dataclass
+class GameInfo:
+    id: str
+    title: str
+    tagline: str
+    description: str
+    category: str                       # arcade | action | puzzle | classic | 3d
+    entry: str                          # "module:Class" relative to the game package, e.g. "game:OrbitDash"
+    controls: list = field(default_factory=list)   # [("Space / Click", "Dash"), ...]
+    color: tuple = theme.CYAN
+    thumbnail: Callable | None = None   # f(surface, time) draws an animated preview
+    modes: list = field(default_factory=list)      # e.g. ["Easy", "Normal", "Hard"]
+    default_mode: int = 0
+    score_label: str = "Score"
+    higher_is_better: bool = True
+    format_score: Callable | None = None  # f(value) -> str
+    music: str | None = "arcade"
+    order: int = 100
+    replaces: str | None = None          # legacy game this title replaces (docs only)
+    year_style: str = ""                 # genre/era note shown in the launcher
+    package: str = ""
+
+    def load_scene(self):
+        mod_name, _, cls_name = self.entry.partition(":")
+        module = importlib.import_module(f"{self.package}.{mod_name}")
+        return getattr(module, cls_name)
+
+    def fmt(self, value) -> str:
+        if value is None:
+            return "—"
+        if self.format_score:
+            return self.format_score(value)
+        if isinstance(value, float) and not value.is_integer():
+            return f"{value:,.1f}"
+        return f"{int(value):,}"
+
+
+_REGISTRY: list[GameInfo] | None = None
+
+
+def discover() -> list[GameInfo]:
+    """Import every game package's metadata (cheap: gameplay code loads lazily)."""
+    global _REGISTRY
+    if _REGISTRY is not None:
+        return _REGISTRY
+    from .. import games as pkg
+
+    found: list[GameInfo] = []
+    for mod in pkgutil.iter_modules(pkg.__path__):
+        if not mod.ispkg or mod.name.startswith("_"):
+            continue
+        try:
+            module = importlib.import_module(f"{pkg.__name__}.{mod.name}")
+        except Exception as exc:  # a broken game must never take down the launcher
+            print(f"[arcadium] skipped game '{mod.name}': {exc!r}")
+            continue
+        info = getattr(module, "INFO", None)
+        if isinstance(info, GameInfo):
+            info.package = module.__name__
+            found.append(info)
+    order = {c: i for i, c in enumerate(theme.CATEGORY_ORDER)}
+    found.sort(key=lambda g: (order.get(g.category, 99), g.order, g.title))
+    _REGISTRY = found
+    return found
+
+
+def by_id(game_id: str) -> GameInfo | None:
+    for g in discover():
+        if g.id == game_id:
+            return g
+    return None
+
+
+class GameScene(Scene):
+    """Base class for every game.
+
+    Provides particles, floating text, screen shake, flash, score saving and
+    the standard results / pause flow. Subclasses must call
+    ``super().update(dt)`` so those systems advance.
+    """
+
+    pausable = True
+
+    def __init__(self, app, info: GameInfo, mode: str | None = None):
+        super().__init__(app)
+        self.info = info
+        self.mode = mode
+        self.music = info.music
+        self.particles = Particles(density=app.settings["particles"])
+        self.floaters = FloatingText()
+        self.shake = Shake(strength=app.settings.shake)
+        self.flash = Flash()
+        self.score = 0
+        self.over = False
+        self._results: dict | None = None
+        self._results_delay = 0.0
+        self.play_time = 0.0
+        self._freeze = 0.0
+
+    # ------------------------------------------------------------------ persistence
+    @property
+    def data(self) -> dict:
+        """Per-game save dict (unlocked levels, options...). JSON values only."""
+        return self.app.storage.game_data(self.info.id)
+
+    def save(self) -> None:
+        self.app.storage.mark_dirty()
+
+    @property
+    def best(self):
+        return self.app.storage.best(self.info.id, self.mode)
+
+    @property
+    def reduced_motion(self) -> bool:
+        return bool(self.app.settings["reduced_motion"])
+
+    # ------------------------------------------------------------------ flow
+    def game_over(self, score=None, *, won: bool = False, title: str | None = None, subtitle: str = "",
+                  stats: list | None = None, delay: float = 0.9, next_action: Callable | None = None,
+                  next_label: str = "Next", submit: bool = True) -> None:
+        """End the run and show the results screen after ``delay`` seconds."""
+        if self.over:
+            return
+        self.over = True
+        score = self.score if score is None else score
+        new_best = False
+        if submit:
+            new_best = self.app.storage.submit(self.info.id, score, self.mode, self.info.higher_is_better)
+        self._results = dict(score=score, won=won, title=title or ("Victory" if won else "Game Over"),
+                             subtitle=subtitle, stats=stats or [], new_best=new_best,
+                             best=self.app.storage.best(self.info.id, self.mode), next_action=next_action,
+                             next_label=next_label)
+        self._results_delay = delay
+
+    def restart(self) -> None:
+        self.app.launch(self.info, self.mode, replace=True)
+
+    def quit_to_menu(self) -> None:
+        self.app.back_to_hub()
+
+    # ------------------------------------------------------------------ game feel
+    def hitstop(self, seconds: float = 0.05) -> None:
+        """Freeze gameplay for a few frames on a big impact (sells the hit)."""
+        if not self.reduced_motion:
+            self._freeze = max(self._freeze, seconds)
+
+    @property
+    def frozen(self) -> bool:
+        """True during a hitstop: subclasses should skip simulation this frame."""
+        return self._freeze > 0
+
+    # ------------------------------------------------------------------ frame
+    def update(self, dt: float) -> None:
+        if self._freeze > 0:
+            self._freeze -= dt
+        super().update(dt)
+        if not self.over:
+            self.play_time += dt
+        self.particles.update(dt)
+        self.floaters.update(dt)
+        self.shake.update(dt)
+        self.flash.update(dt)
+        if self._results is not None:
+            self._results_delay -= dt
+            if self._results_delay <= 0:
+                from ..hub.overlays import ResultsOverlay
+
+                results, self._results = self._results, None
+                self.app.push(ResultsOverlay(self.app, self, **results))
+
+    def draw_fx(self, surf: pygame.Surface, offset=(0, 0)) -> None:
+        """Particles, floating text and flash. Call at the end of ``draw``."""
+        self.particles.draw(surf, offset)
+        self.floaters.draw(surf, offset)
+        self.flash.draw(surf)
+
+    # ------------------------------------------------------------------ HUD helpers
+    def draw_score(self, surf, value=None, center=(WIDTH // 2, 54), size=44, label: str | None = None,
+                   color=theme.TEXT, glow=None) -> None:
+        value = self.score if value is None else value
+        draw_vtext(surf, self.info.fmt(value), center, size, color, anchor="center", weight=1.1,
+                   glow=glow or self.info.color, glow_strength=0.5, shadow=True)
+        if label:
+            draw_vtext(surf, label.upper(), (center[0], center[1] + size * 0.62 + 10), 12, theme.TEXT_DIM, anchor="center")
+
+    def draw_best(self, surf, pos=(WIDTH - 28, 28), anchor="topright") -> None:
+        best = self.best
+        if best is not None:
+            draw_vtext(surf, f"BEST {self.info.fmt(best)}", pos, 15, theme.TEXT_DIM, anchor=anchor)
+
+    def draw_prompt(self, surf, txt="Press Space or click to start", y=HEIGHT - 110, color=theme.TEXT) -> None:
+        """Pulsing "press to start" pill."""
+        import math
+
+        a = 0.55 + 0.45 * (0.5 + 0.5 * math.sin(self.time * 4))
+        label = txt.upper()
+        from ..gfx.text import measure
+
+        w = measure(label, 16, 1.0) + 48
+        rect = pygame.Rect(0, 0, w, 44)
+        rect.center = (WIDTH // 2, y)
+        draw.round_rect(surf, rect, (*theme.SURFACE, int(210 * a)), 22, 1, (*theme.BORDER, int(255 * a)))
+        draw_vtext(surf, label, rect.center, 16, color, anchor="center", weight=1.0, alpha=int(255 * a))
+
+    def draw_side_panels(self, surf, field: pygame.Rect, stats: list | None = None) -> None:
+        """For portrait games: title + controls on the left, stats on the right."""
+        left = pygame.Rect(0, 0, field.x, HEIGHT)
+        right = pygame.Rect(field.right, 0, WIDTH - field.right, HEIGHT)
+        if left.w < 160:
+            return
+        cx = left.centerx
+        draw_vtext(surf, self.info.title.upper(), (cx, 70), 26, theme.TEXT, anchor="center", weight=1.1,
+                   glow=self.info.color, glow_strength=0.6)
+        draw_vtext(surf, self.info.tagline.upper()[:40], (cx, 108), 11, theme.TEXT_DIM, anchor="center")
+        y = 170
+        for key, action in self.info.controls[:7]:
+            box = pygame.Rect(0, 0, left.w - 70, 46)
+            box.midtop = (cx, y)
+            draw.round_rect(surf, box, (*theme.SURFACE, 200), 12)
+            draw_text(surf, action, (box.x + 14, box.y + 5), 14, theme.TEXT_DIM)
+            draw_vtext(surf, key.upper(), (box.x + 14, box.y + 32), 12, theme.TEXT, anchor="midleft")
+            y += 54
+        cx = right.centerx
+        y = 70
+        rows = [(self.info.score_label, self.info.fmt(self.score))]
+        if self.best is not None:
+            rows.append(("Best", self.info.fmt(self.best)))
+        rows += stats or []
+        for label, value in rows:
+            box = pygame.Rect(0, 0, right.w - 70, 74)
+            box.midtop = (cx, y)
+            draw.round_rect(surf, box, (*theme.SURFACE, 200), 14)
+            draw_vtext(surf, str(label).upper(), (box.centerx, box.y + 20), 12, theme.TEXT_DIM, anchor="center")
+            draw_vtext(surf, str(value), (box.centerx, box.y + 48), 26, theme.TEXT, anchor="center", weight=1.1)
+            y += 86

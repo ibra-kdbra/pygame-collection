@@ -1,0 +1,374 @@
+"""The application: window, main loop, scene stack, transitions and global keys.
+
+The loop is ``async`` so the exact same code runs natively and in the browser
+(WebAssembly via pygbag), where every frame must yield back to the page.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+import time
+import traceback
+
+from .config import FPS, HEIGHT, IS_WEB, MAX_DT, SIZE, TITLE, WIDTH
+
+os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+
+import pygame  # noqa: E402
+
+from .core.audio import Audio  # noqa: E402
+from .core.input import Input  # noqa: E402
+from .core.scene import Scene  # noqa: E402
+from .core.storage import Settings, Storage  # noqa: E402
+from .core.tween import clamp, in_out_cubic  # noqa: E402
+from .gfx import draw, theme  # noqa: E402
+from .gfx.text import draw_vtext  # noqa: E402
+
+
+class App:
+    def __init__(self, headless: bool = False, audio: bool = True, storage: Storage | None = None,
+                 strict: bool | None = None):
+        self.headless = headless
+        self.strict = headless if strict is None else strict
+        if headless:
+            os.environ["SDL_VIDEODRIVER"] = "dummy"
+            os.environ["SDL_AUDIODRIVER"] = "dummy"
+        pygame.init()
+        self.storage = storage or Storage()
+        self.settings = Settings(self.storage)
+        self.screen = self._open_window()
+        self.input = Input()
+        self.audio = Audio(self.settings, enabled=audio and not headless)
+        self.clock = pygame.time.Clock()
+        self.stack: list[Scene] = []
+        self.running = True
+        self.time = 0.0
+        self.frame_count = 0
+        self.fps = float(FPS)
+        self._fade_from: pygame.Surface | None = None
+        self._fade_t = 1.0
+        self._fade_dur = 0.35
+        self._dt = 1 / FPS
+        self._game_started_at = 0.0
+        self.current_game = None
+        from .hub.overlays import Toast
+
+        self.toasts = Toast()
+        self.audio.warm("hover", "click", "back", "tick", "toggle", "open")
+        self._scanlines = None
+
+    # ------------------------------------------------------------------ window
+    def _open_window(self) -> pygame.Surface:
+        pygame.display.set_caption(TITLE)
+        if IS_WEB or self.headless:
+            screen = pygame.display.set_mode(SIZE)
+        else:
+            flags = pygame.SCALED | pygame.RESIZABLE
+            try:
+                screen = pygame.display.set_mode(SIZE, flags, vsync=1)
+            except pygame.error:
+                screen = pygame.display.set_mode(SIZE, flags)
+            try:
+                pygame.display.set_icon(_make_icon())
+            except pygame.error:
+                pass
+        return screen
+
+    def set_fullscreen(self, on: bool) -> None:
+        if IS_WEB or self.headless:
+            return
+        if bool(on) != bool(self.settings["fullscreen"]) or on != _is_fullscreen():
+            try:
+                pygame.display.toggle_fullscreen()
+            except pygame.error:
+                return
+        self.settings["fullscreen"] = bool(on)
+
+    # ------------------------------------------------------------------ scenes
+    @property
+    def top(self) -> Scene | None:
+        return self.stack[-1] if self.stack else None
+
+    def _begin_fade(self, duration: float = 0.35) -> None:
+        if self.headless or not self.stack:
+            return
+        self._fade_from = self.screen.copy()
+        self._fade_t = 0.0
+        self._fade_dur = 0.18 if self.settings["reduced_motion"] else duration
+
+    def push(self, scene: Scene, fade: bool | None = None) -> Scene:
+        if fade is None:
+            fade = not scene.overlay
+        if fade:
+            self._begin_fade()
+        self.stack.append(scene)
+        scene.enter()
+        return scene
+
+    def pop(self, scene: Scene | None = None, fade: bool | None = None) -> None:
+        if not self.stack:
+            return
+        target = scene or self.stack[-1]
+        if target not in self.stack:
+            return
+        if fade is None:
+            fade = not target.overlay
+        if fade:
+            self._begin_fade()
+        idx = self.stack.index(target)
+        removed = self.stack[idx:]
+        self.stack = self.stack[:idx]
+        for s in reversed(removed):
+            s.exit()
+        if self.top:
+            self.top.resume()
+        if not self.stack:
+            self.running = False
+
+    def replace(self, scene: Scene) -> Scene:
+        self._begin_fade()
+        if self.stack:
+            old = self.stack.pop()
+            old.exit()
+        self.stack.append(scene)
+        scene.enter()
+        return scene
+
+    # ------------------------------------------------------------------ games
+    def launch(self, info, mode: str | None = None, replace: bool = False) -> None:
+        from .hub.overlays import HelpOverlay
+
+        self._end_game_session()
+        # drop every scene above the game (results / pause overlays) before swapping
+        while self.stack and self.stack[-1].overlay:
+            self.stack.pop().exit()
+        cls = info.load_scene()
+        scene = cls(self, info, mode)
+        if replace and self.stack and self.stack[-1] is self.current_game:
+            self.replace(scene)
+        else:
+            self.push(scene)
+        self.current_game = scene
+        self._game_started_at = self.time
+        entry = self.storage.game(info.id)
+        if not entry.get("seen_help") and not self.headless:
+            entry["seen_help"] = True
+            self.storage.mark_dirty()
+            self.push(HelpOverlay(self, info, blur=False, start_prompt=True))
+
+    def _end_game_session(self) -> None:
+        if self.current_game is not None:
+            self.storage.record_play(self.current_game.info.id, self.time - self._game_started_at)
+            self.current_game = None
+
+    def back_to_hub(self) -> None:
+        self._end_game_session()
+        self._begin_fade()
+        while len(self.stack) > 1:
+            self.stack.pop().exit()
+        if self.top:
+            self.top.resume()
+        self.storage.flush()
+
+    # ------------------------------------------------------------------ loop
+    def handle_event(self, e: pygame.event.Event) -> None:
+        if e.type == pygame.QUIT:
+            self.running = False
+            return
+        if e.type in (pygame.WINDOWFOCUSLOST, pygame.WINDOWMINIMIZED):
+            self.auto_pause()
+        if e.type == pygame.KEYDOWN:
+            if e.key == pygame.K_F11 or (e.key == pygame.K_RETURN and e.mod & pygame.KMOD_ALT):
+                self.set_fullscreen(not self.settings["fullscreen"])
+                return
+            if e.key == pygame.K_F3:
+                self.settings["show_fps"] = not self.settings["show_fps"]
+            if e.key == pygame.K_F12:
+                self.screenshot()
+        self.input.process(e)
+        if self.top:
+            self.top.handle(e)
+
+    def auto_pause(self) -> None:
+        from .hub.overlays import PauseOverlay
+
+        top = self.top
+        if top is not None and top.pausable and not getattr(top, "over", False):
+            self.push(PauseOverlay(self, top))
+
+    def frame(self, dt: float) -> None:
+        self.time += dt
+        self._dt = dt
+        self.frame_count += 1
+        self.input.begin_frame()
+        for e in pygame.event.get():
+            self.handle_event(e)
+        top = self.top
+        if top is None:
+            self.running = False
+            return
+        if top.pausable and not getattr(top, "over", False) and self.input.pressed("pause"):
+            self.input.consume()
+            self.auto_pause()
+            top = self.top
+        self._update_music()
+        self.audio.update(dt)
+        try:
+            top.update(dt)
+        except Exception:
+            self._recover(top)
+        self.toasts.update(dt)
+        self.storage.update(dt)
+        self.input.end_frame(dt)
+        self.draw()
+
+    def _update_music(self) -> None:
+        for s in reversed(self.stack):
+            if not s.overlay:
+                self.audio.play_music(s.music)
+                return
+
+    def _recover(self, scene: Scene) -> None:
+        """A crashing game must not take the whole collection down."""
+        if self.strict:
+            raise
+        traceback.print_exc()
+        if scene is self.current_game or (self.current_game and self.current_game in self.stack):
+            self.back_to_hub()
+            self.toasts.show("That game hit an error and was closed", theme.RED, "info")
+        else:
+            self.pop(scene)
+
+    def draw(self) -> None:
+        surf = self.screen
+        # draw from the first opaque scene upwards
+        start = len(self.stack) - 1
+        while start > 0 and self.stack[start].overlay:
+            start -= 1
+        for scene in self.stack[start:]:
+            try:
+                scene.draw(surf)
+            except Exception:
+                self._recover(scene)
+                return
+        if self._fade_from is not None:
+            self._fade_t += self._dt
+            k = clamp(self._fade_t / self._fade_dur)
+            if k >= 1:
+                self._fade_from = None
+            else:
+                self._fade_from.set_alpha(int(255 * (1 - in_out_cubic(k))))
+                surf.blit(self._fade_from, (0, 0))
+        if self.settings["crt"]:
+            surf.blit(self._scanline_surface(), (0, 0))
+        self.toasts.draw(surf)
+        if self.settings["show_fps"]:
+            draw_vtext(surf, f"{self.fps:4.0f} FPS", (12, HEIGHT - 12), 12, theme.LIME, anchor="bottomleft",
+                       shadow=True)
+        if not self.headless:
+            pygame.display.flip()
+
+    def _scanline_surface(self) -> pygame.Surface:
+        if self._scanlines is None:
+            s = pygame.Surface(SIZE, pygame.SRCALPHA)
+            for y in range(0, HEIGHT, 3):
+                pygame.draw.line(s, (0, 0, 0, 46), (0, y), (WIDTH, y))
+            s.blit(draw.vignette(SIZE, 120), (0, 0))
+            self._scanlines = s
+        return self._scanlines
+
+    def screenshot(self) -> None:
+        if IS_WEB:
+            return
+        try:
+            folder = self.storage.path.parent / "screenshots"
+            folder.mkdir(parents=True, exist_ok=True)
+            name = folder / time.strftime("arcadium-%Y%m%d-%H%M%S.png")
+            pygame.image.save(self.screen, str(name))
+            self.toasts.show("Screenshot saved", theme.GREEN, "check")
+        except (OSError, pygame.error):
+            self.toasts.show("Could not save screenshot", theme.RED, "info")
+
+    async def run(self) -> None:
+        while self.running:
+            raw = self.clock.tick(FPS) / 1000.0
+            dt = min(raw, MAX_DT)
+            if raw > 0:
+                self.fps += (1.0 / raw - self.fps) * 0.05
+            self.frame(dt)
+            await asyncio.sleep(0)
+        self._end_game_session()
+        self.storage.flush()
+        if not IS_WEB:
+            pygame.quit()
+
+    def step(self, frames: int = 1, dt: float = 1 / 60) -> None:
+        """Advance the app synchronously (tests, tools)."""
+        for _ in range(frames):
+            if not self.running:
+                return
+            self.frame(dt)
+
+
+def _is_fullscreen() -> bool:
+    try:
+        return bool(pygame.display.get_surface().get_flags() & pygame.FULLSCREEN)
+    except (pygame.error, AttributeError):
+        return False
+
+
+def _make_icon() -> pygame.Surface:
+    from .gfx.text import vtext
+
+    s = pygame.Surface((64, 64), pygame.SRCALPHA)
+    s.blit(draw.gradient_round_rect((64, 64), 16, theme.shade(theme.CYAN, 1.1), theme.shade(theme.BLUE, 0.8)), (0, 0))
+    glyph = vtext("A", 34, theme.TEXT_DARK, 1.4)
+    s.blit(glyph, glyph.get_rect(center=(32, 35)))
+    return s
+
+
+def build(argv: list[str] | None = None) -> App:
+    """Create the app and its first scene from command line options."""
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="arcadium", description="Arcadium game collection")
+    parser.add_argument("--game", help="launch a game directly by id")
+    parser.add_argument("--mode", help="game mode to launch with --game")
+    parser.add_argument("--no-audio", action="store_true", help="disable sound")
+    parser.add_argument("--skip-intro", action="store_true", help="skip the animated intro")
+    parser.add_argument("--list", action="store_true", help="print the game ids and exit")
+    args = parser.parse_args(argv if argv is not None else ([] if IS_WEB else sys.argv[1:]))
+
+    from .games.base import by_id, discover
+
+    if args.list:
+        for g in discover():
+            print(f"{g.id:20} {g.category:8} {g.title}")
+        raise SystemExit(0)
+
+    app = App(audio=not args.no_audio)
+    from .hub.home import HomeScene
+    from .hub.settings import apply_display
+    from .hub.splash import SplashScene
+
+    apply_display(app)
+    home = HomeScene(app)
+    app.push(home, fade=False)
+    if args.game:
+        info = by_id(args.game)
+        if info is None:
+            print(f"Unknown game '{args.game}'. Use --list to see ids.")
+        else:
+            mode = args.mode if args.mode in info.modes else (info.modes[info.default_mode] if info.modes else None)
+            home.select(info.id)
+            app.launch(info, mode)
+    elif not args.skip_intro:
+        app.push(SplashScene(app), fade=False)
+    return app
+
+
+async def main_async(argv: list[str] | None = None) -> None:
+    app = build(argv)
+    await app.run()
