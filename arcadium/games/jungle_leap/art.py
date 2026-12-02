@@ -989,7 +989,9 @@ class Background:
     def _trunk(self, rng):
         p = self.p
         w, h = 72, HEIGHT + 120
-        s = pygame.Surface((w, h), pygame.SRCALPHA)
+        key = (255, 0, 255)
+        s = pygame.Surface((w, h))
+        s.fill(key)
         tw = rng.randint(30, 44)
         x0 = (w - tw) // 2
         pygame.draw.rect(s, p["trunk"], (x0, 0, tw, h))
@@ -998,18 +1000,21 @@ class Background:
             y = rng.randint(60, h - 20)
             pygame.draw.line(s, _mul(p["trunk"], 0.7), (x0 + rng.randint(6, tw - 6), y), (x0 + rng.randint(6, tw - 6), y + rng.randint(16, 40)), 2)
         pygame.draw.polygon(s, p["trunk"], [(x0 - 14, h), (x0 + 6, h - 90), (x0 + tw - 6, h - 90), (x0 + tw + 14, h)])
+        s = s.convert()
+        s.set_colorkey(key, pygame.RLEACCEL)  # hard-edged shapes: a colour key blits much faster than per-pixel alpha
         return s
 
     def _make_shafts(self):
+        """Soft light beams; blitted with their own per-pixel alpha (cheaper than animating surface alpha)."""
         shafts = []
-        for w, skew, alpha in ((150, 150, 30), (90, 170, 24), (200, 120, 18)):
-            s = pygame.Surface((w + skew, HEIGHT), pygame.SRCALPHA)
-            for y in range(0, HEIGHT, 6):
-                k = y / HEIGHT
+        for w, skew, alpha in ((150, 150, 44), (90, 170, 36), (200, 120, 28)):
+            s = pygame.Surface((w + skew, 560), pygame.SRCALPHA)
+            for y in range(0, 560, 6):
+                k = y / 560
                 a = int(alpha * (1 - k * 0.8))
                 x0 = skew * k
                 pygame.draw.rect(s, (255, 248, 200, a), (x0, y, w * (0.6 + 0.4 * k), 6))
-            shafts.append(s)
+            shafts.append(s.convert_alpha())
         return shafts
 
     def _fg_vine(self, rng):
@@ -1029,23 +1034,23 @@ class Background:
 
     # -- drawing
     def draw_back(self, surf, cam_x, cam_y, t, cam_max_y=0):
-        surf.blit(self.sky, (0, 0))
         drop = max(0.0, cam_max_y - cam_y)
-        # far ridges
-        fx = -int(cam_x * 0.06) % self.far.get_width()
-        y = 300 + int(drop * 0.05)
-        self._tile_x(surf, self.far, fx, y)
-        surf.fill(self.p["far"], (0, y + self.far.get_height() - 1, WIDTH, HEIGHT))
+        far_y = 300 + int(drop * 0.05)
+        mid_y = 400 + int(drop * 0.1) - (0 if not self.night else 40)
+        far_h, mid_h = self.far.get_height(), self.mid.get_height()
+        # Everything below the far ridge is overpainted, so the sky only needs the rows above it.
+        sky_h = min(HEIGHT, far_y + far_h)
+        surf.blit(self.sky, (0, 0), (0, 0, WIDTH, sky_h))
+        # far ridges, then a flat fill down to where the mid layer's own fill takes over
+        self._tile_x(surf, self.far, -int(cam_x * 0.06) % self.far.get_width(), far_y)
+        surf.fill(self.p["far"], (0, far_y + far_h - 1, WIDTH, max(0, mid_y + mid_h - (far_y + far_h) + 1)))
         # mid trees or temples
-        mx = -int(cam_x * 0.14) % self.mid.get_width()
-        y = 400 + int(drop * 0.1) - (0 if not self.night else 40)
-        self._tile_x(surf, self.mid, mx, y)
-        surf.fill(self.p["mid"], (0, y + self.mid.get_height() - 1, WIDTH, HEIGHT))
+        self._tile_x(surf, self.mid, -int(cam_x * 0.14) % self.mid.get_width(), mid_y)
+        surf.fill(self.p["mid"], (0, mid_y + mid_h - 1, WIDTH, HEIGHT))
         # light shafts or fireflies sit between the far and near layers
         if self.shafts:
             for i, s in enumerate(self.shafts):
                 x = (200 + i * 380 - int(cam_x * 0.1) + int(30 * math.sin(t * 0.25 + i))) % (WIDTH + 400) - 200
-                s.set_alpha(int(150 + 90 * math.sin(t * 0.5 + i * 2)))
                 surf.blit(s, (x, 0))
         # near trunks
         for i, sx in enumerate(self.trunk_x):
@@ -1059,7 +1064,7 @@ class Background:
                 x = (fx - cam_x * 0.5 + 60 * math.sin(t * sp + ph)) % (WIDTH + 80) - 40
                 y = 200 + (fy + 40 * math.sin(t * sp * 0.8 + ph * 2)) % 460 + drop * 0.1
                 a = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(t * 2.2 * sp + ph * 3))
-                g = draw.glow_surface(9, self.p["glow"], a)
+                g = draw.glow_surface(9, self.p["glow"], round(a * 6) / 6)  # few levels so the sprite stays cached
                 surf.blit(g, (x - g.get_width() // 2, y - g.get_height() // 2), special_flags=pygame.BLEND_ADD)
 
     @staticmethod

@@ -228,6 +228,7 @@ class SpectreHunter(GameScene):
         self.arena_sealed = False
         self.boss_done = False
         self.cam_floor = 0.0
+        self._chunk_bounds = {}
         self.motes_got = 0
         self.kills = 0
         self.hits_taken = 0
@@ -300,6 +301,7 @@ class SpectreHunter(GameScene):
     def _prerender(self):
         """Bake every tile chunk now so scrolling never hitches."""
         m = self.m
+        self._chunk_bounds = {}
         per = 480 // T
         for cy in range(-(-m.rows // per)):
             for cx in range(-(-m.cols // per)):
@@ -311,12 +313,12 @@ class SpectreHunter(GameScene):
         m = self.m
         for _spr, x, y, n in self.decor:
             if n == "candelabra":
-                self.lights.append((x, y - 48, 150, (255, 190, 110), 0.7))
+                self.lights.append((x, y - 48, 120, (255, 190, 110), 0.75))
         if th["interior"] and not self.endless:
             for c in range(8, m.cols, 11):
                 for r in range(m.rows - 7, 0, -1):
                     if m.get(c, r) == 0 and m.get(c, r - 1) == 0:
-                        self.lights.append((c * T + T / 2, (m.rows - 8) * T, 210, th["light"], 0.7))
+                        self.lights.append((c * T + T / 2, (m.rows - 8) * T, 175, th["light"], 0.75))
                         self.decor.append((None, c * T + T / 2, (m.rows - 8) * T, "sconce"))
                         break
 
@@ -409,7 +411,7 @@ class SpectreHunter(GameScene):
         self.decor += art.make_decor(m, self.theme, seed=col0 * 7 + self.shifted, c0=col0, c1=col0 + w)
         for _spr, x, y, n in self.decor[-12:]:
             if n == "candelabra":
-                self.lights.append((x, y - 48, 150, (255, 190, 110), 0.7))
+                self.lights.append((x, y - 48, 120, (255, 190, 110), 0.75))
 
     @property
     def distance(self) -> float:
@@ -1192,7 +1194,7 @@ class SpectreHunter(GameScene):
                 draw.glow(surf, (sx, sy), (int(r) + 7) // 8 * 8, col, round(st * 10) / 10)
 
     def _draw_world(self, surf, off):
-        m, cam = self.m, self.cam
+        cam = self.cam
         ox, oy = off
         vx0, vx1 = cam.x - 120, cam.x + WIDTH + 120
         t = self.time
@@ -1229,7 +1231,7 @@ class SpectreHunter(GameScene):
                 k = ln["k"]
                 self.glow(ln["x"], ln["y"] - 40, 120 + int(110 * k), (255, 190, 100) if k > 0.5 else (90, 130, 190),
                           (0.35 + 0.55 * k) * (1 + 0.06 * math.sin(ln["t"] * 8)))
-        m.draw(surf, off)
+        self._draw_tiles(surf, off)
         self._draw_dynamic_tiles(surf, off)
         for h in self.hearts:
             if vx0 < h.x < vx1:
@@ -1256,6 +1258,31 @@ class SpectreHunter(GameScene):
             self.glow(b.x, b.y, 64 if b.big else 48, (255, 190, 100), 0.9)
             pygame.draw.line(surf, (255, 200, 110), (x, y), (x - b.vx * 0.022, y - b.vy * 0.022), 3 if b.big else 2)
         self.player.draw(self, surf, off)
+
+    def _draw_tiles(self, surf, off):
+        """Same as TileMap.draw but blits only the opaque part of each chunk (most of the upper
+        chunks are empty sky, and blitting them is the single biggest cost of a frame)."""
+        m = self.m
+        ox, oy = int(off[0]), int(off[1])
+        per = max(1, m._chunk_px // m.tile)
+        size = per * m.tile
+        c0, c1 = max(0, (-ox) // size), min((m.cols - 1) // per, (WIDTH - ox) // size)
+        r0, r1 = max(0, (-oy) // size), min((m.rows - 1) // per, (HEIGHT - oy) // size)
+        bounds = self._chunk_bounds
+        for cy in range(r0, r1 + 1):
+            for cx in range(c0, c1 + 1):
+                key = (cx, cy)
+                chunk = m._chunks.get(key)
+                if chunk is None or key in m._dirty_chunks:
+                    chunk = m._render_chunk(cx, cy)
+                    m._dirty_chunks.discard(key)
+                    bounds.pop(key, None)
+                rect = bounds.get(key)
+                if rect is None or rect[0] is not chunk:
+                    rect = bounds[key] = (chunk, chunk.get_bounding_rect())
+                area = rect[1]
+                if area.w:
+                    surf.blit(chunk, (cx * size + ox + area.x, cy * size + oy + area.y), area)
 
     def _draw_dynamic_tiles(self, surf, off):
         m = self.m

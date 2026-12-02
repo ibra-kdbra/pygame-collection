@@ -39,6 +39,11 @@ def build_map(level: LevelDef) -> TileMap:
     m = TileMap.from_ascii(level.art, LEGEND, ENTITY_CHARS, tile=TILE, kinds=KINDS)
     m.meta["theme"] = level.theme
     m.meta["name"] = level.name
+    # the art grid holds one character per cell, so pickups sitting in a pond leave a dry hole in it
+    for e in m.entities:
+        c, r = e["c"], e["r"]
+        if e["type"] in ("fruit", "gem", "heart") and m.get(c, r) == 0 and POOL in (m.get(c - 1, r), m.get(c + 1, r)):
+            m.set(c, r, POOL)
     return m
 
 

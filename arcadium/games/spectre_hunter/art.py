@@ -432,6 +432,25 @@ def _strip(theme_name, kind, w=WIDTH, h=330):
     return s
 
 
+def _moon(theme_name):
+    """Moon disc and soft halo baked into one alpha sprite (an additive halo every frame was costly)."""
+    th = THEMES[theme_name]
+    r = 70 if theme_name != "finale" else 120
+    half = int(r * 2.6)
+    k = SS
+    big = pygame.Surface((half * 2 * k, half * 2 * k), pygame.SRCALPHA)
+    c = (half * k, half * k)
+    base = mulc(th["moon"], 0.8)
+    for i in range(16, 0, -1):
+        f = i / 16
+        a = int(70 * (1 - f) ** 2.2) + 2
+        pygame.draw.circle(big, (*base, a), c, int(half * k * f))
+    pygame.draw.circle(big, (*th["moon"], 255), c, r * k)
+    pygame.draw.circle(big, (*mulc(th["moon"], 0.86), 255), (c[0] - r * k * 0.3, c[1] - r * k * 0.1), r * k * 0.22)
+    pygame.draw.circle(big, (*mulc(th["moon"], 0.9), 255), (c[0] + r * k * 0.35, c[1] + r * k * 0.3), r * k * 0.16)
+    return pygame.transform.smoothscale(big, (half * 2, half * 2))
+
+
 def _fog(theme_name, h=150):
     th = THEMES[theme_name]
     s = pygame.Surface((WIDTH, h), pygame.SRCALPHA)
@@ -479,9 +498,20 @@ class Scenery:
             cached = dict(sky=_sky(theme_name), far=_strip(theme_name, "far"), mid=_strip(theme_name, "mid"),
                           fog=_fog(theme_name), fg=_foreground(theme_name))
             if theme_name == "manor":
-                cached["moonbeams"] = _beams()
+                # the beams never move, so bake them into the sky instead of adding them every frame
+                cached["sky"].blit(_beams(), (0, 0), special_flags=pygame.BLEND_ADD)
+            cached["moon"] = _moon(theme_name)
             _SCENERY[theme_name] = cached
         self.l = cached
+        # crop each strip to its used rows: the empty top of a skyline strip costs as much to blit as the rest
+        self.crop = {}
+        for k in ("far", "mid", "fog", "fg"):
+            strip = cached[k]
+            r = strip.get_bounding_rect()
+            if r.h:
+                self.crop[k] = (strip.subsurface((0, r.y, strip.get_width(), r.h)).copy(), r.y)
+            else:
+                self.crop[k] = (strip, 0)
 
     def draw(self, surf, cam_x, cam_y, t, view_h=HEIGHT, world_h=HEIGHT):
         th, L = self.th, self.l
@@ -490,32 +520,29 @@ class Scenery:
         span = max(0, world_h - view_h)
         vy = cam_y / span if span else 0.0
         if not th["interior"]:
-            mx = WIDTH * 0.74 - cam_x * 0.02
-            my = 120 + vy * 90
-            moon_r = 70 if self.name != "finale" else 120
-            draw.glow(surf, (mx, my), moon_r * 3, mulc(th["moon"], 0.7), 0.65)
-            pygame.draw.circle(surf, th["moon"], (mx, my), moon_r)
-            pygame.draw.circle(surf, mulc(th["moon"], 0.86), (mx - moon_r * 0.3, my - moon_r * 0.1), moon_r * 0.22)
-            pygame.draw.circle(surf, mulc(th["moon"], 0.9), (mx + moon_r * 0.35, my + moon_r * 0.3), moon_r * 0.16)
+            mx = int(WIDTH * 0.74 - cam_x * 0.02)
+            my = int(120 + vy * 90)
+            spr = self.l["moon"]
+            surf.blit(spr, (mx - spr.get_width() // 2, my - spr.get_height() // 2))
         if self.name == "roofs":
             self._clock(surf, cam_x, vy, t)
-        if self.name == "manor":
-            surf.blit(L["moonbeams"], (0, 0), special_flags=pygame.BLEND_ADD)
-        self._tile(surf, L["far"], cam_x * 0.12, 640 - 330 - vy * 70)
-        self._tile(surf, L["mid"], cam_x * 0.3, 620 - 330 - vy * 40)
-        self._tile(surf, L["fog"], cam_x * 0.45 + t * 14, HEIGHT - 330 - vy * 20)
+        self._tile(surf, "far", cam_x * 0.12, 640 - 330 - vy * 70)
+        self._tile(surf, "mid", cam_x * 0.3, 620 - 330 - vy * 40)
+        self._tile(surf, "fog", cam_x * 0.45 + t * 14, HEIGHT - 330 - vy * 20)
 
     def draw_front(self, surf, cam_x, cam_y, t, view_h=HEIGHT, world_h=HEIGHT):
-        L = self.l
         span = max(0, world_h - view_h)
         vy = cam_y / span if span else 0.0
-        self._tile(surf, L["fog"], cam_x * 1.2 + t * 30 + 400, HEIGHT - 170 + vy * 20)
-        self._tile(surf, L["fg"], cam_x * 1.55, HEIGHT - 150 + vy * 80, wrap=WIDTH * 2)
+        self._tile(surf, "fog", cam_x * 1.2 + t * 30 + 400, HEIGHT - 170 + vy * 20)
+        self._tile(surf, "fg", cam_x * 1.55, HEIGHT - 150 + vy * 80, wrap=WIDTH * 2)
 
-    @staticmethod
-    def _tile(surf, strip, offset, y, wrap=WIDTH):
+    def _tile(self, surf, name, offset, y, wrap=WIDTH):
+        strip, dy = self.crop[name]
+        if y + dy >= HEIGHT or y + dy + strip.get_height() <= 0:
+            return
         x = -(offset % wrap)
         w = strip.get_width()
+        y += dy
         while x < WIDTH:
             surf.blit(strip, (x, y))
             x += w

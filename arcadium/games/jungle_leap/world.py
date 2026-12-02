@@ -1210,7 +1210,7 @@ class World:
             surf.blit(img, (x - 15, y - 15))
         elif it.kind == "gem":
             near = abs(self.player.cx - it.x) < 260 and abs(self.player.b.y - it.y) < 260
-            g = draw.glow_surface(34 if near else 22, (140, 240, 255), 0.55 + 0.3 * math.sin(t * 4))
+            g = draw.glow_surface(34 if near else 22, (140, 240, 255), round((0.55 + 0.3 * math.sin(t * 4)) * 6) / 6)
             surf.blit(g, (x - g.get_width() // 2, y - g.get_height() // 2), special_flags=pygame.BLEND_ADD)
             img = art.gem_sprite(th)
             surf.blit(img, (x - 18, y - 18))
@@ -1228,7 +1228,7 @@ class World:
         x, y = int(tt.x) + ox, int(tt.y) + oy
         surf.blit(img, (x - img.get_width() // 2, y - img.get_height() + 4))
         if tt.lit:
-            g = draw.glow_surface(30 + int(6 * math.sin(t * 5)) + int(30 * tt.flash), (255, 190, 80), 0.8)
+            g = draw.glow_surface(30 + int(6 * math.sin(t * 5)) + int(30 * tt.flash) // 2 * 2, (255, 190, 80), 0.8)
             surf.blit(g, (x - g.get_width() // 2, y - 70 - g.get_height() // 2), special_flags=pygame.BLEND_ADD)
 
     def _draw_crumble(self, surf, cr, ox, oy):
@@ -1259,7 +1259,7 @@ class World:
             surf.fill(art.pal(th)["canopy"] if th == "canopy" else (30, 20, 60), clip)
             surf.blit(rot, rot.get_rect(center=(x, y - 50)))
             surf.set_clip(old)
-            g = draw.glow_surface(64, (150, 255, 220) if th == "canopy" else (200, 150, 255), 0.5 + 0.2 * math.sin(t * 3))
+            g = draw.glow_surface(64, (150, 255, 220) if th == "canopy" else (200, 150, 255), round((0.5 + 0.2 * math.sin(t * 3)) * 8) / 8)
             surf.blit(g, (x - g.get_width() // 2, y - 50 - g.get_height() // 2), special_flags=pygame.BLEND_ADD)
         else:
             arch = art.goal_frame(th)
