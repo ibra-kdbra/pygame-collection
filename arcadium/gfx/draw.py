@@ -58,7 +58,14 @@ def round_rect_surface(size, radius, color, border=0, border_color=None, ss=3) -
             pygame.draw.rect(big, _rgba(color), inner, border_radius=max(0, r - border * k))
         else:
             pygame.draw.rect(big, _rgba(color), big.get_rect(), border_radius=r)
-        return pygame.transform.smoothscale(big, (w, h))
+        out = pygame.transform.smoothscale(big, (w, h))
+        # Downscaling loses a little precision (alpha 253, colours ~1% dark), so repaint the
+        # interior exactly and keep only the anti-aliased rim from the supersampled version.
+        inset = border + 1 if border and border_color else 1
+        inner = pygame.Rect(0, 0, w, h).inflate(-2 * inset, -2 * inset)
+        if inner.w > 0 and inner.h > 0:
+            pygame.draw.rect(out, _rgba(color), inner, border_radius=max(0, int(radius) - inset))
+        return out
 
     if w <= 0 or h <= 0:
         return pygame.Surface((1, 1), pygame.SRCALPHA)
