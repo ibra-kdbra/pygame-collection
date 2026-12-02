@@ -219,17 +219,20 @@ class ResultsOverlay(Overlay):
     def draw(self, surf):
         self.draw_backdrop(surf)
         has_stats = bool(self.stats)
-        h = 440 + (64 if has_stats else 0)
+        h = 440 + (64 if has_stats else 0) + (16 if self.subtitle else 0)
         rect = self.panel_rect(560, h)
         accent = theme.GREEN if self.won else self.info.color
         self.draw_panel(surf, rect, accent)
         y = rect.y + 56
         draw_vtext(surf, self.title.upper(), (rect.centerx, y), 38, theme.TEXT, anchor="center", weight=1.2,
                    glow=accent, glow_strength=0.55)
-        y += 40
         if self.subtitle:
-            draw_text(surf, self.subtitle, (rect.centerx, y), 16, theme.TEXT_DIM, anchor="center")
-        y += 30
+            y += 46
+            draw_text(surf, self.subtitle, (rect.centerx, y), 16, theme.TEXT_DIM, anchor="center",
+                      max_width=rect.w - 60)
+            y += 40
+        else:
+            y += 70
         draw_vtext(surf, self.info.score_label.upper(), (rect.centerx, y), 13, theme.TEXT_DIM, anchor="center")
         y += 58
         if isinstance(self.score, int | float):
