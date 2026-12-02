@@ -11,7 +11,7 @@ from ...config import HEIGHT, WIDTH
 from ...core.tilemap import SOLID, LevelError, TileMap
 from ...core.tween import clamp
 from ...gfx import draw, icons, theme
-from ...gfx.text import draw_text, draw_vtext
+from ...gfx.text import draw_text, draw_vtext, text_width
 from ...ui.tile_editor import PaletteItem, SlotPicker, TileEditor
 from ..base import GameScene
 from . import art
@@ -235,7 +235,7 @@ class Rebound(GameScene):
         if copy is None:
             self.app.toasts.show("This level could not be tested", theme.AMBER, "info")
             return
-        self.begin_level(kind="test", tm=copy, theme_name=self.edit_theme, name="Test run", number=None,
+        self.begin_level(kind="test", tm=copy, theme_name=self.edit_theme, name="Your level", number=None,
                          hint="Testing your level. Esc returns to the editor.", par=0)
 
     def return_to_editor(self, text: str, color=theme.GREEN):
@@ -859,7 +859,7 @@ class Rebound(GameScene):
         title = self.level_name.upper()
         label = f"LEVEL {self.level_number}" if self.level_number else ("TEST RUN" if self.kind == "test" else "CUSTOM")
         panel = pygame.Rect(24, 20, 232, 78)
-        draw.round_rect(surf, panel, (*theme.BG, 150), 16)
+        draw.round_rect(surf, panel, (*theme.BG, 190), 16)
         draw_vtext(surf, label, (panel.x + 16, panel.y + 12), 11, theme.TEXT_DIM)
         draw_vtext(surf, title, (panel.x + 16, panel.y + 32), 15, theme.TEXT, weight=1.0)
         for i in range(LIVES):
@@ -873,7 +873,7 @@ class Rebound(GameScene):
             width = shown * slot + 24 if n <= 10 else 130
             pr = pygame.Rect(0, 20, width, 44)
             pr.centerx = WIDTH // 2
-            draw.round_rect(surf, pr, (*theme.BG, 150), 22)
+            draw.round_rect(surf, pr, (*theme.BG, 190), 22)
             got = n - w.rings_left
             if n <= 10:
                 for i in range(n):
@@ -890,7 +890,7 @@ class Rebound(GameScene):
         right = WIDTH - 24 - (52 if self.input.last_device in ("mouse", "touch") else 0)
         panel2 = pygame.Rect(0, 20, 210, 44)
         panel2.right = right
-        draw.round_rect(surf, panel2, (*theme.BG, 150), 22)
+        draw.round_rect(surf, panel2, (*theme.BG, 190), 22)
         gx = panel2.x + 18
         gem = art.gem_sprite(0)
         k = 1 + 0.3 * self.gem_pulse
@@ -916,14 +916,22 @@ class Rebound(GameScene):
                        glow=self.info.color, glow_strength=0.4, alpha=int(255 * a))
         if not self.started and t > 0.5:
             if self.level_hint:
-                draw_text(surf, self.level_hint, (WIDTH // 2, 392), 18, theme.TEXT, anchor="center", max_width=900)
+                self._draw_hint(surf, 18, 1.0)
             self.draw_prompt(surf, hint_for(self.input.last_device), 440)
         elif self.level_hint and t < 9 and self.started:
             a = clamp((9 - t) / 1.0)
             if t < 5:
                 a = 1.0
-            draw_text(surf, self.level_hint, (WIDTH // 2, 392), 17, theme.TEXT_DIM, anchor="center", max_width=900,
-                      alpha=int(220 * a))
+            self._draw_hint(surf, 17, a)
+
+    def _draw_hint(self, surf, size, a):
+        # A dark pill keeps the hint readable over bright skies.
+        w = min(900, text_width(self.level_hint, size)) + 40
+        pill = pygame.Rect(0, 0, w, size + 20)
+        pill.center = (WIDTH // 2, 392)
+        draw.round_rect(surf, pill, theme.BG, pill.h // 2, alpha=int(170 * a))
+        draw_text(surf, self.level_hint, pill.center, size, theme.TEXT, anchor="center", max_width=900,
+                  alpha=int(255 * a))
 
 
 CHIP = pygame.Rect(392, 36, 108, 30)
