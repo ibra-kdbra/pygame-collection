@@ -10,7 +10,8 @@ from __future__ import annotations
 import random
 
 DIRS = {"left": (0, -1), "right": (0, 1), "up": (-1, 0), "down": (1, 0)}
-GOAL = 2048
+# Goal tile per board size: bigger boards have room to climb higher.
+GOALS = {4: 1024, 5: 4096, 6: 8192}
 
 
 class Tile:
