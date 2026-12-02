@@ -1,0 +1,1075 @@
+"""Marble Garden: tilt a floating garden to roll the marble home before the clock runs out."""
+
+from __future__ import annotations
+
+import math
+import random
+
+import pygame
+
+from ...config import HEIGHT, WIDTH
+from ...core.tween import clamp, out_back, out_cubic
+from ...gfx import draw, icons, theme
+from ...gfx import three as T
+from ...gfx.text import draw_text, draw_vtext
+from ..base import GameScene
+from .levels import COURSES
+from .physics import FALL_PENALTY, GEM_BONUS, R, Marble
+from .view import CHEVRON_PHASES, PALETTES, CourseView, bumper_mesh, gem_mesh, mix
+
+FOV = 38.0
+PITCH = -1.0                       # looking down at about 57 degrees
+TILT_MAX = math.radians(10.0)
+CENTER = (WIDTH // 2, 408)
+NCOURSES = len(COURSES)
+STAR2_LEFT = 0.35                  # fraction of the limit that must remain for a second star
+DRAG_SCALE = 110.0                 # pixels of drag for full tilt
+STICK = (1146, 582)                # on-screen stick (touch)
+STICK_R = 70
+INTRO = 0.95
+BODY = (226, 56, 84)
+BODY_DARK = (128, 28, 58)
+BODY_LIGHT = (255, 120, 132)
+SPOT = (255, 236, 206)
+_SPOTS = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+_I3 = T.IDENTITY
+
+
+def fmt_time(sec):
+    sec = max(0.0, sec)
+    m, s = divmod(sec, 60.0)
+    return f"{int(m)}:{s:04.1f}" if m >= 1 else f"{s:.1f}"
+
+
+def stars_for(time_left, limit, got, total):
+    if time_left < limit * STAR2_LEFT:
+        return 1
+    return 3 if got >= total else 2
+
+
+def rodrigues(axis, th):
+    ax, ay, az = axis
+    c, s = math.cos(th), math.sin(th)
+    t = 1 - c
+    return (t * ax * ax + c, t * ax * ay - s * az, t * ax * az + s * ay,
+            t * ax * ay + s * az, t * ay * ay + c, t * ay * az - s * ax,
+            t * ax * az - s * ay, t * ay * az + s * ax, t * az * az + c)
+
+
+def orthonormal(m):
+    """Re-orthogonalise a rotation matrix so repeated small rolls never drift."""
+    r0 = T.normalize(m[0:3])
+    r2 = T.normalize(T.cross(r0, m[3:6]))
+    r1 = T.cross(r2, r0)
+    return (*r0, *r1, *r2)
+
+
+class Button:
+    def __init__(self, key, icon, rect, label=""):
+        self.key = key
+        self.icon = icon
+        self.rect = pygame.Rect(rect)
+        self.label = label
+        self.press = 0.0
+
+
+class MarbleGarden(GameScene):
+    _resume: tuple | None = None       # (app id, course index): lets Retry skip the course select
+    _owner = None                      # the scene that set it; a replaced scene must not clear its successor's value
+
+    def __init__(self, app, info, mode=None):
+        super().__init__(app, info, mode)
+        self.ta = mode == "Time Attack"
+        self.screen = "select"
+        self.r3d = T.Renderer(light=(0.4, -1.0, 0.5), ambient=0.5, diffuse=0.64)
+        self.cam = T.Camera((0, 10, -10), fov=FOV)
+        self.gem = gem_mesh()
+        self.bumper = bumper_mesh()
+        self._views: dict[int, CourseView] = {}
+        rnd = random.Random(5)
+        self.specks = [(rnd.random() * WIDTH, rnd.random() * HEIGHT, rnd.uniform(5, 18), rnd.choice((1, 2, 2)))
+                       for _ in range(30)]
+        self.M = _I3
+        self.org = (0.0, 0.0, 0.0)
+        self.sel = 0
+        self.sel_t = 0.0
+        self.menu_t = 0.0
+        self.toast = ""
+        self.toast_t = 0.0
+        self.buttons = [Button("restart", "restart", (1232 - 22, 32, 44, 44), "R"),
+                        Button("levels", "grid", (1180 - 22, 32, 44, 44), "L")]
+        self.drag = None            # [origin, scale]
+        self.want = (0.0, 0.0)
+        self.orient = _I3
+        self.preview = None
+        self.preview_idx = -1
+        self.ta_idx = 0
+        self.ta_ms = 0
+        self.ta_gems = 0
+        self.ta_falls = 0
+        self.ta_total_gems = 0
+        self._warm_audio()
+        self.data.setdefault("courses", {})
+        self.sel = min(NCOURSES - 1, int(self.data.get("last", 0)))
+        if self.sel > 0 and not self._unlocked(self.sel):
+            self.sel = max(i for i in range(NCOURSES) if self._unlocked(i))
+        res = MarbleGarden._resume
+        if self.ta:
+            self.load_course(0)
+        elif res and res[0] == id(self.app) and 0 <= res[1] < NCOURSES:
+            self.load_course(res[1])
+        else:
+            self._enter_select()
+
+    # ------------------------------------------------------------------ setup helpers
+    def _warm_audio(self):
+        a = self.audio
+        a.define("mt_roll", wave="noise", freq=380, freq_end=260, duration=0.11, attack=0.012, decay=0.05,
+                 sustain=0.15, release=0.04, volume=0.2, lowpass=0.09)
+        a.define("mt_hit", wave="sine", freq=210, freq_end=95, duration=0.14, attack=0.001, decay=0.08,
+                 sustain=0.0, release=0.04, volume=0.5)
+        a.define("mt_bump", wave="triangle", freq=300, freq_end=760, duration=0.16, attack=0.002, decay=0.08,
+                 sustain=0.2, release=0.06, volume=0.42)
+        a.define("mt_pad", wave="noise", freq=500, freq_end=2200, duration=0.3, attack=0.01, decay=0.16,
+                 sustain=0.2, release=0.08, volume=0.22, lowpass=0.25)
+        a.define("mt_fall", wave="sine", freq=620, freq_end=70, duration=0.7, attack=0.002, decay=0.4,
+                 sustain=0.1, release=0.2, volume=0.32)
+        a.define("mt_tick", wave="square", freq=1040, duration=0.04, attack=0.001, decay=0.02, sustain=0.0,
+                 release=0.01, volume=0.12)
+        a.define("mt_drop", wave="sine", freq=240, freq_end=110, duration=0.12, attack=0.001, decay=0.07,
+                 sustain=0.0, release=0.03, volume=0.3)
+        a.warm("mt_roll", "mt_hit", "mt_bump", "mt_pad", "mt_fall", "mt_tick", "mt_drop", "pickup", "win",
+               "powerup", "toggle")
+
+    def _view(self, i) -> CourseView:
+        v = self._views.get(i)
+        if v is None:
+            v = self._views[i] = CourseView(COURSES[i], i)
+        return v
+
+    # ------------------------------------------------------------------ progress
+    def _prog(self):
+        return self.data.setdefault("courses", {})
+
+    def _entry(self, i):
+        e = self._prog().get(str(i))
+        return e if isinstance(e, dict) else {}
+
+    def _stars(self, i):
+        return int(self._entry(i).get("stars", 0))
+
+    def _best_time(self, i):
+        t = self._entry(i).get("time")
+        return float(t) if t is not None else None
+
+    def _unlocked(self, i):
+        return i == 0 or self._stars(i - 1) > 0
+
+    def _total_stars(self):
+        return sum(self._stars(i) for i in range(NCOURSES))
+
+    # ------------------------------------------------------------------ screens
+    def _enter_select(self):
+        self.screen = "select"
+        self.menu_t = 0.0
+        MarbleGarden._resume = None
+        self.particles.clear()
+
+    def pause_actions(self):
+        if self.screen == "play" and not self.ta:
+            return [("Course select", "grid", self._to_select)]
+        return []
+
+    def _to_select(self):
+        self.over = False
+        self._results = None
+        self._enter_select()
+
+    def exit(self):
+        if MarbleGarden._owner is self:
+            MarbleGarden._resume = None
+            MarbleGarden._owner = None
+        super().exit()
+
+    def load_course(self, i):
+        self.screen = "play"
+        self.over = False
+        self._results = None
+        self.idx = i
+        self.course = COURSES[i]
+        self.view = self._view(i)
+        self.marble = Marble(self.course)
+        self.limit = float(self.course.time_limit)
+        self.time_left = self.limit
+        self.total_gems = len(self.course.gems)
+        self.falls = 0
+        self.run_time = 0.0
+        self.phase = "intro"
+        self.phase_t = 0.0
+        self.rise = 0.0
+        self.drop_y = 2.6
+        self.drop_v = 0.0
+        self.drag = None
+        self.want = (0.0, 0.0)
+        self.orient = _I3
+        self.started = False
+        self.roll_t = 0.0
+        self.tick_sec = -1
+        self.low_pulse = 0.0
+        self.gem_pulse = 0.0
+        self.bump_cd = 0.0
+        self.win_t = 0.0
+        self.banner = None
+        self.toast = ""
+        self.toast_t = 0.0
+        self.dist = self._fit_dist(self.view, 1150, 470)
+        if not self.ta:
+            self.data["last"] = i
+            MarbleGarden._resume = (id(self.app), i)
+            MarbleGarden._owner = self
+            self.save()
+        self.particles.clear()
+        if self.reduced_motion:
+            self.phase_t = INTRO
+            self.rise = 1.0
+            self.drop_y = 0.0
+
+    # ------------------------------------------------------------------ camera
+    @staticmethod
+    def _fit_dist(view, max_w, max_h):
+        focal = (HEIGHT / 2) / math.tan(math.radians(FOV) / 2)
+        ppu = min(max_w / (view.W + 0.9), max_h / ((view.H + 0.9) * 0.84), 82.0)
+        return focal / ppu
+
+    def _place_camera(self, center, dist):
+        fwd = T.forward(0.0, PITCH)
+        self.cam.yaw = 0.0
+        self.cam.pitch = PITCH
+        self.cam.pos = (-fwd[0] * dist, -fwd[1] * dist, -fwd[2] * dist)
+        r = self.r3d
+        r.center = center
+        r.far = dist + 60
+        r.begin(self.cam)
+
+    def _wpos(self, lx, ly, lz):
+        x, y, z = T.mat_apply(self.M, (lx, ly, lz))
+        return (x + self.org[0], y + self.org[1], z + self.org[2])
+
+    def _screen_of(self, lx, ly, lz):
+        p = self.r3d.project(self._wpos(lx, ly, lz))
+        return (p[0], p[1]) if p else None
+
+    # ------------------------------------------------------------------ update
+    def update(self, dt):
+        super().update(dt)
+        if self.frozen:
+            return
+        self.sel_t += dt
+        if self.screen == "select":
+            self._update_select(dt)
+        else:
+            self._update_play(min(dt, 0.05))
+
+    # -- select screen
+    def _update_select(self, dt):
+        inp = self.input
+        self.menu_t += dt
+        self.toast_t = max(0.0, self.toast_t - dt)
+        cols = 4
+        moved = False
+        for act, dx, dy in (("left", -1, 0), ("right", 1, 0), ("up", 0, -1), ("down", 0, 1)):
+            if inp.nav(act):
+                i = self.sel + dx + dy * cols
+                if 0 <= i < NCOURSES and (dy or self.sel // cols == i // cols):
+                    self.sel = i
+                    moved = True
+        if moved:
+            self.audio.play("tick", 0.6)
+            self.sel_t = 0.0
+        if inp.mouse_moved:
+            i = self._card_at(inp.mouse_pos)
+            if i is not None and i != self.sel:
+                self.sel = i
+                self.sel_t = 0.0
+                self.audio.play("hover", 0.5, cooldown=0.04)
+        if inp.clicked(1):
+            i = self._card_at(inp.mouse_pos)
+            if i is not None:
+                self.sel = i
+                self._start_selected()
+                return
+        if inp.pressed("confirm") or inp.pressed("action"):
+            self._start_selected()
+        self._sync_preview(dt)
+
+    def _sync_preview(self, dt):
+        if self.preview_idx != self.sel:
+            self.preview_idx = self.sel
+            self.preview = Marble(COURSES[self.sel])
+        self.preview.step(dt, (0.0, 0.0))
+
+    def _card_rect(self, i):
+        row, col = divmod(i, 4)
+        return pygame.Rect(56 + col * 158, 176 + row * 136, 148, 124)
+
+    def _card_at(self, pos):
+        for i in range(NCOURSES):
+            if self._card_rect(i).collidepoint(pos):
+                return i
+        return None
+
+    def _start_selected(self):
+        if not self._unlocked(self.sel):
+            self.audio.play("error", 0.5)
+            self.shake.add(0.15)
+            self._say("Clear the previous course first")
+            return
+        self.audio.play("click", 0.8)
+        self.load_course(self.sel)
+
+    def _say(self, text, secs=1.8):
+        self.toast = text
+        self.toast_t = secs
+
+    # -- play screen
+    def _update_play(self, dt):
+        self.toast_t = max(0.0, self.toast_t - dt)
+        for b in self.buttons:
+            b.press = max(0.0, b.press - dt * 6)
+        self.low_pulse = max(0.0, self.low_pulse - dt)
+        self.gem_pulse = max(0.0, self.gem_pulse - dt * 2.5)
+        self.phase_t += dt
+        mb = self.marble
+        want = self._read_input()
+        ph = self.phase
+        if ph == "intro":
+            self.rise = out_cubic(clamp(self.phase_t / 0.7))
+            if not self.reduced_motion:
+                if self.phase_t > 0.45:
+                    self._update_drop(dt)
+                else:
+                    self.drop_y = 2.6
+            mb.step(dt, (0.0, 0.0))
+            if self.phase_t >= INTRO:
+                self.phase = "ready"
+                self.phase_t = 0.0
+        elif ph in ("ready", "run"):
+            if ph == "ready" and math.hypot(*want) > 0.12:
+                self.phase = ph = "run"
+                self.phase_t = 0.0
+            self._update_drop(dt)
+            self._handle(mb.step(dt, want))
+            if ph == "run":
+                self.time_left -= dt
+                self.run_time += dt
+                self._timer_tick()
+                if self.time_left <= 0 and self.phase == "run":
+                    self.time_left = 0.0
+                    self._begin_lose()
+        elif ph == "fall":
+            mb.step(dt, (0.0, 0.0))
+            if mb.fall_t > 0.7:
+                self._respawn()
+        elif ph == "win":
+            mb.step(dt, (0.0, 0.0))
+            self.win_t += dt
+            if self.win_t > 1.15 and not self.over:
+                self._finish_course()
+        elif ph == "lose":
+            mb.step(dt, (0.0, 0.0))
+            if self.phase_t > 1.0 and not self.over:
+                self._finish_lose()
+        elif ph == "next" and self.phase_t > 1.5:
+            self.load_course(self.ta_idx)
+        self._roll_visual(dt)
+        self._update_roll_sound(dt)
+
+    def _update_drop(self, dt):
+        if self.drop_y > 0 or self.drop_v:
+            self.drop_v -= 22.0 * dt
+            self.drop_y += self.drop_v * dt
+            if self.drop_y <= 0:
+                self.drop_y = 0.0
+                if self.drop_v < -3.0:
+                    self.drop_v = -self.drop_v * 0.32
+                    self.audio.play("mt_drop", 0.8, cooldown=0.1)
+                else:
+                    self.drop_v = 0.0
+
+    def _roll_visual(self, dt):
+        mb = self.marble
+        sp = math.hypot(mb.vx, mb.vz)
+        if sp > 1e-3 and mb.state == "play":
+            axis = (-mb.vz / sp, 0.0, -mb.vx / sp)
+            self.orient = orthonormal(T.mat_mul(rodrigues(axis, sp * dt / R), self.orient))
+
+    def _update_roll_sound(self, dt):
+        mb = self.marble
+        sp = math.hypot(mb.vx, mb.vz)
+        self.roll_t -= dt
+        if mb.state == "play" and sp > 0.9 and self.roll_t <= 0 and self.drop_y <= 0:
+            self.roll_t = 0.12
+            pitch = 0.85 if sp < 2.5 else (1.0 if sp < 5 else 1.2)
+            self.audio.play("mt_roll", min(0.9, 0.25 + sp * 0.07), pitch=pitch)
+
+    def _timer_tick(self):
+        t = self.time_left
+        if t < 10:
+            s = int(math.ceil(t))
+            if s != self.tick_sec and s > 0:
+                self.tick_sec = s
+                self.low_pulse = 0.3
+                self.audio.play("mt_tick", 0.6 + 0.04 * (10 - s))
+
+    # -- input
+    def _read_input(self):
+        inp = self.input
+        if self.over or self.phase in ("win", "lose", "next"):
+            self.drag = None
+            self.want = (0.0, 0.0)
+            return self.want
+        if inp.pressed("restart"):
+            self._restart_course()
+            return (0.0, 0.0)
+        if (inp.key_pressed(pygame.K_l) or inp.key_pressed(pygame.K_BACKSPACE)) and not self.ta:
+            self._to_select()
+            return (0.0, 0.0)
+        ax, ay = inp.axis()
+        pos = inp.mouse_pos
+        if inp.clicked(1):
+            hit = next((b for b in self._active_buttons() if b.rect.collidepoint(pos)), None)
+            if hit is not None:
+                self._press_button(hit)
+                self.drag = None
+                return (0.0, 0.0)
+            if inp.last_device == "touch" and math.hypot(pos[0] - STICK[0], pos[1] - STICK[1]) < STICK_R * 1.5:
+                self.drag = [STICK, STICK_R]
+            else:
+                self.drag = [pos, DRAG_SCALE]
+        px = py = 0.0
+        if self.drag and inp.mouse_down(1):
+            (ox, oy), scale = self.drag
+            px, py = (pos[0] - ox) / scale, (pos[1] - oy) / scale
+            n = math.hypot(px, py)
+            if n > 1:
+                px, py = px / n, py / n
+            elif n < 0.1:
+                px = py = 0.0
+        else:
+            self.drag = None
+        x, y = ax + px, ay + py
+        n = math.hypot(x, y)
+        if n > 1:
+            x, y = x / n, y / n
+        self.want = (x, y)
+        return self.want
+
+    def _active_buttons(self):
+        return [b for b in self.buttons if b.key != "levels" or not self.ta]
+
+    def _press_button(self, b):
+        b.press = 1.0
+        self.audio.play("click", 0.5)
+        if b.key == "restart":
+            self._restart_course()
+        elif b.key == "levels":
+            self._to_select()
+
+    def _restart_course(self):
+        if self.over:
+            return
+        if self.ta:
+            self.ta_ms += int(self.run_time * 1000)
+        self.audio.play("whoosh", 0.3, pitch=1.2, cooldown=0.1)
+        self.load_course(self.idx if not self.ta else self.ta_idx)
+
+    # -- events
+    def _handle(self, events):
+        mb = self.marble
+        view = self.view
+        for ev in events:
+            kind = ev[0]
+            if kind == "gem":
+                self.time_left += GEM_BONUS
+                self.gem_pulse = 1.0
+                gx, gz = view.cell_centre(ev[1])
+                sp = self._screen_of(gx, 0.45, gz)
+                self.audio.play("pickup", 0.8, pitch=1.0 + 0.12 * min(mb.collected, 5))
+                if sp:
+                    self.particles.burst(sp[0], sp[1], (90, 226, 246), 14, 0.7, glow=False,
+                                         colors=[(90, 226, 246), (255, 255, 255), (150, 240, 255)])
+                    self.floaters.add(sp[0], sp[1] - 14, f"+{GEM_BONUS:g}s", (130, 236, 255), 22, 0.9, 50)
+            elif kind == "flag":
+                self.audio.play("toggle", 0.8)
+                for k, n in enumerate((72, 76, 79)):
+                    self.audio.note(n, duration=0.35, wave="bell", volume=0.2 + 0.03 * k)
+                fx, fz = view.cell_centre(ev[1])
+                sp = self._screen_of(fx, 0.6, fz)
+                if sp:
+                    self.particles.burst(sp[0], sp[1], (110, 236, 150), 16, 0.8, glow=False)
+                    self.floaters.add(sp[0], sp[1] - 18, "CHECKPOINT", (150, 244, 180), 18, 1.2, 40)
+            elif kind == "fall":
+                self.phase = "fall"
+                self.phase_t = 0.0
+                self.falls += 1
+                self.time_left -= FALL_PENALTY
+                self.audio.play("mt_fall", 0.9)
+                self.shake.add(0.12)
+                self.floaters.add(WIDTH // 2 + 120, 58, f"-{FALL_PENALTY:g}s", (255, 110, 120), 28, 1.1, 36)
+                self.low_pulse = 0.5
+            elif kind == "exit":
+                self._begin_win()
+            elif kind == "pad":
+                self.audio.play("mt_pad", 0.8)
+                sp = self._screen_of(*self._cell_local(ev[1]))
+                if sp:
+                    self.particles.sparks(sp[0], sp[1], (255, 196, 90), 8, 270.0, 90.0, 0.6)
+            elif kind == "bump":
+                self.audio.play("mt_bump", 0.8, pitch=1.0, cooldown=0.05)
+                self.shake.add(0.06)
+            elif kind == "hit":
+                power = ev[1]
+                self.audio.play("mt_hit", clamp(power / 8.0, 0.18, 0.8), cooldown=0.06)
+                if power > 3.5:
+                    lx, lz = view.local(mb.x, mb.z)
+                    sp = self._screen_of(lx, R, lz)
+                    if sp:
+                        self.particles.burst(sp[0], sp[1] + 8, (230, 240, 210), 5, 0.35, glow=False)
+
+    def _cell_local(self, cell):
+        x, z = self.view.cell_centre(cell)
+        return (x, 0.05, z)
+
+    def _respawn(self):
+        mb = self.marble
+        if self.time_left <= 0:
+            self.time_left = 0.0
+            self._begin_lose()
+            return
+        mb.respawn(mb.checkpoint)
+        self.orient = _I3
+        self.drop_y = 1.8
+        self.drop_v = 0.0
+        self.phase = "run"
+        self.phase_t = 0.0
+        self.audio.play("mt_drop", 0.6)
+
+    def _begin_win(self):
+        self.phase = "win"
+        self.phase_t = 0.0
+        self.win_t = 0.0
+        self.audio.play("win", 0.7)
+        for k, n in enumerate((72, 76, 79, 84)):
+            self.audio.note(n, duration=0.7, wave="bell", volume=0.25 if k else 0.3)
+        ex, ez = self.view.cell_centre(self.course.exit)
+        sp = self._screen_of(ex, 0.3, ez)
+        if sp:
+            self.particles.burst(sp[0], sp[1], (255, 214, 100), 34, 1.0, glow=False,
+                                 colors=[(255, 214, 100), (255, 255, 255), self.view.pal["accent"]])
+        self.flash.trigger((255, 232, 170), 0.16)
+
+    def _begin_lose(self):
+        self.phase = "lose"
+        self.phase_t = 0.0
+        self.audio.play("lose", 0.6)
+
+    # -- results
+    def _finish_course(self):
+        i = self.idx
+        used = max(0.5, self.limit - self.time_left)
+        got = self.marble.collected
+        stars = stars_for(self.time_left, self.limit, got, self.total_gems)
+        if self.ta:
+            self._ta_done(used, got)
+            return
+        score = int(max(0.0, self.time_left) * 10) + got * 100
+        e = self._entry(i)
+        old_t = e.get("time")
+        new_best = old_t is None or used < float(old_t)
+        self._prog()[str(i)] = dict(stars=max(int(e.get("stars", 0)), stars),
+                                    time=round(min(used, float(old_t)) if old_t is not None else used, 2),
+                                    score=max(int(e.get("score", 0)), score))
+        self.save()
+        total = self._total_stars()
+        self.score = total
+        nxt = i + 1 if i + 1 < NCOURSES else None
+        sub = f"{self.course.name} - {stars} star{'s' if stars != 1 else ''}" + (" - new best time" if new_best else "")
+        self.game_over(total, won=True, title="Course clear" if nxt is not None else "All courses clear",
+                       subtitle=sub,
+                       stats=[("Time", fmt_time(used) + "s"), ("Gems", f"{got}/{self.total_gems}"),
+                              ("Falls", self.falls), ("Score", score)],
+                       next_action=(lambda: self._next(nxt)) if nxt is not None else None,
+                       next_label="Next course", delay=0.4)
+
+    def _finish_lose(self):
+        name = self.course.name
+        got = self.marble.collected
+        if self.ta:
+            self.game_over(f"{self.ta_idx}/{NCOURSES}", won=False, title="Time's up", submit=False,
+                           subtitle=f"Course {self.ta_idx + 1}: {name}",
+                           stats=[("Cleared", f"{self.ta_idx}/{NCOURSES}"),
+                                  ("Gems", self.ta_gems + got), ("Falls", self.ta_falls + self.falls),
+                                  ("Time", fmt_time((self.ta_ms + self.run_time * 1000) / 1000.0) + "s")],
+                           delay=0.3)
+            return
+        self.game_over(self._total_stars(), won=False, title="Time's up", submit=False,
+                       subtitle=f"{name}: the clock ran out",
+                       stats=[("Gems", f"{got}/{self.total_gems}"), ("Falls", self.falls),
+                              ("Limit", f"{int(self.limit)}s")], delay=0.3)
+
+    def _next(self, i):
+        self.over = False
+        self._results = None
+        self.load_course(i)
+
+    def _ta_done(self, used, got):
+        self.ta_ms += int(used * 1000)
+        self.ta_gems += got
+        self.ta_falls += self.falls
+        self.ta_total_gems += self.total_gems
+        self.ta_idx += 1
+        if self.ta_idx >= NCOURSES:
+            total_ms = max(12000, self.ta_ms)
+            score = 1_000_000 - total_ms
+            self.score = score
+            self.game_over(score, won=True, title="Time Attack clear",
+                           subtitle="All twelve courses in a row",
+                           stats=[("Total", fmt_time(total_ms / 1000.0)), ("Courses", f"{NCOURSES}/{NCOURSES}"),
+                                  ("Gems", f"{self.ta_gems}/{self.ta_total_gems}"), ("Falls", self.ta_falls)],
+                           delay=0.4)
+            return
+        self.phase = "next"
+        self.phase_t = 0.0
+        self.banner = (self.course.name, used)
+        self.audio.play("powerup", 0.5)
+
+    # ------------------------------------------------------------------ drawing
+    def draw(self, surf):
+        if self.screen == "select":
+            self._draw_select(surf)
+        else:
+            self._draw_play(surf)
+
+    def _draw_bg(self, surf, pal):
+        top, bot = pal["sky"]
+
+        def make():
+            img = pygame.Surface((WIDTH, HEIGHT))
+            img.blit(draw.vgradient((WIDTH, HEIGHT), top, bot), (0, 0))
+            draw.glow(img, (WIDTH * 0.5, HEIGHT * 0.66), 560, pal["glow"], 0.26)
+            return img
+
+        surf.blit(draw.cached(("mt-bg", pal["name"]), make), (0, 0))
+        t = self.time
+        for x, y0, sp, sz in self.specks:
+            y = (y0 - t * sp * (0 if self.reduced_motion else 1)) % HEIGHT
+            a = 0.35 + 0.25 * math.sin(t * 0.8 + x)
+            surf.fill(mix(top, (255, 255, 255), a * 0.5), (x, y, sz, sz))
+
+    # -- scene
+    def _draw_scene(self, surf, view, mb, tilt, *, center, dist, rise=1.0, offset=(0, 0), drop=0.0):
+        r = self.r3d
+        self._place_camera(center, dist)
+        t = self.time
+        bob = 0.0 if self.reduced_motion else math.sin(t * 1.3) * 0.05
+        lift = -4.0 * (1.0 - rise) ** 2 if rise < 1.0 else 0.0
+        self.M = T.rotation(0.0, TILT_MAX * tilt[1], -TILT_MAX * tilt[0])
+        self.org = (0.0, bob + lift, 0.0)
+        M, org = self.M, self.org
+        wp = self._wpos
+        r.add(view.base, pos=org, rot=M, layer=-1)
+        if view.pits:
+            r.add(view.pits, pos=org, rot=M, layer=-0.5)
+        r.add(view.floor, pos=org, rot=M, layer=0)
+        r.add(view.decals, pos=org, rot=M, layer=0.25)
+        cm = view.chevrons(int(t * 6) % CHEVRON_PHASES) if (view.course.ramps or view.course.pads) else None
+        if cm:
+            r.add(cm, pos=org, rot=M, layer=0.3)
+        if view.walls:
+            r.add(view.walls, pos=org, rot=M, layer=1)
+        # exit glow and flag
+        ex, ez = view.cell_centre(view.course.exit)
+        pulse = 0.5 + 0.5 * math.sin(t * 3.0)
+        self._exit_glow(r, wp(ex, 0.04, ez), pulse)
+        r.add(view.exit_flag, pos=wp(ex, 0, ez), rot=T.mat_mul(M, T.rot_y(math.sin(t * 1.4) * 0.3)), layer=1,
+              solid=True)
+        for f in view.course.flags:
+            fx, fz = view.cell_centre(f)
+            mesh = view.flags_on if f in mb.flags_seen else view.flags_off
+            r.add(mesh, pos=wp(fx, 0, fz), rot=M, layer=1, solid=True)
+        # gems
+        for k, g in enumerate(sorted(mb.gems)):
+            gx, gz = view.cell_centre(g)
+            y = 0.5 + 0.06 * math.sin(t * 2.4 + k)
+            r.add(self.gem, pos=wp(gx, y, gz), rot=T.mat_mul(M, T.rot_y(t * 1.8 + k)), size=1.35, layer=1, solid=True)
+            self._blob(r, wp(gx, 0.012, gz), 0.17, 46)
+        # bumpers and the tracks they slide along
+        for b in mb.bumpers:
+            bx, bz = view.local(b.x, b.z)
+            if b.axis:
+                ax_ = (b.amp, 0.0) if b.axis == "x" else (0.0, -b.amp)
+                lx0, lz0 = view.local(b.bx, b.bz)
+                r.add_line(wp(lx0 - ax_[0], 0.02, lz0 - ax_[1]), wp(lx0 + ax_[0], 0.02, lz0 + ax_[1]),
+                           mix(view.pal["floor"][0], (255, 255, 255), 0.35), 3, layer=0.28, fog=False)
+            r.add(self.bumper, pos=wp(bx, 0, bz), rot=M, size=1.0 + 0.22 * b.hit, layer=1, solid=True)
+            self._blob(r, wp(bx, 0.012, bz), 0.46, 60)
+        self._add_marble(r, view, mb, drop)
+        r.flush(surf, offset=offset)
+
+    def _exit_glow(self, r, pos, pulse):
+        def fn(surf, x, y, ppu, _depth):
+            rad = int(ppu * (0.85 + 0.25 * pulse))
+            draw.glow(surf, (x, y), rad, (255, 210, 110), 0.3 + 0.18 * pulse)
+
+        r.add_sprite(pos, fn, layer=0.35)
+
+    def _blob(self, r, pos, rad, alpha):
+        """Soft contact shadow: two stacked ellipses, drawn between floor and objects."""
+        pts = []
+        for a in range(10):
+            ang = a * math.tau / 10
+            p = r.project((pos[0] + math.cos(ang) * rad, pos[1], pos[2] + math.sin(ang) * rad))
+            if p is None:
+                return
+            pts.append((p[0], p[1]))
+        ref = r.project(pos)
+        if ref is None:
+            return
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        x0, y0 = int(min(xs)) - 3, int(min(ys)) - 3
+        w, h = int(max(xs)) - x0 + 4, int(max(ys)) - y0 + 4
+        if w < 2 or h < 2 or w > 400 or h > 400:
+            return
+        cx, cy = ref[0], ref[1]
+
+        def fn(surf, x, y, _ppu, _depth, pts=pts, x0=x0, y0=y0, w=w, h=h, alpha=alpha, cx=cx, cy=cy):
+            tmp = pygame.Surface((w, h), pygame.SRCALPHA)
+            pygame.draw.polygon(tmp, (6, 14, 28, alpha // 2),
+                                [(cx + (px - cx) * 1.25 - x0, cy + (py - cy) * 1.25 - y0) for px, py in pts])
+            pygame.draw.polygon(tmp, (6, 14, 28, alpha // 2), [(px - x0, py - y0) for px, py in pts])
+            surf.blit(tmp, (x0 + (x - cx), y0 + (y - cy)))
+
+        r.add_sprite(pos, fn, layer=0.4)
+
+    def _add_marble(self, r, view, mb, drop):
+        lx, lz = view.local(mb.x, mb.z)
+        y = R + drop
+        scale = 1.0
+        layer = 1
+        dark = 0.0
+        if mb.state == "falling":
+            k = clamp(mb.fall_t / 0.65)
+            scale = 1.0 - 0.8 * k
+            y = R - 0.5 * k
+            layer = -0.4
+            dark = 0.75 * k
+        elif mb.state == "won":
+            k = clamp(mb.exit_t / 0.8)
+            scale = 1.0 - 0.9 * k * k
+            y = R - 0.25 * k
+        if mb.state == "play":
+            self._blob(r, self._wpos(lx, 0.012, lz), R * 1.15, int(64 / (1.0 + drop * 1.2)))
+        pos = self._wpos(lx, y, lz)
+        # body-frame spots mapped to view space; each is drawn with the foreshortening of its facing
+        spots = []
+        m = T.mat_mul(self.M, self.orient)
+        view_m = self.r3d._view
+        for p in _SPOTS:
+            v = T.mat_apply(view_m, T.mat_apply(m, p))
+            if v[2] < -0.12:
+                spots.append((v[0], -v[1], -v[2]))
+        body, rim, lite = BODY, BODY_DARK, BODY_LIGHT
+        if dark:
+            body, rim, lite = mix(body, (16, 10, 30), dark), mix(rim, (16, 10, 30), dark), mix(lite, (16, 10, 30), dark)
+
+        def fn(surf, x, yy, ppu, _depth):
+            rad = max(3.0, R * scale * ppu)
+            cx, cy = x, yy
+            aa = pygame.draw.aacircle
+            aa(surf, rim, (cx, cy), rad)
+            aa(surf, body, (cx - rad * 0.05, cy - rad * 0.07), rad * 0.93)
+            aa(surf, lite, (cx - rad * 0.2, cy - rad * 0.25), rad * 0.58)
+            for sx, sy, f in spots:
+                if f > 0.12:
+                    sr = rad * 0.26 * (0.4 + 0.6 * f)
+                    c = mix(rim, SPOT, 0.5 + 0.5 * f) if not dark else mix(SPOT, (16, 10, 30), dark)
+                    aa(surf, c, (cx + sx * rad * 0.92, cy + sy * rad * 0.92), sr)
+            if not dark:
+                aa(surf, (255, 200, 206), (cx - rad * 0.34, cy - rad * 0.4), rad * 0.26)
+                aa(surf, (255, 255, 255), (cx - rad * 0.38, cy - rad * 0.44), rad * 0.14)
+
+        r.add_sprite(pos, fn, layer=layer)
+
+    # -- play screen
+    def _tilt_for_draw(self):
+        return self.marble.tilt
+
+    def _draw_play(self, surf):
+        ox, oy = self.shake.offset
+        view = self.view
+        pal = view.pal
+        self._draw_bg(surf, pal)
+        mb = self.marble
+        self._draw_scene(surf, view, mb, mb.tilt, center=CENTER, dist=self.dist, rise=self.rise, offset=(ox, oy),
+                         drop=self.drop_y)
+        self.draw_fx(surf)
+        self._draw_hud(surf)
+        self._draw_stick(surf)
+
+    def _draw_stick(self, surf):
+        inp = self.input
+        show = inp.last_device == "touch" or self.drag is not None
+        if not show or self.over:
+            return
+        if self.drag:
+            (cx, cy), scale = self.drag
+            rad = int(min(scale, 90))
+        else:
+            (cx, cy), rad = STICK, STICK_R
+        tmp = pygame.Surface((rad * 2 + 8, rad * 2 + 8), pygame.SRCALPHA)
+        c = rad + 4
+        pygame.draw.circle(tmp, (255, 255, 255, 26), (c, c), rad)
+        pygame.draw.circle(tmp, (255, 255, 255, 90), (c, c), rad, 2)
+        kx, ky = self.want[0] * rad * 0.8, self.want[1] * rad * 0.8
+        pygame.draw.circle(tmp, (255, 255, 255, 120), (c + kx, c + ky), max(10, rad // 3))
+        surf.blit(tmp, (cx - c, cy - c))
+
+    def _draw_hud(self, surf):
+        view = self.view
+        pal = view.pal
+        accent = pal["accent"]
+        if self.ta:
+            draw_vtext(surf, f"COURSE {self.idx + 1} / {NCOURSES}", (32, 30), 15, theme.TEXT_DIM, weight=1.0)
+        else:
+            draw_vtext(surf, f"COURSE {self.idx + 1}", (32, 30), 15, theme.TEXT_DIM, weight=1.0)
+        draw_vtext(surf, self.course.name.upper(), (32, 54), 24, theme.TEXT, weight=1.0, glow=accent,
+                   glow_strength=0.4, shadow=True)
+        draw_vtext(surf, pal["name"].upper(), (32, 90), 13, accent, weight=1.0)
+        if self.ta:
+            tot = (self.ta_ms + self.run_time * 1000) / 1000.0
+            draw_vtext(surf, f"TOTAL {fmt_time(tot)}", (32, 112), 13, theme.TEXT_DIM, weight=1.0)
+        # timer
+        t = max(0.0, self.time_left)
+        low = t < 10 and self.phase in ("run", "ready", "fall")
+        pulse = self.low_pulse * 3.0
+        col = theme.TEXT
+        if low:
+            col = mix(theme.TEXT, theme.RED, 0.6 + 0.4 * clamp(pulse))
+        if self.gem_pulse > 0:
+            col = mix(col, (130, 236, 255), self.gem_pulse)
+        size = 50 + (6 if (low and self.low_pulse > 0.15) else 0)
+        draw_vtext(surf, f"{t:.1f}", (WIDTH // 2, 52), size, col, anchor="center", weight=1.1,
+                   glow=theme.RED if low else accent, glow_strength=0.45, shadow=True)
+        frac = clamp(t / self.limit)
+        bar = pygame.Rect(0, 0, 300, 8)
+        bar.center = (WIDTH // 2, 92)
+        draw.round_rect(surf, bar, (*theme.SURFACE, 200), 4)
+        if frac > 0:
+            fill = bar.copy()
+            fill.w = max(8, int(bar.w * frac))
+            bc = theme.GREEN if frac > 0.5 else (theme.AMBER if frac > STAR2_LEFT * 0.6 else theme.RED)
+            draw.round_rect(surf, fill, bc, 4)
+        # 2-star line on the bar
+        mark = bar.x + int(bar.w * STAR2_LEFT)
+        pygame.draw.line(surf, (255, 255, 255), (mark, bar.y - 3), (mark, bar.bottom + 2), 2)
+        # gems
+        n = self.total_gems
+        got = self.marble.collected
+        x0 = WIDTH // 2 - (n - 1) * 11
+        for i in range(n):
+            self._draw_gem_icon(surf, (x0 + i * 22, 118), 8, i < got)
+        # right side
+        if self.ta:
+            if self.best is not None:
+                draw_vtext(surf, f"BEST {self.info.fmt(self.best)}", (WIDTH - 32, 100), 13, theme.TEXT_DIM,
+                           anchor="topright", weight=1.0)
+        else:
+            best = self._best_time(self.idx)
+            if best is not None:
+                draw_vtext(surf, f"BEST {fmt_time(best)}", (WIDTH - 32, 100), 13, theme.TEXT_DIM,
+                           anchor="topright", weight=1.0)
+            stars = self._stars(self.idx)
+            for i in range(3):
+                icons.draw_icon(surf, "star", (WIDTH - 44 - i * 26, 130), 18, theme.AMBER if i < stars else theme.TEXT_FAINT)
+        for b in self._active_buttons():
+            self._draw_button(surf, b)
+        self._draw_prompts(surf)
+
+    @staticmethod
+    def _draw_gem_icon(surf, c, s, filled):
+        pts = [(c[0], c[1] - s), (c[0] + s * 0.75, c[1]), (c[0], c[1] + s), (c[0] - s * 0.75, c[1])]
+        if filled:
+            pygame.draw.polygon(surf, (90, 226, 246), pts)
+            pygame.draw.polygon(surf, (230, 252, 255), pts, 1)
+        else:
+            pygame.draw.polygon(surf, (24, 36, 56), pts)
+            pygame.draw.polygon(surf, (110, 140, 170), pts, 2)
+
+    def _draw_prompts(self, surf):
+        ph = self.phase
+        if self.toast_t > 0:
+            self._pill(surf, self.toast, HEIGHT - 150, clamp(self.toast_t / 0.4))
+        if ph == "ready":
+            if self.input.last_device == "touch":
+                msg = "Drag to tilt the garden"
+            elif self.input.last_device == "gamepad":
+                msg = "Tilt with the left stick"
+            else:
+                msg = "Tilt with arrows / WASD, or drag the mouse"
+            a = 0.75 + 0.25 * math.sin(self.time * 4)
+            self._pill(surf, msg, HEIGHT - 44, a)
+            tip = self._tip()
+            if tip:
+                self._pill(surf, tip, HEIGHT - 92, 1.0, theme.AMBER)
+        elif ph == "lose":
+            self._banner(surf, "TIME'S UP", theme.RED)
+        elif ph == "win":
+            self._banner(surf, "NICE ROLL", theme.AMBER)
+        elif ph == "next" and self.banner:
+            name, used = self.banner
+            self._banner(surf, f"{name.upper()} CLEAR", theme.AMBER,
+                         f"{fmt_time(used)}s   TOTAL {fmt_time(self.ta_ms / 1000.0)}")
+
+    def _tip(self):
+        if self.ta:
+            return ""
+        return {0: "Roll the marble into the golden hole.",
+                2: "Holes send you back to the last checkpoint and cost 4 seconds.",
+                3: "Bumpers bounce you away; gems add time.",
+                4: "Ramps push one way. You cannot climb back up.",
+                5: "Speed pads kick the marble forward.",
+                7: "Flags are checkpoints: you restart there after a fall."}.get(self.idx, "")
+
+    def _pill(self, surf, text, y, k=1.0, color=theme.TEXT):
+        a = int(255 * k)
+        w = 40 + draw_text(pygame.Surface((1, 1)), text, (0, 0), 16).w
+        rect = pygame.Rect(0, 0, w, 40)
+        rect.center = (WIDTH // 2, y)
+        draw.round_rect(surf, rect, (*theme.SURFACE, int(220 * k)), 20, 1, (*theme.BORDER, a))
+        draw_text(surf, text, rect.center, 16, color, anchor="center", alpha=a)
+
+    def _banner(self, surf, text, color, sub=""):
+        k = out_back(clamp(self.phase_t / 0.35)) if self.phase != "win" else out_back(clamp(self.win_t / 0.35))
+        size = int(46 * clamp(k, 0.2, 1.2))
+        draw_vtext(surf, text, (WIDTH // 2, HEIGHT // 2 - 8), size, color, anchor="center", weight=1.2, glow=color,
+                   glow_strength=0.5, shadow=True)
+        if sub:
+            draw_vtext(surf, sub, (WIDTH // 2, HEIGHT // 2 + 38), 18, theme.TEXT, anchor="center", weight=1.0,
+                       shadow=True)
+
+    def _draw_button(self, surf, b):
+        inp = self.input
+        hover = b.rect.collidepoint(inp.mouse_pos) and inp.last_device == "mouse"
+        keyboard = inp.last_device == "keyboard"
+        k = clamp(b.press)
+        rect = b.rect.inflate(int(-6 * k), int(-6 * k))
+        a = 235 if hover or not keyboard else 170
+        draw.round_rect(surf, rect, (*(theme.SURFACE_3 if hover else theme.SURFACE_2), a), 14, 1, (*theme.BORDER, a))
+        icons.draw_icon(surf, b.icon, rect.center, min(rect.w, rect.h) - 24, theme.TEXT if hover else theme.TEXT_DIM)
+        if b.label and keyboard:
+            draw_vtext(surf, b.label, (rect.centerx, rect.bottom + 12), 11, theme.TEXT_FAINT, anchor="center")
+
+    # -- select screen
+    def _draw_select(self, surf):
+        i = self.sel
+        c = COURSES[i]
+        view = self._view(i)
+        pal = view.pal
+        self._draw_bg(surf, pal)
+        mb = self.preview or Marble(c)
+        tilt = (math.sin(self.time * 0.9) * 0.6, math.cos(self.time * 0.7) * 0.5)
+        if self.reduced_motion:
+            tilt = (0.0, 0.0)
+        dist = self._fit_dist(view, 540, 290)
+        self._draw_scene(surf, view, mb, tilt, center=(960, 392), dist=dist, rise=clamp(self.sel_t / 0.5))
+        draw_vtext(surf, "MARBLE GARDEN", (56, 44), 34, theme.TEXT, weight=1.1, glow=theme.GREEN, glow_strength=0.5,
+                   shadow=True)
+        draw_vtext(surf, "SELECT A COURSE", (58, 92), 14, theme.TEXT_DIM, weight=1.0)
+        total = self._total_stars()
+        icons.draw_icon(surf, "star", (66, 140), 24, theme.AMBER)
+        draw_vtext(surf, f"{total} / {NCOURSES * 3}", (88, 140), 20, theme.TEXT, anchor="midleft", weight=1.0)
+        for n in range(NCOURSES):
+            self._draw_card(surf, n)
+        draw_vtext(surf, f"COURSE {i + 1}", (700, 50), 14, theme.TEXT_DIM, weight=1.0)
+        draw_vtext(surf, c.name.upper(), (700, 74), 30, theme.TEXT, weight=1.1, glow=pal["accent"],
+                   glow_strength=0.4, shadow=True)
+        bt = self._best_time(i)
+        info = f"LIMIT {int(c.time_limit)}S   GEMS {len(c.gems)}" + (f"   BEST {fmt_time(bt)}S" if bt is not None else "")
+        draw_vtext(surf, info, (700, 120), 14, theme.TEXT_DIM, weight=1.0)
+        draw_text(surf, self._features(c), (700, 146), 14, theme.TEXT_DIM)
+        if not self._unlocked(i):
+            icons.draw_icon(surf, "lock", (960, 392), 56, theme.TEXT_FAINT)
+        else:
+            draw_vtext(surf, "ENTER / CLICK TO PLAY", (960, HEIGHT - 70), 14, theme.TEXT_DIM, anchor="center",
+                       weight=1.0, alpha=int(150 + 100 * math.sin(self.time * 4)))
+        if self.toast_t > 0:
+            draw_text(surf, self.toast, (960, HEIGHT - 100), 15, theme.AMBER, anchor="center")
+        self.draw_fx(surf)
+
+    @staticmethod
+    def _features(c):
+        names = []
+        if c.holes:
+            names.append("holes")
+        if c.bumper_defs:
+            names.append("bumpers")
+        if c.ramps:
+            names.append("ramps")
+        if c.pads:
+            names.append("speed pads")
+        if c.flags:
+            names.append("checkpoints")
+        return ("Features: " + ", ".join(names)) if names else "Features: open lawn and hedges"
+
+    def _draw_card(self, surf, n):
+        rect = self._card_rect(n)
+        sel = n == self.sel
+        unlocked = self._unlocked(n)
+        stars = self._stars(n)
+        c = COURSES[n]
+        pal = PALETTES[c.world % len(PALETTES)]
+        if sel:
+            rect = rect.inflate(6, 6)
+        bg = theme.SURFACE_3 if sel else theme.SURFACE
+        draw.round_rect(surf, rect, (*bg, 235 if unlocked else 150), 14, 2 if sel else 1,
+                        pal["accent"] if sel else (*theme.BORDER, 200))
+        mini = pygame.Rect(rect.x + 10, rect.y + 10, rect.w - 20, 58)
+        self._minimap(surf, c, pal, mini, unlocked)
+        col = theme.TEXT if unlocked else theme.TEXT_FAINT
+        draw_vtext(surf, f"{n + 1}", (rect.x + 14, rect.y + 78), 16, col, weight=1.1)
+        nx = 36 if n < 9 else 46
+        draw_text(surf, c.name, (rect.x + nx, rect.y + 76), 13, col, max_width=rect.w - nx - 8)
+        if unlocked:
+            for k in range(3):
+                icons.draw_icon(surf, "star", (rect.x + 24 + k * 20, rect.bottom - 16), 15,
+                                theme.AMBER if k < stars else theme.TEXT_FAINT)
+            bt = self._best_time(n)
+            if bt is not None:
+                draw_vtext(surf, fmt_time(bt) + "S", (rect.right - 12, rect.bottom - 16), 11, theme.TEXT_DIM,
+                           anchor="midright")
+        else:
+            icons.draw_icon(surf, "lock", (rect.x + 24, rect.bottom - 16), 16, theme.TEXT_FAINT)
+
+    @staticmethod
+    def _minimap(surf, c, pal, rect, unlocked):
+        s = min(rect.w / c.w, rect.h / c.h)
+        ox = rect.centerx - c.w * s / 2
+        oy = rect.centery - c.h * s / 2
+        fl = pal["floor"][0]
+        hedge = pal["hedge"][1]
+        if not unlocked:
+            fl, hedge = (60, 66, 96), (44, 50, 78)
+        pygame.draw.rect(surf, mix(fl, (0, 0, 0), 0.15), (ox, oy, c.w * s, c.h * s))
+        for (x, z) in c.walls:
+            pygame.draw.rect(surf, hedge, (ox + x * s, oy + z * s, math.ceil(s), math.ceil(s)))
+        for (x, z) in c.holes:
+            pygame.draw.rect(surf, (12, 9, 22), (ox + x * s, oy + z * s, math.ceil(s), math.ceil(s)))
+        if unlocked:
+            ex, ez = c.exit
+            pygame.draw.circle(surf, (255, 214, 100), (ox + (ex + 0.5) * s, oy + (ez + 0.5) * s), max(2, s * 0.45))
+            sx, sz = c.start
+            pygame.draw.circle(surf, (226, 56, 84), (ox + (sx + 0.5) * s, oy + (sz + 0.5) * s), max(2, s * 0.4))
+            for (x, z) in c.gems:
+                pygame.draw.circle(surf, (90, 226, 246), (ox + (x + 0.5) * s, oy + (z + 0.5) * s), max(1, s * 0.22))
+

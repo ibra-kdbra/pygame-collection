@@ -86,6 +86,7 @@ class LanternDepths(GameScene):
         a.define("dl_miss", wave="noise", freq=1800, freq_end=900, duration=0.08, volume=0.12, lowpass=0.4)
         a.define("dl_drink", wave="sine", freq=300, freq_end=700, duration=0.25, volume=0.25, vibrato=1.5)
         w.events.clear()
+        art.prewarm()
         self.refresh_mini()
         self.score = self._score_now()
 
@@ -412,7 +413,7 @@ class LanternDepths(GameScene):
                 self._pop(x, y, f"-{amt}", theme.RED, 22)
                 self.hurt_flash = 1.0
                 self.shake.add(0.3)
-                self.flash.trigger(theme.RED, 0.18)
+                self.flash.trigger(theme.RED, 0.07)
                 audio.play("hurt", 0.7, cooldown=0.1)
             elif k == "death":
                 m = e[1]
@@ -724,7 +725,7 @@ class LanternDepths(GameScene):
             draw_vtext(surf, text, (x - camx, y - camy), size, color, anchor="center", weight=1.1, alpha=a, shadow=True)
         # the lantern: a warm additive glow that follows the player
         gp = (self.prx * T + T / 2 - camx, self.pry * T + T / 2 - camy)
-        r = int(rad * T * 1.15) // 8 * 8 + 8
+        r = int(rad * T * 1.15) // 16 * 16 + 16
         surf.blit(art.glow_disc(r), (gp[0] - r, gp[1] - r), special_flags=pygame.BLEND_ADD)
         # hovered tile outline
         if self.hover_tile is not None and self.input.last_device == "mouse":
@@ -778,7 +779,7 @@ class LanternDepths(GameScene):
         draw_vtext(surf, f"GOLD {w.gold}", (right.x + 16, right.y + 56), 14, theme.AMBER, anchor="midleft", weight=1.0)
         draw_vtext(surf, f"KILLS {w.kills}", (right.x + 132, right.y + 56), 14, theme.TEXT_DIM, anchor="midleft", weight=1.0)
         if self.daily:
-            draw_vtext(surf, "DAILY", (right.right - 14, right.y + 26), 12, theme.CYAN, anchor="midright", weight=1.0)
+            draw_vtext(surf, "DAILY", (right.right - 14, right.y + 56), 12, theme.CYAN, anchor="midright", weight=1.0)
         # minimap
         if self.map_mode == 0:
             r = MINI
