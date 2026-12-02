@@ -1,0 +1,577 @@
+"""Lantern Maze gameplay: explore ever larger mazes by lantern light."""
+
+from __future__ import annotations
+
+import math
+import random
+
+import pygame
+
+from ...config import HEIGHT, WIDTH
+from ...core.tween import clamp, damp, lerp
+from ...gfx import draw, icons, theme
+from ...gfx.text import draw_text, draw_vtext
+from ..base import GameScene
+from .art import lantern
+from .maze import Level
+from .render import Caster
+
+VW, VH = 320, 180            # internal view size (scaled 4x to the screen)
+SPEED = 3.0                  # units per second
+STRAFE = 2.4
+TURN = 2.3                   # radians per second
+RADIUS = 0.22                # player collision radius
+MAX_FUEL = 100.0
+WARM = (255, 190, 96)
+CRYSTAL_COLORS = ((70, 214, 255), (255, 196, 70))
+MAP_BOX = pygame.Rect(WIDTH - 32 - 210, 140, 210, 210)
+MAP_BTN = pygame.Rect(WIDTH - 32 - 110, 98, 110, 30)
+
+SFX = {
+    "lm_drip": dict(wave="sine", freq=1700, freq_end=620, duration=0.12, attack=0.001, decay=0.06, sustain=0.0,
+                    release=0.05, volume=0.16),
+    "lm_rumble": dict(wave="noise", freq=90, freq_end=50, duration=1.5, attack=0.5, decay=0.4, sustain=0.5,
+                      release=0.5, volume=0.2, lowpass=0.03),
+    "lm_bump": dict(wave="noise", freq=140, freq_end=60, duration=0.09, attack=0.001, decay=0.05, sustain=0.1,
+                    release=0.03, volume=0.35, lowpass=0.12),
+    "lm_shimmer": dict(wave="sine", freq=2300, freq_end=3300, duration=0.22, attack=0.01, decay=0.1, sustain=0.2,
+                       release=0.1, volume=0.13, vibrato=0.3, vibrato_rate=14),
+    "lm_flame": dict(wave="noise", freq=800, freq_end=300, duration=0.5, attack=0.02, decay=0.2, sustain=0.2,
+                     release=0.25, volume=0.22, lowpass=0.1),
+}
+
+
+class LanternMaze(GameScene):
+    def __init__(self, app, info, mode=None):
+        super().__init__(app, info, mode)
+        self.hard = mode == "Hardcore"
+        self.caster = Caster(VW, VH)
+        for name, params in SFX.items():
+            self.audio.define(name, **params)
+        self.audio.warm("coin", "pickup", "step", "powerup", "heartbeat", "lose", *SFX)
+        self.floor = 0
+        self.fuel = MAX_FUEL
+        self.started = False
+        self.state = "play"          # play | cleared | dying
+        self.state_t = 0.0
+        self.crystals_got = 0
+        self.walked = 0.0
+        self.show_map = not self.hard
+        self.flare = 0.0             # brief extra light when a crystal is picked up
+        self.turn_v = self.fwd_v = self.str_v = 0.0
+        self.walk_phase = 0.0
+        self.combo_t = 0.0
+        self.combo = 0
+        self.step_acc = 0.0
+        self.reveal_t = 0.0
+        self.drip_t = random.uniform(3, 6)
+        self.rumble_t = random.uniform(6, 10)
+        self.heart_t = 0.0
+        self.shimmer_t = 0.0
+        self.banner_t = 0.0
+        self.banner_text = ""
+        self.banner_sub = ""
+        self.clear_info = ("", "")
+        self._ptr_active = False
+        self.ptr_zone = None
+        self._swap_done = True
+        self._dim = 0.0
+        self._tmp = None
+        self.tex_gem = pygame.transform.smoothscale(self.caster.crystal_src[0], (18, 24))
+        self.motes: list[list[float]] = []
+        self.level: Level
+        self._new_floor()
+        self.banner_t = 0.0
+
+    # ------------------------------------------------------------------ floors
+    def _new_floor(self) -> None:
+        self.floor += 1
+        self.level = lv = Level(self.floor)
+        self.px, self.py = lv.start_pos()
+        self.ang = lv.start_angle()
+        self.explored = bytearray(lv.gw * lv.gh)
+        self.crystals = [list(c) for c in lv.crystals]
+        self.cell = max(3, min(9, 200 // max(lv.gw, lv.gh)))
+        self.mm = pygame.Surface((lv.gw * self.cell, lv.gh * self.cell), pygame.SRCALPHA)
+        self.turn_v = self.fwd_v = self.str_v = 0.0
+        self.motes = []
+        for _ in range(28):
+            self._respawn_mote(self._new_mote())
+        self._reveal()
+        self.banner_text = f"FLOOR {self.floor}"
+        self.banner_sub = "Find the portal" if self.floor <= 2 else ""
+        self.banner_t = 2.2
+
+    def _new_mote(self):
+        m = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        self.motes.append(m)
+        return m
+
+    def _respawn_mote(self, m) -> None:
+        lv = self.level
+        for _ in range(8):
+            a, r = random.uniform(0, math.tau), random.uniform(0.4, 6.0)
+            x, y = self.px + math.cos(a) * r, self.py + math.sin(a) * r
+            if 0 < x < lv.gw and 0 < y < lv.gh and lv.grid[int(y) * lv.gw + int(x)] == 0:
+                m[0], m[1], m[2] = x, y, random.uniform(0.1, 0.8)
+                m[3], m[4], m[5] = random.uniform(-0.12, 0.12), random.uniform(-0.12, 0.12), random.uniform(-0.05, 0.08)
+                return
+        m[0], m[1], m[2] = self.px, self.py, 0.5
+
+    # ------------------------------------------------------------------ helpers
+    @property
+    def drain(self) -> float:
+        return (1.0 + 0.03 * min(self.floor, 25)) * (1.4 if self.hard else 1.0)
+
+    def light_radius(self) -> float:
+        f = clamp(self.fuel / MAX_FUEL)
+        r = 2.3 + 5.4 * f ** 0.65 + self.flare * 1.6
+        if self.fuel < 22 or self.state == "dying":
+            # a failing flame stutters
+            r *= 1 + 0.1 * math.sin(self.time * 31) * (1 - f) + 0.06 * math.sin(self.time * 17.3)
+        else:
+            r *= 1 + 0.025 * math.sin(self.time * 9.1) + 0.015 * math.sin(self.time * 23.7)
+        if self.state == "dying":
+            r *= max(0.12, 1 - self.state_t / 1.4)
+        return max(0.8, r)
+
+    def _blocked(self, x: float, y: float) -> bool:
+        lv = self.level
+        g, gw = lv.grid, lv.gw
+        r = RADIUS
+        return bool(g[int(y - r) * gw + int(x - r)] or g[int(y - r) * gw + int(x + r)]
+                    or g[int(y + r) * gw + int(x - r)] or g[int(y + r) * gw + int(x + r)])
+
+    def _move(self, dx: float, dy: float) -> float:
+        """Wall-sliding move: each axis is resolved separately. Returns the distance actually moved."""
+        ox, oy = self.px, self.py
+        if dx and not self._blocked(self.px + dx, self.py):
+            self.px += dx
+        if dy and not self._blocked(self.px, self.py + dy):
+            self.py += dy
+        return math.hypot(self.px - ox, self.py - oy)
+
+    def _reveal(self) -> None:
+        """Mark cells the lantern can see as explored (for the minimap)."""
+        lv = self.level
+        gw = lv.gw
+        grid, expl = lv.grid, self.explored
+        reach = min(self.light_radius(), 8.5)
+        steps = int(reach / 0.35)
+        cs = self.cell
+        for i in range(36):
+            a = i * math.tau / 36
+            dx, dy = math.cos(a) * 0.35, math.sin(a) * 0.35
+            x, y = self.px, self.py
+            for _ in range(steps):
+                x += dx
+                y += dy
+                cx, cy = int(x), int(y)
+                idx = cy * gw + cx
+                if not expl[idx]:
+                    expl[idx] = 1
+                    wall = grid[idx]
+                    col = (92, 100, 146) if wall else (34, 42, 72)
+                    self.mm.fill(col, (cx * cs, cy * cs, cs, cs))
+                if grid[idx]:
+                    break
+
+    # ------------------------------------------------------------------ input
+    def _read_input(self):
+        inp = self.input
+        ax, ay = inp.axis()
+        turn = ax + inp.right_axis()[0]
+        move = -ay
+        strafe = (inp.key_held(pygame.K_e) - inp.key_held(pygame.K_q)) * 1.0
+        # pointer: fresh presses only, so the click that launched the game never walks the player
+        if inp.clicked(1):
+            self._ptr_active = True
+            if not self.hard and MAP_BTN.collidepoint(inp.mouse_pos):
+                self._ptr_active = False
+                self._toggle_map()
+        if not inp.mouse_down(1):
+            self._ptr_active = False
+        self.ptr_zone = None
+        if self._ptr_active:
+            mx, my = inp.mouse_pos
+            third = WIDTH / 3
+            if mx < third:
+                turn -= lerp(0.55, 1.0, clamp((third - mx) / third))
+                self.ptr_zone = "left"
+            elif mx > 2 * third:
+                turn += lerp(0.55, 1.0, clamp((mx - 2 * third) / third))
+                self.ptr_zone = "right"
+            elif my > HEIGHT * 0.8:
+                move -= 0.7
+                self.ptr_zone = "back"
+            else:
+                move += 1.0
+                turn += (mx - WIDTH / 2) / third * 1.3      # steer gently while walking
+                self.ptr_zone = "mid"
+        if inp.key_pressed(pygame.K_TAB) or inp.key_pressed(pygame.K_m):
+            self._toggle_map()
+        return clamp(turn, -1, 1), clamp(move, -1, 1), clamp(strafe, -1, 1)
+
+    def _toggle_map(self) -> None:
+        if self.hard:
+            return
+        self.show_map = not self.show_map
+        self.audio.play("toggle", 0.7)
+
+    # ------------------------------------------------------------------ frame
+    def update(self, dt):
+        super().update(dt)
+        if self.frozen or self.over:
+            return
+        turn, move, strafe = self._read_input()
+        active_input = bool(turn or move or strafe)
+        if not self.started and (active_input or self.input.tap()):
+            self.started = True
+        self.flare = max(0.0, self.flare - dt * 1.2)
+        self.combo_t = max(0.0, self.combo_t - dt)
+        if self.combo_t <= 0:
+            self.combo = 0
+        self.banner_t = max(0.0, self.banner_t - dt)
+
+        if self.state == "cleared":
+            self._update_cleared(dt)
+            return
+        if self.state == "dying":
+            self.state_t += dt
+            self._dim = clamp((self.state_t - 0.8) / 0.6)
+            if self.state_t > 1.5 and not self.over:
+                self._finish()
+            self._animate_motes(dt)
+            return
+
+        # --- steering with a little inertia so motion feels weighty
+        self.turn_v = damp(self.turn_v, turn * TURN, 16, dt)
+        self.fwd_v = damp(self.fwd_v, move * (SPEED if move > 0 else SPEED * 0.65), 11, dt)
+        self.str_v = damp(self.str_v, strafe * STRAFE, 11, dt)
+        if self.started:
+            self.ang += self.turn_v * dt
+            c, s = math.cos(self.ang), math.sin(self.ang)
+            mvx = (c * self.fwd_v - s * self.str_v) * dt
+            mvy = (s * self.fwd_v + c * self.str_v) * dt
+            want = math.hypot(mvx, mvy)
+            got = self._move(mvx, mvy)
+            self.walked += got
+            if want > 0.02 and got < want * 0.35:
+                self.audio.play("lm_bump", 0.8, pitch=random.uniform(0.9, 1.1), cooldown=0.3)
+                self.shake.add(0.05)
+                self.fwd_v *= 0.6
+            self.walk_phase += got * 2.7
+            self.step_acc += got
+            if self.step_acc > 0.95:
+                self.step_acc = 0
+                self.audio.play("step", 0.45, pitch=random.uniform(0.7, 0.95), pan=random.choice((-0.2, 0.2)))
+
+        # --- the flame burns down
+        if self.started:
+            self.fuel = max(0.0, self.fuel - self.drain * dt)
+        if self.fuel <= 0 and self.state == "play":
+            self.state = "dying"
+            self.state_t = 0.0
+            self.audio.play("lm_flame", 1.0)
+            self.audio.play("lose", 0.6)
+            self.flash.trigger((255, 120, 60), 0.25)
+        elif self.fuel < 18 and self.started:
+            self.heart_t -= dt
+            if self.heart_t <= 0:
+                self.heart_t = 0.55 + self.fuel / 18 * 0.6
+                self.audio.play("heartbeat", 0.9 - self.fuel / 40)
+
+        # --- pickups and the exit
+        for c in self.crystals:
+            if abs(c[0] - self.px) < 0.6 and abs(c[1] - self.py) < 0.6 and math.hypot(c[0] - self.px, c[1] - self.py) < 0.55:
+                self._collect(c)
+                break
+        ex, ey = self.level.exit_pos()
+        if math.hypot(ex - self.px, ey - self.py) < 0.6:
+            self._clear_floor()
+
+        # --- exploration and ambience
+        self.reveal_t -= dt
+        if self.reveal_t <= 0:
+            self.reveal_t = 0.1
+            self._reveal()
+        self._ambience(dt)
+        self._animate_motes(dt)
+
+    def _animate_motes(self, dt) -> None:
+        R = self.light_radius()
+        gw, gh = self.level.gw, self.level.gh
+        for m in self.motes:
+            m[0] += m[3] * dt
+            m[1] += m[4] * dt
+            m[2] += m[5] * dt
+            x, y = m[0], m[1]
+            if (m[2] < 0.05 or m[2] > 0.95 or not (0 < x < gw and 0 < y < gh)
+                    or self.level.grid[int(y) * gw + int(x)] or math.hypot(x - self.px, y - self.py) > R + 1.5):
+                self._respawn_mote(m)
+
+    def _ambience(self, dt) -> None:
+        self.drip_t -= dt
+        if self.drip_t <= 0:
+            self.drip_t = random.uniform(2.5, 7)
+            self.audio.play("lm_drip", random.uniform(0.5, 1.0), pitch=random.choice((0.8, 1.0, 1.25)),
+                            pan=random.uniform(-0.8, 0.8))
+        self.rumble_t -= dt
+        if self.rumble_t <= 0:
+            self.rumble_t = random.uniform(9, 16)
+            self.audio.play("lm_rumble", 0.8, pan=random.uniform(-0.5, 0.5))
+        # a faint chime hints that a crystal is nearby
+        self.shimmer_t -= dt
+        if self.shimmer_t <= 0:
+            for c in self.crystals:
+                d = math.hypot(c[0] - self.px, c[1] - self.py)
+                if d < self.light_radius() * 1.3:
+                    a = math.atan2(c[1] - self.py, c[0] - self.px) - self.ang
+                    self.audio.play("lm_shimmer", 0.9 * (1 - d / 12), pitch=1.0 if c[2] == 0 else 0.8,
+                                    pan=math.sin(a) * 0.8)
+                    self.shimmer_t = 1.6
+                    break
+            else:
+                self.shimmer_t = 0.4
+
+    def _collect(self, c) -> None:
+        self.crystals.remove(c)
+        big = c[2] == 1
+        self.crystals_got += 1
+        gain_fuel = (24 if big else 10) * (0.85 if self.hard else 1.0)
+        self.fuel = min(MAX_FUEL, self.fuel + gain_fuel)
+        self.combo = self.combo + 1 if self.combo_t > 0 else 1
+        self.combo_t = 4.0
+        pts = 30 if big else 10
+        self.score += pts
+        self.flare = 1.0
+        col = CRYSTAL_COLORS[c[2]]
+        pos = (WIDTH // 2, HEIGHT // 2 + 40)
+        self.particles.burst(pos[0], pos[1], col, 30 if big else 20, 1.0, colors=[col, theme.WHITE, WARM])
+        self.particles.sparks(pos[0], pos[1], WARM, 10, direction=270, spread=80)
+        self.floaters.add(pos[0], pos[1] - 40, f"+{pts}", theme.WHITE, 26, 1.0, 60)
+        self.floaters.add(pos[0], pos[1] - 12, f"LANTERN +{int(gain_fuel)}", col, 14, 1.0, 40)
+        self.audio.play("coin", 0.9, pitch=1.0 + min(self.combo - 1, 6) * 0.06)
+        self.audio.play("pickup", 0.5, pitch=0.8 if big else 1.0)
+        self.audio.play("lm_flame", 0.5)
+        self.flash.trigger(col, 0.16)
+        self.shake.add(0.1)
+
+    def _clear_floor(self) -> None:
+        self.state = "cleared"
+        self.state_t = 0.0
+        bonus = 100 + 25 * (self.floor - 1)
+        self.score += bonus
+        refuel = 25 * (0.85 if self.hard else 1.0)
+        self.fuel = min(MAX_FUEL, self.fuel + refuel)
+        self.clear_info = (f"FLOOR {self.floor} CLEARED", f"+{bonus} BONUS   -   LANTERN +{int(refuel)}")
+        self.audio.play("win", 0.9)
+        self.audio.play("powerup", 0.5)
+        self.flash.trigger((150, 210, 255), 0.5)
+        self.shake.add(0.3)
+        self.hitstop(0.05)
+        cx, cy = WIDTH // 2, HEIGHT // 2
+        self.particles.burst(cx, cy, (150, 210, 255), 50, 1.4, colors=[(150, 210, 255), theme.WHITE, theme.VIOLET])
+        self._swap_done = False
+
+    def _update_cleared(self, dt) -> None:
+        self.state_t += dt
+        if not self._swap_done:
+            # drawn into the portal, facing it
+            ex, ey = self.level.exit_pos()
+            k = 1 - math.exp(-dt * 5)
+            self.px += (ex - self.px) * k
+            self.py += (ey - self.py) * k
+            target = math.atan2(ey - self.py, ex - self.px)
+            diff = (target - self.ang + math.pi) % math.tau - math.pi
+            self.ang += diff * k
+        if self.state_t > 1.15 and not self._swap_done:
+            self._swap_done = True
+            self._new_floor()
+            self.banner_t = 2.4
+        if self.state_t > 1.6:
+            self.state = "play"
+            self.combo_t = 0
+
+    def _finish(self) -> None:
+        secs = int(self.play_time)
+        self.game_over(
+            self.score,
+            title="Lantern Out",
+            subtitle="The darkness closes in.",
+            stats=[("Floor reached", self.floor), ("Crystals", self.crystals_got),
+                   ("Distance", f"{int(self.walked * 3)} m"), ("Time", f"{secs // 60}:{secs % 60:02d}")],
+        )
+        self.audio.play("lose", 0.8)
+
+    # ------------------------------------------------------------------ drawing
+    def draw(self, surf):
+        ox, oy = self.shake.offset
+        view = self._render_view()
+        if ox or oy:
+            if self._tmp is None or self._tmp.get_size() != surf.get_size():
+                self._tmp = pygame.Surface(surf.get_size())
+            pygame.transform.scale(view, surf.get_size(), self._tmp)
+            surf.fill((0, 0, 0))
+            surf.blit(self._tmp, (ox, oy))
+        else:
+            pygame.transform.scale(view, surf.get_size(), surf)
+        self._draw_lantern(surf)
+        self._draw_hud(surf)
+        self.draw_fx(surf)
+        self._draw_overlays(surf)
+
+    def _render_view(self):
+        R = self.light_radius()
+        sprites = [(c[2], c[0], c[1], 0.0, 0.1 + 0.05 * math.sin(self.time * 2.4 + c[0] * 3)) for c in self.crystals]
+        ex, ey = self.level.exit_pos()
+        sprites.append((2, ex, ey, 0.7, 0.0))
+        bob = math.sin(self.walk_phase) * 1.8 * clamp(abs(self.fwd_v) / SPEED + abs(self.str_v) / STRAFE * 0.5)
+        sway = 0.0
+        if not self.started:
+            sway = math.sin(self.time * 0.6) * 0.18
+            bob = math.sin(self.time * 1.4) * 0.8
+        if self.reduced_motion:
+            bob = sway = 0.0
+        jit = self.shake.offset[0] * 0.0008
+        return self.caster.render(self.level.grid, self.level.gw, self.px, self.py, self.ang + sway + jit, R, bob,
+                                  sprites, self.motes, self.time)
+
+    def _draw_lantern(self, surf) -> None:
+        """The lantern held low at the bottom right of the view."""
+        if self.state == "dying" and self.state_t > 1.0:
+            lit = (int(self.state_t * 14) % 2 == 0) and self.state_t < 1.2
+        else:
+            lit = True
+        flick = 0.85 + 0.15 * math.sin(self.time * 11) + 0.06 * math.sin(self.time * 27)
+        f = clamp(self.fuel / MAX_FUEL)
+        dim = 0.35 + 0.65 * f ** 0.5
+        if self.state == "dying":
+            dim *= max(0.0, 1 - self.state_t / 1.3)
+        swing = math.sin(self.walk_phase) * 7 * clamp(abs(self.fwd_v) / SPEED)
+        bobv = abs(math.cos(self.walk_phase)) * 6 * clamp(abs(self.fwd_v) / SPEED)
+        x = WIDTH - 150 + swing + math.sin(self.time * 1.3) * 3
+        y = HEIGHT - 70 + bobv + math.sin(self.time * 1.9) * 2
+        if lit:
+            draw.glow(surf, (x, y - 40), int(230 * (0.5 + 0.5 * dim)), WARM, 0.55 * flick * dim)
+            draw.glow(surf, (x, y - 40), int(90 * (0.5 + 0.5 * dim)), (255, 230, 170), 0.8 * flick * dim)
+        img = lantern(96, 138, lit)
+        surf.blit(img, img.get_rect(midbottom=(x, y + 70)))
+
+    def _draw_hud(self, surf) -> None:
+        low = self.fuel < 22
+        pulse = 0.5 + 0.5 * math.sin(self.time * 8)
+        # lantern gauge
+        surf.blit(lantern(30, 44), (32, 26))
+        draw_vtext(surf, "LANTERN", (76, 26), 12, theme.TEXT_DIM)
+        bar = pygame.Rect(76, 46, 224, 16)
+        draw.round_rect(surf, bar, (*theme.SURFACE, 220), 8, 1, theme.BORDER)
+        f = clamp(self.fuel / MAX_FUEL)
+        if f > 0.01:
+            fill = pygame.Rect(bar.x + 2, bar.y + 2, max(8, int((bar.w - 4) * f)), bar.h - 4)
+            col = theme.mix(theme.RED, theme.AMBER, clamp(f * 1.6)) if not low else theme.mix(theme.RED, theme.WHITE, pulse * 0.3)
+            draw.round_rect(surf, fill, col, 6)
+        draw_vtext(surf, f"{int(self.fuel)}%", (bar.right + 12, bar.centery), 14, theme.RED if low else theme.TEXT,
+                   anchor="midleft", weight=1.0)
+        if low:
+            draw_vtext(surf, "LOW FUEL", (76, 74), 12, theme.RED, alpha=int(150 + 105 * pulse))
+        # crystal counter
+        surf.blit(self.tex_gem, (34, 80 if not low else 94))
+        draw_vtext(surf, f"x {self.crystals_got}", (60, 93 if not low else 107), 15, theme.TEXT, anchor="midleft")
+        # centre score
+        self.draw_score(surf, center=(WIDTH // 2, 54), size=44, label="score", glow=WARM)
+        # floor + best
+        draw_vtext(surf, f"FLOOR {self.floor}", (WIDTH - 32, 28), 24, theme.TEXT, anchor="topright", weight=1.0,
+                   glow=theme.CYAN, glow_strength=0.4)
+        self.draw_best(surf, (WIDTH - 32, 64), "topright")
+        if not self.hard:
+            self._draw_minimap(surf)
+        else:
+            draw_vtext(surf, "HARDCORE", (WIDTH - 32, 84), 12, theme.RED, anchor="topright")
+        if self.combo >= 2:
+            draw_vtext(surf, f"CHAIN x{self.combo}", (WIDTH // 2, 120), 14, theme.AMBER, anchor="center")
+
+    def _draw_minimap(self, surf) -> None:
+        r = MAP_BTN
+        draw.round_rect(surf, r, (*theme.SURFACE, 220), 15, 1, theme.AMBER if self.show_map else theme.BORDER)
+        draw_vtext(surf, "MAP  [TAB]", r.center, 11, theme.TEXT if self.show_map else theme.TEXT_DIM, anchor="center")
+        if not self.show_map:
+            return
+        lv = self.level
+        box = MAP_BOX
+        draw.round_rect(surf, box, (*theme.BG, 170), 14, 1, theme.BORDER)
+        cs = self.cell
+        mw, mh = lv.gw * cs, lv.gh * cs
+        ox, oy = box.centerx - mw // 2, box.centery - mh // 2
+        surf.blit(self.mm, (ox, oy))
+        gw = lv.gw
+        for c in self.crystals:
+            if self.explored[int(c[1]) * gw + int(c[0])]:
+                col = CRYSTAL_COLORS[c[2]]
+                pygame.draw.circle(surf, col, (ox + int(c[0] * cs), oy + int(c[1] * cs)), max(2, cs // 2 + 1 + c[2]))
+        ex, ey = lv.exit_pos()
+        if self.explored[int(ey) * gw + int(ex)]:
+            p = 0.5 + 0.5 * math.sin(self.time * 5)
+            pygame.draw.circle(surf, (150, 210, 255), (ox + int(ex * cs), oy + int(ey * cs)), int(cs * (0.7 + 0.4 * p)) + 1, 2)
+        # player arrow
+        pxs, pys = ox + self.px * cs, oy + self.py * cs
+        a = self.ang
+        r = max(4, cs * 0.9)
+        pts = [(pxs + math.cos(a) * r, pys + math.sin(a) * r),
+               (pxs + math.cos(a + 2.5) * r * 0.8, pys + math.sin(a + 2.5) * r * 0.8),
+               (pxs + math.cos(a - 2.5) * r * 0.8, pys + math.sin(a - 2.5) * r * 0.8)]
+        pygame.draw.polygon(surf, theme.AMBER, pts)
+        draw_vtext(surf, "MAP", (box.x + 10, box.bottom - 8), 10, theme.TEXT_FAINT, anchor="bottomleft")
+
+    def _draw_overlays(self, surf) -> None:
+        if self.state == "dying" and self._dim > 0:
+            veil = draw.cached(("lm_black", surf.get_size()), lambda: pygame.Surface(surf.get_size()))
+            veil.set_alpha(int(255 * self._dim))
+            surf.blit(veil, (0, 0))
+        if self.state == "cleared":
+            t = self.state_t
+            a = clamp(t / 1.1) if t < 1.15 else clamp(1 - (t - 1.15) / 0.45)
+            veil = draw.cached(("lm_white", surf.get_size()), lambda: _solid(surf.get_size(), (225, 240, 255)))
+            veil.set_alpha(int(255 * a * a))
+            surf.blit(veil, (0, 0))
+            if t > 0.25:
+                al = int(255 * clamp((t - 0.25) / 0.3) * (clamp((1.5 - t) / 0.3)))
+                tc = theme.mix(theme.TEXT, theme.TEXT_DARK, clamp((t - 0.5) / 0.6))
+                draw_vtext(surf, self.clear_info[0], (WIDTH // 2, HEIGHT // 2 - 20), 52, tc, anchor="center",
+                           weight=1.1, alpha=al)
+                draw_vtext(surf, self.clear_info[1], (WIDTH // 2, HEIGHT // 2 + 40), 16, tc, anchor="center", alpha=al)
+        elif self.banner_t > 0 and self.state == "play":
+            t = self.banner_t
+            a = int(255 * clamp(min(t / 0.6, (2.2 - t) / 0.3 + 0.2 if t > 1.9 else 1.0)))
+            draw_vtext(surf, self.banner_text, (WIDTH // 2, 170), 40, theme.TEXT, anchor="center", weight=1.1,
+                       glow=WARM, glow_strength=0.6, alpha=a)
+            if self.banner_sub:
+                draw_vtext(surf, self.banner_sub.upper(), (WIDTH // 2, 212), 14, theme.TEXT_DIM, anchor="center", alpha=a)
+        self._draw_touch_hints(surf)
+        if not self.started:
+            dev = self.input.last_device
+            if dev in ("mouse", "touch"):
+                txt = "Hold the screen: sides turn, middle walks"
+            else:
+                txt = "W / Arrows to walk   A / D to turn   Q / E to strafe"
+            self.draw_prompt(surf, txt, y=HEIGHT - 70)
+
+    def _draw_touch_hints(self, surf) -> None:
+        if self.input.last_device not in ("mouse", "touch") or self.state != "play":
+            return
+        third = WIDTH // 3
+        zones = (("left", "left", 0), ("mid", "up", third), ("right", "right", 2 * third))
+        for name, icon, x in zones:
+            on = self.ptr_zone == name
+            a = 110 if on else (46 if self.started else 80)
+            r = pygame.Rect(x + 24, HEIGHT - 150, third - 48, 112)
+            draw.round_rect(surf, r, (255, 255, 255, 14 if on else 6), 18, 1, (255, 255, 255, a))
+            icons.draw_icon(surf, icon, r.center, 34, theme.TEXT, alpha=a + 60)
+            label = {"left": "TURN", "mid": "WALK", "right": "TURN"}[name]
+            draw_text(surf, label, (r.centerx, r.bottom - 22), 13, theme.TEXT_DIM, anchor="center", alpha=a + 60)
+
+
+def _solid(size, color):
+    s = pygame.Surface(size)
+    s.fill(color)
+    return s

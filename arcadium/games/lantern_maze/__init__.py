@@ -1,0 +1,78 @@
+"""Lantern Maze: first-person maze explorer lit only by a dwindling lantern."""
+
+import math
+
+import pygame
+
+from ...gfx import draw, theme
+from ..base import GameInfo
+
+_WALL = (96, 106, 140)
+_WARM = (255, 190, 96)
+
+
+def _tint(base, k, warm=0.14):
+    """Darken with distance and add a hint of lantern warmth to nearby surfaces."""
+    return (int(base[0] * k * (1 + warm * k)), int(base[1] * k), int(base[2] * k * (1 - warm * 0.5 * k)))
+
+
+def thumbnail(surf, t):
+    """A corridor streaming towards the viewer, lit by a flickering lantern."""
+    w, h = surf.get_size()
+    cx, cy = w * 0.5, h * 0.5
+    surf.fill((8, 10, 20))
+    s = t * 0.8
+    base = int(s)
+    ph = s - base
+    near = 0.62
+    step = 0.5
+    zs = [near + (k - ph) * step for k in range(9)]
+    flick = 0.92 + 0.08 * math.sin(t * 9) + 0.03 * math.sin(t * 23)
+    fw, fh = w * 0.3, h * 0.36
+    for k in range(7, -1, -1):
+        za, zb = max(zs[k], 0.3), zs[k + 1]
+        ax, ay = fw / za, fh / za
+        bx, by = fw / zb, fh / zb
+        light = max(0.0, 1 - zb / 4.4) ** 1.5 * flick
+        alt = 0.86 if (base + k) % 2 else 1.0
+        pygame.draw.polygon(surf, _tint(_WALL, light * alt), [(cx - ax, cy - ay), (cx - bx, cy - by),
+                                                             (cx - bx, cy + by), (cx - ax, cy + ay)])
+        pygame.draw.polygon(surf, _tint(_WALL, light * 0.82 * alt), [(cx + ax, cy - ay), (cx + bx, cy - by),
+                                                                    (cx + bx, cy + by), (cx + ax, cy + ay)])
+        pygame.draw.polygon(surf, _tint((90, 80, 96), light * 0.8 * alt, 0.1),
+                            [(cx - ax, cy + ay), (cx - bx, cy + by), (cx + bx, cy + by), (cx + ax, cy + ay)])
+        pygame.draw.polygon(surf, _tint((56, 62, 100), light * 0.6 * alt, 0.0),
+                            [(cx - ax, cy - ay), (cx - bx, cy - by), (cx + bx, cy - by), (cx + ax, cy - ay)])
+    # a portal glimmers at the end of the hall
+    pr = max(2.0, h * 0.075)
+    pygame.draw.ellipse(surf, (150, 210, 255), (cx - pr * 0.6, cy - pr * 0.4, pr * 1.2, pr * 1.6))
+    draw.glow(surf, (cx, cy + pr * 0.4), int(h * 0.3), (70, 130, 220), 0.7)
+    # a crystal bobs beside the path
+    gx, gy = cx + w * 0.12 * math.sin(t * 0.8 + 1), cy + h * 0.14 + math.sin(t * 2.4) * h * 0.02
+    gr = max(2.0, h * 0.07)
+    draw.glow(surf, (gx, gy), int(gr * 3.4), (70, 214, 255), 0.8)
+    pygame.draw.polygon(surf, (150, 235, 255), [(gx, gy - gr * 1.4), (gx + gr * 0.8, gy), (gx, gy + gr * 1.4),
+                                                (gx - gr * 0.8, gy)])
+    # warm light from the lantern held low in front
+    draw.glow(surf, (w * 0.5, h * 0.88), int(w * 0.62), _WARM, 0.5 * flick)
+
+
+INFO = GameInfo(
+    id="lantern_maze",
+    title="Lantern Maze",
+    tagline="Walk the dark halls before your lantern dies.",
+    description="Explore a fresh maze on every floor in first person, lit only by your lantern. The light shrinks "
+                "as the oil burns down: grab glowing crystals to refuel, then find the portal to drop to a larger "
+                "floor. A map shows only the corridors you have seen. Hardcore mode drains faster and hides it.",
+    category="3d",
+    entry="game:LanternMaze",
+    controls=[("W / S / Up / Down", "Walk"), ("A / D / Left / Right", "Turn"), ("Q / E", "Strafe"),
+              ("Tab / M", "Toggle map"), ("Hold screen", "Sides turn, middle walks"), ("Esc / P", "Pause")],
+    color=theme.AMBER,
+    thumbnail=thumbnail,
+    modes=["Explorer", "Hardcore"],
+    score_label="Score",
+    music="calm",
+    order=10,
+    year_style="First-person maze crawl",
+)
