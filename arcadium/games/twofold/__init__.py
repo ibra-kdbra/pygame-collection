@@ -1,4 +1,4 @@
-"""Twofold: slide the board, merge equal tiles, reach 2048."""
+"""Twofold: slide the board, merge equal tiles, reach the goal tile."""
 
 import math
 import random
@@ -140,7 +140,7 @@ INFO = GameInfo(
     tagline="Slide, merge and double your way up.",
     description="Slide the whole board in any direction. Equal tiles that bump into each other merge into one tile "
                 "of double the value, and a fresh tile appears after every move. Every value has its own colour and "
-                "its own pip pattern, so you can read the board at a glance. Build a 2048 tile, then keep going. "
+                "its own pip pattern, so you can read the board at a glance. Reach the goal tile (1,024 on the small board, more on the larger ones), then keep going. "
                 "Three undos per game save you from a slip.",
     category="puzzle",
     entry="game:Twofold",

@@ -1,4 +1,4 @@
-"""Twofold gameplay: slide the whole board, merge equal tiles, chase 2048 and beyond."""
+"""Twofold gameplay: slide the whole board, merge equal tiles, reach the goal tile and beyond."""
 
 from __future__ import annotations
 
@@ -59,6 +59,7 @@ class Twofold(GameScene):
         super().__init__(app, info, mode)
         self.mode = mode if mode in MODES else "4x4"
         self.n = MODES[self.mode]
+        self.goal = L.GOALS[self.n]
         self.cell = BOARD_PX // self.n
         self.tile_px = self.cell - GAPS[self.n]
         self.rng = random.Random()
@@ -75,7 +76,7 @@ class Twofold(GameScene):
         self.undos_left = UNDOS
         self.undo_state = None
         self.state = "play"            # play | won | over
-        self.reached = False           # has 2048 been made
+        self.reached = False           # has the goal tile been made
         self.prompt_sel = 0
         self.prompt_t = 0.0
         self.swipe = None              # (start_pos, fired)
@@ -176,7 +177,7 @@ class Twofold(GameScene):
         if not L.can_move(self.grid):
             self.state = "over"
             self.finish_pending = 0.9
-        if any(m[1].value >= L.GOAL for m in mv.merges) and not self.reached:
+        if any(m[1].value >= self.goal for m in mv.merges) and not self.reached:
             self.reached = True
             self.state = "won"
             self.prompt_sel = 0
@@ -340,7 +341,7 @@ class Twofold(GameScene):
                 self.state = "over"
                 self.finish_pending = 0.5
         elif choice == 1:
-            self._finish(True, "2048!")
+            self._finish(True, "Goal reached")
 
     def _finish(self, won: bool, title: str):
         self.state = "over"
@@ -348,7 +349,7 @@ class Twofold(GameScene):
         best = max((t.value for row in self.grid for t in row if t is not None), default=0)
         stats = [("Best tile", f"{best:,}"), ("Moves", self.moves), ("Merges", self.merges),
                  ("Time", fmt_time(self.play_time))]
-        sub = "You built the 2048 tile" if won and best == L.GOAL else f"The board filled up with a {best:,} tile"
+        sub = f"You built the {self.goal:,} tile" if won and best == self.goal else f"The board filled up with a {best:,} tile"
         self.audio.play("win" if won else "lose", 0.6)
         self.game_over(self.points, won=won, title=title, subtitle=sub, stats=stats, delay=0.8)
 
@@ -406,7 +407,7 @@ class Twofold(GameScene):
         if self.finish_pending is not None and self.state == "over":
             self.finish_pending -= dt
             if self.finish_pending <= 0:
-                self._finish(self.reached, "Beyond 2048" if self.reached else "No moves left")
+                self._finish(self.reached, "Beyond the goal" if self.reached else "No moves left")
                 return
         self._handle_input()
         if self.queue and self.anim_t >= SLIDE_T and self.state == "play":
@@ -500,8 +501,9 @@ class Twofold(GameScene):
     def _draw_hud(self, surf):
         left, width = PANEL.x, PANEL.w
         best = max((t.value for row in self.grid for t in row if t is not None), default=2)
-        goal_frac = art.exponent(best) / art.exponent(L.GOAL)
-        draw_vtext(surf, "BEYOND 2048" if self.reached and self.state != "won" else "GOAL  2048", (left + 4, 40), 16,
+        goal_frac = art.exponent(best) / art.exponent(self.goal)
+        draw_vtext(surf, f"BEYOND {self.goal:,}" if self.reached and self.state != "won" else f"GOAL  {self.goal:,}",
+                   (left + 4, 40), 16,
                    theme.AMBER if self.reached else theme.TEXT, weight=1.05)
         label = f"MODE  {self.mode}"
         draw_vtext(surf, label, (left + width - 4, 40), 14, theme.TEXT_DIM, anchor="topright")
@@ -538,7 +540,7 @@ class Twofold(GameScene):
         card.center = (BOARD.centerx, BOARD.centery + 10)
         draw.shadow(surf, card, 24, 24, (0, 10), 150)
         draw.round_rect(surf, card, (*theme.SURFACE, 245), 24, 2, theme.AMBER)
-        draw_vtext(surf, "2048!", (card.centerx, card.y + 52), 40, theme.AMBER, anchor="center", weight=1.1,
+        draw_vtext(surf, f"{self.goal:,}!", (card.centerx, card.y + 52), 40, theme.AMBER, anchor="center", weight=1.1,
                    glow=theme.AMBER, glow_strength=0.5)
         draw_vtext(surf, "YOU MADE THE GOAL TILE", (card.centerx, card.y + 94), 14, theme.TEXT, anchor="center")
         draw_vtext(surf, "KEEP GOING FOR A HIGHER SCORE?", (card.centerx, card.y + 118), 12, theme.TEXT_DIM, anchor="center")
