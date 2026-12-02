@@ -363,3 +363,20 @@ def dim(img: pygame.Surface, level: int) -> pygame.Surface:
 
 def glow_disc(radius: int):
     return draw.glow_surface(radius, (255, 190, 100), 0.5)
+
+
+def prewarm() -> None:
+    """Build every tile and creature variant up front so no frame pays for a cache miss."""
+    for kind, variants in ((0, 4), (1, 4), (2, 1), (3, 1)):
+        for v in range(variants):
+            for lvl in range(LEVELS):
+                tile(kind, v, lvl)
+    for lvl in range(LEVELS):
+        for kind in data.MONSTERS:
+            states = (0, 1) if kind in ("mimic", "bloat") else (0,)
+            for st in states:
+                creature(kind, st, lvl)
+    creature("player", 0, LEVELS)
+    creature("player", 0, LEVELS, True)
+    for r in range(32, 480, 16):
+        glow_disc(r)

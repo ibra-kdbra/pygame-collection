@@ -123,6 +123,7 @@ class Button:
 
 class TumbleBlock(GameScene):
     _resume: tuple | None = None       # (scene id, level index): lets Retry skip the level select
+    _owner = None                      # the scene that set it; a replaced scene must not clear its successor's value
 
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
@@ -280,8 +281,9 @@ class TumbleBlock(GameScene):
         self._enter_select()
 
     def exit(self):
-        if TumbleBlock._resume and TumbleBlock._resume[0] == id(self.app):
+        if TumbleBlock._owner is self:
             TumbleBlock._resume = None
+            TumbleBlock._owner = None
         super().exit()
 
     def load_level(self, i):
@@ -294,6 +296,7 @@ class TumbleBlock(GameScene):
         self.par = PARS[i]
         self.data["last"] = i
         TumbleBlock._resume = (id(self.app), i)
+        TumbleBlock._owner = self
         self.cam_k = 0
         self.cam_yaw = YAW_OFF
         self.cam_dist = max(15.0, self.view.radius * 3.4)
