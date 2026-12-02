@@ -21,7 +21,7 @@ from ..core.scene import Scene
 from ..gfx import draw, theme
 from ..gfx.fx import Flash, Shake
 from ..gfx.particles import FloatingText, Particles
-from ..gfx.text import draw_text, draw_vtext
+from ..gfx.text import draw_paragraph, draw_text, draw_vtext, fit_vtext
 
 
 @dataclass
@@ -235,16 +235,21 @@ class GameScene(Scene):
         if left.w < 160:
             return
         cx = left.centerx
-        draw_vtext(surf, self.info.title.upper(), (cx, 70), 26, theme.TEXT, anchor="center", weight=1.1,
+        inner = left.w - 70
+        title, tsize = fit_vtext(self.info.title.upper(), 26, inner, min_size=16, weight=1.1)
+        draw_vtext(surf, title, (cx, 70), tsize, theme.TEXT, anchor="center", weight=1.1,
                    glow=self.info.color, glow_strength=0.6)
-        draw_vtext(surf, self.info.tagline.upper()[:40], (cx, 108), 11, theme.TEXT_DIM, anchor="center")
-        y = 170
+        # The tagline is a sentence: wrap it in the body face instead of truncating.
+        used = draw_paragraph(surf, self.info.tagline, (left.x + 35, 96, inner, 60), 15, theme.TEXT_DIM,
+                              line_height=1.3, align="center", max_lines=2)
+        y = max(170, 96 + used + 28)
         for key, action in self.info.controls[:7]:
-            box = pygame.Rect(0, 0, left.w - 70, 46)
+            box = pygame.Rect(0, 0, inner, 46)
             box.midtop = (cx, y)
             draw.round_rect(surf, box, (*theme.SURFACE, 200), 12)
-            draw_text(surf, action, (box.x + 14, box.y + 5), 14, theme.TEXT_DIM)
-            draw_vtext(surf, key.upper(), (box.x + 14, box.y + 32), 12, theme.TEXT, anchor="midleft")
+            draw_text(surf, action, (box.x + 14, box.y + 5), 14, theme.TEXT_DIM, max_width=box.w - 28)
+            ktxt, ksize = fit_vtext(key.upper(), 12, box.w - 28, min_size=12)
+            draw_vtext(surf, ktxt, (box.x + 14, box.y + 32), ksize, theme.TEXT, anchor="midleft")
             y += 54
         cx = right.centerx
         y = 70
@@ -257,5 +262,6 @@ class GameScene(Scene):
             box.midtop = (cx, y)
             draw.round_rect(surf, box, (*theme.SURFACE, 200), 14)
             draw_vtext(surf, str(label).upper(), (box.centerx, box.y + 20), 12, theme.TEXT_DIM, anchor="center")
-            draw_vtext(surf, str(value), (box.centerx, box.y + 48), 26, theme.TEXT, anchor="center", weight=1.1)
+            vtxt, vsize = fit_vtext(str(value), 26, box.w - 24, min_size=14, weight=1.1)
+            draw_vtext(surf, vtxt, (box.centerx, box.y + 48), vsize, theme.TEXT, anchor="center", weight=1.1)
             y += 86
