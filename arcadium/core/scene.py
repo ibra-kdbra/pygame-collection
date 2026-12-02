@@ -41,6 +41,10 @@ class Scene:
     def handle(self, event: pygame.event.Event) -> None:
         """Raw pygame event. Most scenes poll ``self.app.input`` instead."""
 
+    def on_pause_request(self) -> bool:
+        """Esc / P / Start was pressed. Return True to handle it yourself instead of opening the pause menu."""
+        return False
+
     def update(self, dt: float) -> None:
         self.time += dt
         self.tweens.update(dt)
