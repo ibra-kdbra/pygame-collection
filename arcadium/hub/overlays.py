@@ -27,9 +27,15 @@ class Overlay(Scene):
         self.closing = False
         self._after_close = None
         self.backdrop = None
+        self._settled = None
         if self.blur:
             snap = app.screen.copy()
             self.backdrop = draw.blurred(snap, 14, 0.25)
+            # Once fully shown, the blurred and dimmed frame is one opaque blit and the
+            # frozen scene underneath no longer needs drawing at all.
+            self._settled = self.backdrop.copy()
+            self._settled.set_alpha(None)
+            draw.dim(self._settled, 130)
 
     def enter(self):
         self.tweens.to(self, "appear", 1.0, 0.28, out_cubic)
@@ -46,7 +52,14 @@ class Overlay(Scene):
         if self._after_close:
             self._after_close()
 
+    @property
+    def covers_below(self) -> bool:
+        return self._settled is not None and not self.closing and self.appear >= 0.999
+
     def draw_backdrop(self, surf):
+        if self.covers_below:
+            surf.blit(self._settled, (0, 0))
+            return
         a = int(255 * clamp(self.appear))
         if self.backdrop is not None:
             self.backdrop.set_alpha(a)

@@ -79,6 +79,6 @@ INFO = GameInfo(
     format_score=lambda v: f"{v:.1f} sec",
     music="action",
     order=20,
-    replaces=None,
+    replaces="Hex Dash",
     year_style="Rhythmic survival",
 )

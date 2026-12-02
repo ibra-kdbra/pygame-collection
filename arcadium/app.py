@@ -246,9 +246,9 @@ class App:
 
     def draw(self) -> None:
         surf = self.screen
-        # draw from the first opaque scene upwards
+        # draw from the first scene that hides everything beneath it
         start = len(self.stack) - 1
-        while start > 0 and self.stack[start].overlay:
+        while start > 0 and self.stack[start].overlay and not self.stack[start].covers_below:
             start -= 1
         for scene in self.stack[start:]:
             try:

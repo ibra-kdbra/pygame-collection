@@ -21,6 +21,7 @@ class Scene:
     overlay = False      # draw the scene below first
     pausable = False     # the app opens the pause menu on Esc / Start / focus loss
     music: str | None = None  # name of the music track to play while active
+    covers_below = False  # an overlay that currently hides everything beneath it
 
     def __init__(self, app: App):
         self.app = app
