@@ -496,12 +496,14 @@ class Renderer:
     # -- submitting geometry
 
     def add(self, mesh: Mesh, pos=(0.0, 0.0, 0.0), rot=None, size=1.0, color=None, emissive=False,
-            outline=None, layer=1, cull=True, depth_bias=0.0, tint=None):
+            outline=None, layer=1, cull=True, depth_bias=0.0, tint=None, solid=False):
         """Queue a mesh instance.
 
         ``rot`` is ``(yaw, pitch, roll)`` or a 3x3 matrix. ``size`` is a number
         or per-axis tuple. ``color`` replaces every face colour, ``tint`` is
         multiplied in. ``outline`` draws polygon edges in that colour.
+        ``solid`` sorts the whole mesh by its centre instead of face by face, which
+        keeps stacked or touching convex objects (tower floors, crates) in order.
         """
         cam = self.camera
         view = self._view
@@ -583,7 +585,7 @@ class Renderer:
                 screen = clip_to_rect(screen, bx0, by0, bx1, by1)
                 if len(screen) < 3:
                     continue
-            bucket.append((depth + depth_bias, col, screen, outline))
+            bucket.append(((tz if solid else depth) + depth_bias, col, screen, outline))
 
     def add_line(self, a, b, color, width=2, layer=1, fog=True):
         """3D line segment (clipped to the near plane)."""

@@ -89,3 +89,18 @@ def test_merge_and_transform_keep_faces():
     m = T.merge(a, b)
     assert len(m.faces) == len(a.faces) + len(b.faces)
     assert len(m.verts) == len(a.verts) + len(b.verts)
+
+
+def test_solid_meshes_sort_as_one_unit():
+    from arcadium.gfx import three as T
+
+    r = T.Renderer((320, 180))
+    cam = T.Camera((0, 3, -6))
+    cam.look_at((0, 0, 0))
+    r.begin(cam)
+    r.add(T.box(4, 1, 4, (200, 120, 80)), pos=(0, 0, 0), solid=True)
+    keys = {item[0] for item in r._layers[1]}
+    assert len(keys) == 1  # every visible face shares the object's depth
+    r.begin(cam)
+    r.add(T.box(4, 1, 4, (80, 120, 200)), pos=(1, 0, 0))
+    assert len({item[0] for item in r._layers[1]}) > 1  # default: each face sorts on its own
