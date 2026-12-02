@@ -309,6 +309,9 @@ class UI:
         self.dragging: Widget | None = None
         self._last_hovered: Widget | None = None
         self.enabled = True
+        # Screens with their own keyboard controls (editors, boards) turn this
+        # off so arrow keys do not also move widget focus.
+        self.keyboard = True
 
     @property
     def show_focus(self) -> bool:
@@ -392,9 +395,9 @@ class UI:
                 else:
                     self.dragging = None
             # keyboard / gamepad
-            cur = self.focused
+            cur = self.focused if self.keyboard else None
             for name, (dx, dy) in (("up", (0, -1)), ("down", (0, 1)), ("left", (-1, 0)), ("right", (1, 0))):
-                if inp.nav(name):
+                if self.keyboard and inp.nav(name):
                     if dx and cur and cur.adjust(self, dx):
                         continue
                     self._move_focus(dx, dy)

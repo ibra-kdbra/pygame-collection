@@ -1,0 +1,487 @@
+"""Paddle Duel gameplay."""
+
+from __future__ import annotations
+
+import math
+import random
+from collections import deque
+
+import pygame
+
+from ...config import HEIGHT, WIDTH
+from ...core.tween import clamp, damp, out_back
+from ...gfx import draw, theme
+from ...gfx.fx import Backdrop
+from ...gfx.text import draw_vtext
+from ..base import GameScene
+from .ai import Cpu
+
+FIELD = pygame.Rect(80, 120, 1120, 540)
+PADDLE_W = 16
+PADDLE_H = 112
+PADDLE_INSET = 44            # distance of paddle centre from the field edge
+BALL_R = 10
+BALL_START = 440.0
+BALL_MAX = 1180.0
+SPEEDUP = 1.055              # per paddle hit
+MAX_ANGLE = math.radians(58)
+PLAYER_SPEED = 780.0
+POINTER_SPEED = 1500.0
+PADDLE_ACCEL = 6500.0
+WIN_SCORE = 7
+SERVE_TIME = 2.4
+COLORS = (theme.CYAN, theme.PINK)
+
+
+class Ball:
+    __slots__ = ("x", "y", "vx", "vy", "spin", "angle")
+
+    def __init__(self):
+        self.x = float(FIELD.centerx)
+        self.y = float(FIELD.centery)
+        self.vx = self.vy = 0.0
+        self.spin = 0.0
+        self.angle = 0.0
+
+    @property
+    def speed(self):
+        return math.hypot(self.vx, self.vy)
+
+
+class PaddleDuel(GameScene):
+    def __init__(self, app, info, mode=None):
+        super().__init__(app, info, mode)
+        self.two_players = mode == "2 Players"
+        self.cpu = None if self.two_players else Cpu(1 if mode == "Vs CPU Hard" else 0)
+        self.names = ("P1", "P2") if self.two_players else ("YOU", "CPU")
+        self.ball = Ball()
+        self.scores = [0, 0]
+        self.paddle_y = [float(FIELD.centery)] * 2
+        self.paddle_vy = [0.0, 0.0]
+        self.target_y: list[float | None] = [None, None]
+        self.hit_flash = [0.0, 0.0]
+        self.pad_squash = [0.0, 0.0]
+        self.fingers: dict[int, tuple[float, float]] = {}
+        self.state = "idle"           # idle | serve | play | goal | done
+        self.serve_t = SERVE_TIME
+        self.serve_dir = random.choice((-1, 1))
+        self.goal_t = 0.0
+        self.rally = 0
+        self.best_rally = 0
+        self.top_speed = 0.0
+        self.trail: deque = deque(maxlen=22)
+        self.trail_acc = 0.0
+        self.last_count = 99
+        self.score_pop = [0.0, 0.0]
+        self.rally_pop = 0.0
+        self.banner: list | None = None
+        self.winner: int | None = None
+        self.backdrop = Backdrop(colors=(theme.CYAN, theme.VIOLET, theme.PINK), grid=False, blob_strength=0.16)
+        self._field = self._make_field()
+        self.audio.define("pd_paddle", wave="square", freq=300, freq_end=210, duration=0.075, volume=0.32, duty=0.5)
+        self.audio.define("pd_wall", wave="triangle", freq=210, freq_end=150, duration=0.06, volume=0.3)
+        self.audio.warm("pd_paddle", "pd_wall", "blip", "powerup", "score", "hurt", "win", "lose")
+
+    # ------------------------------------------------------------------ prerender
+    def _make_field(self) -> pygame.Surface:
+        pad = 16
+        f = FIELD
+        s = pygame.Surface((f.w + pad * 2, f.h + pad * 2), pygame.SRCALPHA)
+        inner = pygame.Rect(pad, pad, f.w, f.h)
+        draw.round_rect(s, inner, (9, 12, 28, 238), 16, 2, (*theme.BORDER, 230))
+        for side in (0, 1):
+            strip = draw.hgradient((140, f.h - 8), (*COLORS[side], 34), (*COLORS[side], 0)) if side == 0 else \
+                draw.hgradient((140, f.h - 8), (*COLORS[side], 0), (*COLORS[side], 34))
+            s.blit(strip, (inner.x + 4 if side == 0 else inner.right - 144, inner.y + 4))
+        dots = pygame.Surface(inner.size, pygame.SRCALPHA)
+        for y in range(20, f.h, 40):
+            for x in range(20, f.w, 40):
+                pygame.draw.circle(dots, (140, 150, 230, 18), (x, y), 1.4)
+        s.blit(dots, inner.topleft)
+        cx = inner.centerx
+        for y in range(inner.y + 10, inner.bottom - 14, 28):
+            pygame.draw.rect(s, (120, 132, 200, 70), (cx - 2, y, 4, 14), border_radius=2)
+        pygame.draw.circle(s, (120, 132, 200, 40), (cx, inner.centery), 74, 3)
+        return s
+
+    # ------------------------------------------------------------------ geometry
+    def paddle_x(self, side: int) -> float:
+        return FIELD.x + PADDLE_INSET if side == 0 else FIELD.right - PADDLE_INSET
+
+    def _limits(self):
+        half = PADDLE_H / 2
+        return FIELD.y + half + 4, FIELD.bottom - half - 4
+
+    # ------------------------------------------------------------------ input
+    def handle(self, event):
+        t = event.type
+        if t in (getattr(pygame, "FINGERDOWN", -1), getattr(pygame, "FINGERMOTION", -1)):
+            self.fingers[event.finger_id] = (event.x * WIDTH, event.y * HEIGHT)
+        elif t == getattr(pygame, "FINGERUP", -1):
+            self.fingers.pop(event.finger_id, None)
+
+    def _pointer_targets(self):
+        """Set paddle targets from mouse/touch. Returns True if any pointer is active."""
+        inp = self.input
+        pts = list(self.fingers.values())
+        down = inp.mouse_down(1) or inp.clicked(1)
+        hover = (not self.two_players) and inp.last_device == "mouse" and inp.mouse_moved
+        if down or hover:
+            pts.append(inp.mouse_pos)
+        for x, y in pts:
+            side = 0 if (not self.two_players or x < WIDTH / 2) else 1
+            self.target_y[side] = y
+        return bool(pts)
+
+    def _keyboard_axes(self):
+        inp = self.input
+        k = inp.key_held
+        up_w = k(pygame.K_w)
+        dn_s = k(pygame.K_s)
+        up_a = k(pygame.K_UP)
+        dn_a = k(pygame.K_DOWN)
+        pad = inp.axes[1] if abs(inp.axes[1]) > 0.3 else 0.0
+        if self.two_players:
+            a0 = (1.0 if dn_s else 0.0) - (1.0 if up_w else 0.0)
+            a1 = (1.0 if dn_a else 0.0) - (1.0 if up_a else 0.0)
+            return a0 + pad, a1
+        a0 = (1.0 if (dn_s or dn_a) else 0.0) - (1.0 if (up_w or up_a) else 0.0)
+        return a0 + pad, 0.0
+
+    # ------------------------------------------------------------------ rules
+    def _launch(self):
+        b = self.ball
+        ang = random.uniform(-0.38, 0.38)
+        b.vx = math.cos(ang) * BALL_START * self.serve_dir
+        b.vy = math.sin(ang) * BALL_START
+        b.spin = 0.0
+        self.rally = 0
+        self.trail.clear()
+        self.state = "play"
+        self.audio.play("powerup", 0.5, pitch=1.4)
+        if self.cpu and self.serve_dir == 1:
+            self.cpu.reroll(self.paddle_y[0], FIELD.centery)
+
+    def _reset_ball(self):
+        b = self.ball
+        b.x, b.y = float(FIELD.centerx), float(FIELD.centery)
+        b.vx = b.vy = 0.0
+        self.trail.clear()
+
+    def _paddle_hit(self, side: int):
+        b = self.ball
+        py = self.paddle_y[side]
+        r = clamp((b.y - py) / (PADDLE_H / 2 + BALL_R), -1.0, 1.0)
+        spin_angle = clamp(self.paddle_vy[side] / 1000.0, -1.0, 1.0) * math.radians(14)
+        angle = clamp(r * MAX_ANGLE + spin_angle, -MAX_ANGLE - 0.1, MAX_ANGLE + 0.1)
+        speed = min(BALL_MAX, max(b.speed, BALL_START) * SPEEDUP)
+        direction = 1 if side == 0 else -1
+        b.vx = math.cos(angle) * speed * direction
+        b.vy = math.sin(angle) * speed
+        b.spin = self.paddle_vy[side] / 300.0
+        b.x = self.paddle_x(side) + direction * (PADDLE_W / 2 + BALL_R + 0.5)
+        self.rally += 1
+        self.best_rally = max(self.best_rally, self.rally)
+        self.top_speed = max(self.top_speed, speed)
+        self.rally_pop = 1.0
+        self.hit_flash[side] = 1.0
+        self.pad_squash[side] = 1.0
+        k = speed / BALL_MAX
+        col = COLORS[side]
+        px = self.paddle_x(side) + direction * PADDLE_W / 2
+        self.particles.sparks(px, b.y, col, 10, 0 if side == 0 else 180, 55, 0.6 + k)
+        self.particles.emit(px, b.y, 1, col, kind="ring", size=(16, 16), end_size=2.6, life=(0.25, 0.25), speed=(0, 0))
+        self.shake.add(0.05 + 0.1 * k)
+        self.audio.play("pd_paddle", 0.9, pitch=0.85 + 0.7 * k)
+        if self.cpu and side == 0:
+            self.cpu.reroll(self.paddle_y[0], FIELD.centery)
+
+    def _goal(self, scorer: int):
+        self.scores[scorer] += 1
+        self.score_pop[scorer] = 1.0
+        self.state = "goal"
+        self.goal_t = 0.0
+        b = self.ball
+        x = FIELD.right if scorer == 0 else FIELD.x
+        col = COLORS[scorer]
+        self.particles.burst(x, clamp(b.y, FIELD.y, FIELD.bottom), col, 34, 1.3)
+        self.particles.sparks(x, b.y, theme.WHITE, 16, 180 if scorer == 0 else 0, 70, 1.2)
+        self.shake.add(0.5)
+        self.hitstop(0.06)
+        self.flash.trigger(col, 0.22)
+        human_scored = scorer == 0 or self.two_players
+        self.audio.play("score" if human_scored else "hurt", 0.9)
+        who = self.names[scorer]
+        self.banner = [f"POINT TO {who}", col, 0.0]
+        self.serve_dir = 1 if scorer == 0 else -1    # the conceding side gets the next ball... to defend
+        b.vx = b.vy = 0.0
+        if self.scores[scorer] >= WIN_SCORE:
+            self._finish(scorer)
+
+    def _finish(self, winner: int):
+        self.winner = winner
+        self.state = "done"
+        mins, secs = divmod(int(self.play_time), 60)
+        stats = [("Final", f"{self.scores[0]} - {self.scores[1]}"), ("Rally", self.best_rally),
+                 ("Top speed", int(self.top_speed / 10)), ("Time", f"{mins}:{secs:02d}")]
+        if self.two_players:
+            self.audio.play("win", 0.8)
+            self.game_over(score=self.scores[winner], won=True, title=f"Player {winner + 1} Wins",
+                           subtitle=f"{self.scores[0]} - {self.scores[1]}", stats=stats, submit=False, delay=1.4)
+        elif winner == 0:
+            self.audio.play("win", 0.9)
+            self.game_over(score=self.scores[0], won=True, title="Victory", stats=stats, delay=1.4)
+        else:
+            self.audio.play("lose", 0.9)
+            self.game_over(score=self.scores[0], won=False, title="Defeat", stats=stats, delay=1.4)
+
+    # ------------------------------------------------------------------ frame
+    def update(self, dt):
+        super().update(dt)
+        self.backdrop.update(dt)
+        for i in (0, 1):
+            self.hit_flash[i] = max(0.0, self.hit_flash[i] - dt * 6)
+            self.pad_squash[i] = max(0.0, self.pad_squash[i] - dt * 7)
+            self.score_pop[i] = max(0.0, self.score_pop[i] - dt * 2.5)
+        self.rally_pop = max(0.0, self.rally_pop - dt * 3)
+        if self.banner:
+            self.banner[2] += dt
+            if self.banner[2] > 1.3:
+                self.banner = None
+        if self.over and self.state != "done":
+            return
+        if self.frozen:
+            return
+        pointer = self._pointer_targets()
+        axes = self._keyboard_axes()
+        if self.state == "idle":
+            started = (self.input.any_pressed() or pointer or abs(axes[0]) + abs(axes[1]) > 0)
+            self.ball.angle += dt * 2
+            if started:
+                self.state = "serve"
+                self.serve_t = SERVE_TIME
+                self.last_count = 99
+        self._move_paddles(dt, axes)
+        b = self.ball
+        if self.state == "serve":
+            self._reset_ball()
+            self.serve_t -= dt
+            n = max(0, math.ceil(self.serve_t / (SERVE_TIME / 3)))
+            if n != self.last_count and n > 0:
+                self.last_count = n
+                self.audio.play("blip", 0.5, pitch=0.8 + 0.2 * (3 - n))
+            if self.serve_t <= 0:
+                self._launch()
+        elif self.state == "play":
+            self._step_ball(dt)
+        elif self.state == "goal":
+            self.goal_t += dt
+            if self.goal_t > 1.1 and not self.over:
+                self.state = "serve"
+                self.serve_t = SERVE_TIME
+                self.last_count = 99
+                self._reset_ball()
+        # ball trail sampling at a fixed rate so the length does not depend on frame rate
+        if self.state == "play":
+            self.trail_acc += dt
+            while self.trail_acc >= 0.012:
+                self.trail_acc -= 0.012
+                self.trail.append((b.x, b.y))
+        elif self.trail:
+            self.trail.popleft()
+        b.angle += b.spin * dt
+
+    def _move_paddles(self, dt, axes):
+        lo, hi = self._limits()
+        for side in (0, 1):
+            vy = self.paddle_vy[side]
+            axis = axes[side]
+            if side == 1 and self.cpu:
+                if self.state in ("play",):
+                    b = self.ball
+                    want = self.cpu.update(dt, b, self.paddle_x(1), self.paddle_y[1], PADDLE_H / 2, FIELD.y + BALL_R,
+                                           FIELD.bottom - BALL_R, FIELD.centery, b.vx > 0)
+                else:
+                    want = clamp((FIELD.centery - self.paddle_y[1]) / 0.1, -300, 300)
+                vy = damp(vy, want, 14, dt)
+            else:
+                tgt = self.target_y[side]
+                if abs(axis) > 0.05:
+                    self.target_y[side] = None
+                    want = axis * PLAYER_SPEED
+                elif tgt is not None:
+                    diff = clamp(tgt, lo, hi) - self.paddle_y[side]
+                    want = clamp(diff / 0.04, -POINTER_SPEED, POINTER_SPEED)
+                    if abs(diff) < 2:
+                        want = 0.0
+                else:
+                    want = 0.0
+                step = PADDLE_ACCEL * dt
+                vy = vy + clamp(want - vy, -step, step)
+            y = self.paddle_y[side] + vy * dt
+            if y < lo or y > hi:
+                y = clamp(y, lo, hi)
+                vy = 0.0
+            self.paddle_y[side] = y
+            self.paddle_vy[side] = vy
+
+    def _step_ball(self, dt):
+        b = self.ball
+        n = max(1, int(math.ceil(b.speed * dt / 7.0)))
+        h = dt / n
+        for _ in range(n):
+            b.x += b.vx * h
+            b.y += b.vy * h
+            # walls
+            if b.y < FIELD.y + BALL_R and b.vy < 0:
+                b.y = FIELD.y + BALL_R
+                b.vy = -b.vy
+                self._wall_hit(FIELD.y)
+            elif b.y > FIELD.bottom - BALL_R and b.vy > 0:
+                b.y = FIELD.bottom - BALL_R
+                b.vy = -b.vy
+                self._wall_hit(FIELD.bottom)
+            # paddles
+            for side in (0, 1):
+                if (side == 0 and b.vx >= 0) or (side == 1 and b.vx <= 0):
+                    continue
+                px = self.paddle_x(side)
+                touching = abs(b.x - px) <= PADDLE_W / 2 + BALL_R and abs(b.y - self.paddle_y[side]) <= PADDLE_H / 2 + BALL_R * 0.8
+                # a ball already behind the paddle centre is lost: it cannot be rescued
+                in_front = b.x > px - 2 if side == 0 else b.x < px + 2
+                if touching and in_front:
+                    self._paddle_hit(side)
+                    break
+            # goals
+            if b.x < FIELD.x - BALL_R * 2:
+                self._goal(1)
+                return
+            if b.x > FIELD.right + BALL_R * 2:
+                self._goal(0)
+                return
+
+    def _wall_hit(self, y):
+        b = self.ball
+        self.particles.sparks(b.x, y, theme.TEXT, 6, 90 if y == FIELD.y else 270, 50, 0.5)
+        self.audio.play("pd_wall", 0.8, pitch=0.9 + 0.3 * (b.speed / BALL_MAX), cooldown=0.03)
+        self.shake.add(0.02)
+
+    # ------------------------------------------------------------------ drawing
+    def _draw_paddle(self, surf, side, ox, oy):
+        col = COLORS[side]
+        sq = self.pad_squash[side]
+        w = int(PADDLE_W * (1 + 0.5 * sq))
+        h = PADDLE_H
+        rect = pygame.Rect(0, 0, w, h)
+        rect.center = (round(self.paddle_x(side) + ox), round(self.paddle_y[side] + oy))
+        draw.glow(surf, rect.center, 110, col, 0.28 + 0.4 * self.hit_flash[side])
+        base = theme.mix(col, theme.WHITE, 0.55 * self.hit_flash[side])
+        surf.blit(draw.gradient_round_rect((w, h), w // 2, theme.mix(base, theme.WHITE, 0.35), theme.shade(base, 0.72)),
+                  rect.topleft)
+        # slim highlight along the playing face
+        face = pygame.Rect(0, 0, max(2, w // 4), h - 20)
+        face.centery = rect.centery
+        face.x = rect.x + 3
+        draw.round_rect(surf, face, (255, 255, 255, 90), face.w // 2)
+
+    def _draw_ball(self, surf, ox, oy):
+        b = self.ball
+        k = clamp((b.speed - BALL_START) / (BALL_MAX - BALL_START))
+        col = theme.mix(theme.WHITE, theme.ORANGE, k * 0.8) if self.state != "idle" else theme.WHITE
+        # trail: older samples shrink and fade toward the field colour
+        n = len(self.trail)
+        for i, (x, y) in enumerate(self.trail):
+            f = (i + 1) / (n + 1)
+            q = round(f * 6) / 6
+            disc = draw.circle_surface(BALL_R * (0.35 + 0.65 * q), theme.mix((18, 22, 48), col, q * 0.8))
+            surf.blit(disc, (x + ox - disc.get_width() / 2, y + oy - disc.get_height() / 2))
+        x, y = b.x + ox, b.y + oy
+        if self.state == "idle":
+            y += math.sin(self.time * 3) * 6
+        draw.glow(surf, (x, y), 52 + int(26 * k), theme.mix(theme.AMBER, theme.ORANGE, k), 0.55 + 0.3 * k)
+        draw.circle(surf, col, (x, y), BALL_R)
+        # rotating notch shows the spin
+        nx, ny = math.cos(b.angle), math.sin(b.angle)
+        pygame.draw.circle(surf, (40, 44, 80), (x + nx * BALL_R * 0.5, y + ny * BALL_R * 0.5), 2.6)
+
+    def _draw_hud(self, surf):
+        f = FIELD
+        for side in (0, 1):
+            col = COLORS[side]
+            right = side == 1
+            ax = f.right if right else f.x
+            anchor = "midright" if right else "midleft"
+            name = self.names[side]
+            draw_vtext(surf, name, (ax, 66), 20, col, anchor=anchor, weight=1.1, glow=col, glow_strength=0.4)
+            # point pips
+            for i in range(WIN_SCORE):
+                px = ax + (-1 if right else 1) * (8 + i * 22)
+                filled = i < self.scores[side]
+                c = (px, 100)
+                if filled:
+                    draw.glow(surf, c, 16, col, 0.5)
+                    draw.circle(surf, col, c, 6)
+                else:
+                    draw.circle(surf, theme.SURFACE_3, c, 6, 2)
+            sc = self.scores[side]
+            size = int(56 + 14 * self.score_pop[side])
+            x = WIDTH / 2 + (96 if right else -96)
+            draw_vtext(surf, str(sc), (x, 66), size, theme.TEXT, anchor="center", weight=1.1, glow=col,
+                       glow_strength=0.35 + 0.6 * self.score_pop[side])
+        draw_vtext(surf, "-", (WIDTH / 2, 66), 24, theme.TEXT_FAINT, anchor="center")
+        draw_vtext(surf, f"FIRST TO {WIN_SCORE}", (WIDTH / 2, 24), 12, theme.TEXT_DIM, anchor="center")
+        self.draw_best(surf, (WIDTH - 28, 20), "topright")
+        # match point hint
+        for side in (0, 1):
+            if self.scores[side] == WIN_SCORE - 1 and self.state in ("serve", "play", "goal") and not self.over:
+                a = 0.6 + 0.4 * math.sin(self.time * 6)
+                x = WIDTH / 2 + (96 if side else -96)
+                draw_vtext(surf, "MATCH POINT", (x, 112), 11, COLORS[side], anchor="center", alpha=int(255 * a))
+        if self.rally >= 3 and self.state == "play":
+            size = int(14 + 6 * self.rally_pop)
+            draw_vtext(surf, f"RALLY {self.rally}", (WIDTH / 2, FIELD.bottom - 22), size, theme.TEXT_DIM, anchor="center",
+                       alpha=200)
+
+    def _draw_serve(self, surf, ox, oy):
+        t = self.serve_t
+        n = max(1, math.ceil(t / (SERVE_TIME / 3)))
+        phase = 1 - ((t / (SERVE_TIME / 3)) % 1.0 or 1.0)
+        if t <= 0:
+            return
+        size = int(70 * (1.25 - 0.25 * out_back(clamp(phase * 2))))
+        a = int(255 * clamp(1.2 - phase * 0.4))
+        cx, cy = FIELD.centerx + ox, FIELD.centery - 110 + oy
+        draw_vtext(surf, str(n), (cx, cy), size, theme.TEXT, anchor="center", weight=1.2, glow=theme.CYAN, alpha=a)
+        # arrow showing who receives the ball
+        d = self.serve_dir
+        bx, by = FIELD.centerx + ox, FIELD.centery + oy
+        for i in range(3):
+            x = bx + d * (26 + i * 16)
+            pts = [(x + d * 8, by), (x - d * 4, by - 9), (x - d * 4, by + 9)]
+            col = theme.mix(theme.BG, COLORS[0 if d < 0 else 1], 0.4 + 0.3 * (0.5 + 0.5 * math.sin(self.time * 8 - i)))
+            draw.polygon(surf, col, pts)
+
+    def draw(self, surf):
+        ox, oy = self.shake.offset
+        self.backdrop.draw(surf, motion=not self.reduced_motion)
+        surf.blit(self._field, (FIELD.x - 16 + ox, FIELD.y - 16 + oy))
+        clip = surf.get_clip()
+        surf.set_clip(FIELD.move(ox, oy).inflate(-4, -4))
+        self._draw_ball(surf, ox, oy)
+        for side in (0, 1):
+            self._draw_paddle(surf, side, ox, oy)
+        surf.set_clip(clip)
+        if self.state == "serve":
+            self._draw_serve(surf, ox, oy)
+        if self.banner:
+            text, col, age = self.banner
+            a = clamp(1 - (age - 0.9) / 0.4)
+            pop = out_back(clamp(age / 0.25))
+            draw_vtext(surf, text, (FIELD.centerx, FIELD.centery - 90), int(34 * (0.6 + 0.4 * pop)), theme.WHITE,
+                       anchor="center", weight=1.1, glow=col, shadow=True, alpha=int(255 * a))
+        self.draw_fx(surf, (ox, oy))
+        self._draw_hud(surf)
+        if self.state == "idle":
+            hint = "Press W / S or Up / Down, or drag, to start" if not self.two_players else \
+                "W / S and Up / Down move the paddles. Press any key"
+            self.draw_prompt(surf, hint, HEIGHT - 32)
