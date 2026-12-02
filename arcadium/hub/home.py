@@ -12,6 +12,7 @@ Navigation
 from __future__ import annotations
 
 import math
+from collections import OrderedDict
 
 import pygame
 
@@ -27,6 +28,7 @@ from ..ui import UI, Button, Choice, IconButton
 GRID = pygame.Rect(40, 160, 760, 528)
 DETAIL = pygame.Rect(828, 104, 412, 584)
 COLS = 4
+CARD_PAD = 40   # room around a cached card for its shadow and selection ring
 CARD_W, CARD_H, GAP = 178, 168, 16
 THUMB_H = 112
 ROW_H = CARD_H + GAP
@@ -103,6 +105,7 @@ class HomeScene(Scene):
         self.card_hover = [0.0] * len(self.games)
         self.hover_index = -1
         self._thumbs: dict[str, pygame.Surface] = {}
+        self._cards: OrderedDict = OrderedDict()
         self._tab_rects: list[pygame.Rect] = []
         self.preview = pygame.Surface((DETAIL.w - 32, 178))
         self._preview_mask = draw.round_rect_surface(self.preview.get_size(), 14, (255, 255, 255, 255))
@@ -190,6 +193,53 @@ class HomeScene(Scene):
             self.mode_choice.index = g.modes.index(saved) if saved in g.modes else g.default_mode
         else:
             self.mode_choice.visible = False
+
+    def _card_surface(self, g: GameInfo, hq: float, selected: bool) -> pygame.Surface:
+        """Whole card (shadow, body, thumbnail, labels, ring) as one surface.
+
+        Resting cards are cached, so a full grid costs one blit per card;
+        only cards mid hover-animation are composed fresh.
+        """
+        store = self.app.storage
+        best = store.best(g.id, store.game(g.id).get("mode") if g.modes else None)
+        badge = g.fmt(best) if best is not None else ("NEW" if store.plays(g.id) == 0 else "")
+        key = (g.id, hq, selected, store.is_favorite(g.id), badge)
+        resting = hq in (0.0, 1.0)
+        if resting:
+            hit = self._cards.get(key)
+            if hit is not None:
+                self._cards.move_to_end(key)
+                return hit
+        surf = pygame.Surface((CARD_W + CARD_PAD * 2, CARD_H + CARD_PAD * 2), pygame.SRCALPHA)
+        body = pygame.Rect(CARD_PAD, CARD_PAD, CARD_W, CARD_H)
+        lift = int(5 * hq)
+        draw.shadow(surf, body, 16, blur=16, offset=(0, 8 + lift // 2), alpha=int(70 + 60 * hq))
+        draw.round_rect(surf, body, theme.mix(theme.SURFACE, theme.SURFACE_2, hq), 16, 1,
+                        theme.mix(theme.BORDER, g.color, 0.9 if selected else 0.4 * hq))
+        surf.blit(self._thumb(g), body.topleft)
+        ty = body.y + THUMB_H + 13
+        title, tsize = fit_vtext(g.title.upper(), 13, CARD_W - 26)
+        draw_vtext(surf, title, (body.x + 14, ty), tsize, theme.TEXT, weight=1.0)
+        cat_label, cat_color = theme.CATEGORIES.get(g.category, ("", theme.TEXT_DIM))
+        ry = body.bottom - 17
+        draw.circle(surf, cat_color, (body.x + 18, ry), 4)
+        draw_vtext(surf, cat_label.upper(), (body.x + 28, ry), 12, theme.TEXT_DIM, anchor="midleft")
+        if badge == "NEW":
+            chip = pygame.Rect(body.right - 52, ry - 10, 40, 20)
+            draw.round_rect(surf, chip, theme.shade(g.color, 0.4), 10)
+            draw_vtext(surf, "NEW", chip.center, 12, theme.shade(g.color, 1.3), anchor="center", weight=1.0)
+        elif badge:
+            draw_vtext(surf, badge, (body.right - 14, ry), 12, theme.TEXT_DIM, anchor="midright")
+        if store.is_favorite(g.id):
+            draw.circle(surf, (*theme.BG, 200), (body.right - 20, body.y + 20), 14)
+            icons.draw_icon(surf, "heart", (body.right - 20, body.y + 21), 16, theme.PINK)
+        if selected:
+            draw.outline_rect(surf, body.inflate(8, 8), (*g.color, 255), 20, 2)
+        if resting:
+            self._cards[key] = surf
+            while len(self._cards) > 40:
+                self._cards.popitem(last=False)
+        return surf
 
     def _thumb(self, g: GameInfo) -> pygame.Surface:
         surf = self._thumbs.get(g.id)
@@ -282,6 +332,7 @@ class HomeScene(Scene):
     # ------------------------------------------------------------------ frame
     def resume(self):
         self._thumbs.clear()  # best scores may have changed
+        self._cards.clear()
         self._apply_filter(keep=self.current.id if self.current else None)
 
     def update(self, dt):
@@ -463,7 +514,6 @@ class HomeScene(Scene):
         surf.set_clip(clip)
         if not self.filtered:
             self._draw_empty(surf)
-        store = self.app.storage
         for i, g in enumerate(self.filtered):
             r = self.card_rect(i)
             if r.bottom < GRID.y - 30 or r.top > GRID.bottom + 30:
@@ -473,37 +523,13 @@ class HomeScene(Scene):
                 continue
             h = self.card_hover[i] if i < len(self.card_hover) else 0.0
             hq = round(h * 6) / 6
-            lift = int(5 * hq) + int((1 - out_cubic(appear)) * 24)
-            body = r.move(0, -int(5 * hq) + int((1 - out_cubic(appear)) * 24))
             selected = i == self.sel
-            draw.shadow(surf, body, 16, blur=16, offset=(0, 8 + lift // 2), alpha=int(70 + 60 * hq))
-            draw.round_rect(surf, body, theme.mix(theme.SURFACE, theme.SURFACE_2, hq), 16, 1,
-                            theme.mix(theme.BORDER, g.color, 0.9 if selected else 0.4 * hq))
-            thumb = self._thumb(g)
+            body = r.move(0, -int(5 * hq) + int((1 - out_cubic(appear)) * 24))
+            card = self._card_surface(g, hq, selected)
             if appear < 1:
-                thumb = thumb.copy()
-                thumb.set_alpha(int(255 * appear))
-            surf.blit(thumb, body.topleft)
-            ty = body.y + THUMB_H + 13
-            title, tsize = fit_vtext(g.title.upper(), 13, CARD_W - 26)
-            draw_vtext(surf, title, (body.x + 14, ty), tsize, theme.TEXT, weight=1.0)
-            cat_label, cat_color = theme.CATEGORIES.get(g.category, ("", theme.TEXT_DIM))
-            ry = body.bottom - 17
-            draw.circle(surf, cat_color, (body.x + 18, ry), 4)
-            draw_vtext(surf, cat_label.upper(), (body.x + 28, ry), 12, theme.TEXT_DIM, anchor="midleft")
-            best = store.best(g.id, store.game(g.id).get("mode") if g.modes else None)
-            if best is not None:
-                draw_vtext(surf, g.fmt(best), (body.right - 14, ry), 12, theme.TEXT_DIM, anchor="midright")
-            elif store.plays(g.id) == 0:
-                chip = pygame.Rect(body.right - 52, ry - 10, 40, 20)
-                draw.round_rect(surf, chip, theme.shade(g.color, 0.4), 10)
-                draw_vtext(surf, "NEW", chip.center, 12, theme.shade(g.color, 1.3), anchor="center", weight=1.0)
-            if store.is_favorite(g.id):
-                draw.circle(surf, (*theme.BG, 200), (body.right - 20, body.y + 20), 14)
-                icons.draw_icon(surf, "heart", (body.right - 20, body.y + 21), 16, theme.PINK)
-            if selected:
-                ring = body.inflate(8, 8)
-                draw.outline_rect(surf, ring, (*g.color, 255), 20, 2)
+                card = card.copy()
+                card.set_alpha(int(255 * appear))
+            surf.blit(card, (body.x - CARD_PAD, body.y - CARD_PAD))
         surf.set_clip(None)
         if scrolled_top:
             surf.blit(draw.cached(("grid-fade", clip.w, False), lambda: _edge_fade(clip.w, False)), (clip.x, clip.y))

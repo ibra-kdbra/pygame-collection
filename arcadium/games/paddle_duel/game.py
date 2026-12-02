@@ -116,7 +116,7 @@ class PaddleDuel(GameScene):
     def handle(self, event):
         t = event.type
         if t in (getattr(pygame, "FINGERDOWN", -1), getattr(pygame, "FINGERMOTION", -1)):
-            self.fingers[event.finger_id] = (event.x * WIDTH, event.y * HEIGHT)
+            self.fingers[event.finger_id] = self.input.finger_pos(event)
         elif t == getattr(pygame, "FINGERUP", -1):
             self.fingers.pop(event.finger_id, None)
 
