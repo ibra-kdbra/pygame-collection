@@ -1,0 +1,95 @@
+"""Astro Drift: an inertia ship in a wrap-around field, shooting rocks that split into smaller rocks."""
+
+import math
+import random
+
+import pygame
+
+from ...gfx import draw, theme
+from ..base import GameInfo
+
+_SHIP = [(19, 0), (-13, 11.5), (-7, 0), (-13, -11.5)]
+_ROCKS = []
+_rnd = random.Random(4)
+for _i in range(5):
+    _n = _rnd.randint(9, 12)
+    _ROCKS.append([(math.cos(a / _n * math.tau) * _rnd.uniform(0.74, 1.1), math.sin(a / _n * math.tau) * _rnd.uniform(0.74, 1.1))
+                   for a in range(_n)])
+
+
+def _poly(surf, color, pts, width, halo=True):
+    if halo:
+        pygame.draw.lines(surf, theme.mix((6, 8, 18), color, 0.32), True, pts, width + 3)
+    pygame.draw.lines(surf, color, True, pts, width)
+
+
+def thumbnail(surf, t):
+    w, h = surf.get_size()
+    surf.blit(draw.vgradient((w, h), (14, 14, 38), (6, 8, 18)), (0, 0))
+    u = h / 112.0
+    draw.glow(surf, (w * 0.3, h * 0.3), int(h * 0.9), (60, 40, 140), 0.3)
+    wid = max(1, int(1.6 * u))
+    rnd = random.Random(2)
+    for _ in range(26):
+        x, y = rnd.random() * w, rnd.random() * h
+        c = rnd.randint(70, 200)
+        surf.set_at((int(x), int(y)), (c, c, c + 20))
+    # drifting rocks wrap around the frame
+    specs = [(0.2, 0.3, 0.035, 0.02, 21, 0, (120, 205, 255)), (0.75, 0.6, -0.03, 0.025, 15, 1, (140, 240, 200)),
+             (0.55, 0.15, 0.02, -0.03, 9, 2, (255, 220, 130)), (0.9, 0.2, -0.025, 0.02, 11, 3, (255, 220, 130)),
+             (0.35, 0.85, 0.03, -0.02, 13, 4, (140, 240, 200))]
+    for bx, by, vx, vy, rad, idx, col in specs:
+        x = ((bx + vx * t) % 1.0) * w
+        y = ((by + vy * t) % 1.0) * h
+        r = rad * u
+        ang = t * (0.5 + idx * 0.2)
+        ca, sa = math.cos(ang), math.sin(ang)
+        pts = [(x + (px * ca - py * sa) * r, y + (px * sa + py * ca) * r) for px, py in _ROCKS[idx]]
+        _poly(surf, col, pts, wid)
+    # ship circles the centre and fires
+    ang = t * 0.9
+    sx = w / 2 + math.cos(ang) * w * 0.2
+    sy = h / 2 + math.sin(ang) * h * 0.22
+    head = ang + math.pi / 2
+    ca, sa = math.cos(head), math.sin(head)
+    for k in range(3):
+        d = ((t * 1.6 + k / 3) % 1.0)
+        bx, by = sx + ca * (14 + d * 50) * u, sy + sa * (14 + d * 50) * u
+        draw.glow(surf, (bx, by), max(3, int(6 * u)), theme.CYAN, 0.8)
+        pygame.draw.circle(surf, theme.WHITE, (bx, by), max(1, 1.4 * u))
+    s = 0.62 * u
+    pts = [(sx + (px * ca - py * sa) * s, sy + (px * sa + py * ca) * s) for px, py in _SHIP]
+    draw.glow(surf, (sx, sy), int(18 * u) + 3, theme.CYAN, 0.25)
+    fl = (sx - ca * 11 * s, sy - sa * 11 * s), (sx - ca * (16 + 5 * math.sin(t * 30)) * s, sy - sa * (16 + 5 * math.sin(t * 30)) * s)
+    pygame.draw.line(surf, (255, 170, 80), fl[0], fl[1], wid + 1)
+    _poly(surf, (230, 245, 255), pts, wid)
+    # a saucer slides across
+    ux = ((t * 0.12) % 1.4 - 0.2) * w
+    uy = h * (0.12 + 0.05 * math.sin(t * 2))
+    k = 0.4 * u
+    pygame.draw.lines(surf, (255, 100, 140), True, [(ux - 24 * k, uy + 3 * k), (ux - 16 * k, uy + 10 * k), (ux + 16 * k, uy + 10 * k),
+                                                   (ux + 24 * k, uy + 3 * k)], wid)
+    pygame.draw.lines(surf, (255, 100, 140), False, [(ux - 16 * k, uy + 3 * k), (ux - 9 * k, uy - 4 * k), (ux + 9 * k, uy - 4 * k),
+                                                    (ux + 16 * k, uy + 3 * k)], wid)
+
+
+INFO = GameInfo(
+    id="astro_drift",
+    title="Astro Drift",
+    tagline="Glide, turn and shoot rocks that split apart.",
+    description="Pilot an inertia ship through a wrap-around field of drifting rocks. Shoot a large rock and it breaks "
+                "into mediums, then smalls. Watch for big sloppy saucers and small deadly ones, and keep a risky "
+                "hyperspace jump for emergencies. Classic gives you three ships; Zen is a calm three-minute session "
+                "with no saucers and unlimited ships.",
+    category="arcade",
+    entry="game:AstroDrift",
+    controls=[("Arrows / WASD", "Turn and thrust"), ("Space / J", "Fire"), ("K / Shift", "Hyperspace jump"),
+              ("Mouse / touch", "Aim at pointer, hold to thrust and fire"), ("Esc / P", "Pause")],
+    color=theme.CYAN,
+    thumbnail=thumbnail,
+    modes=["Classic", "Zen"],
+    score_label="Score",
+    music="action",
+    order=31,
+    year_style="Inertia rock-shooter",
+)
