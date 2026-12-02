@@ -1,0 +1,208 @@
+# Writing a game for Arcadium
+
+Every game is a self-contained package under `arcadium/games/<game_id>/`. The
+launcher discovers it automatically; no registry file needs editing.
+
+```
+arcadium/games/orbit_dash/
+    __init__.py   # INFO metadata + thumbnail(surface, t) — imported at startup, keep it light
+    game.py       # the GameScene subclass — imported only when the game is launched
+    (more modules if the game is large: levels.py, ai.py, ...)
+```
+
+`arcadium/games/orbit_dash` is the reference implementation. Read it first.
+
+## 1. Metadata (`__init__.py`)
+
+```python
+from ...gfx import draw, theme
+from ..base import GameInfo
+
+def thumbnail(surf, t):
+    """Draw an animated preview into `surf` (any size!). `t` is seconds."""
+    w, h = surf.get_size()
+    ...   # scale everything from w/h; must be cheap (it runs every frame in the launcher)
+
+INFO = GameInfo(
+    id="orbit_dash",                 # == folder name, snake_case
+    title="Orbit Dash",               # original name — never a trademark
+    tagline="Thread the needle between orbiting hazards.",   # <= 50 chars
+    description="2-4 sentences: goal, twist, what makes it fun.",
+    category="arcade",                # arcade | action | puzzle | classic | 3d
+    entry="game:OrbitDash",           # module:Class inside the package
+    controls=[("Space / Click / Tap", "Dash"), ("Esc / P", "Pause")],
+    color=theme.PINK,                 # the game's accent colour
+    thumbnail=thumbnail,
+    modes=["Normal", "Hard"],         # optional; each mode keeps its own best score
+    score_label="Score",              # e.g. "Time", "Moves", "Wave"
+    higher_is_better=True,            # False for times / move counts
+    format_score=None,                # e.g. lambda v: f"{v:.1f}s"
+    music="arcade",                   # menu | arcade | calm | action | retro | space | None
+    order=10,                         # sort order inside the category
+    replaces="Arc Dash",              # legacy title it replaces (docs only), or None
+    year_style="One-tap timing game", # short genre note shown in the launcher
+)
+```
+
+## 2. The scene (`game.py`)
+
+```python
+from ..base import GameScene
+
+class OrbitDash(GameScene):
+    def __init__(self, app, info, mode=None):
+        super().__init__(app, info, mode)       # sets up particles, floaters, shake, flash, score
+        ...
+
+    def update(self, dt):
+        super().update(dt)                      # ALWAYS first: advances fx, results, hitstop
+        if self.frozen or self.over:            # skip simulation during hitstop / after death
+            return
+        ...
+
+    def draw(self, surf):
+        ox, oy = self.shake.offset              # apply to world drawing, not to the HUD
+        ...
+        self.draw_fx(surf)                      # particles + floating text + flash
+        self.draw_score(surf)                   # HUD last
+```
+
+Provided by `GameScene` (see `arcadium/games/base.py`):
+
+| Member | Purpose |
+|---|---|
+| `self.app`, `self.input`, `self.audio` | app services |
+| `self.mode` | selected mode string or `None` |
+| `self.score` | current score (int or float) |
+| `self.time` | seconds since the scene started |
+| `self.particles` | `emit(...)`, `burst(x, y, color, count, power)`, `sparks(...)`, `trail(...)` |
+| `self.floaters.add(x, y, "+10", color, size)` | rising score pop-ups |
+| `self.shake.add(0.0..1.0)` / `self.shake.offset` | trauma screen shake (respects settings) |
+| `self.flash.trigger(color, strength)` | full-screen flash |
+| `self.hitstop(0.05)` / `self.frozen` | freeze-frame on big impacts |
+| `self.game_over(score=None, won=False, title=None, subtitle="", stats=[(label, value)], next_action=None, next_label="Next")` | ends the run, saves the best score, shows the results screen. Use `next_action` for "Next level". |
+| `self.best` | best score for this mode (or `None`) |
+| `self.data` | per-game JSON dict persisted automatically (unlocked levels, options). Call `self.save()` after changing it. JSON types only. |
+| `self.restart()` / `self.quit_to_menu()` | flow |
+| `self.reduced_motion` | honour it: no shake, fewer particles, calmer animation |
+| `self.draw_score(surf, value=None, center=(640, 54), size=44, label=None)` | standard score readout |
+| `self.draw_best(surf, pos, anchor)` | "BEST 1,234" |
+| `self.draw_prompt(surf, "Press Space to start", y)` | pulsing start pill |
+| `self.draw_side_panels(surf, field_rect, stats=[(label, value)])` | for portrait games: title + controls left, stats right |
+
+Pause (Esc / P / Start / window focus loss), the pause menu, the how-to-play
+screen, restart, results and returning to the launcher are all handled by the
+framework. **Do not** implement your own pause menu, game-over screen or quit.
+A game that ends simply calls `self.game_over(...)`.
+
+## 3. Input (`self.input`)
+
+```python
+inp.tap()                 # click/tap, Space, Enter, Up, pad A — the one-button action
+inp.pressed("left")       # this frame. Actions: up down left right confirm back pause
+                          #   action (Space/Z/J/pad A)  action2 (X/K/Shift/pad X)  action3 (C/L/pad Y)  restart (R)
+inp.held("right")         # while held
+inp.nav("down")           # pressed + auto-repeat (menus, grid cursors)
+inp.axis()                # (x, y) from WASD/arrows/d-pad/left stick, length <= 1
+inp.right_axis()          # right stick (twin-stick aiming)
+inp.mouse_pos, inp.clicked(1), inp.mouse_down(1), inp.mouse_up(1), inp.wheel
+inp.key_pressed(pygame.K_h), inp.key_held(...)   # raw keys when really needed
+inp.last_device           # "keyboard" | "mouse" | "touch" | "gamepad" — adapt hints
+```
+
+Every game must be playable with **keyboard alone** and with **mouse/touch
+alone**. Gamepad works automatically through the actions above.
+
+## 4. Audio (`self.audio`)
+
+```python
+self.audio.play("coin", volume=1.0, pitch=1.0, pan=0.0, cooldown=0.0)
+self.audio.note(midi, duration=0.5, wave="pluck")     # musical notes (60 = middle C)
+self.audio.define("my_laser", wave="saw", freq=1400, freq_end=200, duration=0.15, volume=0.2)
+```
+
+Presets: `hover click back toggle tick open error coin pickup score jump flap land
+shoot laser hit hurt explode boom powerup lose win whoosh pop blip swap match clear
+drop rotate step bounce zap charge heartbeat slice splash engine horn bell`.
+Use `pitch` to vary repeated sounds (combo counters rising in pitch feel great).
+Use `cooldown` for sounds that could fire every frame.
+
+## 5. Drawing toolkit
+
+```python
+from ...gfx import draw, icons, theme
+from ...gfx.text import draw_vtext, draw_text, draw_paragraph, vtext, measure, fit_vtext
+from ...gfx.fx import Backdrop, Starfield
+from ...config import WIDTH, HEIGHT, CENTER        # logical canvas is 1280x720
+```
+
+* `draw.round_rect(surf, rect, color, radius, border=0, border_color=None)` — cached AA rounded rect
+* `draw.shadow(surf, rect, radius, blur, offset, alpha)` — soft drop shadow
+* `draw.glow(surf, pos, radius, color, strength)` — additive radial glow (cheap, cached)
+* `draw.circle(surf, color, center, r, width=0)` — anti-aliased; RGBA colours allowed
+* `draw.line / polyline / polygon / arc / regular_polygon / star_points`
+* `draw.vgradient(size, top, bottom)` / `hgradient` / `radial_gradient` / `gradient_round_rect` — cached surfaces
+* `draw.circle_surface(r, color)` — cached disc for many blits
+* `draw.vignette(size)`, `draw.dim(surf, alpha)`, `draw.blurred(surf)`
+* `draw.cached(key, factory)` — cache your own pre-rendered sprites
+* `draw_vtext(surf, text, pos, size, color, anchor="topleft", weight=0.9, glow=None, shadow=False, alpha=None)` —
+  the display face (all caps, geometric). `size` = cap height in px. Use for titles, numbers, labels, HUD.
+* `draw_text(surf, text, pos, size, color, anchor, bold, max_width)` — body face for sentences.
+* `icons.draw_icon(surf, name, center, size, color)` — `play pause back forward close restart home heart
+  heart_outline star settings trophy volume mute music fullscreen info help check lock search chevron_* up
+  down left right plus minus grid list keyboard gamepad mouse touch timer flag bomb eye sparkle bolt user
+  undo bulb shuffle cube puzzle joystick sword dice power`
+* `Backdrop(colors=..., grid=True)` animated menu-style background; `Starfield()` for space games.
+* `theme`: `BG BG_2 SURFACE SURFACE_2 SURFACE_3 BORDER TEXT TEXT_DIM TEXT_FAINT TEXT_DARK`,
+  accents `CYAN BLUE VIOLET PINK RED ORANGE AMBER LIME GREEN TEAL WHITE`, `VIBRANT` list,
+  `shade(color, f)`, `mix(c1, c2, t)`.
+
+## 6. Design rules (non-negotiable)
+
+**Look**
+- Everything is drawn in code. **No image, font or audio files.** Build sprites procedurally
+  (shapes, gradients, glows), pre-render them once into cached surfaces.
+- Dark backgrounds from the theme, one accent colour per game plus 2-3 supporting colours.
+  Never use colour alone to convey state: pair it with shape, icon or text.
+- Spacing on a 4 px scale (8, 12, 16, 24, 32, 48). Keep a 32 px safe margin for HUD.
+- Text: display face for titles/numbers/labels (>= 12 px cap height), body face for
+  sentences (>= 14 px). HUD in consistent places: score top-centre (or side panel),
+  best/level top corners.
+- Portrait-style games (vertical scrollers, tall boards) use a centred play field and
+  `draw_side_panels` so the 16:9 window is never mostly empty.
+
+**Feel**
+- Every action gets feedback within 100 ms: sound + particles/flash/scale pop.
+- Start state: show the scene alive with `draw_prompt(...)` until the first input; never a blank wait.
+- Entrances ease-out, exits faster than entrances. Hover/press 100-150 ms, panels 200-300 ms.
+- Juice in moderation: shake 0.1-0.4 for normal hits, up to 0.8 for death; hitstop 0.03-0.1 s;
+  celebrations short. Respect `self.reduced_motion` and the settings automatically used by `shake`.
+- Difficulty ramps smoothly; first 10 seconds must be easy and teach the mechanic.
+- Provide meaningful end stats (`stats=[...]`, max 4).
+
+**Code**
+- Frame-rate independent: every speed is per second and multiplied by `dt`.
+- No per-frame allocation of big surfaces; no `pygame.font.Font(...)` in loops; cache shapes.
+- Use `random`, never anything time-seeded that breaks tests. No threads, no files, no network.
+- Keep code original. The legacy folders may be read **only to understand the game concept**;
+  never copy code, names, text or assets from them.
+- Short docstrings and comments in plain English. Comments explain *why*, not *what*.
+- `ruff check arcadium` must pass.
+
+## 7. Performance budget
+
+A frame is 16.6 ms and the browser build is ~2-3x slower than desktop. Aim for
+**< 5 ms update + draw on desktop**. Typical costs: a 1280x720 blit ≈ 0.3 ms,
+an additive glow blit ≈ 0.05-0.2 ms, a cached rounded rect ≈ 0.02 ms,
+`pygame.draw.circle` ≈ 0.01 ms. Avoid per-pixel Python loops at runtime.
+
+## 8. Test & review
+
+```bash
+python -m pytest tests/test_games.py -k <game_id> -q      # launches every mode with fuzzed input
+python tools/qa_shots.py <out_dir> <game_id>               # start / mid / end / pause / help screenshots
+ruff check arcadium/games/<game_id>
+```
+
+Open the screenshots and review them like a player would: readable, centred,
+nothing overlapping, attractive at first glance.

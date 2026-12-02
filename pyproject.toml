@@ -39,6 +39,7 @@ ignore = [
     "E501",   # long lines are allowed for data tables / level layouts
     "S311",   # `random` is fine for gameplay, nothing here is cryptographic
     "SIM108", # ternaries are not always clearer
+    "SIM105", # explicit try/except/pass reads fine for optional platform features
     "B008",
 ]
 

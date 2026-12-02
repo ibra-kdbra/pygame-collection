@@ -6,7 +6,7 @@ a screenshot review of every screen it touched, fixes, and then a commit.
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Audit, license, security policy, project metadata | Done |
-| 1 | Engine (scenes, input, tweening, audio synth, storage, rendering helpers, UI kit, mini 3D renderer) and the launcher hub | Planned |
+| 1 | Engine (scenes, input, tweening, audio synth, storage, rendering helpers, UI kit) and the launcher hub | Done |
 | 2 | Rewrites of the arcade / hypercasual games | Planned |
 | 3 | Rewrites of the classic, board and puzzle games | Planned |
 | 4 | Rewrites of the platformers and action games, built-in level editor | Planned |

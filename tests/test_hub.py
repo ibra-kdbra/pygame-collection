@@ -1,0 +1,59 @@
+import pygame
+
+from arcadium.hub.home import HomeScene
+from arcadium.hub.overlays import PauseOverlay
+from arcadium.hub.settings import SettingsOverlay
+
+
+def key(k):
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=k, mod=0, unicode="", scancode=0))
+    pygame.event.post(pygame.event.Event(pygame.KEYUP, key=k, mod=0, unicode="", scancode=0))
+
+
+def test_home_navigation_and_launch(app):
+    home = app.push(HomeScene(app))
+    app.step(5)
+    for k in (pygame.K_RIGHT, pygame.K_DOWN, pygame.K_LEFT, pygame.K_e, pygame.K_e, pygame.K_q):
+        key(k)
+        app.step(3)
+    key(pygame.K_f)  # favourite
+    app.step(3)
+    assert home.current is not None
+    key(pygame.K_RETURN)
+    app.step(3)
+    assert app.current_game is not None
+    key(pygame.K_ESCAPE)
+    app.step(3)
+    assert isinstance(app.top, PauseOverlay)
+    key(pygame.K_ESCAPE)
+    app.step(30)
+    assert app.top is app.current_game
+    app.back_to_hub()
+    app.step(3)
+    assert app.top is home
+
+
+def test_search_filters(app):
+    home = app.push(HomeScene(app))
+    app.step(2)
+    key(pygame.K_SLASH)
+    app.step(1)
+    pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text="zzzz-no-such-game"))
+    app.step(2)
+    assert home.filtered == []
+    key(pygame.K_ESCAPE)
+    app.step(2)
+    assert home.filtered
+
+
+def test_settings_overlay_changes_values(app):
+    app.push(HomeScene(app))
+    app.push(SettingsOverlay(app))
+    app.step(20)
+    before = app.settings["master"]
+    key(pygame.K_LEFT)
+    app.step(3)
+    assert app.settings["master"] < before
+    key(pygame.K_ESCAPE)
+    app.step(20)
+    assert isinstance(app.top, HomeScene)
