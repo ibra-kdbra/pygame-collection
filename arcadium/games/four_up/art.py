@@ -72,15 +72,16 @@ def build_plate(cols: int, rows: int, cell: int, radius: int, pad: int) -> pygam
     plate.blit(draw.gradient_round_rect((w, h), corner, (62, 92, 214), (34, 50, 140)), (0, 0))
     if cell >= 24:
         plate.blit(draw.round_rect_surface((w, h), corner, (255, 255, 255, 0), 2, (150, 180, 255, 150)), (0, 0))
-    hole = radius + 3
-    size = hole * 2 + 6
+    rim_w = max(1, round(cell * 0.04))
+    hole = radius + rim_w
+    size = (hole + rim_w + 2) * 2
     mask_big = pygame.Surface((size * SS, size * SS), pygame.SRCALPHA)
     mask_big.fill((255, 255, 255, 255))
     pygame.draw.circle(mask_big, (255, 255, 255, 0), (size * SS / 2, size * SS / 2), hole * SS)
     mask = pygame.transform.smoothscale(mask_big, (size, size))
     # rim: a darker ring plus a light arc on the lower edge gives the holes depth
     rim = pygame.Surface((size * SS, size * SS), pygame.SRCALPHA)
-    pygame.draw.circle(rim, (14, 22, 80, 255), (size * SS / 2, size * SS / 2), (hole + 3) * SS)
+    pygame.draw.circle(rim, (14, 22, 80, 255), (size * SS / 2, size * SS / 2), (hole + rim_w) * SS)
     pygame.draw.arc(rim, (170, 196, 255, 200), (size * SS / 2 - (hole + 2) * SS, size * SS / 2 - (hole + 2) * SS,
                                                  (hole + 2) * 2 * SS, (hole + 2) * 2 * SS), math.radians(200), math.radians(340),
                     2 * SS)
