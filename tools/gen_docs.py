@@ -90,14 +90,21 @@ def render_media(games) -> None:
     for i, g in enumerate(games):
         app = App(headless=True, storage=Storage(memory=True))
         app.launch(g, g.modes[g.default_mode] if g.modes else None)
+        game = app.top
         rng = random.Random(i)
+        best = None
         for f in range(240):
             if f % 9 == 0:
                 k = rng.choice([pygame.K_SPACE, pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_RETURN])
                 pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=k, mod=0, unicode="", scancode=0))
                 pygame.event.post(pygame.event.Event(pygame.KEYUP, key=k, mod=0, unicode="", scancode=0))
             app.step(1)
-        shot = pygame.transform.smoothscale(app.screen, (tw, th))
+            # Keep the latest frame of actual play; scripted input can end short games early.
+            if app.top is game and not getattr(game, "over", False):
+                best = app.screen.copy()
+            elif best is not None and f > 60:
+                break
+        shot = pygame.transform.smoothscale(best or app.screen, (tw, th))
         r, c = divmod(i, cols)
         sheet.blit(shot, (8 + c * (tw + 8), 8 + r * (th + 8)))
     pygame.image.save(sheet, str(out / "games.png"))
