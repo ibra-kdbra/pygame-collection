@@ -239,3 +239,50 @@ sx, sy, depth = self.r3d.project(world_point)               # for HUD markers (N
 Budget: roughly 150-300 visible faces per frame keeps a scene under ~4 ms.
 Prefer few large faces, cull distant objects with fog, build static scenery
 with `merge(...)` once, and keep the ground tiled (8x8 to 12x12).
+
+## 10. Tile maps and the level editor
+
+`arcadium/core/tilemap.py` gives platformers and top-down games a shared base:
+
+```python
+from ...core.tilemap import TileMap, Body, Camera2D, SOLID, PLATFORM, HAZARD, LADDER, WATER, DECOR
+
+LEVEL = """
+..............
+.P......C.....
+....=====.....
+#####..^^..###
+"""
+m = TileMap.from_ascii(LEVEL, legend={"#": 1, "=": 2, "^": 3}, entities={"P": "start", "C": "coin"},
+                       tile=32, kinds={2: PLATFORM, 3: HAZARD})      # unlisted ids are SOLID, 0 is empty
+m.set_drawer(draw_tile)              # draw_tile(surf, tile_id, rect, c, r, m) -> chunks are pre-rendered
+b = Body(x, y, w, h)                 # your physics: set b.vx / b.vy, then
+m.move(b, b.vx * dt, b.vy * dt)      # resolves walls/floors/one-way platforms; sets b.on_ground, b.hit_left...
+m.touches(b.rect, HAZARD); m.query(rect, kind); m.line_of_sight(a, b); m.find("coin")
+cam = Camera2D((WIDTH, HEIGHT), (m.width, m.height)); cam.follow(px, py, dt, lead_x=facing * 80)
+m.draw(surf, cam.offset)             # visible chunks only
+```
+
+Handcrafted levels are ASCII art in a `levels.py` module. Saved levels are
+JSON (`m.to_dict()` / `TileMap.from_dict(data, kinds=..., allowed_tiles=..., allowed_entities=...)`),
+which validates everything and raises `LevelError`. Never trust stored data.
+
+**Editor-enabled games** offer modes such as `["Campaign", "Create", "My Levels"]`:
+
+```python
+from ...ui.tile_editor import TileEditor, PaletteItem, SlotPicker, minimap
+
+store = self.data.setdefault("levels", {})            # {"slot1": map_dict, ...} saved with self.save()
+self.picker = SlotPicker(self.app, store, load_fn, self.open_slot, title="Create", action="Edit",
+                         accent=INFO.color, colors={1: (90, 160, 90)}, entity_colors={"coin": theme.AMBER})
+self.editor = TileEditor(self.app, tilemap, palette, title="Slot 1", accent=INFO.color,
+                         on_test=self.start_test, on_change=self.autosave,
+                         draw_entity=draw_entity, validate=lambda m: None if m.find("start") else "Place a start")
+```
+
+* `palette` is a list of `PaletteItem(label, tile=id)` or `PaletteItem(label, entity="coin", unique=False)`.
+* Call `picker.update/draw` or `editor.update/draw` from the scene's own `update/draw`.
+* While play-testing, Esc should return to the editor: override
+  `on_pause_request(self) -> bool` on the scene and return True after switching back.
+  In normal play return False so the standard pause menu opens.
+* Test runs never submit scores (`game_over(..., submit=False)` or just return to the editor).

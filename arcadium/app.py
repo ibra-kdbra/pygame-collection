@@ -210,8 +210,11 @@ class App:
             self.running = False
             return
         if top.pausable and not getattr(top, "over", False) and self.input.pressed("pause"):
+            # A scene may claim Esc first (e.g. to leave a play-test back to its editor).
+            handled = top.on_pause_request()
             self.input.consume()
-            self.auto_pause()
+            if not handled:
+                self.auto_pause()
             top = self.top
         self._update_music()
         self.audio.update(dt)

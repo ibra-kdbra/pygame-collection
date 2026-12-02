@@ -130,3 +130,49 @@ def test_editor_survives_fuzzed_input(app):
             _click(pos, 2)
         app.step(1)
     assert scene.map.cols >= 12
+
+
+def test_slot_picker_pick_and_delete(app):
+    from arcadium.core.tilemap import LevelError
+    from arcadium.ui.tile_editor import SlotPicker
+
+    good = TileMap(20, 10)
+    good.set(1, 9, 1)
+
+    def load(data):
+        try:
+            return TileMap.from_dict(data, allowed_tiles={1, 2, 3})
+        except LevelError:
+            return None
+
+    store = {"slot1": good.to_dict(), "slot2": {"cols": "bad"}}
+    picks = []
+
+    class PickScene(Scene):
+        def __init__(self, a):
+            super().__init__(a)
+            self.picker = SlotPicker(a, store, load, lambda name, m: picks.append((name, m)), title="My levels",
+                                     action="Play", allow_empty=False, colors={1: (200, 200, 200)})
+
+        def update(self, dt):
+            super().update(dt)
+            self.picker.update(dt)
+
+        def draw(self, surf):
+            surf.fill(theme.BG)
+            self.picker.draw(surf)
+
+    scene = PickScene(app)
+    app.push(scene, fade=False)
+    app.step(2)
+    assert scene.picker._maps["slot2"] is None  # invalid data is ignored, not trusted
+    _key(pygame.K_RETURN)
+    app.step(2)
+    assert picks and picks[0][0] == "slot1" and picks[0][1].get(1, 9) == 1
+    _key(pygame.K_RIGHT)
+    _key(pygame.K_RETURN)
+    app.step(2)
+    assert len(picks) == 1  # empty slot refused when empties are not allowed
+    _click(scene.picker.card_rect(0).center)
+    app.step(2)
+    assert len(picks) == 2

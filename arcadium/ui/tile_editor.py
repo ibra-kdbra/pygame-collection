@@ -23,7 +23,7 @@ import pygame
 from ..core.tilemap import TileMap
 from ..core.tween import clamp, damp
 from ..gfx import draw, icons, theme
-from ..gfx.text import draw_text, draw_vtext, fit_vtext
+from ..gfx.text import draw_text, draw_vtext, fit_vtext, measure
 from .widgets import UI, Button, IconButton
 
 VIEW = pygame.Rect(16, 72, 944, 600)
@@ -736,10 +736,204 @@ class _Isolated:
 
 
 def _key_cap(label: str) -> pygame.Surface:
-    from ..gfx.text import measure
-
     w = measure(label, 12, 1.0) + 16
     s = pygame.Surface((w, 22), pygame.SRCALPHA)
     draw.round_rect(s, s.get_rect(), theme.SURFACE_2, 6, 1, theme.BORDER)
     draw_vtext(s, label, (w // 2, 11), 12, theme.TEXT, anchor="center", weight=1.0)
     return s
+
+
+# --------------------------------------------------------------------------- level slots
+
+
+def minimap(tilemap: TileMap, colors: dict, size, entity_colors: dict | None = None) -> pygame.Surface:
+    """Small flat-colour picture of a map for slot cards and level select screens."""
+    w, h = size
+    s = pygame.Surface((w, h), pygame.SRCALPHA)
+    if tilemap is None:
+        return s
+    k = min(w / tilemap.cols, h / tilemap.rows)
+    ox = (w - tilemap.cols * k) / 2
+    oy = (h - tilemap.rows * k) / 2
+    for r, row in enumerate(tilemap.grid):
+        y = oy + r * k
+        for c, v in enumerate(row):
+            if v:
+                col = colors.get(v)
+                if col:
+                    s.fill(col, (int(ox + c * k), int(y), max(1, math.ceil(k)), max(1, math.ceil(k))))
+    if entity_colors:
+        rad = max(1.5, k * 0.45)
+        for e in tilemap.entities:
+            col = entity_colors.get(e["type"])
+            if col:
+                pygame.draw.circle(s, col, (ox + (e["c"] + 0.5) * k, oy + (e["r"] + 0.5) * k), rad)
+    return s
+
+
+class SlotPicker:
+    """Choose one of a few saved level slots (for "Create" and "My levels" modes).
+
+    ``store`` is the game's JSON dict of saved levels (``slot1``...). ``load``
+    turns stored data into a TileMap (returning None for missing or invalid
+    data). ``on_pick(slot, tilemap_or_none)`` is called on confirm.
+    """
+
+    CARD_W, CARD_H = 352, 330
+
+    def __init__(self, app, store: dict, load: Callable, on_pick: Callable, *, title: str, subtitle: str = "",
+                 action: str = "Edit", accent=theme.CYAN, slots: int = 3, colors: dict | None = None,
+                 entity_colors: dict | None = None, allow_empty: bool = True, allow_delete: bool = True):
+        self.app = app
+        self.store = store
+        self.load = load
+        self.on_pick = on_pick
+        self.title = title
+        self.subtitle = subtitle
+        self.action = action
+        self.accent = accent
+        self.names = [f"slot{i + 1}" for i in range(slots)]
+        self.colors = colors or {}
+        self.entity_colors = entity_colors or {}
+        self.allow_empty = allow_empty
+        self.allow_delete = allow_delete
+        self.sel = 0
+        self.hover = [0.0] * slots
+        self.time = 0.0
+        self._maps: dict = {}
+        self._previews: dict = {}
+        self.refresh()
+
+    def refresh(self):
+        self._maps = {}
+        self._previews = {}
+        for name in self.names:
+            data = self.store.get(name)
+            m = self.load(data) if data else None
+            self._maps[name] = m
+            self._previews[name] = minimap(m, self.colors, (self.CARD_W - 32, 150), self.entity_colors) if m else None
+        if not self.allow_empty:
+            filled = [i for i, n in enumerate(self.names) if self._maps[n]]
+            if filled and self.sel not in filled:
+                self.sel = filled[0]
+
+    def card_rect(self, i) -> pygame.Rect:
+        n = len(self.names)
+        gap = 24
+        total = n * self.CARD_W + (n - 1) * gap
+        x = (1280 - total) // 2 + i * (self.CARD_W + gap)
+        return pygame.Rect(x, 196, self.CARD_W, self.CARD_H)
+
+    def usable(self, i) -> bool:
+        return self.allow_empty or self._maps[self.names[i]] is not None
+
+    def pick(self, i):
+        if not self.usable(i):
+            self.app.audio.play("error")
+            self.app.toasts.show("That slot is empty. Build a level in Create mode first.", theme.AMBER, "info")
+            return
+        self.app.audio.play("open")
+        name = self.names[i]
+        self.on_pick(name, self._maps[name])
+
+    def delete(self, i):
+        name = self.names[i]
+        if not self._maps.get(name):
+            return
+        from ..hub.overlays import ConfirmOverlay
+
+        def do_delete():
+            self.store.pop(name, None)
+            self.app.storage.mark_dirty()
+            self.refresh()
+            self.app.toasts.show(f"Slot {i + 1} cleared", theme.AMBER, "check")
+
+        self.app.push(ConfirmOverlay(self.app, f"Delete slot {i + 1}?", "This level is erased for good.", do_delete,
+                                     "Delete", danger=True))
+
+    def update(self, dt):
+        self.time += dt
+        inp = self.app.input
+        n = len(self.names)
+        if inp.nav("left"):
+            self.sel = (self.sel - 1) % n
+            self.app.audio.play("hover")
+        if inp.nav("right"):
+            self.sel = (self.sel + 1) % n
+            self.app.audio.play("hover")
+        mx, my = inp.mouse_pos
+        pointer = inp.last_device in ("mouse", "touch")
+        for i in range(n):
+            r = self.card_rect(i)
+            over = pointer and r.collidepoint(mx, my)
+            if over and inp.mouse_moved and self.sel != i:
+                self.sel = i
+                self.app.audio.play("hover", cooldown=0.05)
+            self.hover[i] = damp(self.hover[i], 1.0 if i == self.sel else 0.0, 14, dt)
+            if over and inp.clicked(1):
+                inp.consume()
+                bin_rect = self._delete_rect(r)
+                if self.allow_delete and self._maps[self.names[i]] and bin_rect.collidepoint(mx, my):
+                    self.delete(i)
+                else:
+                    self.pick(i)
+                return
+        if inp.pressed("confirm"):
+            inp.consume()
+            self.pick(self.sel)
+        elif self.allow_delete and (inp.key_pressed(pygame.K_DELETE) or inp.key_pressed(pygame.K_x)):
+            self.delete(self.sel)
+
+    def _delete_rect(self, card):
+        return pygame.Rect(card.right - 52, card.y + 12, 40, 40)
+
+    def draw(self, surf):
+        draw_vtext(surf, self.title.upper(), (640, 92), 34, theme.TEXT, anchor="center", weight=1.15,
+                   glow=self.accent, glow_strength=0.4)
+        if self.subtitle:
+            draw_text(surf, self.subtitle, (640, 138), 17, theme.TEXT_DIM, anchor="center")
+        for i, name in enumerate(self.names):
+            r = self.card_rect(i)
+            h = round(self.hover[i] * 6) / 6
+            body = r.move(0, -int(6 * h))
+            usable = self.usable(i)
+            draw.shadow(surf, body, 20, blur=20, offset=(0, 10), alpha=int(80 + 60 * h))
+            draw.round_rect(surf, body, theme.mix(theme.SURFACE, theme.SURFACE_2, h), 20, 2 if i == self.sel else 1,
+                            self.accent if i == self.sel else theme.BORDER)
+            m = self._maps[name]
+            prev = pygame.Rect(body.x + 16, body.y + 16, body.w - 32, 150)
+            draw.round_rect(surf, prev, theme.BG, 12)
+            if m is not None:
+                surf.blit(self._previews[name], prev.topleft)
+            else:
+                icons.draw_icon(surf, "plus" if self.allow_empty else "lock", prev.center, 40, theme.TEXT_FAINT)
+            draw_vtext(surf, f"SLOT {i + 1}", (body.x + 20, body.y + 196), 20, theme.TEXT, anchor="midleft",
+                       weight=1.1)
+            if m is not None:
+                info = f"{m.cols} x {m.rows} tiles · {len(m.entities)} objects"
+            else:
+                info = "Empty: start from a fresh map" if self.allow_empty else "Empty"
+            draw_text(surf, info, (body.x + 20, body.y + 228), 15, theme.TEXT_DIM, anchor="midleft")
+            btn = pygame.Rect(body.x + 16, body.bottom - 68, body.w - 32, 52)
+            if usable:
+                top = theme.shade(self.accent, 1.0 + 0.15 * h) if i == self.sel else theme.SURFACE_3
+                bot = theme.shade(self.accent, 0.8) if i == self.sel else theme.SURFACE_2
+                surf.blit(draw.gradient_round_rect(btn.size, 14, top, bot), btn.topleft)
+                fg = theme.TEXT_DARK if i == self.sel else theme.TEXT
+                label = self.action if m is not None or self.action != "Edit" else "Create"
+                icon_name = "play" if self.action != "Edit" else ("brush" if m is not None else "plus")
+                w = 26 + 10 + measure(label.upper(), 18, 1.0)
+                icons.draw_icon(surf, icon_name, (btn.centerx - w / 2 + 13, btn.centery), 26, fg)
+                draw_vtext(surf, label.upper(), (btn.centerx - w / 2 + 36, btn.centery), 18, fg, anchor="midleft",
+                           weight=1.0)
+            else:
+                draw.round_rect(surf, btn, theme.SURFACE_2, 14)
+                draw_vtext(surf, "EMPTY", btn.center, 16, theme.TEXT_FAINT, anchor="center")
+            if self.allow_delete and m is not None:
+                dr = self._delete_rect(body)
+                draw.circle(surf, (*theme.BG, 210), dr.center, 18)
+                icons.draw_icon(surf, "trash", dr.center, 20, theme.mix(theme.TEXT_DIM, theme.RED, 0.5))
+        dev = self.app.input.last_device
+        hint = ("Arrows choose  ·  Enter opens  ·  X deletes  ·  Esc menu" if dev in ("keyboard", "gamepad")
+                else "Click a slot to open it  ·  bin icon deletes")
+        draw_text(surf, hint, (640, 572), 15, theme.TEXT_FAINT, anchor="center")
