@@ -1,51 +1,124 @@
-# Python Games
+<div align="center">
 
-<img src="assets/project.svg" alt="Python Games" />
+# Arcadium
 
-This repository is a treasure trove of small yet engaging Python games, offering a delightful playground for programmers and gamers alike. Whether you're a seasoned developer or just starting your Python journey, these games provide a fun and interactive way to hone your skills while creating something awesome.
+**A collection of original arcade, action, puzzle, classic and 3D games in one polished launcher.**
+Written in Python with pygame-ce. Runs on Windows, macOS and Linux, and in the browser.
 
-The collection leverages the power of three popular Python libraries:
+![Arcadium launcher](docs/media/launcher.png)
 
-- **Turtle:** This library, perfect for beginners, allows you to draw shapes and create basic animations with ease.
-- **Tkinter:** This built-in library provides a user-friendly interface for crafting graphical user interfaces (GUIs) for your games.
-- **Pygame:** For more advanced game development needs, Pygame empowers you to create visually stunning and interactive games with audio and other advanced features.
+</div>
 
-## Embark on Your Gaming Adventure
+## Play
 
-Dive into the diverse world of Python games offered here:
+**In the browser:** <https://ibra-kdbra.github.io/pygame-collection/> (built from `main` on every push).
 
-- [**Aeroblasters:**](./Aeroblasters/) Take to the skies and conquer enemies in this thrilling 2D plane shooter arcade game.
-- [**Arc Dash:**](./Arc%20Dash/) Get your reflexes in top form with this fast-paced, hypercasual arcade game where you hit targets in an endless stream.
-- [**Asteroids:**](./Asteroids/) Relive the classic arcade experience with this faithful implementation of the beloved Asteroids game.
-- [**Bounce:**](./Bounce/) Reimagine the iconic Nokia Bounce game and challenge yourself to reach new heights.
-- [**Car Racing 2D:**](./Car%20Racing%202d/) Take the wheel and zoom through an exciting 2D car racing adventure.
-- [**Connected:**](./Connected/) Experience the thrill of an endless, hypercasual game where you strive to keep the connections going.
-- [**Dino:**](./Dino/) Run with the prehistoric legend in this interpretation of the Chrome Dino game, with a twist – unlock cheatcodes for an extra edge!
-- [**Dodgy Walls:**](./Dodgy%20Walls/) Navigate through a dynamic maze of walls, pushing your agility to the limit in this endless, hypercasual game.
-- [**Dots & Boxes:**](./Dots%20&%20Boxes/) Engage in a classic strategy game with a fresh twist, implemented using the power of Pygame.
-- [**Flappy Bird:**](./Flappy%20Bird/) Experience a faithful recreation of the iconic Flappy Bird game, optimized for mobile devices.
-- [**GhostBusters:**](./GhostBusters/) Embark on a thrilling side-scrolling platformer adventure filled with parallax effects.
-- [**Hex Dash:**](./Hex%20Dash/) Dive into the infinite world of Hexagon Dash with this hypercasual arcade game.
-- [**HyperTile Dash:**](./HyperTile%20Dash/) Test your reflexes in this hypercasual game where you strive to hit targets in an endless stream.
-- [**Jungle Dash:**](./Jungle%20Dash/) Explore a vibrant 2D platformer world with challenging levels.
-- [**Memory Puzzle:**](./Memory%20Puzzle/) Challenge your memory skills with this delightful fruit-themed puzzle game.
-- [**MineSweeper:**](./MineSweeper/) Unearth the classic MineSweeper game, brought to life using the Tkinter library.
-- [**Piano Tiles:**](./Piano%20Tiles/) Unleash your inner musician with this enchanting musical game where you tap piano tiles.
-- [**Picture Sliding Puzzle:**](./Picture%20Sliding%20Puzzle/) Tackle the classic 15 puzzle challenge with a captivating image using the Tkinter library.
-- [**Pong:**](./Pong/) Relive the classic table tennis game in all its glory, implemented with the intuitive Turtle library.
-- [**Qircle Rush:**](./Qircle%20Rush/) Embrace the simplicity and challenge of this hypercasual game where you navigate circles in an endless stream.
-- [**Rock Paper Scissor:**](./Rock%20Paper%20Scissor/) Test your luck and strategy in this timeless hand game, built with Tkinter for a user-friendly experience.
-- [**Rotate Dash:**](./Rotate%20Dash/) Master the art of rotation in this hypercasual game, dodging obstacles as you spin and navigate.
-- [**Tetris:**](./Tetris/) Stack blocks and create lines in this iconic puzzle game, recreated using the powerful Pygame library.
-- [**Tic Tac Toe:**](./Tic%20Tac%20Toe/) Challenge friends or the AI in this classic strategy game, implemented with Tkinter.
-- [**Zelda-2d:**](./Zelda-2d/) Embark on an epic adventure in this captivating 2D platformer game, powered by Pygame.
+**On your computer** (Python 3.10 or newer):
 
-**Each game comes with its own dedicated directory, allowing you to explore the code, contribute improvements, or simply learn from the implemented techniques.**
+```bash
+git clone https://github.com/ibra-kdbra/pygame-collection.git
+cd pygame-collection
+pip install -e .            # installs pygame-ce; add numpy for generated music: pip install numpy
+arcadium                    # or: python -m arcadium   /   python main.py
+```
 
-## Tools & Utilities
+Jump straight into a game with `arcadium --game blockfall`, list all games with
+`arcadium --list`, start muted with `--no-audio`.
 
-Beyond the games, this repository offers valuable tools to enhance your game development experience:
+## What's inside
 
-- [**SpriteSheet Cutter:**](./SpriteSheet%20Cutter/) Effortlessly cut spritesheets into individual sprites, streamlining your workflow.
+![Every game in the collection](docs/media/games.png)
 
-- [**Level Designer:**](./Level%20Designer/) Design engaging levels that can be used with your games.
+<!-- games:start -->
+| Game | Category | What it is |
+|---|---|---|
+| **Orbit Dash** | Arcade | Thread the needle between orbiting hazards. |
+| **Flip Lane** | Arcade | Swap two tethered orbs between lanes. |
+| **Hex Pulse** | Arcade | Orbit the pulse and slip through the gaps. |
+| **Rush Hour** | Arcade | Weave through traffic. Honk to clear. |
+| **Wall Weaver** | Arcade | Weave through sliding walls. |
+| **Ring Drift** | Arcade | Ride the ring, match the colours. |
+| **Spin Cycle** | Arcade | Spin, cut the lines, dodge the balls. |
+| **Key Rush** | Arcade | Tap the tiles, play the tune. |
+| **Tile Rush** | Arcade | Hop, grab, never look back. |
+| **Flutter** | Arcade | Flap through the lit gates. |
+| **Dune Runner** | Arcade | Sprint a fox across the endless dunes. |
+| **Sky Ace** | Action | Shoot down waves and bosses. |
+| **Blockfall** | Puzzle | Stack glossy gems and clear the lines. |
+| **Pair Up** | Puzzle | Flip, remember and match every pair. |
+| **Tile Slide** | Puzzle | Slide the tiles to restore the picture. |
+| **Minefield** | Puzzle | Sweep the grid. One wrong step and it blows. |
+| **Word Rescue** | Puzzle | Guess the word before the balloons pop. |
+| **Noughts & Crosses** | Classic | Best of five on a classic grid, or go ultimate. |
+| **Serpent** | Classic | Glide, grow and never bite your tail. |
+| **Dots & Boxes** | Classic | Close boxes, keep the turn, outscore your rival. |
+| **Paddle Duel** | Classic | Rally, spin and race to seven. |
+| **Hand Duel** | Classic | First to five. The CPU learns how you play. |
+| **Skyline Stack** | 3D | Stack the slabs. Slice what overhangs. |
+| **Hyperdrive** | 3D | Race a neon grid and weave through the fog. |
+<!-- games:end -->
+
+The full catalogue with modes and controls is in [docs/GAMES.md](docs/GAMES.md).
+
+## Highlights
+
+- **One launcher for everything.** Animated previews, categories, search, favourites,
+  per-mode best scores, play time and a consistent pause / results / how-to-play flow.
+- **Every input works everywhere.** Keyboard, mouse, touch and gamepads (Xbox,
+  PlayStation, Switch layouts) are mapped to the same actions; the on-screen hints follow
+  the device you are using.
+- **No asset files.** All graphics, the display typeface, sound effects and music are
+  generated in code, so the whole project is a few hundred kilobytes of Python.
+- **Low-poly 3D and pseudo-3D** games built on a small flat-shaded renderer, a raycaster
+  and a classic road projector, all in plain Python.
+- **Level editor.** Platformers ship with an in-game editor: paint tiles, place objects,
+  undo/redo, play-test instantly and keep up to three levels per game.
+- **Accessible by default.** Reduced motion, screen-shake and particle settings, colour
+  never used as the only cue, scalable fullscreen and readable text sizes.
+- **Fast.** Cached rendering keeps every screen within a few milliseconds per frame on a
+  desktop, leaving headroom for the slower WebAssembly build.
+
+## Controls at a glance
+
+| | Keyboard | Mouse / touch | Gamepad |
+|---|---|---|---|
+| Move / browse | Arrows or WASD | Click, drag, tap | D-pad / left stick |
+| Main action | Space / Enter | Click / tap | A |
+| Pause | Esc / P | Pause on focus loss | Start |
+| Restart | R | Results screen | Back |
+| Fullscreen / FPS / screenshot | F11 / F3 / F12 | Settings | — |
+
+Each game lists its own controls on its card and in its pause menu.
+
+## Project layout
+
+```
+arcadium/
+  core/      app services: scenes, input, audio synth, storage, tile maps, tweens
+  gfx/       drawing toolkit, vector typeface, icons, particles, effects, 3D renderer
+  ui/        widgets and the tile level editor
+  hub/       launcher, overlays (pause, results, help, settings), splash
+  games/     one package per game, discovered automatically
+tests/       headless tests: engine, launcher, editor and every game with fuzzed input
+tools/       screenshot QA, web build, docs generator, sprite sheet slicer
+docs/        authoring guide, web notes, catalogue, audit
+```
+
+## Development
+
+```bash
+pip install -e ".[dev]" numpy
+python -m pytest                          # runs every game in every mode with fuzzed input
+ruff check arcadium tests tools
+python tools/qa_shots.py out/ blockfall   # screenshots of a game: start, play, end, pause, help
+python tools/build_web.py --serve         # browser build on http://localhost:8000
+```
+
+New games are a single package under `arcadium/games/`; see
+[docs/AUTHORING.md](docs/AUTHORING.md) for the API, design rules and performance budget.
+The browser build is described in [docs/WEB.md](docs/WEB.md).
+
+## License
+
+[MIT](LICENSE) © ibra-kdbra. Everything in this repository (code, generated art, sounds,
+music, levels and word lists) is original to the project.
