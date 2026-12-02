@@ -1,0 +1,46 @@
+# Arcadium in the browser
+
+The same Python code runs in the browser through
+[pygbag](https://pypi.org/project/pygbag/), which ships CPython and
+pygame-ce compiled to WebAssembly. No game is rewritten for the web.
+
+## Build and run locally
+
+```bash
+pip install pygame-ce pygbag
+python tools/build_web.py --serve      # http://localhost:8000
+python tools/build_web.py              # build only -> web/arcadium/build/web/
+```
+
+`tools/build_web.py` copies only `main.py` and the `arcadium/` package into
+`web/arcadium/`, adds the dependency header pygbag reads (numpy, used for the
+generated music), renders the favicon and runs pygbag. The output folder is
+static: `index.html`, `arcadium.apk` and `favicon.png`. Host it anywhere that
+serves static files over HTTP(S).
+
+## Publishing on GitHub Pages
+
+`.github/workflows/pages.yml` builds and deploys on every push to `main`.
+Enable it once in the repository settings: **Settings → Pages → Build and
+deployment → Source: GitHub Actions**. The game is then served at
+`https://<owner>.github.io/<repository>/`.
+
+## How the code adapts
+
+| Concern | Desktop | Browser |
+|---|---|---|
+| Main loop | `asyncio` loop, vsync where available | same loop; `await asyncio.sleep(0)` yields to the page every frame |
+| Saves | JSON file in the user data folder (`ARCADIUM_SAVE_DIR` overrides) | JSON string in `localStorage` |
+| Fullscreen | F11 / Alt+Enter / settings toggle | the browser's own fullscreen; the toggle is hidden |
+| Quit | Esc on the launcher asks to quit | no quit (closing the tab is enough) |
+| Audio | starts immediately | starts after the first click or key press (browser autoplay rules) |
+| Music | generated with numpy | same, numpy is fetched by pygbag; without it sound effects still play (pure-Python path) and only the music is skipped |
+
+`arcadium.config.IS_WEB` is the single switch for these differences.
+
+## Performance
+
+WebAssembly Python runs roughly two to three times slower than desktop
+CPython, so every game targets under 5 ms per frame on desktop. The launcher
+and all games share cached surfaces, so first frames after launching a game
+may be slower while caches warm up.

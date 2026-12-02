@@ -206,3 +206,36 @@ ruff check arcadium/games/<game_id>
 
 Open the screenshots and review them like a player would: readable, centred,
 nothing overlapping, attractive at first glance.
+
+## 9. 3D games (`arcadium/gfx/three.py`)
+
+A small flat-shaded renderer: meshes are lit and projected in Python, sorted
+back to front and filled as 2D polygons. It runs unchanged in the browser.
+Coordinates: x right, y up, z forward; angles in radians (yaw turns right,
+pitch tilts up).
+
+```python
+from ...gfx import three as T
+
+cube   = T.box(1, 1, 1, theme.CYAN, top=theme.WHITE)      # build meshes once (in __init__)
+ball   = T.sphere(0.5, theme.PINK, detail=1)               # 80 faces; detail=0 -> 20
+ground = T.grid_plane(40, 40, 8, 8, c1, c2)                # tiled so sorting works
+# also: pyramid, cone, prism/cylinder, plane, extrude(outline_xz, height), merge(...), mesh.transformed(...)
+
+self.r3d = T.Renderer(fog=(theme.BG, 15, 60))              # fog colour, start, end (= far plane)
+cam = T.Camera((0, 4, -9), fov=65); cam.look_at((0, 0, 0))
+
+self.r3d.begin(cam)
+T.sky(surf, self.r3d, top, horizon, ground=floor_colour, glow=band_colour)
+self.r3d.add(ground, layer=0)                              # layer 0 = floor, drawn first
+self.r3d.add_shadow((x, 0.01, z), 0.6)                      # blob shadow on the floor
+self.r3d.add(cube, pos=(x, y, z), rot=(yaw, pitch, roll), size=1.0, color=None, emissive=False)
+self.r3d.add_line(a, b, colour, width)
+self.r3d.add_sprite(pos, lambda s, x, y, ppu, depth: ...)  # glows/particles sorted with geometry
+self.r3d.flush(surf, offset=self.shake.offset)
+sx, sy, depth = self.r3d.project(world_point)               # for HUD markers (None if behind)
+```
+
+Budget: roughly 150-300 visible faces per frame keeps a scene under ~4 ms.
+Prefer few large faces, cull distant objects with fog, build static scenery
+with `merge(...)` once, and keep the ground tiled (8x8 to 12x12).

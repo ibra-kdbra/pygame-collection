@@ -24,5 +24,9 @@ execute code:
 - **No network access.** The games never open sockets or fetch remote content.
 - **Sandboxed paths.** User levels are addressed by a validated slot name, never
   by a free-form path, so a crafted name cannot escape the save directory.
-- **Pinned tooling.** CI runs on pinned action versions and Dependabot keeps
-  them current.
+- **Least-privilege CI.** Workflows get a read-only token by default, never
+  persist checkout credentials, pin the web build tool to an exact version,
+  and CodeQL scans every change to `main`. Dependabot keeps actions and
+  Python dependencies current.
+- **Isolated web bundle.** The browser build stages only the `arcadium`
+  package and its entry script, so nothing else in the repository is published.
