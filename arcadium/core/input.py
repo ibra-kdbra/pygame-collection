@@ -200,6 +200,26 @@ class Input:
         self._stick_dirs.clear()
         self.axes = [0.0] * 6
 
+    # ------------------------------------------------------------------ helpers
+    @staticmethod
+    def finger_pos(event) -> tuple[float, float]:
+        """Map a FINGER* event (normalised window coordinates) onto the logical canvas.
+
+        The window may be letterboxed when its aspect ratio differs from
+        1280x720, so the bars are taken into account.
+        """
+        from ..config import HEIGHT, WIDTH
+
+        try:
+            ww, wh = pygame.display.get_window_size()
+        except pygame.error:
+            ww, wh = WIDTH, HEIGHT
+        if ww <= 0 or wh <= 0:
+            return event.x * WIDTH, event.y * HEIGHT
+        k = min(ww / WIDTH, wh / HEIGHT)
+        ox, oy = (ww - WIDTH * k) / 2, (wh - HEIGHT * k) / 2
+        return (event.x * ww - ox) / k, (event.y * wh - oy) / k
+
     # ------------------------------------------------------------------ queries
     def pressed(self, action: str) -> bool:
         if self.consumed:
