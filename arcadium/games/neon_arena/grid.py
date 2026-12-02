@@ -14,7 +14,7 @@ import pygame
 
 from ...gfx import theme
 
-BASE = (24, 34, 86)
+BASE = (17, 25, 64)
 BRIGHT = (96, 160, 255)
 
 
@@ -28,6 +28,9 @@ class WarpGrid:
         self.py = [rect.y + j * spacing for j in range(self.ny)]
         self.dx = [0.0] * (self.nx * self.ny)
         self.dy = [0.0] * (self.nx * self.ny)
+        # colour ramps indexed by how far a line is displaced (avoids a colour mix per line per frame)
+        self._lut = [theme.mix(BASE, BRIGHT, i / 16) for i in range(17)]
+        self._lut_acc = {}
         self.rings: list[list] = []        # x, y, age, strength, speed, width
         self.statics: list[tuple] = []     # x, y, strength, radius (negative strength pulls)
 
@@ -116,6 +119,11 @@ class WarpGrid:
         nx, ny = self.nx, self.ny
         dx, dy, px, py = self.dx, self.dy, self.px, self.py
         mix = theme.mix
+        key = round(emphasis, 2)
+        acc = self._lut_acc.get(key)
+        if acc is None:
+            acc = self._lut_acc[key] = [mix(mix(BASE, BRIGHT, 0.18 + emphasis), BRIGHT, i / 16) for i in range(17)]
+        lut = self._lut
         # every fourth line is a little brighter so the lattice has rhythm
         for j in range(ny):
             base = j * nx
@@ -132,10 +140,8 @@ class WarpGrid:
                     m = b
                 elif -b > m:
                     m = -b
-            col = BASE if (j % 4) else mix(BASE, BRIGHT, 0.18 + emphasis)
-            if m > 1.5:
-                col = mix(col, BRIGHT, min(1.0, m / 22))
-            pygame.draw.lines(surf, col, False, pts, 1)
+            q = int(m * 0.72) if m < 22 else 16
+            pygame.draw.lines(surf, (lut if (j % 4) else acc)[q], False, pts, 1)
         for i in range(nx):
             pts = []
             m = 0.0
@@ -150,7 +156,5 @@ class WarpGrid:
                     m = b
                 elif -b > m:
                     m = -b
-            col = BASE if (i % 4) else mix(BASE, BRIGHT, 0.18 + emphasis)
-            if m > 1.5:
-                col = mix(col, BRIGHT, min(1.0, m / 22))
-            pygame.draw.lines(surf, col, False, pts, 1)
+            q = int(m * 0.72) if m < 22 else 16
+            pygame.draw.lines(surf, (lut if (i % 4) else acc)[q], False, pts, 1)

@@ -77,10 +77,7 @@ INFO = GameInfo(
     id="astro_drift",
     title="Astro Drift",
     tagline="Glide, turn and shoot rocks that split apart.",
-    description="Pilot an inertia ship through a wrap-around field of drifting rocks. Shoot a large rock and it breaks "
-                "into mediums, then smalls. Watch for big sloppy saucers and small deadly ones, and keep a risky "
-                "hyperspace jump for emergencies. Classic gives you three ships; Zen is a calm three-minute session "
-                "with no saucers and unlimited ships.",
+    description="Glide an inertia ship through a wrap-around field and shoot rocks that split into smaller rocks. Beware sloppy big saucers and deadly small ones. Zen is a calm three-minute session with no saucers.",
     category="arcade",
     entry="game:AstroDrift",
     controls=[("Arrows / WASD", "Turn and thrust"), ("Space / J", "Fire"), ("K / Shift", "Hyperspace jump"),

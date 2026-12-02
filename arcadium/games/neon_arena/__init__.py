@@ -40,10 +40,10 @@ def thumbnail(surf, t):
     hole = (w * (0.74 + 0.03 * math.sin(t * 0.7)), h * 0.36)
     ring_t = (t * 0.9) % 1.4
     ring = (w * 0.28, h * 0.62, 18 * u, ring_t)
-    n = 9
+    n = 7
     sp = h / (n - 1)
     cols = int(w / sp) + 2
-    step = max(1, int(sp / 3))
+    step = max(3, int(sp / 2.2))
     base = (28, 40, 100)
     for gx in range(cols):
         pts = []
@@ -108,10 +108,7 @@ INFO = GameInfo(
     id="neon_arena",
     title="Neon Arena",
     tagline="Twin-stick shooter on a grid that bends.",
-    description="Move with one hand and aim with the other in a glowing arena whose grid ripples with every blast. "
-                "Diamond chasers, pinwheel wanderers, splitting squares, armoured snakes and gravity wells arrive "
-                "behind spawn rings, so no hit is ever cheap. Collect the geoms they drop to raise your multiplier "
-                "and save a smart bomb for the moment it all closes in.",
+    description="Move and aim separately in a glowing arena whose grid ripples with every blast. Chasers, pinwheels, splitters, snakes and gravity wells arrive behind spawn rings. Collect geoms for a multiplier and save a smart bomb.",
     category="arcade",
     entry="game:NeonArena",
     controls=[("WASD / left stick", "Move"), ("Mouse or arrow keys", "Aim and fire"), ("Space / right click", "Smart bomb"),
