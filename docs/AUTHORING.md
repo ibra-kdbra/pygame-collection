@@ -237,6 +237,7 @@ T.sky(surf, self.r3d, top, horizon, ground=floor_colour, glow=band_colour)
 self.r3d.add(ground, layer=0)                              # layer 0 = floor, drawn first
 self.r3d.add_shadow((x, 0.01, z), 0.6)                      # blob shadow on the floor
 self.r3d.add(cube, pos=(x, y, z), rot=(yaw, pitch, roll), size=1.0, color=None, emissive=False)
+self.r3d.add(crate, pos=p, solid=True, depth_bias=0.0)      # sort the whole object by its centre
 self.r3d.add_line(a, b, colour, width)
 self.r3d.add_sprite(pos, lambda s, x, y, ppu, depth: ...)  # glows/particles sorted with geometry
 self.r3d.flush(surf, offset=self.shake.offset)
@@ -246,6 +247,9 @@ sx, sy, depth = self.r3d.project(world_point)               # for HUD markers (N
 Budget: roughly 150-300 visible faces per frame keeps a scene under ~4 ms.
 Prefer few large faces, cull distant objects with fog, build static scenery
 with `merge(...)` once, and keep the ground tiled (8x8 to 12x12).
+Sorting is per face by default; pass `solid=True` for convex objects that touch
+or stack (tower floors, crates, blocks) so each one sorts as a unit, and use
+`depth_bias` to settle any remaining ties.
 
 ## 10. Tile maps and the level editor
 
