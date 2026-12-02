@@ -32,10 +32,6 @@ ACCENT = theme.GREEN
 CARD_W, CARD_H = 340, 272
 
 
-def _hint_key(txt: str) -> str:
-    return txt
-
-
 class CircuitSiege(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
@@ -44,6 +40,7 @@ class CircuitSiege(GameScene):
         self.battle: sim.Battle | None = None
         self.map_def = maps.ENDLESS_MAP
         self.board: pygame.Surface | None = None
+        self.static: pygame.Surface | None = None
         self.sel_idx = max(0, min(len(maps.MAPS) - 1, int(self.data.get("last_map", 0))))
         self.card_hover = -1
         self.place_kind: str | None = None
@@ -52,7 +49,6 @@ class CircuitSiege(GameScene):
         self.sel_tower: sim.Tower | None = None
         self.speed = 1
         self.hover_id: str | None = None
-        self.tip: tuple | None = None
         self.banner: list | None = None
         self.shake_lives = 0.0
         self.money_show = 0.0
@@ -75,14 +71,25 @@ class CircuitSiege(GameScene):
         a.define("td_build", wave="triangle", freq=300, freq_end=760, duration=0.12, volume=0.32)
         a.define("td_field", wave="sine", freq=180, freq_end=360, duration=0.12, volume=0.1)
         a.warm("td_pulse", "td_rail", "td_boom", "td_build", "coin", "hurt")
+        auto = self.data.pop("autostart", None)
         if self.endless:
             self._start(maps.ENDLESS_MAP)
+        elif isinstance(auto, int) and 0 <= auto < len(maps.MAPS):
+            self._start(maps.MAPS[auto])
+
+    def restart(self) -> None:
+        """Retry the board that was being played instead of returning to the board list."""
+        if not self.endless and self.battle is not None:
+            self.data["autostart"] = maps.MAPS.index(self.map_def)
+            self.save()
+        super().restart()
 
     # ------------------------------------------------------------------ setup
     def _start(self, map_def) -> None:
         self.map_def = map_def
         self.battle = sim.Battle(map_def, self.endless)
         self.board = art.bake_board(map_def)
+        self.static = self._bake_static()
         self.state = "play"
         self.money_show = self.battle.money
         self.cursor = (COLS // 2, ROWS // 2)
@@ -92,6 +99,18 @@ class CircuitSiege(GameScene):
         if not self.endless:
             self.data["last_map"] = maps.MAPS.index(map_def)
             self.save()
+
+    def _bake_static(self) -> pygame.Surface:
+        """Background, panel cards and HUD pill frames never change: draw them once."""
+        bg = pygame.Surface((WIDTH, HEIGHT))
+        bg.blit(draw.vgradient((WIDTH, HEIGHT), (14, 22, 36), theme.BG), (0, 0))
+        draw.round_rect(bg, PANEL, theme.SURFACE, 16, 1, theme.BORDER)
+        draw.round_rect(bg, INFO, theme.SURFACE_2, 14, 1, theme.BORDER)
+        draw.round_rect(bg, PREVIEW, theme.SURFACE_2, 14, 1, theme.BORDER)
+        wide = 190 if self.endless else 150
+        for rect in ((24, 16, 130, 52), (166, 16, 170, 52), (348, 16, 170, 52), (530, 16, wide, 52)):
+            draw.round_rect(bg, rect, theme.SURFACE, 14, 1, theme.BORDER)
+        return bg
 
     # ------------------------------------------------------------------ helpers
     @staticmethod
@@ -511,6 +530,11 @@ class CircuitSiege(GameScene):
                 self.particles.emit(GX + en.x, GY + en.y, 8, theme.RED, speed=(60, 160), life=(0.2, 0.4), size=(2, 3.5))
         ev.clear()
 
+    def _next_board(self) -> None:
+        self.data["autostart"] = maps.MAPS.index(self.map_def) + 1
+        self.save()
+        GameScene.restart(self)
+
     def _finish(self) -> None:
         b = self.battle
         self.ended = True
@@ -532,9 +556,7 @@ class CircuitSiege(GameScene):
             idx = maps.MAPS.index(self.map_def)
             nxt = None
             if idx + 1 < len(maps.MAPS):
-                self.data["last_map"] = idx + 1
-                self.save()
-                nxt = self.restart
+                nxt = self._next_board
             self.audio.play("win")
             self.game_over(self.score, won=True, title="Board Secured",
                            subtitle=f"{self.map_def['name']}: {stars} of 3 stars",
@@ -552,8 +574,7 @@ class CircuitSiege(GameScene):
             self._draw_select(surf)
             return
         ox, oy = self.shake.offset
-        surf.fill(theme.BG)
-        surf.blit(draw.vgradient((WIDTH, HEIGHT), (14, 22, 36), theme.BG), (0, 0))
+        surf.blit(self.static, (0, 0))
         self._draw_board(surf, ox, oy)
         self._draw_top(surf)
         self._draw_panel(surf)
@@ -615,8 +636,9 @@ class CircuitSiege(GameScene):
                 rr = tw.range_px
                 phase = (t * 0.7 + tw.col * 0.13) % 1.0
                 surf.blit(art.ring(rr, theme.GREEN, 40, 10), (draw_cx - rr - 3, draw_cy - rr - 3))
-                rr2 = rr * (0.35 + 0.65 * phase)
-                draw.circle(surf, (*theme.GREEN, int(110 * (1 - phase))), (draw_cx, draw_cy), rr2, 2)
+                rr2 = int(rr * (0.35 + 0.65 * phase)) // 6 * 6
+                a2 = (30, 60, 90, 120)[min(3, int((1 - phase) * 4))]
+                surf.blit(art.ring(rr2, theme.GREEN, a2, 0), (draw_cx - rr2 - 3, draw_cy - rr2 - 3))
             art.draw_tower(surf, tw.kind, tw.level, draw_cx, draw_cy, tw.angle, tw.recoil, pop if pop > 0.3 else 0.0)
         # range ring for selection / ghost
         self._draw_selection(surf, ox, oy)
@@ -643,7 +665,8 @@ class CircuitSiege(GameScene):
             y = GY + s.sy + (s.ty - s.sy) * u + oy
             arc_h = math.sin(u * math.pi) * 64
             tx, ty = GX + s.tx + ox, GY + s.ty + oy
-            draw.circle(surf, (*theme.ORANGE, 90), (tx, ty), s.radius * (0.4 + 0.6 * u), 2)
+            sr = int(s.radius * (0.4 + 0.6 * u)) // 4 * 4 + 4
+            surf.blit(art.ring(sr, theme.ORANGE, 110, 0), (tx - sr - 3, ty - sr - 3))
             pygame.draw.circle(surf, (20, 20, 30), (x, y), 3)
             pygame.draw.circle(surf, theme.ORANGE, (x, y - arc_h), 4)
             pygame.draw.circle(surf, theme.WHITE, (x, y - arc_h), 2)
@@ -713,8 +736,9 @@ class CircuitSiege(GameScene):
             sx, sy = GX + max(0, min(GW, sx)) + ox, GY + max(0, min(GH, sy)) + oy
             ex, ey = GX + max(0, min(GW, ex)) + ox, GY + max(0, min(GH, ey)) + oy
             a = 0.5 + 0.5 * math.sin(t * 3)
-            draw.circle(surf, (*theme.RED, int(80 + 100 * a)), (sx, sy), 16 + 3 * a, 2)
-            draw.circle(surf, (*theme.GREEN, int(100 + 100 * a)), (ex, ey), 16 + 3 * a, 3)
+            rr = 16 + int(3 * a)
+            surf.blit(art.ring(rr, theme.RED, 200, 0), (sx - rr - 3, sy - rr - 3))
+            surf.blit(art.ring(rr, theme.GREEN, 220, 30), (ex - rr - 3, ey - rr - 3))
             pygame.draw.circle(surf, theme.GREEN, (ex, ey), 5)
         # labels once per distinct port
         seen = set()
@@ -788,7 +812,6 @@ class CircuitSiege(GameScene):
         rect = pygame.Rect(rect)
         if shake > 0:
             rect = rect.move(int(math.sin(self.time * 60) * 4 * shake), 0)
-        draw.round_rect(surf, rect, (*theme.SURFACE, 230), 14, 1, theme.BORDER)
         icons.draw_icon(surf, icon, (rect.x + 28, rect.centery), 26, icon_color or color)
         draw_vtext(surf, label.upper(), (rect.x + 52, rect.y + 10), 12, theme.TEXT_DIM)
         draw_vtext(surf, str(value), (rect.x + 52, rect.y + 28), 20, color, weight=1.0)
@@ -816,12 +839,9 @@ class CircuitSiege(GameScene):
         draw_vtext(surf, "F", (SPEED.right - 10, SPEED.bottom - 10), 12, theme.TEXT_FAINT, anchor="bottomright")
 
     def _draw_panel(self, surf):
-        draw.round_rect(surf, PANEL, (*theme.SURFACE, 235), 16, 1, theme.BORDER)
         draw_vtext(surf, "BUILD", (PANEL.x + 14, PANEL.y + 12), 12, theme.TEXT_DIM)
         for i, kind in enumerate(TOWER_ORDER):
             self._shop_button(surf, i, kind)
-        # info card
-        draw.round_rect(surf, INFO, (*theme.SURFACE_2, 255), 14, 1, theme.BORDER)
         if self.place_kind:
             self._info_build(surf)
         elif self.sel_tower is not None:
@@ -952,10 +972,11 @@ class CircuitSiege(GameScene):
     def _info_idle(self, surf):
         x, y = INFO.x + 16, INFO.y + 16
         draw_vtext(surf, "HOW TO BUILD", (x, y), 14, theme.TEXT, weight=1.0)
+        touch = self.input.last_device == "touch"
         lines = [
             ("1-5 or tap a tower above", "choose what to build"),
-            ("Arrows / mouse", "move over a tile"),
-            ("Enter or click", "place it (Shift keeps building)"),
+            ("Arrows / mouse", "move over a tile") if not touch else ("Tap a tile", "preview its range"),
+            ("Enter or click", "place it (Shift keeps building)") if not touch else ("Tap it again", "to build"),
             ("Click a tower", "upgrade, sell, retarget"),
             ("N", "call next wave early for bonus"),
             ("F", "double speed"),
@@ -965,13 +986,9 @@ class CircuitSiege(GameScene):
             draw_vtext(surf, k.upper(), (x, yy), 12, theme.AMBER, weight=1.0)
             draw_text(surf, v, (x, yy + 15), 14, theme.TEXT_DIM)
             yy += 40
-        # keep the legend honest about the first wave
-        if self.battle.wave == 0:
-            pass
 
     def _draw_preview(self, surf):
         b = self.battle
-        draw.round_rect(surf, PREVIEW, (*theme.SURFACE_2, 255), 14, 1, theme.BORDER)
         if not b.can_call:
             draw_vtext(surf, "FINAL WAVE UNDERWAY", (PREVIEW.centerx, PREVIEW.centery), 14, theme.TEXT, anchor="center")
             return

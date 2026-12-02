@@ -269,7 +269,7 @@ def enemy_icon(kind: str, size: int) -> pygame.Surface:
 
 def ring(radius: float, color, alpha: int = 255, fill_alpha: int = 28) -> pygame.Surface:
     r = int(radius)
-    key = ("ring", r // 2, tuple(color), alpha, fill_alpha)
+    key = ("ring", r, tuple(color), alpha, fill_alpha)
     hit = _cache.get(key)
     if hit:
         return hit

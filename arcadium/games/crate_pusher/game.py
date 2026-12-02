@@ -334,9 +334,9 @@ class CrateCourier(GameScene):
         self.app.audio.play("win", 0.8)
         chapter_done = all(self.is_done(j) for j in self._chapter_range(self.idx))
         nxt = self.idx + 1 if self.idx + 1 < len(LEVELS) else None
-        title = "Chapter complete" if chapter_done else "Level complete"
+        title = "Chapter clear" if chapter_done else "Level clear"
         if all(self.is_done(j) for j in range(len(LEVELS))):
-            title = "Warehouse cleared"
+            title = "All cleared"
         sub = f"{CHAPTERS[e['chapter']][0]}  ·  level {self.idx % PER_CHAPTER + 1}  ·  {self.stars_earned} of 3 stars"
         stats = [("Moves", self.moves), ("Pushes", self.pushes), ("Par", e["par"]), ("Undos", self.undos)]
         self.game_over(self.score, won=True, title=title, subtitle=sub, stats=stats, delay=1.5,
@@ -725,10 +725,15 @@ class CrateCourier(GameScene):
         pulse = 0.5 + 0.5 * math.sin(self.time * 6)
         r = pygame.Rect(x + ox, y + oy, self.ts, self.ts)
         draw.outline_rect(surf, r.inflate(4, 4), (*theme.CYAN, int(150 + 100 * pulse)), 8, 3)
+        # a bold arrow lying on the crate shows which way to push
         dx, dy = DIRS[d]
-        c = (r.centerx + dx * self.ts * (0.62 + 0.08 * pulse), r.centery + dy * self.ts * (0.62 + 0.08 * pulse))
-        name = ("chevron_up", "chevron_down", "chevron_left", "chevron_right")[d]
-        icons.draw_icon(surf, name, c, int(self.ts * 0.45), theme.CYAN, 3.4)
+        c = r.center
+        n = self.ts * (0.26 + 0.03 * pulse)
+        tip = (c[0] + dx * n, c[1] + dy * n)
+        base = (c[0] - dx * n * 0.7, c[1] - dy * n * 0.7)
+        px, py = -dy, dx
+        pts = [tip, (base[0] + px * n * 0.8, base[1] + py * n * 0.8), (base[0] - px * n * 0.8, base[1] - py * n * 0.8)]
+        draw.polygon(surf, theme.CYAN, pts, 2, (10, 30, 50))
 
     # ------------------------------------------------------------------ HUD
     def _chip(self, surf, center, label, value, w=140, accent=None):
@@ -792,12 +797,12 @@ class CrateCourier(GameScene):
                 (1, "any finish")]
         y = 312
         for n, text in rows:
-            r = pygame.Rect(0, 0, 200, 38)
+            r = pygame.Rect(0, 0, 212, 38)
             r.midtop = (rx, y)
             draw.round_rect(surf, r, (*theme.SURFACE, 190), 12)
             for k in range(3):
                 art.star(surf, (r.x + 18 + k * 17, r.centery), 6.5, k < n)
-            draw_vtext(surf, text.upper(), (r.x + 76, r.centery), 11, theme.TEXT, anchor="midleft")
+            draw_vtext(surf, text.upper(), (r.x + 74, r.centery), 11, theme.TEXT, anchor="midleft")
             y += 46
         y += 8
         tips = ([("Arrows / WASD to move", "keyboard"), ("Undo as often as you like", "undo")]
@@ -815,7 +820,7 @@ class CrateCourier(GameScene):
         draw_vtext(surf, "CRATE COURIER", (WIDTH // 2, 54), 34, theme.TEXT, anchor="center", weight=1.15,
                    glow=ACCENT, glow_strength=0.5, shadow=True)
         draw_vtext(surf, f"STARS  {self.total_stars()} / {len(LEVELS) * 3}", (WIDTH // 2, 96), 14, theme.AMBER, anchor="center")
-        cw, ch, gap = 96, 112, 10
+        cw, ch, gap = 96, 104, 10
         total_w = PER_CHAPTER * cw + (PER_CHAPTER - 1) * gap
         x0 = (WIDTH - total_w) // 2
         y = 134
@@ -831,7 +836,7 @@ class CrateCourier(GameScene):
                 r = pygame.Rect(x0 + j * (cw + gap), hy + 28, cw, ch)
                 self.btn_cells[i] = r
                 self._draw_cell(surf, i, r, k)
-            y += ch + 62
+            y += ch + 56
         hint = ("ARROWS  MOVE   ·   ENTER  PLAY   ·   Q / E  CHAPTER" if self.input.last_device != "mouse"
                 else "CLICK A LEVEL TO PLAY")
         draw_vtext(surf, hint, (WIDTH // 2, HEIGHT - 32), 12, theme.TEXT_FAINT, anchor="center")
