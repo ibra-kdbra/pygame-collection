@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arcadium"
+version = "1.0.0"
+description = "A collection of original arcade, puzzle, action and 3D games in one polished launcher. Runs on desktop and in the browser."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "ibra-kdbra" }]
+keywords = ["pygame", "games", "arcade", "puzzle", "3d", "webassembly"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Games/Entertainment",
+]
+dependencies = ["pygame-ce>=2.5.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+web = ["pygbag>=0.9.2"]
+
+[project.gui-scripts]
+arcadium = "arcadium.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["arcadium*"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "S", "SIM"]
+ignore = [
+    "E501",   # long lines are allowed for data tables / level layouts
+    "S311",   # `random` is fine for gameplay, nothing here is cryptographic
+    "SIM108", # ternaries are not always clearer
+    "B008",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
