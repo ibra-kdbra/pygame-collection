@@ -48,7 +48,7 @@ About 12,000 lines of Python and 106 MB of binary assets (1,057 PNG images,
 - Most games match a third-party public collection (one README even links to
   it), and the action RPG follows a public video tutorial.
 - Images, sounds and fonts came from many outside packs with mixed or unknown
-  terms; the `Resources/` notes only list where they were found.
+  terms; the old `Resources/` notes only listed where they were found.
 - Several titles use **trademarked names** (Tetris, Flappy Bird, Zelda,
   GhostBusters, Piano Tiles, and the Nokia "Bounce").
 
