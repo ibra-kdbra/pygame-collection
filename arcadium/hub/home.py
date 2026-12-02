@@ -64,6 +64,15 @@ def rounded(surf: pygame.Surface, radius: int, top_only: bool = False) -> pygame
     return out
 
 
+def _edge_fade(width: int, bottom: bool, height: int = 18) -> pygame.Surface:
+    """Dark gradient strip that suggests cards continue past a scroll edge."""
+    s = pygame.Surface((width, height), pygame.SRCALPHA)
+    for y in range(height):
+        k = (y + 1) / height if bottom else 1 - y / height
+        s.fill((*theme.BG, int(150 * k * k)), (0, y, width, 1))
+    return s
+
+
 def fmt_time(seconds: float) -> str:
     seconds = int(seconds)
     if seconds < 60:
@@ -259,10 +268,12 @@ class HomeScene(Scene):
         if instant:
             self.scroll = self.scroll_target
 
-    def _clamp_scroll(self):
+    def _max_scroll(self) -> float:
         rows = math.ceil(len(self.filtered) / COLS)
-        max_scroll = max(0, rows * ROW_H - GAP - GRID.h + 4)
-        self.scroll_target = clamp(self.scroll_target, 0, max_scroll)
+        return max(0, rows * ROW_H - GAP - GRID.h + 4)
+
+    def _clamp_scroll(self):
+        self.scroll_target = clamp(self.scroll_target, 0, self._max_scroll())
 
     def card_rect(self, i: int) -> pygame.Rect:
         col, row = i % COLS, i // COLS
@@ -441,6 +452,14 @@ class HomeScene(Scene):
     def _draw_grid(self, surf):
         clip = GRID.inflate(24, 24)
         clip.h = HEIGHT - clip.y - 26
+        # Once scrolled, cut the cards along a fixed line under the tabs so
+        # they never collide with them; a soft shade marks hidden content.
+        scrolled_top = self.scroll > 1
+        more_below = self.scroll < self._max_scroll() - 1
+        if scrolled_top:
+            cut = GRID.y - 6
+            clip.h -= cut - clip.y
+            clip.y = cut
         surf.set_clip(clip)
         if not self.filtered:
             self._draw_empty(surf)
@@ -486,6 +505,11 @@ class HomeScene(Scene):
                 ring = body.inflate(8, 8)
                 draw.outline_rect(surf, ring, (*g.color, 255), 20, 2)
         surf.set_clip(None)
+        if scrolled_top:
+            surf.blit(draw.cached(("grid-fade", clip.w, False), lambda: _edge_fade(clip.w, False)), (clip.x, clip.y))
+        if more_below:
+            fade = draw.cached(("grid-fade", clip.w, True), lambda: _edge_fade(clip.w, True))
+            surf.blit(fade, (clip.x, clip.bottom - fade.get_height()))
         # scrollbar
         rows = math.ceil(len(self.filtered) / COLS)
         content = rows * ROW_H - GAP
