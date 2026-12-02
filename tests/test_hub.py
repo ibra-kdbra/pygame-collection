@@ -67,3 +67,27 @@ def test_every_card_title_fits(app):
     for g in discover():
         text, _ = fit_vtext(g.card_title.upper(), 13, CARD_W - 28, 11, 1.0)
         assert not text.endswith("…"), f"{g.id}: title too long for a card; set short_title"
+
+
+def test_pause_menu_shows_game_actions(app):
+    from arcadium.games.base import discover
+
+    info = next(g for g in discover() if g.id == "orbit_dash")
+    app.launch(info, info.modes[0])
+    app.step(3)
+    game = app.current_game
+    picked = []
+    game.pause_actions = lambda: [("Level select", "grid", lambda: picked.append(True))]
+    key(pygame.K_ESCAPE)
+    app.step(3)
+    pause = app.top
+    assert isinstance(pause, PauseOverlay)
+    labels = [w.label for w in pause.ui.widgets]
+    assert labels[:3] == ["Resume", "Restart", "Level select"] and labels[-1] == "Quit to menu"
+    app.step(30)
+    for _ in range(2):
+        key(pygame.K_DOWN)
+        app.step(2)
+    key(pygame.K_RETURN)
+    app.step(30)
+    assert picked and app.top is game

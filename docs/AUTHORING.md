@@ -85,6 +85,7 @@ Provided by `GameScene` (see `arcadium/games/base.py`):
 | `self.best` | best score for this mode (or `None`) |
 | `self.data` | per-game JSON dict persisted automatically (unlocked levels, options). Call `self.save()` after changing it. JSON types only. |
 | `self.restart()` / `self.quit_to_menu()` | flow |
+| `pause_actions(self)` | override to add up to two pause-menu entries: `[("Level select", "grid", fn)]` |
 | `self.reduced_motion` | honour it: no shake, fewer particles, calmer animation |
 | `self.draw_score(surf, value=None, center=(640, 54), size=44, label=None)` | standard score readout |
 | `self.draw_best(surf, pos, anchor)` | "BEST 1,234" |
@@ -267,6 +268,7 @@ LEVEL = """
 m = TileMap.from_ascii(LEVEL, legend={"#": 1, "=": 2, "^": 3}, entities={"P": "start", "C": "coin"},
                        tile=32, kinds={2: PLATFORM, 3: HAZARD})      # unlisted ids are SOLID, 0 is empty
 m.set_drawer(draw_tile)              # draw_tile(surf, tile_id, rect, c, r, m) -> chunks are pre-rendered
+m.prewarm()                          # render every chunk now (or pass a world rect) so scrolling never hitches
 b = Body(x, y, w, h)                 # your physics: set b.vx / b.vy, then
 m.move(b, b.vx * dt, b.vy * dt)      # resolves walls/floors/one-way platforms; sets b.on_ground, b.hit_left...
 m.touches(b.rect, HAZARD); m.query(rect, kind); m.line_of_sight(a, b); m.find("coin")

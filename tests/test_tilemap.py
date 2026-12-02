@@ -138,3 +138,18 @@ def test_limits_are_enforced():
     for i in range(tm_mod.MAX_ENTITIES + 10):
         m.place_entity("coin", i % 5, (i // 5) % 5)
     assert len(m.entities) <= 25
+
+
+def test_prewarm_renders_chunks_up_front():
+    m = TileMap(60, 20, 32)
+    for c in range(60):
+        m.set(c, 19, 1)
+    calls = []
+    m.set_drawer(lambda s, v, r, c, row, tm: calls.append((c, row)), chunk_px=256)
+    m.prewarm(pygame.Rect(0, 0, 256, 640))
+    first = len(calls)
+    assert 0 < first < 60
+    m.prewarm()
+    assert len(calls) == 60  # the rest, without redrawing what was already warm
+    m.draw(pygame.Surface((320, 192)))
+    assert len(calls) == 60
