@@ -374,8 +374,9 @@ class FourUp(GameScene):
     def _disc_draw(self, surf, d: Disc, ox: int, oy: int):
         sprite = art.disc_sprite(d.p, RADIUS)
         sy = 1.0
-        if d.squash > 0 and not self.reduced_motion:
-            sx, sy = 1 + 0.12 * d.squash, 1 - 0.12 * d.squash
+        k = d.squash * clamp(1 - (d.ty - d.y) / 24)         # squash only while touching the floor
+        if k > 0.02 and not self.reduced_motion:
+            sx, sy = 1 + 0.12 * k, 1 - 0.12 * k
             sprite = pygame.transform.smoothscale(sprite, (int(sprite.get_width() * sx), int(sprite.get_height() * sy)))
         dy = (1 - sy) * RADIUS * 0.9
         surf.blit(sprite, sprite.get_rect(center=(round(d.x + ox), round(d.y + dy + oy))))
