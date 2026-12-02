@@ -14,7 +14,7 @@ from ...gfx import draw, theme
 from ...gfx.fx import Backdrop
 from ...gfx.text import draw_vtext
 from ..base import GameScene
-from .ai import Cpu
+from .cpu import Cpu
 
 FIELD = pygame.Rect(80, 120, 1120, 540)
 PADDLE_W = 16

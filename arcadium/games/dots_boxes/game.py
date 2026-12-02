@@ -1,0 +1,507 @@
+"""Dots & Boxes gameplay: draw lines, close boxes, go again."""
+
+from __future__ import annotations
+
+import math
+import random
+
+import pygame
+
+from ...config import HEIGHT, WIDTH
+from ...core.tween import clamp, out_back, out_cubic
+from ...gfx import draw, theme
+from ...gfx.fx import Backdrop
+from ...gfx.text import draw_text, draw_vtext, measure
+from ..base import GameScene
+from .rules import Board, cpu_move
+
+COLORS = {1: theme.CYAN, 2: theme.AMBER}
+DOT_COLOR = (206, 212, 240)
+GUIDE = (70, 78, 124)
+LINE_TIME = 0.17
+BOX_TIME = 0.42
+PAD = 52
+
+
+def pop_burst(particles, x, y, color, count=14, power=1.0, colors=None):
+    """Particle burst without per-particle glow textures (those are costly to build when sizes vary)."""
+    particles.emit(x, y, count, color, speed=(80 * power, 300 * power), life=(0.3, 0.7), size=(2, 4.5), drag=3.0,
+                   colors=colors)
+    particles.emit(x, y, max(2, count // 4), color, speed=(20, 80 * power), life=(0.4, 0.8), size=(4, 7), drag=4.0,
+                   colors=colors)
+
+
+def pop_sparks(particles, x, y, color, count=8, direction=270.0, spread=60.0, power=1.0):
+    particles.emit(x, y, count, color, speed=(150 * power, 400 * power), angle=(direction - spread, direction + spread),
+                   life=(0.15, 0.4), size=(1.5, 3), kind="spark", drag=4.0)
+
+
+def owner_mark(kind: int, r: float, color) -> pygame.Surface:
+    """Cached mark that tells the two owners apart without colour: ring versus diamond."""
+    def make():
+        ss = 3
+        size = int(2 * r) + 10
+        big = pygame.Surface((size * ss, size * ss), pygame.SRCALPHA)
+        c = size * ss / 2
+        col = (*color[:3], 255)
+        w = max(3, int(r * 0.3 * ss))
+        if kind == 1:
+            pygame.draw.circle(big, col, (c, c), r * ss, w)
+        else:
+            k = r * ss * 1.08
+            pts = [(c, c - k), (c + k, c), (c, c + k), (c - k, c)]
+            pygame.draw.polygon(big, col, pts, w)
+            for p in pts:
+                pygame.draw.circle(big, col, p, w / 2)
+        return pygame.transform.smoothscale(big, (size, size))
+
+    return draw.cached(("dbmark", kind, round(r), tuple(color)), make)
+
+
+class DotsBoxes(GameScene):
+    def __init__(self, app, info, mode=None):
+        super().__init__(app, info, mode)
+        self.n = 6 if mode and mode.startswith("Large") else 4
+        self.two_player = mode == "2 Players"
+        self.humans = {1, 2} if self.two_player else {1}
+        self.names = {1: "PLAYER 1", 2: "PLAYER 2"} if self.two_player else {1: "YOU", 2: "CPU"}
+        self.backdrop = Backdrop(colors=(theme.VIOLET, theme.CYAN, theme.AMBER), seed=5)
+        self.rng = random.Random()
+        self.board = Board(self.n)
+        self.g = self.board.g
+        self.cell = 124 if self.n == 4 else 84
+        self.dot_r = 6 if self.n == 4 else 5
+        self.line_w = self.dot_r + 2
+        self.side = self.n * self.cell
+        self.ox = (WIDTH - self.side) // 2
+        self.oy = 130 if self.n == 4 else 128
+
+        self.turn = 1
+        self.phase = "play"
+        self.line_events: dict[int, list] = {}
+        self.box_events: list[list] = []
+        self.combo = 0
+        self.extra_t = -9.0
+        self.last_edge = -1
+        self.last_t = -9.0
+        self.think_t = 0.0
+        self.think_delay = 0.7
+        self.placed_any = False
+        self.hover: int | None = None
+        # keyboard cursor on the half-step lattice: edges, dots and box centres
+        self.cx, self.cy = self.n, self.n - 1
+        self.score_pop = {1: -9.0, 2: -9.0}
+        self.lines_drawn = {1: 0, 2: 0}
+        self.best_run = {1: 0, 2: 0}
+        self.end_t = 0.0
+        self._static = self._build_static()
+        self.layer = pygame.Surface(self._static.get_size(), pygame.SRCALPHA)
+        for c in range(self.n + 1):
+            for r in range(self.n + 1):
+                self._stamp_dot(c, r)
+
+        a = self.audio
+        a.define("db_p1", wave="triangle", freq=520, freq_end=760, duration=0.09, attack=0.002, decay=0.05,
+                 sustain=0.3, volume=0.34)
+        a.define("db_p2", wave="triangle", freq=400, freq_end=560, duration=0.09, attack=0.002, decay=0.05,
+                 sustain=0.3, volume=0.34)
+        a.warm("db_p1", "db_p2", "coin", "win", "lose", "tick", "error")
+
+    # ------------------------------------------------------------------ geometry
+    def dot(self, c: int, r: int) -> tuple[float, float]:
+        return self.ox + c * self.cell, self.oy + r * self.cell
+
+    def _layer_dot(self, c: int, r: int) -> tuple[float, float]:
+        return PAD + c * self.cell, PAD + r * self.cell
+
+    def edge_ends(self, e: int):
+        (c1, r1), (c2, r2) = self.g.ends[e]
+        return self.dot(c1, r1), self.dot(c2, r2)
+
+    def edge_mid(self, e: int) -> tuple[float, float]:
+        a, b = self.edge_ends(e)
+        return (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+
+    def box_rect(self, b: int, inset: int = 0) -> pygame.Rect:
+        r, c = divmod(b, self.n)
+        x, y = self.dot(c, r)
+        return pygame.Rect(x + inset, y + inset, self.cell - 2 * inset, self.cell - 2 * inset)
+
+    def _build_static(self) -> pygame.Surface:
+        size = self.side + PAD * 2
+        s = pygame.Surface((size, size), pygame.SRCALPHA)
+        panel = pygame.Rect(PAD, PAD, self.side, self.side).inflate(PAD, PAD)
+        draw.round_rect(s, panel, (*theme.SURFACE, 150), 26, 1, (*theme.BORDER, 150))
+        for e in range(self.g.ne):
+            (c1, r1), (c2, r2) = self.g.ends[e]
+            a, b = self._layer_dot(c1, r1), self._layer_dot(c2, r2)
+            draw.line(s, (*GUIDE, 120), a, b, 2)
+        return s
+
+    def _stamp_dot(self, c: int, r: int) -> None:
+        x, y = self._layer_dot(c, r)
+        draw.circle(self.layer, DOT_COLOR, (x, y), self.dot_r)
+
+    def _stamp_line(self, e: int, who: int) -> None:
+        (c1, r1), (c2, r2) = self.g.ends[e]
+        a, b = self._layer_dot(c1, r1), self._layer_dot(c2, r2)
+        draw.line(self.layer, COLORS[who], a, b, self.line_w)
+        self._stamp_dot(c1, r1)
+        self._stamp_dot(c2, r2)
+
+    def _stamp_box(self, b: int, who: int) -> None:
+        r = self.box_rect(b, 11).move(PAD - self.ox, PAD - self.oy)
+        col = COLORS[who]
+        draw.round_rect(self.layer, r, (*theme.mix(theme.BG, col, 0.26), 255), 10, 2, (*col, 150))
+        spr = owner_mark(who, self.cell * 0.2, col)
+        self.layer.blit(spr, spr.get_rect(center=r.center))
+
+    # ------------------------------------------------------------------ cursor / picking
+    def cursor_edge(self) -> int | None:
+        x, y = self.cx, self.cy
+        n = self.n
+        if (x + y) % 2 == 0:
+            return None
+        if y % 2 == 0:
+            return (y // 2) * n + (x - 1) // 2
+        return self.g.nh + ((y - 1) // 2) * (n + 1) + x // 2
+
+    def edge_at(self, pos, touch: bool = False) -> int | None:
+        """Nearest free edge to a point, if close enough to a line to be a clear choice."""
+        n, cell = self.n, self.cell
+        gx, gy = (pos[0] - self.ox) / cell, (pos[1] - self.oy) / cell
+        if gx < -0.45 or gy < -0.45 or gx > n + 0.45 or gy > n + 0.45:
+            return None
+        bc = int(clamp(math.floor(gx), 0, n - 1))
+        br = int(clamp(math.floor(gy), 0, n - 1))
+        thr = cell * (0.36 if touch else 0.3)
+        best, best_d = None, thr
+        for e in self.g.edges_of[br * n + bc]:
+            if self.board.drawn[e]:
+                continue
+            (x1, y1), (x2, y2) = self.edge_ends(e)
+            d = math.hypot(pos[0] - min(max(pos[0], min(x1, x2)), max(x1, x2)),
+                           pos[1] - min(max(pos[1], min(y1, y2)), max(y1, y2)))
+            if d < best_d:
+                best, best_d = e, d
+        return best
+
+    def _step_cursor(self, dx: int, dy: int) -> None:
+        nx, ny = self.cx + dx, self.cy + dy
+        if 0 <= nx <= 2 * self.n and 0 <= ny <= 2 * self.n:
+            self.cx, self.cy = nx, ny
+            self.audio.play("hover", 0.4, cooldown=0.03)
+        else:
+            self.audio.play("tick", 0.25, pitch=0.6, cooldown=0.08)
+
+    # ------------------------------------------------------------------ moves
+    def play_edge(self, e: int) -> None:
+        who = self.turn
+        self.placed_any = True
+        self.lines_drawn[who] += 1
+        done = self.board.play(e, who)
+        self.line_events[e] = [who, self.time]
+        self.last_edge, self.last_t = e, self.time
+        self.audio.play("db_p1" if who == 1 else "db_p2")
+        mx, my = self.edge_mid(e)
+        pop_sparks(self.particles, mx, my, COLORS[who], 6, 270, 180, 0.5)
+        if done:
+            self.combo += len(done)
+            self.best_run[who] = max(self.best_run[who], self.combo)
+            for i, b in enumerate(done):
+                self.box_events.append([b, who, self.time + LINE_TIME + 0.03 * i, False, self.combo - len(done) + i])
+        else:
+            self.turn = 3 - who
+            self.combo = 0
+            self.think_t = 0.0
+            self.think_delay = self.rng.uniform(0.55, 0.85)
+        if self.board.done:
+            self.phase = "end"
+            self.end_t = 0.0
+        elif done:
+            self.extra_t = self.time
+            self.think_t = 0.0
+            self.think_delay = self.rng.uniform(0.5, 0.7)
+
+    def _fire_box(self, ev: list) -> None:
+        b, who, _t0, _fired, idx = ev
+        r = self.box_rect(b)
+        col = COLORS[who]
+        self.audio.play("coin", 0.8, pitch=1.0 + 0.12 * min(idx, 8))
+        pop_burst(self.particles, r.centerx, r.centery, col, 18, 0.7, colors=[col, theme.WHITE, theme.mix(col, theme.WHITE, 0.5)])
+        self.floaters.add(r.centerx, r.centery - 6, "+1", theme.WHITE, 24, 0.9, 40)
+        self.shake.add(0.1)
+        self.score_pop[who] = self.time
+        if idx >= 1:
+            self.floaters.add(r.centerx, r.centery + 22, f"x{idx + 1}", col, 16, 0.9, 30)
+
+    def _finish_match(self) -> None:
+        s1, s2 = self.board.score[1], self.board.score[2]
+        if self.two_player:
+            if s1 == s2:
+                title, won = "It's a draw", False
+            else:
+                title, won = f"Player {1 if s1 > s2 else 2} wins", True
+            stats = [("Player 1 boxes", s1), ("Player 2 boxes", s2), ("Biggest run P1", self.best_run[1]),
+                     ("Biggest run P2", self.best_run[2])]
+            self.game_over(s1, won=won, title=title, subtitle=f"{s1} - {s2}", stats=stats, delay=1.3, submit=False)
+            return
+        won = s1 > s2
+        title = "You win" if won else ("A draw" if s1 == s2 else "CPU wins")
+        stats = [("Your boxes", s1), ("CPU boxes", s2), ("Biggest run", self.best_run[1]),
+                 ("Lines drawn", self.lines_drawn[1])]
+        self.game_over(s1, won=won, title=title, subtitle=f"{s1} - {s2}", stats=stats, delay=1.3)
+
+    # ------------------------------------------------------------------ frame
+    def update(self, dt):
+        super().update(dt)
+        self.backdrop.update(dt)
+        if self.frozen:
+            return
+        self._advance_events()
+        if self.phase == "end":
+            self.end_t += dt
+            if not self.over and not self.box_events and not self.line_events:
+                s1, s2 = self.board.score[1], self.board.score[2]
+                good = (s1 > s2) if not self.two_player else (s1 != s2)
+                self.audio.play("win" if good else ("tick" if s1 == s2 else "lose"), 0.8)
+                if good:
+                    self.flash.trigger(theme.WHITE, 0.14)
+                self._finish_match()
+            return
+        if self.turn in self.humans:
+            self._human_turn()
+        else:
+            self.think_t += dt
+            if self.think_t >= self.think_delay and not self.line_events:
+                self.play_edge(cpu_move(self.board, self.rng))
+
+    def _advance_events(self) -> None:
+        for e in [e for e, (_w, t0) in self.line_events.items() if self.time - t0 >= LINE_TIME]:
+            who, _ = self.line_events.pop(e)
+            self._stamp_line(e, who)
+        keep = []
+        for ev in self.box_events:
+            if self.time >= ev[2]:
+                if not ev[3]:
+                    ev[3] = True
+                    self._fire_box(ev)
+                if self.time - ev[2] >= BOX_TIME:
+                    self._stamp_box(ev[0], ev[1])
+                    continue
+            keep.append(ev)
+        self.box_events = keep
+
+    def _human_turn(self) -> None:
+        inp = self.input
+        drawn = self.board.drawn
+        self.hover = self.edge_at(inp.mouse_pos) if inp.last_device == "mouse" else None
+        for name, dx, dy in (("left", -1, 0), ("right", 1, 0), ("up", 0, -1), ("down", 0, 1)):
+            if inp.nav(name):
+                self.hover = None
+                self._step_cursor(dx, dy)
+        target = None
+        if inp.clicked(1):
+            target = self.edge_at(inp.mouse_pos, touch=inp.last_device == "touch")
+            if target is None and self.on_board(inp.mouse_pos):
+                self.audio.play("error", 0.3, cooldown=0.15)
+        elif inp.pressed("confirm"):
+            e = self.cursor_edge()
+            if e is not None and not drawn[e]:
+                target = e
+            else:
+                self.audio.play("error", 0.4, cooldown=0.15)
+        if target is not None:
+            self.hover = None
+            self.play_edge(target)
+
+    def on_board(self, pos) -> bool:
+        """True when a click landed on the board but not close enough to a free line."""
+        n, cell = self.n, self.cell
+        gx, gy = (pos[0] - self.ox) / cell, (pos[1] - self.oy) / cell
+        return -0.3 <= gx <= n + 0.3 and -0.3 <= gy <= n + 0.3
+
+    # ------------------------------------------------------------------ drawing
+    def _pulse(self, speed=4.0) -> float:
+        return 0.5 if self.reduced_motion else 0.5 + 0.5 * math.sin(self.time * speed)
+
+    def draw(self, surf):
+        self.backdrop.draw(surf, motion=not self.reduced_motion)
+        sx, sy = self.shake.offset
+        self._draw_header(surf)
+        self._draw_cards(surf)
+        self._draw_board(surf, sx, sy)
+        self.draw_fx(surf)
+        self._draw_footer(surf)
+
+    def _draw_header(self, surf):
+        cx = WIDTH // 2
+        s1, s2 = self.board.score[1], self.board.score[2]
+        if self.phase == "end":
+            if s1 == s2:
+                txt, col = "ALL SQUARE: A DRAW", theme.TEXT
+            else:
+                w = 1 if s1 > s2 else 2
+                txt = f"{self.names[w]} WIN" if self.names[w] == "YOU" else f"{self.names[w]} WINS"
+                col = COLORS[w]
+            k = out_back(clamp(self.end_t / 0.4))
+            draw_vtext(surf, txt, (cx, 36), 22 * (0.85 + 0.15 * k), col, anchor="center", weight=1.1, glow=col,
+                       glow_strength=0.7, shadow=True)
+        else:
+            col = COLORS[self.turn]
+            if self.turn in self.humans:
+                txt = "YOUR TURN" if not self.two_player else f"{self.names[self.turn]}'S TURN"
+                draw_vtext(surf, txt, (cx, 36), 22, col, anchor="center", weight=1.1, glow=col, glow_strength=0.4)
+            else:
+                label = "CPU THINKING"
+                tw = measure(label, 22, 1.1)
+                x0 = cx - (tw + 40) // 2
+                draw_vtext(surf, label, (x0, 36), 22, col, anchor="midleft", weight=1.1, glow=col, glow_strength=0.4)
+                for i in range(3):
+                    dy = -5 * max(0.0, math.sin(self.time * 6 - i * 0.9)) if not self.reduced_motion else 0
+                    draw.circle(surf, col, (x0 + tw + 12 + i * 11, 44 + dy), 2.5)
+            if self.combo and self.time - self.extra_t < 2.5:
+                a = 0.6 + 0.4 * self._pulse(8)
+                draw_vtext(surf, "EXTRA TURN: GO AGAIN", (cx, 62), 13, theme.mix(theme.TEXT_DIM, col, a), anchor="center",
+                           weight=1.0)
+        # share bar
+        w, h = 360, 8
+        bar = pygame.Rect(0, 0, w, h)
+        bar.center = (cx, 86)
+        draw.round_rect(surf, bar, theme.SURFACE_3, 4)
+        total = self.g.nb
+        for who, left in ((1, True), (2, False)):
+            ww = int(w * self.board.score[who] / total)
+            if ww >= 4:
+                part = pygame.Rect(bar.x if left else bar.right - ww, bar.y, ww, h)
+                draw.round_rect(surf, part, COLORS[who], 4)
+
+    def _draw_cards(self, surf):
+        for who, x in ((1, 48), (2, WIDTH - 48 - 204)):
+            rect = pygame.Rect(x, 190, 204, 270)
+            active = self.phase == "play" and self.turn == who
+            col = COLORS[who]
+            draw.shadow(surf, rect, 18, blur=18, offset=(0, 8), alpha=90)
+            border = theme.mix(theme.BORDER, col, 0.9 if active else 0.25)
+            draw.round_rect(surf, rect, (*theme.SURFACE, 235), 18, 2 if active else 1, border)
+            if active:
+                draw.glow(surf, rect.center, 190, col, 0.1 + 0.07 * self._pulse(3))
+            spr = owner_mark(who, 20, col)
+            surf.blit(spr, spr.get_rect(center=(rect.centerx, rect.y + 56)))
+            draw_vtext(surf, self.names[who], (rect.centerx, rect.y + 112), 16, theme.TEXT, anchor="center", weight=1.0)
+            draw_vtext(surf, "BOXES", (rect.centerx, rect.y + 150), 12, theme.TEXT_DIM, anchor="center")
+            pop = 1.0 + 0.3 * max(0.0, 1 - (self.time - self.score_pop[who]) * 3.5)
+            draw_vtext(surf, str(self.board.score[who]), (rect.centerx, rect.y + 184), 34 * pop, col, anchor="center",
+                       weight=1.2, glow=col, glow_strength=0.5)
+            draw_vtext(surf, f"OF {self.g.nb}", (rect.centerx, rect.y + 224), 12, theme.TEXT_FAINT, anchor="center")
+            if active:
+                if who in self.humans:
+                    txt = "YOUR TURN" if not self.two_player else "PLAY"
+                    draw_vtext(surf, txt, (rect.centerx, rect.bottom - 22), 13, col, anchor="center", weight=1.0)
+                else:
+                    draw_vtext(surf, "THINKING", (rect.centerx, rect.bottom - 22), 13, col, anchor="center", weight=1.0)
+                if self.combo:
+                    draw_vtext(surf, f"RUN x{self.combo}", (rect.centerx, rect.y + 24), 12, col, anchor="center")
+
+    def _draw_board(self, surf, sx, sy):
+        bx, by = self.ox - PAD + sx, self.oy - PAD + sy
+        surf.blit(self._static, (bx, by))
+        surf.blit(self.layer, (bx, by))
+        # boxes appearing
+        for b, who, t0, fired, _idx in self.box_events:
+            if not fired:
+                continue
+            t = clamp((self.time - t0) / BOX_TIME)
+            k = out_back(clamp(t * 1.4))
+            r = self.box_rect(b, 11).move(sx, sy)
+            col = COLORS[who]
+            sz = max(2, int(r.w * k))
+            rr = pygame.Rect(0, 0, sz, sz)
+            rr.center = r.center
+            draw.round_rect(surf, rr, (*theme.mix(theme.BG, col, 0.26), int(255 * clamp(t * 3))), 10, 2,
+                            (*col, int(200 * (1 - t) + 150 * t)))
+            spr = owner_mark(who, self.cell * 0.2, col)
+            m = clamp((t - 0.25) / 0.6)
+            if m > 0:
+                s2 = max(2, int(spr.get_width() * out_back(m)))
+                scaled = pygame.transform.smoothscale(spr, (s2, s2))
+                surf.blit(scaled, scaled.get_rect(center=r.center))
+        # lines drawing in
+        for e, (who, t0) in self.line_events.items():
+            p = out_cubic(clamp((self.time - t0) / LINE_TIME))
+            a, b = self.edge_ends(e)
+            tip = (a[0] + (b[0] - a[0]) * p + sx, a[1] + (b[1] - a[1]) * p + sy)
+            col = COLORS[who]
+            draw.line(surf, col, (a[0] + sx, a[1] + sy), tip, self.line_w)
+            draw.glow(surf, tip, 34, col, 0.7)
+            for c, r in self.g.ends[e]:
+                x, y = self.dot(c, r)
+                draw.circle(surf, DOT_COLOR, (x + sx, y + sy), self.dot_r)
+        # last move glow
+        if self.last_edge >= 0 and self.time - self.last_t < 1.2 and self.phase == "play":
+            mx, my = self.edge_mid(self.last_edge)
+            draw.glow(surf, (mx + sx, my + sy), 40, theme.WHITE, 0.35 * (1 - (self.time - self.last_t) / 1.2))
+        if self.phase == "play" and self.turn in self.humans:
+            self._draw_preview(surf, sx, sy)
+
+    def _draw_preview(self, surf, sx, sy):
+        inp = self.input
+        col = COLORS[self.turn]
+        e = None
+        if self.hover is not None and inp.last_device == "mouse":
+            e = self.hover
+        elif inp.last_device in ("keyboard", "gamepad"):
+            ce = self.cursor_edge()
+            e = ce if ce is not None and not self.board.drawn[ce] else None
+            self._draw_cursor_marker(surf, sx, sy, col)
+        if e is None:
+            return
+        closes = [b for b in self.g.boxes_of[e] if self.board.sides[b] == 3]
+        for b in closes:
+            r = self.box_rect(b, 11).move(sx, sy)
+            draw.round_rect(surf, r, (*col, int(40 + 30 * self._pulse(6))), 10)
+        a, b = self.edge_ends(e)
+        pa, pb = (a[0] + sx, a[1] + sy), (b[0] + sx, b[1] + sy)
+        glow_col = theme.WHITE if closes else col
+        ghost = theme.mix(theme.SURFACE_2, glow_col, 0.55 + 0.2 * self._pulse(6))
+        draw.line(surf, ghost, pa, pb, self.line_w)
+        draw.glow(surf, ((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2), int(self.cell * 0.6), glow_col, 0.28)
+        for p in (pa, pb):
+            draw.circle(surf, theme.mix(DOT_COLOR, glow_col, 0.5), p, self.dot_r + 2)
+        if closes:
+            mx, my = (pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2
+            draw_vtext(surf, f"+{len(closes)}", (mx, my - 22), 14, theme.WHITE, anchor="center", weight=1.1, shadow=True)
+
+    def _draw_cursor_marker(self, surf, sx, sy, col):
+        """Show where the keyboard cursor rests when it is not on a free line (dot, box, drawn line)."""
+        x, y = self.cx, self.cy
+        px = self.ox + x * self.cell / 2 + sx
+        py = self.oy + y * self.cell / 2 + sy
+        if x % 2 == 0 and y % 2 == 0:
+            draw.circle(surf, (*col, 230), (px, py), self.dot_r + 5 + 1.5 * self._pulse(5), 2)
+        elif x % 2 == 1 and y % 2 == 1:
+            b = ((y - 1) // 2) * self.n + (x - 1) // 2
+            r = self.box_rect(b, 11).move(sx, sy)
+            if not self.board.owner[b]:
+                draw.outline_rect(surf, r, (*col, int(120 + 100 * self._pulse(5))), 10, 2)
+                # faint hints of the free sides: the arrow keys pick one of them
+                ghost = theme.mix(theme.SURFACE_2, col, 0.3)
+                for e in self.g.edges_of[b]:
+                    if not self.board.drawn[e]:
+                        a, c = self.edge_ends(e)
+                        draw.line(surf, ghost, (a[0] + sx, a[1] + sy), (c[0] + sx, c[1] + sy), self.line_w)
+        else:
+            e = self.cursor_edge()
+            if e is not None and self.board.drawn[e]:
+                draw.circle(surf, (*col, 200), (px, py), 6, 2)
+
+    def _draw_footer(self, surf):
+        y = HEIGHT - 34
+        if self.phase != "play":
+            return
+        if not self.placed_any and self.turn in self.humans:
+            hint = "TAP NEAR A LINE" if self.input.last_device in ("mouse", "touch") else "ARROWS + SPACE TO DRAW"
+            self.draw_prompt(surf, hint, y)
+            return
+        draw_text(surf, "Close a box to score and play again. Arrows step between dots, boxes and lines.",
+                  (WIDTH // 2, y), 15, theme.TEXT_FAINT, anchor="center")
