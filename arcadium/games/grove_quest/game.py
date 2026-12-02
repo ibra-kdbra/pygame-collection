@@ -1424,7 +1424,7 @@ class GroveQuest(GameScene):
                            glow=(255, 70, 90), glow_strength=0.4)
                 draw_vtext(surf, f"Falls {self.deaths}  -  waking at the room entrance", (WIDTH // 2, 392), 15, theme.TEXT_DIM,
                            anchor="center", alpha=al)
-        if self.state in ("play", "dialog", "slide", "win"):
+        if self.state in ("play", "slide", "win"):
             hud.draw_banner(self, surf)
         surf.set_clip(None)
         if self.state != "title":

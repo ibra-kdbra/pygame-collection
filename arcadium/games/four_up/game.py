@@ -1,0 +1,510 @@
+"""Four Up gameplay: a best-of-five match of drop-four, against a friend or the CPU."""
+
+from __future__ import annotations
+
+import math
+import random
+
+import pygame
+
+from ...config import WIDTH
+from ...core.tween import clamp, damp, out_cubic
+from ...gfx import draw, theme
+from ...gfx.fx import Backdrop
+from ...gfx.text import draw_vtext
+from ..base import GameScene
+from . import art
+from . import logic as L
+
+CELL = 76
+RADIUS = 31
+BX = (WIDTH - L.W * CELL) // 2
+BY = 200
+PAD = 14
+PLATE = pygame.Rect(BX - PAD, BY - PAD, L.W * CELL + PAD * 2, L.H * CELL + PAD * 2)
+PICK = pygame.Rect(BX, 92, L.W * CELL, PLATE.bottom - 92)
+PREVIEW_Y = BY - 40
+
+GRAVITY = 5200.0
+BOUNCE = 0.30
+ROUNDS = 5
+TO_WIN = 3
+TT_LIMIT = 200_000
+
+# depth: search depth cap; blunder / miss: how often the CPU slips; think: (min, max) seconds of "thinking" on screen
+MODES = {
+    "Vs CPU": dict(depth=3, blunder=0.20, miss=0.10, think=(0.55, 1.0), budget=2.0, ponder=False),
+    "Vs CPU Hard": dict(depth=14, blunder=0.0, miss=0.0, think=(0.9, 2.4), budget=4.0, ponder=True),
+    "2 Players": None,
+}
+
+
+def col_x(c: float) -> float:
+    return BX + (c + 0.5) * CELL
+
+
+def row_y(r: float) -> float:
+    """Screen y of a cell centre; row 0 is the bottom row."""
+    return BY + (L.H - 1 - r + 0.5) * CELL
+
+
+class Disc:
+    __slots__ = ("p", "c", "r", "x", "y", "ty", "vy", "bounces", "landed", "settled", "squash")
+
+    def __init__(self, p, c, r, y0):
+        self.p, self.c, self.r = p, c, r
+        self.x = col_x(c)
+        self.y = y0
+        self.ty = row_y(r)
+        self.vy = 0.0
+        self.bounces = 0
+        self.landed = False
+        self.settled = False
+        self.squash = 0.0
+
+
+class FourUp(GameScene):
+    def __init__(self, app, info, mode=None):
+        mode = mode if mode in MODES else "Vs CPU"
+        super().__init__(app, info, mode)
+        self.cfg = MODES[mode]
+        self.two_player = self.cfg is None
+        self.names = ["PLAYER 1", "PLAYER 2"] if self.two_player else ["YOU", "CPU"]
+        self.backdrop = Backdrop(colors=(theme.BLUE, theme.PINK, theme.AMBER), blob_strength=0.2, seed=13)
+        self.rng = random.Random()
+        self.tt: dict = {}
+        self.plate = art.build_plate(L.W, L.H, CELL, RADIUS, PAD)
+        for p in (0, 1):
+            art.disc_sprite(p, RADIUS)
+            art.disc_sprite(p, 16)
+            art.ghost_sprite(p, RADIUS, 90)
+
+        self.round = 0
+        self.wins = [0, 0]
+        self.results: list = []         # winner of each finished round: 0, 1 or None for a draw
+        self.total_discs = 0
+        self.fastest = None
+        self.state = "serve"            # serve | turn | drop | round_end | match_end
+        self.state_t = 0.0
+        self.board = L.Board(0)
+        self.discs: list[Disc] = []
+        self.sel = 3
+        self.pv_x = col_x(3)
+        self.pv_t = 0.0
+        self.pressing = False
+        self.search = None
+        self.ponder = None
+        self.cpu_move = None
+        self.think_t = 0.0
+        self.think_min = 0.0
+        self.think_look = 0.0
+        self.line: list = []
+        self.line_t = 0.0
+        self.banner = ("", theme.TEXT)
+        self.land_wait = -1.0
+        self.started = False
+        self._new_round()
+
+        a = self.audio
+        a.define("fu_land", wave="triangle", freq=240, freq_end=110, duration=0.11, attack=0.001, decay=0.08,
+                 sustain=0.1, volume=0.5)
+        a.define("fu_tap", wave="sine", freq=520, freq_end=300, duration=0.06, attack=0.001, decay=0.04,
+                 sustain=0.1, volume=0.3)
+        a.define("fu_start", wave="triangle", freq=520, duration=0.22, volume=0.25,
+                 arp=((0.07, 1.25), (0.14, 1.5)))
+        a.warm("fu_land", "fu_tap", "fu_start", "bounce", "hover", "win", "lose", "error", "bell")
+
+    # ------------------------------------------------------------------ helpers
+    @property
+    def human_turn(self) -> bool:
+        return self.two_player or self.board.to_move == 0
+
+    def _name(self, p: int) -> str:
+        return self.names[p]
+
+    # ------------------------------------------------------------------ rounds
+    def _new_round(self):
+        self.round += 1
+        self.board = L.Board((self.round - 1) % 2)
+        self.discs = []
+        self.line = []
+        self.search = self.ponder = self.cpu_move = None
+        self.state = "serve"
+        self.state_t = 0.0
+        self.sel = 3
+        self.banner = (f"ROUND {self.round}", theme.TEXT)
+        if self.round > 1:
+            self.audio.play("fu_start", 0.8)
+
+    def _begin_turn(self):
+        self.state = "turn"
+        self.state_t = 0.0
+        self.pressing = False
+        self.search = self.ponder = self.cpu_move = None
+        if self.human_turn:
+            if not self.board.can_play(self.sel):
+                self.sel = next((c for c in L.CENTER_ORDER if self.board.can_play(c)), 3)
+            if self.cfg and self.cfg["ponder"] and not self.board.full:
+                self.ponder = L.Search(self.board, 14, self.tt, self.rng, ponder=True)
+        else:
+            cfg = self.cfg
+            self.search = L.Search(self.board, cfg["depth"], self.tt, self.rng)
+            self.think_t = 0.0
+            self.think_min = self.rng.uniform(*cfg["think"])
+            if self.search.forced:
+                self.think_min *= 0.7
+            self.think_look = 0.0
+
+    def _drop(self, c: int) -> bool:
+        b = self.board
+        if self.state != "turn" or not b.can_play(c):
+            return False
+        player = b.to_move
+        row = b.play(c)
+        self.total_discs += 1
+        self.started = True
+        self.discs.append(Disc(player, c, row, PREVIEW_Y))
+        self.state = "drop"
+        self.state_t = 0.0
+        self.land_wait = -1.0
+        self.search = self.ponder = self.cpu_move = None
+        self.audio.play("fu_tap", 0.7)
+        return True
+
+    def _on_land(self, d: Disc, speed: float):
+        d.landed = True
+        d.squash = 1.0
+        self.audio.play("fu_land", clamp(speed / 1800, 0.35, 1.0))
+        color = art.COLORS[d.p]
+        self.particles.emit(d.x, d.ty + RADIUS * 0.9, 7, theme.mix(color, theme.WHITE, 0.5), speed=(40, 150),
+                            angle=(200, 340), life=(0.2, 0.45), size=(1.5, 3.2), gravity=380, drag=2.5)
+        self.shake.add(0.05 + 0.1 * clamp(speed / 2200))
+        if self.land_wait < 0:
+            self.land_wait = 0.3
+
+    def _after_drop(self):
+        b = self.board
+        if b.won():
+            self._end_round(b.last_player)
+        elif b.full:
+            self._end_round(None)
+        else:
+            self._begin_turn()
+
+    def _end_round(self, winner):
+        self.results.append(winner)
+        self.state = "round_end"
+        self.state_t = 0.0
+        if winner is None:
+            self.banner = ("DRAW", theme.TEXT_DIM)
+            self.audio.play("bell", 0.7)
+        else:
+            self.wins[winner] += 1
+            self.line = self.board.winning_line()
+            self.line_t = 0.0
+            col = art.COLORS[winner]
+            if self.two_player:
+                self.banner = (f"{self._name(winner)} WINS THE ROUND", col)
+            else:
+                self.banner = ("YOU WIN THE ROUND" if winner == 0 else "CPU WINS THE ROUND", col)
+            self.audio.play("win" if (winner == 0 or self.two_player) else "lose", 0.7)
+            self.flash.trigger(col, 0.12)
+            self.shake.add(0.25)
+            for c, r in self.line:
+                self.particles.burst(col_x(c), row_y(r), col, 12, 0.9, colors=[col, theme.WHITE])
+            # discs the winner used: the first player places the extra disc on odd totals
+            discs = (self.board.moves + 1) // 2 if self.board.first == winner else self.board.moves // 2
+            if (winner == 0 or self.two_player) and (self.fastest is None or discs < self.fastest):
+                self.fastest = discs
+        self.score = self.wins[0]
+
+    def _match_over(self) -> bool:
+        if max(self.wins) >= TO_WIN:
+            return True
+        return len(self.results) >= ROUNDS and self.wins[0] != self.wins[1]
+
+    def _advance(self):
+        if self._match_over():
+            self._finish()
+        else:
+            self._new_round()
+
+    def _finish(self):
+        self.state = "match_end"
+        won = self.wins[0] > self.wins[1]
+        stats = [("Match", f"{self.wins[0]} - {self.wins[1]}"), ("Rounds", len(self.results)),
+                 ("Discs dropped", self.total_discs), ("Fastest win", f"{self.fastest} discs" if self.fastest else "-")]
+        if self.two_player:
+            winner = 0 if won else 1
+            self.game_over(self.wins[0], won=True, title=f"{self._name(winner)} wins the match",
+                           subtitle=f"Final score {self.wins[0]} - {self.wins[1]}", stats=stats, submit=False,
+                           delay=0.4)
+        else:
+            self.game_over(self.wins[0], won=won, title="Match won!" if won else "Match lost",
+                           subtitle=f"{self.mode}: {self.wins[0]} - {self.wins[1]}", stats=stats, delay=0.4)
+
+    # ------------------------------------------------------------------ input
+    @staticmethod
+    def _col_at(pos):
+        if not PICK.collidepoint(pos):
+            return None
+        return int(clamp((pos[0] - BX) // CELL, 0, L.W - 1))
+
+    def _move_sel(self, d: int):
+        c = self.sel
+        while 0 <= c + d < L.W:
+            c += d
+            if self.board.can_play(c):
+                self.sel = c
+                self.audio.play("hover", 0.5, cooldown=0.03)
+                return
+
+    def _try_drop(self, c: int):
+        if not self._drop(c):
+            self.audio.play("error", 0.5, cooldown=0.1)
+
+    def _handle_input(self):
+        inp = self.input
+        if inp.nav("left"):
+            self._move_sel(-1)
+        if inp.nav("right"):
+            self._move_sel(1)
+        if inp.pressed("confirm") or inp.pressed("down"):
+            self._try_drop(self.sel)
+            return
+        for i in range(L.W):
+            if inp.key_pressed(pygame.K_1 + i):
+                self.sel = i
+                self._try_drop(i)
+                return
+        hover = self._col_at(inp.mouse_pos)
+        if inp.mouse_moved and hover is not None and inp.last_device == "mouse":
+            self.sel = hover
+        if inp.clicked(1) and hover is not None:
+            self.pressing = True
+        if self.pressing:
+            if hover is not None:
+                self.sel = hover
+            if inp.mouse_up(1) or not inp.mouse_down(1):
+                self.pressing = False
+                if hover is not None:
+                    self._try_drop(hover)
+
+    # ------------------------------------------------------------------ frame
+    def _update_discs(self, dt: float):
+        for d in self.discs:
+            if d.squash > 0:
+                d.squash = max(0.0, d.squash - dt / 0.22)
+            if d.settled:
+                continue
+            d.vy += GRAVITY * dt
+            d.y += d.vy * dt
+            if d.y >= d.ty:
+                speed = d.vy
+                d.y = d.ty
+                if not d.landed:
+                    self._on_land(d, speed)
+                elif speed > 500:
+                    self.audio.play("bounce", clamp(speed / 3000, 0.1, 0.35), cooldown=0.05)
+                d.bounces += 1
+                d.vy = -speed * BOUNCE
+                if abs(d.vy) < 140:
+                    d.vy = 0.0
+                    d.settled = True
+
+    def update(self, dt):
+        super().update(dt)
+        self.backdrop.update(dt)
+        self.state_t += dt
+        self.pv_t += dt
+        self.line_t += dt
+        self._update_discs(dt)
+        self.pv_x = damp(self.pv_x, col_x(self.sel), 20, dt)
+        if self.over:
+            return
+        if self.state == "serve":
+            if self.state_t > 0.9:
+                self._begin_turn()
+        elif self.state == "turn":
+            self._turn_update(dt)
+        elif self.state == "drop":
+            if self.land_wait >= 0:
+                self.land_wait -= dt
+                if self.land_wait < 0:
+                    self.land_wait = -2.0
+                    self._after_drop()
+        elif self.state == "round_end":
+            skip = self.state_t > 0.9 and (self.input.pressed("confirm") or self.input.clicked(1))
+            if skip or self.state_t > 3.6:
+                self._advance()
+
+    def _turn_update(self, dt: float):
+        slice_ms = self.cfg["budget"] if self.cfg else 0.0
+        if dt > 0.025:
+            slice_ms = min(slice_ms, 1.0)           # a slow frame: think less so the game stays responsive
+        if self.human_turn:
+            self._handle_input()
+            if self.ponder is not None and not self.ponder.done and self.state == "turn":
+                self.ponder.step(min(2.0, slice_ms))
+            return
+        if self.cpu_move is not None:
+            # the preview disc glides over the chosen column, then drops
+            if abs(self.pv_x - col_x(self.cpu_move)) < 4 or self.state_t > self.think_t + 0.6:
+                self._drop(self.cpu_move)
+            return
+        s = self.search
+        self.think_t += dt
+        if not s.done:
+            s.step(slice_ms)
+        # the preview disc drifts toward the move being considered, like a person hovering over options
+        self.think_look -= dt
+        if self.think_look <= 0 and s.best is not None and self.think_t > 0.2:
+            self.sel = s.best
+            self.think_look = 0.35
+        if (s.done or self.think_t >= self.cfg["think"][1]) and self.think_t >= self.think_min:
+            if len(self.tt) > TT_LIMIT:
+                self.tt.clear()
+            move = L.pick_move(s, self.rng, self.cfg["blunder"], self.cfg["miss"])
+            if not self.board.can_play(move):
+                move = self.board.legal()[0]
+            self.sel = self.cpu_move = move
+            self.think_t = self.state_t
+
+    # ------------------------------------------------------------------ drawing
+    def _disc_draw(self, surf, d: Disc, ox: int, oy: int):
+        sprite = art.disc_sprite(d.p, RADIUS)
+        sy = 1.0
+        if d.squash > 0 and not self.reduced_motion:
+            sx, sy = 1 + 0.12 * d.squash, 1 - 0.12 * d.squash
+            sprite = pygame.transform.smoothscale(sprite, (int(sprite.get_width() * sx), int(sprite.get_height() * sy)))
+        dy = (1 - sy) * RADIUS * 0.9
+        surf.blit(sprite, sprite.get_rect(center=(round(d.x + ox), round(d.y + dy + oy))))
+
+    def _draw_preview(self, surf, ox, oy):
+        b = self.board
+        if self.state != "turn" or self.over:
+            return
+        player = b.to_move
+        col = art.COLORS[player]
+        bob = 0 if self.reduced_motion else 3 * math.sin(self.pv_t * 4)
+        x, y = self.pv_x + ox, PREVIEW_Y + bob + oy
+        if self.human_turn and b.can_play(self.sel):
+            # a ghost disc shows exactly where the disc will land
+            gx, gy = col_x(self.sel) + ox, row_y(b.height(self.sel)) + oy
+            ghost = art.ghost_sprite(player, RADIUS, 90)
+            surf.blit(ghost, ghost.get_rect(center=(round(gx), round(gy))))
+        sprite = art.disc_sprite(player, RADIUS)
+        draw.glow(surf, (x, y), 56, col, 0.45)
+        surf.blit(sprite, sprite.get_rect(center=(round(x), round(y))))
+        if not self.human_turn and self.cpu_move is None:
+            # orbiting dots around the preview disc show the CPU is working
+            for i in range(3):
+                a = self.pv_t * 5 - i * 0.55
+                draw.circle(surf, theme.mix(col, theme.WHITE, 0.55), (x + math.cos(a) * 40, y + math.sin(a) * 40), 4 - i)
+
+    def _draw_column_band(self, surf, ox, oy):
+        if self.state != "turn" or not self.human_turn or self.over:
+            return
+        col = art.COLORS[self.board.to_move]
+        band = draw.cached(("fu_band", col), lambda: _band(col))
+        surf.blit(band, (round(col_x(self.sel)) - band.get_width() // 2 + ox, BY - PAD + oy),
+                  special_flags=pygame.BLEND_ADD)
+
+    def draw(self, surf):
+        self.backdrop.draw(surf, motion=not self.reduced_motion)
+        ox, oy = self.shake.offset
+        ox, oy = int(ox), int(oy)
+        self.draw_side_panels(surf, PLATE, self._side_stats())
+        draw.shadow(surf, PLATE.move(ox, oy), 26, 24, (0, 10), 140)
+        draw.round_rect(surf, PLATE.inflate(-8, -8).move(ox, oy), (9, 12, 30), 22)
+        # discs fall in from above the plate and are only clipped at its bottom edge
+        clip = surf.get_clip()
+        surf.set_clip(pygame.Rect(0, 0, WIDTH, PLATE.bottom - PAD + 4 + oy))
+        for d in self.discs:
+            self._disc_draw(surf, d, ox, oy)
+        surf.set_clip(clip)
+        surf.blit(self.plate, (PLATE.x + ox, PLATE.y + oy))
+        self._draw_column_band(surf, ox, oy)
+        self._draw_win(surf, ox, oy)
+        self._draw_preview(surf, ox, oy)
+        self.draw_fx(surf)
+        self._draw_hud(surf)
+
+    def _draw_win(self, surf, ox, oy):
+        if not self.line or self.state not in ("round_end", "match_end"):
+            return
+        col = art.COLORS[self.board.last_player]
+        pulse = round(0.5 + 0.5 * math.sin(self.line_t * 7), 1)
+        for c, r in self.line:
+            x, y = col_x(c) + ox, row_y(r) + oy
+            draw.glow(surf, (x, y), 58, col, 0.5 + 0.25 * pulse)
+            draw.circle(surf, theme.WHITE, (x, y), RADIUS + 4 + pulse * 2, 3)
+        lines = self.board.winning_lines()
+        if lines:
+            # one bright stroke runs through the first winning four
+            cells = lines[0]
+            k = out_cubic(clamp((self.line_t - 0.15) / 0.5))
+            a = (col_x(cells[0][0]) + ox, row_y(cells[0][1]) + oy)
+            e = (col_x(cells[-1][0]) + ox, row_y(cells[-1][1]) + oy)
+            tip = (a[0] + (e[0] - a[0]) * k, a[1] + (e[1] - a[1]) * k)
+            draw.line(surf, theme.WHITE, a, tip, 6)
+
+    def _side_stats(self):
+        return [("Round", f"{min(self.round, 99)}"), ("Discs", self.board.moves)]
+
+    def _player_card(self, surf, p: int, rect: pygame.Rect):
+        active = self.state == "turn" and self.board.to_move == p
+        col = art.COLORS[p]
+        if active:
+            draw.glow(surf, rect.center, int(rect.w * 0.6), col, 0.18 + 0.1 * round(0.5 + 0.5 * math.sin(self.time * 5), 1))
+        draw.round_rect(surf, rect, (*theme.SURFACE, 235), 16, 2 if active else 1, col if active else theme.BORDER)
+        icon = art.disc_sprite(p, 16)
+        surf.blit(icon, icon.get_rect(center=(rect.x + 34, rect.centery)))
+        draw_vtext(surf, self._name(p), (rect.x + 66, rect.y + 20), 15, theme.TEXT, anchor="midleft", weight=1.05)
+        for i in range(TO_WIN):
+            cx, cy = rect.x + 72 + i * 22, rect.y + 43
+            if i < self.wins[p]:
+                draw.circle(surf, col, (cx, cy), 7)
+                draw.circle(surf, theme.WHITE, (cx, cy), 7, 1)
+            else:
+                draw.circle(surf, theme.SURFACE_3, (cx, cy), 7, 2)
+
+    def _draw_hud(self, surf):
+        self._player_card(surf, 0, pygame.Rect(PLATE.x, 26, 200, 62))
+        self._player_card(surf, 1, pygame.Rect(PLATE.right - 200, 26, 200, 62))
+        mid = PLATE.centerx
+        shown = f"ROUND {self.round} OF {ROUNDS}" if self.round <= ROUNDS else "DECIDER ROUND"
+        draw_vtext(surf, shown, (mid, 46), 12, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, f"FIRST TO {TO_WIN}", (mid, 68), 12, theme.TEXT_FAINT, anchor="center")
+        text, color = self._status()
+        big = self.state in ("round_end", "match_end", "serve")
+        if text:
+            draw_vtext(surf, text, (mid, 106), 24 if big else 16, color, anchor="center", weight=1.05,
+                       glow=color if big else None, glow_strength=0.5)
+        if self.state == "round_end" and self.state_t > 0.9:
+            a = 0.55 + 0.45 * math.sin(self.time * 4)
+            lab = "SPACE OR CLICK FOR RESULTS" if self._match_over() else "PRESS SPACE OR CLICK TO CONTINUE"
+            draw_vtext(surf, lab, (mid, PLATE.bottom + 24), 13, theme.TEXT_DIM, anchor="center", alpha=int(255 * a))
+        elif not self.started and self.state in ("turn", "serve") and self.human_turn:
+            draw_vtext(surf, "CLICK A COLUMN OR USE THE ARROW KEYS", (mid, PLATE.bottom + 24), 13, theme.TEXT_DIM,
+                       anchor="center")
+
+    def _status(self):
+        if self.state in ("round_end", "match_end", "serve"):
+            return self.banner
+        p = self.board.to_move
+        col = art.COLORS[p]
+        if self.state == "drop":
+            return "", col
+        if self.human_turn:
+            return (f"{self._name(p)}'S TURN" if self.two_player else "YOUR TURN"), col
+        return "CPU THINKING" + "." * (1 + int(self.time * 3) % 3), col
+
+
+def _band(color) -> pygame.Surface:
+    w, h = CELL, L.H * CELL + PAD * 2
+    s = pygame.Surface((w, h))
+    for x in range(w):
+        k = 1 - abs(x - w / 2) / (w / 2)
+        pygame.draw.line(s, tuple(int(ch * 0.16 * k) for ch in color), (x, 0), (x, h))
+    return s

@@ -732,10 +732,10 @@ class JungleLeap(GameScene):
             self._menu_bg = art.Background("canopy", HEIGHT, seed=7)
         self._menu_bg.draw_back(surf, self.time * 26, 0, self.time, 0)
         draw.dim(surf, 90, (6, 14, 20))
-        draw_vtext(surf, "ADVENTURE", (WIDTH // 2, 70), 34, theme.TEXT, anchor="center", weight=1.15, glow=ACCENT,
+        draw_vtext(surf, "ADVENTURE", (WIDTH // 2, 62), 34, theme.TEXT, anchor="center", weight=1.15, glow=ACCENT,
                    glow_strength=0.4)
         done = sum(1 for i in range(len(LEVELS)) if self._best(i + 1) is not None)
-        draw_text(surf, f"{done} of {len(LEVELS)} levels cleared", (WIDTH // 2, 112), 17, theme.TEXT_DIM, anchor="center")
+        draw_text(surf, f"{done} of {len(LEVELS)} levels cleared", (WIDTH // 2, 114), 17, theme.TEXT_DIM, anchor="center")
         unlocked = self._unlocked()
         for i, d in enumerate(LEVELS):
             self._draw_card(surf, i, d, i + 1 <= unlocked)
@@ -755,7 +755,7 @@ class JungleLeap(GameScene):
         prev = pygame.Rect(body.x + 12, body.y + 12, 258, 84)
         surf.blit(self._preview(i), prev.topleft)
         if not unlocked:
-            draw.round_rect(surf, prev, (6, 10, 20, 200), 12)
+            draw.round_rect(surf, prev, (6, 10, 20, 150), 12)
             icons.draw_icon(surf, "lock", prev.center, 34, theme.TEXT_DIM)
         # number badge and title
         badge = (body.x + 34, body.y + 128)

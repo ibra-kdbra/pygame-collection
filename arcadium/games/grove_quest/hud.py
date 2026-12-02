@@ -124,14 +124,14 @@ def draw_hud(g, surf):
             else:
                 draw_vtext(surf, "?", rect.center, 16, (60, 70, 92), anchor="center")
             if sel:
-                draw_vtext(surf, "K", (rect.centerx, rect.y - 1), 10, ACCENT, anchor="midbottom")
+                draw_vtext(surf, "K", (rect.x + 6, rect.bottom - 4), 10, ACCENT, anchor="bottomleft", weight=1.0, shadow=True)
         else:
             draw.round_rect(surf, rect, (28, 34, 48) if g.has_ring else (20, 24, 36), 12, 2, (236, 190, 80) if g.has_ring else (46, 54, 72))
             if g.has_ring:
                 surf.blit(art.item_icon("keyring", 40), (rect.x + 8, rect.y + 6))
             else:
                 draw_vtext(surf, "?", rect.center, 16, (60, 70, 92), anchor="center")
-    draw_vtext(surf, "Q E", (SLOT_RECTS[0].x - 4, 74), 9, (110, 124, 150), anchor="bottomleft")
+    draw_vtext(surf, "Q  E", (SLOT_RECTS[0].x - 10, 40), 10, (110, 124, 150), anchor="midright")
     draw_minimap(g, surf, MAP_RECT, small=True)
 
 
