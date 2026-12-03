@@ -91,3 +91,13 @@ def test_pause_menu_shows_game_actions(app):
     key(pygame.K_RETURN)
     app.step(30)
     assert picked and app.top is game
+
+
+def test_help_shows_every_description_in_full(app):
+    from arcadium.games.base import discover
+    from arcadium.gfx.text import wrap
+    from arcadium.hub.overlays import HelpOverlay
+
+    for g in discover():
+        h = HelpOverlay(app, g)
+        assert len(wrap(g.description, 16, h.panel_w - 96)) <= h.desc_lines, f"{g.id}: description cut off"
