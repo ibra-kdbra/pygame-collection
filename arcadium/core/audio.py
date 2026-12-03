@@ -1,49 +1,147 @@
-"""Audio manager: lazy synthesized sound effects, notes and looping music.
+"""Audio manager: synthesised sound effects and notes, and streamed music.
 
-If the mixer cannot start (no audio device, headless CI, a browser that has not
-been clicked yet) every call becomes a silent no-op, so games never need to
-guard audio code.
+Sound effects are rendered once per variant (two or three slightly different
+takes that play in turn, so repeated sounds never machine-gun) and cached;
+other pitches are resampled from those takes. Sounds a game defines are
+pre-rendered a few per frame so their first use never hitches.
+
+Music is composed and rendered while it plays (see :mod:`arcadium.core.music`):
+a few milliseconds of work per frame keep a couple of bars ready, which are
+queued back to back on a reserved channel. Changing songs crossfades between
+two reserved channels.
+
+If the mixer cannot start (no audio device, headless CI, no NumPy) every call
+becomes a silent no-op, so games never need to guard audio code.
 """
 
 from __future__ import annotations
 
+import random
+import time
+from collections import deque
+
 import pygame
 
-from . import synth
-from .synth import PRESETS, Sfx
+from ..config import IS_WEB
+from .soundspec import Sfx, midi_to_freq
 
-MUSIC_FADE_MS = 700
+RATE = 44100
+MUSIC_FADE_MS = 900
+SOUND_CACHE = 360            # rendered sounds kept (pitched copies included)
+WARM_BUDGET = 0.006          # seconds per frame spent pre-rendering sounds
+MUSIC_BUDGET = 0.004         # seconds per frame spent rendering music once a little is ready
+MUSIC_AHEAD = 2              # finished chunks (about a bar each) kept ready behind the queued one
+
+# Legacy wave names used by ``note()`` callers -> instrument in the music module.
+_NOTE_INSTRUMENT = {"pluck": ("pluck", {"bright": 0.55, "ring": 1.2}), "bell": ("mallet", {"kind": "glass", "decay": 1.2}),
+                    "marimba": ("mallet", {"kind": "marimba", "decay": 0.7}), "triangle": ("tri", {}),
+                    "sine": ("keys", {}), "keys": ("keys", {}), "square": ("chip", {"shape": "square"}),
+                    "saw": ("lead", {"shape": "saw", "rolloff": 0.2}), "chip": ("chip", {})}
+
+
+class _Music:
+    """One song being rendered and played on one channel.
+
+    Fades are done by stepping the channel volume each frame: SDL's own fades
+    are reset whenever a queued chunk starts.
+    """
+
+    def __init__(self, name: str, channel, audio: Audio):
+        from . import music
+
+        self.name = name
+        self.channel = channel
+        self.audio = audio
+        self.gen = music.stream(name, audio.rate, seed=random.randrange(1 << 30))
+        self.ready: deque = deque()
+        self.started = False
+        self.level = 0.0
+        self.target = 1.0
+
+    def pump(self, budget: float) -> None:
+        end = time.perf_counter() + budget
+        while len(self.ready) < MUSIC_AHEAD and time.perf_counter() < end:
+            item = next(self.gen)
+            if item is not None:
+                self.ready.append(self.audio.make_sound(item))
+
+    def feed(self) -> None:
+        ch = self.channel
+        if not self.ready:
+            return
+        if not self.started:
+            ch.set_volume(0.0)
+            ch.play(self.ready.popleft())
+            self.started = True
+        elif not ch.get_busy():  # fell behind: start again from what is ready
+            ch.play(self.ready.popleft())
+        elif ch.get_queue() is None:
+            ch.queue(self.ready.popleft())
+
+    def urgent(self) -> bool:
+        return not self.started or not self.ready or self.channel.get_queue() is None
+
+    def update(self, dt: float) -> bool:
+        """Advance fades and keep the channel fed; returns False once faded out and stopped."""
+        step = dt * 1000.0 / MUSIC_FADE_MS
+        if self.target > self.level:
+            self.level = min(self.target, self.level + step)
+        else:
+            self.level = max(self.target, self.level - step)
+        if self.target <= 0.0 and self.level <= 0.0:
+            self.audio.halt(self.channel)
+            return False
+        self.feed()
+        if self.target > 0.0 and len(self.ready) < MUSIC_AHEAD:
+            self.pump(0.012 if self.urgent() else MUSIC_BUDGET)
+            self.feed()
+        if self.started:
+            self.channel.set_volume(self.level * self.audio.music_volume)
+        return True
 
 
 class Audio:
     def __init__(self, settings, enabled: bool = True):
         self.settings = settings
         self.enabled = False
-        self.rate = 22050
-        self.channels = 1
-        self._sounds: dict = {}
+        self.rate = RATE
+        self.channels = 2
+        self._float = False
+        self._sounds: dict = {}            # (name, variant, pitch) -> Sound
         self._custom: dict[str, Sfx] = {}
-        self._music_cache: dict[str, pygame.mixer.Sound] = {}
-        self._music_name: str | None = None
-        self._music_channel: pygame.mixer.Channel | None = None
+        self._turn: dict[str, int] = {}     # round-robin position per sound
         self._cooldown: dict[str, float] = {}
+        self._pending: deque = deque()      # (name, variant) waiting to be pre-rendered
+        self._music: _Music | None = None
+        self._fading: list[_Music] = []
+        self._music_name: str | None = None
+        self._music_channels: list = []
+        self._silence = None
         self.time = 0.0
         if enabled:
             self._init_mixer()
 
     def _init_mixer(self) -> None:
         try:
+            from . import music, sfx  # noqa: F401 - needs NumPy; without it the game runs silent
+        except ImportError:
+            return
+        try:
             if not pygame.mixer.get_init():
-                pygame.mixer.pre_init(22050, -16, 2, 512)
+                pygame.mixer.pre_init(RATE, -16, 2, 1024 if IS_WEB else 512)
                 pygame.mixer.init()
             init = pygame.mixer.get_init()
             if not init:
                 return
-            self.rate, _fmt, self.channels = init
+            self.rate, fmt, self.channels = init
+            self._float = fmt in (32784, 33056)  # 32-bit float output
             pygame.mixer.set_num_channels(32)
-            pygame.mixer.set_reserved(1)
-            self._music_channel = pygame.mixer.Channel(0)
+            pygame.mixer.set_reserved(2)
+            self._music_channels = [pygame.mixer.Channel(0), pygame.mixer.Channel(1)]
             self.enabled = True
+            import numpy as np
+
+            self._silence = self.make_sound(np.zeros((32, 2), np.float32))
         except Exception:
             self.enabled = False
 
@@ -57,34 +155,125 @@ class Audio:
         return self.settings["master"] * self.settings["music"]
 
     def apply_volumes(self) -> None:
-        if self.enabled and self._music_channel:
-            self._music_channel.set_volume(self.music_volume)
+        if self.enabled and self._music is not None and self._music.started:
+            self._music.channel.set_volume(self._music.level * self.music_volume)
+
+    def halt(self, channel, fade_ms: int = 0) -> None:
+        """Stop a channel that may have a sound queued. (Stopping or fading a channel starts its
+        queued sound, so the queue is swapped for a moment of silence first.)"""
+        if not self.enabled or channel is None:
+            return
+        try:
+            if channel.get_queue() is not None and self._silence is not None:
+                channel.queue(self._silence)
+            if fade_ms:
+                channel.fadeout(fade_ms)
+            else:
+                channel.stop()
+        except pygame.error:
+            pass
+
+    # ------------------------------------------------------------------ buffers
+    def make_sound(self, x) -> pygame.mixer.Sound:
+        """A mixer Sound from a float stereo array in -1..1."""
+        import numpy as np
+
+        if self.channels == 1:
+            x = x.mean(axis=1)
+        elif self.channels > 2:
+            x = np.repeat(x, self.channels // 2, axis=1)[:, : self.channels]
+        if self._float:
+            data = np.ascontiguousarray(np.clip(x, -1.0, 1.0), dtype=np.float32)
+        else:
+            data = np.ascontiguousarray(np.clip(x * 32767.0, -32767, 32767).astype(np.int16))
+        return pygame.mixer.Sound(buffer=data.tobytes())
 
     # ------------------------------------------------------------------ sfx
     def define(self, name: str, sfx: Sfx | None = None, **params) -> None:
         """Register a custom sound effect, e.g. ``audio.define("laser2", wave="saw", freq=900)``."""
         self._custom[name] = sfx or Sfx(**params)
         self._sounds = {k: v for k, v in self._sounds.items() if k[0] != name}
+        if self.enabled:
+            self._pending.append((name, 0))
 
-    def _sound(self, name: str, pitch: float = 1.0):
-        key = (name, round(pitch, 2))
+    def _source(self, name: str):
+        from . import sfx
+
+        return self._custom.get(name) or sfx.RECIPES.get(name)
+
+    def _variants(self, name: str) -> int:
+        from . import sfx
+
+        return 1 if (name in sfx.NO_VARIANTS or name.startswith("note:")) else 3
+
+    def _render(self, name: str, variant: int):
+        """The take ``variant`` of ``name`` at its own pitch, cached."""
+        key = (name, variant, 1.0)
         snd = self._sounds.get(key)
         if snd is None:
-            spec = self._custom.get(name) or PRESETS.get(name)
-            if spec is None:
+            source = self._source(name)
+            if source is None:
                 return None
-            if key[1] != 1.0:
-                spec = synth.pitched(spec, key[1])
-            samples = synth.render(spec, self.rate)
-            snd = pygame.mixer.Sound(buffer=synth.to_int16(samples, self.channels))
-            self._sounds[key] = snd
+            if name.startswith("note:"):
+                x = self._render_note(source)
+            else:
+                from . import sfx
+
+                x = sfx.render(source, self.rate, 1.0, variant, name)
+            snd = self.make_sound(x)
+            self._store(key, snd)
         return snd
 
+    def _render_note(self, spec):
+        import numpy as np
+
+        from . import dsp, music, sfx
+
+        inst, params = spec
+        wave, midi, duration, volume = inst
+        name, p = _NOTE_INSTRUMENT.get(wave, _NOTE_INSTRUMENT["pluck"])
+        rng = np.random.default_rng(int(midi * 7) + 3)
+        x = music.INSTRUMENTS[name](midi_to_freq(midi), duration, 0.85, self.rate, rng, {**p, **params})
+        x = dsp.fade_edges(np.asarray(x, dtype=np.float64), self.rate, 0.001, 0.03)
+        stereo = dsp.to_stereo(x, 0.0, width=0.4, sr=self.rate)
+        wet = dsp.convolve(x, sfx.room_ir(self.rate))
+        out = np.zeros_like(wet)
+        out[: len(stereo)] += stereo
+        out += wet * 0.12 * 10 ** ((dsp.loudness(stereo, self.rate) - dsp.loudness(wet, self.rate)) / 20)
+        return dsp.normalize(out, self.rate, -22.0 + 10 * np.log10(max(volume, 0.01) / 0.3)).astype(np.float32)
+
+    def _pitched(self, name: str, variant: int, pitch: float):
+        key = (name, variant, pitch)
+        snd = self._sounds.get(key)
+        if snd is not None:
+            return snd
+        base = self._render(name, variant)
+        if base is None or pitch == 1.0:
+            return base
+        import numpy as np
+
+        raw = pygame.sndarray.array(base).astype(np.float32)
+        if raw.ndim == 1:
+            raw = raw[:, None]
+        n = max(1, int(len(raw) / pitch))
+        pos = np.arange(n) * pitch
+        out = np.stack([np.interp(pos, np.arange(len(raw)), raw[:, c]) for c in range(raw.shape[1])], axis=1)
+        snd = pygame.sndarray.make_sound(np.ascontiguousarray(out.astype(raw.dtype if self._float else np.int16)))
+        self._store(key, snd)
+        return snd
+
+    def _store(self, key, snd) -> None:
+        self._sounds[key] = snd
+        if len(self._sounds) > SOUND_CACHE:
+            for k in list(self._sounds)[: len(self._sounds) - SOUND_CACHE]:
+                if k[2] != 1.0:  # keep the base takes, drop old pitched copies first
+                    del self._sounds[k]
+
     def warm(self, *names: str) -> None:
-        """Pre-render sounds so their first use never causes a hitch."""
+        """Render sounds now so their first use never causes a hitch."""
         if self.enabled:
             for n in names:
-                self._sound(n)
+                self._render(n, 0)
 
     def play(self, name: str, volume: float = 1.0, pitch: float = 1.0, pan: float = 0.0, cooldown: float = 0.0):
         """Play a sound effect. ``pan`` is -1 (left) .. 1 (right)."""
@@ -96,7 +285,10 @@ class Audio:
                 return None
             self._cooldown[name] = self.time
         try:
-            snd = self._sound(name, pitch)
+            count = self._variants(name)
+            turn = self._turn.get(name, 0)
+            self._turn[name] = turn + 1
+            snd = self._pitched(name, turn % count, round(pitch, 2))
             if snd is None:
                 return None
             ch = snd.play()
@@ -107,51 +299,70 @@ class Audio:
                     ch.set_volume(v * min(1.0, 1 - pan), v * min(1.0, 1 + pan))
                 else:
                     ch.set_volume(v)
+            if turn + 1 < count:
+                self._pending.append((name, turn + 1))
             return ch
         except Exception:
             return None
 
-    def note(self, midi: float, duration: float = 0.5, wave: str = "pluck", volume: float = 0.45):
-        """Play a musical note (used by music and rhythm games)."""
+    def note(self, midi: float, duration: float = 0.5, wave: str = "pluck", volume: float = 0.45, **params):
+        """Play a musical note on one of the music instruments (``wave`` names it: pluck, bell,
+        marimba, keys, triangle, square, saw)."""
         if not self.enabled:
             return None
-        name = f"note:{wave}:{midi}:{duration}"
+        name = f"note:{wave}:{midi}:{round(duration, 3)}:{volume}"
         if name not in self._custom:
-            self._custom[name] = Sfx(wave, synth.midi_to_freq(midi), None, duration, 0.004, duration * 0.4,
-                                     0.5, min(0.15, duration * 0.4), volume)
+            self._custom[name] = ((wave, midi, duration, volume), params)
         return self.play(name)
 
     def stop_all(self) -> None:
         if self.enabled:
-            for i in range(1, pygame.mixer.get_num_channels()):
+            for i in range(len(self._music_channels), pygame.mixer.get_num_channels()):
                 pygame.mixer.Channel(i).stop()
 
     # ------------------------------------------------------------------ music
     def play_music(self, name: str | None) -> None:
         if not self.enabled or name == self._music_name:
             return
+        from . import music
+
         self._music_name = name
-        ch = self._music_channel
-        if ch is None:
+        old = self._music
+        self._music = None
+        if old is not None:
+            old.target = 0.0
+            if old.started:
+                self._fading.append(old)
+            else:
+                self.halt(old.channel)
+        if name is None or name not in music.SONGS:
             return
-        if name is None:
-            ch.fadeout(MUSIC_FADE_MS)
-            return
-        snd = self._music_cache.get(name)
-        if snd is None:
-            track = synth.TRACKS.get(name)
-            if track is None:
-                return
-            try:
-                data = synth.render_track(track, self.rate)
-            except Exception:
-                data = None
-            if data is None:
-                return
-            snd = pygame.mixer.Sound(buffer=synth.to_int16(data, self.channels))
-            self._music_cache[name] = snd
-        ch.set_volume(self.music_volume)
-        ch.play(snd, loops=-1, fade_ms=MUSIC_FADE_MS)
+        busy = {id(m.channel) for m in self._fading}
+        free = [c for c in self._music_channels if id(c) not in busy]
+        if not free:  # switching faster than the fades: cut the oldest one short
+            oldest = self._fading.pop(0)
+            self.halt(oldest.channel)
+            free = [oldest.channel]
+        try:
+            self._music = _Music(name, free[0], self)
+        except Exception:
+            self._music = None
 
     def update(self, dt: float) -> None:
         self.time += dt
+        if not self.enabled:
+            return
+        try:
+            self._fading = [m for m in self._fading if m.update(dt)]
+            if self._music is not None:
+                self._music.update(dt)
+        except Exception:
+            self._music = None
+        if self._pending:
+            end = time.perf_counter() + WARM_BUDGET
+            while self._pending and time.perf_counter() < end:
+                name, variant = self._pending.popleft()
+                try:
+                    self._render(name, variant)
+                except Exception:  # a broken definition only costs that one sound
+                    self._custom.pop(name, None)

@@ -23,8 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # pygbag names the bundle after this folder, hence "arcadium".
 STAGE = ROOT / "web" / "arcadium"
 
-# numpy is optional on desktop; in the browser it is fetched by pygbag so the
-# music generator can run. Declared with the PEP 723 header pygbag reads.
+# All sound is synthesised with numpy; in the browser pygbag fetches it from
+# its package index. Declared with the PEP 723 header pygbag reads.
 HEADER = '''# /// script
 # dependencies = [
 #   "pygame-ce",

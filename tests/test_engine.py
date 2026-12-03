@@ -1,6 +1,5 @@
 import json
 
-from arcadium.core import synth
 from arcadium.core.storage import Settings, Storage, _clean
 from arcadium.core.tween import Timer, Tweener, clamp, damp, out_back
 
@@ -57,19 +56,6 @@ def test_tweens_and_timers():
     assert clamp(2) == 1 and clamp(-1) == 0
     assert abs(damp(0, 10, 1000, 1) - 10) < 1e-6
     assert abs(out_back(1.0) - 1.0) < 1e-9
-
-
-def test_synth_presets_render_both_paths():
-    for spec in list(synth.PRESETS.values())[:8]:
-        py = synth.render_py(spec, 8000)
-        assert len(py) == int(spec.duration * 8000)
-        assert max(abs(v) for v in py) <= 1.5
-    if synth.np is not None:
-        for spec in synth.PRESETS.values():
-            data = synth.render_np(spec, 22050)
-            assert data.shape[0] == int(spec.duration * 22050)
-        loop = synth.render_track(synth.TRACKS["menu"], 11025)
-        assert loop is not None and float(abs(loop).max()) <= 1.0
 
 
 def test_multi_touch_tracking():

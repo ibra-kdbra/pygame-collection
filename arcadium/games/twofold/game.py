@@ -8,7 +8,7 @@ import random
 import pygame
 
 from ...config import WIDTH
-from ...core.synth import midi_to_freq
+from ...core.soundspec import midi_to_freq
 from ...core.tween import clamp, damp, lerp, out_back, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
