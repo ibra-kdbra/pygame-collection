@@ -17,7 +17,7 @@ classifiers = [
     "Operating System :: OS Independent",
     "Topic :: Games/Entertainment",
 ]
-dependencies = ["pygame-ce>=2.5.0"]
+dependencies = ["pygame-ce>=2.5.0", "numpy>=1.24"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6"]

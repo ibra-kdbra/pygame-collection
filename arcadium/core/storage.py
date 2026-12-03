@@ -226,7 +226,7 @@ class Settings:
 
     DEFAULTS = {
         "master": 0.8,
-        "music": 0.5,
+        "music": 0.6,
         "sfx": 0.8,
         "fullscreen": False,
         "show_fps": False,

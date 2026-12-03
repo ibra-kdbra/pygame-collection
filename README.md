@@ -18,7 +18,7 @@ Written in Python with pygame-ce. Runs on Windows, macOS and Linux, and in the b
 ```bash
 git clone https://github.com/ibra-kdbra/pygame-collection.git
 cd pygame-collection
-pip install -e .            # installs pygame-ce; add numpy for generated music: pip install numpy
+pip install -e .            # installs pygame-ce and numpy
 arcadium                    # or: python -m arcadium   /   python main.py
 ```
 
@@ -114,7 +114,7 @@ Each game lists its own controls on its card and in its pause menu.
 
 ```
 arcadium/
-  core/      app services: scenes, input, audio synth, storage, tile maps, tweens
+  core/      app services: scenes, input, audio (dsp, sfx, music), storage, tile maps, tweens
   gfx/       drawing toolkit, vector typeface, icons, particles, effects, 3D renderer
   ui/        widgets and the tile level editor
   hub/       launcher, overlays (pause, results, help, settings), splash
@@ -127,7 +127,7 @@ docs/        authoring guide, web notes, catalogue, audit
 ## Development
 
 ```bash
-pip install -e ".[dev]" numpy
+pip install -e ".[dev]"
 python -m pytest                          # runs every game in every mode with fuzzed input
 ruff check arcadium tests tools
 python tools/qa_shots.py out/ blockfall   # screenshots of a game: start, play, end, pause, help

@@ -13,8 +13,8 @@ python tools/build_web.py              # build only -> web/arcadium/build/web/
 ```
 
 `tools/build_web.py` copies only `main.py` and the `arcadium/` package into
-`web/arcadium/`, adds the dependency header pygbag reads (numpy, used for the
-generated music), renders the favicon and runs pygbag. The output folder is
+`web/arcadium/`, adds the dependency header pygbag reads (numpy, used to
+synthesise all sound), renders the favicon and runs pygbag. The output folder is
 static: `index.html`, `arcadium.apk` and `favicon.png`. Host it anywhere that
 serves static files over HTTP(S).
 
@@ -35,7 +35,7 @@ deployment → Source: GitHub Actions**. The game is then served at
 | Fullscreen | F11 / Alt+Enter / settings toggle | the browser's own fullscreen; the toggle is hidden |
 | Quit | Esc on the launcher asks to quit | no quit (closing the tab is enough) |
 | Audio | starts immediately | starts after the first click or key press (browser autoplay rules) |
-| Music | generated with numpy | same, numpy is fetched by pygbag; without it sound effects still play (pure-Python path) and only the music is skipped |
+| Sound | synthesised with numpy; music renders a bar ahead while it plays | same, numpy is fetched by pygbag; if it is missing the game runs silent |
 
 `arcadium.config.IS_WEB` is the single switch for these differences.
 

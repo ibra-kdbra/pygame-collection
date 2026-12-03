@@ -47,9 +47,8 @@ class PulseRunner(GameScene):
         self.run: Run | None = None
         self.pal = levels.LEVELS[0].palette
         self.cps: list[float] = []
-        self.snd = None
         self.ch = None
-        self.pcm: bytes | None = None
+        self.track: music.Track | None = None
         self.use_wall = False
         self.paused = False
         self.pause_at = 0.0
@@ -167,13 +166,13 @@ class PulseRunner(GameScene):
         self.perfects = 0
         self.run_time = 0.0
         au = self.audio
-        self.pcm = None
+        self.track = None
         if au.enabled and music.available():
             try:
-                self.pcm = music.render(lv, self.tr, au.rate, au.channels)
+                self.track = music.track(lv, self.tr, au)
             except Exception:
-                self.pcm = None
-        self.use_wall = self.pcm is not None and not self.app.headless
+                self.track = None
+        self.use_wall = self.track is not None and not self.app.headless
         self.shown_hint = 4.5 if (not self.data["attempts"].get(lid)) else 0.0
         art.backdrop(self.pal, int(lid))
         self._begin_attempt(0.0)
@@ -203,32 +202,21 @@ class PulseRunner(GameScene):
 
     def _start_music(self, start_t: float) -> None:
         self._stop_music(0)
-        if self.pcm is None:
+        if self.track is None:
             self.wall0 = time.perf_counter()
             return
-        au = self.audio
         try:
-            data = music.slice_from(self.pcm, start_t, au.rate, au.channels) if start_t > 0 else self.pcm
-            snd = pygame.mixer.Sound(buffer=data)
             ch = pygame.mixer.find_channel(True)
-            ch.set_volume(au.music_volume)
-            ch.play(snd)
-            self.snd, self.ch = snd, ch
+            ch.set_volume(self.audio.music_volume)
+            self.ch = ch if self.track.start(start_t, ch) else None
         except (pygame.error, AttributeError, ValueError):
-            self.snd = self.ch = None
+            self.ch = None
         self.wall0 = time.perf_counter()
 
     def _stop_music(self, fade_ms: int) -> None:
-        if self.ch is not None:
-            try:
-                if fade_ms:
-                    self.ch.fadeout(fade_ms)
-                else:
-                    self.ch.stop()
-            except pygame.error:
-                pass
+        if self.track is not None:
+            self.track.stop(fade_ms)
         self.ch = None
-        self.snd = None
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
@@ -238,6 +226,8 @@ class PulseRunner(GameScene):
             p[1] -= 40 * dt
             p[4] -= dt
         self.pops = [p for p in self.pops if p[4] > 0]
+        if self.track is not None:
+            self.track.update()
         if self.state == "select":
             self._update_select()
             return

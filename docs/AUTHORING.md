@@ -131,6 +131,17 @@ self.audio.note(midi, duration=0.5, wave="pluck")     # musical notes (60 = midd
 self.audio.define("my_laser", wave="saw", freq=1400, freq_end=200, duration=0.15, volume=0.2)
 ```
 
+`note()` instruments: `pluck bell marimba keys triangle square saw`.
+`define()` takes an `Sfx` spec (`arcadium.core.soundspec`): the renderer turns it into
+a finished sound (band-limited oscillators, a warm filter, natural envelopes, a little
+room, loudness matched to the library), and pre-renders it in the background so the
+first play never hitches. Every sound has a few slightly different takes that play in
+turn; `pitch` resamples them.
+
+Music (`music=` in `GameInfo`) is composed in `arcadium/core/music.py`: chord charts,
+drum and bass patterns and melodies, rendered a bar at a time while it plays. To add a
+song, add a `Song` to `SONGS` and listen with `python tools/audio_report.py OUT --music --wav`.
+
 Presets: `hover click back toggle tick open error coin pickup score jump flap land
 shoot laser hit hurt explode boom powerup lose win whoosh pop blip swap match clear
 drop rotate step bounce zap charge heartbeat slice splash engine horn bell`.
