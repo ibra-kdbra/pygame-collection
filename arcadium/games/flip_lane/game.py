@@ -17,7 +17,8 @@ import pygame
 from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp
 from ...gfx import draw, theme
-from ...gfx.text import draw_text, draw_vtext
+from ...gfx.text import draw_text
+from ...ui import hud
 from ..base import GameScene
 
 CY = HEIGHT // 2
@@ -67,7 +68,7 @@ def _sprite(kind, col, w, h):
             pygame.draw.rect(s, c, rect, 3, border_radius=9)
         cx, cy = rect.center
         if kind == "bar":
-            pygame.draw.circle(s, (14, 16, 32), (cx, cy), 13)
+            pygame.draw.circle(s, theme.BG, (cx, cy), 13)
         if col == 0:
             pygame.draw.circle(s, theme.WHITE, (cx, cy), 6)
         else:
@@ -107,7 +108,7 @@ class FlipLane(GameScene):
         self.trail_cd = 0.0
         self.dead = False
         self.orbs = [(OX, LANE_Y[0]), (OX, LANE_Y[1])]
-        self.bg = draw.vgradient((WIDTH, HEIGHT), (22, 15, 44), theme.BG)
+        self.bg = draw.vgradient((WIDTH, HEIGHT), theme.mix(theme.BG, theme.VIOLET, 0.07), theme.BG)
         self.app.audio.warm("swap", "coin", "boom", "zap")
         self.app.audio.define("fl_miss", wave="triangle", freq=300, freq_end=150, duration=0.12, volume=0.18)
 
@@ -192,21 +193,21 @@ class FlipLane(GameScene):
         self.score += gain
         x, y = it.x, LANE_Y[it.lane]
         c = COLORS[it.col]
-        self.particles.burst(x, y, c, 18, 0.9, colors=[c, theme.WHITE])
+        self.particles.burst(x, y, c, 10, 0.8, colors=[c, theme.WHITE])
         self.floaters.add(x + 10, y - 34, f"+{gain}", theme.WHITE if gain == 1 else theme.AMBER, 20 + gain * 2)
         step = PITCHES[min(len(PITCHES) - 1, (self.combo - 1) % 6)]
         self.audio.play("coin", 0.7, pitch=step)
         self.orb_pulse[it.col] = 1.0
-        self.shake.add(0.06)
+        self.shake.add(0.02)
         if self.combo and self.combo % 5 == 0:
-            self.floaters.add(OX + 120, CY, f"COMBO x{self.mult}", theme.AMBER, 24, 1.1, 40)
-            self.flash.trigger(c, 0.12)
+            self.floaters.add(OX + 120, CY, f"Combo x{self.mult}", theme.AMBER, 24, 1.1, 40)
+            self.flash.trigger(c, 0.1)
             self.audio.play("powerup", 0.5)
 
     def _miss(self, it):
         it.done = True
         if self.combo >= 3:
-            self.floaters.add(OX, LANE_Y[it.lane] - 40, "MISSED", theme.TEXT_DIM, 16, 0.8)
+            self.floaters.add(OX, LANE_Y[it.lane] - 40, "Missed", theme.TEXT_DIM, 16, 0.8)
         self.combo = 0
         self.audio.play("fl_miss", 0.8)
         self.particles.emit(OX - 30, LANE_Y[it.lane], 6, theme.TEXT_FAINT, speed=(30, 90), life=(0.3, 0.5),
@@ -217,7 +218,7 @@ class FlipLane(GameScene):
         self.gates += 1
         self.score += 1
         y = LANE_Y[it.lane]
-        self.floaters.add(OX + 10, y + (44 if it.lane == 1 else -44), "CLEAN +1", COLORS[it.col], 14, 0.7, 30)
+        self.floaters.add(OX + 10, y + (44 if it.lane == 1 else -44), "Clean +1", COLORS[it.col], 14, 0.7, 30)
         self.particles.sparks(OX, y, COLORS[it.col], 8, direction=0, spread=40)
         self.audio.play("zap", 0.35, cooldown=0.05)
 
@@ -225,12 +226,12 @@ class FlipLane(GameScene):
         self.dead = True
         pos = self.orbs[i]
         self.hitstop(0.09)
-        self.shake.add(0.8)
-        self.flash.trigger(theme.RED, 0.4)
+        self.shake.add(0.6)
+        self.flash.trigger(theme.RED, 0.3)
         for k in (0, 1):
-            self.particles.burst(self.orbs[k][0], self.orbs[k][1], COLORS[k], 26 if k == i else 14, 1.3,
+            self.particles.burst(self.orbs[k][0], self.orbs[k][1], COLORS[k], 16 if k == i else 8, 1.2,
                                  colors=[COLORS[k], theme.WHITE])
-        self.particles.sparks(pos[0], pos[1], theme.WHITE, 16, direction=180, spread=80)
+        self.particles.sparks(pos[0], pos[1], theme.WHITE, 10, direction=180, spread=80)
         self.audio.play("boom")
         self.audio.play("hurt", 0.5)
         self.game_over(stats=[("Squares", self.squares), ("Best combo", self.best_combo),
@@ -303,13 +304,13 @@ class FlipLane(GameScene):
     # ------------------------------------------------------------------ drawing
     def _draw_rails(self, surf, sx, sy):
         for y in LANE_Y:
-            pygame.draw.line(surf, (44, 50, 92), (0, y + sy), (WIDTH, y + sy), 3)
-            pygame.draw.line(surf, (96, 104, 170), (0, y + sy), (WIDTH, y + sy), 1)
+            pygame.draw.line(surf, theme.SURFACE_3, (0, y + sy), (WIDTH, y + sy), 3)
+            pygame.draw.line(surf, theme.TEXT_FAINT, (0, y + sy), (WIDTH, y + sy), 1)
         off = self.scroll % 90
         for y in LANE_Y:
             for k in range(-1, WIDTH // 90 + 2):
                 x = k * 90 - off + sx
-                pygame.draw.line(surf, (70, 78, 130), (x, y - 7 + sy), (x, y + 7 + sy), 2)
+                pygame.draw.line(surf, theme.BORDER, (x, y - 7 + sy), (x, y + 7 + sy), 2)
         if not self.reduced_motion and self.started:
             streak = self.scroll * 1.8
             for k in range(10):
@@ -317,7 +318,7 @@ class FlipLane(GameScene):
                 y = 40 + (k * 137) % (HEIGHT - 80)
                 if y < 120 or abs(y - LANE_Y[0]) < 40 or abs(y - LANE_Y[1]) < 40:
                     continue
-                pygame.draw.line(surf, (34, 38, 70), (x, y), (x + 30 + self.v * 0.05, y), 2)
+                pygame.draw.line(surf, theme.SURFACE_2, (x, y), (x + 30 + self.v * 0.05, y), 2)
 
     def _draw_item(self, surf, it, sx, sy):
         y = LANE_Y[it.lane] + sy
@@ -326,7 +327,7 @@ class FlipLane(GameScene):
         spr = _sprite(it.kind, it.col, it.w, h)
         c = COLORS[it.col]
         bob = math.sin(self.time * 5 + it.x * 0.02) * 2 if it.kind == "sq" else 0
-        draw.glow(surf, (x, y), int(it.w * 0.55) + 20, c, 0.38 if it.kind == "bar" else 0.55)
+        draw.glow(surf, (x, y), int(it.w * 0.55) + 12, c, 0.22 if it.kind == "bar" else 0.3)
         surf.blit(spr, (x - spr.get_width() / 2, y - spr.get_height() / 2 + bob))
 
     def _draw_pair(self, surf, sx, sy):
@@ -349,14 +350,14 @@ class FlipLane(GameScene):
             prev = p
         # a bead runs along the tether to show it is alive
         bead = (self.time * 1.3) % 1
-        draw.glow(surf, (ax + nxt[0] * bead, ay + nxt[1] * bead), 20, theme.WHITE, 0.6)
+        draw.glow(surf, (ax + nxt[0] * bead, ay + nxt[1] * bead), 14, theme.WHITE, 0.4)
         draw.circle(surf, theme.SURFACE_2, (OX + sx, CY + sy), 9)
         draw.circle(surf, theme.TEXT_DIM, (OX + sx, CY + sy), 9, 2)
         for i, (x, y) in enumerate(((ax, ay), (bx, by))):
             if self.dead:
                 break
             r = ORB_R * (1 + 0.3 * self.orb_pulse[i])
-            draw.glow(surf, (x, y), 52, COLORS[i], 0.8 + 0.3 * self.orb_pulse[i])
+            draw.glow(surf, (x, y), 34, COLORS[i], 0.45 + 0.2 * self.orb_pulse[i])
             draw.circle(surf, COLORS[i], (x, y), r)
             if i == 0:
                 draw.circle(surf, theme.WHITE, (x, y), 6)
@@ -366,7 +367,7 @@ class FlipLane(GameScene):
     def draw(self, surf):
         sx, sy = self.shake.offset
         surf.blit(self.bg, (0, 0))
-        draw.glow(surf, (OX, CY), 330, theme.VIOLET, 0.12)
+        draw.glow(surf, (OX, CY), 220, theme.VIOLET, 0.06)
         self._draw_rails(surf, sx, sy)
         for it in self.items:
             if it.x - it.w / 2 < WIDTH + 40:
@@ -376,25 +377,18 @@ class FlipLane(GameScene):
         self._draw_hud(surf)
 
     def _draw_hud(self, surf):
-        self.draw_score(surf, size=48, glow=theme.CYAN)
+        self.draw_score(surf, size=48)
         self.draw_best(surf, (WIDTH - 32, 32))
         if self.combo >= 2:
             col = theme.AMBER if self.mult > 1 else theme.TEXT
-            draw_vtext(surf, f"x{self.mult}", (32, 32), 30, col, weight=1.1, glow=col if self.mult > 1 else None,
-                       glow_strength=0.5)
-            draw_vtext(surf, f"COMBO {self.combo}", (32, 76), 13, theme.TEXT_DIM)
+            tile = hud.stat(surf, pygame.Rect(32, 22, 120, 72), f"Combo {self.combo}", f"x{self.mult}", col, size=26)
             nxt = self.combo % 5
             for i in range(5):
                 on = i < nxt
-                draw.circle(surf, col if on else theme.SURFACE_3, (38 + i * 16, 108), 4)
-        if not self.started or self.run_t < 14:
-            y = CY + 4
-            a = 0.55 + 0.35 * math.sin(self.time * 4)
-            draw_vtext(surf, "TAP TO SWAP LANES", (OX + 82, y), 14, theme.mix(theme.BG, theme.TEXT, a), anchor="midleft")
-        if not self.started or self.run_t < 12:
-            draw_text(surf, "Squares are collected by the orb of the same colour.", (WIDTH // 2, HEIGHT - 190), 16,
-                      theme.TEXT_DIM, anchor="center")
-            draw_text(surf, "Striped bars only hurt the orb of the same colour.", (WIDTH // 2, HEIGHT - 164), 16,
-                      theme.TEXT_DIM, anchor="center")
+                draw.circle(surf, col if on else theme.SURFACE_3, (tile.x + 22 + i * 19, tile.bottom - 10), 4)
         if not self.started:
+            # one quiet hint while waiting; the how-to-play panel has the rest
+            a = 0.55 + 0.35 * math.sin(self.time * 4)
+            draw_text(surf, "Tap to swap lanes", (OX + 82, CY + 4), 14, theme.mix(theme.BG, theme.TEXT_DIM, a),
+                      anchor="midleft")
             self.draw_prompt(surf, "Tap or press Space to start")

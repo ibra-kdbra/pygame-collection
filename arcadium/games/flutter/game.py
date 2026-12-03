@@ -34,7 +34,7 @@ FAR = [(120, 88, 150), (66, 138, 170), (130, 70, 120), (16, 24, 58)]
 NEAR = [(86, 62, 118), (38, 110, 120), (84, 42, 92), (10, 16, 40)]
 GROUND = [(46, 40, 76), (24, 72, 86), (50, 28, 70), (6, 10, 26)]
 CLOUD_ALPHA = [200, 235, 190, 45]
-PHASE_NAMES = [(0.44, "DUSK"), (0.7, "NIGHT"), (0.94, "DAWN")]
+PHASE_NAMES = [(0.44, "Dusk"), (0.7, "Night"), (0.94, "Dawn")]
 
 
 def _ease(f):
@@ -166,10 +166,10 @@ class Flutter(GameScene):
     def _die(self, ground=False):
         self.dead = True
         self.hitstop(0.08)
-        self.shake.add(0.65)
+        self.shake.add(0.5)
         self.flash.trigger(theme.RED if not ground else theme.WHITE, 0.3)
         x, y = FX + MOTH_X, self.my
-        self.particles.burst(x, y, (255, 200, 120), 34, 1.2, colors=[(255, 200, 120), theme.WHITE, theme.ORANGE])
+        self.particles.burst(x, y, (255, 200, 120), 22, 1.1, colors=[(255, 200, 120), theme.WHITE, theme.ORANGE])
         self.particles.emit(x, y, 10, (255, 240, 220), speed=(40, 200), life=(0.6, 1.2), size=(3, 6),
                             gravity=500, drag=1.2, kind="square", spin=(-400, 400))
         self.app.audio.play("hit", 0.9)
@@ -254,8 +254,8 @@ class Flutter(GameScene):
                 name = label
         if name != self.last_phase_name:
             if self.last_phase_name is not None and name:
-                self.floaters.add(FX + FW / 2, 190, name, theme.mix(theme.TEXT, theme.AMBER, 0.4), 22, 1.8, 14)
-                self.app.audio.play("bell", 0.18, pitch=0.8 if name == "NIGHT" else 1.0)
+                self.floaters.add(FX + FW / 2, 190, name, theme.TEXT, 22, 1.8, 14)
+                self.app.audio.play("bell", 0.18, pitch=0.8 if name == "Night" else 1.0)
             self.last_phase_name = name
 
     def _collide(self):
@@ -292,7 +292,7 @@ class Flutter(GameScene):
         self.floaters.add(x + 40, y - 50, "+1", theme.WHITE, 20, 0.8, 50)
         if 0 < g.margin < 11:
             self.graze_count += 1
-            self.floaters.add(x + 56, y - 78, "CLOSE! +1", theme.AMBER, 15, 0.9, 40)
+            self.floaters.add(x + 56, y - 78, "Close! +1", theme.AMBER, 15, 0.9, 40)
             self.particles.sparks(x + 8, y, theme.AMBER, 10, direction=0, spread=180)
             self.app.audio.play("zap", 0.4)
             self.flash.trigger(theme.AMBER, 0.08)
@@ -302,7 +302,7 @@ class Flutter(GameScene):
         self.chain += 1
         self.best_chain = max(self.best_chain, self.chain)
         x, y = FX + s[0], s[1]
-        self.particles.burst(x, y, (255, 230, 150), 14, 0.7, colors=[(255, 230, 150), theme.WHITE, theme.CYAN])
+        self.particles.burst(x, y, (255, 230, 150), 8, 0.6, colors=[(255, 230, 150), theme.WHITE, theme.CYAN])
         self.floaters.add(x, y - 24, "+1", (255, 236, 170), 16, 0.7, 50)
         self.app.audio.play("pickup", 0.55, pitch=1.0 + min(self.chain, 10) * 0.06, cooldown=0.04)
 
@@ -366,7 +366,7 @@ class Flutter(GameScene):
         self.particles.draw(surf, (ox, oy))
         self.floaters.draw(surf, (ox, oy))
         surf.set_clip(None)
-        pygame.draw.rect(surf, theme.BORDER, FIELD.inflate(2, 0), 2)
+        pygame.draw.rect(surf, theme.LINE, FIELD.inflate(2, 0), 1)
         self.flash.draw(surf)
         self._draw_hud(surf)
 
@@ -386,11 +386,11 @@ class Flutter(GameScene):
         if p < 0.5:
             horizon = clamp(1.0 - abs(u - 0.5) * 2.0)
             col = theme.mix((255, 120, 70), (255, 236, 170), clamp(horizon * 2.0))
-            draw.glow(surf, (bx, by), 120, col, 0.5)
+            draw.glow(surf, (bx, by), 84, col, 0.3)
             draw.circle(surf, col, (bx, by), 26)
             draw.circle(surf, theme.mix(col, theme.WHITE, 0.45), (bx, by), 15)
         else:
-            draw.glow(surf, (bx, by), 110, (170, 190, 255), 0.4)
+            draw.glow(surf, (bx, by), 80, (170, 190, 255), 0.25)
             draw.circle(surf, (232, 236, 255), (bx, by), 22)
             draw.circle(surf, (200, 206, 238), (bx - 7, by - 4), 5)
             draw.circle(surf, (200, 206, 238), (bx + 6, by + 7), 3.5)
@@ -428,15 +428,15 @@ class Flutter(GameScene):
             surf.blit(body, (x - PW / 2, bot + CAP_H + oy), (0, 0, PW, GROUND_Y - bot - CAP_H + 10))
             surf.blit(cap_up, (x - CAP_W / 2, bot + oy))
             # warm light spills from the lit lips into the gap
-            glow = 0.28 + 0.1 * math.sin(self.time * 3 + g.x * 0.02)
-            draw.glow(surf, (x, top - 2 + oy), 74, (255, 176, 90), glow)
-            draw.glow(surf, (x, bot + 2 + oy), 74, (255, 176, 90), glow)
+            glow = 0.18 + 0.06 * math.sin(self.time * 3 + g.x * 0.02)
+            draw.glow(surf, (x, top - 2 + oy), 52, (255, 176, 90), glow)
+            draw.glow(surf, (x, bot + 2 + oy), 52, (255, 176, 90), glow)
 
     def _draw_sparks(self, surf, ox, oy):
         sprite = art.spark_sprite(8)
         for sx, sy, ph, _ in self.sparks:
             x, y = FX + sx + ox, sy + oy + math.sin(self.time * 3 + ph) * 4
-            draw.glow(surf, (x, y), 30, (255, 220, 120), 0.55 + 0.2 * math.sin(self.time * 5 + ph))
+            draw.glow(surf, (x, y), 22, (255, 220, 120), 0.4 + 0.15 * math.sin(self.time * 5 + ph))
             surf.blit(sprite, sprite.get_rect(center=(round(x), round(y))))
 
     def _draw_fireflies(self, surf, night, ox, oy):
@@ -449,7 +449,7 @@ class Flutter(GameScene):
 
     def _draw_moth(self, surf, ox, oy):
         x, y = FX + MOTH_X + ox, self.my + oy
-        draw.glow(surf, (x, y + 6), 78, (255, 170, 80), 0.5 + 0.12 * math.sin(self.time * 6) + 0.2 * self.flap_pop)
+        draw.glow(surf, (x, y + 6), 52, (255, 170, 80), 0.3 + 0.08 * math.sin(self.time * 6) + 0.15 * self.flap_pop)
         frame = art.moth_frame(int(self.wing) % art.FRAMES)
         scale = 1.3 + 0.1 * self.flap_pop
         img = pygame.transform.rotozoom(frame, self.angle, scale)
@@ -458,6 +458,6 @@ class Flutter(GameScene):
     def _draw_hud(self, surf):
         self.draw_side_panels(surf, FIELD, [("Sparks", self.spark_count), ("Near misses", self.graze_count),
                                             ("Gates", self.gate_count)])
-        self.draw_score(surf, center=(FX + FW // 2, 78), size=56, glow=theme.AMBER)
+        self.draw_score(surf, center=(FX + FW // 2, 78), size=56)
         if not self.started:
             self.draw_prompt(surf, "Tap, click or press Space", 560)

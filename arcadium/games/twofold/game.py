@@ -12,7 +12,8 @@ from ...core.soundspec import midi_to_freq
 from ...core.tween import clamp, damp, lerp, out_back, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
-from ...gfx.text import draw_vtext, measure
+from ...gfx.text import draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import art
 from . import logic as L
@@ -116,8 +117,8 @@ class Twofold(GameScene):
         pad = 40
         surf = pygame.Surface((PANEL.w + pad * 2, PANEL.h + pad * 2), pygame.SRCALPHA)
         rect = pygame.Rect(pad, pad, PANEL.w, PANEL.h)
-        draw.shadow(surf, rect, 28, 24, (0, 8), 130)
-        draw.round_rect(surf, rect, (*theme.SURFACE, 220), 28, 1, (*theme.BORDER, 220))
+        draw.shadow(surf, rect, theme.RADIUS_L, 24, (0, 8), 110)
+        draw.round_rect(surf, rect, (*theme.SURFACE, 235), theme.RADIUS_L)
         gap = GAPS[self.n]
         for r in range(self.n):
             for c in range(self.n):
@@ -193,10 +194,10 @@ class Twofold(GameScene):
     def _celebrate(self):
         self.audio.play("win", 0.7)
         self.flash.trigger(theme.AMBER, 0.2)
-        self.shake.add(0.5)
-        for _ in range(3):
+        self.shake.add(0.3)
+        for _ in range(2):
             self.particles.burst(BOARD.centerx + self.rng.randint(-170, 170), BOARD.centery + self.rng.randint(-120, 120),
-                                 theme.AMBER, 26, 1.3, colors=[theme.AMBER, theme.PINK, theme.CYAN, theme.WHITE])
+                                 theme.AMBER, 16, 1.3, colors=[theme.AMBER, theme.PINK, theme.CYAN, theme.WHITE])
 
     def _tile_appears(self, t: VTile):
         """A merge result or new tile becomes visible: pop, particles, sound."""
@@ -204,7 +205,7 @@ class Twofold(GameScene):
         if t.kind == "merge":
             e = art.exponent(t.value)
             color = art.tile_color(t.value)
-            n = 8 + 2 * min(e, 11)
+            n = 5 + min(e, 9)
             self.particles.emit(x, y, n, color, speed=(80, 120 + 24 * e), life=(0.3, 0.7), size=(2, 4.5), gravity=300,
                                 drag=2.4, kind="square", spin=(-360, 360),
                                 colors=[color, theme.mix(color, theme.WHITE, 0.55), color])
@@ -432,7 +433,7 @@ class Twofold(GameScene):
             w = max(2, int(self.tile_px * s))
             sprite = pygame.transform.smoothscale(sprite, (w, w))
         if art.exponent(t.value) >= 11:
-            draw.glow(surf, (px + ox, py + oy), int(self.cell * 0.85), art.tile_color(t.value), 0.5)
+            draw.glow(surf, (px + ox, py + oy), int(self.cell * 0.85), art.tile_color(t.value), 0.3)
         surf.blit(sprite, sprite.get_rect(center=(round(px + ox), round(py + oy))))
 
     def draw(self, surf):
@@ -471,8 +472,8 @@ class Twofold(GameScene):
     @staticmethod
     def _outlined(surf, text, pos, size, color, alpha=255):
         for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2), (2, 2)):
-            draw_vtext(surf, text, (pos[0] + dx, pos[1] + dy), size, (10, 12, 24), anchor="center", weight=1.1, alpha=alpha)
-        draw_vtext(surf, text, pos, size, color, anchor="center", weight=1.1, alpha=alpha)
+            draw_vtext(surf, text, (pos[0] + dx, pos[1] + dy), size, (10, 12, 24), anchor="center", weight=1.2, alpha=alpha)
+        draw_vtext(surf, text, pos, size, color, anchor="center", weight=1.2, alpha=alpha)
 
     def _draw_pops(self, surf):
         for x, y, text, size, life, mx in self.pops:
@@ -481,33 +482,17 @@ class Twofold(GameScene):
         b = self.banner
         if b is not None:
             text, color, size, life, mx = b
-            age = mx - life
-            k = out_back(clamp(age / 0.3))
-            alpha = int(255 * min(1.0, life / 0.4))
-            w = measure(text, size, 1.1) + 70
-            rect = pygame.Rect(0, 0, int(w * k), int((size + 40) * k))
-            rect.center = (BOARD.centerx, BOARD.y + 90)
-            if rect.w > 4:
-                draw.round_rect(surf, rect, (*theme.BG, int(215 * alpha / 255)), 20, 2, (*color, alpha))
-            if k > 0.6:
-                draw_vtext(surf, text, (BOARD.centerx, BOARD.y + 90), size, color, anchor="center", weight=1.1,
-                           glow=color, glow_strength=0.5, alpha=alpha)
-
-    def _bar(self, surf, rect, frac, color):
-        draw.round_rect(surf, rect, (*theme.SURFACE_3, 230), rect.h // 2)
-        if frac > 0.001:
-            draw.round_rect(surf, (rect.x, rect.y, max(rect.h, int(rect.w * clamp(frac))), rect.h), color, rect.h // 2)
+            alpha = int(255 * min(1.0, life / 0.4, (mx - life) / 0.15 + 0.05))
+            hud.banner(surf, text, (BOARD.centerx, BOARD.y + 90), min(size, 30), color=color, alpha=max(0, alpha))
 
     def _draw_hud(self, surf):
         left, width = PANEL.x, PANEL.w
         best = max((t.value for row in self.grid for t in row if t is not None), default=2)
         goal_frac = art.exponent(best) / art.exponent(self.goal)
-        draw_vtext(surf, f"BEYOND {self.goal:,}" if self.reached and self.state != "won" else f"GOAL  {self.goal:,}",
-                   (left + 4, 40), 16,
-                   theme.AMBER if self.reached else theme.TEXT, weight=1.05)
-        label = f"MODE  {self.mode}"
-        draw_vtext(surf, label, (left + width - 4, 40), 14, theme.TEXT_DIM, anchor="topright")
-        self._bar(surf, pygame.Rect(left, 68, width, 10), min(1.0, goal_frac), theme.AMBER)
+        draw_vtext(surf, f"Beyond {self.goal:,}" if self.reached and self.state != "won" else f"Goal  {self.goal:,}",
+                   (left + 4, 40), 16, theme.TEXT, weight=1.2)
+        draw_vtext(surf, f"Mode  {self.mode}", (left + width - 4, 42), 13, theme.TEXT_DIM, anchor="topright", weight=1.1)
+        hud.bar(surf, pygame.Rect(left, 68, width, 8), min(1.0, goal_frac))
         if not self.started and self.state == "play":
             self.draw_prompt(surf, "Swipe or press an arrow key", y=108)
         # d-pad and undo for mouse and touch players
@@ -518,19 +503,18 @@ class Twofold(GameScene):
         u = rects["undo"]
         hov = self.btn_hover.get("undo", 0.0)
         grow = u.inflate(int(6 * hov), int(4 * hov))
-        draw.round_rect(surf, grow, (*theme.SURFACE_2, 235 if ready else 150), 14, 1,
-                        theme.CYAN if hov > 0.5 and ready else theme.BORDER)
-        icons.draw_icon(surf, "undo", (grow.x + 26, grow.centery), 22, theme.AMBER if ready else theme.TEXT_FAINT)
-        draw_vtext(surf, "UNDO  (U)", (grow.x + 48, grow.centery), 14, theme.TEXT if ready else theme.TEXT_FAINT,
-                   anchor="midleft", weight=1.0)
+        draw.round_rect(surf, grow, theme.mix(theme.SURFACE_2, theme.SURFACE_3, 0.6 * hov), theme.RADIUS_M)
+        icons.draw_icon(surf, "undo", (grow.x + 26, grow.centery), 22, theme.TEXT if ready else theme.TEXT_FAINT)
+        draw_vtext(surf, "Undo", (grow.x + 48, grow.centery), 14, theme.TEXT if ready else theme.TEXT_FAINT,
+                   anchor="midleft", weight=1.1)
         for i in range(UNDOS):
             full = i < self.undos_left
             cx = grow.right - 24 - (UNDOS - 1 - i) * 16
-            draw.circle(surf, theme.AMBER if full else theme.SURFACE_3, (cx, grow.centery), 5)
+            draw.circle(surf, theme.TEXT_DIM if full else theme.SURFACE_3, (cx, grow.centery), 5)
 
     def _chip(self, surf, rect, hover, icon):
         grow = rect.inflate(int(6 * hover), int(4 * hover))
-        draw.round_rect(surf, grow, (*theme.SURFACE_2, 235), 14, 1, theme.CYAN if hover > 0.5 else theme.BORDER)
+        draw.round_rect(surf, grow, theme.mix(theme.SURFACE_2, theme.SURFACE_3, 0.6 * hover), theme.RADIUS_M)
         icons.draw_icon(surf, icon, grow.center, 26, theme.TEXT if hover > 0.5 else theme.TEXT_DIM)
 
     def _draw_prompt(self, surf):
@@ -538,15 +522,19 @@ class Twofold(GameScene):
         draw.dim(surf, int(140 * k))
         card = pygame.Rect(0, 0, 470, 230)
         card.center = (BOARD.centerx, BOARD.centery + 10)
-        draw.shadow(surf, card, 24, 24, (0, 10), 150)
-        draw.round_rect(surf, card, (*theme.SURFACE, 245), 24, 2, theme.AMBER)
-        draw_vtext(surf, f"{self.goal:,}!", (card.centerx, card.y + 52), 40, theme.AMBER, anchor="center", weight=1.1,
-                   glow=theme.AMBER, glow_strength=0.5)
-        draw_vtext(surf, "YOU MADE THE GOAL TILE", (card.centerx, card.y + 94), 14, theme.TEXT, anchor="center")
-        draw_vtext(surf, "KEEP GOING FOR A HIGHER SCORE?", (card.centerx, card.y + 118), 12, theme.TEXT_DIM, anchor="center")
+        draw.shadow(surf, card, 24, 24, (0, 10), 130)
+        draw.round_rect(surf, card, (*theme.SURFACE, 245), theme.RADIUS_L)
+        draw_vtext(surf, f"{self.goal:,}!", (card.centerx, card.y + 52), 36, theme.TEXT, anchor="center", weight=1.25)
+        draw_vtext(surf, "You made the goal tile", (card.centerx, card.y + 94), 14, theme.TEXT, anchor="center",
+                   weight=1.1)
+        draw_vtext(surf, "Keep going for a higher score?", (card.centerx, card.y + 118), 13, theme.TEXT_DIM,
+                   anchor="center", weight=1.05)
         for i, (r, label) in enumerate(zip(self._prompt_rects(), ("Keep going", "Finish"), strict=True)):
             sel = self.prompt_sel == i
-            draw.round_rect(surf, r, theme.AMBER if sel and i == 0 else (theme.SURFACE_3 if not sel else theme.CYAN), 16,
-                            2, theme.WHITE if sel else theme.BORDER)
-            draw_vtext(surf, label.upper(), r.center, 16, theme.TEXT_DARK if sel else theme.TEXT, anchor="center", weight=1.05)
-
+            # the first choice is the primary action: light fill, dark label
+            fill = theme.PRIMARY if i == 0 else (theme.SURFACE_3 if sel else theme.SURFACE_2)
+            draw.round_rect(surf, r, fill, theme.RADIUS_M)
+            if sel:
+                draw.outline_rect(surf, r.inflate(6, 6), theme.FOCUS, theme.RADIUS_M + 2, 2)
+            draw_vtext(surf, label, r.center, 15, theme.TEXT_DARK if i == 0 else theme.TEXT, anchor="center",
+                       weight=1.15)

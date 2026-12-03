@@ -485,7 +485,7 @@ class Player:
         sx, sy = self.shoulder_world()
         ang = self.arm_angle()
         muzzle, lantern = art.draw_blaster(surf, (sx + off[0], sy + off[1]), ang, self.kick, self.charge, g.time, self.facing)
-        g.glow(lantern[0] - off[0], lantern[1] - off[1], 150 + int(self.charge * 80), (255, 190, 100), 0.7)
+        g.glow(lantern[0] - off[0], lantern[1] - off[1], 150 + int(self.charge * 80), (255, 190, 100), 0.55)
         if self.charge > 0.05:
             r = 10 + 14 * self.charge
             draw.glow(surf, muzzle, int(r * 2.6), art.draw_mix((255, 200, 110), (200, 245, 255), self.charge), 0.5 + 0.5 * self.charge)
@@ -875,10 +875,10 @@ class Bat(Enemy):
 
 # ----------------------------------------------------------------------------------------------- boss
 BOSS = {
-    "duchess": dict(name="THE MOURNING DUCHESS", hp=38, cycle=[["fan", "fan", "summon"], ["fan", "ring", "dash", "summon"],
+    "duchess": dict(name="The Mourning Duchess", hp=38, cycle=[["fan", "fan", "summon"], ["fan", "ring", "dash", "summon"],
                                                               ["ring", "dash", "fan", "dash", "summon"]],
                     col=(230, 120, 200)),
-    "regent": dict(name="THE PALE REGENT", hp=52, cycle=[["fan", "rain", "fan"], ["rain", "ring", "dash", "fan"],
+    "regent": dict(name="The Pale Regent", hp=52, cycle=[["fan", "rain", "fan"], ["rain", "ring", "dash", "fan"],
                                                          ["rain", "dash", "ring", "dash", "rain", "fan"]],
                    col=(150, 200, 255)),
 }
@@ -947,7 +947,7 @@ class Boss(Enemy):
             g.shake.add(0.5)
             g.flash.trigger(self.spec["col"], 0.35)
             g.particles.burst(self.x, self.y, self.spec["col"], 40, 1.4)
-            g.floaters.add(self.x, self.y - 100, "ENRAGED" if phase == 2 else "AWAKENED", self.spec["col"], 22)
+            g.floaters.add(self.x, self.y - 100, "Enraged" if phase == 2 else "Awakened", self.spec["col"], 22)
         return True
 
     def update(self, g, dt):

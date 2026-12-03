@@ -16,7 +16,7 @@ GESTURE_COLORS = {
     "fire": (255, 112, 64),
     "water": (84, 150, 255),
 }
-LABELS = {"rock": "ROCK", "paper": "PAPER", "scissors": "SCISSORS", "fire": "FIRE", "water": "WATER"}
+LABELS = {"rock": "Rock", "paper": "Paper", "scissors": "Scissors", "fire": "Fire", "water": "Water"}
 
 
 def _chaikin(points, rounds=2):

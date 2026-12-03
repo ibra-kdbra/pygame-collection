@@ -11,6 +11,7 @@ from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_paragraph, draw_text, draw_vtext, measure
+from ...ui import hud
 from ..base import GameScene
 from . import art, maps, sim
 from .data import (CELL, COLS, ENEMIES, MAX_WAVES, MODE_HINT, MODE_LABEL, ROWS, TOWER_ORDER, TOWERS, tower_stats)
@@ -28,7 +29,6 @@ BTN_UP = pygame.Rect(INFO.x + 10, INFO.bottom - 62, 142, 54)
 BTN_SELL = pygame.Rect(INFO.right - 152, INFO.bottom - 62, 142, 54)
 BTN_MODE = pygame.Rect(INFO.x + 10, INFO.bottom - 116, INFO.w - 20, 44)
 BTN_BUILD = pygame.Rect(INFO.x + 10, INFO.bottom - 62, INFO.w - 20, 54)
-ACCENT = theme.GREEN
 CARD_W, CARD_H = 340, 272
 
 
@@ -95,21 +95,20 @@ class CircuitSiege(GameScene):
         self.cursor = (COLS // 2, ROWS // 2)
         self.place_kind = None
         self.sel_tower = None
-        self.banner = ["BUILD YOUR DEFENCES", "Pick a tower, then a tile. Press N when ready.", 4.0, 4.0]
+        self.banner = ["Build your defences", "Pick a tower, then a tile. Press N when ready.", 4.0, 4.0]
         if not self.endless:
             self.data["last_map"] = maps.MAPS.index(map_def)
             self.save()
 
     def _bake_static(self) -> pygame.Surface:
-        """Background, panel cards and HUD pill frames never change: draw them once."""
+        """Background, the side panel and HUD tiles never change: draw them once."""
         bg = pygame.Surface((WIDTH, HEIGHT))
-        bg.blit(draw.vgradient((WIDTH, HEIGHT), (14, 22, 36), theme.BG), (0, 0))
-        draw.round_rect(bg, PANEL, theme.SURFACE, 16, 1, theme.BORDER)
-        draw.round_rect(bg, INFO, theme.SURFACE_2, 14, 1, theme.BORDER)
-        draw.round_rect(bg, PREVIEW, theme.SURFACE_2, 14, 1, theme.BORDER)
+        bg.blit(draw.vgradient((WIDTH, HEIGHT), theme.BG_2, theme.BG), (0, 0))
+        hud.tile(bg, PANEL)
+        hud.tile(bg, PREVIEW, 255, theme.SURFACE_2)
         wide = 190 if self.endless else 150
         for rect in ((24, 16, 130, 52), (166, 16, 170, 52), (348, 16, 170, 52), (530, 16, wide, 52)):
-            draw.round_rect(bg, rect, theme.SURFACE, 14, 1, theme.BORDER)
+            hud.tile(bg, rect)
         return bg
 
     # ------------------------------------------------------------------ helpers
@@ -452,7 +451,7 @@ class CircuitSiege(GameScene):
             elif k == "kill":
                 en = e[1]
                 col = ENEMIES[en.kind]["color"]
-                n = 18 if en.kind == "boss" else (10 if en.radius > 10 else 5)
+                n = 12 if en.kind == "boss" else (7 if en.radius > 10 else 4)
                 self.particles.emit(GX + en.x, GY + en.y, n, col, speed=(50, 200), life=(0.25, 0.55), size=(2, 4.5),
                                     drag=3.0, colors=[col, theme.WHITE])
                 audio.play("pop", 0.35, pitch=1.0 + random.uniform(-0.1, 0.3), cooldown=0.03)
@@ -461,64 +460,64 @@ class CircuitSiege(GameScene):
                 if en.kind == "boss":
                     self.shake.add(0.7)
                     self.hitstop(0.12)
-                    self.flash.trigger(theme.AMBER, 0.35)
-                    self.particles.burst(GX + en.x, GY + en.y, theme.AMBER, 34, 1.4, glow=False)
+                    self.flash.trigger(theme.AMBER, 0.3)
+                    self.particles.burst(GX + en.x, GY + en.y, theme.AMBER, 22, 1.3, glow=False)
                     audio.play("explode", 0.9)
             elif k == "leak":
                 en = e[1]
                 self.shake_lives = 1.0
                 self.shake.add(0.5 if en.kind == "boss" else 0.22)
-                self.flash.trigger(theme.RED, 0.28 if en.kind == "boss" else 0.14)
+                self.flash.trigger(theme.RED, 0.25 if en.kind == "boss" else 0.1)
                 audio.play("hurt", 0.7, cooldown=0.12)
-                self.particles.emit(GX + min(GW, max(0, en.x)), GY + en.y, 8, theme.RED, speed=(60, 220), life=(0.3, 0.6))
+                self.particles.emit(GX + min(GW, max(0, en.x)), GY + en.y, 6, theme.RED, speed=(60, 220), life=(0.3, 0.6))
             elif k == "splash":
                 _, x, y, r = e
                 self.particles.emit(GX + x, GY + y, 1, theme.ORANGE, speed=(0, 0), life=(0.3, 0.3), size=(r * 0.5, r * 0.5),
                                     end_size=1.0, kind="ring", drag=0)
-                self.particles.emit(GX + x, GY + y, 8, theme.ORANGE, speed=(40, 180), life=(0.2, 0.45), size=(2, 4),
+                self.particles.emit(GX + x, GY + y, 6, theme.ORANGE, speed=(40, 180), life=(0.2, 0.45), size=(2, 4),
                                     drag=3.0)
                 self.shake.add(0.06)
                 audio.play("td_boom", 0.7, pitch=1 + random.uniform(-0.1, 0.1), cooldown=0.08)
             elif k == "build":
                 t = e[1]
-                self.particles.emit(GX + t.x, GY + t.y, 10, TOWERS[t.kind]["color"], speed=(60, 160), life=(0.2, 0.4),
+                self.particles.emit(GX + t.x, GY + t.y, 7, TOWERS[t.kind]["color"], speed=(60, 160), life=(0.2, 0.4),
                                     size=(1.5, 3), drag=3)
                 t.pulse = 1.0
                 audio.play("td_build", 0.8)
             elif k == "upgrade":
                 t = e[1]
                 col = TOWERS[t.kind]["color"]
-                self.particles.emit(GX + t.x, GY + t.y, 14, theme.AMBER, speed=(60, 200), life=(0.3, 0.6), size=(2, 4),
+                self.particles.emit(GX + t.x, GY + t.y, 9, theme.AMBER, speed=(60, 200), life=(0.3, 0.6), size=(2, 4),
                                     drag=2, colors=[theme.AMBER, col, theme.WHITE])
                 audio.play("powerup", 0.5, pitch=0.8 + 0.15 * t.level)
-                self.floaters.add(GX + t.x, GY + t.y - 26, f"TIER {'I' * t.level}", theme.AMBER, 14, 0.9, 30)
+                self.floaters.add(GX + t.x, GY + t.y - 26, f"Tier {'I' * t.level}", theme.AMBER, 14, 0.9, 30)
             elif k == "sell":
                 t, v = e[1], e[2]
-                self.particles.emit(GX + t.x, GY + t.y, 10, theme.AMBER, speed=(50, 140), life=(0.3, 0.5), size=(2, 3.5))
+                self.particles.emit(GX + t.x, GY + t.y, 7, theme.AMBER, speed=(50, 140), life=(0.3, 0.5), size=(2, 3.5))
                 self.floaters.add(GX + t.x, GY + t.y - 18, f"+{v}", theme.AMBER, 16, 0.9, 34)
                 audio.play("coin", 0.7)
             elif k == "wave_start":
                 n = e[1]
                 has_boss = "boss" in self.battle.preview(n)
-                title = f"WAVE {n}" + ("" if self.endless else f" / {MAX_WAVES}")
-                sub = "BOSS INCOMING" if has_boss else ""
+                title = f"Wave {n}" + ("" if self.endless else f" / {MAX_WAVES}")
+                sub = "Boss incoming" if has_boss else ""
                 self.banner = [title, sub, 1.8, 1.8]
                 audio.play("horn" if has_boss else "whoosh", 0.7, pitch=0.6 if has_boss else 1.0)
                 if has_boss:
                     self.shake.add(0.3)
             elif k == "wave_clear":
                 _, n, bonus = e
-                self.floaters.add(GX + GW / 2, GY + 70, f"WAVE CLEARED  +{bonus}", theme.GREEN, 22, 1.4, 20)
+                self.floaters.add(GX + GW / 2, GY + 70, f"Wave cleared  +{bonus}", theme.GREEN, 22, 1.4, 20)
                 audio.play("score", 0.7)
             elif k == "boss_phase":
                 en = e[1]
                 self.shake.add(0.6)
-                self.flash.trigger(theme.RED, 0.3)
-                self.banner = ["OVERSEER ENRAGED", "Faster, and calling runners", 1.6, 1.6]
+                self.flash.trigger(theme.RED, 0.25)
+                self.banner = ["Overseer enraged", "Faster, and calling runners", 1.6, 1.6]
                 audio.play("boom", 0.7)
             elif k == "shield_break":
                 en = e[1]
-                self.particles.emit(GX + en.x, GY + en.y, 8, (120, 170, 255), speed=(80, 200), life=(0.2, 0.4),
+                self.particles.emit(GX + en.x, GY + en.y, 6, (120, 170, 255), speed=(80, 200), life=(0.2, 0.4),
                                     size=(1.5, 3), drag=3)
                 audio.play("zap", 0.3, cooldown=0.08)
             elif k == "heal":
@@ -527,7 +526,7 @@ class CircuitSiege(GameScene):
                                     life=(0.4, 0.7), size=(2, 3), drag=1)
             elif k == "split":
                 en = e[1]
-                self.particles.emit(GX + en.x, GY + en.y, 8, theme.RED, speed=(60, 160), life=(0.2, 0.4), size=(2, 3.5))
+                self.particles.emit(GX + en.x, GY + en.y, 6, theme.RED, speed=(60, 160), life=(0.2, 0.4), size=(2, 3.5))
         ev.clear()
 
     def _next_board(self) -> None:
@@ -544,7 +543,7 @@ class CircuitSiege(GameScene):
             done = b.wave - (1 if b.wave_open else 0)
             stats = [("Waves survived", done), ("Kills", b.kills), ("Towers built", self.max_towers),
                      ("Credits earned", b.earned)]
-            self.game_over(self.score, won=False, title="Board Overrun", subtitle=f"You held out for {done} waves.",
+            self.game_over(self.score, won=False, title="Board overrun", subtitle=f"You held out for {done} waves.",
                            stats=stats)
             return
         if won:
@@ -558,12 +557,12 @@ class CircuitSiege(GameScene):
             if idx + 1 < len(maps.MAPS):
                 nxt = self._next_board
             self.audio.play("win")
-            self.game_over(self.score, won=True, title="Board Secured",
+            self.game_over(self.score, won=True, title="Board secured",
                            subtitle=f"{self.map_def['name']}: {stars} of 3 stars",
                            stats=[("Lives left", f"{b.lives} / 20"), ("Kills", b.kills), ("Stars", f"{stars} / 3"),
                                   ("Credits earned", b.earned)], next_action=nxt, next_label="Next board")
         else:
-            self.game_over(self.score, won=False, title="Core Breached",
+            self.game_over(self.score, won=False, title="Core breached",
                            subtitle=f"Fell on wave {b.wave} of {MAX_WAVES} at {self.map_def['name']}.",
                            stats=[("Wave", f"{b.wave} / {MAX_WAVES}"), ("Kills", b.kills),
                                   ("Towers built", self.max_towers), ("Credits earned", b.earned)])
@@ -585,8 +584,7 @@ class CircuitSiege(GameScene):
     # ------------------------------------------------------------------ select
     def _draw_select(self, surf):
         surf.blit(draw.vgradient((WIDTH, HEIGHT), (14, 24, 38), theme.BG), (0, 0))
-        draw_vtext(surf, "CHOOSE A BOARD", (WIDTH // 2, 40), 28, theme.TEXT, anchor="center", weight=1.1,
-                   glow=ACCENT, glow_strength=0.5)
+        draw_vtext(surf, "Choose a board", (WIDTH // 2, 40), 26, theme.TEXT, anchor="center", weight=1.2)
         draw_text(surf, "Stars come from lives left: 18+ lives = 3, 10+ = 2, any win = 1.", (WIDTH // 2, 74), 15,
                   theme.TEXT_DIM, anchor="center")
         stars = self.data.get("stars", {})
@@ -595,26 +593,23 @@ class CircuitSiege(GameScene):
             sel = i == self.sel_idx
             lift = 4 if sel else 0
             r = r.move(0, -lift)
-            draw.shadow(surf, r, 16, 18, (0, 8), 120)
-            draw.round_rect(surf, r, theme.SURFACE_2 if sel else theme.SURFACE, 16, 3 if sel else 1,
-                            ACCENT if sel else theme.BORDER)
+            draw.round_rect(surf, r, theme.SURFACE_2 if sel else theme.SURFACE, theme.RADIUS_L)
+            if sel:
+                draw.outline_rect(surf, r.inflate(8, 8), (*theme.FOCUS, 235), theme.RADIUS_L + 4, 2)
             prev = art.bake_thumb_board(m, 300, 204)
             surf.blit(prev, (r.x + 20, r.y + 12))
             draw.outline_rect(surf, (r.x + 20, r.y + 12, prev.get_width(), prev.get_height()), (255, 255, 255, 40), 4, 1)
-            draw_vtext(surf, m["name"].upper(), (r.x + 20, r.bottom - 42), 16, theme.TEXT, anchor="topleft", weight=1.0)
+            draw_vtext(surf, m["name"], (r.x + 20, r.bottom - 44), 17, theme.TEXT, anchor="topleft", weight=1.2)
             n = int(stars.get(m["id"], 0))
             for s in range(3):
                 col = theme.AMBER if s < n else theme.TEXT_FAINT
                 icons.draw_icon(surf, "star", (r.right - 32 - (2 - s) * 26, r.bottom - 28), 22, col)
-                if s >= n:
-                    pass
-            # difficulty: pips, plus the word so colour is never the only cue
-            word = ("EASY", "MEDIUM", "HARD")[m["difficulty"] - 1]
-            draw_vtext(surf, word, (r.x + 20, r.bottom - 22), 12, theme.TEXT_DIM, anchor="topleft")
+            word = ("Easy", "Medium", "Hard")[m["difficulty"] - 1]
+            draw_text(surf, word, (r.x + 20, r.bottom - 22), 13, theme.TEXT_DIM, anchor="topleft")
         m = maps.MAPS[self.sel_idx]
         draw_text(surf, m["blurb"], (WIDTH // 2, 678), 16, theme.TEXT, anchor="center")
-        draw_text(surf, "Arrows to choose, Enter or click to deploy", (WIDTH // 2, 702), 14, theme.TEXT_FAINT,
-                  anchor="center")
+        hints = [("Arrows", "Choose"), ("Enter", "Deploy")]
+        hud.keycaps(surf, hints, ((WIDTH - hud.keycaps_width(hints)) // 2, 703))
 
     # ------------------------------------------------------------------ board
     def _draw_board(self, surf, ox, oy):
@@ -701,11 +696,10 @@ class CircuitSiege(GameScene):
         w = 360
         x = GX + (GW - w) // 2
         y = GY + 10
-        draw.round_rect(surf, (x - 8, y - 6, w + 16, 34), (10, 12, 24, 220), 10)
-        draw_vtext(surf, "OVERSEER", (x, y + 2), 12, theme.TEXT_DIM)
-        pygame.draw.rect(surf, (40, 20, 30), (x, y + 18, w, 6), border_radius=3)
-        pygame.draw.rect(surf, (255, 96, 120), (x, y + 18, int(w * clamp(boss.hp / boss.max_hp)), 6), border_radius=3)
-        pygame.draw.line(surf, theme.WHITE, (x + w // 2, y + 16), (x + w // 2, y + 26), 1)
+        hud.tile(surf, (x - 12, y - 6, w + 24, 36))
+        draw_vtext(surf, "OVERSEER", (x, y + 2), 10, theme.TEXT_FAINT, weight=1.05)
+        hud.bar(surf, (x, y + 18, w, 6), clamp(boss.hp / boss.max_hp), theme.RED)
+        pygame.draw.line(surf, theme.TEXT_DIM, (x + w // 2, y + 16), (x + w // 2, y + 26), 1)
 
     def _draw_beam(self, surf, beam, ox, oy):
         kind, pts, life, mx, col, width = beam
@@ -751,7 +745,7 @@ class CircuitSiege(GameScene):
                 seen.add(key)
                 x = GX + max(34, min(GW - 34, px))
                 y = GY + max(14, min(GH - 14, py))
-                draw_vtext(surf, label, (x, y + (26 if py < 40 else -26)), 12, col, anchor="center")
+                draw_vtext(surf, label, (x, y + (26 if py < 40 else -26)), 10, col, anchor="center", weight=1.05)
 
     def _draw_invalid(self, surf, ox, oy):
         key = self.towers_version
@@ -805,41 +799,41 @@ class CircuitSiege(GameScene):
             pygame.draw.line(surf, theme.RED, (x + 10, y + 10), (x + CELL - 10, y + CELL - 10), 3)
             pygame.draw.line(surf, theme.RED, (x + CELL - 10, y + 10), (x + 10, y + CELL - 10), 3)
         if self.place_kind and self.touch_armed and self.input.last_device == "touch":
-            draw_vtext(surf, "TAP AGAIN", (x + CELL / 2, y - 12), 12, theme.AMBER, anchor="center")
+            draw_vtext(surf, "Tap again", (x + CELL / 2, y - 12), 11, theme.AMBER, anchor="center", weight=1.1)
 
     # ------------------------------------------------------------------ HUD
     def _pill(self, surf, rect, icon, value, label, color, shake=0.0, icon_color=None):
+        """One stat in the top row. The tile itself is baked into the static background."""
         rect = pygame.Rect(rect)
         if shake > 0:
             rect = rect.move(int(math.sin(self.time * 60) * 4 * shake), 0)
-        icons.draw_icon(surf, icon, (rect.x + 28, rect.centery), 26, icon_color or color)
-        draw_vtext(surf, label.upper(), (rect.x + 52, rect.y + 10), 12, theme.TEXT_DIM)
-        draw_vtext(surf, str(value), (rect.x + 52, rect.y + 28), 20, color, weight=1.0)
+            hud.tile(surf, rect)
+        icons.draw_icon(surf, icon, (rect.x + 28, rect.centery), 22, icon_color or theme.TEXT_DIM)
+        draw_vtext(surf, label.upper(), (rect.x + 52, rect.y + 14), 10, theme.TEXT_FAINT, weight=1.05)
+        draw_vtext(surf, str(value), (rect.x + 52, rect.y + 32), 20, color, weight=1.15)
 
     def _draw_top(self, surf):
         b = self.battle
         low = b.lives <= 5
         self._pill(surf, (24, 16, 130, 52), "heart", b.lives, "Lives", theme.RED if low else theme.TEXT,
-                   self.shake_lives, theme.RED)
-        self._pill(surf, (166, 16, 170, 52), "bolt", int(round(self.money_show)), "Credits", theme.AMBER)
+                   self.shake_lives, theme.RED if low else theme.TEXT_DIM)
+        self._pill(surf, (166, 16, 170, 52), "bolt", int(round(self.money_show)), "Credits", theme.TEXT)
         wave_txt = f"{b.wave}" if self.endless else f"{b.wave} / {MAX_WAVES}"
         self._pill(surf, (348, 16, 170, 52), "flag", wave_txt, "Wave", theme.TEXT)
         if self.endless:
-            self._pill(surf, (530, 16, 190, 52), "trophy", f"{self.score:,}", "Score", theme.CYAN)
+            self._pill(surf, (530, 16, 190, 52), "trophy", f"{self.score:,}", "Score", theme.TEXT)
         else:
             self._pill(surf, (530, 16, 150, 52), "sword", b.kills, "Kills", theme.TEXT)
-        draw_vtext(surf, self.map_def["name"].upper(), (940, 42), 14, theme.TEXT_DIM, anchor="midleft")
+        draw_vtext(surf, self.map_def["name"], (940, 42), 15, theme.TEXT_DIM, anchor="midleft", weight=1.15)
         hov = self.hover_id == "speed"
         on = self.speed == 2
-        draw.round_rect(surf, SPEED, theme.mix(theme.SURFACE_2, ACCENT, 0.35) if on else
-                        (theme.SURFACE_3 if hov else theme.SURFACE), 14, 2, ACCENT if on else theme.BORDER)
-        draw_vtext(surf, "2X" if on else "1X", (SPEED.x + 34, SPEED.centery), 20, theme.WHITE if on else theme.TEXT,
-                   anchor="center", weight=1.1)
-        icons.draw_icon(surf, "forward", (SPEED.x + 76, SPEED.centery), 24, ACCENT if on else theme.TEXT_DIM)
-        draw_vtext(surf, "F", (SPEED.right - 10, SPEED.bottom - 10), 12, theme.TEXT_FAINT, anchor="bottomright")
+        hud.tile(surf, SPEED, 255, theme.SURFACE_3 if (on or hov) else theme.SURFACE)
+        draw_vtext(surf, "2x" if on else "1x", (SPEED.x + 34, SPEED.centery), 20, theme.TEXT, anchor="center",
+                   weight=1.2)
+        icons.draw_icon(surf, "forward", (SPEED.x + 76, SPEED.centery), 22, theme.ACCENT if on else theme.TEXT_DIM)
 
     def _draw_panel(self, surf):
-        draw_vtext(surf, "BUILD", (PANEL.x + 14, PANEL.y + 12), 12, theme.TEXT_DIM)
+        draw_vtext(surf, "BUILD", (PANEL.x + 14, PANEL.y + 14), 10, theme.TEXT_FAINT, weight=1.05)
         for i, kind in enumerate(TOWER_ORDER):
             self._shop_button(surf, i, kind)
         if self.place_kind:
@@ -862,41 +856,55 @@ class CircuitSiege(GameScene):
         sel = self.place_kind == kind
         hov = self.hover_id == f"shop{i}"
         afford = self.battle.money >= st["cost"]
-        bg = theme.mix(theme.SURFACE_2, st["color"], 0.28) if sel else (theme.SURFACE_3 if hov else theme.SURFACE_2)
-        draw.round_rect(surf, r.move(0, -2 if sel else 0), bg, 10, 2, st["color"] if sel else theme.BORDER)
-        art.draw_tower(surf, kind, 0, r.centerx, r.y + 28 - (2 if sel else 0), -math.pi / 2 + (self.time * 2 if sel else 0))
-        draw_vtext(surf, f"{st['cost']}", (r.centerx, r.bottom - 12), 13, theme.AMBER if afford else theme.RED,
-                   anchor="center", weight=1.0)
-        draw_vtext(surf, str(st["key"]), (r.x + 7, r.y + 8), 12, theme.TEXT_DIM)
+        # Selection is a lighter tile, a small lift and a thin white ring; no coloured outline.
+        r = r.move(0, -2 if sel else 0)
+        hud.tile(surf, r, 255, theme.SURFACE_3 if (sel or hov) else theme.SURFACE_2)
+        if sel:
+            draw.outline_rect(surf, r.inflate(4, 4), (*theme.FOCUS, 220), theme.RADIUS_M + 2, 2)
+        art.draw_tower(surf, kind, 0, r.centerx, r.y + 28, -math.pi / 2 + (self.time * 2 if sel else 0))
+        draw_vtext(surf, f"{st['cost']}", (r.centerx, r.bottom - 12), 13, theme.TEXT if afford else theme.RED,
+                   anchor="center", weight=1.1)
+        draw_vtext(surf, str(st["key"]), (r.x + 7, r.y + 8), 10, theme.TEXT_FAINT, weight=1.05)
         if not afford:
             # slash across the price, so affordability is not colour-only
             pygame.draw.line(surf, theme.RED, (r.centerx - 14, r.bottom - 8), (r.centerx + 14, r.bottom - 16), 1)
 
     def _stat_grid(self, surf, rows, x, y, up_rows=None):
         for i, (label, value) in enumerate(rows):
-            cx = x + (i % 2) * 146
+            cx = x + (i % 2) * 138
             cy = y + (i // 2) * 24
-            draw_vtext(surf, label, (cx, cy), 12, theme.TEXT_DIM)
-            vx = cx + 64
-            draw_vtext(surf, value, (vx, cy - 2), 14, theme.TEXT, weight=1.0)
+            draw_vtext(surf, label, (cx, cy + 1), 10, theme.TEXT_FAINT, weight=1.05)
+            vx = cx + 58
+            draw_vtext(surf, value, (vx, cy - 2), 14, theme.TEXT, weight=1.15)
             if up_rows and up_rows[i] != value:
-                w = measure(value, 14, 1.0)
-                draw_vtext(surf, f">{up_rows[i]}", (vx + w + 5, cy - 2), 12, theme.GREEN, weight=1.0)
+                w = measure(value, 14, 1.15)
+                draw_vtext(surf, f">{up_rows[i]}", (vx + w + 5, cy - 2), 12, theme.GREEN, weight=1.1)
 
     def _info_header(self, surf, kind, level, pips=True):
         st = TOWERS[kind]
         x, y = INFO.x + 14, INFO.y + 14
         art.draw_tower(surf, kind, level, x + 20, y + 22, -math.pi / 2 + math.sin(self.time) * 0.4)
-        draw_vtext(surf, st["name"].upper(), (x + 50, y + 4), 17, theme.TEXT, weight=1.05)
-        draw_vtext(surf, st["role"], (x + 50, y + 30), 12, st["color"], weight=1.0)
+        draw_vtext(surf, st["name"], (x + 50, y + 3), 16, theme.TEXT, weight=1.2)
+        draw_text(surf, st["role"], (x + 50, y + 30), 13, theme.TEXT_DIM)
         if pips:
-            tier = ("BASE", "TIER I", "TIER II", "TIER III")[level]
-            draw_vtext(surf, tier, (INFO.right - 14, y + 30), 12, theme.AMBER if level else theme.TEXT_DIM,
-                       anchor="topright", weight=1.0)
+            tier = ("Base", "Tier I", "Tier II", "Tier III")[level]
+            draw_vtext(surf, tier, (INFO.right - 14, y + 30), 12, theme.TEXT if level else theme.TEXT_FAINT,
+                       anchor="topright", weight=1.1)
+
+    def _button(self, surf, rect, enabled, hov):
+        """Flat button on the info card: lighter when usable, lighter again on hover."""
+        if not enabled:
+            fill = theme.SURFACE
+        elif hov:
+            fill = theme.SURFACE_3
+        else:
+            fill = theme.mix(theme.SURFACE_2, theme.SURFACE_3, 0.6)
+        hud.tile(surf, rect, 255, fill)
 
     def _info_build(self, surf):
         kind = self.place_kind
         st = TOWERS[kind]
+        hud.tile(surf, INFO, 255, theme.SURFACE_2)
         self._info_header(surf, kind, 0, pips=False)
         draw_paragraph(surf, st["blurb"], (INFO.x + 14, INFO.y + 70, INFO.w - 28, 60), 14, theme.TEXT_DIM, 1.35,
                        max_lines=3)
@@ -908,130 +916,118 @@ class CircuitSiege(GameScene):
         afford = b.money >= cost
         enabled = ok and afford
         hov = self.hover_id == "build"
-        label = f"BUILD   {cost}"
-        draw.round_rect(surf, BTN_BUILD, theme.mix(theme.SURFACE_3, st["color"], 0.5) if (enabled and hov) else
-                        (theme.mix(theme.SURFACE_2, st["color"], 0.3) if enabled else theme.SURFACE), 12, 2,
-                        st["color"] if enabled else theme.BORDER)
-        draw_vtext(surf, label, (BTN_BUILD.centerx, BTN_BUILD.centery - 7), 17, theme.TEXT if enabled else theme.TEXT_FAINT,
-                   anchor="center", weight=1.05)
+        label = f"Build  {cost}"
+        self._button(surf, BTN_BUILD, enabled, hov)
         if enabled:
-            hint = "Enter / click" if self.input.last_device != "touch" else "tap the tile again"
+            hint = "Tap the tile again" if self.input.last_device == "touch" else ""
         elif not self.cursor_on:
-            hint = "choose a tile"
+            hint = "Choose a tile"
         elif not ok:
-            hint = b.why_not(c, r) or "pick a free tile"
+            hint = b.why_not(c, r) or "Pick a free tile"
         else:
-            hint = f"need {cost - b.money} more"
-        draw_text(surf, hint, (BTN_BUILD.centerx, BTN_BUILD.centery + 14), 13, theme.TEXT_DIM, anchor="center")
-        draw_text(surf, "X, Backspace or right-click: cancel", (INFO.centerx, BTN_BUILD.y - 14), 13, theme.TEXT_FAINT,
-                  anchor="center")
+            hint = f"Need {cost - b.money} more"
+        ly = BTN_BUILD.centery - (7 if hint else 0)
+        draw_vtext(surf, label, (BTN_BUILD.centerx, ly), 16, theme.TEXT if enabled else theme.TEXT_FAINT,
+                   anchor="center", weight=1.2)
+        if hint:
+            draw_text(surf, hint, (BTN_BUILD.centerx, BTN_BUILD.centery + 14), 13, theme.TEXT_DIM, anchor="center")
 
     def _info_tower(self, surf):
         t = self.sel_tower
         b = self.battle
         st = TOWERS[t.kind]
+        hud.tile(surf, INFO, 255, theme.SURFACE_2)
         self._info_header(surf, t.kind, t.level)
         draw_paragraph(surf, st["blurb"], (INFO.x + 14, INFO.y + 66, INFO.w - 28, 60), 14, theme.TEXT_DIM, 1.3,
                        max_lines=3)
         cur = tower_stats(t.kind, t.level)
         nxt = [v for _, v in tower_stats(t.kind, t.level + 1)] if t.level < 3 else None
         self._stat_grid(surf, cur, INFO.x + 14, INFO.y + 136, nxt)
-        draw_vtext(surf, f"KILLS {t.kills}", (INFO.right - 14, INFO.y + 136 + 48), 12, theme.TEXT_DIM, anchor="topright")
+        draw_vtext(surf, f"KILLS  {t.kills}", (INFO.right - 14, INFO.y + 136 + 48), 10, theme.TEXT_FAINT,
+                   anchor="topright", weight=1.05)
         # targeting
         if t.kind != "field":
-            hov = self.hover_id == "mode"
-            draw.round_rect(surf, BTN_MODE, theme.SURFACE_3 if hov else theme.SURFACE, 10, 1, theme.BORDER)
-            draw_vtext(surf, "TARGET", (BTN_MODE.x + 12, BTN_MODE.centery), 12, theme.TEXT_DIM, anchor="midleft")
-            draw_vtext(surf, MODE_LABEL[t.mode], (BTN_MODE.x + 82, BTN_MODE.centery), 15, theme.TEXT, anchor="midleft",
+            self._button(surf, BTN_MODE, True, self.hover_id == "mode")
+            draw_vtext(surf, "TARGET", (BTN_MODE.x + 14, BTN_MODE.centery), 10, theme.TEXT_FAINT, anchor="midleft",
                        weight=1.05)
-            draw_vtext(surf, "TAB", (BTN_MODE.right - 12, BTN_MODE.centery), 12, theme.TEXT_FAINT, anchor="midright")
-            icons.draw_icon(surf, "shuffle", (BTN_MODE.right - 52, BTN_MODE.centery), 16, theme.TEXT_DIM)
+            draw_vtext(surf, MODE_LABEL[t.mode], (BTN_MODE.x + 86, BTN_MODE.centery), 15, theme.TEXT, anchor="midleft",
+                       weight=1.15)
+            icons.draw_icon(surf, "shuffle", (BTN_MODE.right - 24, BTN_MODE.centery), 16, theme.TEXT_DIM)
         else:
             draw_text(surf, "Aura: affects every enemy in range", (BTN_MODE.centerx, BTN_MODE.centery), 14,
                       theme.TEXT_DIM, anchor="center")
         # upgrade / sell
         cost = t.upgrade_cost
         can = cost is not None and b.money >= cost
-        hov = self.hover_id == "up"
-        draw.round_rect(surf, BTN_UP, theme.mix(theme.SURFACE_3, st["color"], 0.4) if (can and hov) else
-                        (theme.mix(theme.SURFACE_2, st["color"], 0.25) if can else theme.SURFACE), 12, 2,
-                        st["color"] if can else theme.BORDER)
+        self._button(surf, BTN_UP, can, self.hover_id == "up")
         if cost is None:
-            draw_vtext(surf, "MAX TIER", BTN_UP.center, 14, theme.AMBER, anchor="center", weight=1.0)
+            draw_vtext(surf, "Max tier", BTN_UP.center, 14, theme.TEXT_DIM, anchor="center", weight=1.15)
         else:
-            draw_vtext(surf, "UPGRADE", (BTN_UP.centerx, BTN_UP.y + 18), 13, theme.TEXT if can else theme.TEXT_FAINT,
-                       anchor="center", weight=1.0)
-            draw_vtext(surf, f"{cost}   U", (BTN_UP.centerx, BTN_UP.y + 38), 13, theme.AMBER if can else theme.RED,
-                       anchor="center", weight=1.0)
-        hov = self.hover_id == "sell"
-        draw.round_rect(surf, BTN_SELL, theme.SURFACE_3 if hov else theme.SURFACE, 12, 2, theme.BORDER)
-        draw_vtext(surf, "SELL", (BTN_SELL.centerx, BTN_SELL.y + 18), 13, theme.TEXT, anchor="center", weight=1.0)
-        draw_vtext(surf, f"+{t.sell_value}   S", (BTN_SELL.centerx, BTN_SELL.y + 38), 13, theme.AMBER, anchor="center",
-                   weight=1.0)
+            draw_vtext(surf, "Upgrade", (BTN_UP.centerx, BTN_UP.y + 19), 14, theme.TEXT if can else theme.TEXT_FAINT,
+                       anchor="center", weight=1.15)
+            draw_vtext(surf, f"{cost}", (BTN_UP.centerx, BTN_UP.y + 38), 13, theme.TEXT_DIM if can else theme.RED,
+                       anchor="center", weight=1.1)
+        self._button(surf, BTN_SELL, True, self.hover_id == "sell")
+        draw_vtext(surf, "Sell", (BTN_SELL.centerx, BTN_SELL.y + 19), 14, theme.TEXT, anchor="center", weight=1.15)
+        draw_vtext(surf, f"+{t.sell_value}", (BTN_SELL.centerx, BTN_SELL.y + 38), 13, theme.TEXT_DIM, anchor="center",
+                   weight=1.1)
 
     def _info_idle(self, surf):
-        x, y = INFO.x + 16, INFO.y + 16
-        draw_vtext(surf, "HOW TO BUILD", (x, y), 14, theme.TEXT, weight=1.0)
+        """Nothing selected: one short line is all the teaching the panel needs."""
         touch = self.input.last_device == "touch"
-        lines = [
-            ("1-5 or tap a tower above", "choose what to build"),
-            ("Arrows / mouse", "move over a tile") if not touch else ("Tap a tile", "preview its range"),
-            ("Enter or click", "place it (Shift keeps building)") if not touch else ("Tap it again", "to build"),
-            ("Click a tower", "upgrade, sell, retarget"),
-            ("N", "call next wave early for bonus"),
-            ("F", "double speed"),
-        ]
-        yy = y + 32
-        for k, v in lines:
-            draw_vtext(surf, k.upper(), (x, yy), 12, theme.AMBER, weight=1.0)
-            draw_text(surf, v, (x, yy + 15), 14, theme.TEXT_DIM)
-            yy += 40
+        line = "Tap a tower, then a tile to build." if touch else "Pick a tower, then a free tile to build."
+        draw_paragraph(surf, line, (INFO.x + 6, INFO.y + 6, INFO.w - 12, 40), 14, theme.TEXT_DIM, 1.35, max_lines=2)
 
     def _draw_preview(self, surf):
         b = self.battle
         if not b.can_call:
-            draw_vtext(surf, "FINAL WAVE UNDERWAY", (PREVIEW.centerx, PREVIEW.centery), 14, theme.TEXT, anchor="center")
+            draw_text(surf, "Final wave underway", (PREVIEW.centerx, PREVIEW.centery), 15, theme.TEXT, anchor="center")
             return
         n = b.wave + 1
-        draw_vtext(surf, f"NEXT: WAVE {n}", (PREVIEW.x + 14, PREVIEW.y + 12), 13, theme.TEXT, weight=1.0)
+        draw_vtext(surf, f"Next: wave {n}", (PREVIEW.x + 14, PREVIEW.y + 12), 14, theme.TEXT, weight=1.15)
         types = self._preview_types()
         total = sum(c for _, c in types)
-        draw_vtext(surf, f"{total} ENEMIES", (PREVIEW.right - 14, PREVIEW.y + 13), 12, theme.TEXT_DIM, anchor="topright")
+        draw_text(surf, f"{total} enemies", (PREVIEW.right - 14, PREVIEW.y + 11), 13, theme.TEXT_DIM, anchor="topright")
         for (kind, count), r in zip(types, self._preview_rects(), strict=False):
             hov = self.hover_id == f"enemy{types.index((kind, count))}"
             if hov:
                 draw.round_rect(surf, r, (*theme.SURFACE_3, 255), 8)
             icon = art.enemy_icon(kind, 44 if kind == "boss" else 36)
             surf.blit(icon, icon.get_rect(center=(r.centerx, r.y + 26)))
-            draw_vtext(surf, f"x{count}", (r.centerx, r.y + 62), 14, theme.TEXT, anchor="center", weight=1.0)
+            draw_vtext(surf, f"x{count}", (r.centerx, r.y + 62), 14, theme.TEXT, anchor="center", weight=1.1)
 
     def _draw_next(self, surf):
         b = self.battle
         hov = self.hover_id == "next"
         can = b.can_call
-        enabled = can
-        label = "NEXT WAVE"
+        label = "Next wave"
         sub = ""
         if not can:
-            label = "ALL WAVES SENT"
+            label = "All waves sent"
         elif b.wave == 0:
             sub = "Start the first wave"
         elif b.countdown is not None:
-            sub = f"auto in {int(math.ceil(b.countdown))}s   early bonus +{int(b.countdown * 2)}"
+            sub = f"Auto in {int(math.ceil(b.countdown))}s, early bonus +{int(b.countdown * 2)}"
         else:
-            sub = "wave still arriving - no bonus"
-        pulse = 0.5 + 0.5 * math.sin(self.time * 4)
-        col = theme.mix(theme.SURFACE_2, ACCENT, 0.35 + (0.25 * pulse if b.wave == 0 else 0))
-        draw.round_rect(surf, NEXT, theme.mix(col, theme.WHITE, 0.12) if (hov and enabled) else
-                        (col if enabled else theme.SURFACE), 14, 2, ACCENT if enabled else theme.BORDER)
-        draw_vtext(surf, label, (NEXT.x + 20, NEXT.y + 22), 17, theme.TEXT if enabled else theme.TEXT_FAINT,
-                   anchor="midleft", weight=1.1)
+            sub = "Wave still arriving, no bonus"
+        # Before the first wave the button is the one thing to do, so it is the only light-filled control.
+        first = can and b.wave == 0
+        if first:
+            pulse = 0.5 + 0.5 * math.sin(self.time * 4)
+            fill = theme.mix(theme.mix(theme.SURFACE_3, theme.PRIMARY, 0.75), theme.PRIMARY, 0.25 * pulse)
+        elif can:
+            fill = theme.SURFACE_3 if hov else theme.mix(theme.SURFACE_2, theme.SURFACE_3, 0.6)
+        else:
+            fill = theme.SURFACE
+        hud.tile(surf, NEXT, 255, fill)
+        ink = theme.TEXT_DARK if first else (theme.TEXT if can else theme.TEXT_FAINT)
+        soft = theme.mix(theme.TEXT_DARK, fill, 0.35) if first else theme.TEXT_DIM
+        draw_vtext(surf, label, (NEXT.x + 20, NEXT.y + 20), 16, ink, anchor="midleft", weight=1.2)
         if sub:
-            draw_text(surf, sub, (NEXT.x + 20, NEXT.y + 46), 13, theme.TEXT_DIM, anchor="midleft", max_width=240)
-        draw_vtext(surf, "N", (NEXT.right - 18, NEXT.y + 20), 13, theme.TEXT_DIM, anchor="center")
-        if b.countdown is not None and enabled:
+            draw_text(surf, sub, (NEXT.x + 20, NEXT.y + 42), 13, soft, anchor="midleft", max_width=270)
+        if b.countdown is not None and can:
             frac = clamp(b.countdown / 16.0)
-            pygame.draw.rect(surf, ACCENT, (NEXT.x + 10, NEXT.bottom - 6, int((NEXT.w - 20) * frac), 3), border_radius=2)
+            hud.bar(surf, (NEXT.x + 20, NEXT.bottom - 8, NEXT.w - 40, 3), frac, theme.ACCENT, theme.SURFACE)
 
     def _draw_banner(self, surf):
         bn = self.banner
@@ -1041,18 +1037,9 @@ class CircuitSiege(GameScene):
         t = 1 - left / total
         a = clamp(min(t * 6, left * 4, 1.0))
         slide = (1 - out_cubic(clamp(t * 5))) * 30
-        cx, cy = GX + GW // 2, GY + 110 - slide
-        sub_hint = bool(sub)
-        w = max(measure(title, 34, 1.1), measure(sub, 14, 1.0) if sub else 0) + 80
-        rect = pygame.Rect(0, 0, w, 96 if sub_hint else 66)
-        rect.center = (cx, cy)
-        draw.round_rect(surf, rect, (10, 14, 28, int(215 * a)), 16, 2,
-                        (*(theme.RED if "BOSS" in sub or "ENRAGED" in title else ACCENT), int(255 * a)))
-        draw_vtext(surf, title, (cx, rect.y + (30 if sub_hint else 33)), 30, theme.TEXT, anchor="center", weight=1.1,
-                   alpha=int(255 * a))
-        if sub:
-            col = theme.RED if "BOSS" in sub or "ENRAGED" in title else theme.TEXT_DIM
-            draw_text(surf, sub, (cx, rect.y + 70), 16, col, anchor="center", alpha=int(255 * a), bold=True)
+        danger = "boss" in sub.lower() or "enraged" in title.lower()
+        hud.banner(surf, title, (GX + GW // 2, GY + 110 - slide), 26, sub, theme.RED if danger else theme.TEXT,
+                   int(255 * a))
 
     def _draw_tip(self, surf):
         hid = self.hover_id
@@ -1099,9 +1086,9 @@ class CircuitSiege(GameScene):
         if y + h > HEIGHT - 8:
             y = anchor[1] - h - 12
         rect = pygame.Rect(x, y, w, h)
-        draw.shadow(surf, rect, 10, 10, (0, 6), 140)
-        draw.round_rect(surf, rect, (14, 18, 34, 245), 10, 1, theme.BORDER)
-        draw_vtext(surf, title.upper(), (rect.x + 14, rect.y + 12), 12, theme.TEXT, weight=1.0)
+        draw.shadow(surf, rect, 10, 10, (0, 6), 110)
+        draw.round_rect(surf, rect, (*theme.SURFACE_2, 245), theme.RADIUS_M)
+        draw_vtext(surf, title, (rect.x + 14, rect.y + 10), 13, theme.TEXT, weight=1.2)
         yy = rect.y + 32
         for ln in lines:
             draw_text(surf, ln, (rect.x + 14, yy), 14, theme.TEXT_DIM)

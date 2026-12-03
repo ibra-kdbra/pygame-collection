@@ -11,7 +11,8 @@ from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, out_back, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx import three as T
-from ...gfx.text import draw_text, draw_vtext
+from ...gfx.text import draw_text, draw_vtext, fit_vtext
+from ...ui import hud
 from ..base import GameScene
 from .levels import COURSES
 from .physics import FALL_PENALTY, GEM_BONUS, R, Marble
@@ -322,7 +323,7 @@ class MarbleGarden(GameScene):
     def _start_selected(self):
         if not self._unlocked(self.sel):
             self.audio.play("error", 0.5)
-            self.shake.add(0.15)
+            self.shake.add(0.06)
             self._say("Clear the previous course first")
             return
         self.audio.play("click", 0.8)
@@ -511,7 +512,7 @@ class MarbleGarden(GameScene):
                 sp = self._screen_of(gx, 0.45, gz)
                 self.audio.play("pickup", 0.8, pitch=1.0 + 0.12 * min(mb.collected, 5))
                 if sp:
-                    self.particles.burst(sp[0], sp[1], (90, 226, 246), 14, 0.7, glow=False,
+                    self.particles.burst(sp[0], sp[1], (90, 226, 246), 9, 0.7, glow=False,
                                          colors=[(90, 226, 246), (255, 255, 255), (150, 240, 255)])
                     self.floaters.add(sp[0], sp[1] - 14, f"+{GEM_BONUS:g}s", (130, 236, 255), 22, 0.9, 50)
             elif kind == "flag":
@@ -521,8 +522,8 @@ class MarbleGarden(GameScene):
                 fx, fz = view.cell_centre(ev[1])
                 sp = self._screen_of(fx, 0.6, fz)
                 if sp:
-                    self.particles.burst(sp[0], sp[1], (110, 236, 150), 16, 0.8, glow=False)
-                    self.floaters.add(sp[0], sp[1] - 18, "CHECKPOINT", (150, 244, 180), 18, 1.2, 40)
+                    self.particles.burst(sp[0], sp[1], (110, 236, 150), 10, 0.8, glow=False)
+                    self.floaters.add(sp[0], sp[1] - 18, "Checkpoint", (150, 244, 180), 18, 1.2, 40)
             elif kind == "fall":
                 self.phase = "fall"
                 self.phase_t = 0.0
@@ -579,7 +580,7 @@ class MarbleGarden(GameScene):
         ex, ez = self.view.cell_centre(self.course.exit)
         sp = self._screen_of(ex, 0.3, ez)
         if sp:
-            self.particles.burst(sp[0], sp[1], (255, 214, 100), 34, 1.0, glow=False,
+            self.particles.burst(sp[0], sp[1], (255, 214, 100), 22, 1.0, glow=False,
                                  colors=[(255, 214, 100), (255, 255, 255), self.view.pal["accent"]])
         self.flash.trigger((255, 232, 170), 0.16)
 
@@ -647,7 +648,7 @@ class MarbleGarden(GameScene):
             total_ms = max(12000, self.ta_ms)
             score = total_ms
             self.score = score
-            self.game_over(score, won=True, title="Time Attack clear",
+            self.game_over(score, won=True, title="Time attack clear",
                            subtitle="All twelve courses in a row",
                            stats=[("Total", fmt_time(total_ms / 1000.0)), ("Courses", f"{NCOURSES}/{NCOURSES}"),
                                   ("Gems", f"{self.ta_gems}/{self.ta_total_gems}"), ("Falls", self.ta_falls)],
@@ -734,7 +735,7 @@ class MarbleGarden(GameScene):
     def _exit_glow(self, r, pos, pulse):
         def fn(surf, x, y, ppu, _depth):
             rad = int(ppu * (0.85 + 0.25 * pulse))
-            draw.glow(surf, (x, y), rad, (255, 210, 110), 0.3 + 0.18 * pulse)
+            draw.glow(surf, (x, y), rad, (255, 210, 110), 0.24 + 0.12 * pulse)
 
         r.add_sprite(pos, fn, layer=0.35)
 
@@ -853,18 +854,18 @@ class MarbleGarden(GameScene):
     def _draw_hud(self, surf):
         view = self.view
         pal = view.pal
-        accent = pal["accent"]
-        if self.ta:
-            draw_vtext(surf, f"COURSE {self.idx + 1} / {NCOURSES}", (32, 30), 15, theme.TEXT_DIM, weight=1.0)
-        else:
-            draw_vtext(surf, f"COURSE {self.idx + 1}", (32, 30), 15, theme.TEXT_DIM, weight=1.0)
-        draw_vtext(surf, self.course.name.upper(), (32, 54), 24, theme.TEXT, weight=1.0, glow=accent,
-                   glow_strength=0.4, shadow=True)
-        draw_vtext(surf, pal["name"].upper(), (32, 90), 13, accent, weight=1.0)
+        # course name, top left
+        left = pygame.Rect(24, 20, 232, 94 if self.ta else 72)
+        hud.tile(surf, left)
+        label = f"COURSE {self.idx + 1} / {NCOURSES}" if self.ta else f"COURSE {self.idx + 1}"
+        draw_vtext(surf, label, (left.x + 16, left.y + 14), 10, theme.TEXT_FAINT, weight=1.05)
+        draw_text(surf, pal["name"], (left.right - 16, left.y + 19), 13, theme.TEXT_FAINT, anchor="midright")
+        name, nsize = fit_vtext(self.course.name, 20, left.w - 32, min_size=12, weight=1.2)
+        draw_vtext(surf, name, (left.x + 16, left.y + 38), nsize, theme.TEXT, weight=1.2)
         if self.ta:
             tot = (self.ta_ms + self.run_time * 1000) / 1000.0
-            draw_vtext(surf, f"TOTAL {fmt_time(tot)}", (32, 112), 13, theme.TEXT_DIM, weight=1.0)
-        # timer
+            draw_text(surf, f"Total {fmt_time(tot)}", (left.x + 16, left.y + 74), 13, theme.TEXT_DIM, anchor="midleft")
+        # timer, time bar and gems share one tile, top centre
         t = max(0.0, self.time_left)
         low = t < 10 and self.phase in ("run", "ready", "fall")
         pulse = self.low_pulse * 3.0
@@ -873,40 +874,45 @@ class MarbleGarden(GameScene):
             col = mix(theme.TEXT, theme.RED, 0.6 + 0.4 * clamp(pulse))
         if self.gem_pulse > 0:
             col = mix(col, (130, 236, 255), self.gem_pulse)
-        size = 50 + (6 if (low and self.low_pulse > 0.15) else 0)
-        draw_vtext(surf, f"{t:.1f}", (WIDTH // 2, 52), size, col, anchor="center", weight=1.1,
-                   glow=theme.RED if low else accent, glow_strength=0.45, shadow=True)
+        box = pygame.Rect(0, 20, 220, 112)
+        box.centerx = WIDTH // 2
+        hud.tile(surf, box)
+        size = 38 + (4 if (low and self.low_pulse > 0.15) else 0)
+        draw_vtext(surf, f"{t:.1f}", (WIDTH // 2, box.y + 36), size, col, anchor="center", weight=1.2)
         frac = clamp(t / self.limit)
-        bar = pygame.Rect(0, 0, 300, 8)
-        bar.center = (WIDTH // 2, 92)
-        draw.round_rect(surf, bar, (*theme.SURFACE, 200), 4)
-        if frac > 0:
-            fill = bar.copy()
-            fill.w = max(8, int(bar.w * frac))
-            bc = theme.GREEN if frac > 0.5 else (theme.AMBER if frac > STAR2_LEFT * 0.6 else theme.RED)
-            draw.round_rect(surf, fill, bc, 4)
+        bar = pygame.Rect(0, 0, 176, 6)
+        bar.center = (WIDTH // 2, box.y + 70)
+        bc = theme.GREEN if frac > 0.5 else (theme.AMBER if frac > STAR2_LEFT * 0.6 else theme.RED)
+        hud.bar(surf, bar, frac, color=bc)
         # 2-star line on the bar
         mark = bar.x + int(bar.w * STAR2_LEFT)
-        pygame.draw.line(surf, (255, 255, 255), (mark, bar.y - 3), (mark, bar.bottom + 2), 2)
+        pygame.draw.line(surf, theme.TEXT, (mark, bar.y - 3), (mark, bar.bottom + 2), 2)
         # gems
         n = self.total_gems
         got = self.marble.collected
         x0 = WIDTH // 2 - (n - 1) * 11
         for i in range(n):
-            self._draw_gem_icon(surf, (x0 + i * 22, 118), 8, i < got)
-        # right side
+            self._draw_gem_icon(surf, (x0 + i * 22, box.y + 92), 8, i < got)
+        # best time and stars, right
         if self.ta:
-            if self.best is not None:
-                draw_vtext(surf, f"BEST {self.info.fmt(self.best, self.mode)}", (WIDTH - 32, 100), 13, theme.TEXT_DIM,
-                           anchor="topright", weight=1.0)
+            best = self.info.fmt(self.best, self.mode) if self.best is not None else None
         else:
-            best = self._best_time(self.idx)
+            bt = self._best_time(self.idx)
+            best = fmt_time(bt) if bt is not None else None
+        rows = (1 if best is not None else 0) + (0 if self.ta else 1)
+        if rows:
+            right = pygame.Rect(0, 90, 132, 8 + rows * 28)
+            right.right = WIDTH - 24
+            hud.tile(surf, right)
+            y = right.y + 18
             if best is not None:
-                draw_vtext(surf, f"BEST {fmt_time(best)}", (WIDTH - 32, 100), 13, theme.TEXT_DIM,
-                           anchor="topright", weight=1.0)
-            stars = self._stars(self.idx)
-            for i in range(3):
-                icons.draw_icon(surf, "star", (WIDTH - 44 - i * 26, 130), 18, theme.AMBER if i < stars else theme.TEXT_FAINT)
+                draw_text(surf, f"Best {best}", (right.centerx, y), 14, theme.TEXT_DIM, anchor="center")
+                y += 28
+            if not self.ta:
+                stars = self._stars(self.idx)
+                for i in range(3):
+                    icons.draw_icon(surf, "star", (right.centerx - 26 + i * 26, y), 18,
+                                    theme.AMBER if i < stars else theme.TEXT_FAINT)
         for b in self._active_buttons():
             self._draw_button(surf, b)
         self._draw_prompts(surf)
@@ -936,15 +942,14 @@ class MarbleGarden(GameScene):
             self._pill(surf, msg, HEIGHT - 44, a)
             tip = self._tip()
             if tip:
-                self._pill(surf, tip, HEIGHT - 92, 1.0, theme.AMBER)
+                self._pill(surf, tip, HEIGHT - 92, 1.0)
         elif ph == "lose":
-            self._banner(surf, "TIME'S UP", theme.RED)
+            self._banner(surf, "Time's up", theme.RED)
         elif ph == "win":
-            self._banner(surf, "NICE ROLL", theme.AMBER)
+            self._banner(surf, "Nice roll")
         elif ph == "next" and self.banner:
             name, used = self.banner
-            self._banner(surf, f"{name.upper()} CLEAR", theme.AMBER,
-                         f"{fmt_time(used)}s   TOTAL {fmt_time(self.ta_ms / 1000.0)}")
+            self._banner(surf, f"{name} clear", sub=f"{fmt_time(used)}s  \u00b7  Total {fmt_time(self.ta_ms / 1000.0)}")
 
     def _tip(self):
         if self.ta:
@@ -961,17 +966,12 @@ class MarbleGarden(GameScene):
         w = 40 + draw_text(pygame.Surface((1, 1)), text, (0, 0), 16).w
         rect = pygame.Rect(0, 0, w, 40)
         rect.center = (WIDTH // 2, y)
-        draw.round_rect(surf, rect, (*theme.SURFACE, int(220 * k)), 20, 1, (*theme.BORDER, a))
+        hud.tile(surf, rect, alpha=int(228 * k))
         draw_text(surf, text, rect.center, 16, color, anchor="center", alpha=a)
 
-    def _banner(self, surf, text, color, sub=""):
+    def _banner(self, surf, text, color=theme.TEXT, sub=""):
         k = out_back(clamp(self.phase_t / 0.35)) if self.phase != "win" else out_back(clamp(self.win_t / 0.35))
-        size = int(46 * clamp(k, 0.2, 1.2))
-        draw_vtext(surf, text, (WIDTH // 2, HEIGHT // 2 - 8), size, color, anchor="center", weight=1.2, glow=color,
-                   glow_strength=0.5, shadow=True)
-        if sub:
-            draw_vtext(surf, sub, (WIDTH // 2, HEIGHT // 2 + 38), 18, theme.TEXT, anchor="center", weight=1.0,
-                       shadow=True)
+        hud.banner(surf, text, (WIDTH // 2, HEIGHT // 2 - 8), 30, sub=sub, color=color, alpha=int(255 * clamp(k)))
 
     def _draw_button(self, surf, b):
         inp = self.input
@@ -980,10 +980,8 @@ class MarbleGarden(GameScene):
         k = clamp(b.press)
         rect = b.rect.inflate(int(-6 * k), int(-6 * k))
         a = 235 if hover or not keyboard else 170
-        draw.round_rect(surf, rect, (*(theme.SURFACE_3 if hover else theme.SURFACE_2), a), 14, 1, (*theme.BORDER, a))
+        draw.round_rect(surf, rect, (*(theme.SURFACE_3 if hover else theme.SURFACE_2), a), theme.RADIUS_M)
         icons.draw_icon(surf, b.icon, rect.center, min(rect.w, rect.h) - 24, theme.TEXT if hover else theme.TEXT_DIM)
-        if b.label and keyboard:
-            draw_vtext(surf, b.label, (rect.centerx, rect.bottom + 12), 11, theme.TEXT_FAINT, anchor="center")
 
     # -- select screen
     def _draw_select(self, surf):
@@ -998,26 +996,24 @@ class MarbleGarden(GameScene):
             tilt = (0.0, 0.0)
         dist = self._fit_dist(view, 540, 290)
         self._draw_scene(surf, view, mb, tilt, center=(960, 392), dist=dist, rise=clamp(self.sel_t / 0.5))
-        draw_vtext(surf, "MARBLE GARDEN", (56, 44), 34, theme.TEXT, weight=1.1, glow=theme.GREEN, glow_strength=0.5,
-                   shadow=True)
-        draw_vtext(surf, "SELECT A COURSE", (58, 92), 14, theme.TEXT_DIM, weight=1.0)
+        draw_vtext(surf, "Marble Garden", (56, 44), 30, theme.TEXT, weight=1.2)
+        draw_text(surf, "Choose a course", (58, 84), 15, theme.TEXT_DIM)
         total = self._total_stars()
         icons.draw_icon(surf, "star", (66, 140), 24, theme.AMBER)
-        draw_vtext(surf, f"{total} / {NCOURSES * 3}", (88, 140), 20, theme.TEXT, anchor="midleft", weight=1.0)
+        draw_vtext(surf, f"{total} / {NCOURSES * 3}", (88, 140), 20, theme.TEXT, anchor="midleft", weight=1.15)
         for n in range(NCOURSES):
             self._draw_card(surf, n)
-        draw_vtext(surf, f"COURSE {i + 1}", (700, 50), 14, theme.TEXT_DIM, weight=1.0)
-        draw_vtext(surf, c.name.upper(), (700, 74), 30, theme.TEXT, weight=1.1, glow=pal["accent"],
-                   glow_strength=0.4, shadow=True)
+        draw_vtext(surf, f"COURSE {i + 1}", (700, 50), 10, theme.TEXT_FAINT, weight=1.05)
+        draw_vtext(surf, c.name, (700, 72), 28, theme.TEXT, weight=1.2)
         bt = self._best_time(i)
-        info = f"LIMIT {int(c.time_limit)}S   GEMS {len(c.gems)}" + (f"   BEST {fmt_time(bt)}S" if bt is not None else "")
-        draw_vtext(surf, info, (700, 120), 14, theme.TEXT_DIM, weight=1.0)
-        draw_text(surf, self._features(c), (700, 146), 14, theme.TEXT_DIM)
+        info = f"Limit {int(c.time_limit)}s   Gems {len(c.gems)}" + (f"   Best {fmt_time(bt)}s" if bt is not None else "")
+        draw_text(surf, info, (700, 116), 15, theme.TEXT_DIM)
+        draw_text(surf, self._features(c), (700, 142), 14, theme.TEXT_DIM)
         if not self._unlocked(i):
             icons.draw_icon(surf, "lock", (960, 392), 56, theme.TEXT_FAINT)
         else:
-            draw_vtext(surf, "ENTER / CLICK TO PLAY", (960, HEIGHT - 70), 14, theme.TEXT_DIM, anchor="center",
-                       weight=1.0, alpha=int(150 + 100 * math.sin(self.time * 4)))
+            hints = [("Enter", "Play")]
+            hud.keycaps(surf, hints, (960 - hud.keycaps_width(hints) // 2, HEIGHT - 52))
         if self.toast_t > 0:
             draw_text(surf, self.toast, (960, HEIGHT - 100), 15, theme.AMBER, anchor="center")
         self.draw_fx(surf)
@@ -1044,15 +1040,14 @@ class MarbleGarden(GameScene):
         stars = self._stars(n)
         c = COURSES[n]
         pal = PALETTES[c.world % len(PALETTES)]
-        if sel:
-            rect = rect.inflate(6, 6)
         bg = theme.SURFACE_3 if sel else theme.SURFACE
-        draw.round_rect(surf, rect, (*bg, 235 if unlocked else 150), 14, 2 if sel else 1,
-                        pal["accent"] if sel else (*theme.BORDER, 200))
+        draw.round_rect(surf, rect, (*bg, 235 if unlocked else 150), theme.RADIUS_M)
+        if sel:
+            draw.outline_rect(surf, rect.inflate(4, 4), theme.FOCUS, theme.RADIUS_M + 2, 2)
         mini = pygame.Rect(rect.x + 10, rect.y + 10, rect.w - 20, 58)
         self._minimap(surf, c, pal, mini, unlocked)
         col = theme.TEXT if unlocked else theme.TEXT_FAINT
-        draw_vtext(surf, f"{n + 1}", (rect.x + 14, rect.y + 78), 16, col, weight=1.1)
+        draw_vtext(surf, f"{n + 1}", (rect.x + 14, rect.y + 78), 16, col, weight=1.15)
         nx = 36 if n < 9 else 46
         draw_text(surf, c.name, (rect.x + nx, rect.y + 76), 13, col, max_width=rect.w - nx - 8)
         if unlocked:
@@ -1061,8 +1056,8 @@ class MarbleGarden(GameScene):
                                 theme.AMBER if k < stars else theme.TEXT_FAINT)
             bt = self._best_time(n)
             if bt is not None:
-                draw_vtext(surf, fmt_time(bt) + "S", (rect.right - 12, rect.bottom - 16), 11, theme.TEXT_DIM,
-                           anchor="midright")
+                draw_text(surf, fmt_time(bt) + "s", (rect.right - 12, rect.bottom - 16), 12, theme.TEXT_DIM,
+                          anchor="midright")
         else:
             icons.draw_icon(surf, "lock", (rect.x + 24, rect.bottom - 16), 16, theme.TEXT_FAINT)
 

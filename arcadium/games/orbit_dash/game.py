@@ -10,7 +10,7 @@ import pygame
 from ...config import CENTER, HEIGHT, WIDTH
 from ...core.tween import clamp, damp, lerp_color
 from ...gfx import draw, theme
-from ...gfx.text import draw_vtext
+from ...ui import hud
 from ..base import GameScene
 
 RING_STEP = 72
@@ -89,8 +89,8 @@ class OrbitDash(GameScene):
             for r, s in zip(self.rings, old, strict=False):
                 r.speed = math.copysign(abs(r.speed), s)
             self.app.audio.play("powerup", 0.7)
-            self.floaters.add(CENTER[0], CENTER[1] - OUTER - 30, f"LEVEL {stage + 1}", theme.WHITE, 22, 1.4, 30)
-            self.flash.trigger(STAGE_COLORS[stage % len(STAGE_COLORS)], 0.25)
+            self.floaters.add(CENTER[0], CENTER[1] - OUTER - 30, f"Level {stage + 1}", theme.WHITE, 22, 1.4, 30)
+            self.flash.trigger(STAGE_COLORS[stage % len(STAGE_COLORS)], 0.2)
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -114,9 +114,9 @@ class OrbitDash(GameScene):
     def die(self, pos):
         self.state = "dead"
         self.hitstop(0.09)
-        self.shake.add(0.75)
-        self.flash.trigger(theme.RED, 0.45)
-        self.particles.burst(pos[0], pos[1], theme.WHITE, 36, 1.3, colors=[theme.WHITE, self.color, theme.RED])
+        self.shake.add(0.6)
+        self.flash.trigger(theme.RED, 0.3)
+        self.particles.burst(pos[0], pos[1], theme.WHITE, 22, 1.2, colors=[theme.WHITE, self.color, theme.RED])
         self.app.audio.play("boom")
         self.game_over(stats=[("Dashes", self.taps), ("Level", self.stage + 1), ("Best streak", self.best_streak)])
 
@@ -141,7 +141,7 @@ class OrbitDash(GameScene):
             # the streak rewards rhythm: idle on the hub too long and it resets
             self.home_time += dt
             if self.home_time > 1.4 and self.streak >= 3:
-                self.floaters.add(CENTER[0], CENTER[1] - 50, "STREAK LOST", theme.TEXT_DIM, 14, 0.8)
+                self.floaters.add(CENTER[0], CENTER[1] - 50, "Streak lost", theme.TEXT_DIM, 14, 0.8)
                 self.streak = 0
             elif self.home_time > 1.4:
                 self.streak = 0
@@ -176,7 +176,7 @@ class OrbitDash(GameScene):
                     if d < PLAYER_R + HAZARD_R + 14 and self.near_miss_cd <= 0:
                         self.near_miss_cd = 0.4
                         self.score += 1
-                        self.floaters.add(px, py - 30, "CLOSE! +1", theme.AMBER, 16, 0.8)
+                        self.floaters.add(px, py - 30, "Close! +1", theme.AMBER, 16, 0.8)
                         self.app.audio.play("zap", 0.5)
                         self.particles.sparks(px, py, theme.AMBER, 8)
 
@@ -186,10 +186,10 @@ class OrbitDash(GameScene):
         gain = 1 + (self.streak >= 5) + (self.streak >= 10)
         self.score += gain
         tx, ty = self.target_pos
-        self.particles.burst(tx, ty, theme.AMBER, 26, 1.0, colors=[theme.AMBER, theme.WHITE, self.color])
+        self.particles.burst(tx, ty, theme.AMBER, 14, 0.9, colors=[theme.AMBER, theme.WHITE, self.color])
         self.floaters.add(tx, ty - 28, f"+{gain}", theme.WHITE, 22)
         self.app.audio.play("coin", 0.8, pitch=1.0 + min(self.streak, 12) * 0.04)
-        self.shake.add(0.12)
+        self.shake.add(0.05)
         self.ring_pulse[RINGS - 1] = 1.0
         self.state = "back"
         self._pick_target()
@@ -212,8 +212,8 @@ class OrbitDash(GameScene):
 
     def draw(self, surf):
         ox, oy = self.shake.offset
-        surf.blit(draw.vgradient((WIDTH, HEIGHT), theme.mix(theme.BG_2, self.color, 0.12), theme.BG), (0, 0))
-        draw.glow(surf, (CENTER[0] + ox, CENTER[1] + oy), OUTER + 140, self.color, 0.16)
+        surf.blit(draw.vgradient((WIDTH, HEIGHT), theme.mix(theme.BG_2, self.color, 0.05), theme.BG), (0, 0))
+        draw.glow(surf, (CENTER[0] + ox, CENTER[1] + oy), OUTER + 60, self.color, 0.09)
         surf.blit(self._static_layer(), (ox, oy))
         for i, p in enumerate(self.ring_pulse):
             if p > 0.02:
@@ -227,14 +227,14 @@ class OrbitDash(GameScene):
             draw.line(surf, (*theme.AMBER, int(110 * a)), (CENTER[0] + ox, CENTER[1] + oy), (tx, ty), 2)
         pop = clamp(getattr(self, "target_pop", 1.0))
         r = 9 * (0.6 + 0.4 * pop) + 1.5 * math.sin(self.time * 7)
-        draw.glow(surf, (tx, ty), int(46 * pop) + 4, theme.AMBER, 0.9)
+        draw.glow(surf, (tx, ty), int(30 * pop) + 4, theme.AMBER, 0.5)
         draw.circle(surf, theme.AMBER, (tx, ty), r)
         draw.circle(surf, theme.WHITE, (tx, ty), r * 0.45)
         # hazards
         hz = theme.mix(theme.RED, theme.PINK, 0.4)
         for ring in self.rings:
             for hx, hy in ring.positions():
-                draw.glow(surf, (hx + ox, hy + oy), 38, hz, 0.55)
+                draw.glow(surf, (hx + ox, hy + oy), 24, hz, 0.3)
                 draw.circle(surf, hz, (hx + ox, hy + oy), HAZARD_R)
                 draw.circle(surf, theme.mix(hz, theme.WHITE, 0.6), (hx + ox - 4, hy + oy - 4), 4)
         # hub
@@ -246,14 +246,16 @@ class OrbitDash(GameScene):
                 k = (i + 1) / (len(self.trail) + 1)
                 draw.circle(surf, theme.mix(theme.BG, theme.CYAN, k), (x + ox, y + oy), PLAYER_R * k)
             px, py = self.player_pos
-            draw.glow(surf, (px + ox, py + oy), 44, theme.CYAN, 0.8)
+            draw.glow(surf, (px + ox, py + oy), 28, theme.CYAN, 0.45)
             draw.circle(surf, theme.WHITE, (px + ox, py + oy), PLAYER_R)
         self.draw_fx(surf, (0, 0))
-        # HUD
-        self.draw_score(surf, center=(140, 90), size=56, label="score", glow=self.color)
-        self.draw_best(surf, (140, 160), anchor="center")
+        # HUD: standard tiles in the top corners
+        hud.stat(surf, pygame.Rect(32, 28, 140, 72), "Score", self.info.fmt(self.score, self.mode), size=30)
+        best = self.best
+        if best is not None:
+            hud.stat(surf, pygame.Rect(32, 108, 140, 64), "Best", self.info.fmt(best, self.mode), size=22)
+        hud.stat(surf, pygame.Rect(WIDTH - 32 - 140, 28, 140, 72), "Level", self.stage + 1, size=30)
         if self.streak >= 3:
-            draw_vtext(surf, f"STREAK x{self.streak}", (WIDTH - 140, 90), 20, theme.AMBER, anchor="center", weight=1.0)
-        draw_vtext(surf, f"LEVEL {self.stage + 1}", (WIDTH - 140, 130), 14, theme.TEXT_DIM, anchor="center")
+            hud.stat(surf, pygame.Rect(WIDTH - 32 - 140, 108, 140, 64), "Streak", f"x{self.streak}", size=22)
         if not self.started:
             self.draw_prompt(surf, "Tap or press Space to dash")

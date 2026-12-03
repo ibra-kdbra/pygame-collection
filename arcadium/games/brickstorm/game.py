@@ -7,10 +7,10 @@ import random
 
 import pygame
 
-from ...config import WIDTH
 from ...core.tween import clamp, damp, out_cubic
 from ...gfx import draw, icons, theme
-from ...gfx.text import draw_vtext
+from ...gfx.text import draw_text, draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import art
 from .levels import LEVELS, get_stage, parse
@@ -142,7 +142,9 @@ class Brickstorm(GameScene):
             self.data["highest"] = n
             self.save()
         spec = get_stage(n, self.endless, self.seed)
-        self.stage_name = spec["name"]
+        # Level names are stored in title case; the interface shows sentence case.
+        name = spec["name"]
+        self.stage_name = name[:1] + name[1:].lower()
         self.bricks = []
         self.by_row = {}
         for col, row, kind, hp, color in parse(spec["rows"]):
@@ -437,7 +439,6 @@ class Brickstorm(GameScene):
         self.audio.play("bk_pad", 0.9, pitch=1.0 + 0.05 * off)
         self.particles.emit(b.x, PAD_TOP, 5, theme.CYAN, speed=(50, 200), angle=(200, 340), life=(0.15, 0.3),
                             size=(1.5, 3), drag=3)
-        self.shake.add(0.04)
         if self.timers["sticky"] > 0:
             b.stuck = True
             b.off = b.x - self.px
@@ -503,7 +504,6 @@ class Brickstorm(GameScene):
             self.audio.play("bk_tough", 0.8, pitch=1.0 + 0.04 * br.hp)
             col = art.TOUGH_COLORS.get(br.maxhp, theme.WHITE)
             self._chips(cx, cy, col, 5)
-            self.shake.add(0.05)
             return
         br.alive = False
         self.broken += 1
@@ -516,7 +516,7 @@ class Brickstorm(GameScene):
                           14 if m == 1 else 17, 0.7, 36)
         step = min(12, ball.combo) if ball else 0
         self.audio.play("bk_brick", 0.9, pitch=round(1.0 + 0.05 * step, 2))
-        self.shake.add(0.06)
+        self.shake.add(0.04)
         if br.kind == "x":
             self._detonate(br, m)
         else:
@@ -537,7 +537,7 @@ class Brickstorm(GameScene):
         self.audio.play("explode", 0.55, pitch=1.2, cooldown=0.04)
         self.particles.emit(cx, cy, 1, theme.AMBER, kind="ring", size=(BW * 1.7,) * 2, end_size=0.15,
                             life=(0.3, 0.3), speed=(0, 0), drag=0)
-        self.particles.burst(cx, cy, theme.ORANGE, 20, 0.9, glow=False, colors=[theme.ORANGE, theme.AMBER, theme.RED])
+        self.particles.burst(cx, cy, theme.ORANGE, 14, 0.8, glow=False, colors=[theme.ORANGE, theme.AMBER, theme.RED])
         for other in self.bricks:
             if other.alive and other is not br and other.kind != "m" and abs(other.col - br.col) <= 1 \
                     and abs(other.row - br.row) <= 1 and not any(p[1] is other for p in self.pending):
@@ -662,8 +662,8 @@ class Brickstorm(GameScene):
         self.hitstop(0.08)
         self.flash.trigger(theme.RED, 0.3)
         self.audio.play("hurt", 0.8)
-        self.particles.burst(self.px, PAD_TOP + 10, theme.RED, 22, 0.9, glow=False)
-        self.floaters.add(self.px, PAD_TOP - 50, "BALL LOST", theme.RED, 20, 1.0, 30)
+        self.particles.burst(self.px, PAD_TOP + 10, theme.RED, 14, 0.8, glow=False)
+        self.floaters.add(self.px, PAD_TOP - 50, "Ball lost", theme.RED, 20, 1.0, 30)
         self.caps.clear()
         self.bolts.clear()
         if self.lives <= 0:
@@ -674,7 +674,7 @@ class Brickstorm(GameScene):
 
     def _finish(self, won: bool):
         mins, secs = divmod(int(self.play_time), 60)
-        self.game_over(won=won, title="Storm Cleared" if won else None,
+        self.game_over(won=won, title="Storm cleared" if won else None,
                        subtitle="All 20 stages complete" if won else "",
                        stats=[("Stage", self.stage), ("Bricks broken", self.broken), ("Best chain", self.best_combo),
                               ("Time", f"{mins}:{secs:02d}")], delay=1.0)
@@ -686,9 +686,9 @@ class Brickstorm(GameScene):
         self.bolts.clear()
         self.audio.play("clear", 0.8)
         self.audio.play("win", 0.5)
-        self.flash.trigger(theme.WHITE, 0.25)
+        self.flash.trigger(theme.WHITE, 0.2)
         for b in self.balls:
-            self.particles.burst(b.x, b.y, theme.WHITE, 12, 0.7, glow=False)
+            self.particles.burst(b.x, b.y, theme.WHITE, 8, 0.6, glow=False)
         self.balls = []
         par = 40 + self.total_bricks * 1.4
         speed_bonus = int(max(0.0, par - self.stage_time) * 6)
@@ -725,7 +725,7 @@ class Brickstorm(GameScene):
                 self.tally_shown += 1
                 self.score += val
                 self.audio.play("score", 0.6, pitch=1.0 + 0.1 * self.tally_shown)
-                self.particles.burst(FIELD.centerx + 120, 330 + 34 * self.tally_shown, theme.AMBER, 6, 0.5,
+                self.particles.burst(FIELD.centerx + 120, 330 + 34 * self.tally_shown, theme.AMBER, 4, 0.5,
                                      glow=False)
             if self.tally_shown >= len(self.tally):
                 self.tally_ready = True
@@ -753,7 +753,7 @@ class Brickstorm(GameScene):
 
     def _draw_world(self, surf, ox, oy):
         for x, y, a in self.wall_flash:
-            draw.glow(surf, (x + ox, y + oy), 26, theme.WHITE, 0.45 * a)
+            draw.glow(surf, (x + ox, y + oy), 18, theme.WHITE, 0.35 * a)
         intro = self.stage_t
         for br in self.bricks:
             if not br.alive:
@@ -774,7 +774,7 @@ class Brickstorm(GameScene):
             spr = art.capsule(kind)
             wob = math.sin(age * 6) * 2
             col = art.CAPSULES[kind][0]
-            draw.glow(surf, (x + ox, y + oy), 34, col, 0.45)
+            draw.glow(surf, (x + ox, y + oy), 24, col, 0.3)
             surf.blit(spr, (x - CAPSULE_W / 2 + ox, y - CAPSULE_H / 2 + wob + oy))
         # lasers
         for x, y in self.bolts:
@@ -784,8 +784,8 @@ class Brickstorm(GameScene):
         if self.state != "tally":
             w = max(40, int(round(self.pad_w / 4)) * 4)
             spr = art.paddle(w, self.timers["laser"] > 0, self.timers["sticky"] > 0, self.timers["shrink"] > 0)
-            draw.glow(surf, (self.px + ox, PAD_TOP + 8 + oy), int(w * 0.65), theme.ORANGE if self.timers["shrink"] > 0
-                      else theme.CYAN, 0.28)
+            draw.glow(surf, (self.px + ox, PAD_TOP + 8 + oy), int(w * 0.5), theme.ORANGE if self.timers["shrink"] > 0
+                      else theme.CYAN, 0.18)
             surf.blit(spr, (self.px - w / 2 + ox, PAD_TOP - 8 + oy))
         # balls
         hot = self.cur_speed > self.base_speed + 90
@@ -794,7 +794,7 @@ class Brickstorm(GameScene):
                 k = (i + 1) / (len(b.trail) + 1)
                 d = draw.circle_surface(BALL_R * k * 0.9, (255, 255, 255, int(70 * k)))
                 surf.blit(d, (tx + ox - d.get_width() / 2, ty + oy - d.get_height() / 2))
-            draw.glow(surf, (b.x + ox, b.y + oy), 26, theme.AMBER if hot else theme.CYAN, 0.55)
+            draw.glow(surf, (b.x + ox, b.y + oy), 20, theme.AMBER if hot else theme.CYAN, 0.4)
             spr = art.ball_sprite(BALL_R, hot)
             surf.blit(spr, (b.x + ox - spr.get_width() / 2, b.y + oy - spr.get_height() / 2))
             if b.stuck and b.serve:
@@ -816,52 +816,42 @@ class Brickstorm(GameScene):
     def _draw_hud(self, surf):
         # stage name and picker
         cy = FIELD.y + 26
-        label = f"STAGE {self.stage}  /  {self.stage_name.upper()}"
-        alpha = 255
-        draw_vtext(surf, label, (FIELD.centerx, cy), 14, theme.TEXT_DIM, anchor="center", weight=1.0, alpha=alpha)
+        draw_vtext(surf, f"Stage {self.stage}  /  {self.stage_name}", (FIELD.centerx, cy), 14, theme.TEXT_DIM,
+                   anchor="center", weight=1.1)
         if self._can_pick():
             lr, rr = self._picker_rects()
             mouse = self.input.mouse_pos
             for rect, name, ok in ((lr, "chevron_left", self.stage > 1), (rr, "chevron_right", self.stage < self.highest)):
                 hov = rect.collidepoint(mouse) and self.input.last_device in ("mouse", "touch")
-                draw.round_rect(surf, rect, (*theme.SURFACE_2, 230 if hov else 170), 10, 1, (*theme.BORDER, 220))
+                draw.round_rect(surf, rect, theme.SURFACE_3 if hov else theme.SURFACE_2, theme.RADIUS_S)
                 icons.draw_icon(surf, name, rect.center, 20, theme.TEXT if ok else theme.TEXT_FAINT, 2.4)
-            if self.input.last_device not in ("mouse", "touch"):
-                draw_vtext(surf, "Q / E  CHOOSE STAGE", (FIELD.centerx, cy + 24), 11, theme.TEXT_FAINT, anchor="center")
-        # right panel: lives and chain
-        right_cx = (FIELD.right + WIDTH) // 2
-        box = pygame.Rect(0, 0, 180, 74)
-        box.midtop = (right_cx, 70 + 86 * (4 if self.best is not None else 3))
-        draw.round_rect(surf, box, (*theme.SURFACE, 200), 14)
-        draw_vtext(surf, "LIVES", (box.centerx, box.y + 20), 12, theme.TEXT_DIM, anchor="center")
+        # right panel: lives and chain, below the shared score / best / stage / bricks tiles
+        first = 4 if self.best is not None else 3
+        box = self.side_slot(FIELD, first)
+        self.draw_stat_box(surf, box, "Lives")
         n = max(START_LIVES, self.lives)
         for i in range(n):
             x = box.centerx + (i - (n - 1) / 2) * 30
             pop = 1.0 + 0.4 * self.life_flash if i == self.lives else 1.0
-            art.heart(surf, (x, box.y + 50), int(22 * pop), i < self.lives)
-        box2 = box.move(0, 86)
-        draw.round_rect(surf, box2, (*theme.SURFACE, 200), 14)
+            art.heart(surf, (x, box.y + 46), int(22 * pop), i < self.lives)
         best_live = max((b.combo for b in self.balls), default=0)
-        draw_vtext(surf, "CHAIN", (box2.centerx, box2.y + 20), 12, theme.TEXT_DIM, anchor="center")
         m = 1 + min(4, best_live // 4)
-        draw_vtext(surf, f"{best_live}  x{m}", (box2.centerx, box2.y + 48), 26, theme.AMBER if m > 1 else theme.TEXT,
-                   anchor="center", weight=1.1)
+        self.draw_stat_box(surf, self.side_slot(FIELD, first + 1), "Chain", f"{best_live}  x{m}",
+                           theme.AMBER if m > 1 else theme.TEXT)
         # left panel: active effects
         y = 470
-        names = {"wide": "WIDE", "slow": "SLOW", "laser": "LASER", "sticky": "STICKY", "shrink": "SHRINK"}
         for key, t in self.timers.items():
             if t <= 0:
                 continue
             col = art.CAPSULES[key][0]
             chip = pygame.Rect(0, 0, 180, 36)
             chip.midtop = (FIELD.x // 2, y)
-            draw.round_rect(surf, chip, (*theme.SURFACE, 220), 10, 1, (*col, 200))
+            hud.tile(surf, chip)
             small = pygame.transform.smoothscale(art.capsule(key), (42, 20))
             surf.blit(small, (chip.x + 8, chip.y + 8))
-            draw_vtext(surf, names[key], (chip.x + 58, chip.y + 12), 12, theme.TEXT, anchor="midleft")
-            frac = clamp(t / TIMERS[key])
-            pygame.draw.rect(surf, theme.SURFACE_3, (chip.x + 58, chip.y + 24, 112, 5), border_radius=2)
-            pygame.draw.rect(surf, col, (chip.x + 58, chip.y + 24, int(112 * frac), 5), border_radius=2)
+            draw_vtext(surf, art.CAPSULES[key][1], (chip.x + 58, chip.y + 12), 12, theme.TEXT, anchor="midleft",
+                       weight=1.1)
+            hud.bar(surf, (chip.x + 58, chip.y + 24, 112, 5), clamp(t / TIMERS[key]), col)
             y += 42
 
     def _draw_overlays(self, surf):
@@ -869,15 +859,20 @@ class Brickstorm(GameScene):
         if self.state == "serve" and self.stage_t > 0.4:
             txt = "Click or tap to launch" if pointer else "Press Space to launch"
             self.draw_prompt(surf, txt, y=FIELD.bottom - 116)
-            if self.stage == 1 and not self.launched_once and self.hint_t > 1.0:
-                hint = "DRAG TO MOVE THE PADDLE" if pointer else "ARROWS OR A / D MOVE THE PADDLE"
-                draw_vtext(surf, hint, (FIELD.centerx, FIELD.bottom - 160), 12, theme.TEXT_DIM, anchor="center")
+            # one quiet hint row above the prompt while waiting to start
+            hints = []
+            if self.stage == 1 and not self.launched_once and self.hint_t > 1.0 and not pointer:
+                hints.append(("A D", "Move"))
+            if self._can_pick() and not pointer:
+                hints.append(("Q E", "Choose stage"))
+            if hints:
+                hud.keycaps(surf, hints, (FIELD.centerx - hud.keycaps_width(hints) // 2, FIELD.bottom - 160))
+            elif self.stage == 1 and not self.launched_once and self.hint_t > 1.0:
+                draw_text(surf, "Drag to move the paddle", (FIELD.centerx, FIELD.bottom - 160), 13,
+                          theme.TEXT_FAINT, anchor="center")
         if self.banner_t > 0 and self.state == "serve":
             a = clamp(self.banner_t / 0.5)
-            draw_vtext(surf, f"STAGE {self.stage}", (FIELD.centerx, 390), 44, theme.TEXT, anchor="center", weight=1.1,
-                       glow=theme.CYAN, glow_strength=0.5, alpha=int(255 * a))
-            draw_vtext(surf, self.stage_name.upper(), (FIELD.centerx, 436), 16, theme.TEXT_DIM, anchor="center",
-                       alpha=int(255 * a))
+            hud.banner(surf, f"Stage {self.stage}", (FIELD.centerx, 400), 28, sub=self.stage_name, alpha=int(255 * a))
         if self.state == "tally":
             self._draw_tally(surf)
 
@@ -885,9 +880,9 @@ class Brickstorm(GameScene):
         panel = pygame.Rect(0, 0, 440, 332)
         panel.center = (FIELD.centerx, 360)
         draw.shadow(surf, panel, 18, 30, (0, 8), 150)
-        draw.round_rect(surf, panel, (*theme.SURFACE, 245), 18, 2, (*theme.CYAN, 220))
-        draw_vtext(surf, f"STAGE {self.stage} CLEAR", (panel.centerx, panel.y + 40), 28, theme.TEXT, anchor="center",
-                   weight=1.1, glow=theme.CYAN, glow_strength=0.5)
+        draw.round_rect(surf, panel, (*theme.SURFACE, 245), theme.RADIUS_L)
+        draw_vtext(surf, f"Stage {self.stage} clear", (panel.centerx, panel.y + 40), 26, theme.TEXT, anchor="center",
+                   weight=1.2)
         y = panel.y + 92
         total = 0
         for i, (label, val) in enumerate(self.tally):
@@ -898,11 +893,11 @@ class Brickstorm(GameScene):
             else:
                 shown = 0
                 col = theme.TEXT_FAINT
-            draw_vtext(surf, label.upper(), (panel.x + 40, y), 14, theme.TEXT_DIM, anchor="midleft")
+            draw_vtext(surf, label, (panel.x + 40, y), 14, theme.TEXT_DIM, anchor="midleft", weight=1.0)
             draw_vtext(surf, f"+{shown:,}", (panel.right - 40, y), 18, col, anchor="midright", weight=1.0)
             y += 34
-        pygame.draw.line(surf, theme.BORDER, (panel.x + 40, y - 8), (panel.right - 40, y - 8), 1)
-        draw_vtext(surf, "BONUS", (panel.x + 40, y + 22), 14, theme.TEXT_DIM, anchor="midleft")
+        pygame.draw.line(surf, theme.LINE, (panel.x + 40, y - 8), (panel.right - 40, y - 8), 1)
+        draw_vtext(surf, "Total bonus", (panel.x + 40, y + 22), 14, theme.TEXT_DIM, anchor="midleft", weight=1.0)
         draw_vtext(surf, f"{total:,}", (panel.right - 40, y + 22), 22, theme.AMBER, anchor="midright", weight=1.1)
         if self.tally_ready:
             pointer = self.input.last_device in ("mouse", "touch")
@@ -910,5 +905,5 @@ class Brickstorm(GameScene):
             txt = "Click to finish" if last and pointer else ("Press Space to finish" if last else
                   ("Click to continue" if pointer else "Press Space to continue"))
             a = 0.55 + 0.45 * (0.5 + 0.5 * math.sin(self.time * 4))
-            draw_vtext(surf, txt.upper(), (panel.centerx, panel.bottom - 30), 14, theme.TEXT, anchor="center",
+            draw_vtext(surf, txt, (panel.centerx, panel.bottom - 30), 14, theme.TEXT, anchor="center", weight=1.05,
                        alpha=int(255 * a))

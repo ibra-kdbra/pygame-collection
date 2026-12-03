@@ -12,7 +12,8 @@ from ...core.input import PAD_A, PAD_B, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, P
 from ...core.tween import approach, clamp, damp, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
-from ...gfx.text import draw_text, draw_vtext, fit_vtext
+from ...gfx.text import draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from .songs import SONGS
 
@@ -180,12 +181,12 @@ class KeyRush(GameScene):
         cy = self.tile_y(tile.idx) + TILE_H / 2
         self.lane_glow[lane] = 1.0
         self.pulse = 1.0
-        self.particles.burst(cx, cy, col, 14, 0.8, glow=False, colors=[col, theme.WHITE, theme.mix(col, theme.WHITE, 0.5)])
+        self.particles.burst(cx, cy, col, 9, 0.8, glow=False, colors=[col, theme.WHITE, theme.mix(col, theme.WHITE, 0.5)])
         self.particles.emit(cx, cy, 1, col, kind="ring", size=(54, 54), end_size=0.25, life=(0.3, 0.35),
                             speed=(0, 0), drag=0)
         self.shake.add(0.03)
         if self.hits % 25 == 0:
-            self.floaters.add(WIDTH / 2, 250, f"{self.hits} TILES", theme.AMBER, 22, 1.2, 40)
+            self.floaters.add(WIDTH / 2, 250, f"{self.hits} tiles", theme.AMBER, 20, 1.2, 40)
             self.flash.trigger(col, 0.12)
             self.audio.play("powerup", 0.35)
 
@@ -222,7 +223,7 @@ class KeyRush(GameScene):
         self.audio.play("kr_fail", 0.9)
         self.audio.play("lose", 0.4)
         self.shake.add(0.55)
-        self.flash.trigger(theme.RED, 0.35)
+        self.flash.trigger(theme.RED, 0.3)
         self.hitstop(0.07)
         if tile is not None:
             # slide the world back so the missed tile is fully visible on the bottom row
@@ -242,7 +243,7 @@ class KeyRush(GameScene):
             stats.append(("Time", f"{self.play_time:.0f}s"))
             laps, part = divmod(self.hits, len(self.seq))
             stats.append(("Melody", f"{100 * part // len(self.seq)}%" if not laps else f"loop {laps + 1}"))
-        self.game_over(won=won, title="Time's Up" if won else None, delay=0.6 if won else 1.1, stats=stats)
+        self.game_over(won=won, title="Time's up" if won else "Game over", delay=0.6 if won else 1.1, stats=stats)
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
@@ -304,10 +305,10 @@ class KeyRush(GameScene):
             self.backdrop.draw(bg, motion=False)
             draw.shadow(bg, FIELD, 4, 36, (0, 0), 170)
             for lane in range(LANES):
-                shade = (16, 19, 38) if lane % 2 == 0 else (19, 22, 44)
+                shade = theme.BG_2 if lane % 2 == 0 else theme.mix(theme.BG_2, theme.SURFACE, 0.45)
                 pygame.draw.rect(bg, shade, (FX0 + lane * LANE_W, 0, LANE_W, HEIGHT))
             for lane in range(1, LANES):
-                pygame.draw.line(bg, (34, 38, 74), (FX0 + lane * LANE_W, 0), (FX0 + lane * LANE_W, HEIGHT), 2)
+                pygame.draw.line(bg, theme.LINE, (FX0 + lane * LANE_W, 0), (FX0 + lane * LANE_W, HEIGHT), 2)
             self._bg = bg
         return self._bg
 
@@ -327,13 +328,13 @@ class KeyRush(GameScene):
         off = self.scroll % ROW_H
         for k in range(-1, 5):
             y = BASE_Y + ROW_H - 4 + off - k * ROW_H + oy
-            pygame.draw.line(surf, (30, 34, 66), (fx, y), (fx + FW, y), 2)
+            pygame.draw.line(surf, theme.LINE, (fx, y), (fx + FW, y), 2)
         # per-lane glow from the hit that just happened
         for lane in range(LANES):
             g = self.lane_glow[lane]
             if g > 0.05:
                 col = LANE_COLORS[lane]
-                draw.glow(surf, (fx + lane * LANE_W + LANE_W / 2, HEIGHT - 150 + oy), 150, col, round(g * 0.5 * 6) / 6)
+                draw.glow(surf, (fx + lane * LANE_W + LANE_W / 2, HEIGHT - 150 + oy), 110, col, round(g * 0.3 * 6) / 6)
         # tiles
         pending = self._pending()
         for t in self.tiles:
@@ -348,13 +349,13 @@ class KeyRush(GameScene):
                 is_next = t is pending
                 kind = "next" if is_next else "wait"
                 if is_next:
-                    glow_k = 0.28 + 0.14 * math.sin(self.time * 8)
-                    draw.glow(surf, rect.center, 130, (150, 120, 255), round(glow_k * 6) / 6)
+                    glow_k = 0.18 + 0.08 * math.sin(self.time * 8)
+                    draw.glow(surf, rect.center, 100, (150, 120, 255), round(glow_k * 6) / 6)
                 surf.blit(self._tile_surface(kind, rect.w, rect.h), rect.topleft)
                 col = (255, 255, 255) if is_next else (190, 190, 235)
                 pygame.draw.rect(surf, (*col,), (rect.x + 12, rect.y + 8, rect.w - 24, 3), border_radius=2)
                 if t.idx == 0 and self.state == "wait":
-                    draw_vtext(surf, "START", rect.center, 22, theme.WHITE, anchor="center", weight=1.1)
+                    draw_vtext(surf, "Start", rect.center, 20, theme.WHITE, anchor="center", weight=1.2)
                     icons.draw_icon(surf, "down", (rect.centerx, rect.centery + 34), 30, theme.WHITE, 3)
             elif t.state == 1:
                 k = clamp(t.age / 0.45)
@@ -369,7 +370,7 @@ class KeyRush(GameScene):
                                alpha=int(255 * (1 - k)))
             else:
                 pulse = 0.5 + 0.5 * math.sin(self.time * 14)
-                draw.glow(surf, rect.center, 130, theme.RED, round((0.3 + 0.3 * pulse) * 6) / 6)
+                draw.glow(surf, rect.center, 100, theme.RED, round((0.2 + 0.15 * pulse) * 6) / 6)
                 surf.blit(self._tile_surface("miss", rect.w, rect.h), rect.topleft)
                 icons.draw_icon(surf, "close", rect.center, 54, theme.WHITE, 5)
         # wrong tap marker
@@ -381,27 +382,27 @@ class KeyRush(GameScene):
             surf.blit(s, rect.topleft)
             icons.draw_icon(surf, "close", rect.center, 50, theme.WHITE, 5, alpha=int(255 * clamp(self.bad_t / 0.6)))
         # top fade so tiles emerge from the dark
-        surf.blit(draw.vgradient((FW, 150), (10, 12, 22, 235), (10, 12, 22, 0)), (FX0, 0))
+        surf.blit(draw.vgradient((FW, 150), (*theme.BG, 235), (*theme.BG, 0)), (FX0, 0))
         # key caps along the bottom edge double as touch targets
         for lane in range(LANES):
             kf = self.key_flash[lane]
             cx = FX0 + lane * LANE_W + LANE_W // 2
             cap = pygame.Rect(0, 0, 54, 30)
             cap.center = (cx, HEIGHT - 26)
-            col = LANE_COLORS[lane]
-            fill = theme.mix((24, 28, 52), col, 0.2 + 0.6 * kf)
-            draw.round_rect(surf, cap, (*fill, 235), 10, 2, (*theme.mix(theme.BORDER, col, 0.4 + 0.6 * kf), 255))
+            # flat cap that lights up toward the lane colour while pressed; no outline
+            fill = theme.mix(theme.SURFACE_2, LANE_COLORS[lane], 0.5 * kf)
+            draw.round_rect(surf, cap, (*fill, 240), 10)
             draw_vtext(surf, LANE_LABELS[lane], cap.center, 13, theme.WHITE if kf > 0.3 else theme.TEXT_DIM,
-                       anchor="center", weight=1.1)
+                       anchor="center", weight=1.15)
         surf.set_clip(None)
 
     def draw(self, surf):
         ox, oy = self.shake.offset
         surf.blit(self._static_bg(), (0, 0))
-        self._draw_panels(surf)
+        self._draw_side(surf)
         self._draw_field(surf, ox, oy)
-        pygame.draw.rect(surf, theme.BORDER, (FX0 - 3, 0, 3, HEIGHT))
-        pygame.draw.rect(surf, theme.BORDER, (FX0 + FW, 0, 3, HEIGHT))
+        pygame.draw.rect(surf, theme.SURFACE_3, (FX0 - 3, 0, 3, HEIGHT))
+        pygame.draw.rect(surf, theme.SURFACE_3, (FX0 + FW, 0, 3, HEIGHT))
         self.particles.draw(surf, (ox, oy))
         self._draw_hud(surf)
         self.floaters.draw(surf)
@@ -415,57 +416,15 @@ class KeyRush(GameScene):
             left = max(0.0, self.time_left)
             low = left < 6 and self.state == "run"
             col = theme.RED if low and int(self.time * 4) % 2 == 0 else theme.TEXT
-            draw.glow(surf, (cx, 70), 150, theme.RED if low else self.info.color, 0.2)
-            draw_vtext(surf, f"{left:0.1f}", (cx, 70), 56, col, anchor="center", weight=1.1, shadow=True)
-            draw_vtext(surf, f"{self.hits} TILES", (cx, 122), 14, theme.TEXT_DIM, anchor="center")
-            bar = pygame.Rect(0, 0, 220, 6)
-            bar.center = (cx, 146)
-            draw.round_rect(surf, bar, theme.SURFACE_3, 3)
-            draw.round_rect(surf, (bar.x, bar.y, max(6, int(bar.w * clamp(left / ZEN_TIME))), bar.h),
-                            theme.RED if low else theme.VIOLET, 3)
+            draw_vtext(surf, f"{left:0.1f}", (cx, 70), 52, col, anchor="center", weight=1.2, shadow=True)
+            draw_vtext(surf, f"{self.hits} tiles", (cx, 120), 14, theme.TEXT_DIM, anchor="center", weight=1.1)
+            hud.bar(surf, (cx - 110, 143, 220, 6), clamp(left / ZEN_TIME), theme.RED if low else theme.TEXT_DIM)
         else:
-            draw.glow(surf, (cx, 74), 160, self.info.color, round((0.22 + 0.2 * self.pulse) * 6) / 6)
-            draw_vtext(surf, str(self.score), (cx, 74), 60, theme.TEXT, anchor="center", weight=1.1, shadow=True)
-            draw_vtext(surf, "TILES", (cx, 126), 12, theme.TEXT_DIM, anchor="center")
-        pill = self.song["title"].upper()
-        text, size = fit_vtext(pill, 12, 220)
-        rect = pygame.Rect(0, 0, 250, 28)
-        rect.midtop = (cx, 164 if self.zen else 150)
-        draw.round_rect(surf, rect, (*theme.SURFACE, 200), 14, 1, (*theme.BORDER, 200))
-        icons.draw_icon(surf, "music", (rect.x + 18, rect.centery), 14, theme.VIOLET, 2.4)
-        draw_vtext(surf, text, (rect.centerx + 8, rect.centery), size, theme.TEXT, anchor="center")
+            draw_vtext(surf, str(self.score), (cx, 74), 56, theme.TEXT, anchor="center", weight=1.2, shadow=True)
+            draw_vtext(surf, "TILES", (cx, 122), 10, theme.TEXT_DIM, anchor="center", weight=1.05)
 
-    def _draw_panels(self, surf):
-        left_cx = FX0 // 2
-        draw_vtext(surf, self.info.title.upper(), (left_cx, 70), 26, theme.TEXT, anchor="center", weight=1.1,
-                   glow=self.info.color, glow_strength=0.6)
-        draw_vtext(surf, self.info.tagline.upper()[:40], (left_cx, 108), 11, theme.TEXT_DIM, anchor="center")
-        y = 170
-        for key, action in self.info.controls[:6]:
-            box = pygame.Rect(0, 0, FX0 - 70, 46)
-            box.midtop = (left_cx, y)
-            draw.round_rect(surf, box, (*theme.SURFACE, 200), 12)
-            draw_text(surf, action, (box.x + 14, box.y + 5), 14, theme.TEXT_DIM)
-            draw_vtext(surf, key.upper(), (box.x + 14, box.y + 32), 12, theme.TEXT, anchor="midleft")
-            y += 54
-        right_cx = FX0 + FW + (WIDTH - FX0 - FW) // 2
-        y = 70
-        rows = [("Song", self.song["title"], self.song["composer"])]
-        if self.best is not None:
-            rows.append(("Best", self.info.fmt(self.best), ""))
-        rows.append(("Speed", f"{self.speed:.1f} / s", ""))
-        if self.zen:
-            rows.append(("Mistakes", str(self.mistakes), ""))
-        else:
-            rows.append(("Mode", self.mode, ""))
-        for label, value, sub in rows:
-            box = pygame.Rect(0, 0, WIDTH - FX0 - FW - 70, 96 if sub else 74)
-            box.midtop = (right_cx, y)
-            draw.round_rect(surf, box, (*theme.SURFACE, 200), 14)
-            draw_vtext(surf, label.upper(), (box.centerx, box.y + 20), 12, theme.TEXT_DIM, anchor="center")
-            text, size = fit_vtext(str(value).upper(), 24, box.w - 24, 14, 1.1)
-            draw_vtext(surf, text, (box.centerx, box.y + 48), size, theme.TEXT, anchor="center", weight=1.1)
-            if sub:
-                draw_vtext(surf, sub.upper(), (box.centerx, box.y + 78), 10, theme.TEXT_FAINT, anchor="center")
-            y += box.h + 12
-
+    def _draw_side(self, surf):
+        """Title, controls and stats come from the shared side panels; only the stats are game-specific."""
+        stats = [("Song", self.song["title"]), ("Speed", f"{self.speed:.1f} / s")]
+        stats.append(("Mistakes", str(self.mistakes)) if self.zen else ("Mode", self.mode))
+        self.draw_side_panels(surf, FIELD, stats)

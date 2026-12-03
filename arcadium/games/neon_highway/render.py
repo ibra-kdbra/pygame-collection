@@ -111,8 +111,8 @@ class Renderer:
             ("palm", lambda: art.palm(a, b)), ("post", lambda: art.post(a, b)),
             ("sign", lambda: art.sign(a, b, 0)), ("sign2", lambda: art.sign(b, a, 1)),
             ("chev_r", lambda: art.chevron(a, b, True)), ("chev_l", lambda: art.chevron(a, b, False)),
-            ("pylon", art.pylon), ("gate", lambda: art.gate(a, b, "CHECKPOINT")),
-            ("gate_end", lambda: art.gate(b, a, "FINISH", True)),
+            ("pylon", art.pylon), ("gate", lambda: art.gate(a, b, "Checkpoint")),
+            ("gate_end", lambda: art.gate(b, a, "Finish", True)),
         )
         for key, make in makers:
             src[key] = make()

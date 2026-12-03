@@ -11,7 +11,8 @@ from ...config import WIDTH
 from ...core.tween import clamp, damp, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
-from ...gfx.text import draw_vtext, measure
+from ...gfx.text import draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import art
 from .art import FH, FW
@@ -24,8 +25,8 @@ BOMB_C = (FX0 + 48, FH - 48)
 BOMB_R = 30
 BULLET_R = {"orb": 5.5, "needle": 4.0, "big": 8.5}
 MAX_EBULLETS = 340
-PICKUP_NAMES = {"spread": "SPREAD SHOT", "rapid": "RAPID FIRE", "shield": "SHIELD", "bomb": "+1 BOMB",
-                "heart": "REPAIRED"}
+PICKUP_NAMES = {"spread": "Spread shot", "rapid": "Rapid fire", "shield": "Shield", "bomb": "+1 bomb",
+                "heart": "Repaired"}
 BUFF_TIME = {"spread": 12.0, "rapid": 10.0}
 
 
@@ -203,11 +204,11 @@ class SkyAce(GameScene):
         self.wave_state = "active"
         if n % 5 == 0:
             self.warn_t = 2.6
-            self.banner_text = ("WARNING", "BOSS APPROACHING")
+            self.banner_text = ("Warning", "Boss approaching")
             self.banner_t = 2.6
             self.audio.play("charge", 0.6)
         else:
-            self.banner_text = (f"WAVE {n}", "")
+            self.banner_text = (f"Wave {n}", "")
             self.banner_t = 1.8
             self.audio.play("pickup", 0.5, pitch=0.9)
 
@@ -216,7 +217,7 @@ class SkyAce(GameScene):
         self.score += bonus
         self.wave_state = "gap"
         self.gap_t = 2.2
-        self.floaters.add(FW / 2, 330, f"WAVE CLEAR +{bonus}", theme.LIME, 20, 1.4, 40)
+        self.floaters.add(FW / 2, 330, f"Wave clear  +{bonus}", theme.LIME, 20, 1.4, 40)
         self.audio.play("win", 0.4)
 
     # ------------------------------------------------------------------ effects
@@ -227,7 +228,7 @@ class SkyAce(GameScene):
 
     def _explode(self, x, y, size=1.0, color=theme.ORANGE):
         cols = [color, theme.AMBER, theme.WHITE, theme.RED]
-        n = int(14 + 22 * size)
+        n = int(9 + 14 * size)
         self.particles.burst(x, y, color, n, 0.8 + 0.4 * size, glow=False, colors=cols)
         self.particles.emit(x, y, 1, theme.AMBER, kind="ring", size=(22 + 26 * size,) * 2, end_size=0.2,
                             life=(0.35, 0.45), speed=(0, 0), drag=0)
@@ -242,7 +243,7 @@ class SkyAce(GameScene):
         self.shake.add(0.5)
         self.flash.trigger(theme.WHITE, 0.3)
         self._wipe_bullets(boss.x, boss.y, 1000, score=False)
-        self.floaters.add(boss.x, boss.y + 70, f"PHASE {boss.phase + 1}", theme.RED, 22, 1.2, 30)
+        self.floaters.add(boss.x, boss.y + 70, f"Phase {boss.phase + 1}", theme.RED, 22, 1.2, 30)
         self._explode(boss.x, boss.y, 1.4, theme.RED)
 
     def _wipe_bullets(self, x, y, radius, score=True):
@@ -268,8 +269,8 @@ class SkyAce(GameScene):
             self.shield = False
             self.invuln = 1.2
             self.audio.play("hit", 0.7)
-            self.flash.trigger(theme.CYAN, 0.25)
-            self.particles.burst(self.px, self.py, theme.CYAN, 22, 0.9, glow=False)
+            self.flash.trigger(theme.CYAN, 0.2)
+            self.particles.burst(self.px, self.py, theme.CYAN, 14, 0.9, glow=False)
             self.particles.emit(self.px, self.py, 1, theme.CYAN, kind="ring", size=(60, 60), end_size=0.3,
                                 life=(0.35, 0.4), speed=(0, 0), drag=0)
             self._wipe_bullets(self.px, self.py, 130, score=False)
@@ -278,7 +279,7 @@ class SkyAce(GameScene):
         self.hearts -= 1
         self.shake.add(0.6 if self.hearts else 0.9)
         self.hitstop(0.08)
-        self.flash.trigger(theme.RED, 0.35)
+        self.flash.trigger(theme.RED, 0.3)
         self.spread_t = max(0.0, self.spread_t - 4)
         self.rapid_t = max(0.0, self.rapid_t - 4)
         self._explode(self.px, self.py, 0.9, theme.CYAN)
@@ -293,7 +294,7 @@ class SkyAce(GameScene):
         self._explode(self.px, self.py, 1.6, theme.CYAN)
         self.audio.play("explode", 0.9)
         self.dead_t = 0.0
-        self.game_over(delay=1.4, stats=[("Wave", self.wave), ("Kills", self.kills), ("Best multiplier", f"x{self.max_mult}"),
+        self.game_over(delay=1.4, title="Game over", stats=[("Wave", self.wave), ("Kills", self.kills), ("Best multiplier", f"x{self.max_mult}"),
                                          ("Bosses", self.bosses)])
 
     def _fire(self):
@@ -322,8 +323,8 @@ class SkyAce(GameScene):
         self.invuln = max(self.invuln, 1.3)
         self.audio.play("boom", 1.0)
         self.audio.play("charge", 0.4, pitch=1.0)
-        self.flash.trigger(theme.WHITE, 0.6, 3.0)
-        self.shake.add(0.7)
+        self.flash.trigger(theme.WHITE, 0.35, 3.0)
+        self.shake.add(0.6)
         self.hitstop(0.06)
 
     def _collect(self, kind, x, y):
@@ -341,7 +342,7 @@ class SkyAce(GameScene):
             self.hearts = min(self.max_hearts, self.hearts + 1)
         self.audio.play("powerup", 0.7)
         self.floaters.add(x, y - 26, PICKUP_NAMES[kind], col, 16, 1.1, 40)
-        self.particles.burst(x, y, col, 16, 0.7, glow=False)
+        self.particles.burst(x, y, col, 10, 0.7, glow=False)
         self.particles.emit(x, y, 1, col, kind="ring", size=(44, 44), end_size=0.2, life=(0.3, 0.35), speed=(0, 0),
                             drag=0)
 
@@ -417,7 +418,7 @@ class SkyAce(GameScene):
         self.audio.play("boom", 1.0)
         self.shake.add(0.8)
         self.hitstop(0.12)
-        self.flash.trigger(theme.WHITE, 0.5)
+        self.flash.trigger(theme.WHITE, 0.35)
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
@@ -634,7 +635,7 @@ class SkyAce(GameScene):
         self._explode(e.x, e.y, 2.4, theme.AMBER)
         self._explode(e.x, e.y, 1.8, theme.RED)
         self.shake.add(0.9)
-        self.flash.trigger(theme.WHITE, 0.7, 3.0)
+        self.flash.trigger(theme.WHITE, 0.35, 3.0)
         self.audio.play("boom", 1.0)
         self.audio.play("win", 0.5)
         for dx in (-50, 0, 50):
@@ -648,8 +649,8 @@ class SkyAce(GameScene):
             bg.fill(theme.BG)
             self.backdrop.draw(bg, motion=False)
             draw.shadow(bg, FIELD, 6, 30, (0, 0), 160)
-            pygame.draw.rect(bg, theme.BORDER, (FX0 - 3, 0, 3, FH))
-            pygame.draw.rect(bg, theme.BORDER, (FX0 + FW, 0, 3, FH))
+            pygame.draw.rect(bg, theme.SURFACE_3, (FX0 - 3, 0, 3, FH))
+            pygame.draw.rect(bg, theme.SURFACE_3, (FX0 + FW, 0, 3, FH))
             self._bg = bg
         return self._bg
 
@@ -673,7 +674,7 @@ class SkyAce(GameScene):
             cap = art.enemy_sprite("turret_cap")
             f.blit(cap, cap.get_rect(center=(round(e.x), round(e.y))))
             if e.flash > 0:
-                draw.glow(f, (e.x, e.y), 36, theme.WHITE, 0.7)
+                draw.glow(f, (e.x, e.y), 30, theme.WHITE, 0.5)
             return
         variant = e.variant if isinstance(e, Boss) else 0
         sprite = art.enemy_sprite(name, variant)
@@ -683,12 +684,12 @@ class SkyAce(GameScene):
             sprite = art.flash_of(f"{name}{variant}", art.enemy_sprite(name, variant))
         f.blit(sprite, sprite.get_rect(center=(round(e.x), round(e.y))))
         if isinstance(e, Diver) and e.warning:
-            draw.glow(f, (e.x, e.y), 44, theme.RED, 0.8)
+            draw.glow(f, (e.x, e.y), 36, theme.RED, 0.6)
         if isinstance(e, Boss):
-            glow(f, (e.x, e.y + 4), 70, theme.RED if variant == 0 else theme.VIOLET,
-                 0.35 + 0.15 * math.sin(self.time * 6))
+            glow(f, (e.x, e.y + 4), 56, theme.RED if variant == 0 else theme.VIOLET,
+                 0.25 + 0.1 * math.sin(self.time * 6))
         if e.kind == "gunship":
-            glow(f, (e.x, e.y + 2), 46, theme.PINK, 0.3 + 0.1 * math.sin(self.time * 5))
+            glow(f, (e.x, e.y + 2), 38, theme.PINK, 0.2 + 0.1 * math.sin(self.time * 5))
             self._mini_bar(f, e.x, e.y - e.r - 12, 56, e.hp / e.max_hp)
         if e.kind in ("weaver", "diver", "fighter"):
             draw.glow(f, (e.x, e.y - 14), 18, theme.AMBER, 0.35)
@@ -710,14 +711,14 @@ class SkyAce(GameScene):
         flick = 0.8 + 0.2 * math.sin(self.time * 60)
         ln = 20 * flick + 4
         for ex in (-4, 4):
-            glow(f, (x + ex, y + 40), 22, theme.ORANGE, 0.7 * flick)
+            glow(f, (x + ex, y + 40), 18, theme.ORANGE, 0.5 * flick)
             pygame.draw.polygon(f, theme.AMBER, [(x + ex - 3, y + 34), (x + ex + 3, y + 34), (x + ex, y + 34 + ln)])
             pygame.draw.polygon(f, theme.WHITE, [(x + ex - 1.5, y + 34), (x + ex + 1.5, y + 34), (x + ex, y + 34 + ln * 0.5)])
         f.blit(jet, jet.get_rect(center=(x, y)))
         draw.circle(f, (255, 255, 255), (x, y + 2), 2.5)         # visible hitbox core
         if self.shield:
             a = 0.6 + 0.3 * math.sin(self.time * 8)
-            glow(f, (x, y), 52, theme.CYAN, 0.5 * a)
+            glow(f, (x, y), 44, theme.CYAN, 0.35 * a)
             draw.circle(f, (*theme.CYAN, int(190 * a)), (x, y), 40, 2)
 
     def draw(self, surf):
@@ -735,7 +736,7 @@ class SkyAce(GameScene):
         for p in self.pickups:
             spr = art.pickup_sprite(p[2])
             pulse = 0.5 + 0.5 * math.sin(p[3] * 6)
-            glow(f, (p[0], p[1]), 40, art.PICKUPS[p[2]][0], 0.35 + 0.25 * pulse)
+            glow(f, (p[0], p[1]), 32, art.PICKUPS[p[2]][0], 0.25 + 0.15 * pulse)
             f.blit(spr, spr.get_rect(center=(round(p[0]), round(p[1]))))
         for e in self.enemies:
             if not e.ground:
@@ -781,76 +782,65 @@ class SkyAce(GameScene):
         self.flash.draw(surf)
         if not self.started:
             self.draw_prompt(surf, "Press Space or click to start", y=520)
+            # One quiet hint row while waiting; the How to play panel has the full list.
+            hints = ([("Drag", "Move and fire")] if self.input.last_device in ("mouse", "touch")
+                     else [("Arrows", "Move"), ("Space", "Fire")])
+            kw = hud.keycaps_width(hints)
+            hud.tile(surf, pygame.Rect(FX0 + FW // 2 - kw // 2 - 14, 550, kw + 28, 28), 200)
+            hud.keycaps(surf, hints, (FX0 + FW // 2 - kw // 2, 564))
 
     def _draw_hud(self, surf):
         for i in range(self.max_hearts):
             h = art.heart_surface(28, i < self.hearts)
             surf.blit(h, (FX0 + 14 + i * 32, 14))
-        icons.draw_icon(surf, "bomb", (FX0 + 28, 66), 22, theme.PINK if self.bombs else theme.TEXT_FAINT, 2.4)
+        icons.draw_icon(surf, "bomb", (FX0 + 28, 66), 22, theme.TEXT if self.bombs else theme.TEXT_FAINT, 2.4)
         draw_vtext(surf, f"x{self.bombs}", (FX0 + 46, 66), 14, theme.TEXT if self.bombs else theme.TEXT_FAINT,
-                   anchor="midleft")
-        # active buffs (top-right of the field)
-        y = FH - 44
+                   anchor="midleft", weight=1.15)
+        # active buffs (bottom-right of the field)
+        y = FH - 48
         buffs = []
         if self.spread_t > 0:
-            buffs.append(("SPREAD", theme.LIME, self.spread_t / BUFF_TIME["spread"]))
+            buffs.append(("Spread", theme.LIME, self.spread_t / BUFF_TIME["spread"]))
         if self.rapid_t > 0:
-            buffs.append(("RAPID", theme.AMBER, self.rapid_t / BUFF_TIME["rapid"]))
+            buffs.append(("Rapid", theme.AMBER, self.rapid_t / BUFF_TIME["rapid"]))
         if self.shield:
-            buffs.append(("SHIELD", theme.CYAN, 1.0))
+            buffs.append(("Shield", theme.CYAN, 1.0))
         for label, col, k in buffs:
             w = 104
-            rect = pygame.Rect(FX0 + FW - w - 14, y, w, 26)
-            draw.round_rect(surf, rect, (*theme.SURFACE, 215), 13, 1, (*col, 200))
-            draw_vtext(surf, label, (rect.x + 12, rect.centery), 11, col, anchor="midleft")
-            pygame.draw.rect(surf, theme.SURFACE_3, (rect.x + 12, rect.bottom - 6, w - 24, 3), border_radius=2)
-            pygame.draw.rect(surf, col, (rect.x + 12, rect.bottom - 6, max(2, int((w - 24) * k)), 3), border_radius=2)
-            y -= 32
+            rect = hud.tile(surf, pygame.Rect(FX0 + FW - w - 14, y, w, 32))
+            draw_vtext(surf, label, (rect.x + 12, rect.y + 12), 12, theme.TEXT, anchor="midleft", weight=1.15)
+            hud.bar(surf, (rect.x + 12, rect.bottom - 8, w - 24, 3), k, col)
+            y -= 38
         # boss health
         if self.boss is not None and self.boss.entered:
             b = self.boss
             w = 270
-            rect = pygame.Rect(0, 0, w, 12)
-            rect.midtop = (FX0 + FW // 2 + 20, 22)
-            draw.round_rect(surf, rect.inflate(6, 6), (*theme.SURFACE, 230), 10, 1, (*theme.BORDER, 220))
+            rect = pygame.Rect(0, 0, w, 8)
+            rect.midtop = (FX0 + FW // 2 + 20, 24)
+            hud.tile(surf, (rect.x - 12, rect.y - 8, w + 24, 40))
             k = clamp(b.hp / b.max_hp)
             col = theme.mix(theme.RED, theme.AMBER, 1 - k) if b.phase < 2 else theme.RED
-            if k > 0:
-                draw.round_rect(surf, (rect.x, rect.y, max(6, int(w * k)), rect.h), col, 6)
+            hud.bar(surf, rect, k, col)
             for m in (0.66, 0.33):
-                pygame.draw.line(surf, theme.BG, (rect.x + w * m, rect.y), (rect.x + w * m, rect.bottom), 2)
-            draw_vtext(surf, b.name, (rect.centerx, rect.bottom + 16), 11, theme.TEXT_DIM, anchor="center")
+                pygame.draw.line(surf, theme.SURFACE, (rect.x + w * m, rect.y), (rect.x + w * m, rect.bottom), 2)
+            draw_vtext(surf, b.name, (rect.centerx, rect.bottom + 12), 12, theme.TEXT_DIM, anchor="center",
+                       weight=1.1)
         # wave banner
         if self.banner_t > 0:
             a = clamp(min(self.banner_t, 0.35) / 0.35)
             title, sub = self.banner_text
-            col = theme.RED if title == "WARNING" else theme.TEXT
-            if title == "WARNING" and int(self.time * 6) % 2 == 0:
-                col = theme.AMBER
-            draw_vtext(surf, title, (FX0 + FW // 2, 250), 40, col, anchor="center", weight=1.1,
-                       glow=theme.RED if title == "WARNING" else self.info.color, glow_strength=0.7, alpha=int(255 * a))
-            if sub:
-                draw_vtext(surf, sub, (FX0 + FW // 2, 300), 14, theme.TEXT_DIM, anchor="center", alpha=int(255 * a))
+            col = theme.TEXT
+            if title == "Warning":
+                col = theme.AMBER if int(self.time * 6) % 2 == 0 else theme.RED
+            hud.banner(surf, title, (FX0 + FW // 2, 270), 28, sub, col, int(255 * a))
         # bomb button (touch / mouse)
         self._draw_bomb_button(surf)
-        # onboarding hint
-        if self.started and self.wave <= 1 and self.tutorial_t < 12 and not (self.moved and self.fired and
-                                                                         self.tutorial_t > 5):
-            pointer = self.input.last_device in ("mouse", "touch")
-            text = "DRAG TO MOVE · HOLD TO FIRE" if pointer else "ARROWS MOVE · HOLD SPACE TO FIRE"
-            w = measure(text, 12, 1.0) + 32
-            rect = pygame.Rect(0, 0, w, 32)
-            rect.midbottom = (FX0 + FW // 2, FH - 18)
-            draw.round_rect(surf, rect, (*theme.SURFACE, 220), 16, 1, (*theme.BORDER, 220))
-            draw_vtext(surf, text, rect.center, 12, theme.TEXT, anchor="center")
 
     def _draw_bomb_button(self, surf):
+        """Flat disc: lighter when ready, lighter again on hover. No ring and no key legend."""
         cx, cy = BOMB_C
         ready = self.bombs > 0
         hover = math.hypot(self.input.mouse_pos[0] - cx, self.input.mouse_pos[1] - cy) <= BOMB_R + 6
-        draw.circle(surf, (*theme.SURFACE, 220), (cx, cy), BOMB_R)
-        col = theme.PINK if ready else theme.TEXT_FAINT
-        draw.circle(surf, col if (hover or ready) else theme.BORDER, (cx, cy), BOMB_R, 2)
-        icons.draw_icon(surf, "bomb", (cx, cy - 2), 26, col, 2.6)
-        draw_vtext(surf, "X", (cx, cy + BOMB_R + 12), 10, theme.TEXT_FAINT, anchor="center")
+        draw.circle(surf, (*(theme.SURFACE_3 if (hover and ready) else theme.SURFACE_2), 235), (cx, cy), BOMB_R)
+        icons.draw_icon(surf, "bomb", (cx, cy), 24, theme.TEXT if ready else theme.TEXT_FAINT, 2.4)
 

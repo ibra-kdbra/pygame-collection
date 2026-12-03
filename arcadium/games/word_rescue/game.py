@@ -13,6 +13,7 @@ from ...core.tween import approach, clamp, damp, out_back
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
 from ...gfx.text import draw_vtext, measure, vtext
+from ...ui import hud
 from ..base import GameScene
 from . import art, words
 
@@ -217,10 +218,10 @@ class WordRescue(GameScene):
         b.alive = False
         x, y = self._balloon_pos(b)
         color = art.BALLOON_COLORS[b.slot]
-        self.particles.burst(x + PANEL.x, y + PANEL.y, color, 22, 1.0, colors=[color, theme.WHITE, theme.shade(color, 1.4)])
+        self.particles.burst(x + PANEL.x, y + PANEL.y, color, 14, 1.0, colors=[color, theme.WHITE, theme.shade(color, 1.4)])
         self.particles.emit(x + PANEL.x, y + PANEL.y, 1, color, speed=(0, 0), life=(0.35, 0.35), size=(14, 14), end_size=3.2,
                             kind="ring", drag=0)
-        self.particles.emit(x + PANEL.x, y + PANEL.y, 7, color, speed=(60, 180), life=(0.8, 1.3), size=(3, 6), gravity=520,
+        self.particles.emit(x + PANEL.x, y + PANEL.y, 5, color, speed=(60, 180), life=(0.8, 1.3), size=(3, 6), gravity=520,
                             drag=1.5, kind="square", spin=(-400, 400))
         self.audio.play("pop", 1.0, pitch=random.uniform(0.85, 1.05))
         self.audio.play("ws_pop", 0.9, pitch=random.uniform(0.9, 1.1))
@@ -270,9 +271,9 @@ class WordRescue(GameScene):
         cx, cy = KB_CENTER, 252
         self.floaters.add(cx, cy + 62, f"+{gain}", theme.AMBER, 34, 1.3, 40)
         if self.words_solved >= 2:
-            self.floaters.add(cx, cy + 100, f"STREAK x{self.words_solved}", theme.TEXT, 16, 1.3, 30)
-        self.particles.burst(PANEL.x + CX, PANEL.y + 190, theme.AMBER, 30, 1.2, colors=theme.VIBRANT)
-        self.flash.trigger(theme.AMBER, 0.12)
+            self.floaters.add(cx, cy + 100, f"Streak x{self.words_solved}", theme.TEXT, 16, 1.3, 30)
+        self.particles.burst(PANEL.x + CX, PANEL.y + 190, theme.AMBER, 18, 1.2, colors=theme.VIBRANT)
+        self.flash.trigger(theme.AMBER, 0.1)
         self.audio.play("win", 0.8)
         self.audio.play("coin", 0.7, pitch=1.2)
 
@@ -543,13 +544,13 @@ class WordRescue(GameScene):
     # -- word ------------------------------------------------------------------
     def _draw_word(self, surf):
         # category + length pill
-        label = f"{words.LABELS[self.category].upper()}  /  {len(self.letters)} LETTERS"
-        w = measure(label, 14, 1.0) + 44
+        label = f"{words.LABELS[self.category]}  /  {len(self.letters)} letters"
+        w = measure(label, 14, 1.1) + 44
         pill = pygame.Rect(0, 0, w, 32)
         pill.center = (KB_CENTER, 176)
-        draw.round_rect(surf, pill, (*theme.SURFACE, 225), 16, 1, theme.BORDER)
-        icons.draw_icon(surf, "sparkle", (pill.x + 20, pill.centery), 15, ACCENT)
-        draw_vtext(surf, label, (pill.x + 34, pill.centery), 14, theme.TEXT, anchor="midleft", weight=1.0)
+        hud.tile(surf, pill)
+        icons.draw_icon(surf, "sparkle", (pill.x + 20, pill.centery), 15, theme.TEXT_DIM)
+        draw_vtext(surf, label, (pill.x + 34, pill.centery), 14, theme.TEXT, anchor="midleft", weight=1.1)
         slot_w, x0 = self._slot_geometry()
         show_all = self.state in ("lose", "over")
         revealing_all = self.landed or self.state == "over"
@@ -577,12 +578,12 @@ class WordRescue(GameScene):
                                                               max(2, int(img.get_height() * (0.4 + 0.6 * k)))))
                 surf.blit(img, img.get_rect(center=(cx, cy)))
                 if known and p < 1:
-                    draw.glow(surf, (cx, cy), 46, theme.GREEN, 0.5 * (1 - p))
+                    draw.glow(surf, (cx, cy), 36, theme.GREEN, 0.35 * (1 - p))
 
     def _draw_hint_row(self, surf):
         # balloon tally: filled = flying, outlined with a cross = popped
         r = self.mini_rect
-        draw_vtext(surf, "BALLOONS", (r.x, r.y + 6), 11, theme.TEXT_DIM)
+        draw_vtext(surf, "BALLOONS", (r.x, r.y + 6), 10, theme.TEXT_FAINT, weight=1.05)
         for i in range(BALLOONS):
             cx, cy = r.x + 12 + i * 30, r.y + 34
             b = self.balloons[i]
@@ -597,22 +598,23 @@ class WordRescue(GameScene):
         enabled = self.state == "play" and self.hints_used < MAX_HINTS and len(self._unrevealed()) > 1
         hov = h.collidepoint(self.input.mouse_pos) and self.input.last_device == "mouse" and enabled
         focus = self.cursor[0] == 3 and self.input.last_device in ("keyboard", "gamepad")
-        bg = theme.mix(theme.SURFACE, theme.SURFACE_2, 1.0 if hov else 0.0)
-        draw.round_rect(surf, h, (*bg, 235), 14, 1, ACCENT if (hov or focus) and enabled else theme.BORDER)
-        col = theme.AMBER if enabled else theme.TEXT_FAINT
+        bg = theme.mix(theme.SURFACE_2, theme.SURFACE_3, 0.6 if hov else 0.0)
+        draw.round_rect(surf, h, bg, theme.RADIUS_M)
+        col = theme.TEXT if enabled else theme.TEXT_FAINT
         icons.draw_icon(surf, "bulb", (h.x + 26, h.centery), 22, col)
-        draw_vtext(surf, "HINT", (h.x + 50, h.centery), 15, theme.TEXT if enabled else theme.TEXT_FAINT, anchor="midleft", weight=1.0)
+        draw_vtext(surf, "Hint", (h.x + 50, h.centery), 15, theme.TEXT if enabled else theme.TEXT_FAINT, anchor="midleft",
+                   weight=1.1)
         left = MAX_HINTS - self.hints_used
         for i in range(MAX_HINTS):
-            draw.circle(surf, theme.AMBER if i < left else theme.SURFACE_3, (h.x + 134 + i * 16, h.centery), 5)
-        draw_vtext(surf, f"-{HINT_COST}", (h.x + 178, h.centery), 12, theme.TEXT_DIM, anchor="midleft")
-        kw = measure("TAB", 11, 1.0) + 14
+            draw.circle(surf, theme.TEXT_DIM if i < left else theme.SURFACE, (h.x + 134 + i * 16, h.centery), 5)
+        draw_vtext(surf, f"-{HINT_COST}", (h.x + 178, h.centery), 12, theme.TEXT_DIM, anchor="midleft", weight=1.1)
+        kw = measure("TAB", 10, 1.05) + 14
         kr = pygame.Rect(0, 0, kw, 22)
         kr.midright = (h.right - 12, h.centery)
-        draw.round_rect(surf, kr, theme.SURFACE_3, 6)
-        draw_vtext(surf, "TAB", kr.center, 11, theme.TEXT_DIM, anchor="center", weight=1.0)
+        draw.round_rect(surf, kr, theme.SURFACE, 6)
+        draw_vtext(surf, "TAB", kr.center, 10, theme.TEXT_DIM, anchor="center", weight=1.05)
         if focus:
-            draw.outline_rect(surf, h.inflate(10, 10), (*theme.CYAN, 255), 18, 3)
+            draw.outline_rect(surf, h.inflate(6, 6), theme.FOCUS, 17, 2)
 
     def _draw_keyboard(self, surf):
         inp = self.input
@@ -634,40 +636,36 @@ class WordRescue(GameScene):
             else:
                 surf.blit(img, r)
             if ch == hover and state == "idle":
-                draw.outline_rect(surf, r.inflate(4, 4), (*ACCENT, 230), 14, 2)
+                draw.outline_rect(surf, r.inflate(4, 4), (*theme.FOCUS, 150), 14, 2)
         if show_cursor and self.cursor[0] < 3:
             ch = ROWS[self.cursor[0]][self.cursor[1]]
             r = self.key_rects[ch]
             pulse = 0.5 + 0.5 * math.sin(self.time * 6)
-            draw.glow(surf, r.center, 52, theme.CYAN, 0.25 + 0.15 * pulse)
-            draw.outline_rect(surf, r.inflate(10, 10), (*theme.CYAN, 255), 16, 3)
-        draw_vtext(surf, "TYPE A LETTER OR CLICK A KEY", (KB_CENTER, 650), 12, theme.TEXT_FAINT, anchor="center")
+            draw.outline_rect(surf, r.inflate(8, 8), (*theme.FOCUS, int(190 + 65 * pulse)), 16, 2)
 
     # -- HUD -------------------------------------------------------------------
     def _chip(self, surf, center, label, value, w=170):
-        rect = pygame.Rect(0, 0, w, 58)
+        rect = pygame.Rect(0, 0, w, 66)
         rect.center = center
-        draw.round_rect(surf, rect, (*theme.SURFACE, 215), 14, 1, (*theme.BORDER, 220))
-        draw_vtext(surf, label.upper(), (rect.centerx, rect.y + 16), 12, theme.TEXT_DIM, anchor="center")
-        draw_vtext(surf, value, (rect.centerx, rect.y + 40), 22, theme.TEXT, anchor="center", weight=1.05)
+        hud.stat(surf, rect, label, value, size=22)
 
     def _draw_hud(self, surf):
-        self._chip(surf, (170, 50), "Words", str(self.words_solved))
-        self._chip(surf, (WIDTH - 170, 50), "This word", f"{self._value():,}")
+        self._chip(surf, (170, 52), "Words", str(self.words_solved))
+        self._chip(surf, (WIDTH - 170, 52), "This word", f"{self._value():,}")
         draw_vtext(surf, f"{int(round(self.score_shown)):,}", (WIDTH // 2, 46), 38 + int(5 * self.hud_pop), theme.TEXT,
-                   anchor="center", weight=1.1, glow=ACCENT, glow_strength=0.55, shadow=True)
-        draw_vtext(surf, "SCORE", (WIDTH // 2, 84), 12, theme.TEXT_DIM, anchor="center")
+                   anchor="center", weight=1.2, shadow=True)
+        draw_vtext(surf, "SCORE", (WIDTH // 2, 82), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
         self.draw_best(surf, (WIDTH - 32, 96), anchor="topright")
         if self.guesses == 0 and self.words_solved == 0:
-            txt, icon = "GUESS THE HIDDEN WORD", "help"
+            txt, icon = "Guess the hidden word", "help"
         elif self.words_solved >= 2:
-            txt, icon = f"STREAK x{self.words_solved}", "bolt"
+            txt, icon = f"Streak x{self.words_solved}", "bolt"
         else:
-            txt, icon = f"WORD {self.words_solved + 1}", "star"
-        w = measure(txt, 14, 1.0) + 58
+            txt, icon = f"Word {self.words_solved + 1}", "star"
+        w = measure(txt, 14, 1.1) + 58
         rect = pygame.Rect(0, 0, w, 30)
-        rect.center = (WIDTH // 2, 108)
+        rect.center = (WIDTH // 2, 106)
         hot = self.words_solved >= 2
-        draw.round_rect(surf, rect, (*theme.SURFACE, 225), 15, 1, theme.AMBER if hot else theme.BORDER)
-        icons.draw_icon(surf, icon, (rect.x + 20, rect.centery), 16, theme.AMBER if hot else theme.TEXT_DIM)
-        draw_vtext(surf, txt, (rect.x + 36, rect.centery), 14, theme.AMBER if hot else theme.TEXT, anchor="midleft", weight=1.0)
+        hud.tile(surf, rect)
+        icons.draw_icon(surf, icon, (rect.x + 20, rect.centery), 16, theme.ACCENT if hot else theme.TEXT_DIM)
+        draw_vtext(surf, txt, (rect.x + 36, rect.centery), 14, theme.TEXT, anchor="midleft", weight=1.1)

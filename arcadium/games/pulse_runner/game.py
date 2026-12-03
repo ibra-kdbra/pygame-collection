@@ -11,7 +11,8 @@ import pygame
 from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp
 from ...gfx import draw, icons, theme
-from ...gfx.text import draw_text, draw_vtext, measure
+from ...gfx.text import draw_text, draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import art, levels, music
 from .sim import BOT, PX, RUN_H, SPAN, TOP, Run
@@ -393,7 +394,7 @@ class PulseRunner(GameScene):
             return
         self.cue_done.add(best)
         self.perfects += 1
-        self.pops.append([PX + 20, self._player_y() - 46, "PERFECT", theme.WHITE, 0.6])
+        self.pops.append([PX + 20, self._player_y() - 46, "Perfect", theme.WHITE, 0.6])
         self.audio.play("pr_perfect", 0.5)
         self.particles.emit(PX, self._player_y(), 1, self.pal["acc"], speed=(0, 0), life=(0.3, 0.3), size=(30, 30),
                             end_size=0.15, kind="ring", drag=0)
@@ -413,7 +414,7 @@ class PulseRunner(GameScene):
                 self.shake.add(0.03)
             elif e == "pad":
                 au.play("pr_pad", 0.7)
-                self.particles.emit(PX, self._player_y() + 20 * run.lane, 12, self.pal["acc2"], speed=(60, 240),
+                self.particles.emit(PX, self._player_y() + 20 * run.lane, 8, self.pal["acc2"], speed=(60, 240),
                                     angle=(60, 120) if run.lane > 0 else (240, 300), life=(0.25, 0.5), size=(2, 4),
                                     drag=2, kind="square")
                 self.flash.trigger(self.pal["acc2"], 0.08)
@@ -441,13 +442,13 @@ class PulseRunner(GameScene):
         au.play("pr_die", 0.8)
         y = self._player_y()
         acc = self.pal["acc"]
-        for _ in range(3):
-            self.particles.emit(PX, y, 9, acc, speed=(120, 520), life=(0.3, 0.8), size=(3, 7), drag=1.6, kind="square",
+        for _ in range(2):
+            self.particles.emit(PX, y, 8, acc, speed=(120, 520), life=(0.3, 0.8), size=(3, 7), drag=1.6, kind="square",
                                 spin=(-300, 300))
-        self.particles.emit(PX, y, 8, theme.WHITE, speed=(80, 300), life=(0.3, 0.6), size=(2, 4), drag=2, kind="square")
+        self.particles.emit(PX, y, 5, theme.WHITE, speed=(80, 300), life=(0.3, 0.6), size=(2, 4), drag=2, kind="square")
         self.particles.emit(PX, y, 1, acc, speed=(0, 0), life=(0.45, 0.45), size=(96, 96), end_size=0.08, kind="ring", drag=0)
         self.shake.add(0.7)
-        self.flash.trigger((255, 255, 255), 0.25)
+        self.flash.trigger((255, 255, 255), 0.22)
         pct = clamp(run.x / self.tr.end_x)
         if not self.practice:
             lid = self.level.id
@@ -465,12 +466,12 @@ class PulseRunner(GameScene):
         self.state = "won"
         au = self.audio
         au.play("win", 0.7)
-        self.flash.trigger(self.pal["acc"], 0.45)
+        self.flash.trigger(self.pal["acc"], 0.3)
         y = self._player_y()
-        for _ in range(4):
-            self.particles.emit(PX, y, 12, self.pal["acc"], speed=(100, 420), life=(0.5, 1.0), size=(3, 6), drag=1.4,
+        for _ in range(3):
+            self.particles.emit(PX, y, 8, self.pal["acc"], speed=(100, 420), life=(0.5, 1.0), size=(3, 6), drag=1.4,
                                 kind="square")
-        self.particles.emit(PX, y, 14, self.pal["acc2"], speed=(100, 420), life=(0.5, 1.0), size=(3, 6), drag=1.4,
+        self.particles.emit(PX, y, 9, self.pal["acc2"], speed=(100, 420), life=(0.5, 1.0), size=(3, 6), drag=1.4,
                             kind="square")
         lid = self.level.id
         mins = int(self.run_time // 60)
@@ -479,18 +480,18 @@ class PulseRunner(GameScene):
                  ("Perfect hits", self.perfects), ("Time", f"{mins}:{secs:02d}"), ("Level", self.level.name)]
         nxt = levels.by_id(str(int(lid) + 1))
         if self.practice:
-            self.game_over(0, won=True, title="Practice Complete", subtitle=f"{self.level.name} cleared with checkpoints.",
+            self.game_over(0, won=True, title="Practice complete", subtitle=f"{self.level.name} cleared with checkpoints.",
                            stats=stats, delay=1.4, submit=False,
-                           next_action=(lambda: self._launch_level(nxt.id)) if nxt else None, next_label="Next Level")
+                           next_action=(lambda: self._launch_level(nxt.id)) if nxt else None, next_label="Next level")
             return
         self.data["best"][lid] = 100.0
         self.data["done"][lid] = True
         self.save()
         self._submitted = self._points()
         self.score = self._points()
-        self.game_over(self.score, won=True, title="Level Clear", subtitle=f"{self.level.name} cleared on beat.",
+        self.game_over(self.score, won=True, title="Level clear", subtitle=f"{self.level.name} cleared on beat.",
                        stats=stats, delay=1.4, next_action=(lambda: self._launch_level(nxt.id)) if nxt else None,
-                       next_label="Next Level")
+                       next_label="Next level")
 
     # ------------------------------------------------------------------ practice checkpoints
     def _place_checkpoint(self, manual: bool) -> None:
@@ -554,7 +555,8 @@ class PulseRunner(GameScene):
         self._draw_player(surf, ox, oy)
         self.particles.draw(surf, (ox, oy))
         for x, y, text, color, life in self.pops:
-            draw_vtext(surf, text, (x, y), 15, color, anchor="center", alpha=int(255 * clamp(life * 3)), shadow=True)
+            draw_vtext(surf, text, (x, y), 14, color, anchor="center", weight=1.2, alpha=int(255 * clamp(life * 3)),
+                       shadow=True)
         self._draw_hud(surf)
         self.flash.draw(surf)
 
@@ -569,7 +571,7 @@ class PulseRunner(GameScene):
         sun = art.sun(pal, r)
         surf.blit(sun, (WIDTH * 0.7 - r + ox, 300 - r + oy))
         halo = int((r * (1.45 + 0.25 * pulse)) // 12 * 12)
-        draw.glow(surf, (WIDTH * 0.7 + ox, 300 + oy), halo, pal["sun"], 0.25 + 0.3 * pulse)
+        draw.glow(surf, (WIDTH * 0.7 + ox, 300 + oy), halo, pal["sun"], 0.15 + 0.2 * pulse)
         # parallax layers
         for layer, k, dy in ((far, 0.08, 40), (mid, 0.22, 14)):
             off = int(cur * k) % WIDTH
@@ -725,18 +727,16 @@ class PulseRunner(GameScene):
         run, tr, pal = self.run, self.tr, self.pal
         pct = clamp(run.x / tr.end_x)
         # progress bar
-        bar = pygame.Rect(150, 26, WIDTH - 300, 12)
-        draw.round_rect(surf, bar, (0, 0, 0, 120), 6)
-        if pct > 0:
-            fill = pygame.Rect(bar.x, bar.y, max(8, int(bar.w * pct)), bar.h)
-            draw.round_rect(surf, fill, pal["acc"], 6)
+        bar = pygame.Rect(150, 26, WIDTH - 300, 10)
+        hud.bar(surf, bar, pct, pal["acc"], (0, 0, 0, 120))
         if self.practice:
             for t in self.cps:
                 x = bar.x + bar.w * clamp(t * tr.speed / tr.end_x)
                 pygame.draw.rect(surf, theme.WHITE, (x - 1, bar.y - 5, 3, bar.h + 10))
-        draw_vtext(surf, f"{int(pct * 100)}%", (bar.right + 16, bar.centery), 20, theme.TEXT, anchor="midleft", weight=1.1)
-        label = "PRACTICE" if self.practice else f"ATTEMPT {int(self.data['attempts'].get(self.level.id, self.attempt))}"
-        draw_vtext(surf, label, (24, bar.centery), 15, theme.TEXT, anchor="midleft", weight=1.0)
+        draw_vtext(surf, f"{int(pct * 100)}%", (bar.right + 16, bar.centery), 20, theme.TEXT, anchor="midleft",
+                   weight=1.2)
+        label = "Practice" if self.practice else f"Attempt {int(self.data['attempts'].get(self.level.id, self.attempt))}"
+        draw_vtext(surf, label, (24, bar.centery), 14, theme.TEXT, anchor="midleft", weight=1.15)
         # four beat lamps
         cur = int(self.beat) % 4
         for i in range(4):
@@ -745,46 +745,41 @@ class PulseRunner(GameScene):
             r.center = (WIDTH // 2 - 45 + i * 30, 76)
             pygame.draw.rect(surf, pal["acc"] if on else _mix(pal["ground"], pal["acc"], 0.4), r, border_radius=4)
         best = self.data["best"].get(self.level.id, 0)
-        txt = f"{self.level.name.upper()}   {int(tr.bpm)} BPM"
-        draw_vtext(surf, txt, (24, 76), 14, theme.TEXT_DIM, anchor="midleft", weight=1.0)
+        name = draw_vtext(surf, self.level.name, (24, 76), 14, theme.TEXT_DIM, anchor="midleft", weight=1.15)
+        draw_vtext(surf, f"{int(tr.bpm)} BPM", (name.right + 12, 76), 10, theme.TEXT_FAINT, anchor="midleft",
+                   weight=1.05)
         if not self.practice:
-            draw_vtext(surf, f"BEST {int(best)}%", (WIDTH - 24, 76), 14, theme.TEXT_DIM, anchor="midright", weight=1.0)
-        else:
-            draw_vtext(surf, "C: CHECKPOINT   X: REMOVE", (WIDTH - 24, 76), 14, theme.TEXT_DIM, anchor="midright", weight=1.0)
-        # title card and first-run hint
+            draw_vtext(surf, f"Best  {int(best)}%", (WIDTH - 24, 76), 14, theme.TEXT_DIM, anchor="midright",
+                       weight=1.15)
+        # title card at the start of a fresh run
         if self.banner > 0:
             a = int(255 * clamp(min(self.banner * 2.5, (2.6 - self.banner) * 4)))
-            draw_vtext(surf, self.level.name.upper(), (WIDTH // 2, 250), 54, theme.WHITE, anchor="center", weight=1.2,
-                       glow=pal["acc"], glow_strength=0.6, alpha=a)
-            draw_vtext(surf, f"{int(tr.bpm)} BPM", (WIDTH // 2, 300), 18, theme.TEXT_DIM, anchor="center", alpha=a)
-        if self.shown_hint > 0 and self.state == "run":
-            a = int(255 * clamp(self.shown_hint))
-            touch = self.input.last_device in ("touch", "mouse")
-            msg = "TAP / CLICK TO JUMP  -  HOLD FOR HEIGHT" if touch else "SPACE / UP TO JUMP  -  HOLD FOR HEIGHT  -  DOWN TO SLIDE"
-            w = measure(msg, 16, 1.0) + 48
-            rect = pygame.Rect(0, 0, w, 46)
-            rect.center = (WIDTH // 2, 380)
-            draw.round_rect(surf, rect, (8, 10, 22, int(200 * a / 255)), 23, 1, (*theme.BORDER, a))
-            draw_vtext(surf, msg, rect.center, 16, theme.TEXT, anchor="center", weight=1.0, alpha=a)
+            hud.banner(surf, self.level.name, (WIDTH // 2, 260), 28, f"{int(tr.bpm)} bpm", alpha=a)
+            # One quiet hint row, only on a first-ever attempt, tucked under the title card.
+            if self.shown_hint > 0 and self.state == "run":
+                touch = self.input.last_device in ("touch", "mouse")
+                hints = [("Tap", "Jump")] if touch else [("Space", "Jump"), ("Down", "Slide")]
+                kw = hud.keycaps_width(hints)
+                hud.tile(surf, pygame.Rect((WIDTH - kw) // 2 - 14, 322, kw + 28, 28), 200)
+                hud.keycaps(surf, hints, ((WIDTH - kw) // 2, 336))
         # pointer controls
         if self.input.last_device in ("mouse", "touch"):
             self._draw_buttons(surf)
         if self.state == "dead":
             a = int(255 * clamp(self.dead_t * 4))
-            draw_vtext(surf, f"{int(clamp(run.x / tr.end_x) * 100)}%", (WIDTH // 2, 300), 56, theme.WHITE, anchor="center",
-                       weight=1.2, alpha=a, glow=pal["acc"], glow_strength=0.5)
-            draw_vtext(surf, "JUMP TO RETRY", (WIDTH // 2, 352), 16, theme.TEXT_DIM, anchor="center", alpha=a)
+            hud.banner(surf, f"{int(clamp(run.x / tr.end_x) * 100)}%", (WIDTH // 2, 300), 40, "Jump to retry", alpha=a)
 
     def _draw_buttons(self, surf):
-        pal = self.pal
         held = self.input.mouse_down(1) and SLIDE_BTN.collidepoint(self.input.mouse_pos)
-        draw.round_rect(surf, SLIDE_BTN, (255, 255, 255, 60 if held else 28), 18, 2, (*pal["acc2"], 220))
-        icons.draw_icon(surf, "down", (SLIDE_BTN.centerx, SLIDE_BTN.y + 34), 30, theme.WHITE)
-        draw_vtext(surf, "SLIDE", (SLIDE_BTN.centerx, SLIDE_BTN.bottom - 24), 15, theme.TEXT, anchor="center", weight=1.0)
+        hud.tile(surf, SLIDE_BTN, 255, theme.SURFACE_3 if held else theme.SURFACE_2)
+        icons.draw_icon(surf, "down", (SLIDE_BTN.centerx, SLIDE_BTN.y + 36), 22, theme.TEXT_DIM)
+        draw_vtext(surf, "Slide", (SLIDE_BTN.centerx, SLIDE_BTN.bottom - 28), 13, theme.TEXT_DIM, anchor="center",
+                   weight=1.15)
         if self.practice:
-            draw.round_rect(surf, CP_BTN, (255, 255, 255, 28), 18, 2, (*pal["acc"], 220))
-            icons.draw_icon(surf, "flag", (CP_BTN.centerx, CP_BTN.y + 34), 30, theme.WHITE)
-            draw_vtext(surf, "CHECKPOINT", (CP_BTN.centerx, CP_BTN.bottom - 24), 15, theme.TEXT, anchor="center", weight=1.0)
+            hud.tile(surf, CP_BTN, 255, theme.SURFACE_2)
+            icons.draw_icon(surf, "flag", (CP_BTN.centerx, CP_BTN.y + 36), 22, theme.TEXT_DIM)
+            draw_vtext(surf, "Checkpoint", (CP_BTN.centerx, CP_BTN.bottom - 28), 13, theme.TEXT_DIM, anchor="center",
+                       weight=1.15)
 
     # ------------------------------------------------------------------ select screen drawing
     def _draw_select(self, surf):
@@ -795,17 +790,17 @@ class PulseRunner(GameScene):
         t = self.time
         bpm_phase = (t * lv0.bpm / 60.0) % 1.0
         pulse = math.exp(-bpm_phase * 4.0)
-        draw.glow(surf, (WIDTH * 0.84, 120), int(170 + 20 * pulse) // 10 * 10, pal["sun"], 0.3 + 0.25 * pulse)
-        draw_vtext(surf, "PULSE RUNNER", (ROW.x, 62), 40, theme.WHITE, anchor="midleft", weight=1.2, glow=pal["acc"],
-                   glow_strength=0.5)
-        sub = ("PRACTICE - AUTOMATIC CHECKPOINTS, NO RECORDS" if self.practice
-               else "RUN TO THE BEAT - YOUR BEST PERCENT IS SAVED")
-        draw_vtext(surf, sub, (ROW.x, 104), 14, theme.TEXT_DIM, anchor="midleft", weight=1.0)
+        draw.glow(surf, (WIDTH * 0.84, 120), int(170 + 20 * pulse) // 10 * 10, pal["sun"], 0.18 + 0.15 * pulse)
+        draw_vtext(surf, "Pulse Runner", (ROW.x, 62), 32, theme.TEXT, anchor="midleft", weight=1.2)
+        sub = ("Practice: automatic checkpoints, no records." if self.practice
+               else "Run to the beat. Your best percent is saved.")
+        draw_text(surf, sub, (ROW.x, 100), 15, theme.TEXT_DIM, anchor="midleft")
         for i, lv in enumerate(levels.LEVELS):
             self._draw_row(surf, i, lv, i == self.sel)
-        hint = ("UP / DOWN CHOOSE   ENTER PLAY   C ADDS A CHECKPOINT IN A RUN" if self.practice
-                else "UP / DOWN CHOOSE   ENTER OR CLICK TO PLAY")
-        draw_vtext(surf, hint, (WIDTH // 2, HEIGHT - 28), 13, theme.TEXT_FAINT, anchor="center")
+        hints = [("Up / Down", "Choose"), ("Enter", "Play")]
+        if self.practice:
+            hints.append(("C", "Checkpoint in a run"))
+        hud.keycaps(surf, hints, ((WIDTH - hud.keycaps_width(hints)) // 2, HEIGHT - 32))
 
     def _draw_row(self, surf, i, lv, sel):
         r = _rect_for(i)
@@ -813,29 +808,29 @@ class PulseRunner(GameScene):
         t = self.time
         phase = (t * lv.bpm / 60.0) % 1.0
         pulse = math.exp(-phase * 4.0) if sel else 0.0
-        fill = (14, 18, 36, 230) if not sel else (24, 30, 58, 245)
-        draw.round_rect(surf, r.inflate(int(6 * pulse), int(6 * pulse)), fill, 18, 3 if sel else 1,
-                        pal["acc"] if sel else (*theme.BORDER, 200))
+        rr = r.inflate(int(6 * pulse), int(6 * pulse))
+        hud.tile(surf, rr, 245 if sel else 200, theme.SURFACE_2 if sel else theme.SURFACE)
+        if sel:
+            draw.outline_rect(surf, rr.inflate(6, 6), (*theme.FOCUS, 235), theme.RADIUS_M + 3, 2)
         # number badge
         cx, cy = r.x + 48, r.centery
         pygame.draw.circle(surf, pal["acc"], (cx, cy), 28, 0 if sel else 3)
         draw_vtext(surf, lv.id, (cx, cy), 28, theme.TEXT_DARK if sel else theme.TEXT, anchor="center", weight=1.2)
-        draw_vtext(surf, lv.name.upper(), (r.x + 100, r.y + 28), 24, theme.WHITE, anchor="midleft", weight=1.1)
+        draw_vtext(surf, lv.name, (r.x + 100, r.y + 28), 22, theme.TEXT, anchor="midleft", weight=1.2)
         draw_text(surf, lv.blurb, (r.x + 100, r.y + 60), 15, theme.TEXT_DIM, max_width=520)
         # tempo and difficulty
-        draw_vtext(surf, f"{int(lv.bpm)} BPM", (r.x + 610, r.y + 28), 16, theme.TEXT, anchor="midleft", weight=1.0)
+        bpm = draw_vtext(surf, f"{int(lv.bpm)}", (r.x + 610, r.y + 28), 16, theme.TEXT, anchor="midleft", weight=1.15)
+        draw_vtext(surf, "BPM", (bpm.right + 8, r.y + 28), 10, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
         for k in range(5):
             pr = pygame.Rect(r.x + 610 + k * 17, r.y + 52, 12, 12)
-            pygame.draw.rect(surf, pal["acc"] if k < lv.diff else (60, 66, 96), pr, border_radius=3)
-        draw_vtext(surf, DIFF_WORD[lv.diff].upper(), (r.x + 610 + 5 * 17 + 8, r.y + 58), 12, theme.TEXT_DIM, anchor="midleft")
+            pygame.draw.rect(surf, pal["acc"] if k < lv.diff else theme.SURFACE_3, pr, border_radius=3)
+        draw_text(surf, DIFF_WORD[lv.diff], (r.x + 610 + 5 * 17 + 8, r.y + 58), 13, theme.TEXT_DIM, anchor="midleft")
         # best and attempts
         best = float(self.data["best"].get(lv.id, 0))
         done = bool(self.data["done"].get(lv.id))
-        bar = pygame.Rect(r.right - 230, r.y + 30, 180, 12)
-        draw.round_rect(surf, bar, (0, 0, 0, 120), 6)
-        if best > 0:
-            draw.round_rect(surf, pygame.Rect(bar.x, bar.y, max(8, int(bar.w * best / 100)), bar.h), pal["acc"], 6)
-        draw_vtext(surf, f"{int(best)}%", (bar.right + 12, bar.centery), 15, theme.TEXT, anchor="midleft", weight=1.0)
+        bar = pygame.Rect(r.right - 230, r.y + 30, 180, 8)
+        hud.bar(surf, bar, best / 100, pal["acc"], theme.SURFACE_3)
+        draw_vtext(surf, f"{int(best)}%", (bar.right + 12, bar.centery), 15, theme.TEXT, anchor="midleft", weight=1.15)
         att = int(self.data["attempts"].get(lv.id, 0))
         draw_text(surf, f"{att} attempts" if att != 1 else "1 attempt", (bar.x, r.y + 62), 14, theme.TEXT_DIM)
         if done:

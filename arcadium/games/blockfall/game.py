@@ -8,10 +8,11 @@ import random
 import pygame
 
 from ...config import HEIGHT
-from ...core.tween import clamp, damp, out_back, out_cubic
+from ...core.tween import clamp, damp, out_cubic
 from ...gfx import draw, theme
 from ...gfx.fx import Backdrop
 from ...gfx.text import draw_text, draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import logic as L
 from .sprites import PALETTE, gem, gem_index
@@ -32,8 +33,9 @@ STARS = 64
 
 HOLD_RECT = pygame.Rect(250, 60, 220, 124)
 STATS_RECT = pygame.Rect(250, 196, 220, 464)
-NEXT_RECT = pygame.Rect(810, 60, 220, 410)
-HINT_RECT = pygame.Rect(810, 482, 220, 178)
+NEXT_RECT = pygame.Rect(810, 60, 220, 484)
+TIME_RECT = pygame.Rect(810, 556, 220, 104)
+GOAL_RECT = pygame.Rect(1050, 60, 190, 104)
 
 BUTTONS = {
     "left": pygame.Rect(40, 488, 91, 92),
@@ -127,7 +129,7 @@ class Blockfall(GameScene):
         pad = 14
         s = pygame.Surface((BW + pad * 2, BH + pad * 2), pygame.SRCALPHA)
         inner = pygame.Rect(pad, pad, BW, BH)
-        draw.round_rect(s, inner.inflate(10, 10), (8, 10, 24, 232), 10, 1, (*theme.BORDER, 220))
+        draw.round_rect(s, inner.inflate(10, 10), (*theme.BG, 240), theme.RADIUS_M)
         field = draw.vgradient((BW, BH), (14, 16, 38), (8, 10, 24)).copy()
         for x, y, _, b in self._stars:
             c = int(60 + 120 * b)
@@ -327,15 +329,15 @@ class Blockfall(GameScene):
         col = theme.VIOLET if tspin else colors[n]
         sub = f"+{pts:,}"
         if had_b2b:
-            sub = "BACK-TO-BACK  " + sub
+            sub = "Back-to-back  " + sub
             self.b2b_pop = 1.0
         self._award(pts, label, col, sub)
         if self.combo >= 1:
             self.combo_pop = 1.0
-            self.floaters.add(BX + BW / 2, BY + BH * 0.62, f"COMBO x{self.combo}", theme.AMBER, 20, 1.0, 40)
+            self.floaters.add(BX + BW / 2, BY + BH * 0.62, f"Combo x{self.combo}", theme.AMBER, 18, 1.0, 40)
         # feedback scaled by size of the clear
         self.shake.add((0.12, 0.2, 0.32, 0.55)[n - 1])
-        self.flash.trigger(col, 0.05 + 0.04 * n)
+        self.flash.trigger(col, 0.04 + 0.03 * n)
         self.frame_glow = 1.0
         if n == 4 or tspin:
             self.hitstop(0.07)
@@ -349,16 +351,16 @@ class Blockfall(GameScene):
             for x in range(L.COLS):
                 color = PALETTE[L.KINDS[self.grid[y][x] - 1]]
                 sx, sy = BX + x * C + C / 2, BY + (y - L.HIDDEN) * C + C / 2
-                self.particles.emit(sx, sy, 2, color, speed=(60, 260), life=(0.4, 0.9), size=(2.5, 4.5), gravity=520,
-                                    drag=1.2, kind="square", glow=True, spin=(-400, 400))
+                self.particles.emit(sx, sy, 1, color, speed=(60, 260), life=(0.4, 0.9), size=(2.5, 4.5), gravity=520,
+                                    drag=1.2, kind="square", glow=n >= 3, spin=(-400, 400))
         # level up is announced right away; gravity changes at the next piece
         new_level = 1 + self.lines // 10
         if new_level > self.level:
             self.level = new_level
             self.level_pop = 1.0
-            self.floaters.add(BX + BW / 2, BY + 90, f"LEVEL {self.level}", theme.WHITE, 26, 1.4, 30)
+            self.floaters.add(BX + BW / 2, BY + 90, f"Level {self.level}", theme.TEXT, 24, 1.4, 30)
             self.audio.play("powerup", 0.8)
-            self.flash.trigger(theme.WHITE, 0.16)
+            self.flash.trigger(theme.WHITE, 0.1)
 
     def _finish_clear(self):
         self.row_shift = L.remove_rows(self.grid, self.clear_rows)
@@ -367,12 +369,12 @@ class Blockfall(GameScene):
         self.state = "play"
         if not any(any(r) for r in self.grid):
             bonus = 1500 * self.level
-            self._award(bonus, "ALL CLEAR", theme.AMBER)
-            self.flash.trigger(theme.AMBER, 0.4)
+            self._award(bonus, "All clear", theme.AMBER)
+            self.flash.trigger(theme.AMBER, 0.25)
             self.audio.play("win", 0.8)
-            self.particles.burst(BX + BW / 2, BY + BH * 0.6, theme.AMBER, 40, 1.4)
+            self.particles.burst(BX + BW / 2, BY + BH * 0.6, theme.AMBER, 24, 1.4)
         if not self.ultra and self.lines >= MARATHON_GOAL:
-            self._finish(True, "Marathon Complete")
+            self._finish(True, "Marathon complete")
             return
         self._spawn()
 
@@ -394,11 +396,11 @@ class Blockfall(GameScene):
         self.dead_t = 0.0
         self.piece = None
         self.shake.add(0.7)
-        self.flash.trigger(theme.RED, 0.4)
+        self.flash.trigger(theme.RED, 0.3)
         self.audio.play("boom", 0.8)
         self.audio.play("lose", 0.8)
-        self.particles.burst(BX + BW / 2, BY + 40, theme.RED, 30, 1.2)
-        self.game_over(title="Stacked Out", stats=self._stats(), delay=1.6)
+        self.particles.burst(BX + BW / 2, BY + 40, theme.RED, 20, 1.2)
+        self.game_over(title="Stacked out", stats=self._stats(), delay=1.6)
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
@@ -555,11 +557,10 @@ class Blockfall(GameScene):
     def _draw_board(self, surf, ox, oy):
         base = self._board_base
         surf.blit(base, (BX - 14 + ox, BY - 14 + oy))
-        # glowing frame, brighter right after a clear
-        glow = 0.25 + 0.75 * self.frame_glow
-        pygame.draw.rect(surf, theme.mix(theme.BORDER, self.info.color, 0.35 + 0.65 * self.frame_glow),
-                         BOARD.move(ox, oy).inflate(8, 8), 2, border_radius=8)
-        draw.glow(surf, (BX + BW / 2 + ox, BY + BH / 2 + oy), 420, self.info.color, 0.08 + 0.18 * glow * self.frame_glow)
+        # the frame stays flat; a clear only brightens its edge a touch
+        if self.frame_glow > 0.02:
+            draw.outline_rect(surf, BOARD.move(ox, oy).inflate(8, 8), (*theme.WHITE, int(40 * self.frame_glow)),
+                              theme.RADIUS_M, 2)
         # twinkling stars in the empty field
         t = self.time
         for x, y, ph, b in self._stars[::3]:
@@ -649,27 +650,21 @@ class Blockfall(GameScene):
         surf.set_clip(clip)
         # a hint on the top edge when pieces peek above the field
         if p and self.state == "play" and any(gy < L.HIDDEN for _, gy in p.cells()):
-            draw.glow(surf, (BX + (p.x + 2) * C + ox, BY + oy), 40, PALETTE[p.kind], 0.5)
+            draw.glow(surf, (BX + (p.x + 2) * C + ox, BY + oy), 32, PALETTE[p.kind], 0.35)
 
     def _draw_banner(self, surf):
         if not self.banner:
             return
-        text, sub, color, age = self.banner
+        text, sub, _color, age = self.banner
         a = clamp(1 - (age - 1.1) / 0.4)
-        pop = out_back(clamp(age / 0.22))
-        size = max(14, int(34 * (0.6 + 0.4 * pop)))
         y = BY + 150 - 14 * out_cubic(clamp(age / 0.6))
-        draw_vtext(surf, text, (BX + BW / 2, y), size, theme.WHITE, anchor="center", weight=1.1, glow=color,
-                   shadow=True, alpha=int(255 * a))
-        if sub:
-            draw_vtext(surf, sub, (BX + BW / 2, y + size + 16), 15, color, anchor="center", weight=0.95, alpha=int(255 * a))
+        hud.banner(surf, text, (BX + BW / 2, y), 24, sub=sub, color=theme.TEXT, alpha=int(255 * a))
 
     # ------------------------------------------------------------------ drawing: panels
     def _panel(self, surf, rect, label=None):
-        draw.shadow(surf, rect, 16, blur=16, offset=(0, 6), alpha=70)
-        draw.round_rect(surf, rect, (*theme.SURFACE, 205), 16, 1, (*theme.BORDER, 210))
+        hud.tile(surf, rect)
         if label:
-            draw_vtext(surf, label, (rect.x + 18, rect.y + 16), 11, theme.TEXT_DIM, weight=0.95)
+            draw_vtext(surf, label, (rect.x + 18, rect.y + 22), 10, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
 
     def _preview(self, surf, kind, center, cell, variant="", alpha=255):
         cells = L.ROTATIONS[kind][0]
@@ -693,107 +688,81 @@ class Blockfall(GameScene):
             self._preview(surf, self.hold_kind, (HOLD_RECT.centerx, HOLD_RECT.y + 74), cell,
                           "" if self.can_hold else "gray")
         else:
-            draw_vtext(surf, "EMPTY", (HOLD_RECT.centerx, HOLD_RECT.y + 74), 12, theme.TEXT_FAINT, anchor="center")
+            draw_vtext(surf, "Empty", (HOLD_RECT.centerx, HOLD_RECT.y + 74), 12, theme.TEXT_FAINT, anchor="center", weight=1.05)
 
     def _draw_next(self, surf):
         r = NEXT_RECT
         self._panel(surf, r, "NEXT")
         queue = self.bag.peek(5)
-        self._preview(surf, queue[0], (r.centerx, r.y + 84), 24)
-        y = r.y + 168
+        self._preview(surf, queue[0], (r.centerx, r.y + 88), 24)
+        y = r.y + 184
         for kind in queue[1:]:
             self._preview(surf, kind, (r.centerx, y), 17, alpha=215)
-            y += 62
+            y += 74
 
     def _stat_row(self, surf, y, label, value, color=theme.TEXT):
         x0, x1 = STATS_RECT.x + 18, STATS_RECT.right - 18
-        draw_vtext(surf, label, (x0, y), 11, theme.TEXT_DIM, anchor="midleft")
-        draw_vtext(surf, value, (x1, y), 20, color, anchor="midright", weight=1.0)
+        draw_vtext(surf, label, (x0, y), 10, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
+        draw_vtext(surf, value, (x1, y), 20, color, anchor="midright", weight=1.15)
 
     def _draw_stats(self, surf):
         r = STATS_RECT
         self._panel(surf, r)
         cx = r.centerx
-        draw_vtext(surf, "SCORE", (cx, r.y + 26), 11, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, "SCORE", (cx, r.y + 26), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
         size = int(30 + 6 * self.score_pop)
-        draw_vtext(surf, f"{self.score:,}", (cx, r.y + 66), size, theme.TEXT, anchor="center", weight=1.1,
-                   glow=self.info.color, glow_strength=0.4 + 0.5 * self.score_pop)
+        draw_vtext(surf, f"{self.score:,}", (cx, r.y + 66), size, theme.TEXT, anchor="center", weight=1.2)
         best = self.best
-        draw_vtext(surf, f"BEST {self.info.fmt(best) if best is not None else '-'}", (cx, r.y + 104), 11,
-                   theme.TEXT_DIM, anchor="center")
-        pygame.draw.line(surf, theme.BORDER, (r.x + 18, r.y + 126), (r.right - 18, r.y + 126))
+        draw_vtext(surf, f"Best  {self.info.fmt(best) if best is not None else '-'}", (cx, r.y + 104), 12,
+                   theme.TEXT_DIM, anchor="center", weight=1.05)
+        pygame.draw.line(surf, theme.LINE, (r.x + 18, r.y + 126), (r.right - 18, r.y + 126))
         lvl_col = theme.mix(theme.TEXT, theme.AMBER, self.level_pop)
-        self._stat_row(surf, r.y + 152, "LEVEL", str(self.level), lvl_col)
+        self._stat_row(surf, r.y + 158, "LEVEL", str(self.level), lvl_col)
         # progress to the next level
-        bar = pygame.Rect(r.x + 18, r.y + 170, r.w - 36, 6)
-        draw.round_rect(surf, bar, theme.SURFACE_3, 3)
-        prog = (self.lines % 10) / 10
-        if prog > 0:
-            draw.round_rect(surf, (bar.x, bar.y, max(6, int(bar.w * prog)), bar.h), self.info.color, 3)
-        self._stat_row(surf, r.y + 208, "LINES", str(self.lines))
-        self._stat_row(surf, r.y + 244, "PIECES", str(self.pieces))
+        hud.bar(surf, pygame.Rect(r.x + 18, r.y + 178, r.w - 36, 5), (self.lines % 10) / 10)
+        self._stat_row(surf, r.y + 226, "LINES", str(self.lines))
+        self._stat_row(surf, r.y + 266, "PIECES", str(self.pieces))
         # combo / back-to-back chips
-        self._chip(surf, pygame.Rect(r.x + 18, r.y + 280, r.w - 36, 44), "COMBO",
-                   f"x{self.combo}" if self.combo >= 1 else "-", self.combo >= 1, theme.AMBER, self.combo_pop)
-        self._chip(surf, pygame.Rect(r.x + 18, r.y + 334, r.w - 36, 44), "BACK-TO-BACK",
-                   "x1.5" if self.b2b else "-", self.b2b, theme.PINK, self.b2b_pop)
-        # goal
+        self._chip(surf, pygame.Rect(r.x + 18, r.y + 318, r.w - 36, 48), "COMBO",
+                   f"x{self.combo}" if self.combo >= 1 else "-", self.combo >= 1, self.combo_pop)
+        self._chip(surf, pygame.Rect(r.x + 18, r.y + 378, r.w - 36, 48), "BACK-TO-BACK",
+                   "x1.5" if self.b2b else "-", self.b2b, self.b2b_pop)
+
+    def _draw_time(self, surf):
         if self.ultra:
             left = max(0.0, self.time_left)
-            col = theme.RED if left <= 10 else theme.TEXT
+            col = theme.TEXT
             if left <= 10:
                 col = theme.mix(theme.TEXT, theme.RED, 0.5 + 0.5 * math.sin(self.time * 8))
-            draw_vtext(surf, "TIME LEFT", (cx, r.y + 404), 11, theme.TEXT_DIM, anchor="center")
             m, s = divmod(int(math.ceil(left)), 60)
-            draw_vtext(surf, f"{m}:{s:02d}", (cx, r.y + 436), 26, col, anchor="center", weight=1.1)
+            hud.stat(surf, TIME_RECT, "TIME LEFT", f"{m}:{s:02d}", col, 30)
         else:
             m, s = divmod(int(self.run_time), 60)
-            draw_vtext(surf, "TIME", (cx, r.y + 404), 11, theme.TEXT_DIM, anchor="center")
-            draw_vtext(surf, f"{m}:{s:02d}", (cx, r.y + 436), 26, theme.TEXT, anchor="center", weight=1.1)
+            hud.stat(surf, TIME_RECT, "TIME", f"{m}:{s:02d}", theme.TEXT, 30)
 
-    def _chip(self, surf, rect, label, value, active, color, pop):
+    def _chip(self, surf, rect, label, value, active, pop):
+        """A quiet inset row; it brightens while the combo or bonus is live."""
         rect = rect.inflate(int(8 * pop), int(6 * pop))
-        fill = (*theme.mix(theme.SURFACE, color, 0.28 if active else 0.0), 235)
-        draw.round_rect(surf, rect, fill, 10, 1, (*color, 230) if active else (*theme.BORDER, 200))
-        draw_vtext(surf, label, (rect.x + 12, rect.centery), 10, color if active else theme.TEXT_FAINT, anchor="midleft")
-        draw_vtext(surf, value, (rect.right - 12, rect.centery), 16, theme.TEXT if active else theme.TEXT_FAINT,
-                   anchor="midright", weight=1.0)
-
-    def _draw_hints(self, surf):
-        r = HINT_RECT
-        self._panel(surf, r, "CONTROLS")
-        rows = [("ARROWS", "Move"), ("DOWN", "Soft drop"), ("SPACE", "Hard drop"), ("UP / X", "Rotate"),
-                ("Z", "Rotate back"), ("C / SHIFT", "Hold")]
-        y = r.y + 46
-        for key, act in rows:
-            draw_vtext(surf, key, (r.x + 18, y), 11, theme.TEXT, anchor="midleft")
-            draw_text(surf, act, (r.right - 18, y), 13, theme.TEXT_DIM, anchor="midright")
-            y += 21
+        draw.round_rect(surf, rect, theme.SURFACE_3 if active else theme.SURFACE_2, theme.RADIUS_S + 2)
+        draw_vtext(surf, label, (rect.x + 14, rect.centery), 10, theme.TEXT_DIM if active else theme.TEXT_FAINT,
+                   anchor="midleft", weight=1.05)
+        draw_vtext(surf, value, (rect.right - 14, rect.centery), 16, theme.TEXT if active else theme.TEXT_FAINT,
+                   anchor="midright", weight=1.15)
 
     def _draw_left_right_titles(self, surf):
-        draw_vtext(surf, "BLOCKFALL", (135, 84), 24, theme.TEXT, anchor="center", weight=1.1, glow=self.info.color,
-                   glow_strength=0.6)
-        draw_vtext(surf, (self.mode or "Marathon").upper(), (135, 120), 12, self.info.color, anchor="center")
-        goal = "2 MINUTE SCORE ATTACK" if self.ultra else f"CLEAR {MARATHON_GOAL} LINES"
-        draw_vtext(surf, goal, (135, 148), 10, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, "Blockfall", (135, 84), 24, theme.TEXT, anchor="center", weight=1.2)
+        draw_vtext(surf, self.mode or "Marathon", (135, 120), 13, theme.TEXT_DIM, anchor="center", weight=1.1)
+        goal = "2 minute score attack" if self.ultra else f"Clear {MARATHON_GOAL} lines"
+        draw_text(surf, goal, (135, 148), 13, theme.TEXT_DIM, anchor="center")
         draw_text(surf, "Fill rows to clear them.", (135, 178), 13, theme.TEXT_FAINT, anchor="center")
         draw_text(surf, "Spin a T into a tight gap", (135, 198), 13, theme.TEXT_FAINT, anchor="center")
         draw_text(surf, "for big bonuses.", (135, 216), 13, theme.TEXT_FAINT, anchor="center")
         # top-right goal tile
-        cx = 1145
         if self.ultra:
-            draw_vtext(surf, "SCORE ATTACK", (cx, 84), 12, theme.TEXT_DIM, anchor="center")
-            draw_vtext(surf, f"{self.lines}", (cx, 124), 30, theme.TEXT, anchor="center", weight=1.1)
-            draw_vtext(surf, "LINES", (cx, 156), 11, theme.TEXT_DIM, anchor="center")
+            hud.stat(surf, GOAL_RECT, "LINES", f"{self.lines}", size=28)
         else:
-            draw_vtext(surf, "GOAL", (cx, 84), 12, theme.TEXT_DIM, anchor="center")
-            draw_vtext(surf, f"{self.lines} / {MARATHON_GOAL}", (cx, 124), 26, theme.TEXT, anchor="center", weight=1.1)
-            bar = pygame.Rect(0, 0, 150, 6)
-            bar.center = (cx, 156)
-            draw.round_rect(surf, bar, theme.SURFACE_3, 3)
-            w = int(bar.w * min(1.0, self.lines / MARATHON_GOAL))
-            if w > 0:
-                draw.round_rect(surf, (bar.x, bar.y, max(6, w), bar.h), self.info.color, 3)
+            r = hud.stat(surf, GOAL_RECT, "GOAL", f"{self.lines} / {MARATHON_GOAL}", size=24)
+            hud.bar(surf, pygame.Rect(r.x + 20, r.bottom - 22, r.w - 40, 5), self.lines / MARATHON_GOAL)
 
     # ------------------------------------------------------------------ drawing: buttons
     def _draw_button_icon(self, surf, name, c, col, s):
@@ -828,25 +797,26 @@ class Blockfall(GameScene):
 
     def _draw_buttons(self, surf):
         touch = self.input.last_device in ("mouse", "touch")
-        labels = {"left": "LEFT", "right": "RIGHT", "down": "SOFT DROP", "ccw": "SPIN L", "cw": "SPIN R",
-                  "hard": "HARD DROP", "hold": "HOLD"}
+        labels = {"left": "Left", "right": "Right", "down": "Soft drop", "ccw": "Spin left", "cw": "Spin right",
+                  "hard": "Hard drop", "hold": "Hold"}
         for name, rect in BUTTONS.items():
             down = name in self.vheld or name in self.vpressed
             hot = self.hover == name
             base = theme.SURFACE_3 if down else (theme.SURFACE_2 if hot else theme.SURFACE)
-            alpha = 235 if touch or hot or down else 150
+            alpha = 235 if touch or hot or down else 110
             wide = rect.w > 100
             r = rect.move(0, 3 if down else 0)
-            draw.shadow(surf, r, 14, blur=10, offset=(0, 4), alpha=70 if not down else 30)
-            draw.round_rect(surf, r, (*base, alpha), 14, 2, (*(self.info.color if down else theme.BORDER), alpha))
+            draw.round_rect(surf, r, (*base, alpha), theme.RADIUS_M)
+            if down:
+                draw.outline_rect(surf, r, theme.FOCUS, theme.RADIUS_M, 2)
             col = theme.TEXT if (touch or hot or down) else theme.TEXT_DIM
             if wide:
                 ic = (r.x + 46, r.centery)
                 self._draw_button_icon(surf, name, ic, col, 14)
-                draw_vtext(surf, labels[name], (r.x + 76, r.centery), 12, col, anchor="midleft")
+                draw_vtext(surf, labels[name], (r.x + 76, r.centery), 12, col, anchor="midleft", weight=1.1)
             else:
                 self._draw_button_icon(surf, name, (r.centerx, r.centery - 8), col, 15)
-                draw_vtext(surf, labels[name], (r.centerx, r.bottom - 14), 10, theme.TEXT_DIM, anchor="center")
+                draw_vtext(surf, labels[name], (r.centerx, r.bottom - 14), 11, theme.TEXT_DIM, anchor="center", weight=1.05)
 
     # ------------------------------------------------------------------ draw
     def draw(self, surf):
@@ -856,7 +826,7 @@ class Blockfall(GameScene):
         self._draw_hold(surf)
         self._draw_stats(surf)
         self._draw_next(surf)
-        self._draw_hints(surf)
+        self._draw_time(surf)
         self._draw_board(surf, ox, oy)
         self._draw_buttons(surf)
         self._draw_banner(surf)

@@ -12,6 +12,7 @@ from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_paragraph, draw_text, draw_vtext, measure, wrap
+from ...ui import hud
 from ..base import GameScene
 from . import art, data, dungeon
 from .art import LEVELS, T
@@ -28,14 +29,15 @@ MOVE_KEYS = {
 }
 DIGITS = [pygame.K_1 + i for i in range(8)]
 SLOT = 44
-QB_X = 610
-QB_Y = HEIGHT - 16 - SLOT
+MARGIN = 24
+QB_X = 600
+QB_Y = HEIGHT - MARGIN - SLOT
 BTN_W, BTN_H = 56, 52
 BUTTONS = ("wait", "get", "bag", "map")
-BTN_RECTS = {n: pygame.Rect(WIDTH - 16 - 4 * BTN_W - 3 * 6 + i * (BTN_W + 6), HEIGHT - 16 - BTN_H, BTN_W, BTN_H)
+BTN_RECTS = {n: pygame.Rect(WIDTH - MARGIN - 4 * BTN_W - 3 * 6 + i * (BTN_W + 6), HEIGHT - MARGIN - BTN_H, BTN_W, BTN_H)
              for i, n in enumerate(BUTTONS)}
-MINI = pygame.Rect(WIDTH - 16 - dungeon.W * 3, 100, dungeon.W * 3, dungeon.H * 3)
-LOG_RECT = pygame.Rect(16, HEIGHT - 16 - 4 * 22 - 14, 574, 4 * 22 + 14)
+MINI = pygame.Rect(WIDTH - MARGIN - dungeon.W * 3, 112, dungeon.W * 3, dungeon.H * 3)
+LOG_RECT = pygame.Rect(MARGIN, HEIGHT - MARGIN - 4 * 22 - 14, 560, 4 * 22 + 14)
 INV_PANEL = pygame.Rect((WIDTH - 700) // 2, 110, 700, 470)
 
 
@@ -71,7 +73,7 @@ class LanternDepths(GameScene):
         self.mini = pygame.Surface((dungeon.W * 3, dungeon.H * 3), pygame.SRCALPHA)
         self.mini_done = bytearray(dungeon.W * dungeon.H)
         self.rad_show = w.light_radius()
-        self.floor_banner = [f"FLOOR {w.depth}", 2.2, 2.2]
+        self.floor_banner = [f"Floor {w.depth}", 2.2, 2.2]
         self.hover_tile: tuple | None = None
         self.hover_btn: str | None = None
         self.hover_slot = -1
@@ -401,8 +403,9 @@ class LanternDepths(GameScene):
                 col = theme.AMBER if how == "crit" else ((255, 150, 90) if how == "fire" else theme.WHITE)
                 self._pop(x, y, f"{dmg}{'!' if how == 'crit' else ''}", col, 24 if how == "crit" else 18)
                 mcol = data.MONSTERS[kind]["color"]
-                self._burst(x, y, mcol, 12 if how == "crit" else 7)
-                self.shake.add(0.28 if how == "crit" else 0.1)
+                self._burst(x, y, mcol, 8 if how == "crit" else 5)
+                if how == "crit":
+                    self.shake.add(0.2)
                 if how == "crit":
                     self.hitstop(0.05)
                     audio.play("dl_crit", 0.8)
@@ -412,29 +415,29 @@ class LanternDepths(GameScene):
                 _, x, y, amt = e
                 self._pop(x, y, f"-{amt}", theme.RED, 22)
                 self.hurt_flash = 1.0
-                self.shake.add(0.3)
+                self.shake.add(0.2)
                 self.flash.trigger(theme.RED, 0.07)
                 audio.play("hurt", 0.7, cooldown=0.1)
             elif k == "death":
                 m = e[1]
-                self._burst(m.x, m.y, data.MONSTERS[m.kind]["color"], 18 if m.kind.startswith("boss") else 10,
+                self._burst(m.x, m.y, data.MONSTERS[m.kind]["color"], 12 if m.kind.startswith("boss") else 7,
                             speed=(60, 220))
                 audio.play("pop", 0.5, pitch=0.8)
                 if m.kind.startswith("boss"):
                     self.shake.add(0.8)
                     self.hitstop(0.14)
-                    self.flash.trigger(theme.AMBER, 0.4)
+                    self.flash.trigger(theme.AMBER, 0.3)
             elif k == "bolt":
                 _, x0, y0, x1, y1, col = e
                 self.bolts.append([x0, y0, x1, y1, col, 0.22, 0.22])
                 audio.play("laser", 0.4, cooldown=0.1)
             elif k == "explode":
                 _, x, y = e
-                self._burst(x, y, (255, 150, 70), 26, speed=(80, 280), life=(0.3, 0.7), size=(3, 6))
+                self._burst(x, y, (255, 150, 70), 16, speed=(80, 280), life=(0.3, 0.7), size=(3, 6))
                 self.particles.emit(x * T + T / 2, y * T + T / 2, 1, (255, 200, 120), speed=(0, 0), life=(0.35, 0.35),
                                     size=(T * 1.6, T * 1.6), end_size=0.15, kind="ring", drag=0)
-                self.shake.add(0.5)
-                self.flash.trigger((255, 170, 80), 0.25)
+                self.shake.add(0.35)
+                self.flash.trigger((255, 170, 80), 0.2)
                 audio.play("boom", 0.8)
             elif k == "pickup":
                 _, x, y, kind, n = e
@@ -445,7 +448,7 @@ class LanternDepths(GameScene):
                     audio.play("pickup", 0.6)
                 self._burst(x, y, theme.AMBER, 6, speed=(30, 100))
             elif k == "descend":
-                self.floor_banner = [f"FLOOR {e[1]}", 2.2, 2.2]
+                self.floor_banner = [f"Floor {e[1]}", 2.2, 2.2]
                 self.cam_snap = True
                 self.pops.clear()
                 self.bolts.clear()
@@ -456,7 +459,7 @@ class LanternDepths(GameScene):
                 self.mini_done = bytearray(dungeon.W * dungeon.H)
                 self.refresh_mini()
                 if e[1] > 1:
-                    self.flash.trigger((255, 220, 150), 0.3)
+                    self.flash.trigger((255, 220, 150), 0.2)
                     audio.play("open", 0.7)
             elif k == "drink":
                 audio.play("dl_drink", 0.7)
@@ -468,24 +471,24 @@ class LanternDepths(GameScene):
                                     life=(0.5, 0.9), size=(2, 4), drag=1.5)
                 audio.play("powerup", 0.5)
             elif k == "teleport":
-                self.flash.trigger((150, 130, 255), 0.4)
+                self.flash.trigger((150, 130, 255), 0.3)
                 self.cam_snap = True
                 self.prx, self.pry = float(w.px), float(w.py)
                 self.path = []
                 audio.play("whoosh", 0.7)
             elif k == "mapped":
-                self.flash.trigger((120, 220, 180), 0.25)
+                self.flash.trigger((120, 220, 180), 0.15)
                 audio.play("bell", 0.5)
             elif k == "fire":
                 _, x, y = e
                 self.particles.emit(x * T + T / 2, y * T + T / 2, 1, (255, 150, 70), speed=(0, 0), life=(0.4, 0.4),
                                     size=(T * 5, T * 5), end_size=0.1, kind="ring", drag=0)
-                self._burst(x, y, (255, 140, 60), 30, speed=(80, 300), life=(0.3, 0.7))
-                self.shake.add(0.35)
+                self._burst(x, y, (255, 140, 60), 18, speed=(80, 300), life=(0.3, 0.7))
+                self.shake.add(0.25)
                 audio.play("explode", 0.7)
             elif k == "reveal":
-                self._pop(e[1], e[2], "MIMIC!", theme.RED, 22, 1.1)
-                self.shake.add(0.3)
+                self._pop(e[1], e[2], "Mimic!", theme.RED, 22, 1.1)
+                self.shake.add(0.2)
                 audio.play("horn", 0.5, pitch=1.6)
             elif k == "alert":
                 m = e[1]
@@ -500,12 +503,12 @@ class LanternDepths(GameScene):
                 self._burst(e[1], e[2], (220, 110, 200), 10)
                 audio.play("whoosh", 0.4, pitch=1.4, cooldown=0.1)
             elif k == "drain":
-                self.flash.trigger((20, 10, 40), 0.3)
+                self.flash.trigger((20, 10, 40), 0.25)
                 audio.play("heartbeat", 0.6, pitch=0.6)
             elif k == "poison":
                 self.hurt_flash = max(self.hurt_flash, 0.4)
             elif k == "boss_dead":
-                self.flash.trigger(theme.AMBER, 0.5)
+                self.flash.trigger(theme.AMBER, 0.35)
             elif k == "open":
                 audio.play("open", 0.5)
                 self._burst(e[1], e[2], theme.AMBER, 12)
@@ -513,11 +516,11 @@ class LanternDepths(GameScene):
                 audio.play("powerup", 0.4, pitch=1.3)
             elif k == "dead":
                 self.hitstop(0.1)
-                self.flash.trigger(theme.RED, 0.6)
+                self.flash.trigger(theme.RED, 0.4)
                 self.shake.add(0.8)
                 audio.play("lose")
             elif k == "won":
-                self.flash.trigger(theme.AMBER, 0.6)
+                self.flash.trigger(theme.AMBER, 0.35)
                 audio.play("win")
         ev.clear()
         if w.hp <= w.max_hp * 0.3 and w.alive and self.time - self.last_heartbeat > 1.0:
@@ -535,11 +538,11 @@ class LanternDepths(GameScene):
         killer = w.last_hit_by or "the dark"
         stats = [("Floor", w.depth), ("Gold", w.gold), ("Slain", w.kills), ("Turns", w.turn)]
         if won:
-            self.game_over(self.score, won=True, title="You Escaped",
+            self.game_over(self.score, won=True, title="You escaped",
                            subtitle="You walked out of the Depths with your lantern still burning.", stats=stats,
                            delay=1.2)
         else:
-            self.game_over(self.score, won=False, title="Lost in the Dark",
+            self.game_over(self.score, won=False, title="Lost in the dark",
                            subtitle=f"Slain by {killer} on floor {w.depth}.", stats=stats, delay=1.3)
 
     # ------------------------------------------------------------------ tween / camera
@@ -609,7 +612,7 @@ class LanternDepths(GameScene):
             self._draw_inventory(surf)
         self.flash.draw(surf)
         self._draw_hover(surf)
-        if w.turn < 12 and not self.over and not self.inv_open and self.floor_banner is None:
+        if w.turn < 12 and not self.over and not self.inv_open and self.map_mode != 1 and self.floor_banner is None:
             self._draw_hint(surf)
 
     # ------------------------------------------------------------------ world
@@ -736,53 +739,52 @@ class LanternDepths(GameScene):
             pygame.draw.circle(surf, (255, 214, 120), (tx * T - camx + T / 2, ty * T - camy + T / 2), 3)
 
     # ------------------------------------------------------------------ HUD
-    def _panel(self, surf, rect, alpha=205):
-        draw.round_rect(surf, rect, (10, 12, 24, alpha), 14, 1, (*theme.BORDER, 200))
-
-    def _bar(self, surf, rect, frac, color, back=(30, 34, 56)):
-        rect = pygame.Rect(rect)
-        pygame.draw.rect(surf, back, rect, border_radius=6)
-        if frac > 0:
-            pygame.draw.rect(surf, color, (rect.x, rect.y, max(6, int(rect.w * clamp(frac))), rect.h), border_radius=6)
+    def _bar(self, surf, rect, frac, color):
+        hud.bar(surf, rect, clamp(frac), color)
 
     def _draw_hud(self, surf):
         w = self.w
-        # status panel
-        panel = pygame.Rect(16, 16, 330, 104)
-        self._panel(surf, panel)
+        # status tile
+        panel = pygame.Rect(MARGIN, MARGIN, 300, 100)
+        hud.tile(surf, panel)
         hp_frac = w.hp / w.max_hp
-        icons.draw_icon(surf, "heart", (panel.x + 26, panel.y + 24), 24, theme.RED)
+        icons.draw_icon(surf, "heart", (panel.x + 26, panel.y + 24), 20, theme.RED)
         low_hp = hp_frac < 0.3
-        self._bar(surf, (panel.x + 48, panel.y + 15, 190, 18), hp_frac, theme.RED if not low_hp or int(self.time * 4) % 2 else (255, 150, 150))
-        draw_vtext(surf, f"{w.hp}/{w.max_hp}", (panel.x + 250, panel.y + 24), 16, theme.TEXT, anchor="midleft", weight=1.0)
+        self._bar(surf, (panel.x + 46, panel.y + 19, 150, 10), hp_frac,
+                  theme.RED if not low_hp or int(self.time * 4) % 2 else (255, 150, 150))
+        draw_vtext(surf, f"{w.hp}/{w.max_hp}", (panel.right - 16, panel.y + 24), 15, theme.TEXT, anchor="midright",
+                   weight=1.15)
         oil_frac = w.oil / data.OIL_MAX
-        icons.draw_icon(surf, "bulb", (panel.x + 26, panel.y + 56), 24, theme.AMBER)
+        icons.draw_icon(surf, "bulb", (panel.x + 26, panel.y + 52), 20, theme.AMBER)
         ocol = theme.AMBER if oil_frac > 0.25 else (theme.RED if int(self.time * 5) % 2 else (255, 170, 120))
-        self._bar(surf, (panel.x + 48, panel.y + 47, 190, 18), oil_frac, ocol)
-        draw_vtext(surf, f"OIL {int(w.oil)}", (panel.x + 250, panel.y + 56), 16, theme.TEXT if oil_frac > 0.25 else theme.RED,
-                   anchor="midleft", weight=1.0)
+        self._bar(surf, (panel.x + 46, panel.y + 47, 150, 10), oil_frac, ocol)
+        draw_vtext(surf, f"{int(w.oil)}", (panel.right - 16, panel.y + 52), 15,
+                   theme.TEXT if oil_frac > 0.25 else theme.RED, anchor="midright", weight=1.15)
         lo, hi = w.atk_range
-        draw_vtext(surf, f"ATK {lo}-{hi}", (panel.x + 16, panel.y + 88), 14, theme.TEXT_DIM, anchor="midleft", weight=1.0)
-        draw_vtext(surf, f"DEF {w.defence}", (panel.x + 128, panel.y + 88), 14, theme.TEXT_DIM, anchor="midleft", weight=1.0)
-        # status effects
-        sx = panel.x + 218
-        for label, n, col in (("POISON", w.poison, theme.GREEN), ("DIM", w.murk, theme.VIOLET), ("SIGHT", w.clarity, theme.CYAN)):
+        draw_text(surf, f"Attack {lo}-{hi}", (panel.x + 16, panel.y + 80), 14, theme.TEXT_DIM, anchor="midleft")
+        draw_text(surf, f"Defence {w.defence}", (panel.x + 112, panel.y + 80), 14, theme.TEXT_DIM, anchor="midleft")
+        # status effects, shown as text so they do not rely on colour alone
+        sx = panel.x + 204
+        for label, n, col in (("Poison", w.poison, theme.GREEN), ("Dim", w.murk, theme.VIOLET),
+                              ("Sight", w.clarity, theme.CYAN)):
             if n > 0:
-                draw_vtext(surf, f"{label} {n}", (sx, panel.y + 88), 12, col, anchor="midleft", weight=1.0)
-                sx += measure(f"{label} {n}", 12, 1.0) + 14
-        # depth / gold panel
-        right = pygame.Rect(WIDTH - 16 - 252, 16, 252, 76)
-        self._panel(surf, right)
-        draw_vtext(surf, f"FLOOR {w.depth} / {data.MAX_DEPTH}", (right.x + 16, right.y + 26), 20, theme.TEXT, anchor="midleft",
-                   weight=1.1, glow=ACCENT, glow_strength=0.4)
-        draw_vtext(surf, f"GOLD {w.gold}", (right.x + 16, right.y + 56), 14, theme.AMBER, anchor="midleft", weight=1.0)
-        draw_vtext(surf, f"KILLS {w.kills}", (right.x + 132, right.y + 56), 14, theme.TEXT_DIM, anchor="midleft", weight=1.0)
+                txt = f"{label} {n}"
+                draw_text(surf, txt, (sx, panel.y + 80), 13, col, anchor="midleft")
+                sx += measure(txt, 13, 0.9) + 8
+        # depth / gold tile
+        right = pygame.Rect(WIDTH - MARGIN - 240, MARGIN, 240, 76)
+        hud.tile(surf, right)
+        draw_vtext(surf, f"Floor {w.depth} / {data.MAX_DEPTH}", (right.x + 16, right.y + 26), 18, theme.TEXT,
+                   anchor="midleft", weight=1.2)
+        draw_text(surf, f"Gold {w.gold}", (right.x + 16, right.y + 56), 14, theme.TEXT_DIM, anchor="midleft")
+        draw_text(surf, f"Kills {w.kills}", (right.x + 108, right.y + 56), 14, theme.TEXT_DIM, anchor="midleft")
         if self.daily:
-            draw_vtext(surf, "DAILY", (right.right - 14, right.y + 56), 12, theme.CYAN, anchor="midright", weight=1.0)
+            draw_vtext(surf, "DAILY", (right.right - 16, right.y + 56), 10, theme.TEXT_FAINT, anchor="midright",
+                       weight=1.05)
         # minimap
         if self.map_mode == 0:
             r = MINI
-            draw.round_rect(surf, r.inflate(10, 10), (8, 10, 20, 200), 8, 1, (*theme.BORDER, 180))
+            hud.tile(surf, r.inflate(12, 12), 215)
             surf.blit(self.mini, r.topleft)
             if int(self.time * 2.5) % 2 == 0:
                 pygame.draw.rect(surf, theme.WHITE, (r.x + w.px * 3 - 1, r.y + w.py * 3 - 1, 5, 5))
@@ -790,7 +792,7 @@ class LanternDepths(GameScene):
                 if m.alive and (m.x, m.y) in w.visible and not m.disguised:
                     pygame.draw.rect(surf, theme.RED, (r.x + m.x * 3, r.y + m.y * 3, 3, 3))
         # log
-        self._panel(surf, LOG_RECT, 170)
+        hud.tile(surf, LOG_RECT, 190)
         lines = w.log[-4:]
         for i, (text, col, times) in enumerate(lines):
             age = len(lines) - 1 - i
@@ -798,53 +800,49 @@ class LanternDepths(GameScene):
             if times > 1:
                 text = f"{text}  x{times}"
             draw_text(surf, text, (LOG_RECT.x + 14, LOG_RECT.y + 8 + i * 22), 15, col, alpha=a, max_width=LOG_RECT.w - 28)
-        # quickbar
+        # quickbar: hover is shown by a lighter fill, not an outline
         for i in range(data.INV_SLOTS):
             r = self._slot_rect(i)
             hov = self.hover_slot == i
-            draw.round_rect(surf, r, (theme.SURFACE_3 if hov else (18, 22, 40)) + (230,), 10, 1,
-                            theme.AMBER if hov else (*theme.BORDER, 220))
+            hud.tile(surf, r, 235, theme.SURFACE_3 if hov else theme.SURFACE)
             if i < len(w.inv):
                 it = w.inv[i]
                 look = w.look.get(it.get("id")) if it["k"] == "potion" else None
                 img = art.item_surface(it["k"], it, look, 28)
                 surf.blit(img, img.get_rect(center=r.center))
                 if it is w.weapon or it is w.armour:
-                    draw_vtext(surf, "E", (r.right - 8, r.y + 8), 12, theme.GREEN, anchor="center")
-            draw_vtext(surf, str(i + 1), (r.x + 7, r.y + 8), 12, theme.TEXT_FAINT, anchor="center")
+                    draw_vtext(surf, "E", (r.right - 8, r.y + 8), 10, theme.GREEN, anchor="center", weight=1.05)
+            draw_vtext(surf, str(i + 1), (r.x + 8, r.y + 8), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
         # action buttons
         for name, r in BTN_RECTS.items():
             hov = self.hover_btn == name
-            draw.round_rect(surf, r, (theme.SURFACE_3 if hov else (18, 22, 40)) + (235,), 12, 1,
-                            theme.AMBER if hov else (*theme.BORDER, 220))
+            hud.tile(surf, r, 235, theme.SURFACE_3 if hov else theme.SURFACE)
             icon = {"wait": "timer", "get": "down", "bag": "list", "map": "grid"}[name]
-            icons.draw_icon(surf, icon, (r.centerx, r.y + 18), 22, theme.TEXT if not hov else theme.AMBER)
-            draw_vtext(surf, name.upper(), (r.centerx, r.bottom - 12), 12, theme.TEXT_DIM, anchor="center")
+            icons.draw_icon(surf, icon, (r.centerx, r.y + 18), 20, theme.TEXT if hov else theme.TEXT_DIM)
+            draw_vtext(surf, name.upper(), (r.centerx, r.bottom - 12), 10, theme.TEXT_FAINT, anchor="center",
+                       weight=1.05)
         # floor banner
         if self.floor_banner:
             text, left, total = self.floor_banner
             t = 1 - left / total
             a = clamp(min(t * 5, left * 2.5, 1.0))
-            draw_vtext(surf, text, (WIDTH // 2, 180), 44, theme.TEXT, anchor="center", weight=1.2, glow=ACCENT,
-                       glow_strength=0.6, alpha=int(255 * a))
-            sub = "THE LANTERN FLICKERS... FIND THE STAIRS" if w.depth == 1 else (
-                "A BOSS GUARDS THE EXIT" if w.depth in (5, 10) else "")
-            if sub:
-                draw_vtext(surf, sub, (WIDTH // 2, 226), 14, theme.TEXT_DIM, anchor="center", alpha=int(255 * a))
+            sub = "The lantern flickers. Find the stairs." if w.depth == 1 else (
+                "A boss guards the exit." if w.depth in (5, 10) else "")
+            hud.banner(surf, text, (WIDTH // 2, 190), 30, sub=sub, alpha=int(255 * a))
 
     def _slot_rect(self, i: int) -> pygame.Rect:
         return pygame.Rect(QB_X + i * (SLOT + 5), QB_Y, SLOT, SLOT)
 
     def _draw_hint(self, surf):
-        touch = self.input.last_device == "touch"
-        txt = "TAP a tile to walk, tap a neighbour to attack" if touch else \
-            "ARROWS / WASD move   SPACE wait   G pick up   I pack   M map"
-        w = measure(txt, 14, 1.0) + 40
-        rect = pygame.Rect(0, 0, w, 36)
+        """One quiet row of key hints while the run has not started; touch players tap, so no row."""
+        if self.input.last_device == "touch" or self.w.turn > 0:
+            return
+        hints = [("Arrows", "Move"), ("Space", "Wait"), ("G", "Pick up"), ("I", "Pack"), ("M", "Map")]
+        kw = hud.keycaps_width(hints)
+        rect = pygame.Rect(0, 0, kw + 40, 40)
         rect.center = (WIDTH // 2, 150)
-        a = int(255 * clamp((12 - self.w.turn) / 4))
-        draw.round_rect(surf, rect, (10, 12, 24, int(200 * a / 255)), 18, 1, (*theme.BORDER, a))
-        draw_vtext(surf, txt, rect.center, 14, theme.TEXT, anchor="center", weight=1.0, alpha=a)
+        hud.tile(surf, rect)
+        hud.keycaps(surf, hints, (rect.x + 20, rect.centery))
 
     def _draw_hover(self, surf):
         """Tooltip for the quick slot, button or creature under the pointer."""
@@ -876,16 +874,17 @@ class LanternDepths(GameScene):
         if not title:
             return
         wrapped = wrap(body, 14, 250) if body else []
-        wd = max(measure(title.upper(), 13, 1.0) + 28, 200 if body else 0)
+        wd = max(measure(title, 14, 1.15) + 28, 200 if body else 0)
         wd = min(300, wd)
-        h = 34 + len(wrapped) * 19
+        h = 36 + len(wrapped) * 19
         pos = inp.mouse_pos
         x = min(WIDTH - wd - 8, pos[0] + 18)
         y = pos[1] - h - 12 if pos[1] > HEIGHT - 160 else pos[1] + 22
         rect = pygame.Rect(x, y, wd, h)
-        draw.round_rect(surf, rect, (14, 18, 34, 245), 10, 1, theme.BORDER)
-        draw_vtext(surf, title.upper(), (rect.x + 14, rect.y + 12), 13, theme.TEXT, weight=1.0)
-        yy = rect.y + 32
+        draw.shadow(surf, rect, theme.RADIUS_M, 12, (0, 4), 110)
+        hud.tile(surf, rect, 248, theme.SURFACE_2)
+        draw_vtext(surf, title, (rect.x + 14, rect.y + 13), 14, theme.TEXT, weight=1.15)
+        yy = rect.y + 34
         for ln in wrapped:
             draw_text(surf, ln, (rect.x + 14, yy), 14, theme.TEXT_DIM)
             yy += 19
@@ -898,37 +897,41 @@ class LanternDepths(GameScene):
         draw.dim(surf, 190)
         rect = pygame.Rect(0, 0, size[0] + 24, size[1] + 24)
         rect.center = (WIDTH // 2, HEIGHT // 2)
-        draw.round_rect(surf, rect, (8, 10, 22, 245), 16, 1, theme.BORDER)
+        draw.round_rect(surf, rect, (*theme.SURFACE, 245), theme.RADIUS_L)
         big = pygame.transform.scale(self.mini, size)
         surf.blit(big, (rect.x + 12, rect.y + 12))
         ex, ey = w.floor.exit
         if w.stairs_known():
-            draw_vtext(surf, "STAIRS", (rect.x + 12 + ex * scale + scale // 2, rect.y + 12 + ey * scale - 10), 12, theme.AMBER,
-                       anchor="center")
+            draw_vtext(surf, "Stairs", (rect.x + 12 + ex * scale + scale // 2, rect.y + 12 + ey * scale - 10), 13,
+                       theme.TEXT, anchor="center", weight=1.15)
         if int(self.time * 3) % 2 == 0:
             pygame.draw.circle(surf, theme.WHITE, (rect.x + 12 + w.px * scale + scale // 2, rect.y + 12 + w.py * scale + scale // 2), 5)
         for m in w.mons:
             if m.alive and w.monster_visible(m) and not m.disguised:
                 pygame.draw.circle(surf, theme.RED, (rect.x + 12 + m.x * scale + scale // 2, rect.y + 12 + m.y * scale + scale // 2), 4)
-        draw_vtext(surf, "MAP   (M or tap to close)", (rect.centerx, rect.y - 20), 14, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, "Map", (WIDTH // 2 - 16, rect.y - 24), 16, theme.TEXT, anchor="midright", weight=1.2)
+        hud.keycaps(surf, [("M", "Close")], (WIDTH // 2 + 16, rect.y - 24))
 
     # ------------------------------------------------------------------ inventory
     def _draw_inventory(self, surf):
         w = self.w
         draw.dim(surf, 170)
         p = INV_PANEL
-        draw.shadow(surf, p, 18, 24, (0, 12), 160)
-        draw.round_rect(surf, p, theme.SURFACE, 18, 2, theme.BORDER)
-        draw_vtext(surf, f"PACK   {len(w.inv)}/{data.INV_SLOTS}", (p.x + 24, p.y + 24), 20, theme.TEXT, weight=1.1)
+        draw.shadow(surf, p, theme.RADIUS_L, 24, (0, 12), 160)
+        draw.round_rect(surf, p, theme.SURFACE, theme.RADIUS_L)
+        draw_vtext(surf, "Pack", (p.x + 24, p.y + 24), 20, theme.TEXT, weight=1.2)
+        draw_vtext(surf, f"{len(w.inv)} / {data.INV_SLOTS}", (p.x + 100, p.y + 31), 13, theme.TEXT_DIM, weight=1.1)
         wn, wlo, whi = data.WEAPONS[w.weapon["tier"]]
         an, ad = data.ARMOURS[w.armour["tier"]]
         draw_text(surf, f"Wielding {wn} ({wlo + w.might}-{whi + w.might})", (p.x + 24, p.y + 54), 15, theme.TEXT_DIM)
         draw_text(surf, f"Wearing {an} (+{ad})", (p.x + 24, p.y + 74), 15, theme.TEXT_DIM)
         for i, r in enumerate(self._inv_rows()):
             sel = i == self.inv_sel and i < len(w.inv)
-            draw.round_rect(surf, r, theme.SURFACE_3 if sel else theme.SURFACE_2, 10, 2 if sel else 1,
-                            theme.AMBER if sel else theme.BORDER)
-            draw_vtext(surf, str(i + 1), (r.x + 12, r.centery), 13, theme.TEXT_DIM, anchor="midleft")
+            draw.round_rect(surf, r, theme.SURFACE_3 if sel else theme.SURFACE_2, 10)
+            if sel:
+                # a short accent bar marks the selected row without an outline
+                draw.round_rect(surf, (r.x + 6, r.y + 10, 3, r.h - 20), theme.ACCENT, 1)
+            draw_vtext(surf, str(i + 1), (r.x + 16, r.centery), 12, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
             if i < len(w.inv):
                 it = w.inv[i]
                 look = w.look.get(it.get("id")) if it["k"] == "potion" else None
@@ -939,7 +942,7 @@ class LanternDepths(GameScene):
                 draw_text(surf, "empty", (r.x + 48, r.centery), 14, theme.TEXT_FAINT, anchor="midleft")
         # detail pane
         dp = pygame.Rect(p.x + 372, p.y + 24, p.w - 396, p.h - 110)
-        draw.round_rect(surf, dp, theme.SURFACE_2, 14, 1, theme.BORDER)
+        draw.round_rect(surf, dp, theme.SURFACE_2, theme.RADIUS_M)
         if w.inv:
             it = w.inv[max(0, min(self.inv_sel, len(w.inv) - 1))]
             look = w.look.get(it.get("id")) if it["k"] == "potion" else None
@@ -951,25 +954,29 @@ class LanternDepths(GameScene):
                            align="center")
             if it["k"] == "potion" and it["id"] not in w.known:
                 ci, shape = w.look[it["id"]]
-                draw_vtext(surf, f"{data.COLOURS[ci][0]} / {shape}".upper(), (dp.centerx, dp.bottom - 30), 12, theme.TEXT_FAINT,
-                           anchor="center")
+                draw_text(surf, f"{data.COLOURS[ci][0]} / {shape}", (dp.centerx, dp.bottom - 30), 14, theme.TEXT_FAINT,
+                          anchor="center")
         else:
             draw_text(surf, "Your pack is empty.", dp.center, 16, theme.TEXT_DIM, anchor="center")
         btns = self._inv_buttons()
         mp = self.input.mouse_pos
-        use_label = "USE"
+        use_label = "Use"
         if w.inv:
             k = w.inv[max(0, min(self.inv_sel, len(w.inv) - 1))]["k"]
-            use_label = "EQUIP" if k in ("weapon", "armour") else ("DRINK" if k == "potion" else "READ")
+            use_label = "Equip" if k in ("weapon", "armour") else ("Drink" if k == "potion" else "Read")
         for name, r in btns.items():
             hov = r.collidepoint(mp) and self.input.last_device == "mouse"
-            label = {"use": use_label, "drop": "DROP", "close": "CLOSE"}[name]
+            label = {"use": use_label, "drop": "Drop", "close": "Close"}[name]
             enabled = name == "close" or bool(w.inv)
-            draw.round_rect(surf, r, theme.SURFACE_3 if hov and enabled else theme.SURFACE_2, 12, 2,
-                            theme.AMBER if (name == "use" and enabled) else theme.BORDER)
-            draw_vtext(surf, label, r.center, 14, theme.TEXT if enabled else theme.TEXT_FAINT, anchor="center", weight=1.0)
-        draw_text(surf, "Up/Down choose, Enter use, X drop, I or Backspace close. Number keys use items directly.",
-                  (p.centerx, p.bottom - 14), 13, theme.TEXT_FAINT, anchor="center")
+            if name == "use" and enabled:
+                # the primary action is a light button with dark text
+                draw.round_rect(surf, r, theme.mix(theme.PRIMARY, theme.WHITE, 0.4) if hov else theme.PRIMARY,
+                                theme.RADIUS_M)
+                col = theme.TEXT_DARK
+            else:
+                draw.round_rect(surf, r, theme.SURFACE_3 if hov and enabled else theme.SURFACE_2, theme.RADIUS_M)
+                col = theme.TEXT if enabled else theme.TEXT_FAINT
+            draw_vtext(surf, label, r.center, 14, col, anchor="center", weight=1.15)
 
 
 __all__ = ["LanternDepths", "DIRS8"]

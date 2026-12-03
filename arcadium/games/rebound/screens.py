@@ -10,6 +10,7 @@ from ...config import HEIGHT, WIDTH
 from ...core.tween import damp
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_text, draw_vtext, fit_vtext
+from ...ui import hud
 from ...ui.tile_editor import minimap
 from .art import Background
 from .tiles import MINIMAP_COLORS, MINIMAP_ENTITIES, theme_of
@@ -110,16 +111,17 @@ class LevelSelect:
     def draw(self, surf):
         self.bg.draw(surf, self.time * 30, 0, self.time)
         draw.dim(surf, 150)
-        draw_vtext(surf, "SELECT LEVEL", (WIDTH // 2, 72), 34, theme.TEXT, anchor="center", weight=1.15,
-                   glow=self.accent, glow_strength=0.45)
+        draw_vtext(surf, "Choose a level", (WIDTH // 2, 72), 30, theme.TEXT, anchor="center", weight=1.2)
         done = sum(1 for k in range(len(self.levels)) if str(k) in self.stats)
         draw_text(surf, f"{done} of {len(self.levels)} cleared", (WIDTH // 2, 112), 16, theme.TEXT_DIM, anchor="center")
         for i, lv in enumerate(self.levels):
             self._draw_card(surf, i, lv)
         dev = self.app.input.last_device
-        hint = ("Arrows choose  ·  Enter plays  ·  Esc menu" if dev in ("keyboard", "gamepad")
-                else "Tap a level to play")
-        draw_text(surf, hint, (WIDTH // 2, HEIGHT - 36), 15, theme.TEXT_FAINT, anchor="center")
+        if dev in ("keyboard", "gamepad"):
+            hints = [("Arrows", "Choose"), ("Enter", "Play"), ("Esc", "Menu")]
+            hud.keycaps(surf, hints, ((WIDTH - hud.keycaps_width(hints)) // 2, HEIGHT - 36))
+        else:
+            draw_text(surf, "Tap a level to play", (WIDTH // 2, HEIGHT - 36), 14, theme.TEXT_FAINT, anchor="center")
 
     def _draw_card(self, surf, i, lv):
         r = self.rect(i)
@@ -128,26 +130,24 @@ class LevelSelect:
         open_ = self.unlocked_at(i)
         sel = i == self.sel
         draw.shadow(surf, body, 18, blur=18, offset=(0, 8), alpha=int(70 + 60 * h))
-        draw.round_rect(surf, body, theme.mix(theme.SURFACE, theme.SURFACE_2, h), 18, 2 if sel else 1,
-                        self.accent if sel else theme.BORDER)
+        draw.round_rect(surf, body, theme.mix(theme.SURFACE, theme.SURFACE_2, h), theme.RADIUS_M)
         prev = pygame.Rect(body.x + 12, body.y + 12, CARD_W - 24, self.prev_h)
         surf.blit(self.cards[i], prev.topleft)
-        pygame.draw.rect(surf, (0, 0, 0), prev, 1, border_radius=3)
         # number badge
         badge = (body.x + 28, body.y + 30)
         draw.circle(surf, (*theme.BG, 220), badge, 15)
         draw_vtext(surf, str(i + 1), badge, 16, theme.TEXT if open_ else theme.TEXT_FAINT, anchor="center", weight=1.1)
-        name, size = fit_vtext(lv["name"].upper(), 15, CARD_W - 28, min_size=12)
-        draw_vtext(surf, name, (body.x + 14, body.y + self.prev_h + 38), size, theme.TEXT if open_ else theme.TEXT_DIM,
-                   weight=1.0)
+        name, size = fit_vtext(lv["name"], 16, CARD_W - 28, min_size=12, weight=1.15)
+        draw_vtext(surf, name, (body.x + 14, body.y + self.prev_h + 38), size,
+                   theme.TEXT if open_ else theme.TEXT_FAINT, weight=1.15)
         st = self.stats.get(str(i))
         base_y = body.bottom - 30
         if open_ and isinstance(st, dict):
             icons.draw_icon(surf, "check", (body.x + 24, base_y), 18, theme.GREEN)
-            draw_vtext(surf, f"BEST {int(st.get('score', 0))}", (body.x + 40, base_y), 13, theme.TEXT_DIM, anchor="midleft")
+            draw_text(surf, f"Best {int(st.get('score', 0))}", (body.x + 40, base_y), 14, theme.TEXT_DIM, anchor="midleft")
             g, gt = st.get("gems", 0), st.get("gems_total", 0)
             if gt:
-                draw_vtext(surf, f"{g}/{gt}", (body.right - 14, base_y), 13, (82, 214, 255), anchor="midright")
+                draw_vtext(surf, f"{g}/{gt}", (body.right - 14, base_y), 12, theme.TEXT_DIM, anchor="midright", weight=1.1)
         elif open_:
             draw_text(surf, "Not played yet", (body.x + 14, base_y), 14, theme.TEXT_FAINT, anchor="midleft")
         else:
@@ -158,5 +158,4 @@ class LevelSelect:
             surf.blit(veil, prev.topleft)
             icons.draw_icon(surf, "lock", prev.center, 38, theme.TEXT_DIM)
         if sel:
-            a = int(170 + 85 * math.sin(self.time * 5))
-            draw.outline_rect(surf, body.inflate(8, 8), (*self.accent, a), 22, 2)
+            draw.outline_rect(surf, body.inflate(6, 6), theme.FOCUS, theme.RADIUS_M + 3, 2)

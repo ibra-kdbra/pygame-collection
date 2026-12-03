@@ -147,7 +147,7 @@ class PauseOverlay(Overlay):
 
 
 class ResultsOverlay(Overlay):
-    def __init__(self, app, game, score, won=False, title="Game Over", subtitle="", stats=None, new_best=False,
+    def __init__(self, app, game, score, won=False, title="Game over", subtitle="", stats=None, new_best=False,
                  best=None, next_action=None, next_label="Next"):
         super().__init__(app)
         self.game = game

@@ -12,6 +12,7 @@ from ...core.tween import clamp
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
 from ...gfx.text import draw_text, draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from .logic import FLAG, HIDDEN, OPEN, Field
 
@@ -151,8 +152,8 @@ class Minefield(GameScene):
         # one surface holds panel, shadow and every tile, so the whole field is a single blit per frame
         self.bg = pygame.Surface((self.bw + 2 * PAD, self.bh + 2 * PAD), pygame.SRCALPHA)
         panel = pygame.Rect(PAD, PAD, self.bw, self.bh).inflate(24, 24)
-        draw.shadow(self.bg, panel, 18, blur=14, offset=(0, 8), alpha=110)
-        draw.round_rect(self.bg, panel, (*theme.BG_2, 235), 16, 1, (*theme.BORDER, 160))
+        draw.shadow(self.bg, panel, 18, blur=14, offset=(0, 8), alpha=70)
+        draw.round_rect(self.bg, panel, (*theme.BG_2, 235), theme.RADIUS_M)
         self.board = self.bg.copy()
         self.phase = "ready"            # ready | play | boom | win | over
         self.elapsed = 0.0
@@ -344,8 +345,8 @@ class Minefield(GameScene):
         # the chain starts slowly and speeds up, so it reads as a spreading blast
         self.boom_queue = [(self.time + 0.55 + 1.3 * ((k / n) ** 0.8), i) for k, i in enumerate(mines)]
         self._explode(hit, big=True)
-        self.shake.add(0.8)
-        self.flash.trigger(theme.RED, 0.35)
+        self.shake.add(0.6)
+        self.flash.trigger(theme.RED, 0.3)
         self.hitstop(0.08)
         self.pending = [(t, i) for t, i in self.pending if i != hit]
 
@@ -353,11 +354,11 @@ class Minefield(GameScene):
         r = self.cell_rect(i)
         self._set_vis(i, V_BOOM if big else V_MINE)
         cols = [theme.ORANGE, theme.AMBER, theme.RED, theme.WHITE]
-        pop_burst(self.particles, r.centerx, r.centery, theme.ORANGE, 26 if big else 9, 1.0 if big else 0.55, colors=cols)
+        pop_burst(self.particles, r.centerx, r.centery, theme.ORANGE, 16 if big else 5, 0.9 if big else 0.5, colors=cols)
         self.particles.emit(r.centerx, r.centery, 1, theme.ORANGE, speed=(0, 0), life=(0.3, 0.4), size=(self.cell * 0.3, 0),
                             end_size=1.6, kind="ring", drag=0)
         self.audio.play("explode", 0.7 if big else 0.4, pitch=self.rng.choice((0.85, 1.0, 1.15)), cooldown=0.0 if big else 0.05)
-        self.shake.add(0.12 if not big else 0.0)
+        self.shake.add(0.05 if not big else 0.0)
 
     def _start_win(self, origin: int) -> None:
         f = self.field
@@ -583,29 +584,28 @@ class Minefield(GameScene):
 
     def _draw_header(self, surf):
         f = self.field
-        cy = 54
-        # mine counter
+        # mine counter, best and timer share the standard stat tile
         left = f.mines - f.flags
-        icons.draw_icon(surf, "bomb", (88, cy), 30, theme.ORANGE)
-        draw_vtext(surf, f"{left:03d}" if left >= 0 else f"-{abs(left):02d}", (116, cy), 28, theme.TEXT, anchor="midleft",
-                   weight=1.1, glow=theme.ORANGE, glow_strength=0.4)
-        draw_vtext(surf, "MINES LEFT", (66, cy + 38), 12, theme.TEXT_DIM, anchor="midleft")
-        # dig / flag toggle (touch friendly)
+        hud.stat(surf, pygame.Rect(56, 22, 150, 64), "Mines", f"{left:03d}" if left >= 0 else f"-{abs(left):02d}",
+                 size=26)
+        secs = min(int(self.elapsed), 999)
+        hud.stat(surf, pygame.Rect(WIDTH - 56 - 150, 22, 150, 64), "Time", f"{secs:03d}", size=26)
+        best = self.best
+        hud.stat(surf, pygame.Rect(WIDTH - 56 - 150 * 2 - 12, 22, 150, 64), "Best",
+                 self.info.fmt(best) if best is not None else "--", size=26)
+        # dig / flag toggle (touch friendly): the active half is a lighter chip, the icon says which is which
         seg = self.seg_rect
-        draw.round_rect(surf, seg, theme.SURFACE, 14, 1, theme.BORDER)
+        hud.tile(surf, seg)
         half = pygame.Rect(seg.x + 3, seg.y + 3, seg.w // 2 - 3, seg.h - 6)
         on = half.move(0 if not self.flag_mode else seg.w // 2, 0)
-        accent = theme.RED if self.flag_mode else theme.CYAN
-        draw.round_rect(surf, on, (*accent, 255), 11)
-        icons.draw_icon(surf, "search", (half.x + 30, seg.centery), 20,
-                        theme.TEXT_DARK if not self.flag_mode else theme.TEXT_DIM)
-        draw_vtext(surf, "DIG", (half.x + 48, seg.centery), 15, theme.TEXT_DARK if not self.flag_mode else theme.TEXT_DIM,
-                   anchor="midleft", weight=1.1)
+        draw.round_rect(surf, on, theme.SURFACE_3, 11)
+        dig_col = theme.TEXT if not self.flag_mode else theme.TEXT_DIM
+        flag_col = theme.TEXT if self.flag_mode else theme.TEXT_DIM
+        icons.draw_icon(surf, "search", (half.x + 30, seg.centery), 20, dig_col)
+        draw_vtext(surf, "Dig", (half.x + 48, seg.centery), 15, dig_col, anchor="midleft", weight=1.15)
         h2 = half.move(seg.w // 2, 0)
-        icons.draw_icon(surf, "flag", (h2.x + 28, seg.centery), 20, theme.TEXT if self.flag_mode else theme.TEXT_DIM)
-        draw_vtext(surf, "FLAG", (h2.x + 46, seg.centery), 15, theme.TEXT if self.flag_mode else theme.TEXT_DIM,
-                   anchor="midleft", weight=1.1)
-        draw_vtext(surf, "E / TAB TO SWITCH", (seg.centerx, cy + 38), 12, theme.TEXT_DIM, anchor="center")
+        icons.draw_icon(surf, "flag", (h2.x + 28, seg.centery), 20, flag_col)
+        draw_vtext(surf, "Flag", (h2.x + 46, seg.centery), 15, flag_col, anchor="midleft", weight=1.15)
         # face
         kind = {"boom": "dead", "over": "dead" if not self.field.won else "cool", "win": "cool"}.get(self.phase)
         if kind is None:
@@ -613,33 +613,17 @@ class Minefield(GameScene):
         hot = self.face_rect.collidepoint(self.input.mouse_pos) and self.input.last_device == "mouse"
         size = 56 + (4 if hot else 0)
         spr = face_sprite(kind, size)
-        draw.glow(surf, self.face_rect.center, 52, theme.AMBER, 0.25 if hot else 0.12)
         surf.blit(spr, spr.get_rect(center=self.face_rect.center))
-        if self.phase in ("ready", "play"):      # the status line below needs the room once a round ends
-            draw_vtext(surf, "R: RESTART", (self.face_rect.centerx, cy + 38), 12, theme.TEXT_DIM, anchor="center")
-        # timer + best
-        secs = min(int(self.elapsed), 999)
-        icons.draw_icon(surf, "timer", (WIDTH - 214, cy), 28, theme.CYAN)
-        draw_vtext(surf, f"{secs:03d}", (WIDTH - 66, cy), 28, theme.TEXT, anchor="midright", weight=1.1,
-                   glow=theme.CYAN, glow_strength=0.4)
-        best = self.best
-        txt = f"BEST {self.info.fmt(best)}" if best is not None else "NO BEST YET"
-        draw_vtext(surf, txt, (WIDTH - 66, cy + 38), 12, theme.TEXT_DIM, anchor="midright")
-        # help line (becomes the start prompt until the first dig)
+        # one quiet line until the first dig, then the outcome on a banner
         if self.phase == "ready":
             a = int(150 + 105 * (0.5 + 0.5 * math.sin(self.time * 4)))
-            start = "TAP ANY SQUARE" if self.input.last_device in ("mouse", "touch") else "PRESS SPACE ON ANY SQUARE"
-            draw_vtext(surf, f"{start}: THE FIRST DIG IS ALWAYS SAFE", (WIDTH // 2, 112), 14, theme.TEXT,
-                       anchor="center", weight=1.0, alpha=a)
+            start = "Tap any square" if self.input.last_device in ("mouse", "touch") else "Press Space on any square"
+            draw_text(surf, f"{start}. The first dig is always safe.", (WIDTH // 2, 112), 14, theme.TEXT_DIM,
+                      anchor="center", alpha=a)
         elif self.phase in ("win", "over") and f.won:
-            draw_vtext(surf, "FIELD CLEARED", (WIDTH // 2, 112), 16, theme.GREEN, anchor="center", weight=1.1,
-                       glow=theme.GREEN, glow_strength=0.6)
+            hud.banner(surf, "Field cleared", (WIDTH // 2, 108), size=16)
         elif self.phase in ("boom", "over"):
-            draw_vtext(surf, "BOOM!", (WIDTH // 2, 112), 16, theme.RED, anchor="center", weight=1.1,
-                       glow=theme.RED, glow_strength=0.6)
-        elif self.phase == "play":
-            draw_text(surf, "Click reveal   Right-click, long-press or F flag   Click a number to chord",
-                      (WIDTH // 2, 112), 14, theme.TEXT_FAINT, anchor="center")
+            hud.banner(surf, "Boom!", (WIDTH // 2, 108), size=16)
 
 
 def _digit(n: int, cell: int) -> pygame.Surface:

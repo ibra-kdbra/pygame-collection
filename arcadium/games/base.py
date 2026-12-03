@@ -165,7 +165,7 @@ class GameScene(Scene):
         new_best = False
         if submit:
             new_best = self.app.storage.submit(self.info.id, score, self.mode, self.info.ranks_higher(self.mode))
-        self._results = dict(score=score, won=won, title=title or ("Victory" if won else "Game Over"),
+        self._results = dict(score=score, won=won, title=title or ("Victory" if won else "Game over"),
                              subtitle=subtitle, stats=stats or [], new_best=new_best,
                              best=self.app.storage.best(self.info.id, self.mode), next_action=next_action,
                              next_label=next_label)

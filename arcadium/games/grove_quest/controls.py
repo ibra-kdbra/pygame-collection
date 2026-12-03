@@ -136,11 +136,11 @@ class VirtualPad:
         px, py = self.pos if active else DEFAULT_STICK
         base = draw.circle_surface(STICK_R, (255, 255, 255, 34 if not active else 54))
         surf.blit(base, (ox - base.get_width() / 2, oy - base.get_height() / 2))
-        draw.circle(surf, (255, 255, 255, 90), (ox, oy), STICK_R, 3)
+        draw.circle(surf, (255, 255, 255, 70), (ox, oy), STICK_R, 2)
         knob = draw.circle_surface(30, (255, 255, 255, 120 if active else 70))
         surf.blit(knob, (px - knob.get_width() / 2, py - knob.get_height() / 2))
-        self._button(surf, BTN_ATTACK, "attack", (255, 130, 110), "ATTACK", a)
-        self._button(surf, BTN_ITEM, "item", (255, 206, 90), "ITEM", a)
+        self._button(surf, BTN_ATTACK, "attack", (255, 130, 110), "Attack", a)
+        self._button(surf, BTN_ITEM, "item", (255, 206, 90), "Item", a)
         self._button(surf, BTN_CYCLE, "cycle", (140, 200, 255), None, a)
         self._button(surf, BTN_MAP, "map", (170, 230, 150), None, a)
         icons.draw_icon(surf, "sword", (BTN_ATTACK[0], BTN_ATTACK[1] - 6), 30, (255, 255, 255))
@@ -156,7 +156,7 @@ class VirtualPad:
         down = name in self.btn_down
         s = draw.circle_surface(r, (*color, 120 if down else 70))
         surf.blit(s, (x - s.get_width() / 2, y - s.get_height() / 2))
-        draw.circle(surf, (*color, 200 if down else a), (x, y), r, 3)
+        draw.circle(surf, (*color, 200 if down else a), (x, y), r, 2)
         if label:
             draw_vtext(surf, label, (x, y + r - 12 if name == "attack" else y + r - 8), 9 if name == "item" else 10, (255, 255, 255),
-                       anchor="center", alpha=200)
+                       anchor="center", weight=1.1, alpha=200)

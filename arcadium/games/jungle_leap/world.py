@@ -981,7 +981,7 @@ class World:
         s = self.scene
         s.shake.add(0.45)
         s.hitstop(0.07)
-        s.flash.trigger((255, 70, 70), 0.3)
+        s.flash.trigger((255, 70, 70), 0.25)
         s.particles.sparks(p.cx, p.b.y + p.b.h / 2, (255, 120, 100), 12, direction=270, spread=180)
         s.particles.burst(p.cx, p.b.y + p.b.h / 2, (255, 90, 90), 10, 0.6)
         self.sound("hurt", 0.7)
@@ -990,7 +990,7 @@ class World:
     def on_death(self, p):
         s = self.scene
         s.shake.add(0.7)
-        s.flash.trigger((255, 60, 60), 0.4)
+        s.flash.trigger((255, 60, 60), 0.35)
         self.sound("lose", 0.5)
 
     # -- frame ----------------------------------------------------------------------------------
@@ -1056,7 +1056,7 @@ class World:
         self.hits += 1
         s.on_hit(p.hearts)
         s.shake.add(0.4)
-        s.flash.trigger((10, 10, 30), 0.5)
+        s.flash.trigger((10, 10, 30), 0.3)
         self.sound("hurt", 0.6)
         if p.hearts <= 0:
             p.b.y = self.m.height + 60
@@ -1096,8 +1096,8 @@ class World:
                     self.sound("coin", 0.55, pitch=1.0 + min(self.combo, 8) * 0.06)
                 elif it.kind == "gem":
                     self.gem_found = True
-                    s.particles.burst(it.x, it.y, (120, 240, 255), 36, 1.2, colors=[(120, 240, 255), (255, 255, 255), (180, 150, 255)])
-                    s.floaters.add(it.x, it.y - 24, "HIDDEN GEM!", (170, 245, 255), 22, 1.4, 50)
+                    s.particles.burst(it.x, it.y, (120, 240, 255), 22, 1.0, colors=[(120, 240, 255), (255, 255, 255), (180, 150, 255)])
+                    s.floaters.add(it.x, it.y - 24, "Hidden gem!", (170, 245, 255), 22, 1.4, 50)
                     s.flash.trigger((140, 240, 255), 0.25)
                     s.shake.add(0.2)
                     self.sound("powerup", 0.7)
@@ -1106,7 +1106,7 @@ class World:
                         p.hearts += 1
                         s.on_heal(p.hearts)
                     s.particles.burst(it.x, it.y, (255, 90, 120), 16, 0.8)
-                    s.floaters.add(it.x, it.y - 20, "+1 HEART", (255, 170, 190), 18, 1.0, 40)
+                    s.floaters.add(it.x, it.y - 20, "+1 heart", (255, 170, 190), 18, 1.0, 40)
                     self.sound("pickup", 0.7, pitch=1.2)
 
     def _enemies(self, dt):
@@ -1138,7 +1138,7 @@ class World:
                 col = (255, 214, 96)
                 s.particles.burst(e.b.x + e.b.w / 2, e.b.y + e.b.h / 2, col, 16, 0.8,
                                   colors=[col, (255, 255, 255), art.pal(self.theme)["frog" if isinstance(e, Frog) else "beetle"]])
-                s.floaters.add(e.b.x + e.b.w / 2, e.b.y - 6, "STOMP", (255, 255, 255), 16, 0.6, 36)
+                s.floaters.add(e.b.x + e.b.w / 2, e.b.y - 6, "Stomp", (255, 255, 255), 16, 0.6, 36)
                 self.sound("bounce", 0.7)
                 self.sound("hit", 0.35, pitch=1.4)
             else:
@@ -1157,8 +1157,8 @@ class World:
                 t.flash = 1.0
                 self.check = (t.x, t.y)
                 th = art.pal(self.theme)
-                s.particles.burst(t.x, t.y - 70, (255, 214, 100), 22, 0.9, colors=[(255, 214, 100), th["glow"], (255, 255, 255)])
-                s.floaters.add(t.x, t.y - 96, "CHECKPOINT", (255, 232, 160), 18, 1.2, 40)
+                s.particles.burst(t.x, t.y - 70, (255, 214, 100), 14, 0.8, colors=[(255, 214, 100), th["glow"], (255, 255, 255)])
+                s.floaters.add(t.x, t.y - 96, "Checkpoint", (255, 232, 160), 18, 1.2, 40)
                 self.sound("bell", 0.6)
                 s.flash.trigger((255, 230, 150), 0.12)
 

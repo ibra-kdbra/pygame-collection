@@ -142,7 +142,7 @@ def draw_spawn(surf, sp, ox, oy, t):
 
 def draw_player(surf, x, y, ang, ox, oy, blink, moving, t):
     px, py = x + ox, y + oy
-    draw.glow(surf, (px, py), 34, theme.WHITE, 0.22)
+    draw.glow(surf, (px, py), 26, theme.WHITE, 0.15)
     col = theme.CYAN if blink else PLAYER
     poly(surf, col, xform(PLAYER_SHAPE, px, py, ang, 1.5), 2)
     for claw in _CLAW:
@@ -174,11 +174,10 @@ def draw_bullet(surf, b, ox, oy):
 def draw_stick(surf, st, label, hint_pos, active_color):
     """Virtual stick: floating base + knob while held, a quiet hint ring when idle."""
     if st is None:
-        draw.circle(surf, (*theme.SURFACE, 120), hint_pos, 62)
-        draw.circle(surf, (*theme.BORDER, 150), hint_pos, 62, 2)
-        from ...gfx.text import draw_vtext
+        draw.circle(surf, (*theme.SURFACE, 150), hint_pos, 62)
+        from ...gfx.text import draw_text
 
-        draw_vtext(surf, label, hint_pos, 12, theme.TEXT_FAINT, anchor="center")
+        draw_text(surf, label, hint_pos, 13, theme.TEXT_FAINT, anchor="center")
         return
     ox, oy = st[1]
     cx, cy = st[2]
@@ -197,6 +196,6 @@ def make_background(size):
 
     s = pygame.Surface(size or (WIDTH, HEIGHT))
     s.blit(draw.vgradient(s.get_size(), (14, 14, 38), BG), (0, 0))
-    draw.glow(s, (260, 120), 520, (60, 40, 150), 0.22)
-    draw.glow(s, (1040, 620), 560, (20, 70, 130), 0.2)
+    draw.glow(s, (260, 120), 480, (60, 40, 150), 0.16)
+    draw.glow(s, (1040, 620), 520, (20, 70, 130), 0.15)
     return s

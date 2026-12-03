@@ -9,8 +9,9 @@ import pygame
 
 from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp
-from ...gfx import draw, icons, theme
-from ...gfx.text import draw_text, draw_vtext
+from ...gfx import icons, theme
+from ...gfx.text import draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from .art import TRUCK
 from .render import CAM_H, FOV_DEPTH, HORIZON, HY, PLAYER_Z, Renderer
@@ -171,12 +172,12 @@ class NeonHighway(GameScene):
             self.combo_t = 3.0
             bonus = 0.5 if not self.endless else 0.0
             self.time_left += bonus
-            txt = "CLOSE PASS" + (f"  +{bonus:.1f}s" if bonus else "")
+            txt = "Close pass" + (f"  +{bonus:.1f}s" if bonus else "")
             if self.pass_combo >= 2:
                 txt += f"  x{self.pass_combo}"
             self.floaters.add(self.car_screen[0] + side * 150, self.car_screen[1] - 90, txt, theme.AMBER, 18, 1.0, 50)
             self.audio.play("zap", 0.5, pitch=1.0 + 0.1 * min(self.pass_combo, 6))
-            self.particles.sparks(self.car_screen[0] + side * 80, self.car_screen[1] - 20, theme.AMBER, 6,
+            self.particles.sparks(self.car_screen[0] + side * 80, self.car_screen[1] - 20, theme.AMBER, 4,
                                   direction=270 + side * 30, spread=40)
 
     # ------------------------------------------------------------------ input
@@ -310,18 +311,18 @@ class NeonHighway(GameScene):
         pace = max(1.15, 1.35 - 0.025 * (self.stage - 1))
         bonus = nxt * SEG / MAX_SPEED * pace
         if self.endless:
-            title = f"STAGE {self.stage} CLEAR" if final else "CHECKPOINT"
+            title = f"Stage {self.stage} clear" if final else "Checkpoint"
             sub = f"{self.km:.1f} km"
         else:
             self.time_left += bonus
-            title = f"STAGE {self.stage} CLEAR" if final else "CHECKPOINT"
-            sub = f"+{bonus:.0f} SECONDS"
+            title = f"Stage {self.stage} clear" if final else "Checkpoint"
+            sub = f"+{bonus:.0f} seconds"
         self.banner = (title, sub, theme.CYAN if not final else theme.AMBER, 2.0)
         self.audio.play("win", 0.8)
         self.audio.play("bell", 0.6)
-        self.flash.trigger((120, 230, 255), 0.25)
-        self.floaters.add(WIDTH // 2, 190, sub, theme.WHITE, 22, 1.3, 40)
-        self.particles.burst(WIDTH // 2, 260, theme.CYAN, 36, 1.3, colors=[theme.CYAN, theme.WHITE, theme.PINK])
+        # the banner already shows the bonus, so no floating copy of it
+        self.flash.trigger((120, 230, 255), 0.2)
+        self.particles.burst(WIDTH // 2, 260, theme.CYAN, 20, 1.2, colors=[theme.CYAN, theme.WHITE, theme.PINK])
 
     def _prepare_next(self) -> None:
         """Build the next stage ahead of time; its assets are made a piece per frame."""
@@ -342,9 +343,9 @@ class NeonHighway(GameScene):
         for c in self.cars:
             c.z = (c.z - old) % self.track.length
         self.gate_i = 0
-        self.banner = (f"STAGE {self.stage}", self.track.palette.name.upper(), theme.PINK, 2.4)
+        self.banner = (f"Stage {self.stage}", self.track.palette.name, theme.PINK, 2.4)
         self.audio.play("powerup", 0.8)
-        self.flash.trigger((255, 255, 255), 0.7, decay=6.0)
+        self.flash.trigger((255, 255, 255), 0.3, decay=6.0)
 
     def _collide(self, front: float) -> None:
         if self.invuln > 0:
@@ -377,32 +378,32 @@ class NeonHighway(GameScene):
         else:
             self.speed *= 0.3
             self.px = clamp(self.px * 0.8, -1.2, 1.2) if abs(self.px) > 1.3 else self.px
-        self.shake.add(0.45 + 0.3 * sp)
+        self.shake.add(0.3 + 0.2 * sp)
         self.hitstop(0.07)
-        self.flash.trigger((255, 90, 90), 0.3)
-        self.particles.burst(cx, cy - 30, HOT, 26, 1.2, colors=[HOT, theme.AMBER, theme.WHITE])
-        self.particles.sparks(cx, cy - 10, theme.AMBER, 16, direction=270, spread=120)
+        self.flash.trigger((255, 90, 90), 0.25)
+        self.particles.burst(cx, cy - 30, HOT, 16, 1.1, colors=[HOT, theme.AMBER, theme.WHITE])
+        self.particles.sparks(cx, cy - 10, theme.AMBER, 10, direction=270, spread=120)
         self.audio.play("nh_crash", 1.0)
         self.audio.play("hit", 0.6)
-        self.floaters.add(cx, cy - 170, "CRASH!", HOT, 28, 0.9, 50)
+        self.floaters.add(cx, cy - 170, "Crash", HOT, 28, 0.9, 50)
         if self.endless and self.hits >= MAX_HITS:
             self.state = "crashed"
             self.state_t = 0.0
             self.shake.add(0.8)
             self.audio.play("explode", 1.0)
-            self.particles.burst(cx, cy - 30, theme.AMBER, 50, 1.8, colors=[HOT, theme.AMBER, theme.WHITE])
+            self.particles.burst(cx, cy - 30, theme.AMBER, 30, 1.6, colors=[HOT, theme.AMBER, theme.WHITE])
 
     def _time_up(self) -> None:
         self.state = "timeup"
         self.state_t = 0.0
         self.audio.play("lose", 0.8)
-        self.flash.trigger((255, 120, 80), 0.3)
+        self.flash.trigger((255, 120, 80), 0.2)
 
     def _finish(self) -> None:
         self.score = round(self.km, 1)
         stats = [("Stage", self.stage), ("Checkpoints", self.checkpoints),
                  ("Top speed", f"{int(self.top_speed / MAX_SPEED * KMH)} km/h"), ("Cars passed", self.passed)]
-        self.game_over(self.score, title="Crashed Out" if self.state == "crashed" else "Time Up",
+        self.game_over(self.score, title="Crashed out" if self.state == "crashed" else "Time up",
                        subtitle="Three crashes ended the run." if self.state == "crashed" else "The clock beat you.",
                        stats=stats)
 
@@ -452,16 +453,18 @@ class NeonHighway(GameScene):
             surf.blit(self._scaled, (ox, oy))
         else:
             pygame.transform.scale(view, surf.get_size(), surf)
-        surf.blit(_scrim(), (0, 0))
         self.draw_fx(surf)
         self._draw_hud(surf)
         self._draw_pointer_hints(surf)
         if not self.started:
-            if self.input.last_device in ("mouse", "touch"):
-                txt = "Hold the mouse button to drive, move left or right to steer"
-            else:
-                txt = "Hold Up / W to drive     Left / Right to steer     Down to brake"
-            self.draw_prompt(surf, txt, y=HEIGHT // 2 + 60)
+            pointer = self.input.last_device in ("mouse", "touch")
+            self.draw_prompt(surf, "Hold to drive" if pointer else "Hold Up or W to drive", y=HEIGHT // 2 + 60)
+            hints = ([("Mouse", "Steer")] if pointer else [("Left Right", "Steer"), ("Down", "Brake")])
+            hud.keycaps(surf, hints, ((WIDTH - hud.keycaps_width(hints)) // 2, HEIGHT // 2 + 106))
+
+    def _readout(self, surf, rect, label, value, color=theme.TEXT, size=24):
+        """A HUD tile with a small label over a value."""
+        hud.stat(surf, rect, label, value, color, size)
 
     def _draw_hud(self, surf) -> None:
         low = (not self.endless) and self.time_left < 10 and self.started
@@ -469,94 +472,62 @@ class NeonHighway(GameScene):
         # --- top centre: the clock (or distance in endless mode)
         if not self.endless:
             col = theme.mix(theme.TEXT, theme.RED, pulse) if low else theme.TEXT
-            size = 60 + (6 * pulse if low else 0)
-            draw_vtext(surf, f"{self.time_left:.1f}" if self.time_left < 10 else f"{int(math.ceil(self.time_left))}",
-                       (WIDTH // 2, 58), size, col, anchor="center", weight=1.15, glow=theme.RED if low else theme.CYAN,
-                       glow_strength=0.7 if low else 0.35, shadow=True)
-            draw_vtext(surf, "TIME LEFT", (WIDTH // 2, 112), 12, theme.RED if low else theme.TEXT_DIM, anchor="center")
+            value = f"{self.time_left:.1f}" if self.time_left < 10 else f"{int(math.ceil(self.time_left))}"
+            self._readout(surf, pygame.Rect(WIDTH // 2 - 80, 28, 160, 76), "TIME LEFT", value, col, 32)
         else:
-            draw_vtext(surf, f"{self.km:.1f} km", (WIDTH // 2, 54), 46, theme.TEXT, anchor="center", weight=1.15,
-                       glow=theme.CYAN, glow_strength=0.4, shadow=True)
-            draw_vtext(surf, "DISTANCE", (WIDTH // 2, 94), 12, theme.TEXT_DIM, anchor="center")
+            self._readout(surf, pygame.Rect(WIDTH // 2 - 80, 28, 160, 76), "DISTANCE", f"{self.km:.1f} km", theme.TEXT, 28)
             for i in range(MAX_HITS):
-                icons.draw_icon(surf, "heart" if i >= self.hits else "heart_outline", (WIDTH // 2 - 34 + i * 34, 124), 24,
+                icons.draw_icon(surf, "heart" if i >= self.hits else "heart_outline", (WIDTH // 2 - 30 + i * 30, 124), 20,
                                 theme.PINK if i >= self.hits else theme.TEXT_FAINT)
         # --- top left: stage and checkpoint progress
-        draw_vtext(surf, f"STAGE {self.stage}", (32, 28), 24, theme.TEXT, weight=1.0, glow=theme.PINK, glow_strength=0.4)
         n = len(self.track.gates)
-        draw_vtext(surf, f"CHECKPOINT {min(self.gate_i + 1, n)}/{n}", (32, 62), 13, theme.TEXT_DIM)
-        bar = pygame.Rect(32, 86, 200, 8)
-        draw.round_rect(surf, bar, (*theme.SURFACE, 220), 4, 1, theme.BORDER)
+        left = pygame.Rect(32, 28, 232, 76)
+        hud.tile(surf, left)
+        draw_vtext(surf, f"Stage {self.stage}", (left.x + 16, left.y + 22), 15, theme.TEXT, anchor="midleft", weight=1.2)
+        draw_vtext(surf, f"{min(self.gate_i + 1, n)} / {n}", (left.right - 16, left.y + 22), 12, theme.TEXT_DIM,
+                   anchor="midright", weight=1.1)
         prev_g = self.track.gates[self.gate_i - 1] if 0 < self.gate_i <= n else 0
         nxt_g = self.track.gates[min(self.gate_i, n - 1)] if self.gate_i < n else self.track.n
         f = clamp(((self.pos + PLAYER_Z) / SEG - prev_g) / max(1, nxt_g - prev_g))
-        if f > 0.02:
-            draw.round_rect(surf, pygame.Rect(bar.x + 1, bar.y + 1, max(6, int((bar.w - 2) * f)), bar.h - 2), theme.CYAN, 3)
-        # --- top right: distance and best
+        draw_vtext(surf, "CHECKPOINT", (left.x + 16, left.y + 46), 10, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
+        hud.bar(surf, pygame.Rect(left.x + 16, left.y + 58, left.w - 32, 5), f)
+        # --- top right: distance (or cars passed) and best
+        right = pygame.Rect(WIDTH - 32 - 160, 28, 160, 76)
         if not self.endless:
-            draw_vtext(surf, f"{self.km:.1f} km", (WIDTH - 32, 28), 30, theme.TEXT, anchor="topright", weight=1.1)
-            draw_vtext(surf, "DISTANCE", (WIDTH - 32, 64), 12, theme.TEXT_DIM, anchor="topright")
-            self.draw_best(surf, (WIDTH - 32, 84), "topright")
+            self._readout(surf, right, "DISTANCE", f"{self.km:.1f} km", theme.TEXT, 28)
         else:
-            self.draw_best(surf, (WIDTH - 32, 28), "topright")
-            draw_vtext(surf, f"CARS PASSED {self.passed}", (WIDTH - 32, 56), 13, theme.TEXT_DIM, anchor="topright")
+            self._readout(surf, right, "CARS PASSED", f"{self.passed}", theme.TEXT, 28)
+        self.draw_best(surf, (WIDTH - 32, 120), "topright")
         # --- bottom right: speed
         kmh = int(self.speed / MAX_SPEED * KMH)
-        draw.round_rect(surf, pygame.Rect(WIDTH - 262, HEIGHT - 118, 234, 92), (*theme.BG, 120), 16)
-        draw_vtext(surf, str(kmh), (WIDTH - 118, HEIGHT - 76), 52, theme.TEXT, anchor="midright", weight=1.15,
-                   glow=theme.PINK, glow_strength=0.4, shadow=True)
-        draw_vtext(surf, "KM/H", (WIDTH - 32, HEIGHT - 66), 14, theme.TEXT_DIM, anchor="midright")
-        sp = self.speed / MAX_SPEED
-        for i in range(20):
-            on = (i + 1) / 20 <= sp + 0.001
-            col = theme.mix(theme.CYAN, theme.PINK, i / 19) if on else (*theme.SURFACE_3,)
-            surf.fill(col, (WIDTH - 232 + i * 10, HEIGHT - 40, 8, 10 + (i // 4)))
+        box = pygame.Rect(WIDTH - 32 - 220, HEIGHT - 32 - 84, 220, 84)
+        hud.tile(surf, box)
+        draw_vtext(surf, str(kmh), (box.x + 98, box.y + 32), 36, theme.TEXT, anchor="midright", weight=1.15)
+        draw_vtext(surf, "KM/H", (box.x + 110, box.y + 38), 10, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
+        hud.bar(surf, pygame.Rect(box.x + 16, box.bottom - 22, box.w - 32, 5), self.speed / MAX_SPEED)
         if self.offroad:
-            draw_vtext(surf, "OFF ROAD", (WIDTH // 2, HEIGHT - 150), 18, theme.AMBER, anchor="center",
-                       alpha=int(160 + 95 * pulse))
+            hud.banner(surf, "Off road", (WIDTH // 2, HEIGHT - 150), 18, color=theme.AMBER,
+                       alpha=int(170 + 85 * pulse))
         # --- banner
         if self.banner:
-            title, sub, col, left = self.banner
-            a = int(255 * clamp(left / 0.4))
-            pill = pygame.Rect(0, 0, 460, 100)
-            pill.center = (WIDTH // 2, 208)
-            draw.round_rect(surf, pill, (*theme.BG, int(150 * a / 255)), 20)
-            draw_vtext(surf, title, (WIDTH // 2, 190), 42, col, anchor="center", weight=1.1, glow=col, glow_strength=0.6,
-                       alpha=a, shadow=True)
-            draw_vtext(surf, sub, (WIDTH // 2, 232), 16, theme.TEXT, anchor="center", alpha=a)
+            title, sub, col, left_t = self.banner
+            a = int(255 * clamp(left_t / 0.4))
+            hud.banner(surf, title, (WIDTH // 2, 208), 30, sub=sub, alpha=a)
         if self.state == "timeup":
-            draw_vtext(surf, "TIME UP", (WIDTH // 2, HEIGHT // 2 - 40), 64, theme.RED, anchor="center", weight=1.2,
-                       glow=theme.RED, glow_strength=0.7, shadow=True)
+            hud.banner(surf, "Time up", (WIDTH // 2, HEIGHT // 2 - 40), 36, color=theme.RED)
         if self.state == "crashed":
-            draw_vtext(surf, "WRECKED", (WIDTH // 2, HEIGHT // 2 - 40), 64, theme.RED, anchor="center", weight=1.2,
-                       glow=theme.RED, glow_strength=0.7, shadow=True)
+            hud.banner(surf, "Wrecked", (WIDTH // 2, HEIGHT // 2 - 40), 36, color=theme.RED)
 
     def _draw_pointer_hints(self, surf) -> None:
+        """Quiet feedback for pointer steering: the brake state and the steering line, no instructions."""
         if self.input.last_device not in ("mouse", "touch") or self.state != "drive":
             return
-        a = 70 if self._ptr_active else 40
-        band = pygame.Rect(24, 12, WIDTH - 48, int(HEIGHT * 0.24) - 12)
-        if self.started:
-            draw.round_rect(surf, pygame.Rect(band.x, HEIGHT - 120, band.w, 90), (255, 255, 255, 5), 18, 1, (255, 255, 255, a // 2))
-        draw_text(surf, "HOLD HERE TO BRAKE" if self.ptr_mode != "brake" else "BRAKING", (WIDTH - 40, band.bottom - 10),
-                  12, theme.TEXT_DIM, anchor="bottomright", alpha=a + 80)
+        if self.ptr_mode == "brake":
+            hud.banner(surf, "Braking", (WIDTH // 2, int(HEIGHT * 0.24) + 24), 16)
         if self._ptr_active:
             x = int(clamp(self.ptr_x, 40, WIDTH - 40))
             pygame.draw.line(surf, (255, 255, 255, 120), (x, HEIGHT - 150), (x, HEIGHT - 20), 2)
             icons.draw_icon(surf, "left", (WIDTH // 2 - 220, HEIGHT - 70), 22, theme.TEXT, alpha=130)
             icons.draw_icon(surf, "right", (WIDTH // 2 + 220, HEIGHT - 70), 22, theme.TEXT, alpha=130)
-        else:
-            draw_text(surf, "HOLD TO DRIVE, MOVE SIDEWAYS TO STEER", (WIDTH // 2, HEIGHT - 150), 13, theme.TEXT_DIM,
-                      anchor="center", alpha=130)
 
 
-def _scrim():
-    """Soft dark band behind the top HUD so text stays readable over the bright sun."""
-
-    def make():
-        s = pygame.Surface((WIDTH, 150), pygame.SRCALPHA)
-        for y in range(150):
-            s.fill((6, 4, 20, int(120 * (1 - y / 150) ** 1.6)), (0, y, WIDTH, 1))
-        return s
-
-    return draw.cached(("nh_scrim",), make)

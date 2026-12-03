@@ -15,7 +15,8 @@ from ...config import WIDTH
 from ...core.tween import clamp, damp, out_back, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
-from ...gfx.text import draw_vtext
+from ...gfx.text import draw_text, draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import art
 from .boards import BOARDS
@@ -30,6 +31,12 @@ MIN_ANGLE = 0.2                     # radians away from horizontal
 ACCENT = theme.PINK
 NEXT_POS = (LAUNCH[0] - 104, LAUNCH[1] + 20)
 PAD_LETTERS = "abcdef"
+
+
+def board_name(i):
+    """Board names are stored in title case; the interface shows sentence case."""
+    name = BOARDS[i]["name"]
+    return name[:1] + name[1:].lower()
 
 
 def fmt_time(t):
@@ -205,7 +212,7 @@ class BubblePop(GameScene):
             self.data["short_guide"] = self.short_guide
             self.save()
             self.audio.play("toggle", 0.5)
-            self.floaters.add(FIELD.centerx, FIELD.y + 120, "GUIDE: " + ("SHORT" if self.short_guide else "FULL"),
+            self.floaters.add(FIELD.centerx, FIELD.y + 120, "Guide: " + ("short" if self.short_guide else "full"),
                               theme.WHITE, 18, 1.0, 20)
         if self.puzzle and self.state == "ready":
             for key, step in (("tab_prev", -1), ("tab_next", 1)):
@@ -354,11 +361,10 @@ class BubblePop(GameScene):
             self.floaters.add(px, py - 30, txt, theme.WHITE if self.chain < 3 else theme.AMBER, 22 + min(self.chain, 5) * 2,
                               1.1, 44)
             if self.chain >= 3:
-                self.flash.trigger(theme.AMBER, 0.06 * min(self.chain, 5))
+                self.flash.trigger(theme.AMBER, 0.04 * min(self.chain, 5))
         else:
             self.chain = 0
             self.audio.play("bp_snap", 0.5, pitch=0.9 + 0.2 * random.random(), cooldown=0.02)
-            self.shake.add(0.05)
         self.since_drop += 1
         if self.since_drop >= self.drop_every:
             self.drop_pending = 0.5
@@ -383,10 +389,11 @@ class BubblePop(GameScene):
             self.hitstop(0.05)
             self.particles.emit(px, py, 1, theme.ORANGE, speed=(0, 0), life=(0.5, 0.5), size=(10, 10), end_size=14,
                                 kind="ring", drag=0)
-            self.particles.emit(px, py, 26, theme.ORANGE, speed=(120, 520), life=(0.3, 0.8), size=(2, 5), drag=3,
+            self.particles.emit(px, py, 16, theme.ORANGE, speed=(120, 520), life=(0.3, 0.8), size=(2, 5), drag=3,
                                 colors=[theme.ORANGE, theme.AMBER, theme.WHITE])
         else:
-            self.shake.add(0.06 + 0.02 * min(n, 8))
+            if n > 3:
+                self.shake.add(min(0.12, 0.03 * (n - 3)))
         self.popped_total += n
         return 10 * n + 10 * max(0, n - 3) if not bomb else 15 * n
 
@@ -425,7 +432,7 @@ class BubblePop(GameScene):
         self.since_drop = 0
         self.drop_off = -DY
         self.audio.play("bp_row", 0.6)
-        self.shake.add(0.25)
+        self.shake.add(0.12)
         if self.puzzle:
             g.insert_top(None)
         else:
@@ -439,7 +446,7 @@ class BubblePop(GameScene):
             g.insert_top(row)
             self.push_timer = self.push_period
         cx = FIELD.centerx
-        self.floaters.add(cx, FIELD.y + BAND + 50, "CEILING DROPS" if self.puzzle else "NEW ROW", theme.RED, 18, 0.9, 18)
+        self.floaters.add(cx, FIELD.y + BAND + 50, "Ceiling drops" if self.puzzle else "New row", theme.RED, 18, 0.9, 18)
         if g.lowest_row() >= DANGER_ROW:
             self._lose()
 
@@ -467,16 +474,16 @@ class BubblePop(GameScene):
         self.save()
         self.score = sum(int(v) for v in best.values())
         for i in range(4):
-            self.particles.emit(FIELD.centerx + (i - 1.5) * 110, FIELD.y + 200, 24, theme.AMBER, speed=(120, 420),
+            self.particles.emit(FIELD.centerx + (i - 1.5) * 110, FIELD.y + 200, 14, theme.AMBER, speed=(120, 420),
                                 life=(0.8, 1.6), size=(3, 6), gravity=450, drag=0.8, kind="square", spin=(-400, 400),
                                 colors=theme.VIBRANT)
         self.audio.play("win", 0.8)
-        self.flash.trigger(theme.WHITE, 0.25)
+        self.flash.trigger(theme.WHITE, 0.2)
         last = self.board_idx + 1 >= len(BOARDS)
         nxt = self.board_idx + 1
         stats = [("Points", self.pts), ("Shots", self.shots), ("Best chain", self.best_chain), ("Bonus", bonus)]
         title = "All boards clear" if all(str(i) in best for i in range(len(BOARDS))) and last else "Board clear"
-        self.game_over(self.score, won=True, title=title, subtitle=f"Board {self.board_idx + 1}  ·  {BOARDS[self.board_idx]['name']}",
+        self.game_over(self.score, won=True, title=title, subtitle=f"Board {self.board_idx + 1}  ·  {board_name(self.board_idx)}",
                        stats=stats, delay=1.4, next_action=None if last else (lambda: self._next_board(nxt)),
                        next_label="Next board")
 
@@ -502,7 +509,7 @@ class BubblePop(GameScene):
         if self.puzzle:
             stats = [("Board", f"{self.board_idx + 1}/{len(BOARDS)}"), ("Shots", self.shots), ("Best chain", self.best_chain),
                      ("Points", self.pts)]
-            self.game_over(self.score, won=False, title="Overrun", subtitle=f"Board {self.board_idx + 1}  ·  {BOARDS[self.board_idx]['name']}",
+            self.game_over(self.score, won=False, title="Overrun", subtitle=f"Board {self.board_idx + 1}  ·  {board_name(self.board_idx)}",
                            stats=stats, delay=1.5)
         else:
             stats = [("Level", self.level), ("Popped", self.popped_total), ("Best chain", self.best_chain),
@@ -554,7 +561,7 @@ class BubblePop(GameScene):
                 self.push_period = max(10.0, 26.0 - 2.0 * (lvl - 1))
                 self.push_timer = min(self.push_timer, self.push_period)
                 self.audio.play("powerup", 0.5)
-                self.floaters.add(FIELD.centerx, FIELD.y + 200, f"LEVEL {lvl}", theme.WHITE, 26, 1.4, 30)
+                self.floaters.add(FIELD.centerx, FIELD.y + 200, f"Level {lvl}", theme.WHITE, 26, 1.4, 30)
                 self.flash.trigger(ACCENT, 0.15)
         low = self.grid.lowest_row()
         self.warn = damp(self.warn, 1.0 if low >= DANGER_ROW - 2 and self.state != "over" else 0.0, 6, dt)
@@ -634,9 +641,8 @@ class BubblePop(GameScene):
 
     def _draw_header(self, surf):
         if self.puzzle:
-            name = BOARDS[self.board_idx]["name"].upper()
-            draw_vtext(surf, f"BOARD {self.board_idx + 1}  ·  {name}", (FIELD.centerx, 26), 14, theme.TEXT, anchor="center",
-                       weight=1.0)
+            draw_vtext(surf, f"Board {self.board_idx + 1}  ·  {board_name(self.board_idx)}", (FIELD.centerx, 26), 14,
+                       theme.TEXT, anchor="center", weight=1.15)
             if self.state == "ready":
                 for d in (-1, 1):
                     r = self._board_arrow(d)
@@ -644,12 +650,13 @@ class BubblePop(GameScene):
                     icons.draw_icon(surf, "chevron_left" if d < 0 else "chevron_right", r.center, 22,
                                     theme.TEXT if ok else theme.TEXT_FAINT, 3.0)
         else:
-            draw_vtext(surf, f"ARCADE  ·  LEVEL {self.level}", (FIELD.centerx, 26), 14, theme.TEXT, anchor="center", weight=1.0)
+            draw_vtext(surf, f"Arcade  ·  Level {self.level}", (FIELD.centerx, 26), 14, theme.TEXT, anchor="center",
+                       weight=1.15)
 
     def _draw_field(self, surf, ox, oy):
         fr = FIELD.move(ox, oy)
         draw.shadow(surf, fr, 14, 24, (0, 10), 140)
-        draw.round_rect(surf, fr, (*theme.BG_2, 232), 14, 1, (*theme.BORDER, 200))
+        draw.round_rect(surf, fr, (*theme.BG_2, 232), theme.RADIUS_M)
         clip = surf.get_clip()
         surf.set_clip(fr.inflate(-2, -2))
         # danger line
@@ -689,11 +696,11 @@ class BubblePop(GameScene):
             x, y, _ = self._shot_position()
             px, py = self.to_screen(x, y)
             sp = art.sprite(self.shot["v"], R, int(self.time * 8) % 24 if self.shot["v"] == RAINBOW else 0)
-            draw.glow(surf, (px + ox, py + oy), int(R * 2.4), art.COLORS.get(self.shot["v"], theme.ORANGE), 0.35)
+            draw.glow(surf, (px + ox, py + oy), int(R * 1.8), art.COLORS.get(self.shot["v"], theme.ORANGE), 0.25)
             surf.blit(sp, (px + ox - sp.get_width() / 2, py + oy - sp.get_height() / 2))
         wf = getattr(self, "wall_flash", None)
         if wf:
-            draw.glow(surf, (wf[0] + ox, wf[1] + oy), 34, theme.WHITE, 0.5 * clamp(wf[2]))
+            draw.glow(surf, (wf[0] + ox, wf[1] + oy), 22, theme.WHITE, 0.35 * clamp(wf[2]))
         self._draw_launcher(surf, ox, oy)
 
     def _draw_ceiling(self, surf, fr, ox, oy):
@@ -795,17 +802,18 @@ class BubblePop(GameScene):
         nx_, ny_ = nx_ + ox, ny_ + oy
         hov = self._next_rect().collidepoint(self.input.mouse_pos) and self.input.last_device == "mouse"
         draw.circle(surf, (*theme.SURFACE_2, 230), (nx_, ny_), 27)
-        draw.circle(surf, ACCENT if hov else theme.BORDER, (nx_, ny_), 27, 2)
+        if hov:
+            draw.circle(surf, ACCENT, (nx_, ny_), 27, 2)
         spn = art.sprite(self.nxt, 16, int(self.time * 8) % 24 if self.nxt == RAINBOW else 0)
         if self.swap_t < 1.0:
             w3 = int(spn.get_width() * (1.0 + 0.3 * math.sin(self.swap_t * math.pi)))
             spn = pygame.transform.smoothscale(spn, (w3, w3))
         surf.blit(spn, (nx_ - spn.get_width() / 2, ny_ - spn.get_height() / 2))
-        draw_vtext(surf, "NEXT", (nx_, ny_ - 40), 11, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, "NEXT", (nx_, ny_ - 40), 11, theme.TEXT_DIM, anchor="center", weight=1.05)
         icons.draw_icon(surf, "shuffle", (nx_, ny_ + 42), 18, ACCENT if hov else theme.TEXT_DIM)
         # shots until the ceiling drops
         px0 = lx + 96
-        draw_vtext(surf, "DROP IN", (px0 + 36, ly - 20), 11, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, "DROP IN", (px0 + 36, ly - 20), 11, theme.TEXT_DIM, anchor="center", weight=1.05)
         n = self.drop_every
         cols = min(n, 6)
         for i in range(n):
@@ -815,9 +823,12 @@ class BubblePop(GameScene):
             lit = theme.RED if self.since_drop >= n - 2 else theme.AMBER
             draw.circle(surf, theme.TEXT_FAINT if used else lit, (cx, cy), 4 if used else 5, 2 if used else 0)
         draw_vtext(surf, str(max(0, n - self.since_drop)), (px0 + 36, ly + 38), 14, theme.TEXT, anchor="center", weight=1.1)
-        if self.input.last_device in ("keyboard", "gamepad"):
-            draw_vtext(surf, "SPACE FIRE  ·  SHIFT SWAP  ·  G GUIDE", (lx, FIELD.bottom + 18 + oy), 11, theme.TEXT_FAINT,
-                       anchor="center")
-        else:
-            draw_vtext(surf, "DRAG TO AIM  ·  RELEASE TO FIRE  ·  TAP NEXT TO SWAP", (lx, FIELD.bottom + 18 + oy), 11,
-                       theme.TEXT_FAINT, anchor="center")
+        # one quiet hint row while waiting for the first shot; How to play lists every control
+        if self.state == "ready":
+            hy = FIELD.bottom + 18 + oy
+            if self.input.last_device in ("keyboard", "gamepad"):
+                hints = [("Space", "Fire"), ("Shift", "Swap"), ("G", "Guide")]
+                hud.keycaps(surf, hints, (lx - hud.keycaps_width(hints) // 2, hy))
+            else:
+                draw_text(surf, "Drag to aim, release to fire, tap next to swap", (lx, hy), 13, theme.TEXT_FAINT,
+                          anchor="center")

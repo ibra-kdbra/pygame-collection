@@ -13,6 +13,7 @@ from ...core.tilemap import Camera2D, TileMap
 from ...core.tween import clamp, damp, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_paragraph, draw_text, draw_vtext, fit_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import actors as A
 from . import art
@@ -34,7 +35,7 @@ BUTTONS = {
     "jump": (1040, 640, 54, "up"),
     "fire": (1182, 580, 66, "bolt"),
 }
-BUTTON_LABELS = {"jump": "JUMP", "fire": "FIRE", "up": "CLIMB", "down": "DOWN"}
+BUTTON_LABELS = {"jump": "Jump", "fire": "Fire", "up": "Climb", "down": "Down"}
 
 
 def fmt_time(sec: float) -> str:
@@ -513,9 +514,9 @@ class SpectreHunter(GameScene):
         self.beams.append(beam)
         self.player.shots += 1
         self.audio.play("sh_beam", 0.7)
-        self.shake.add(0.25)
-        self.flash.trigger((200, 240, 255), 0.18)
-        self.particles.burst(x, y, (210, 245, 255), 14, 0.8)
+        self.shake.add(0.15)
+        self.flash.trigger((200, 240, 255), 0.12)
+        self.particles.burst(x, y, (210, 245, 255), 9, 0.7)
         self._beam_damage(beam)
 
     def _beam_damage(self, beam):
@@ -545,12 +546,13 @@ class SpectreHunter(GameScene):
         self.kills += 1
         big = e.kind in ("poltergeist", "boss")
         self.hitstop(0.07 if big else 0.04)
-        self.shake.add(0.2 if big else 0.1)
+        if big:
+            self.shake.add(0.15)
         self.audio.play("sh_dissolve", 0.5, pitch=random.uniform(0.9, 1.15), cooldown=0.04)
         cols = {"wisp": [(120, 220, 255), (240, 255, 255)], "shade": [(255, 120, 90), (110, 80, 170)],
                 "poltergeist": [(190, 150, 255), (240, 225, 255)], "bat": [(255, 100, 140), (90, 60, 130)]}.get(
             e.kind, [(255, 255, 255)])
-        self.particles.burst(e.cx, e.cy, cols[0], 22, 1.0, colors=cols)
+        self.particles.burst(e.cx, e.cy, cols[0], 13, 0.9, colors=cols)
         for _ in range(e.motes):
             self.motes.append(A.Mote(e.cx, e.cy, True, random.uniform(-170, 170), random.uniform(-280, -60)))
         if not self.endless:
@@ -561,7 +563,7 @@ class SpectreHunter(GameScene):
             s.dead = True
         self.hitstop(0.18)
         self.audio.play("sh_roar", 0.7, pitch=0.7)
-        self.flash.trigger((255, 255, 255), 0.5)
+        self.flash.trigger((255, 255, 255), 0.35)
 
     def on_boss_dead(self, boss):
         self.boss_done = True
@@ -571,14 +573,14 @@ class SpectreHunter(GameScene):
         self.seal_cells.clear()
         self.audio.play("win", 0.6)
         self.audio.play("boom", 0.6, pitch=0.8)
-        self.shake.add(0.8)
-        self.flash.trigger((255, 255, 255), 0.7)
+        self.shake.add(0.6)
+        self.flash.trigger((255, 255, 255), 0.35)
         for _ in range(boss.motes):
             a = random.uniform(0, math.tau)
             self.motes.append(A.Mote(boss.x, boss.y, True, math.cos(a) * random.uniform(60, 360),
                                      math.sin(a) * random.uniform(60, 360) - 140))
-        self.particles.burst(boss.x, boss.y, boss.spec["col"], 60, 2.0, colors=[boss.spec["col"], (255, 255, 255)])
-        self.floaters.add(boss.x, boss.y - 100, "THE GATE OPENS", theme.WHITE, 24, 2.2, 30)
+        self.particles.burst(boss.x, boss.y, boss.spec["col"], 34, 1.8, colors=[boss.spec["col"], (255, 255, 255)])
+        self.floaters.add(boss.x, boss.y - 100, "The gate opens", theme.WHITE, 24, 2.2, 30)
 
     def collect_mote(self, mote):
         self.motes_got += 1
@@ -592,9 +594,9 @@ class SpectreHunter(GameScene):
                 self.oil = 0.0
                 self.radiant = RADIANT_TIME
                 self.audio.play("powerup", 0.6)
-                self.flash.trigger((255, 230, 160), 0.25)
-                self.floaters.add(self.player.cx, self.player.cy - 50, "RADIANT", theme.AMBER, 20, 1.2)
-                self.particles.burst(self.player.cx, self.player.cy, (255, 220, 140), 24, 1.0)
+                self.flash.trigger((255, 230, 160), 0.18)
+                self.floaters.add(self.player.cx, self.player.cy - 50, "Radiant", theme.AMBER, 20, 1.2)
+                self.particles.burst(self.player.cx, self.player.cy, (255, 220, 140), 14, 0.9)
 
     def hurt_player(self, dmg, src_x):
         p = self.player
@@ -604,10 +606,10 @@ class SpectreHunter(GameScene):
             return False
         self.hits_taken += 1
         self.hitstop(0.09)
-        self.shake.add(0.45)
-        self.flash.trigger((255, 70, 90), 0.35)
+        self.shake.add(0.35)
+        self.flash.trigger((255, 70, 90), 0.28)
         self.audio.play("hurt", 0.6)
-        self.particles.burst(p.cx, p.cy, (255, 120, 140), 14, 0.8)
+        self.particles.burst(p.cx, p.cy, (255, 120, 140), 9, 0.7)
         if p.hp <= 0:
             self.kill_player()
         return True
@@ -619,9 +621,9 @@ class SpectreHunter(GameScene):
         p.b.vx = 0
         self.shake.add(0.8)
         self.hitstop(0.14)
-        self.flash.trigger((255, 40, 60), 0.5)
+        self.flash.trigger((255, 40, 60), 0.4)
         self.audio.play("lose", 0.5)
-        self.particles.burst(p.cx, p.cy, (255, 220, 200), 40, 1.4, colors=[(255, 220, 200), (110, 170, 220), (255, 170, 72)])
+        self.particles.burst(p.cx, p.cy, (255, 220, 200), 24, 1.2, colors=[(255, 220, 200), (110, 170, 220), (255, 170, 72)])
         self.deaths += 1
         if self.endless:
             self._finish_endless()
@@ -658,7 +660,7 @@ class SpectreHunter(GameScene):
             b.x, b.y = b.cx0, b.home_y
             b.strikes.clear()
             self.enemies = [e for e in self.enemies if not (e.kind == "wisp" and e.active and e.x > self.arena[0])]
-        self.floaters.add(x, fy - 90, "BACK AT THE LANTERN", theme.AMBER, 16, 1.4)
+        self.floaters.add(x, fy - 90, "Back at the lantern", theme.AMBER, 16, 1.4)
 
     def _unseal(self):
         for c, r in self.seal_cells:
@@ -676,8 +678,8 @@ class SpectreHunter(GameScene):
         self.arena_sealed = True
         self.boss.engaged = True
         self.audio.play("sh_roar", 0.7, pitch=0.8)
-        self.shake.add(0.6)
-        self.flash.trigger(self.boss.spec["col"], 0.3)
+        self.shake.add(0.4)
+        self.flash.trigger(self.boss.spec["col"], 0.2)
         self.floaters.add(self.boss.x, self.boss.y - 120, self.boss.spec["name"], theme.WHITE, 22, 2.0, 20)
 
     # ------------------------------------------------------------------ finishing
@@ -711,8 +713,8 @@ class SpectreHunter(GameScene):
         total = sum(best)
         last = i == len(L.STAGES) - 1
         self.audio.play("win", 0.7)
-        self.flash.trigger((255, 240, 200), 0.4)
-        self.particles.burst(p.cx, p.cy, (255, 224, 140), 50, 1.6, colors=[(255, 224, 140), (255, 255, 255), (120, 220, 255)])
+        self.flash.trigger((255, 240, 200), 0.3)
+        self.particles.burst(p.cx, p.cy, (255, 224, 140), 28, 1.4, colors=[(255, 224, 140), (255, 255, 255), (120, 220, 255)])
         self.hitstop(0.1)
         stats = [("Time", fmt_time(self.stage_time)), ("Motes", self.motes_got), ("Hits taken", self.hits_taken),
                  ("Accuracy", f"{int(acc * 100)}%")]
@@ -809,7 +811,7 @@ class SpectreHunter(GameScene):
                 p.teleport(x, fy)
                 p.inv = 1.6
                 self.audio.play("error", 0.4)
-                self.floaters.add(x, fy - 80, "OOPS", theme.TEXT_DIM, 14, 0.8)
+                self.floaters.add(x, fy - 80, "Oops", theme.TEXT_DIM, 14, 0.8)
 
     def _camera(self, dt):
         p = self.player
@@ -988,12 +990,12 @@ class SpectreHunter(GameScene):
                 h.dead = True
                 if p.hp < MAX_HP:
                     p.hp += 1
-                    self.floaters.add(h.x, h.y - 20, "+1 HEART", (255, 140, 160), 16, 1.0)
+                    self.floaters.add(h.x, h.y - 20, "+1 heart", (255, 140, 160), 16, 1.0)
                 else:
                     self.motes_got += 5
                     self.floaters.add(h.x, h.y - 20, "+5", theme.AMBER, 16, 0.8)
                 self.audio.play("powerup", 0.5, pitch=1.2)
-                self.particles.burst(h.x, h.y, (255, 120, 150), 16, 0.9)
+                self.particles.burst(h.x, h.y, (255, 120, 150), 10, 0.8)
         self.hearts = [h for h in self.hearts if not h.dead]
         for ln in self.lanterns:
             if not ln["lit"] and not p.dead and abs(ln["x"] - p.cx) < 30 and abs(ln["y"] - p.feet) < 70:
@@ -1002,8 +1004,8 @@ class SpectreHunter(GameScene):
                 heal = 2 if self.endless else 1
                 p.hp = min(MAX_HP, p.hp + heal)
                 self.audio.play("bell", 0.6)
-                self.particles.burst(ln["x"], ln["y"] - 40, (255, 200, 110), 24, 1.0)
-                self.floaters.add(ln["x"], ln["y"] - 100, "LANTERN LIT" if self.endless else "CHECKPOINT", theme.AMBER, 16, 1.2)
+                self.particles.burst(ln["x"], ln["y"] - 40, (255, 200, 110), 14, 0.9)
+                self.floaters.add(ln["x"], ln["y"] - 100, "Lantern lit" if self.endless else "Checkpoint", theme.AMBER, 16, 1.2)
         del pr
 
     def _exit(self):
@@ -1082,62 +1084,66 @@ class SpectreHunter(GameScene):
         return draw.cached(key, make)
 
     def _draw_select(self, surf):
-        th = art.THEMES["town"]
         surf.blit(draw.vgradient((WIDTH, HEIGHT), (10, 12, 34), (46, 34, 76)), (0, 0))
         t = self.sel_t
-        # slow drifting lantern glows give the menu some life
-        for k in range(5):
-            gx = (k * 290 + t * 12 * (1 + k % 2)) % (WIDTH + 200) - 100
-            draw.glow(surf, (gx, 110 + 40 * math.sin(t * 0.6 + k)), 190, (255, 190, 100), 0.16)
+        # a few slow, faint lantern glows give the menu some life without fogging the cards
+        for k in range(3):
+            gx = (k * 480 + t * 12 * (1 + k % 2)) % (WIDTH + 200) - 100
+            draw.glow(surf, (gx, 110 + 40 * math.sin(t * 0.6 + k)), 170, (255, 190, 100), 0.12)
         surf.blit(_crescent(), (1080, 44))
-        del th
-        draw_vtext(surf, "CHOOSE A STAGE", (WIDTH // 2, 62), 30, theme.TEXT, anchor="center", weight=1.1, glow=theme.AMBER,
-                   glow_strength=0.5)
+        draw_vtext(surf, "Choose a stage", (WIDTH // 2, 62), 28, theme.TEXT, anchor="center", weight=1.2)
         draw_text(surf, "Clear a stage to light the way to the next one.", (WIDTH // 2, 100), 16, theme.TEXT_DIM, anchor="center")
         pointer = self.input.last_device in ("mouse", "touch")
         for i, spec in enumerate(L.STAGES):
             self._draw_card(surf, i, spec, i == self.cursor, pointer)
-        hint = "ARROWS  -  ENTER TO PLAY  -  ESC TO LEAVE" if not pointer else "CLICK A STAGE TO PLAY"
-        draw_vtext(surf, hint, (WIDTH // 2, HEIGHT - 36), 13, theme.TEXT_FAINT, anchor="center")
+        if pointer:
+            draw_text(surf, "Click a stage to play", (WIDTH // 2, HEIGHT - 36), 14, theme.TEXT_FAINT, anchor="center")
+        else:
+            hints = [("Arrows", "Choose"), ("Enter", "Play"), ("Esc", "Leave")]
+            hud.keycaps(surf, hints, ((WIDTH - hud.keycaps_width(hints)) // 2, HEIGHT - 36))
 
     def _draw_card(self, surf, i, spec, sel, pointer):
         rect = self._card_rect(i)
         locked = i >= self.unlocked
         accent = STAGE_COLORS[i]
-        lift = -6 if sel else 0
-        rect = rect.move(0, lift)
-        draw.shadow(surf, rect, 16, 20, (0, 10), 140 if sel else 90)
-        draw.round_rect(surf, rect, (*theme.SURFACE, 245), 16, 2 if sel else 1, accent if sel else theme.BORDER)
+        rect = rect.move(0, -6 if sel else 0)
+        draw.shadow(surf, rect, theme.RADIUS_L, 20, (0, 10), 140 if sel else 90)
+        draw.round_rect(surf, rect, (*(theme.SURFACE_2 if sel else theme.SURFACE), 245), theme.RADIUS_L)
+        if sel:
+            # white focus ring, the same selection cue as the launcher
+            draw.outline_rect(surf, rect.inflate(8, 8), (*theme.FOCUS, 255), theme.RADIUS_L + 4, 2)
         pad = 12
         mm = pygame.Rect(rect.x + pad, rect.y + 44, rect.w - pad * 2, 96)
         surf.blit(self._minimap(i, mm.size), mm.topleft)
-        pygame.draw.rect(surf, (*theme.BORDER,), mm, 1, border_radius=4)
         badge = pygame.Rect(rect.x + pad, rect.y + 10, 34, 26)
         draw.round_rect(surf, badge, (*accent, 255), 8)
-        draw_vtext(surf, f"{i + 1}", badge.center, 14, theme.TEXT_DARK, anchor="center", weight=1.1)
-        title, ts = fit_vtext(spec["name"].upper(), 17, rect.w - 130, min_size=12, weight=1.0)
-        draw_vtext(surf, title, (badge.right + 10, rect.y + 23), ts, theme.TEXT, anchor="midleft", weight=1.0)
+        draw_vtext(surf, f"{i + 1}", badge.center, 14, theme.TEXT_DARK, anchor="center", weight=1.2)
+        title, ts = fit_vtext(spec["name"], 17, rect.w - 130, min_size=12, weight=1.2)
+        draw_vtext(surf, title, (badge.right + 10, rect.y + 23), ts, theme.TEXT, anchor="midleft", weight=1.2)
         if spec["boss"]:
-            icons.draw_icon(surf, "sword", (rect.right - 26, rect.y + 23), 20, (255, 120, 150))
+            icons.draw_icon(surf, "sword", (rect.right - 26, rect.y + 23), 20, theme.TEXT_DIM)
         if not locked:
             draw_paragraph(surf, spec["blurb"], (rect.x + pad, rect.y + 150, rect.w - pad * 2, 40), 14,
                            theme.TEXT_DIM, line_height=1.3, max_lines=2)
         best = self.stage_best(i)
         if best:
-            draw_vtext(surf, f"BEST {best:,}", (rect.x + pad, rect.bottom - 22), 13, accent, anchor="midleft")
+            draw_vtext(surf, f"Best  {best:,}", (rect.x + pad, rect.bottom - 22), 13, theme.TEXT_DIM, anchor="midleft",
+                       weight=1.1)
             icons.draw_icon(surf, "check", (rect.right - 26, rect.bottom - 22), 18, theme.GREEN)
         elif not locked:
-            draw_vtext(surf, "NOT CLEARED", (rect.x + pad, rect.bottom - 22), 13, theme.TEXT_FAINT, anchor="midleft")
+            draw_vtext(surf, "Not cleared", (rect.x + pad, rect.bottom - 22), 13, theme.TEXT_FAINT, anchor="midleft",
+                       weight=1.1)
         if locked:
             veil = pygame.Surface(rect.size, pygame.SRCALPHA)
-            pygame.draw.rect(veil, (8, 10, 22, 190), veil.get_rect(), border_radius=16)
+            pygame.draw.rect(veil, (8, 10, 22, 190), veil.get_rect(), border_radius=theme.RADIUS_L)
             surf.blit(veil, rect.topleft)
             icons.draw_icon(surf, "lock", (rect.centerx, rect.centery - 10), 40, theme.TEXT_DIM)
-            draw_vtext(surf, f"CLEAR STAGE {i} TO UNLOCK", (rect.centerx, rect.bottom - 40), 13, theme.TEXT_DIM,
-                       anchor="center")
+            draw_vtext(surf, f"Clear stage {i} to unlock", (rect.centerx, rect.bottom - 40), 13, theme.TEXT_DIM,
+                       anchor="center", weight=1.1)
         elif sel and not pointer:
             a = 0.5 + 0.5 * math.sin(self.sel_t * 5)
-            draw_vtext(surf, "PLAY", (rect.right - pad, rect.bottom - 22), 13, accent, anchor="midright", alpha=int(150 + 105 * a))
+            draw_vtext(surf, "Play", (rect.right - pad, rect.bottom - 22), 13, theme.TEXT, anchor="midright",
+                       weight=1.15, alpha=int(150 + 105 * a))
 
     # ------------------------------------------------------------------ drawing
     def draw(self, surf):
@@ -1166,6 +1172,9 @@ class SpectreHunter(GameScene):
             dev = self.input.last_device
             txt = "Press any key to start" if dev in ("keyboard", "gamepad") else "Tap anywhere to start"
             self.draw_prompt(surf, txt, HEIGHT - 120)
+            if not self.show_buttons:
+                hints = [("Arrows", "Run"), ("Up", "Jump"), ("Space", "Fire")]
+                hud.keycaps(surf, hints, ((WIDTH - hud.keycaps_width(hints)) // 2, HEIGHT - 76))
         elif self.banner_t < 2.6 and not self.endless and self.spec:
             self._draw_banner(surf)
 
@@ -1173,11 +1182,8 @@ class SpectreHunter(GameScene):
         t = self.banner_t
         a = clamp(min(t / 0.3, (2.6 - t) / 0.5))
         k = out_cubic(clamp(t / 0.5))
-        y = 190 - (1 - k) * 18
-        draw_vtext(surf, f"STAGE {self.stage_idx + 1}", (WIDTH // 2, y), 16, STAGE_COLORS[self.stage_idx], anchor="center",
-                   alpha=int(255 * a))
-        draw_vtext(surf, self.spec["name"].upper(), (WIDTH // 2, y + 36), 36, theme.TEXT, anchor="center", weight=1.1,
-                   glow=STAGE_COLORS[self.stage_idx], glow_strength=0.5, alpha=int(255 * a))
+        y = 200 - (1 - k) * 18
+        hud.banner(surf, self.spec["name"], (WIDTH // 2, y), 28, sub=f"Stage {self.stage_idx + 1}", alpha=int(255 * a))
 
     def _flush_glows(self, surf, off):
         ox, oy = off
@@ -1305,39 +1311,37 @@ class SpectreHunter(GameScene):
     # ------------------------------------------------------------------ HUD
     def _draw_hud(self, surf):
         p = self.player
+        # lives and lantern on one tile at the top left
+        left = pygame.Rect(32, 24, 214, 84)
+        hud.tile(surf, left)
         for i in range(MAX_HP):
-            x = 48 + i * 34
+            x = left.x + 29 + i * 34
             full = i < p.hp
             flash = p.inv > 1.2 and i == p.hp
-            icons.draw_icon(surf, "heart" if full else "heart_outline", (x, 44), 26,
+            icons.draw_icon(surf, "heart" if full else "heart_outline", (x, left.y + 26), 24,
                             theme.RED if full else (theme.TEXT if flash else theme.TEXT_FAINT))
-        # lantern oil / radiant meter
-        bar = pygame.Rect(32, 70, 170, 10)
-        draw.round_rect(surf, bar, (*theme.SURFACE, 220), 5, 1, theme.BORDER)
-        frac = self.radiant / RADIANT_TIME if self.radiant > 0 else self.oil / 100
-        if frac > 0.02:
-            fill = bar.inflate(-4, -4)
-            fill.w = max(6, int(fill.w * clamp(frac)))
-            col = (255, 230, 150) if self.radiant > 0 else theme.AMBER
-            draw.round_rect(surf, fill, col, 3)
-        draw_vtext(surf, "RADIANT" if self.radiant > 0 else "LANTERN", (bar.right + 10, bar.centery), 12,
-                   theme.AMBER if self.radiant > 0 else theme.TEXT_DIM, anchor="midleft")
-        self.draw_score(surf, center=(WIDTH // 2, 48), size=34)
+        radiant = self.radiant > 0
+        draw_vtext(surf, "RADIANT" if radiant else "LANTERN", (left.x + 16, left.y + 54), 10,
+                   theme.TEXT if radiant else theme.TEXT_FAINT, anchor="midleft", weight=1.05)
+        frac = self.radiant / RADIANT_TIME if radiant else self.oil / 100
+        hud.bar(surf, pygame.Rect(left.x + 16, left.y + 64, left.w - 32, 8), frac,
+                (255, 230, 150) if radiant else theme.AMBER)
+        score = pygame.Rect(WIDTH // 2 - 80, 24, 160, 64)
+        hud.stat(surf, score, self.info.score_label, self.info.fmt(self.score, self.mode), theme.TEXT, 24)
         if self.endless:
-            draw_vtext(surf, f"{int(self.distance)} M", (WIDTH - 32, 40), 20, theme.TEXT, anchor="midright", weight=1.0)
-            self.draw_best(surf, (WIDTH - 32, 70), anchor="midright")
+            hud.stat(surf, pygame.Rect(WIDTH - 32 - 130, 24, 130, 64), "DISTANCE", f"{int(self.distance)} m", theme.TEXT,
+                     22)
+            self.draw_best(surf, (WIDTH - 32, 108), anchor="topright")
         else:
-            draw_vtext(surf, fmt_time(self.stage_time), (WIDTH - 32, 40), 20, theme.TEXT, anchor="midright", weight=1.0)
-            draw_vtext(surf, f"{self.motes_got} MOTES", (WIDTH - 32, 70), 13, theme.TEXT_DIM, anchor="midright")
+            hud.stat(surf, pygame.Rect(WIDTH - 32 - 104, 24, 104, 64), "MOTES", f"{self.motes_got}", theme.TEXT, 22)
+            hud.stat(surf, pygame.Rect(WIDTH - 32 - 104 - 8 - 104, 24, 104, 64), "TIME", fmt_time(self.stage_time),
+                     theme.TEXT, 22)
             # progress track: where the hero is between start and gate
             if self.exit_pos and not (self.arena_sealed and not self.boss_done):
                 x0, x1 = self.start_x, self.exit_pos[0]
                 prog = clamp((p.cx - x0) / max(1.0, x1 - x0))
-                tr = pygame.Rect(WIDTH // 2 - 130, 96, 260, 6)
-                draw.round_rect(surf, tr, (*theme.SURFACE, 200), 3)
-                fill = tr.copy()
-                fill.w = max(6, int(tr.w * prog))
-                draw.round_rect(surf, fill, STAGE_COLORS[self.stage_idx], 3)
+                tr = pygame.Rect(WIDTH // 2 - 130, 104, 260, 6)
+                hud.bar(surf, tr, prog, theme.TEXT_DIM)
                 for ln in self.lanterns:
                     fx = tr.x + tr.w * clamp((ln["x"] - x0) / max(1.0, x1 - x0))
                     pygame.draw.circle(surf, theme.AMBER if ln["lit"] else theme.TEXT_FAINT, (fx, tr.centery), 4)
@@ -1347,16 +1351,14 @@ class SpectreHunter(GameScene):
 
     def _draw_boss_bar(self, surf, b):
         w = 560
-        rect = pygame.Rect((WIDTH - w) // 2, 118, w, 16)
-        draw.round_rect(surf, rect, (*theme.SURFACE, 230), 8, 1, theme.BORDER)
+        rect = pygame.Rect((WIDTH - w) // 2, 124, w, 16)
+        hud.tile(surf, rect.inflate(8, 8))
         frac = clamp(b.hp / b.max_hp)
-        fill = rect.inflate(-4, -4)
-        fill.w = max(6, int(fill.w * frac))
-        draw.round_rect(surf, fill, b.spec["col"], 6)
+        hud.bar(surf, rect, frac, b.spec["col"])
         for k in (1, 2):
-            x = rect.x + 2 + (rect.w - 4) * k / 3
-            pygame.draw.line(surf, theme.BG, (x, rect.y + 2), (x, rect.bottom - 2), 2)
-        draw_vtext(surf, b.spec["name"], (WIDTH // 2, rect.bottom + 16), 14, theme.TEXT, anchor="center", weight=1.0)
+            x = rect.x + rect.w * k / 3
+            pygame.draw.line(surf, theme.SURFACE, (x, rect.y), (x, rect.bottom - 1), 2)
+        draw_vtext(surf, b.spec["name"], (WIDTH // 2, rect.bottom + 22), 14, theme.TEXT, anchor="center", weight=1.15)
 
     def _draw_buttons(self, surf):
         for name, (cx, cy, r, icon) in BUTTONS.items():
@@ -1365,19 +1367,25 @@ class SpectreHunter(GameScene):
             else:
                 a = 150
             held = name in self.btn_held
-            base = pygame.Surface((r * 2 + 4, r * 2 + 4), pygame.SRCALPHA)
-            col = (255, 214, 120) if name == "fire" else (200, 215, 255)
-            pygame.draw.circle(base, (*col, 70 if held else 36), (r + 2, r + 2), r)
-            pygame.draw.circle(base, (*col, a + (60 if held else 0)), (r + 2, r + 2), r, 3)
+            base = draw.cached(("sh_btn", r), lambda r=r: _disc(r))
+            base.set_alpha(120 if held else 70)
             surf.blit(base, (cx - r - 2, cy - r - 2))
             icons.draw_icon(surf, icon, (cx, cy - (4 if name in BUTTON_LABELS else 0)), int(r * 0.9),
-                            col, alpha=a + 80)
+                            theme.TEXT, alpha=a + 80)
             if name in ("jump", "fire"):
-                draw_vtext(surf, BUTTON_LABELS[name], (cx, cy + r * 0.58), 12, col, anchor="center", alpha=a + 60)
+                draw_vtext(surf, BUTTON_LABELS[name], (cx, cy + r * 0.58), 12, theme.TEXT_DIM, anchor="center",
+                           weight=1.1, alpha=a + 60)
 
     def _near_ladder(self):
         p = self.player
         return p is not None and (p.on_ladder or p._ladder_here(self.m) or p._ladder_below(self.m))
+
+
+def _disc(r):
+    """A soft neutral disc for the touch buttons, built once per radius."""
+    s = pygame.Surface((r * 2 + 4, r * 2 + 4), pygame.SRCALPHA)
+    pygame.draw.circle(s, (*theme.SURFACE_3, 255), (r + 2, r + 2), r)
+    return s
 
 
 def _black():

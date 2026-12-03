@@ -12,6 +12,7 @@ from ...core.tween import clamp, damp, lerp
 from ...gfx import draw, theme
 from ...gfx import three as T
 from ...gfx.text import draw_text, draw_vtext, measure
+from ...ui import hud
 from ..base import GameScene
 from .scenery import PALETTES, Scenery, mix_palette
 
@@ -23,7 +24,7 @@ SHIP_HX = 0.58
 SHIP_HZ = 0.8
 NEAR_GAP = 0.9
 SECTOR_TIME = 30.0
-SECTOR_NAMES = ["LAUNCH", "CORRIDORS", "ZIG-ZAG WALLS", "SLALOM", "MOVING GATES", "HYPERSPACE"]
+SECTOR_NAMES = ["Launch", "Corridors", "Zig-zag walls", "Slalom", "Moving gates", "Hyperspace"]
 SECTOR_NEW = {1: "corridor", 2: "zigzag", 3: "slalom", 4: "gate"}
 HALF = {"cube": 0.9, "pyramid": 0.95, "pillar": 0.65}
 WHITE = (255, 255, 255)
@@ -305,7 +306,7 @@ class Hyperdrive(GameScene):
         self.next_row = self.dist + 120.0
         self.last_end = self.dist + 40.0
         self.audio.play("charge", 0.5)
-        self.flash.trigger(self.pal["accent"], 0.2)
+        self.flash.trigger(self.pal["accent"], 0.15)
 
     def _new_sector(self):
         self.sector += 1
@@ -315,7 +316,7 @@ class Hyperdrive(GameScene):
         self.banner = 3.2
         self.force = SECTOR_NEW.get(self.sector) if not self.insane else None
         self.audio.play("hd_sector", 0.9)
-        self.flash.trigger(PALETTES[self.pal_to]["accent"], 0.3)
+        self.flash.trigger(PALETTES[self.pal_to]["accent"], 0.2)
         self.floaters.add(WIDTH / 2, HEIGHT * 0.62, "+150", theme.WHITE, 22, 1.2, 30)
         self.bonus += 150
 
@@ -324,12 +325,12 @@ class Hyperdrive(GameScene):
         px, py = self._screen(self.x, 0.8, 0.0) or (WIDTH / 2, HEIGHT * 0.7)
         self.hitstop(0.09)
         self.shake.add(0.85)
-        self.flash.trigger(WHITE, 0.55)
+        self.flash.trigger(WHITE, 0.4)
         self.audio.play("explode")
         self.audio.play("boom", 0.8)
-        self.particles.burst(px, py, WHITE, 40, 1.4, glow=False,
+        self.particles.burst(px, py, WHITE, 26, 1.3, glow=False,
                              colors=[WHITE, self.pal["accent"], self.pal["orb"], theme.RED])
-        self.particles.emit(px, py, 24, self.pal["orb"], speed=(210, 590), life=(0.15, 0.4), size=(1.5, 3),
+        self.particles.emit(px, py, 14, self.pal["orb"], speed=(210, 590), life=(0.15, 0.4), size=(1.5, 3),
                             kind="spark", drag=4.0)
         self.shock = 0.01
         cols = [self.pal["accent"], WHITE, (180, 190, 220), self.pal["orb"], theme.RED]
@@ -497,10 +498,10 @@ class Hyperdrive(GameScene):
         self.score = int(self.dist * 0.5) + self.bonus
         self.audio.play("hd_near", 0.9, pitch=1.0 + 0.06 * min(self.near_chain, 8), pan=side * 0.5)
         self.audio.play("zap", 0.3, pitch=1.3)
-        self.shake.add(0.1)
+        self.shake.add(0.06)
         p = self._screen(self.x + side * 0.9, 0.8, 0.0)
         if p:
-            self.floaters.add(p[0] + side * 60, p[1] - 60, f"CLOSE +{gain}", theme.AMBER, 18, 0.9, 40)
+            self.floaters.add(p[0] + side * 60, p[1] - 60, f"Close +{gain}", theme.AMBER, 18, 0.9, 40)
             self.particles.emit(p[0], p[1], 8, WHITE, speed=(150, 420), angle=(270 + side * 60 - 35, 270 + side * 60 + 35),
                                 life=(0.15, 0.4), size=(1.5, 3), kind="spark", drag=4.0)
         # a burst of long streaks right beside the ship sells the whoosh
@@ -520,11 +521,10 @@ class Hyperdrive(GameScene):
         self.audio.play("pickup", 0.8, pitch=1.0 + 0.07 * min(self.orb_chain - 1, 7))
         if self.orb_chain == 1:
             self.audio.play("hd_boost", 0.7)
-        self.shake.add(0.06)
         p = self._screen(orb[0], 0.9, orb[1] - self.dist)
         if p:
             self.floaters.add(p[0], p[1] - 24, f"+{gain}", self.pal["orb"], 20, 0.8, 50)
-            self.particles.burst(p[0], p[1], self.pal["orb"], 14, 0.9, glow=False, colors=[self.pal["orb"], WHITE])
+            self.particles.burst(p[0], p[1], self.pal["orb"], 9, 0.8, glow=False, colors=[self.pal["orb"], WHITE])
 
     def _update_shards(self, dt):
         if not self.shards:
@@ -614,7 +614,7 @@ class Hyperdrive(GameScene):
                 continue
             y = 0.95 + 0.18 * math.sin(orb[2])
             r.add(self.m_orb, pos=(orb[0], y, z), rot=(orb[2], 0.3, 0), size=0.62, tint=pal["orb"])
-            r.add_sprite((orb[0], y, z), lambda s, x, y2, ppu, depth: self._glow(s, x, y2, ppu * 1.5, "orb", 0.75),
+            r.add_sprite((orb[0], y, z), lambda s, x, y2, ppu, depth: self._glow(s, x, y2, ppu * 1.2, "orb", 0.6),
                          layer=1, depth_bias=0.2)
         # speed streaks
         sc = theme.mix(pal["accent"], WHITE, 0.55)
@@ -661,51 +661,47 @@ class Hyperdrive(GameScene):
             ey = y + 0.17 + sgn * 0.26 * math.sin(rot[2]) * -1
             r.add_line((ex, ey, -1.0), (ex, ey, -1.0 - flame), theme.mix(ac, WHITE, 0.6), 4, fog=False)
             r.add_sprite((ex, ey, -1.05), lambda s, px, py, ppu, depth, k=self.boost_k: self._glow(
-                s, px, py, ppu * (0.7 + 0.5 * k), "accent", 0.85), layer=1, depth_bias=-0.4)
+                s, px, py, ppu * (0.6 + 0.5 * k), "accent", 0.65), layer=1, depth_bias=-0.4)
 
     def _draw_hud(self, surf):
-        # text glows are cached by colour, so HUD text uses the settled palette instead of the blended one
+        # the HUD stays at the screen edges so the track and the ship remain unobstructed
         pal = PALETTES[self.pal_to]
-        # the score and speed change every frame, so the readouts refresh at ~15 Hz (and without a glow
-        # halo, whose blur would otherwise be rebuilt every refresh)
+        # the score and speed change every frame, so the readouts refresh at ~15 Hz
         self.hud_t += 1 / 60
         if self.hud_t >= 0.065 or self.score < self.hud_score:
             self.hud_t = 0.0
             self.hud_score = self.score
             self.hud_speed = int(self.v * 6)
-        draw_number(surf, f"{self.hud_score:,}", (WIDTH // 2, 54), 52, theme.TEXT, 1.1, shadow=True)
-        draw_vtext(surf, "SCORE", (WIDTH // 2, 54 + 42), 12, theme.TEXT_DIM, anchor="center")
-        self.draw_best(surf)
-        draw_vtext(surf, "SPEED", (32, 30), 12, theme.TEXT_DIM)
-        draw_number(surf, f"{self.hud_speed}", (32 + 18 * len(str(self.hud_speed)) / 2 + 2, 63), 26, theme.TEXT, 1.0)
+        self._tile(surf, pygame.Rect(WIDTH // 2 - 84, 28, 168, 66), "SCORE", f"{self.hud_score:,}", 28)
+        self.draw_best(surf, (WIDTH - 32, 32))
+        self._tile(surf, pygame.Rect(32, 28, 108, 66), "SPEED", f"{self.hud_speed}", 28)
         if self.orbs_got:
-            draw_vtext(surf, f"ORBS {self.orbs_got}", (32, 92), 13, pal["orb"], weight=1.0)
+            self._tile(surf, pygame.Rect(148, 28, 92, 66), "ORBS", f"{self.orbs_got}", 28)
         if self.started:
             prog = clamp((self.run_time - SECTOR_TIME * self.sector) / SECTOR_TIME)
-            bar = pygame.Rect(0, 0, 300, 5)
-            bar.center = (WIDTH // 2, HEIGHT - 34)
-            draw.round_rect(surf, bar, (*theme.SURFACE_2, 200), 3)
-            fill = bar.copy()
-            fill.w = max(5, int(bar.w * prog))
-            draw.round_rect(surf, fill, pal["accent"], 3)
-            draw_vtext(surf, f"SECTOR {self.sector + 1}  -  {pal['name']}", (WIDTH // 2, HEIGHT - 54), 12,
-                       theme.TEXT_DIM, anchor="center")
+            draw_vtext(surf, f"Sector {self.sector + 1}  \u00b7  {pal['name']}", (WIDTH // 2, HEIGHT - 52), 13,
+                       theme.TEXT_DIM, anchor="center", weight=1.1)
+            hud.bar(surf, pygame.Rect(WIDTH // 2 - 150, HEIGHT - 36, 300, 5), prog, pal["accent"])
             if self.boost_k > 0.05:
-                draw_vtext(surf, "BOOST", (WIDTH // 2, 124), 16, pal["orb"], anchor="center", weight=1.0,
-                           glow=pal["orb"], alpha=int(255 * clamp(self.boost_k)))
+                draw_vtext(surf, "Boost", (WIDTH // 2, 124), 18, pal["orb"], anchor="center", weight=1.15,
+                           alpha=int(255 * clamp(self.boost_k)))
             if self.near_chain >= 2:
-                draw_vtext(surf, f"NEAR MISS x{self.near_chain}", (WIDTH // 2, 150), 13, theme.AMBER, anchor="center")
+                draw_vtext(surf, f"Near miss x{self.near_chain}", (WIDTH // 2, 150), 14, theme.AMBER, anchor="center",
+                           weight=1.15)
         if self.banner > 0:
             a = int(255 * clamp(min((3.2 - self.banner) * 4, self.banner * 1.5)))
-            draw_vtext(surf, f"SECTOR {self.sector + 1}", (WIDTH // 2, HEIGHT * 0.3), 44, theme.TEXT,
-                       anchor="center", weight=1.1, glow=pal["accent"], alpha=a)
             sub = SECTOR_NAMES[min(self.sector, len(SECTOR_NAMES) - 1)]
-            draw_vtext(surf, sub, (WIDTH // 2, HEIGHT * 0.3 + 46), 18, pal["accent"], anchor="center", weight=1.0,
-                       alpha=a)
+            hud.banner(surf, f"Sector {self.sector + 1}", (WIDTH // 2, HEIGHT * 0.3), 30, sub=sub, alpha=a)
         if not self.started:
             self.draw_prompt(surf, "Steer to launch")
-            draw_text(surf, "Arrows / A D, mouse, or hold left / right side of the screen", (WIDTH // 2, HEIGHT - 66),
-                      15, theme.TEXT_DIM, anchor="center")
+            kw = hud.keycaps_width([("A D", "Steer")])
+            hud.keycaps(surf, [("A D", "Steer")], ((WIDTH - kw) // 2, HEIGHT - 62))
         elif self.run_time < 8 and not self.dead:
-            draw_text(surf, "Dodge the blocks. Grab glowing orbs for a boost.", (WIDTH // 2, HEIGHT - 76), 15,
+            draw_text(surf, "Dodge the blocks. Grab glowing orbs for a boost.", (WIDTH // 2, HEIGHT - 84), 15,
                       theme.TEXT_DIM, anchor="center", alpha=int(255 * clamp(1.6 - self.run_time / 5)))
+
+    def _tile(self, surf, rect, label, value, size):
+        """A HUD tile whose changing digits are drawn glyph by glyph so each glyph is cached once."""
+        hud.tile(surf, rect)
+        draw_vtext(surf, label, (rect.centerx, rect.y + 18), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
+        draw_number(surf, value, (rect.centerx, rect.y + rect.h * 0.62), size * 0.8, theme.TEXT, 1.15)

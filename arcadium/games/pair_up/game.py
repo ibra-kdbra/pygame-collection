@@ -12,6 +12,7 @@ from ...core.tween import clamp, damp
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
 from ...gfx.text import draw_vtext, measure
+from ...ui import hud
 from ..base import GameScene
 from . import art
 
@@ -255,7 +256,7 @@ class PairUp(GameScene):
         c.glow = 1.0
         color = art.symbol_color(c.sym)
         cx, cy = c.rect.center
-        self.particles.burst(cx, cy, color, 22, 0.9, colors=[color, theme.WHITE, theme.mix(color, theme.WHITE, 0.5)])
+        self.particles.burst(cx, cy, color, 12, 0.9, colors=[color, theme.WHITE, theme.mix(color, theme.WHITE, 0.5)])
         self.particles.emit(cx, cy, 1, color, speed=(0, 0), life=(0.5, 0.5), size=(c.rect.w * 0.3, c.rect.w * 0.3),
                             end_size=1.8, kind="ring", drag=0)
         if c.gain and c.partner:
@@ -263,7 +264,7 @@ class PairUp(GameScene):
             my = (cy + c.partner.rect.centery) / 2
             self.floaters.add(mx, my - 6, f"+{c.gain}", theme.TEXT, 24, 1.0, 54)
             if self.streak >= 2:
-                self.floaters.add(mx, my + 22, f"STREAK x{self.streak}", theme.AMBER, 14, 1.0, 40)
+                self.floaters.add(mx, my + 22, f"Streak x{self.streak}", theme.TEXT_DIM, 14, 1.0, 40)
             c.gain = c.partner.gain = 0
         pitch = 1.0 + 0.07 * min(self.streak, 8)
         self.app.audio.play("match", 0.8, pitch=pitch, cooldown=0.06)
@@ -407,10 +408,10 @@ class PairUp(GameScene):
             q = int(a * 4) / 4
             if q > 0:
                 draw.outline_rect(surf, pygame.Rect(0, 0, w, h).move(cx - w // 2, cy - h // 2),
-                                  (*theme.RED, int(255 * q)), self.radius, 3)
+                                  (*theme.RED, int(255 * q)), self.radius, 2)
         if c.glow > 0.03:
             color = art.symbol_color(c.sym)
-            draw.glow(surf, (cx, cy), int(self.cw * (0.75 + 0.35 * (1 - c.glow))), color, 0.8 * c.glow)
+            draw.glow(surf, (cx, cy), int(self.cw * (0.7 + 0.3 * (1 - c.glow))), color, 0.5 * c.glow)
 
     def draw(self, surf):
         self.backdrop.draw(surf, motion=not self.reduced_motion)
@@ -418,7 +419,7 @@ class PairUp(GameScene):
         pad = 16
         panel = self.board.inflate(pad * 2, pad * 2)
         draw.shadow(surf, panel.move(ox, oy), 26, 24, (0, 8), 120)
-        draw.round_rect(surf, panel.move(ox, oy), (*theme.SURFACE, 170), 26, 1, (*theme.BORDER, 200))
+        hud.tile(surf, panel.move(ox, oy), 200)
         flipping = [c for c in self.cards if 0.02 < c.f < 0.98 or c.hover > 0.05 or c.pop < 1 or c.shake > 0]
         for c in self.cards:
             if c not in flipping:
@@ -435,45 +436,41 @@ class PairUp(GameScene):
         x, y = self.cursor_pos
         w, h = self.cw + 12, self.ch + 12
         pulse = 0.5 + 0.5 * math.sin(self.time * 6)
-        draw.glow(surf, (x + ox, y + oy), int(max(w, h) * 0.8), theme.CYAN, 0.2 + 0.12 * pulse)
         rect = pygame.Rect(0, 0, w, h)
         rect.center = (round(x + ox), round(y + oy))
-        draw.outline_rect(surf, rect, (*theme.CYAN, 255), self.radius + 5, 3)
+        draw.outline_rect(surf, rect, (*theme.FOCUS, int(200 + 55 * pulse)), self.radius + 5, 2)
 
-    def _chip(self, surf, center, label, value, accent=theme.TEXT_DIM, w=150, pop=0.0):
-        rect = pygame.Rect(0, 0, w, 58)
+    def _chip(self, surf, center, label, value, w=150, pop=0.0):
+        rect = pygame.Rect(0, 0, w, 66)
         rect.center = center
-        draw.round_rect(surf, rect, (*theme.SURFACE, 215), 14, 1, (*theme.BORDER, 220))
-        draw_vtext(surf, label.upper(), (rect.centerx, rect.y + 16), 12, accent, anchor="center")
-        draw_vtext(surf, value, (rect.centerx, rect.y + 40), 22 + int(4 * pop), theme.TEXT, anchor="center", weight=1.05)
+        hud.stat(surf, rect, label, value, size=22 + int(4 * pop))
 
     def _draw_hud(self, surf):
-        self._chip(surf, (170, 50), "Time", fmt_time(self.clock))
-        self._chip(surf, (WIDTH - 170, 50), "Moves", str(self.moves))
+        self._chip(surf, (170, 52), "Time", fmt_time(self.clock))
+        self._chip(surf, (WIDTH - 170, 52), "Moves", str(self.moves))
         draw_vtext(surf, f"{int(round(self.score_shown)):,}", (WIDTH // 2, 46), 38 + int(5 * self.hud_pop),
-                   theme.TEXT, anchor="center", weight=1.1, glow=self.info.color, glow_strength=0.55, shadow=True)
-        draw_vtext(surf, "SCORE", (WIDTH // 2, 84), 12, theme.TEXT_DIM, anchor="center")
+                   theme.TEXT, anchor="center", weight=1.2, shadow=True)
+        draw_vtext(surf, "SCORE", (WIDTH // 2, 82), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
         self.draw_best(surf, (WIDTH - 32, 96), anchor="topright")
         # status pill: instructions first, then pairs found and the streak
         if self.state in ("intro", "preview"):
-            txt = "MEMORISE THE CARDS" if self.preview_len > 0 else "FIND ALL THE PAIRS"
+            txt = "Memorise the cards" if self.preview_len > 0 else "Find all the pairs"
             icon = "eye"
         elif self.moves == 0 and not self.clock_running:
-            txt, icon = "FIND ALL THE PAIRS", "search"
+            txt, icon = "Find all the pairs", "search"
         elif self.streak >= 2:
-            txt, icon = f"STREAK x{self.streak}   {self.found}/{self.pairs} PAIRS", "bolt"
+            txt, icon = f"Streak x{self.streak}   {self.found}/{self.pairs} pairs", "bolt"
         else:
-            txt, icon = f"{self.found}/{self.pairs} PAIRS", "check"
-        w = measure(txt, 14, 1.0) + 60
+            txt, icon = f"{self.found}/{self.pairs} pairs", "check"
+        w = measure(txt, 14, 1.1) + 60
         rect = pygame.Rect(0, 0, w, 30)
-        rect.center = (WIDTH // 2, 110)
+        rect.center = (WIDTH // 2, 108)
         hot = self.streak >= 2
-        draw.round_rect(surf, rect, (*theme.SURFACE, 220), 16, 1, theme.AMBER if hot else theme.BORDER)
-        icons.draw_icon(surf, icon, (rect.x + 20, rect.centery), 16, theme.AMBER if hot else theme.TEXT_DIM)
-        draw_vtext(surf, txt, (rect.x + 36, rect.centery), 14, theme.AMBER if hot else theme.TEXT, anchor="midleft", weight=1.0)
+        hud.tile(surf, rect)
+        icons.draw_icon(surf, icon, (rect.x + 20, rect.centery), 16, theme.ACCENT if hot else theme.TEXT_DIM)
+        draw_vtext(surf, txt, (rect.x + 36, rect.centery), 14, theme.TEXT, anchor="midleft", weight=1.1)
         if self.state == "preview":
             k = clamp(1 - self.state_t / max(self.preview_len, 0.01))
-            bar = pygame.Rect(rect.x + 14, rect.bottom - 5, rect.w - 28, 3)
-            draw.round_rect(surf, bar, (*theme.SURFACE_3, 220), 1)
-            draw.round_rect(surf, (bar.x, bar.y, max(3, int(bar.w * k)), 3), theme.CYAN, 1)
-            draw_vtext(surf, "ANY KEY TO SKIP", (170, 96), 11, theme.TEXT_FAINT, anchor="center")
+            hud.bar(surf, pygame.Rect(rect.x + 14, rect.bottom - 5, rect.w - 28, 3), k)
+            hints = [("Any key", "skip")]
+            hud.keycaps(surf, hints, (170 - hud.keycaps_width(hints) // 2, 98))

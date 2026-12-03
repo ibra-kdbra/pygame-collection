@@ -11,7 +11,8 @@ from ...config import HEIGHT, WIDTH
 from ...core.tilemap import SOLID, LevelError, TileMap
 from ...core.tween import clamp
 from ...gfx import draw, icons, theme
-from ...gfx.text import draw_text, draw_vtext, text_width
+from ...gfx.text import draw_text, draw_vtext, fit_vtext, text_width
+from ...ui import hud
 from ...ui.tile_editor import PaletteItem, SlotPicker, TileEditor
 from ..base import GameScene
 from . import art
@@ -98,7 +99,7 @@ class Rebound(GameScene):
         self._reset_play_state()
         if mode == "Create":
             self.open_slots(True)
-        elif mode == "My Levels":
+        elif mode == "My levels":
             self.open_slots(False)
         else:
             self.open_select()
@@ -179,7 +180,7 @@ class Rebound(GameScene):
         self.creating = create
         self.picker = SlotPicker(
             self.app, self._store(), load_level if create else load_playable, self.on_slot,
-            title="Create" if create else "My Levels",
+            title="Create" if create else "My levels",
             subtitle="Pick a slot to build a level" if create else "Play the levels you made",
             action="Edit" if create else "Play", accent=self.info.color, colors=MINIMAP_COLORS,
             entity_colors=MINIMAP_ENTITIES, allow_empty=create)
@@ -492,11 +493,11 @@ class Rebound(GameScene):
         self.audio.play("rb_ring", 0.9, pitch=1.0 + 0.06 * min(count - 1, 10))
         self.particles.emit(rg.x, rg.y, 1, color=GOLD, kind="ring", size=(15, 15), life=(0.5, 0.5), speed=(0, 0), drag=0,
                             glow=True)
-        self.particles.emit(rg.x, rg.y, self.px(16), colors=[GOLD, (255, 240, 170), theme.WHITE], speed=(80, 260),
+        self.particles.emit(rg.x, rg.y, self.px(10), colors=[GOLD, (255, 240, 170), theme.WHITE], speed=(80, 260),
                             life=(0.35, 0.8), size=(2, 4), drag=3, glow=True)
-        self.particles.sparks(rg.x, rg.y, GOLD, self.px(8), direction=270, spread=180)
+        self.particles.sparks(rg.x, rg.y, GOLD, self.px(5), direction=270, spread=180)
         left = self.total_rings - count
-        self.floaters.add(rg.x, rg.y - 24, f"{count}/{self.total_rings}" if left else "ALL RINGS!", GOLD, 18, 0.9, 40)
+        self.floaters.add(rg.x, rg.y - 24, f"{count}/{self.total_rings}" if left else "All rings", GOLD, 18, 0.9, 40)
 
     def ev_gate_open(self):
         w = self.world
@@ -504,9 +505,9 @@ class Rebound(GameScene):
         self.flash.trigger((120, 255, 200), 0.22)
         if w.exit:
             ex, ey = w.exit
-            self.particles.emit(ex, ey, self.px(24), colors=[theme.GREEN, theme.WHITE, theme.TEAL], speed=(80, 300),
+            self.particles.emit(ex, ey, self.px(16), colors=[theme.GREEN, theme.WHITE, theme.TEAL], speed=(80, 300),
                                 life=(0.4, 0.9), size=(2, 5), drag=2.5, glow=True)
-            self.floaters.add(ex, ey - 56, "GATE OPEN", theme.GREEN, 20, 1.4, 30)
+            self.floaters.add(ex, ey - 56, "Gate open", theme.GREEN, 20, 1.4, 30)
 
     def ev_gem(self, g):
         self.gem_pulse = 1.0
@@ -515,14 +516,14 @@ class Rebound(GameScene):
         self.score = self.world.gems_got * 10
         self.audio.play("coin", 0.55, pitch=1.0 + 0.07 * min(self.gem_streak, 8), cooldown=0.02)
         col = art.GEM_COLORS[g.hue % 3]
-        self.particles.emit(g.x, g.y, self.px(10), colors=[col, theme.WHITE], speed=(60, 200), life=(0.3, 0.6),
+        self.particles.emit(g.x, g.y, self.px(7), colors=[col, theme.WHITE], speed=(60, 200), life=(0.3, 0.6),
                             size=(2, 4), drag=3, glow=True)
         self.floaters.add(g.x, g.y - 18, "+10", col, 16, 0.7, 36)
 
     def ev_checkpoint(self, cp):
         self.audio.play("rb_flag", 0.7)
-        self.floaters.add(cp.x, cp.y - 56, "CHECKPOINT", theme.PINK, 16, 1.2, 30)
-        self.particles.emit(cp.x + 8, cp.y - 34, self.px(16), colors=[theme.PINK, GOLD, theme.WHITE], speed=(60, 220),
+        self.floaters.add(cp.x, cp.y - 56, "Checkpoint", theme.PINK, 16, 1.2, 30)
+        self.particles.emit(cp.x + 8, cp.y - 34, self.px(10), colors=[theme.PINK, GOLD, theme.WHITE], speed=(60, 220),
                             angle=(200, 340), life=(0.4, 0.8), size=(2, 4), gravity=200, drag=2, glow=True)
 
     def ev_spring(self, sp):
@@ -545,7 +546,7 @@ class Rebound(GameScene):
         self.audio.play("powerup", 0.8)
         self.flash.trigger((200, 255, 230), 0.25)
         ex, ey = w.exit
-        self.particles.emit(ex, ey, self.px(40), colors=theme.VIBRANT, speed=(120, 420), angle=(200, 340), life=(0.8, 1.6),
+        self.particles.emit(ex, ey, self.px(26), colors=theme.VIBRANT, speed=(120, 420), angle=(200, 340), life=(0.8, 1.6),
                             size=(3, 6), gravity=520, drag=1.0, kind="square", spin=(-500, 500))
 
     def ev_die(self, cause, x, y):
@@ -558,15 +559,15 @@ class Rebound(GameScene):
         self.audio.play("hurt", 0.6)
         self.audio.play("explode", 0.35, pitch=1.2)
         red = art.BALL_RED
-        self.particles.emit(x, y, self.px(34), colors=[red, (255, 150, 140), theme.WHITE], speed=(100, 420),
+        self.particles.emit(x, y, self.px(22), colors=[red, (255, 150, 140), theme.WHITE], speed=(100, 420),
                             life=(0.4, 0.9), size=(2, 5), drag=2.2, glow=True)
-        self.particles.emit(x, y, self.px(12), color=red, speed=(80, 300), life=(0.6, 1.2), size=(3, 5), gravity=700,
+        self.particles.emit(x, y, self.px(8), color=red, speed=(80, 300), life=(0.6, 1.2), size=(3, 5), gravity=700,
                             drag=0.8, kind="square", spin=(-600, 600))
         self.particles.emit(x, y, 1, color=red, kind="ring", size=(18, 18), life=(0.45, 0.45), speed=(0, 0), drag=0)
         self.trail.clear()
 
     def reform_burst(self, x, y):
-        n = self.px(18)
+        n = self.px(12)
         for k in range(n):
             a = k * math.tau / n + random.uniform(-0.2, 0.2)
             sx, sy = x + math.cos(a) * 64, y + math.sin(a) * 64
@@ -701,16 +702,16 @@ class Rebound(GameScene):
         draw.dim(surf, 170)
 
     def draw_editor_extras(self, surf):
-        draw.round_rect(surf, CHIP, theme.SURFACE_2, 14, 1, theme.BORDER)
-        icons.draw_icon(surf, "chevron_left", (CHIP.x + 16, CHIP.centery), 16, theme.TEXT_DIM)
-        draw_vtext(surf, "SLOTS", (CHIP.x + 30, CHIP.centery), 12, theme.TEXT_DIM, anchor="midleft", weight=1.0)
+        hud.tile(surf, CHIP)
+        icons.draw_icon(surf, "chevron_left", (CHIP.x + 18, CHIP.centery), 16, theme.TEXT_DIM)
+        draw_vtext(surf, "Slots", (CHIP.x + 34, CHIP.centery), 12, theme.TEXT, anchor="midleft", weight=1.1)
         if self.banner:
             text, color, left = self.banner
             a = clamp(min(left, 0.4) / 0.4)
             w = draw_text(surf, text, (-999, -999), 17).w + 56
             rect = pygame.Rect(0, 0, w, 40)
             rect.center = (WIDTH // 2 - 60, 46)
-            draw.round_rect(surf, rect, (*theme.SURFACE_3, int(240 * a)), 20, 1, (*color, int(255 * a)))
+            hud.tile(surf, rect, alpha=int(228 * a))
             icons.draw_icon(surf, "info", (rect.x + 24, rect.centery), 18, color, alpha=int(255 * a))
             draw_text(surf, text, (rect.x + 42, rect.centery), 17, theme.TEXT, anchor="midleft", alpha=int(255 * a))
 
@@ -762,7 +763,7 @@ class Rebound(GameScene):
             if not rg.got and view.collidepoint(rg.x, rg.y):
                 i = int(((t * 0.9 + rg.phase) % 1.0) * 12)
                 bob = math.sin(t * 2.0 + rg.phase * 6.28) * 2.5
-                draw.glow(surf, (rg.x + ox, rg.y + oy + bob), 30, GOLD, 0.3)
+                draw.glow(surf, (rg.x + ox, rg.y + oy + bob), 24, GOLD, 0.22)
                 surf.blit(art.ring_frame(i), (rg.x - 20 + ox, rg.y - 20 + oy + bob))
         for m in w.mines:
             if not view.collidepoint(m.x, m.y):
@@ -770,7 +771,7 @@ class Rebound(GameScene):
             if m.moving:
                 self._draw_rail(surf, m, ox, oy)
             i = int((m.rot / (math.pi / 4)) % 1.0 * 12)
-            draw.glow(surf, (m.x + ox, m.y + oy), 24, (255, 70, 80), 0.22 + 0.12 * math.sin(t * 6 + m.x))
+            draw.glow(surf, (m.x + ox, m.y + oy), 20, (255, 70, 80), 0.16 + 0.08 * math.sin(t * 6 + m.x))
             surf.blit(art.mine_frame(i), (m.x - 20 + ox, m.y - 20 + oy))
 
     _DOT = None
@@ -854,18 +855,18 @@ class Rebound(GameScene):
         surf.blit(img, img.get_rect(center=(round(cx), round(cy + yoff - 1))))
         if self.state == "reform":
             k = clamp(self.state_t / 0.55)
-            draw.glow(surf, (cx, cy), int(26 + 30 * (1 - k)), (255, 120, 120), 0.6 * (1 - k))
+            draw.glow(surf, (cx, cy), int(22 + 22 * (1 - k)), (255, 120, 120), 0.4 * (1 - k))
 
     # -- HUD
     def draw_hud(self, surf):
         w = self.world
         # left: level and lives
-        title = self.level_name.upper()
         label = f"LEVEL {self.level_number}" if self.level_number else ("TEST RUN" if self.kind == "test" else "CUSTOM")
         panel = pygame.Rect(24, 20, 232, 78)
-        draw.round_rect(surf, panel, (*theme.BG, 190), 16)
-        draw_vtext(surf, label, (panel.x + 16, panel.y + 12), 11, theme.TEXT_DIM)
-        draw_vtext(surf, title, (panel.x + 16, panel.y + 32), 15, theme.TEXT, weight=1.0)
+        hud.tile(surf, panel)
+        draw_vtext(surf, label, (panel.x + 16, panel.y + 14), 10, theme.TEXT_FAINT, weight=1.05)
+        title, tsize = fit_vtext(self.level_name, 15, panel.w - 32, min_size=11, weight=1.15)
+        draw_vtext(surf, title, (panel.x + 16, panel.y + 32), tsize, theme.TEXT, weight=1.15)
         for i in range(LIVES):
             icons.draw_icon(surf, "heart" if i < self.lives else "heart_outline", (panel.x + 26 + i * 26, panel.y + 62), 20,
                             theme.RED if i < self.lives else theme.TEXT_FAINT)
@@ -877,7 +878,7 @@ class Rebound(GameScene):
             width = shown * slot + 24 if n <= 10 else 130
             pr = pygame.Rect(0, 20, width, 44)
             pr.centerx = WIDTH // 2
-            draw.round_rect(surf, pr, (*theme.BG, 190), 22)
+            hud.tile(surf, pr)
             got = n - w.rings_left
             if n <= 10:
                 for i in range(n):
@@ -889,22 +890,22 @@ class Rebound(GameScene):
                     surf.blit(spr, spr.get_rect(center=(x, pr.centery)))
             else:
                 surf.blit(_ring_icon(True), (pr.x + 14, pr.centery - 13))
-                draw_vtext(surf, f"{got}/{n}", (pr.x + 54, pr.centery), 18, theme.AMBER, anchor="midleft", weight=1.0)
+                draw_vtext(surf, f"{got}/{n}", (pr.x + 54, pr.centery), 16, theme.TEXT, anchor="midleft", weight=1.15)
         # right: gems and time
         right = WIDTH - 24 - (52 if self.input.last_device in ("mouse", "touch") else 0)
-        panel2 = pygame.Rect(0, 20, 210, 44)
+        panel2 = pygame.Rect(0, 20, 236, 44)
         panel2.right = right
-        draw.round_rect(surf, panel2, (*theme.BG, 190), 22)
+        hud.tile(surf, panel2)
         gx = panel2.x + 18
         gem = art.gem_sprite(0)
         k = 1 + 0.3 * self.gem_pulse
         gi = pygame.transform.smoothscale_by(gem, k) if k > 1.02 else gem
         surf.blit(gi, gi.get_rect(center=(gx + 8, panel2.centery)))
         txt = f"{w.gems_got}/{self.total_gems}" if self.total_gems else "0"
-        draw_vtext(surf, txt, (gx + 28, panel2.centery), 16, (130, 226, 255), anchor="midleft", weight=1.0)
-        icons.draw_icon(surf, "timer", (panel2.x + 112, panel2.centery), 16, theme.TEXT_DIM)
-        draw_vtext(surf, fmt_time(self.elapsed), (panel2.x + 128, panel2.centery), 16, theme.TEXT, anchor="midleft",
-                   weight=1.0)
+        draw_vtext(surf, txt, (gx + 28, panel2.centery), 16, theme.TEXT, anchor="midleft", weight=1.15)
+        icons.draw_icon(surf, "timer", (panel2.x + 134, panel2.centery), 16, theme.TEXT_DIM)
+        draw_vtext(surf, fmt_time(self.elapsed), (panel2.x + 150, panel2.centery), 16, theme.TEXT, anchor="midleft",
+                   weight=1.15)
 
     def draw_overlay_text(self, surf):
         if self.state in ("dying", "reform", "win") or self.over:
@@ -913,11 +914,8 @@ class Rebound(GameScene):
         t = self.intro_t
         if t < 2.6:
             a = clamp(t / 0.3) * clamp((2.6 - t) / 0.5)
-            if self.level_number:
-                draw_vtext(surf, f"LEVEL {self.level_number}", (WIDTH // 2, 176), 14, theme.TEXT_DIM, anchor="center",
-                           alpha=int(255 * a))
-            draw_vtext(surf, self.level_name.upper(), (WIDTH // 2, 214), 38, theme.TEXT, anchor="center", weight=1.15,
-                       glow=self.info.color, glow_strength=0.4, alpha=int(255 * a))
+            sub = f"Level {self.level_number}" if self.level_number else ""
+            hud.banner(surf, self.level_name, (WIDTH // 2, 200), 26, sub=sub, alpha=int(255 * a))
         if not self.started and t > 0.5:
             if self.level_hint:
                 self._draw_hint(surf, 18, 1.0)
@@ -929,11 +927,11 @@ class Rebound(GameScene):
             self._draw_hint(surf, 17, a)
 
     def _draw_hint(self, surf, size, a):
-        # A dark pill keeps the hint readable over bright skies.
+        # A dark tile keeps the hint readable over bright skies.
         w = min(900, text_width(self.level_hint, size)) + 40
         pill = pygame.Rect(0, 0, w, size + 20)
         pill.center = (WIDTH // 2, 392)
-        draw.round_rect(surf, pill, theme.BG, pill.h // 2, alpha=int(170 * a))
+        hud.tile(surf, pill, alpha=int(200 * a))
         draw_text(surf, self.level_hint, pill.center, size, theme.TEXT, anchor="center", max_width=900,
                   alpha=int(255 * a))
 

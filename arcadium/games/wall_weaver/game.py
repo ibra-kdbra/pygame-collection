@@ -16,7 +16,8 @@ import pygame
 from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp, out_cubic
 from ...gfx import draw, theme
-from ...gfx.text import draw_vtext
+from ...gfx.text import draw_text
+from ...ui import hud
 from ..base import GameScene
 
 FIELD_W = 560
@@ -27,7 +28,7 @@ PY = 540                     # fixed height of the ball
 BALL_R = 14
 WALL_H = 36
 ACCENT = theme.TEAL
-WALL_COL = (58, 66, 124)
+WALL_COL = theme.mix(theme.SURFACE_3, theme.BLUE, 0.28)
 PITCHES = (1.0, 1.122, 1.26, 1.498, 1.682, 2.0)
 
 
@@ -119,12 +120,12 @@ class WallWeaver(GameScene):
 
     def _build_bg(self):
         bg = pygame.Surface((WIDTH, HEIGHT))
-        bg.blit(draw.vgradient((WIDTH, HEIGHT), (12, 16, 30), (7, 8, 16)), (0, 0))
-        panel = draw.vgradient((FIELD_W, HEIGHT), (22, 28, 52), (12, 15, 30))
+        bg.blit(draw.vgradient((WIDTH, HEIGHT), theme.BG_2, theme.BG), (0, 0))
+        panel = draw.vgradient((FIELD_W, HEIGHT), theme.SURFACE, theme.BG_2)
         bg.blit(panel, (FX0, 0))
         for k in range(1, 8):
             x = FX0 + FIELD_W * k // 8
-            pygame.draw.line(bg, (26, 32, 58), (x, 0), (x, HEIGHT), 1)
+            pygame.draw.line(bg, theme.LINE, (x, 0), (x, HEIGHT), 1)
         return bg
 
     # ------------------------------------------------------------------ spawning
@@ -173,20 +174,20 @@ class WallWeaver(GameScene):
         self.best_combo = max(self.best_combo, self.combo)
         gain = 2 * self.mult
         self.score += gain
-        self.particles.burst(orb.x, orb.y, theme.WHITE, 20, 0.9, colors=[theme.WHITE, ACCENT, theme.AMBER])
+        self.particles.burst(orb.x, orb.y, theme.WHITE, 12, 0.8, colors=[theme.WHITE, ACCENT, theme.AMBER])
         self.floaters.add(orb.x, orb.y - 30, f"+{gain}", theme.AMBER if self.mult > 1 else theme.WHITE, 20 + self.mult * 2)
         self.audio.play("coin", 0.7, pitch=PITCHES[(self.combo - 1) % 6])
-        self.shake.add(0.07)
+        self.shake.add(0.03)
         if self.combo % 3 == 0:
-            self.floaters.add(self.x, PY - 70, f"COMBO x{self.mult}", theme.AMBER, 22, 1.0, 40)
+            self.floaters.add(self.x, PY - 70, f"Combo x{self.mult}", theme.AMBER, 22, 1.0, 40)
             self.flash.trigger(ACCENT, 0.1)
 
     def _die(self):
         self.dead = True
         self.hitstop(0.09)
-        self.shake.add(0.8)
-        self.flash.trigger(theme.RED, 0.4)
-        self.particles.burst(self.x, PY, theme.WHITE, 36, 1.3, colors=[theme.WHITE, ACCENT, theme.RED])
+        self.shake.add(0.6)
+        self.flash.trigger(theme.RED, 0.3)
+        self.particles.burst(self.x, PY, theme.WHITE, 22, 1.2, colors=[theme.WHITE, ACCENT, theme.RED])
         self.audio.play("boom")
         self.audio.play("hurt", 0.5)
         self.game_over(stats=[("Walls passed", self.walls_passed), ("Orbs", self.orbs_got),
@@ -265,7 +266,7 @@ class WallWeaver(GameScene):
                 self.audio.play("blip", 0.25, cooldown=0.05)
                 # a near squeeze through a gap earns a flourish
                 if min(abs(self.x - gl), abs(gr - self.x)) < BALL_R + 10 and w.age > 1.0:
-                    self.floaters.add(self.x, PY - 40, "CLOSE", theme.TEXT_DIM, 14, 0.6, 30)
+                    self.floaters.add(self.x, PY - 40, "Close", theme.TEXT_DIM, 14, 0.6, 30)
         self.walls = [w for w in self.walls if w.y < HEIGHT + WALL_H]
         for o in self.orbs:
             o.y += move
@@ -276,7 +277,7 @@ class WallWeaver(GameScene):
             elif o.y > PY + 40:
                 o.done = True
                 if self.combo >= 3:
-                    self.floaters.add(o.x, PY + 10, "MISSED", theme.TEXT_DIM, 14, 0.7)
+                    self.floaters.add(o.x, PY + 10, "Missed", theme.TEXT_DIM, 14, 0.7)
                 self.combo = 0
         self.orbs = [o for o in self.orbs if not o.done and o.y < HEIGHT + 30]
 
@@ -289,9 +290,9 @@ class WallWeaver(GameScene):
             if rc.w < 3:
                 continue
             pygame.draw.rect(surf, WALL_COL, rc, border_radius=9)
-            pygame.draw.rect(surf, (96, 108, 184), (rc.x + 4, rc.y + 3, rc.w - 8, 3), border_radius=2)
-            pygame.draw.rect(surf, (36, 42, 84), rc, 2, border_radius=9)
-            draw.glow(surf, (edge_x, rc.centery), 46, ACCENT, 0.5)
+            pygame.draw.rect(surf, theme.mix(WALL_COL, theme.WHITE, 0.3), (rc.x + 4, rc.y + 3, rc.w - 8, 3), border_radius=2)
+            pygame.draw.rect(surf, theme.mix(theme.BG, WALL_COL, 0.5), rc, 2, border_radius=9)
+            draw.glow(surf, (edge_x, rc.centery), 30, ACCENT, 0.3)
             pygame.draw.line(surf, ACCENT, (edge_x, rc.y + 4), (edge_x, rc.bottom - 4), 3)
         # chevrons over the gap so the opening reads from afar
         gc = (gl + gr) / 2 + sx
@@ -307,18 +308,18 @@ class WallWeaver(GameScene):
         surf.blit(self.bg, (0, 0))
         off = self.scroll % 80
         for y in range(-80, HEIGHT + 80, 80):
-            pygame.draw.line(surf, (22, 28, 52), (FX0, y + off), (FX1, y + off), 1)
+            pygame.draw.line(surf, theme.LINE, (FX0, y + off), (FX1, y + off), 1)
         for i, x in enumerate((FX0, FX1)):
             f = self.edge_flash[i]
             col = theme.mix(theme.shade(ACCENT, 0.6), theme.WHITE, f)
             pygame.draw.line(surf, col, (x + sx, 0), (x + sx, HEIGHT), 3 + int(3 * f))
-            draw.glow(surf, (x + sx, PY), 120, ACCENT, 0.25 + 0.5 * f)
+            draw.glow(surf, (x + sx, PY), 80, ACCENT, 0.12 + 0.3 * f)
         for w in self.walls:
             self._draw_wall(surf, w, sx, sy)
         orbs = self.orbs if self.started else [self.hint_orb]
         for o in orbs:
             bob = math.sin(self.time * 4 + o.x) * 2
-            draw.glow(surf, (o.x + sx, o.y + sy + bob), 40, theme.WHITE, 0.7)
+            draw.glow(surf, (o.x + sx, o.y + sy + bob), 26, theme.WHITE, 0.4)
             draw.circle(surf, theme.WHITE, (o.x + sx, o.y + sy + bob), 9 + math.sin(self.time * 6 + o.x))
             draw.circle(surf, theme.mix(theme.WHITE, ACCENT, 0.5), (o.x + sx, o.y + sy + bob), 9, 2)
         if not self.dead:
@@ -329,7 +330,7 @@ class WallWeaver(GameScene):
     def _draw_ball(self, surf, sx, sy):
         r = BALL_R * (1 + 0.25 * self.squash)
         bx, by = self.x + sx, PY + sy
-        draw.glow(surf, (bx, by), 56, ACCENT, 0.9)
+        draw.glow(surf, (bx, by), 34, ACCENT, 0.5)
         draw.circle(surf, theme.WHITE, (bx, by), r)
         draw.circle(surf, theme.mix(ACCENT, theme.WHITE, 0.3), (bx, by), r, 3)
         # arrow ahead of the ball shows where it is heading
@@ -342,15 +343,14 @@ class WallWeaver(GameScene):
         stats = [("Combo", f"x{self.mult}"), ("Walls", self.walls_passed)]
         self.draw_side_panels(surf, FIELD, stats)
         if self.combo >= 2:
+            # progress towards the next multiplier step; the multiplier itself is in the side panel
             col = theme.AMBER if self.mult > 1 else theme.TEXT
-            draw_vtext(surf, f"x{self.mult}", (FX0 + 24, 28), 28, col, weight=1.1,
-                       glow=col if self.mult > 1 else None, glow_strength=0.5)
+            tile = hud.tile(surf, pygame.Rect(FX0 + 16, 16, 76, 28))
             nxt = self.combo % 3
             for i in range(3):
-                draw.circle(surf, col if i < nxt else theme.SURFACE_3, (FX0 + 28 + i * 16, 80), 4)
-        if not self.started or not self.flipped_once:
-            a = 0.55 + 0.35 * math.sin(self.time * 4)
-            draw_vtext(surf, "TAP TO REVERSE", (max(FX0 + 90, min(FX1 - 90, self.x)), PY + 46), 14, theme.mix(theme.BG, theme.TEXT, a),
-                       anchor="center")
+                draw.circle(surf, col if i < nxt else theme.SURFACE_3, (tile.x + 20 + i * 18, tile.centery), 4)
         if not self.started:
+            a = 0.55 + 0.35 * math.sin(self.time * 4)
+            draw_text(surf, "Tap to reverse", (max(FX0 + 90, min(FX1 - 90, self.x)), PY + 46), 14,
+                      theme.mix(theme.BG, theme.TEXT_DIM, a), anchor="center")
             self.draw_prompt(surf, "Tap or press Space to start", y=HEIGHT - 70)
