@@ -158,6 +158,7 @@ class ResultsOverlay(Overlay):
         super().__init__(app)
         self.game = game
         self.info = game.info
+        self.mode = getattr(game, "mode", None)
         self.score = score
         self.won = won
         self.title = title
@@ -237,7 +238,7 @@ class ResultsOverlay(Overlay):
         y += 58
         if isinstance(self.score, int | float):
             shown = self.shown_score if isinstance(self.score, float) else int(round(self.shown_score))
-            label = self.info.fmt(shown if self.count_t < 1.2 else self.score)
+            label = self.info.fmt(shown if self.count_t < 1.2 else self.score, self.mode)
         else:
             label = str(self.score)
         draw_vtext(surf, label, (rect.centerx, y), 64, theme.WHITE, anchor="center", weight=1.2, glow=accent,
@@ -250,7 +251,7 @@ class ResultsOverlay(Overlay):
             draw.round_rect(surf, badge, theme.mix(theme.AMBER, theme.WHITE, 0.25 * pulse), 15)
             draw_vtext(surf, "NEW BEST!", badge.center, 14, theme.TEXT_DARK, anchor="center", weight=1.1)
         elif self.best_value is not None:
-            draw_vtext(surf, f"BEST  {self.info.fmt(self.best_value)}", (rect.centerx, y), 15, theme.TEXT_DIM,
+            draw_vtext(surf, f"BEST  {self.info.fmt(self.best_value, self.mode)}", (rect.centerx, y), 15, theme.TEXT_DIM,
                        anchor="center")
         y += 34
         if has_stats:

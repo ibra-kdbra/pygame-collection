@@ -1288,6 +1288,7 @@ class TumbleBlock(GameScene):
         for b in self.buttons:
             if self._button_on(b):
                 self._draw_button(surf, b)
+        draw_vtext(surf, "TURN VIEW", (96, 612), 11, theme.TEXT_FAINT, anchor="center")
         # contextual hints
         if self.toast_t > 0:
             a = int(255 * clamp(self.toast_t / 0.4))
