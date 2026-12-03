@@ -219,8 +219,8 @@ class HomeScene(Scene):
                         theme.mix(theme.BORDER, g.color, 0.9 if selected else 0.4 * hq))
         surf.blit(self._thumb(g), body.topleft)
         ty = body.y + THUMB_H + 13
-        title, tsize = fit_vtext(g.card_title.upper(), 13, CARD_W - 28, 11, 1.0)
-        draw_vtext(surf, title, (body.x + 14, ty), tsize, theme.TEXT, weight=1.0)
+        title, tsize = fit_vtext(g.card_title, 14, CARD_W - 28, 11, 1.05)
+        draw_vtext(surf, title, (body.x + 14, ty), tsize, theme.TEXT, weight=1.05)
         cat_label, cat_color = theme.CATEGORIES.get(g.category, ("", theme.TEXT_DIM))
         ry = body.bottom - 17
         draw.circle(surf, cat_color, (body.x + 18, ry), 4)
