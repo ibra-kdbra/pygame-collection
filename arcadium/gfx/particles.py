@@ -30,7 +30,7 @@ def _glow(radius: float, color, t: float) -> pygame.Surface:
     key = ("pglow", r, rgb, level)
 
     def make():
-        out = draw.glow_surface(r, rgb, 0.55).copy()
+        out = draw.glow_surface(r, rgb, 0.34).copy()
         k = 255 * level // _GLOW_LEVELS
         out.fill((k, k, k), special_flags=pygame.BLEND_MULT)
         return out
@@ -65,10 +65,10 @@ class Particles:
 
     def burst(self, x, y, color, count=24, power=1.0, glow=True, colors=None):
         """A good-looking default explosion."""
-        self.emit(x, y, count, color, speed=(80 * power, 320 * power), life=(0.3, 0.75), size=(2, 5),
-                  drag=3.0, glow=glow, colors=colors)
-        self.emit(x, y, max(3, count // 4), color, speed=(20, 90 * power), life=(0.4, 0.9), size=(5, 9),
-                  drag=4.0, glow=glow, colors=colors)
+        self.emit(x, y, count, color, speed=(80 * power, 300 * power), life=(0.3, 0.7), size=(1.5, 4),
+                  drag=3.2, glow=glow, colors=colors)
+        self.emit(x, y, max(2, count // 6), color, speed=(20, 80 * power), life=(0.35, 0.8), size=(4, 7),
+                  drag=4.0, glow=False, colors=colors)
 
     def sparks(self, x, y, color, count=14, direction=270.0, spread=60.0, power=1.0):
         self.emit(x, y, count, color, speed=(150 * power, 420 * power),
@@ -135,7 +135,7 @@ class Particles:
                 disc = draw.circle_surface(size, c)
                 blits.append((disc, (x - disc.get_width() / 2, y - disc.get_height() / 2)))
             if p[GLOW]:
-                g = _glow(size * 4 + 4, c, t)
+                g = _glow(size * 3 + 3, c, t)
                 add.append((g, (x - g.get_width() / 2, y - g.get_height() / 2)))
         if blits:
             surf.fblits(blits)

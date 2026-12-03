@@ -326,9 +326,10 @@ def _make_icon() -> pygame.Surface:
     from .gfx.text import vtext
 
     s = pygame.Surface((64, 64), pygame.SRCALPHA)
-    s.blit(draw.gradient_round_rect((64, 64), 16, theme.shade(theme.CYAN, 1.1), theme.shade(theme.BLUE, 0.8)), (0, 0))
-    glyph = vtext("A", 34, theme.TEXT_DARK, 1.4)
-    s.blit(glyph, glyph.get_rect(center=(32, 35)))
+    draw.round_rect(s, s.get_rect(), theme.ACCENT, 16)
+    glyph = vtext("A", 34, theme.TEXT_DARK, 1.3)
+    box = glyph.get_bounding_rect()
+    s.blit(glyph, (32 - box.centerx, 32 - box.centery))
     return s
 
 

@@ -154,6 +154,7 @@ Use `cooldown` for sounds that could fire every frame.
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_vtext, draw_text, draw_paragraph, vtext, measure, fit_vtext
 from ...gfx.fx import Backdrop, Starfield
+from ...ui import hud                               # keycaps, tile, stat, banner, bar
 from ...config import WIDTH, HEIGHT, CENTER        # logical canvas is 1280x720
 ```
 
@@ -166,17 +167,24 @@ from ...config import WIDTH, HEIGHT, CENTER        # logical canvas is 1280x720
 * `draw.circle_surface(r, color)` — cached disc for many blits
 * `draw.vignette(size)`, `draw.dim(surf, alpha)`, `draw.blurred(surf)`
 * `draw.cached(key, factory)` — cache your own pre-rendered sprites
-* `draw_vtext(surf, text, pos, size, color, anchor="topleft", weight=0.9, glow=None, shadow=False, alpha=None)` —
-  the display face (all caps, geometric). `size` = cap height in px. Use for titles, numbers, labels, HUD.
-* `draw_text(surf, text, pos, size, color, anchor, bold, max_width)` — body face for sentences.
+* `draw_vtext(surf, text, pos, size, color, anchor="topleft", weight=0.9, shadow=False, alpha=None)` —
+  display text in Arcadium Sans, aligned on the cap height (`size` = cap height in px). Text is drawn
+  as given (upper and lower case); all-caps strings get a little letter spacing automatically.
+  `weight` picks the cut: < 0.85 regular, < 1.02 medium, < 1.13 semibold, else bold.
+* `draw_text(surf, text, pos, size, color, anchor, bold, max_width)` — running text (`size` = font px).
+* `hud.stat(surf, rect, label, value)`, `hud.tile(surf, rect)`, `hud.banner(surf, text, center, sub=...)`,
+  `hud.bar(surf, rect, frac)`, `hud.keycaps(surf, [(key, action), ...], pos)` — standard in-game chrome.
+  In side-panel games use `self.side_slot(field, i)` and `self.draw_stat_box(surf, box, label, value)`
+  so extra tiles line up with the shared ones.
 * `icons.draw_icon(surf, name, center, size, color)` — `play pause back forward close restart home heart
   heart_outline star settings trophy volume mute music fullscreen info help check lock search chevron_* up
   down left right plus minus grid list keyboard gamepad mouse touch timer flag bomb eye sparkle bolt user
   undo bulb shuffle cube puzzle joystick sword dice power`
 * `Backdrop(colors=..., grid=True)` animated menu-style background; `Starfield()` for space games.
 * `theme`: `BG BG_2 SURFACE SURFACE_2 SURFACE_3 BORDER TEXT TEXT_DIM TEXT_FAINT TEXT_DARK`,
-  accents `CYAN BLUE VIOLET PINK RED ORANGE AMBER LIME GREEN TEAL WHITE`, `VIBRANT` list,
-  `shade(color, f)`, `mix(c1, c2, t)`.
+  `LINE` (hairlines), interface `ACCENT` and `FOCUS`, game colours
+  `CYAN BLUE VIOLET PINK RED ORANGE AMBER LIME GREEN TEAL WHITE`, `VIBRANT` list,
+  `shade(color, f)`, `mix(c1, c2, t)`, radii `RADIUS_S/M/L`.
 
 ## 6. Design rules (non-negotiable)
 
@@ -186,9 +194,20 @@ from ...config import WIDTH, HEIGHT, CENTER        # logical canvas is 1280x720
 - Dark backgrounds from the theme, one accent colour per game plus 2-3 supporting colours.
   Never use colour alone to convey state: pair it with shape, icon or text.
 - Spacing on a 4 px scale (8, 12, 16, 24, 32, 48). Keep a 32 px safe margin for HUD.
-- Text: display face for titles/numbers/labels (>= 12 px cap height), body face for
-  sentences (>= 14 px). HUD in consistent places: score top-centre (or side panel),
-  best/level top corners.
+- Text: `draw_vtext` for titles, numbers and labels, `draw_text` for sentences (>= 13 px).
+  HUD in consistent places: score top-centre (or side panel), best/level top corners.
+
+**Interface style** (the chrome around the game; the game world can be as colourful as it likes)
+- Text is flat: no glows behind letters. Light text (`TEXT`, `TEXT_DIM`, `TEXT_FAINT`) on dark tiles.
+- Sentence case for messages, titles and buttons ("Stage clear", "Wave 3", "Play again").
+  Capitals only for tiny labels above values ("SCORE", "LIVES"), at 10-11 px cap height.
+- HUD tiles: `hud.tile` / `hud.stat` (`SURFACE` at ~90% opacity, `RADIUS_M`, no outline).
+  Messages over gameplay go on `hud.banner`. `ACCENT` marks small highlights only.
+- Effects support the game, they never fog it: few glows (and small), particle bursts sized to the
+  event, flashes soft and short, screen shake for real impacts only.
+- Do not draw your own list of controls on screen: the How to play panel has them (and
+  `draw_side_panels` lists them quietly in portrait games). At most one quiet hint row
+  (`hud.keycaps`) near the start prompt.
 - Portrait-style games (vertical scrollers, tall boards) use a centred play field and
   `draw_side_panels` so the 16:9 window is never mostly empty.
 

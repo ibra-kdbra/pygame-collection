@@ -57,7 +57,7 @@ class SettingsOverlay(Overlay):
             Toggle((rx2, y + row, cw, 50), "Reduced motion", s["reduced_motion"], setter("reduced_motion"),
                    note="Calmer transitions and effects"),
             Slider((rx2, y + row * 2, cw, 50), "Particles", s["particles"], set_particles, step=0.25,
-                   fmt=lambda v: {0.25: "LOW", 0.5: "MED", 0.75: "HIGH"}.get(round(v, 2), "MAX")),
+                   fmt=lambda v: {0.25: "Low", 0.5: "Medium", 0.75: "High"}.get(round(v, 2), "Max")),
             Toggle((rx2, y + row * 3, cw, 50), "Retro scanlines", s["crt"], setter("crt")),
             Button((rx2, y2 + row, cw, 50), "Reset progress", self.confirm_reset, "danger", "restart"),
             Button((CENTER[0] - 120, ry + H - 76, 240, 52), "Done", self.close, "primary", "check"),
@@ -94,16 +94,15 @@ class SettingsOverlay(Overlay):
         self.draw_backdrop(surf)
         rect = self.panel_rect(W, H)
         dy = rect.y - self.top + 0
-        self.draw_panel(surf, rect, theme.CYAN)
-        draw_vtext(surf, "SETTINGS", (rect.centerx, rect.y + 50), 30, theme.TEXT, anchor="center", weight=1.15,
-                   glow=theme.CYAN, glow_strength=0.4)
-        draw_text(surf, f"Arcadium {VERSION}  ·  MIT License", (rect.centerx, rect.y + 80), 14, theme.TEXT_DIM,
-                  anchor="center")
-        heads = [(self.left_x, rect.y + 104, "AUDIO"), (self.right_x, rect.y + 104, "ACCESSIBILITY & EFFECTS"),
+        self.draw_panel(surf, rect)
+        draw_vtext(surf, "Settings", (self.left_x, rect.y + 52), 24, theme.TEXT, anchor="midleft", weight=1.2)
+        draw_text(surf, f"Arcadium {VERSION}  ·  MIT License", (rect.right - 40, rect.y + 52), 13, theme.TEXT_FAINT,
+                  anchor="midright")
+        heads = [(self.left_x, rect.y + 104, "AUDIO"), (self.right_x, rect.y + 104, "MOTION & EFFECTS"),
                  (self.left_x, rect.y + 104 + 58 * 3 + 46, "DISPLAY"),
                  (self.right_x, rect.y + 104 + 58 * 3 + 46 + 58, "DATA")]
         for x, y, label in heads:
-            draw_vtext(surf, label, (x + 4, y), 12, theme.TEXT_FAINT)
+            draw_vtext(surf, label, (x + 2, y), 10, theme.TEXT_FAINT, weight=1.05)
         for w in self.ui.widgets:
             w.rect.y += dy
         self.ui.draw(surf)

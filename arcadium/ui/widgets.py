@@ -19,7 +19,7 @@ import pygame
 
 from ..core.tween import clamp, damp
 from ..gfx import draw, icons, theme
-from ..gfx.text import draw_text, draw_vtext, measure
+from ..gfx.text import draw_text, draw_vtext, measure, text_width
 
 
 class Widget:
@@ -65,75 +65,74 @@ class Widget:
     def draw(self, surf: pygame.Surface) -> None:
         pass
 
-    def draw_focus(self, surf: pygame.Surface, radius: int, color=theme.CYAN) -> None:
+    def draw_focus(self, surf: pygame.Surface, radius: int, color=None) -> None:
+        """Keyboard / gamepad focus: a white ring just outside the widget."""
         if self.fq > 0.02:
-            pad = int(3 + 3 * self.fq)
+            pad = int(2 + 2 * self.fq)
             r = self.rect.inflate(pad * 2, pad * 2)
-            col = (*color[:3], int(230 * self.fq))
-            draw.outline_rect(surf, r, col, radius + pad, 2)
+            draw.outline_rect(surf, r, (*theme.FOCUS, int(235 * self.fq)), radius + pad, 2)
+
+
+def _label_size(h: int) -> int:
+    return max(13, min(22, int(h * 0.29)))
 
 
 class Button(Widget):
-    """Rounded button. Styles: primary, secondary, ghost, danger."""
+    """Rounded button. Styles: primary (light, one per screen), secondary, ghost, danger."""
 
     def __init__(self, rect, label: str, on_activate=None, style: str = "secondary", icon: str | None = None,
-                 accent=theme.CYAN, size: int | None = None, tooltip: str = ""):
+                 accent=theme.ACCENT, size: int | None = None, tooltip: str = ""):
         super().__init__(rect, on_activate, tooltip)
         self.label = label
         self.style = style
         self.icon = icon
         self.accent = accent
-        self.size = size or max(14, min(26, int(self.rect.h * 0.34)))
+        self.size = size or _label_size(self.rect.h)
 
     def draw(self, surf):
         if not self.visible:
             return
         r = self.rect
-        lift = int(2 * self.hq) - int(2 * self.press)
+        lift = int(round(self.hq)) - int(round(self.press))
         body = r.move(0, -lift)
         radius = min(theme.RADIUS_M, r.h // 2)
-        accent = self.accent if self.enabled else theme.SURFACE_3
-        if self.style == "primary":
-            draw.shadow(surf, body, radius, blur=16, offset=(0, 6 + lift), alpha=int(90 + 50 * self.hq),
-                        color=tuple(int(c * 0.35) for c in accent))
-            top = theme.shade(accent, 1.0 + 0.18 * self.hq)
-            bot = theme.shade(accent, 0.78 + 0.1 * self.hq)
-            surf.blit(draw.gradient_round_rect(body.size, radius, top, bot), body.topleft)
+        h = self.hq
+        if not self.enabled:
+            draw.round_rect(surf, body, theme.SURFACE_2, radius)
+            fg = theme.TEXT_FAINT
+        elif self.style == "primary":
+            draw.shadow(surf, body, radius, blur=12, offset=(0, 4 + lift), alpha=int(70 + 40 * h))
+            draw.round_rect(surf, body, theme.mix(theme.PRIMARY, theme.WHITE, h), radius)
             fg = theme.TEXT_DARK
         elif self.style == "danger":
-            col = theme.mix(theme.SURFACE_2, theme.RED, 0.25 + 0.35 * self.hq)
-            draw.round_rect(surf, body, col, radius, 1, theme.mix(theme.BORDER, theme.RED, 0.6))
-            fg = theme.TEXT
+            draw.round_rect(surf, body, theme.mix(theme.SURFACE_2, theme.shade(theme.RED, 0.55), 0.25 + 0.5 * h), radius)
+            fg = theme.mix(theme.shade(theme.RED, 1.15), theme.TEXT, h)
         elif self.style == "ghost":
-            if self.hq > 0.02:
-                draw.round_rect(surf, body, (*theme.SURFACE_2, int(200 * self.hq)), radius)
-            fg = theme.mix(theme.TEXT_DIM, theme.TEXT, self.hq)
+            if h > 0.02:
+                draw.round_rect(surf, body, (*theme.SURFACE_2, int(255 * h)), radius)
+            fg = theme.mix(theme.TEXT_DIM, theme.TEXT, h)
         else:
-            col = theme.mix(theme.SURFACE_2, theme.SURFACE_3, self.hq)
-            border = theme.mix(theme.BORDER, accent, 0.25 + 0.55 * self.hq)
-            draw.round_rect(surf, body, col, radius, 1, border)
+            draw.round_rect(surf, body, theme.mix(theme.SURFACE_2, theme.SURFACE_3, h), radius)
             fg = theme.TEXT
-        if not self.enabled:
-            fg = theme.TEXT_FAINT
         cx, cy = body.center
-        label_w = measure(self.label, self.size, 1.0) if self.label else 0
-        isz = int(self.size * 1.3)
+        label_w = measure(self.label, self.size, 1.05) if self.label else 0
+        isz = int(self.size * 1.25)
         if self.icon and self.label:
-            total = isz + 10 + label_w
+            total = isz + 9 + label_w
             icons.draw_icon(surf, self.icon, (cx - total / 2 + isz / 2, cy), isz, fg)
-            draw_vtext(surf, self.label, (cx - total / 2 + isz + 10, cy), self.size, fg, anchor="midleft", weight=1.0)
+            draw_vtext(surf, self.label, (cx - total / 2 + isz + 9, cy), self.size, fg, anchor="midleft", weight=1.05)
         elif self.icon:
             icons.draw_icon(surf, self.icon, (cx, cy), isz, fg)
         else:
-            draw_vtext(surf, self.label, (cx, cy), self.size, fg, anchor="center", weight=1.0)
-        self.draw_focus(surf, radius, self.accent)
+            draw_vtext(surf, self.label, (cx, cy), self.size, fg, anchor="center", weight=1.05)
+        self.draw_focus(surf, radius)
 
 
 class IconButton(Widget):
     """Circular icon button (settings gear, back arrow, favourite heart...)."""
 
     def __init__(self, center, icon: str, on_activate=None, radius: int = 22, tooltip: str = "",
-                 accent=theme.CYAN, active: bool = False, active_icon: str | None = None, active_color=None):
+                 accent=theme.ACCENT, active: bool = False, active_icon: str | None = None, active_color=None):
         super().__init__((0, 0, radius * 2, radius * 2), on_activate, tooltip)
         self.rect.center = center
         self.icon = icon
@@ -147,19 +146,22 @@ class IconButton(Widget):
         if not self.visible:
             return
         c = self.rect.center
-        bg = theme.mix(theme.SURFACE_2, theme.SURFACE_3, self.hq)
-        draw.circle(surf, bg, c, self.radius)
-        draw.circle(surf, theme.mix(theme.BORDER, self.accent, 0.2 + 0.6 * self.hq), c, self.radius, 1)
+        draw.circle(surf, theme.mix(theme.SURFACE_2, theme.SURFACE_3, self.hq), c, self.radius)
         name = self.active_icon if (self.active and self.active_icon) else self.icon
         color = self.active_color if self.active else theme.mix(theme.TEXT_DIM, theme.TEXT, self.hq)
-        scale = 1.0 + 0.25 * self.press
-        icons.draw_icon(surf, name, c, int(self.radius * 0.95 * scale), color)
-        self.draw_focus(surf, self.radius, self.accent)
+        scale = 1.0 + 0.2 * self.press
+        icons.draw_icon(surf, name, c, int(self.radius * 0.9 * scale), color)
+        self.draw_focus(surf, self.radius)
+
+
+def _row(surf, w: Widget) -> None:
+    """Background shared by setting rows (sliders, toggles, choices)."""
+    draw.round_rect(surf, w.rect, theme.mix(theme.SURFACE_2, theme.SURFACE_3, 0.6 * w.hq), theme.RADIUS_M)
 
 
 class Slider(Widget):
     def __init__(self, rect, label: str, value: float, on_change: Callable[[float], None], step: float = 0.05,
-                 accent=theme.CYAN, fmt: Callable[[float], str] | None = None):
+                 accent=theme.ACCENT, fmt: Callable[[float], str] | None = None):
         super().__init__(rect)
         self.label = label
         self.value = clamp(value)
@@ -172,9 +174,9 @@ class Slider(Widget):
     @property
     def track(self) -> pygame.Rect:
         r = self.rect
-        start = max(r.x + int(r.w * 0.4), r.x + 20 + measure(self.label.upper(), 17) + 18)
-        end = r.right - 92
-        return pygame.Rect(start, r.centery - 3, max(40, end - start), 6)
+        start = max(r.x + int(r.w * 0.4), r.x + 18 + text_width(self.label, 16) + 20)
+        end = r.right - 76
+        return pygame.Rect(start, r.centery - 2, max(40, end - start), 4)
 
     def set(self, v: float, ui: UI) -> None:
         v = clamp(round(v / self.step) * self.step)
@@ -196,21 +198,23 @@ class Slider(Widget):
 
     def draw(self, surf):
         r = self.rect
-        draw.round_rect(surf, r, theme.mix(theme.SURFACE, theme.SURFACE_2, 0.5 + 0.5 * self.hq), theme.RADIUS_M)
-        draw_vtext(surf, self.label, (r.x + 20, r.centery), 17, theme.TEXT, anchor="midleft")
+        _row(surf, self)
+        draw_text(surf, self.label, (r.x + 18, r.centery), 16, theme.TEXT, anchor="midleft")
         t = self.track
-        draw.round_rect(surf, t, theme.SURFACE_3, 3)
+        draw.round_rect(surf, t, theme.BORDER, 2)
         fill = t.copy()
-        fill.w = max(6, int(t.w * self.value))
-        draw.round_rect(surf, fill, self.accent, 3)
+        fill.w = max(4, int(t.w * self.value))
+        draw.round_rect(surf, fill, self.accent, 2)
         kx = t.x + t.w * self.value
-        draw.circle(surf, theme.WHITE, (kx, t.centery), 9 + 2 * max(self.hq, self.fq))
-        draw_vtext(surf, self.fmt(self.value), (r.right - 18, r.centery), 15, theme.TEXT_DIM, anchor="midright")
-        self.draw_focus(surf, theme.RADIUS_M, self.accent)
+        knob = 8 + 2 * max(self.hq, self.fq)
+        draw.circle(surf, (0, 0, 0, 70), (kx, t.centery + 1), knob + 1)
+        draw.circle(surf, theme.WHITE, (kx, t.centery), knob)
+        draw_text(surf, self.fmt(self.value), (r.right - 18, r.centery), 15, theme.TEXT_DIM, anchor="midright")
+        self.draw_focus(surf, theme.RADIUS_M)
 
 
 class Toggle(Widget):
-    def __init__(self, rect, label: str, value: bool, on_change: Callable[[bool], None], accent=theme.CYAN,
+    def __init__(self, rect, label: str, value: bool, on_change: Callable[[bool], None], accent=theme.ACCENT,
                  note: str = ""):
         super().__init__(rect)
         self.label = label
@@ -239,23 +243,26 @@ class Toggle(Widget):
 
     def draw(self, surf):
         r = self.rect
-        draw.round_rect(surf, r, theme.mix(theme.SURFACE, theme.SURFACE_2, 0.5 + 0.5 * self.hq), theme.RADIUS_M)
-        draw_vtext(surf, self.label, (r.x + 20, r.centery - (8 if self.note else 0)), 17, theme.TEXT, anchor="midleft")
+        _row(surf, self)
         if self.note:
-            draw_text(surf, self.note, (r.x + 20, r.centery + 6), 13, theme.TEXT_DIM)
-        sw = pygame.Rect(0, 0, 52, 28)
+            draw_text(surf, self.label, (r.x + 18, r.centery - 9), 16, theme.TEXT, anchor="midleft")
+            draw_text(surf, self.note, (r.x + 18, r.centery + 11), 13, theme.TEXT_FAINT, anchor="midleft",
+                      max_width=r.w - 100)
+        else:
+            draw_text(surf, self.label, (r.x + 18, r.centery), 16, theme.TEXT, anchor="midleft")
+        sw = pygame.Rect(0, 0, 44, 24)
         sw.midright = (r.right - 18, r.centery)
-        draw.round_rect(surf, sw, theme.mix(theme.SURFACE_3, self.accent, self.kq), 14)
-        kx = sw.x + 14 + (sw.w - 28) * self.knob
-        draw.circle(surf, theme.WHITE, (kx, sw.centery), 10)
-        self.draw_focus(surf, theme.RADIUS_M, self.accent)
+        draw.round_rect(surf, sw, theme.mix(theme.BORDER, self.accent, self.kq), 12)
+        kx = sw.x + 12 + (sw.w - 24) * self.knob
+        draw.circle(surf, theme.WHITE, (kx, sw.centery), 9)
+        self.draw_focus(surf, theme.RADIUS_M)
 
 
 class Choice(Widget):
     """Option cycler: ``< Normal >``. Used for difficulty, modes, sizes."""
 
     def __init__(self, rect, label: str, options: list[str], index: int, on_change: Callable[[int], None],
-                 accent=theme.CYAN):
+                 accent=theme.ACCENT):
         super().__init__(rect)
         self.label = label
         self.options = options
@@ -284,19 +291,22 @@ class Choice(Widget):
 
     def draw(self, surf):
         r = self.rect
-        draw.round_rect(surf, r, theme.mix(theme.SURFACE, theme.SURFACE_2, 0.5 + 0.5 * self.hq), theme.RADIUS_M)
+        _row(surf, self)
         if self.label:
-            draw_vtext(surf, self.label, (r.x + 20, r.centery), 17, theme.TEXT, anchor="midleft")
-            cx = r.x + r.w * 0.72
-            half = r.w * 0.2
+            draw_text(surf, self.label, (r.x + 18, r.centery), 16, theme.TEXT_DIM, anchor="midleft")
+            cx = r.x + r.w * 0.68
+            half = r.w * 0.24
         else:
             cx = r.centerx
             half = r.w * 0.5 - 24
-        icons.draw_icon(surf, "chevron_left", (cx - half, r.centery), 18, theme.TEXT_DIM)
-        icons.draw_icon(surf, "chevron_right", (cx + half, r.centery), 18, theme.TEXT_DIM)
-        draw_vtext(surf, self.options[self.index].upper(), (cx + self.nudge * 8, r.centery), 16, self.accent,
-                   anchor="center", weight=1.0)
-        self.draw_focus(surf, theme.RADIUS_M, self.accent)
+        arrows = theme.mix(theme.TEXT_FAINT, theme.TEXT_DIM, max(self.hq, self.fq))
+        many = len(self.options) > 1
+        if many:
+            icons.draw_icon(surf, "chevron_left", (cx - half, r.centery), 16, arrows)
+            icons.draw_icon(surf, "chevron_right", (cx + half, r.centery), 16, arrows)
+        draw_vtext(surf, self.options[self.index], (cx + self.nudge * 6, r.centery), 15, theme.TEXT,
+                   anchor="center", weight=1.05)
+        self.draw_focus(surf, theme.RADIUS_M)
 
 
 class UI:
@@ -315,7 +325,7 @@ class UI:
 
     @property
     def show_focus(self) -> bool:
-        return self.app.input.last_device in ("keyboard", "gamepad")
+        return self.keyboard and self.app.input.last_device in ("keyboard", "gamepad")
 
     def add(self, w: Widget) -> Widget:
         self.widgets.append(w)
