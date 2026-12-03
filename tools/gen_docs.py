@@ -1,7 +1,7 @@
 """Generate the game catalogue from the game registry.
 
     python tools/gen_docs.py            # rewrite docs/GAMES.md and the table in README.md
-    python tools/gen_docs.py --media    # also render docs/media/launcher.png and docs/media/games.png
+    python tools/gen_docs.py --media    # also render docs/media/launcher.png and docs/media/games.jpg
 
 The README table lives between the markers ``<!-- games:start -->`` and
 ``<!-- games:end -->``; everything else in the README is left untouched.
@@ -107,7 +107,7 @@ def render_media(games) -> None:
         shot = pygame.transform.smoothscale(best or app.screen, (tw, th))
         r, c = divmod(i, cols)
         sheet.blit(shot, (8 + c * (tw + 8), 8 + r * (th + 8)))
-    pygame.image.save(sheet, str(out / "games.png"))
+    pygame.image.save(sheet, str(out / "games.jpg"))  # JPEG keeps the big sheet small
     print(f"media written to {out}")
 
 

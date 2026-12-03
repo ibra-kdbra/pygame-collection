@@ -27,7 +27,7 @@ Jump straight into a game with `arcadium --game blockfall`, list all games with
 
 ## What's inside
 
-![Every game in the collection](docs/media/games.png)
+![Every game in the collection](docs/media/games.jpg)
 
 <!-- games:start -->
 | Game | Category | What it is |
@@ -37,25 +37,45 @@ Jump straight into a game with `arcadium --game blockfall`, list all games with
 | **Hex Pulse** | Arcade | Orbit the pulse and slip through the gaps. |
 | **Rush Hour** | Arcade | Weave through traffic. Honk to clear. |
 | **Wall Weaver** | Arcade | Weave through sliding walls. |
+| **Pulse Runner** | Arcade | Every obstacle lands on the beat. |
 | **Ring Drift** | Arcade | Ride the ring, match the colours. |
 | **Spin Cycle** | Arcade | Spin, cut the lines, dodge the balls. |
+| **Brickstorm** | Arcade | Smash 20 stages of bricks and chain explosions. |
 | **Key Rush** | Arcade | Tap the tiles, play the tune. |
 | **Tile Rush** | Arcade | Hop, grab, never look back. |
+| **Astro Drift** | Arcade | Glide, turn and shoot rocks that split apart. |
+| **Neon Arena** | Arcade | Twin-stick shooter on a grid that bends. |
 | **Flutter** | Arcade | Flap through the lit gates. |
 | **Dune Runner** | Arcade | Sprint a fox across the endless dunes. |
+| **Circuit Siege** | Action | Hold the board against waves of hostile code. |
+| **Grove Quest** | Action | Mend a sick forest, one room at a time. |
+| **Jungle Leap** | Action | Vault gaps, swing up vines and find the hidden gems. |
 | **Sky Ace** | Action | Shoot down waves and bosses. |
+| **Ember Depths** | Action | Ten floors down, one failing flame. |
+| **Rebound** | Action | Roll, bounce and spring through ring-gated levels. |
+| **Spectre Hunter** | Action | Run, jump and light up a haunted night. |
 | **Blockfall** | Puzzle | Stack glossy gems and clear the lines. |
 | **Pair Up** | Puzzle | Flip, remember and match every pair. |
+| **Gem Cascade** | Puzzle | Swap gems, chain cascades, forge special jewels. |
 | **Tile Slide** | Puzzle | Slide the tiles to restore the picture. |
+| **Twofold** | Puzzle | Slide, merge and double your way up. |
+| **Crate Courier** | Puzzle | Push every crate onto its pad. Think first. |
 | **Minefield** | Puzzle | Sweep the grid. One wrong step and it blows. |
 | **Word Rescue** | Puzzle | Guess the word before the balloons pop. |
+| **Bubble Pop** | Puzzle | Bank shots and pop the hanging clusters. |
 | **Noughts & Crosses** | Classic | Best of five on a classic grid, or go ultimate. |
 | **Serpent** | Classic | Glide, grow and never bite your tail. |
 | **Dots & Boxes** | Classic | Close boxes, keep the turn, outscore your rival. |
 | **Paddle Duel** | Classic | Rally, spin and race to seven. |
 | **Hand Duel** | Classic | First to five. The CPU learns how you play. |
+| **Patience** | Classic | The classic card game, dealt fair. |
+| **Four Up** | Classic | Drop discs, line up four, win the match. |
+| **Lantern Maze** | 3D | Walk the dark halls before your lantern dies. |
 | **Skyline Stack** | 3D | Stack the slabs. Slice what overhangs. |
 | **Hyperdrive** | 3D | Race a neon grid and weave through the fog. |
+| **Neon Highway** | 3D | Race the clock through a synthwave sunset. |
+| **Tumble Block** | 3D | Tip the block home across floating tiles. |
+| **Marble Garden** | 3D | Tilt the garden, roll the marble home. |
 <!-- games:end -->
 
 The full catalogue with modes and controls is in [docs/GAMES.md](docs/GAMES.md).
