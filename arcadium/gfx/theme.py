@@ -1,54 +1,66 @@
-"""Design tokens shared by the launcher and every game."""
+"""Design tokens shared by the launcher and every game.
 
-# Surfaces (dark, slightly blue)
-BG = (10, 12, 22)
-BG_2 = (16, 19, 36)
-SURFACE = (24, 28, 50)
-SURFACE_2 = (33, 38, 66)
-SURFACE_3 = (45, 52, 88)
-BORDER = (58, 66, 108)
+The interface is quiet on purpose: neutral graphite surfaces, light text,
+one warm accent for small details (active tab, slider fill, badges), and white
+for selection and focus. Colour belongs to the games; the chrome stays out of
+their way.
+"""
+
+# Surfaces (neutral graphite, darkest first)
+BG = (13, 13, 16)
+BG_2 = (19, 19, 23)
+SURFACE = (25, 25, 30)
+SURFACE_2 = (34, 34, 40)
+SURFACE_3 = (47, 47, 55)
+BORDER = (56, 56, 65)
+LINE = (38, 38, 45)          # hairline dividers on SURFACE
 SHADOW = (0, 0, 0)
 
 # Text
-TEXT = (238, 241, 255)
-TEXT_DIM = (156, 164, 204)
-TEXT_FAINT = (98, 106, 146)
-TEXT_DARK = (14, 16, 30)
+TEXT = (238, 238, 242)
+TEXT_DIM = (160, 160, 171)
+TEXT_FAINT = (104, 104, 116)
+TEXT_DARK = (17, 17, 21)
 
-# Accents
-CYAN = (82, 214, 255)
-BLUE = (88, 140, 255)
-VIOLET = (156, 112, 255)
-PINK = (255, 88, 170)
-RED = (255, 82, 98)
-ORANGE = (255, 146, 66)
-AMBER = (255, 202, 76)
-LIME = (178, 240, 84)
-GREEN = (60, 226, 156)
-TEAL = (48, 210, 200)
+# Interface accent and states
+EMBER = (255, 122, 84)
+ACCENT = EMBER
+FOCUS = (244, 244, 247)
+PRIMARY = (238, 238, 242)    # primary button fill (with TEXT_DARK labels)
+
+# Game colours (distinct hues, readable on dark backgrounds)
+CYAN = (84, 206, 244)
+BLUE = (98, 148, 250)
+VIOLET = (162, 126, 248)
+PINK = (246, 104, 168)
+RED = (244, 90, 98)
+ORANGE = (250, 148, 74)
+AMBER = (250, 200, 86)
+LIME = (178, 228, 98)
+GREEN = (74, 212, 150)
+TEAL = (58, 200, 190)
 WHITE = (255, 255, 255)
 
-ACCENT = CYAN
 SUCCESS = GREEN
 WARNING = AMBER
 DANGER = RED
 
+# Category labels and their (muted) marker colours
 CATEGORIES = {
-    "arcade": ("Arcade", PINK),
-    "puzzle": ("Puzzle", CYAN),
-    "classic": ("Classic", AMBER),
-    "action": ("Action", GREEN),
-    "3d": ("3D", VIOLET),
+    "arcade": ("Arcade", (236, 118, 136)),
+    "puzzle": ("Puzzle", (104, 170, 240)),
+    "classic": ("Classic", (230, 186, 96)),
+    "action": ("Action", (108, 200, 142)),
+    "3d": ("3D", (166, 140, 240)),
 }
 
 CATEGORY_ORDER = ["arcade", "action", "puzzle", "classic", "3d"]
 
-# Vibrant set for game objects (distinct hues, readable on dark backgrounds)
 VIBRANT = [CYAN, PINK, AMBER, GREEN, VIOLET, ORANGE, BLUE, LIME, RED, TEAL]
 
 RADIUS_S = 8
-RADIUS_M = 14
-RADIUS_L = 22
+RADIUS_M = 12
+RADIUS_L = 18
 
 
 def with_alpha(color, alpha: int):

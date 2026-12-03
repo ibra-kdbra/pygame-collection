@@ -65,7 +65,7 @@ def test_every_card_title_fits(app):
     from arcadium.hub.home import CARD_W
 
     for g in discover():
-        text, _ = fit_vtext(g.card_title, 14, CARD_W - 28, 11, 1.05)
+        text, _ = fit_vtext(g.card_title, 13, CARD_W - 4, 11, 1.05)
         assert not text.endswith("…"), f"{g.id}: title too long for a card; set short_title"
 
 
@@ -100,4 +100,4 @@ def test_help_shows_every_description_in_full(app):
 
     for g in discover():
         h = HelpOverlay(app, g)
-        assert len(wrap(g.description, 16, h.panel_w - 96)) <= h.desc_lines, f"{g.id}: description cut off"
+        assert len(wrap(g.description, 15, h.panel_w - 96)) <= h.desc_lines, f"{g.id}: description cut off"

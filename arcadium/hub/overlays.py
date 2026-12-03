@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import math
-
 import pygame
 
 from ..config import CENTER, HEIGHT, WIDTH
@@ -11,8 +9,9 @@ from ..core.scene import Scene
 from ..core.tween import clamp, damp, out_back, out_cubic
 from ..gfx import draw, icons, theme
 from ..gfx.particles import Particles
-from ..gfx.text import draw_paragraph, draw_text, draw_vtext, font, measure, wrap
+from ..gfx.text import draw_paragraph, draw_text, draw_vtext, fit_vtext, font, measure, text_width, wrap
 from ..ui import UI, Button
+from ..ui.hud import keycaps, keycaps_width
 
 
 class Overlay(Scene):
@@ -71,29 +70,28 @@ class Overlay(Scene):
         r.center = (CENTER[0], CENTER[1] + int((1 - out_back(clamp(self.appear))) * 40))
         return r
 
-    def draw_panel(self, surf, rect, accent=theme.CYAN):
-        draw.shadow(surf, rect, theme.RADIUS_L, blur=28, offset=(0, 14), alpha=160)
-        draw.round_rect(surf, rect, theme.SURFACE, theme.RADIUS_L, 1, theme.BORDER)
-        bar = pygame.Rect(rect.x + 24, rect.y, rect.w - 48, 3)
-        draw.round_rect(surf, bar, accent, 2)
+    def draw_panel(self, surf, rect, accent=None):
+        draw.shadow(surf, rect, theme.RADIUS_L, blur=28, offset=(0, 14), alpha=150)
+        draw.round_rect(surf, rect, theme.SURFACE, theme.RADIUS_L, 1, theme.mix(theme.SURFACE, theme.WHITE, 0.07))
 
 
 class PauseOverlay(Overlay):
+    WIDTH = 360
+    TOP = 112        # first button, from the top of the panel
+
     def __init__(self, app, game):
         super().__init__(app)
         self.game = game
-        info = game.info
-        accent = info.color
         # Games may add up to two entries of their own, e.g. ("Level select", "grid", callback).
         extras = [tuple(a) for a in (game.pause_actions() or [])][:2]
-        self.panel_h = 470 + 56 * len(extras)
-        w = 300
-        x = CENTER[0] - w // 2
-        y = CENTER[1] - self.panel_h // 2 + 165
-        buttons = [Button((x, y, w, 52), "Resume", self.resume_game, "primary", "play", accent)]
-        y += 62
         rows = [("Restart", "restart", game.restart)] + extras + [
             ("How to play", "help", None), ("Settings", "settings", None), ("Quit to menu", "home", game.quit_to_menu)]
+        self.panel_h = self.TOP + 50 + 14 + 54 * len(rows) + 22
+        w = self.WIDTH - 56
+        x = CENTER[0] - w // 2
+        y = CENTER[1] - self.panel_h // 2 + self.TOP
+        buttons = [Button((x, y, w, 50), "Resume", self.resume_game, "primary", "play")]
+        y += 64
         for label, icon, fn in rows:
             if label == "How to play":
                 action = self.show_help
@@ -101,8 +99,8 @@ class PauseOverlay(Overlay):
                 action = self.show_settings
             else:
                 action = self._closer(fn)
-            buttons.append(Button((x, y, w, 48), label, action, icon=icon, accent=accent))
-            y += 56
+            buttons.append(Button((x, y, w, 46), label, action, icon=icon))
+            y += 54
         self.ui = UI(app, buttons)
 
     def _closer(self, fn):
@@ -136,20 +134,16 @@ class PauseOverlay(Overlay):
 
     def draw(self, surf):
         self.draw_backdrop(surf)
-        rect = self.panel_rect(380, self.panel_h)
-        surf_alpha = clamp(self.appear)
-        self.draw_panel(surf, rect, self.game.info.color)
-        draw_vtext(surf, "PAUSED", (rect.centerx, rect.y + 52), 34, theme.TEXT, anchor="center", weight=1.15,
-                   glow=self.game.info.color, glow_strength=0.5)
-        draw_vtext(surf, self.game.info.title.upper(), (rect.centerx, rect.y + 92), 13, theme.TEXT_DIM, anchor="center")
+        rect = self.panel_rect(self.WIDTH, self.panel_h)
+        self.draw_panel(surf, rect)
+        draw_vtext(surf, "Paused", (rect.centerx, rect.y + 46), 24, theme.TEXT, anchor="center", weight=1.2)
+        draw_text(surf, self.game.info.title, (rect.centerx, rect.y + 76), 14, theme.TEXT_FAINT, anchor="center")
         offset = rect.y - (CENTER[1] - self.panel_h // 2)
         for w in self.ui.widgets:
             w.rect.y += offset
         self.ui.draw(surf)
         for w in self.ui.widgets:
             w.rect.y -= offset
-        if surf_alpha < 1:
-            pass
 
 
 class ResultsOverlay(Overlay):
@@ -170,21 +164,19 @@ class ResultsOverlay(Overlay):
         self.count_t = 0.0
         self.particles = Particles(app.settings["particles"])
         self.celebrated = False
-        accent = self.info.color
-        w = 220
         buttons = []
         if next_action:
-            buttons.append(Button((0, 0, w, 54), next_label, lambda: self.close(next_action), "primary", "forward", accent))
-            buttons.append(Button((0, 0, w, 54), "Retry", lambda: self.close(game.restart), icon="restart", accent=accent))
+            buttons.append(Button((0, 0, 188, 50), next_label, lambda: self.close(next_action), "primary", "forward"))
+            buttons.append(Button((0, 0, 140, 50), "Retry", lambda: self.close(game.restart), icon="restart"))
         else:
-            buttons.append(Button((0, 0, w, 54), "Play again", lambda: self.close(game.restart), "primary", "restart", accent))
-        buttons.append(Button((0, 0, w if len(buttons) < 2 else 150, 54), "Menu", lambda: self.close(game.quit_to_menu),
-                              icon="home", accent=accent))
-        total = sum(b.rect.w for b in buttons) + 16 * (len(buttons) - 1)
+            buttons.append(Button((0, 0, 210, 50), "Play again", lambda: self.close(game.restart), "primary", "restart"))
+        buttons.append(Button((0, 0, 140 if len(buttons) > 1 else 160, 50), "Menu",
+                              lambda: self.close(game.quit_to_menu), icon="home"))
+        total = sum(b.rect.w for b in buttons) + 12 * (len(buttons) - 1)
         x = CENTER[0] - total // 2
         for b in buttons:
             b.rect.topleft = (x, 0)
-            x += b.rect.w + 16
+            x += b.rect.w + 12
         self.ui = UI(app, buttons)
 
     def enter(self):
@@ -201,10 +193,11 @@ class ResultsOverlay(Overlay):
         if k >= 1 and self.new_best and not self.celebrated:
             self.celebrated = True
             self.app.audio.play("powerup")
-            for i in range(3):
-                self.particles.emit(CENTER[0] + (i - 1) * 140, CENTER[1] - 70, 26, colors=theme.VIBRANT,
-                                    speed=(120, 380), life=(0.6, 1.3), size=(3, 6), gravity=500, drag=1.0,
-                                    kind="square", spin=(-400, 400))
+            for i in range(2):
+                self.particles.emit(CENTER[0] + (i * 2 - 1) * 120, CENTER[1] - 60, 16,
+                                    colors=[theme.ACCENT, theme.AMBER, theme.TEXT], speed=(90, 300),
+                                    life=(0.6, 1.2), size=(2.5, 4.5), gravity=520, drag=1.2, kind="square",
+                                    spin=(-360, 360))
         if self.closing:
             return
         if self.input.pressed("restart"):
@@ -220,56 +213,61 @@ class ResultsOverlay(Overlay):
     def draw(self, surf):
         self.draw_backdrop(surf)
         has_stats = bool(self.stats)
-        h = 440 + (64 if has_stats else 0) + (16 if self.subtitle else 0)
-        rect = self.panel_rect(560, h)
-        accent = theme.GREEN if self.won else self.info.color
-        self.draw_panel(surf, rect, accent)
-        y = rect.y + 56
-        draw_vtext(surf, self.title.upper(), (rect.centerx, y), 38, theme.TEXT, anchor="center", weight=1.2,
-                   glow=accent, glow_strength=0.55)
+        h = 372 + (78 if has_stats else 0) + (26 if self.subtitle else 0)
+        rect = self.panel_rect(520, h)
+        self.draw_panel(surf, rect)
+        y = rect.y + 40
+        draw_vtext(surf, self.info.title.upper(), (rect.centerx, y), 10, theme.TEXT_FAINT, anchor="center",
+                   weight=1.05)
+        y += 36
+        draw_vtext(surf, self.title, (rect.centerx, y), 28, theme.TEXT, anchor="center", weight=1.25)
+        y += 32
         if self.subtitle:
-            y += 46
-            draw_text(surf, self.subtitle, (rect.centerx, y), 16, theme.TEXT_DIM, anchor="center",
-                      max_width=rect.w - 60)
-            y += 40
-        else:
-            y += 70
-        draw_vtext(surf, self.info.score_label.upper(), (rect.centerx, y), 13, theme.TEXT_DIM, anchor="center")
-        y += 58
+            draw_text(surf, self.subtitle, (rect.centerx, y), 15, theme.TEXT_DIM, anchor="center",
+                      max_width=rect.w - 64)
+            y += 26
+        # the score
+        box = pygame.Rect(rect.x + 28, y + 6, rect.w - 56, 126)
+        draw.round_rect(surf, box, theme.SURFACE_2, theme.RADIUS_M)
+        draw_text(surf, self.info.score_label, (box.centerx, box.y + 24), 14, theme.TEXT_DIM, anchor="center")
         if isinstance(self.score, int | float):
             shown = self.shown_score if isinstance(self.score, float) else int(round(self.shown_score))
             label = self.info.fmt(shown if self.count_t < 1.2 else self.score, self.mode)
         else:
             label = str(self.score)
-        draw_vtext(surf, label, (rect.centerx, y), 64, theme.WHITE, anchor="center", weight=1.2, glow=accent,
-                   glow_strength=0.4)
-        y += 62
+        label, size = fit_vtext(label, 40, box.w - 40, 20, 1.25)
+        draw_vtext(surf, label, (box.centerx, box.y + 62), size, theme.TEXT, anchor="center", weight=1.25)
+        by = box.bottom - 22
         if self.new_best and self.celebrated:
-            badge = pygame.Rect(0, 0, 150, 30)
-            badge.center = (rect.centerx, y)
-            pulse = 0.5 + 0.5 * math.sin(self.time * 6)
-            draw.round_rect(surf, badge, theme.mix(theme.AMBER, theme.WHITE, 0.25 * pulse), 15)
-            draw_vtext(surf, "NEW BEST!", badge.center, 14, theme.TEXT_DARK, anchor="center", weight=1.1)
+            bw = measure("NEW BEST", 10, 1.1) + 22
+            badge = pygame.Rect(0, 0, bw, 22)
+            badge.center = (box.centerx, by)
+            draw.round_rect(surf, badge, theme.ACCENT, 11)
+            draw_vtext(surf, "NEW BEST", badge.center, 10, theme.TEXT_DARK, anchor="center", weight=1.15)
         elif self.best_value is not None:
-            draw_vtext(surf, f"BEST  {self.info.fmt(self.best_value, self.mode)}", (rect.centerx, y), 15, theme.TEXT_DIM,
-                       anchor="center")
-        y += 34
+            draw_text(surf, f"Best  {self.info.fmt(self.best_value, self.mode)}", (box.centerx, by), 14,
+                      theme.TEXT_FAINT, anchor="center")
+        y = box.bottom + 18
         if has_stats:
-            n = len(self.stats[:4])
-            cell = (rect.w - 80) // max(1, n)
-            for i, (lab, val) in enumerate(self.stats[:4]):
-                cx = rect.x + 40 + cell * i + cell // 2
-                draw_vtext(surf, str(val), (cx, y + 10), 22, theme.TEXT, anchor="center", weight=1.0)
-                draw_vtext(surf, str(lab).upper(), (cx, y + 36), 11, theme.TEXT_FAINT, anchor="center")
-            y += 64
+            items = self.stats[:4]
+            n = len(items)
+            cell = (rect.w - 56) // max(1, n)
+            for i, (lab, val) in enumerate(items):
+                cx = rect.x + 28 + cell * i + cell // 2
+                if i:
+                    pygame.draw.line(surf, theme.LINE, (rect.x + 28 + cell * i, y + 4), (rect.x + 28 + cell * i, y + 50))
+                vt, vs = fit_vtext(str(val), 18, cell - 16, 11, 1.1)
+                draw_vtext(surf, vt, (cx, y + 18), vs, theme.TEXT, anchor="center", weight=1.1)
+                draw_text(surf, str(lab), (cx, y + 42), 13, theme.TEXT_FAINT, anchor="center", max_width=cell - 12)
+            y += 70
         for b in self.ui.widgets:
-            b.rect.y = rect.bottom - 86
+            b.rect.y = rect.bottom - 100
         self.ui.draw(surf)
-        hint = "R RETRY   ·   ESC MENU" if self.input.last_device == "keyboard" else ""
-        if self.input.last_device == "gamepad":
-            hint = "A SELECT   ·   B MENU"
-        if hint:
-            draw_vtext(surf, hint, (rect.centerx, rect.bottom - 18), 11, theme.TEXT_FAINT, anchor="center")
+        dev = self.input.last_device
+        hints = [("R", "Retry"), ("Esc", "Menu")] if dev == "keyboard" else (
+            [("A", "Select"), ("B", "Menu")] if dev == "gamepad" else [])
+        if hints:
+            keycaps(surf, hints, (rect.centerx - keycaps_width(hints) // 2, rect.bottom - 26))
         self.particles.draw(surf)
 
 
@@ -281,20 +279,20 @@ class HelpOverlay(Overlay):
         super().__init__(app)
         self.info = info
         self.start_prompt = start_prompt
-        self.ui = UI(app, [Button((0, 0, 240, 52), "Let's play" if start_prompt else "Got it", self.close, "primary",
-                                  "play" if start_prompt else "check", info.color)])
+        self.ui = UI(app, [Button((0, 0, 220, 50), "Let's play" if start_prompt else "Got it", self.close, "primary",
+                                  "play" if start_prompt else "check")])
         self._layout()
 
     def _layout(self) -> None:
         """Size the panel so the whole description fits: widen it first, then tighten the control rows."""
         self.controls = self.info.controls[:8]
         n = len(self.controls)
-        lh = int(font(16).get_linesize() * 1.4 / 1.15)
+        lh = int(font(15).get_linesize() * 1.45 / 1.15)
         for pitch in (46, 40):
             room = HEIGHT - 40 - 116 - 14 - pitch * n - 90
             fit = max(3, room // lh)
             for width in (620, 720, 820):
-                lines = len(wrap(self.info.description, 16, width - 96))
+                lines = len(wrap(self.info.description, 15, width - 96))
                 if lines <= fit:
                     break
             if lines <= fit:
@@ -318,22 +316,24 @@ class HelpOverlay(Overlay):
         else:
             draw.dim(surf, int(150 * self.appear))
         rect = self.panel_rect(self.panel_w, self.panel_h)
-        self.draw_panel(surf, rect, self.info.color)
-        draw_vtext(surf, "HOW TO PLAY", (rect.centerx, rect.y + 44), 14, self.info.color, anchor="center", weight=1.0)
-        draw_vtext(surf, self.info.title.upper(), (rect.centerx, rect.y + 82), 32, theme.TEXT, anchor="center",
-                   weight=1.15)
-        used = draw_paragraph(surf, self.info.description, (rect.x + 48, rect.y + 116, rect.w - 96, 90), 16,
-                              theme.TEXT_DIM, align="center", max_lines=self.desc_lines)
-        y = rect.y + 130 + used
-        for key, action in self.controls:
-            row = pygame.Rect(rect.x + 48, y, rect.w - 96, self.pitch - 8)
-            draw.round_rect(surf, row, theme.SURFACE_2, 10)
-            kw = measure(key.upper(), 13, 1.0) + 24
-            chip = pygame.Rect(row.right - kw - 8, row.centery - 13, kw, 26)
-            draw.round_rect(surf, chip, theme.SURFACE_3, 8, 1, theme.BORDER)
-            draw_vtext(surf, key.upper(), chip.center, 13, theme.TEXT, anchor="center", weight=1.0)
-            draw_text(surf, action, (row.x + 16, row.centery), 15, theme.TEXT, anchor="midleft",
-                      max_width=row.w - kw - 40)
+        self.draw_panel(surf, rect)
+        draw_vtext(surf, "HOW TO PLAY", (rect.centerx, rect.y + 40), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
+        title, tsize = fit_vtext(self.info.title, 26, rect.w - 96, 16, 1.25)
+        draw_vtext(surf, title, (rect.centerx, rect.y + 76), tsize, theme.TEXT, anchor="center", weight=1.25)
+        used = draw_paragraph(surf, self.info.description, (rect.x + 48, rect.y + 112, rect.w - 96, 90), 15,
+                              theme.TEXT_DIM, line_height=1.45, align="center", max_lines=self.desc_lines)
+        y = rect.y + 126 + used
+        for i, (key, action) in enumerate(self.controls):
+            row = pygame.Rect(rect.x + 48, y, rect.w - 96, self.pitch - 6)
+            if i:
+                pygame.draw.line(surf, theme.LINE, (row.x, row.y - 3), (row.right, row.y - 3))
+            kt, ks = fit_vtext(key, 12, row.w // 2, 10, 1.05)
+            kw = measure(kt, ks, 1.05) + 20
+            chip = pygame.Rect(row.right - kw, row.centery - 13, kw, 26)
+            draw.round_rect(surf, chip, theme.SURFACE_3, 7)
+            draw_vtext(surf, kt, chip.center, ks, theme.TEXT, anchor="center", weight=1.05)
+            draw_text(surf, action, (row.x, row.centery), 15, theme.TEXT, anchor="midleft",
+                      max_width=row.w - kw - 24)
             y += self.pitch
         btn = self.ui.widgets[0]
         btn.rect.midbottom = (rect.centerx, rect.bottom - 22)
@@ -346,8 +346,8 @@ class ConfirmOverlay(Overlay):
         self.title = title
         self.message = message
         self.ui = UI(app, [
-            Button((0, 0, 170, 50), "Cancel", self.close, accent=theme.CYAN),
-            Button((0, 0, 170, 50), yes_label, lambda: self.close(on_yes), "danger" if danger else "primary"),
+            Button((0, 0, 160, 48), "Cancel", self.close),
+            Button((0, 0, 160, 48), yes_label, lambda: self.close(on_yes), "danger" if danger else "primary"),
         ])
 
     def update(self, dt):
@@ -362,15 +362,14 @@ class ConfirmOverlay(Overlay):
 
     def draw(self, surf):
         self.draw_backdrop(surf)
-        rect = self.panel_rect(480, 240)
-        self.draw_panel(surf, rect, theme.RED)
-        icons.draw_icon(surf, "info", (rect.centerx, rect.y + 44), 30, theme.AMBER)
-        draw_vtext(surf, self.title.upper(), (rect.centerx, rect.y + 88), 22, theme.TEXT, anchor="center", weight=1.1)
-        draw_paragraph(surf, self.message, (rect.x + 40, rect.y + 112, rect.w - 80, 50), 15, theme.TEXT_DIM,
-                       align="center")
+        rect = self.panel_rect(460, 220)
+        self.draw_panel(surf, rect)
+        draw_vtext(surf, self.title, (rect.centerx, rect.y + 48), 20, theme.TEXT, anchor="center", weight=1.2)
+        draw_paragraph(surf, self.message, (rect.x + 40, rect.y + 76, rect.w - 80, 60), 15, theme.TEXT_DIM,
+                       line_height=1.45, align="center")
         a, b = self.ui.widgets
-        a.rect.bottomright = (rect.centerx - 8, rect.bottom - 24)
-        b.rect.bottomleft = (rect.centerx + 8, rect.bottom - 24)
+        a.rect.bottomright = (rect.centerx - 6, rect.bottom - 24)
+        b.rect.bottomleft = (rect.centerx + 6, rect.bottom - 24)
         self.ui.draw(surf)
 
 
@@ -380,7 +379,7 @@ class Toast:
     def __init__(self):
         self.items: list[list] = []
 
-    def show(self, txt, color=theme.CYAN, icon=None, duration=2.2):
+    def show(self, txt, color=theme.ACCENT, icon=None, duration=2.2):
         # Repeating a message that is still on screen just keeps it up longer.
         for it in self.items:
             if it[0] == txt:
@@ -396,17 +395,16 @@ class Toast:
         self.items = [it for it in self.items if it[3] > 0]
 
     def draw(self, surf):
-        y = 24
+        y = 22
         for txt, color, icon, _left, _total, a in self.items:
-            label = txt.upper()
-            w = measure(label, 14, 1.0) + (64 if icon else 40)
-            rect = pygame.Rect(0, 0, w, 42)
-            rect.midtop = (WIDTH // 2, int(y - (1 - a) * 30))
-            draw.shadow(surf, rect, 21, 14, (0, 6), int(120 * a))
-            draw.round_rect(surf, rect, theme.SURFACE_2, 21, 1, color)
-            x = rect.x + 20
+            w = text_width(txt, 14) + (60 if icon else 36)
+            rect = pygame.Rect(0, 0, w, 40)
+            rect.midtop = (WIDTH // 2, int(y - (1 - a) * 24))
+            draw.shadow(surf, rect, 20, 14, (0, 6), int(110 * a))
+            draw.round_rect(surf, rect, theme.SURFACE_3, 20)
+            x = rect.x + 18
             if icon:
-                icons.draw_icon(surf, icon, (x + 10, rect.centery), 20, color)
-                x += 28
-            draw_vtext(surf, label, (x, rect.centery), 14, theme.TEXT, anchor="midleft", weight=1.0)
-            y += 52
+                icons.draw_icon(surf, icon, (x + 9, rect.centery), 18, color)
+                x += 26
+            draw_text(surf, txt, (x, rect.centery), 14, theme.TEXT, anchor="midleft")
+            y += 48

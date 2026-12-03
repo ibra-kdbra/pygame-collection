@@ -148,8 +148,11 @@ def glow_surface(radius: int, color, strength: float = 1.0, falloff: float = 2.2
     return cached(key, make)
 
 
+GLOW_SCALE = 0.7   # one knob for how much additive light the whole app uses
+
+
 def glow(surf, pos, radius, color, strength=1.0):
-    g = glow_surface(radius, color, strength)
+    g = glow_surface(radius, color, strength * GLOW_SCALE)
     surf.blit(g, (pos[0] - g.get_width() // 2, pos[1] - g.get_height() // 2), special_flags=pygame.BLEND_ADD)
 
 
@@ -314,7 +317,7 @@ def arc(surf, color, center, radius, start, end, width=3, segments=None):
     polyline(surf, color, pts, width)
 
 
-def dim(surf, alpha=150, color=(6, 8, 16)):
+def dim(surf, alpha=150, color=(8, 8, 10)):
     overlay = cached(("dim", surf.get_size(), alpha, color), lambda: _dim_surface(surf.get_size(), alpha, color))
     surf.blit(overlay, (0, 0))
 

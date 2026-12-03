@@ -220,65 +220,82 @@ class GameScene(Scene):
     # ------------------------------------------------------------------ HUD helpers
     def draw_score(self, surf, value=None, center=(WIDTH // 2, 54), size=44, label: str | None = None,
                    color=theme.TEXT, glow=None) -> None:
+        """Big centred score. ``glow`` is accepted for older call sites and ignored."""
         value = self.score if value is None else value
-        draw_vtext(surf, self.info.fmt(value, self.mode), center, size, color, anchor="center", weight=1.1,
-                   glow=glow or self.info.color, glow_strength=0.5, shadow=True)
+        draw_vtext(surf, self.info.fmt(value, self.mode), center, size, color, anchor="center", weight=1.2,
+                   shadow=True)
         if label:
-            draw_vtext(surf, label.upper(), (center[0], center[1] + size * 0.62 + 10), 12, theme.TEXT_DIM, anchor="center")
+            draw_vtext(surf, label.upper(), (center[0], center[1] + size * 0.62 + 12), 10, theme.TEXT_DIM,
+                       anchor="center", weight=1.05)
 
     def draw_best(self, surf, pos=(WIDTH - 28, 28), anchor="topright") -> None:
         best = self.best
         if best is not None:
-            draw_vtext(surf, f"BEST {self.info.fmt(best, self.mode)}", pos, 15, theme.TEXT_DIM, anchor=anchor)
+            draw_vtext(surf, f"Best  {self.info.fmt(best, self.mode)}", pos, 14, theme.TEXT_DIM, anchor=anchor,
+                       weight=1.05)
 
     def draw_prompt(self, surf, txt="Press Space or click to start", y=HEIGHT - 110, color=theme.TEXT) -> None:
-        """Pulsing "press to start" pill."""
+        """Gently pulsing "press to start" pill."""
         import math
 
-        a = 0.55 + 0.45 * (0.5 + 0.5 * math.sin(self.time * 4))
-        label = txt.upper()
         from ..gfx.text import measure
 
-        w = measure(label, 16, 1.0) + 48
-        rect = pygame.Rect(0, 0, w, 44)
+        a = 0.72 + 0.28 * (0.5 + 0.5 * math.sin(self.time * 3.2))
+        w = measure(txt, 14, 1.05) + 44
+        rect = pygame.Rect(0, 0, w, 42)
         rect.center = (WIDTH // 2, y)
-        draw.round_rect(surf, rect, (*theme.SURFACE, int(210 * a)), 22, 1, (*theme.BORDER, int(255 * a)))
-        draw_vtext(surf, label, rect.center, 16, color, anchor="center", weight=1.0, alpha=int(255 * a))
+        draw.round_rect(surf, rect, (*theme.SURFACE_2, int(235 * a)), 21)
+        draw_vtext(surf, txt, rect.center, 14, color, anchor="center", weight=1.05, alpha=int(255 * a))
+
+    def side_slot(self, field: pygame.Rect, index: int) -> pygame.Rect:
+        """Rect of the ``index``-th stat box in the right-hand panel (see :meth:`draw_side_panels`)."""
+        right = pygame.Rect(field.right, 0, WIDTH - field.right, HEIGHT)
+        box = pygame.Rect(0, 0, right.w - 70, 74)
+        box.midtop = (right.centerx, 70 + 86 * index)
+        return box
+
+    def draw_stat_box(self, surf, box: pygame.Rect, label: str, value=None, color=theme.TEXT, size: float = 24
+                      ) -> None:
+        """One stat tile: a small caps label over a value. Leave ``value`` out to draw your own content."""
+        from ..ui.hud import stat
+
+        stat(surf, box, label, value, color, size)
 
     def draw_side_panels(self, surf, field: pygame.Rect, stats: list | None = None) -> None:
-        """For portrait games: title + controls on the left, stats on the right."""
+        """For portrait games: title, tagline and controls on the left, stats on the right."""
         left = pygame.Rect(0, 0, field.x, HEIGHT)
-        right = pygame.Rect(field.right, 0, WIDTH - field.right, HEIGHT)
         if left.w < 160:
             return
-        cx = left.centerx
-        inner = left.w - 70
-        title, tsize = fit_vtext(self.info.title.upper(), 26, inner, min_size=16, weight=1.1)
-        draw_vtext(surf, title, (cx, 70), tsize, theme.TEXT, anchor="center", weight=1.1,
-                   glow=self.info.color, glow_strength=0.6)
-        # The tagline is a sentence: wrap it in the body face instead of truncating.
-        used = draw_paragraph(surf, self.info.tagline, (left.x + 35, 96, inner, 60), 15, theme.TEXT_DIM,
-                              line_height=1.3, align="center", max_lines=2)
-        y = max(170, 96 + used + 28)
-        for key, action in self.info.controls[:7]:
-            box = pygame.Rect(0, 0, inner, 46)
-            box.midtop = (cx, y)
-            draw.round_rect(surf, box, (*theme.SURFACE, 200), 12)
-            draw_text(surf, action, (box.x + 14, box.y + 5), 14, theme.TEXT_DIM, max_width=box.w - 28)
-            ktxt, ksize = fit_vtext(key.upper(), 12, box.w - 28, min_size=12)
-            draw_vtext(surf, ktxt, (box.x + 14, box.y + 32), ksize, theme.TEXT, anchor="midleft")
-            y += 54
-        cx = right.centerx
-        y = 70
+        x = left.x + 32
+        inner = left.w - 64
+        title, tsize = fit_vtext(self.info.title, 22, inner, min_size=14, weight=1.2)
+        draw_vtext(surf, title, (x, 58), tsize, theme.TEXT, weight=1.2)
+        used = draw_paragraph(surf, self.info.tagline, (x, 92, inner, 64), 14, theme.TEXT_DIM, line_height=1.4,
+                              max_lines=3)
+        y = 92 + used + 26
+        controls = self.info.controls[:7]
+        if controls:
+            draw_vtext(surf, "CONTROLS", (x, y), 10, theme.TEXT_FAINT, weight=1.05)
+            y += 24
+        for i, (key, action) in enumerate(controls):
+            if i:
+                pygame.draw.line(surf, theme.LINE, (x, y - 7), (x + inner, y - 7))
+            draw_text(surf, action, (x, y), 13, theme.TEXT_DIM, max_width=inner)
+            ktxt, ksize = fit_vtext(key, 11, inner - 16, min_size=9, weight=1.05)
+            kw = measure_key(ktxt, ksize)
+            chip = pygame.Rect(x, y + 21, kw, 20)
+            draw.round_rect(surf, chip, theme.SURFACE_2, 5)
+            draw_vtext(surf, ktxt, chip.center, ksize, theme.TEXT, anchor="center", weight=1.05)
+            y += 56
         rows = [(self.info.score_label, self.info.fmt(self.score, self.mode))]
         if self.best is not None:
             rows.append(("Best", self.info.fmt(self.best, self.mode)))
         rows += stats or []
-        for label, value in rows:
-            box = pygame.Rect(0, 0, right.w - 70, 74)
-            box.midtop = (cx, y)
-            draw.round_rect(surf, box, (*theme.SURFACE, 200), 14)
-            draw_vtext(surf, str(label).upper(), (box.centerx, box.y + 20), 12, theme.TEXT_DIM, anchor="center")
-            vtxt, vsize = fit_vtext(str(value), 26, box.w - 24, min_size=14, weight=1.1)
-            draw_vtext(surf, vtxt, (box.centerx, box.y + 48), vsize, theme.TEXT, anchor="center", weight=1.1)
-            y += 86
+        for i, (label, value) in enumerate(rows):
+            self.draw_stat_box(surf, self.side_slot(field, i), label, value)
+
+
+def measure_key(text: str, size: float) -> int:
+    from ..gfx.text import measure
+
+    return measure(text, size, 1.05) + 14

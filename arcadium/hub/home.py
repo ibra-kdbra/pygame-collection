@@ -21,20 +21,23 @@ from ..core.scene import Scene
 from ..core.tween import clamp, damp, out_cubic
 from ..games.base import GameInfo, discover
 from ..gfx import draw, icons, theme
-from ..gfx.fx import Backdrop
+from ..gfx.fx import Ambient
 from ..gfx.text import draw_paragraph, draw_text, draw_vtext, fit_vtext, measure, text_width
 from ..ui import UI, Button, Choice, IconButton
+from ..ui.hud import keycaps
 
-GRID = pygame.Rect(40, 160, 760, 528)
-DETAIL = pygame.Rect(828, 104, 412, 584)
+GRID = pygame.Rect(40, 166, 760, 522)
+DETAIL = pygame.Rect(828, 92, 412, 596)
 COLS = 4
-CARD_PAD = 40   # room around a cached card for its shadow and selection ring
-CARD_W, CARD_H, GAP = 178, 168, 16
+CARD_PAD = 24   # room around a cached card for its shadow and selection ring
+CARD_W, CARD_H, GAP = 178, 170, 16
 THUMB_H = 112
 ROW_H = CARD_H + GAP
+TAB_Y = 112     # centre line of the category tabs
+RULE_Y = 136    # hairline under the tabs
 
-TABS = [("all", "All", theme.CYAN)] + [(k, v[0], v[1]) for k, v in
-                                       ((c, theme.CATEGORIES[c]) for c in theme.CATEGORY_ORDER)] + [
+TABS = [("all", "All", theme.ACCENT)] + [(k, v[0], v[1]) for k, v in
+                                         ((c, theme.CATEGORIES[c]) for c in theme.CATEGORY_ORDER)] + [
     ("fav", "Favorites", theme.PINK)]
 
 
@@ -53,8 +56,8 @@ def render_thumbnail(info: GameInfo, size, t: float) -> pygame.Surface:
 
 def _placeholder(surf, info):
     w, h = surf.get_size()
-    surf.blit(draw.vgradient((w, h), theme.shade(info.color, 0.35), theme.BG), (0, 0))
-    icons.draw_icon(surf, "joystick", (w // 2, h // 2), int(h * 0.45), theme.shade(info.color, 1.1))
+    surf.blit(draw.vgradient((w, h), theme.shade(info.color, 0.3), theme.BG_2), (0, 0))
+    icons.draw_icon(surf, "joystick", (w // 2, h // 2), int(h * 0.4), theme.shade(info.color, 0.9))
 
 
 def rounded(surf: pygame.Surface, radius: int, top_only: bool = False) -> pygame.Surface:
@@ -90,7 +93,7 @@ class HomeScene(Scene):
     def __init__(self, app):
         super().__init__(app)
         self.games = discover()
-        self.backdrop = Backdrop(seed=4)
+        self.backdrop = Ambient()
         self.tab = 0
         self.tab_x = 0.0
         self.tab_w = 0.0
@@ -107,19 +110,20 @@ class HomeScene(Scene):
         self._thumbs: dict[str, pygame.Surface] = {}
         self._cards: OrderedDict = OrderedDict()
         self._tab_rects: list[pygame.Rect] = []
-        self.preview = pygame.Surface((DETAIL.w - 32, 178))
-        self._preview_mask = draw.round_rect_surface(self.preview.get_size(), 14, (255, 255, 255, 255))
+        self.preview = pygame.Surface((DETAIL.w - 32, 196))
+        self._preview_mask = draw.round_rect_surface(self.preview.get_size(), theme.RADIUS_M, (255, 255, 255, 255))
         self._preview_out = pygame.Surface(self.preview.get_size(), pygame.SRCALPHA)
-        self.search_rect = pygame.Rect(DETAIL.x, 26, DETAIL.w - 64, 42)
+        self.search_rect = pygame.Rect(DETAIL.x, 28, DETAIL.w - 60, 40)
 
-        self.play_btn = Button((DETAIL.x + 20, DETAIL.bottom - 76, DETAIL.w - 104, 56), "Play", self.play, "primary",
-                               "play", size=22)
-        self.fav_btn = IconButton((DETAIL.right - 48, DETAIL.bottom - 48), "heart_outline", self.toggle_fav, 26,
+        self.play_btn = Button((DETAIL.x + 20, DETAIL.bottom - 72, DETAIL.w - 96, 52), "Play", self.play, "primary",
+                               "play", size=17)
+        self.fav_btn = IconButton((DETAIL.right - 46, DETAIL.bottom - 46), "heart_outline", self.toggle_fav, 26,
                                   accent=theme.PINK, active_icon="heart", active_color=theme.PINK)
-        self.mode_choice = Choice((DETAIL.x + 20, DETAIL.bottom - 136, DETAIL.w - 40, 48), "Mode", ["-"], 0,
+        self.mode_choice = Choice((DETAIL.x + 20, DETAIL.bottom - 128, DETAIL.w - 40, 46), "Mode", ["-"], 0,
                                   self.set_mode)
-        self.gear = IconButton((WIDTH - 46, 47), "settings", self.open_settings, 22, tooltip="Settings")
+        self.gear = IconButton((WIDTH - 60, 48), "settings", self.open_settings, 20, tooltip="Settings")
         self.ui = UI(app, [self.play_btn, self.fav_btn, self.mode_choice, self.gear])
+        self.ui.keyboard = False   # arrows browse the grid; the panel has its own shortcuts
         self._layout_tabs()
         self._apply_filter(keep=None)
         self._sync_detail()
@@ -129,14 +133,11 @@ class HomeScene(Scene):
         x = GRID.x
         self._tab_rects = []
         for i, (_key, label, _color) in enumerate(TABS):
-            if label == "Favorites":
-                w = 52
-            else:
-                w = measure(label.upper(), 14, 1.0) + 32
-            self._tab_rects.append(pygame.Rect(x, 108, w, 36))
-            x += w + 8
+            w = 22 if label == "Favorites" else measure(label, 14, 1.05)
+            self._tab_rects.append(pygame.Rect(x - 10, TAB_Y - 18, w + 20, 36))
+            x += w + 30
             if i == 0:
-                self.tab_x, self.tab_w = self._tab_rects[0].x, self._tab_rects[0].w
+                self.tab_x, self.tab_w = float(x - w - 30), float(w)
 
     def _apply_filter(self, keep: str | None = None):
         key = TABS[self.tab][0]
@@ -182,20 +183,19 @@ class HomeScene(Scene):
             self.fav_btn.visible = False
             return
         self.play_btn.enabled = True
-        self.play_btn.accent = g.color
+        self.backdrop.set_color(g.color)
         self.fav_btn.visible = True
         self.fav_btn.active = self.app.storage.is_favorite(g.id)
         if g.modes:
             self.mode_choice.visible = True
             self.mode_choice.options = list(g.modes)
-            self.mode_choice.accent = g.color
             saved = self.app.storage.game(g.id).get("mode")
             self.mode_choice.index = g.modes.index(saved) if saved in g.modes else g.default_mode
         else:
             self.mode_choice.visible = False
 
     def _card_surface(self, g: GameInfo, hq: float, selected: bool) -> pygame.Surface:
-        """Whole card (shadow, body, thumbnail, labels, ring) as one surface.
+        """Whole card (shadow, thumbnail, labels, ring) as one surface.
 
         Resting cards are cached, so a full grid costs one blit per card;
         only cards mid hover-animation are composed fresh.
@@ -203,8 +203,9 @@ class HomeScene(Scene):
         store = self.app.storage
         mode = store.game(g.id).get("mode") if g.modes else None
         best = store.best(g.id, mode)
-        badge = g.fmt(best, mode) if best is not None else ("NEW" if store.plays(g.id) == 0 else "")
-        key = (g.id, hq, selected, store.is_favorite(g.id), badge)
+        fav = store.is_favorite(g.id)
+        meta = g.fmt(best, mode) if best is not None else ""
+        key = (g.id, hq, selected, fav, meta)
         resting = hq in (0.0, 1.0)
         if resting:
             hit = self._cards.get(key)
@@ -212,40 +213,38 @@ class HomeScene(Scene):
                 self._cards.move_to_end(key)
                 return hit
         surf = pygame.Surface((CARD_W + CARD_PAD * 2, CARD_H + CARD_PAD * 2), pygame.SRCALPHA)
-        body = pygame.Rect(CARD_PAD, CARD_PAD, CARD_W, CARD_H)
-        lift = int(5 * hq)
-        draw.shadow(surf, body, 16, blur=16, offset=(0, 8 + lift // 2), alpha=int(70 + 60 * hq))
-        draw.round_rect(surf, body, theme.mix(theme.SURFACE, theme.SURFACE_2, hq), 16, 1,
-                        theme.mix(theme.BORDER, g.color, 0.9 if selected else 0.4 * hq))
-        surf.blit(self._thumb(g), body.topleft)
-        ty = body.y + THUMB_H + 13
-        title, tsize = fit_vtext(g.card_title, 14, CARD_W - 28, 11, 1.05)
-        draw_vtext(surf, title, (body.x + 14, ty), tsize, theme.TEXT, weight=1.05)
-        cat_label, cat_color = theme.CATEGORIES.get(g.category, ("", theme.TEXT_DIM))
-        ry = body.bottom - 17
-        draw.circle(surf, cat_color, (body.x + 18, ry), 4)
-        draw_vtext(surf, cat_label.upper(), (body.x + 28, ry), 12, theme.TEXT_DIM, anchor="midleft")
-        if badge == "NEW":
-            chip = pygame.Rect(body.right - 52, ry - 10, 40, 20)
-            draw.round_rect(surf, chip, theme.shade(g.color, 0.4), 10)
-            draw_vtext(surf, "NEW", chip.center, 12, theme.shade(g.color, 1.3), anchor="center", weight=1.0)
-        elif badge:
-            draw_vtext(surf, badge, (body.right - 14, ry), 12, theme.TEXT_DIM, anchor="midright")
-        if store.is_favorite(g.id):
-            draw.circle(surf, (*theme.BG, 200), (body.right - 20, body.y + 20), 14)
-            icons.draw_icon(surf, "heart", (body.right - 20, body.y + 21), 16, theme.PINK)
+        thumb = pygame.Rect(CARD_PAD, CARD_PAD, CARD_W, THUMB_H)
+        draw.shadow(surf, thumb, theme.RADIUS_M, blur=12, offset=(0, 5 + int(3 * hq)), alpha=int(80 + 50 * hq))
+        surf.blit(self._thumb(g), thumb.topleft)
+        if hq < 1:
+            # resting thumbnails sit back a little; the selected one is shown at full strength
+            draw.round_rect(surf, thumb, (0, 0, 0, int(56 * (1 - hq))), theme.RADIUS_M)
+        if fav:
+            draw.circle(surf, (*theme.BG, 215), (thumb.right - 18, thumb.y + 18), 12)
+            icons.draw_icon(surf, "heart", (thumb.right - 18, thumb.y + 19), 14, theme.PINK)
         if selected:
-            draw.outline_rect(surf, body.inflate(8, 8), (*g.color, 255), 20, 2)
+            draw.outline_rect(surf, thumb.inflate(8, 8), (*theme.FOCUS, 255), theme.RADIUS_M + 4, 2)
+        ty = thumb.bottom + 14
+        title, tsize = fit_vtext(g.card_title, 13, CARD_W - 4, 11, 1.05)
+        draw_vtext(surf, title, (thumb.x + 2, ty), tsize, theme.TEXT if (selected or hq > 0.5) else theme.mix(
+            theme.TEXT, theme.TEXT_DIM, 0.35), weight=1.05)
+        cat_label, cat_color = theme.CATEGORIES.get(g.category, ("Game", theme.TEXT_DIM))
+        my = thumb.bottom + 46
+        draw.circle(surf, cat_color, (thumb.x + 5, my), 3)
+        draw_text(surf, cat_label, (thumb.x + 14, my), 13, theme.TEXT_FAINT, anchor="midleft")
+        if meta:
+            draw_text(surf, meta, (thumb.right - 2, my), 13, theme.TEXT_DIM, anchor="midright",
+                      max_width=CARD_W - 80)
         if resting:
             self._cards[key] = surf
-            while len(self._cards) > 40:
+            while len(self._cards) > 48:
                 self._cards.popitem(last=False)
         return surf
 
     def _thumb(self, g: GameInfo) -> pygame.Surface:
         surf = self._thumbs.get(g.id)
         if surf is None:
-            surf = rounded(render_thumbnail(g, (CARD_W, THUMB_H), 1.2), 14, top_only=True)
+            surf = rounded(render_thumbnail(g, (CARD_W, THUMB_H), 1.2), theme.RADIUS_M)
             self._thumbs[g.id] = surf
         return surf
 
@@ -408,8 +407,8 @@ class HomeScene(Scene):
             want = 1.0 if (i == self.sel or i == self.hover_index) else 0.0
             self.card_hover[i] = damp(self.card_hover[i], want, 16, dt)
         cur = self._tab_rects[self.tab]
-        self.tab_x = damp(self.tab_x, cur.x, 18, dt)
-        self.tab_w = damp(self.tab_w, cur.w, 18, dt)
+        self.tab_x = damp(self.tab_x, cur.x + 10, 18, dt)
+        self.tab_w = damp(self.tab_w, cur.w - 20, 18, dt)
         self.ui.update(dt)
 
     def _update_search(self, inp):
@@ -459,57 +458,61 @@ class HomeScene(Scene):
         self.ui.draw(surf)
 
     def _draw_header(self, surf):
-        logo = draw_vtext(surf, "ARCADIUM", (40, 47), 30, theme.TEXT, anchor="midleft", weight=1.15, tracking=1.9,
-                          glow=theme.CYAN, glow_strength=0.35)
-        draw_vtext(surf, f"{len(self.games)} ORIGINAL GAMES", (logo.right + 18, 47), 12, theme.TEXT_DIM,
-                   anchor="midleft", tracking=2.0)
+        mark = pygame.Rect(GRID.x, 48 - 15, 30, 30)
+        surf.blit(logo_mark(30), mark)
+        draw_vtext(surf, "Arcadium", (mark.right + 12, 48), 19, theme.TEXT, anchor="midleft", weight=1.2)
         # search box
         r = self.search_rect
         active = self.searching
-        draw.round_rect(surf, r, theme.SURFACE if not active else theme.SURFACE_2, 21, 1,
-                        theme.CYAN if active else theme.BORDER)
-        icons.draw_icon(surf, "search", (r.x + 24, r.centery), 18, theme.CYAN if active else theme.TEXT_DIM)
+        hover = r.collidepoint(self.input.mouse_pos) and self.input.last_device == "mouse"
+        fill = theme.SURFACE_3 if active else (theme.mix(theme.SURFACE_2, theme.SURFACE_3, 0.5) if hover
+                                              else theme.SURFACE_2)
+        draw.round_rect(surf, r, fill, r.h // 2)
+        if active:
+            draw.outline_rect(surf, r, (*theme.FOCUS, 120), r.h // 2, 1)
+        icons.draw_icon(surf, "search", (r.x + 22, r.centery), 16, theme.TEXT_DIM if active else theme.TEXT_FAINT)
+        caret = active and int(self.time * 2) % 2 == 0
         if self.query:
-            draw_text(surf, self.query, (r.x + 44, r.centery), 16, theme.TEXT, anchor="midleft")
-            if active and int(self.time * 2) % 2 == 0:
-                cx = r.x + 46 + text_width(self.query, 16)
-                pygame.draw.line(surf, theme.CYAN, (cx, r.centery - 10), (cx, r.centery + 10), 2)
+            draw_text(surf, self.query, (r.x + 40, r.centery), 15, theme.TEXT, anchor="midleft")
+            if caret:
+                cx = r.x + 42 + text_width(self.query, 15)
+                pygame.draw.line(surf, theme.ACCENT, (cx, r.centery - 9), (cx, r.centery + 9), 2)
         else:
             hint = "Type to search" if active else "Search games"
-            draw_text(surf, hint, (r.x + 44, r.centery), 16, theme.TEXT_FAINT, anchor="midleft")
+            draw_text(surf, hint, (r.x + 40, r.centery), 15, theme.TEXT_FAINT, anchor="midleft")
             if not active and self.input.last_device == "keyboard":
-                chip = pygame.Rect(r.right - 38, r.centery - 12, 24, 24)
+                chip = pygame.Rect(r.right - 34, r.centery - 11, 22, 22)
                 draw.round_rect(surf, chip, theme.SURFACE_3, 6)
-                draw_vtext(surf, "/", chip.center, 12, theme.TEXT_DIM, anchor="center")
-            elif active and int(self.time * 2) % 2 == 0:
-                pygame.draw.line(surf, theme.CYAN, (r.x + 44, r.centery - 10), (r.x + 44, r.centery + 10), 2)
+                draw_vtext(surf, "/", chip.center, 11, theme.TEXT_DIM, anchor="center")
+            elif caret:
+                pygame.draw.line(surf, theme.ACCENT, (r.x + 40, r.centery - 9), (r.x + 40, r.centery + 9), 2)
 
     def _draw_tabs(self, surf):
-        sel_color = TABS[self.tab][2]
-        pill = pygame.Rect(int(self.tab_x), 108, int(self.tab_w), 36)
-        draw.round_rect(surf, pill, theme.shade(sel_color, 0.3), 18, 1, sel_color)
+        pygame.draw.line(surf, theme.LINE, (GRID.x, RULE_Y), (GRID.right, RULE_Y))
+        bar = pygame.Rect(round(self.tab_x), RULE_Y - 1, max(4, round(self.tab_w)), 3)
+        draw.round_rect(surf, bar, theme.ACCENT, 1)
         for i, ((key, label, _color), r) in enumerate(zip(TABS, self._tab_rects, strict=False)):
             active = i == self.tab
             hover = r.collidepoint(self.input.mouse_pos) and self.input.last_device == "mouse"
             fg = theme.TEXT if active else (theme.TEXT_DIM if hover else theme.TEXT_FAINT)
             if key == "fav":
-                icons.draw_icon(surf, "heart" if active else "heart_outline", r.center, 18,
-                                theme.PINK if active or hover else theme.TEXT_FAINT)
+                icons.draw_icon(surf, "heart" if active else "heart_outline", (r.centerx, TAB_Y), 18,
+                                theme.PINK if active else fg)
             else:
-                draw_vtext(surf, label.upper(), r.center, 14, fg, anchor="center", weight=1.0)
+                draw_vtext(surf, label, (r.centerx, TAB_Y), 14, fg, anchor="center", weight=1.05)
         count = len(self.filtered)
-        draw_vtext(surf, f"{count} GAME{'S' if count != 1 else ''}", (GRID.right, 126), 12, theme.TEXT_FAINT,
-                   anchor="midright")
+        draw_text(surf, f"{count} game{'s' if count != 1 else ''}", (GRID.right, TAB_Y), 14, theme.TEXT_FAINT,
+                  anchor="midright")
 
     def _draw_grid(self, surf):
         clip = GRID.inflate(24, 24)
-        clip.h = HEIGHT - clip.y - 26
+        clip.h = HEIGHT - clip.y - 30
         # Once scrolled, cut the cards along a fixed line under the tabs so
         # they never collide with them; a soft shade marks hidden content.
         scrolled_top = self.scroll > 1
         more_below = self.scroll < self._max_scroll() - 1
         if scrolled_top:
-            cut = GRID.y - 6
+            cut = RULE_Y + 2
             clip.h -= cut - clip.y
             clip.y = cut
         surf.set_clip(clip)
@@ -525,7 +528,7 @@ class HomeScene(Scene):
             h = self.card_hover[i] if i < len(self.card_hover) else 0.0
             hq = round(h * 6) / 6
             selected = i == self.sel
-            body = r.move(0, -int(5 * hq) + int((1 - out_cubic(appear)) * 24))
+            body = r.move(0, -int(3 * hq) + int((1 - out_cubic(appear)) * 18))
             card = self._card_surface(g, hq, selected)
             if appear < 1:
                 card = card.copy()
@@ -541,35 +544,35 @@ class HomeScene(Scene):
         rows = math.ceil(len(self.filtered) / COLS)
         content = rows * ROW_H - GAP
         if content > GRID.h:
-            track = pygame.Rect(GRID.right + 10, GRID.y, 4, GRID.h)
-            draw.round_rect(surf, track, theme.SURFACE_2, 2)
+            track = pygame.Rect(GRID.right + 12, GRID.y, 3, GRID.h)
+            draw.round_rect(surf, track, theme.SURFACE_2, 1)
             th = max(40, int(GRID.h * GRID.h / content))
             ty = GRID.y + int((GRID.h - th) * (self.scroll / max(1, content - GRID.h)))
-            draw.round_rect(surf, (track.x, ty, 4, th), theme.TEXT_FAINT, 2)
+            draw.round_rect(surf, (track.x, ty, 3, th), theme.TEXT_FAINT, 1)
 
     def _draw_empty(self, surf):
         key = TABS[self.tab][0]
-        cx, cy = GRID.centerx, GRID.y + 170
+        cx, cy = GRID.centerx, GRID.y + 150
         if self.query:
-            icons.draw_icon(surf, "search", (cx, cy), 48, theme.TEXT_FAINT)
-            draw_vtext(surf, "NO MATCHES", (cx, cy + 56), 20, theme.TEXT, anchor="center")
-            draw_text(surf, f"Nothing matches “{self.query}”. Press Esc to clear the search.", (cx, cy + 88), 16,
+            icons.draw_icon(surf, "search", (cx, cy), 40, theme.TEXT_FAINT)
+            draw_vtext(surf, "No matches", (cx, cy + 52), 20, theme.TEXT, anchor="center", weight=1.1)
+            draw_text(surf, f"Nothing matches “{self.query}”. Press Esc to clear the search.", (cx, cy + 84), 15,
                       theme.TEXT_DIM, anchor="center")
         elif key == "fav":
-            icons.draw_icon(surf, "heart_outline", (cx, cy), 48, theme.PINK)
-            draw_vtext(surf, "NO FAVORITES YET", (cx, cy + 56), 20, theme.TEXT, anchor="center")
-            draw_text(surf, "Press F (or the heart button) on any game to pin it here.", (cx, cy + 88), 16,
+            icons.draw_icon(surf, "heart_outline", (cx, cy), 40, theme.TEXT_FAINT)
+            draw_vtext(surf, "No favorites yet", (cx, cy + 52), 20, theme.TEXT, anchor="center", weight=1.1)
+            draw_text(surf, "Press F, or the heart next to Play, to keep a game here.", (cx, cy + 84), 15,
                       theme.TEXT_DIM, anchor="center")
         else:
-            draw_vtext(surf, "NOTHING HERE YET", (cx, cy + 20), 20, theme.TEXT_DIM, anchor="center")
+            draw_vtext(surf, "Nothing here yet", (cx, cy + 20), 20, theme.TEXT_DIM, anchor="center", weight=1.1)
 
     def _draw_detail(self, surf, motion: bool):
         r = DETAIL
-        draw.shadow(surf, r, theme.RADIUS_L, blur=24, offset=(0, 12), alpha=120)
-        draw.round_rect(surf, r, theme.SURFACE, theme.RADIUS_L, 1, theme.BORDER)
+        draw.shadow(surf, r, theme.RADIUS_L, blur=24, offset=(0, 10), alpha=90)
+        draw.round_rect(surf, r, theme.SURFACE, theme.RADIUS_L)
         g = self.current
         if g is None:
-            draw_vtext(surf, "SELECT A GAME", r.center, 18, theme.TEXT_FAINT, anchor="center")
+            draw_text(surf, "Select a game", r.center, 16, theme.TEXT_FAINT, anchor="center")
             return
         # live preview
         pr = pygame.Rect(r.x + 16, r.y + 16, r.w - 32, self.preview.get_height())
@@ -586,67 +589,73 @@ class HomeScene(Scene):
         out.blit(self.preview, (0, 0))
         out.blit(self._preview_mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
         k = out_cubic(clamp(self.detail_anim))
-        if k < 1:
-            out.set_alpha(int(120 + 135 * k))
-        else:
-            out.set_alpha(255)
+        out.set_alpha(int(120 + 135 * k) if k < 1 else 255)
         surf.blit(out, pr)
-        draw.outline_rect(surf, pr, (*g.color, 90), 14, 1)
         # text block slides in on selection change
-        dy = int((1 - k) * 10)
+        dy = int((1 - k) * 8)
         alpha = int(255 * k)
-        y = pr.bottom + 20 + dy
+        x = r.x + 22
+        inner = r.w - 44
+        y = pr.bottom + 26 + dy
         cat_label, cat_color = theme.CATEGORIES.get(g.category, ("Game", theme.TEXT_DIM))
-        chip_w = measure(cat_label.upper(), 12, 1.0) + 24
-        chip = pygame.Rect(r.x + 20, y - 12, chip_w, 24)
-        draw.round_rect(surf, chip, theme.shade(cat_color, 0.32), 12)
-        draw_vtext(surf, cat_label.upper(), chip.center, 12, theme.shade(cat_color, 1.25), anchor="center", weight=1.0,
-                   alpha=alpha)
+        draw.circle(surf, cat_color, (x + 3, y), 3)
+        cat = draw_text(surf, cat_label, (x + 13, y), 13, theme.TEXT_DIM, anchor="midleft", alpha=alpha)
         if g.year_style:
-            draw_text(surf, g.year_style, (chip.right + 10, chip.centery), 14, theme.TEXT_FAINT, anchor="midleft",
-                      alpha=alpha, max_width=r.right - chip.right - 30)
-        y += 26
-        title, tsize = fit_vtext(g.title.upper(), 26, r.w - 40, 18, 1.12)
-        draw_vtext(surf, title, (r.x + 20, y), tsize, theme.TEXT, weight=1.12, alpha=alpha)
+            draw_text(surf, f"·  {g.year_style}", (cat.right + 8, y), 13, theme.TEXT_FAINT, anchor="midleft",
+                      alpha=alpha, max_width=r.right - cat.right - 30)
+        y += 20
+        title, tsize = fit_vtext(g.title, 24, inner, 16, 1.2)
+        draw_vtext(surf, title, (x, y), tsize, theme.TEXT, weight=1.2, alpha=alpha)
         y += 36
-        draw_text(surf, g.tagline, (r.x + 20, y), 16, theme.shade(g.color, 1.25), alpha=alpha, max_width=r.w - 40)
+        draw_text(surf, g.tagline, (x, y), 16, theme.TEXT, alpha=alpha, max_width=inner)
         y += 30
-        stats_y = (self.mode_choice.rect.y if self.mode_choice.visible else self.play_btn.rect.y) - 58
-        lines_room = max(1, (stats_y - 14 - y) // 21)
-        draw_paragraph(surf, g.description, (r.x + 20, y, r.w - 40, stats_y - y), 15, theme.TEXT_DIM,
+        stats_y = (self.mode_choice.rect.y if self.mode_choice.visible else self.play_btn.rect.y) - 64
+        lh = int(text_line(14) * 1.45)
+        lines_room = max(1, (stats_y - 16 - y) // lh)
+        draw_paragraph(surf, g.description, (x, y, inner, stats_y - y), 14, theme.TEXT_DIM, line_height=1.45,
                        max_lines=min(5, lines_room))
         # stats row
         store = self.app.storage
         mode = g.modes[self.mode_choice.index] if g.modes and self.mode_choice.visible else None
         best = store.best(g.id, mode)
         entry = store.game(g.id)
-        stats = [("BEST", g.fmt(best, mode) if best is not None else "NO SCORE"), ("PLAYS", str(store.plays(g.id))),
-                 ("TIME", fmt_time(float(entry.get("time", 0) or 0)))]
-        widths = (0.44, 0.26, 0.30)
-        cx = r.x + 20
-        pygame.draw.line(surf, theme.SURFACE_3, (r.x + 20, stats_y - 10), (r.right - 20, stats_y - 10))
+        stats = [("Best" if not mode else f"Best · {mode}", g.fmt(best, mode) if best is not None else "—"),
+                 ("Plays", str(store.plays(g.id))), ("Played", fmt_time(float(entry.get("time", 0) or 0)))]
+        widths = (0.48, 0.24, 0.28)
+        cx = x
+        pygame.draw.line(surf, theme.LINE, (x, stats_y - 12), (r.right - 22, stats_y - 12))
         for (lab, val), wk in zip(stats, widths, strict=False):
-            draw_vtext(surf, lab, (cx, stats_y + 2), 12, theme.TEXT_FAINT)
-            val_txt, vsize = fit_vtext(val, 17, int((r.w - 40) * wk) - 10)
-            draw_vtext(surf, val_txt, (cx, stats_y + 24), vsize, theme.TEXT, weight=1.0)
-            cx += int((r.w - 40) * wk)
+            col = int(inner * wk) - 10
+            draw_text(surf, lab, (cx, stats_y + 4), 13, theme.TEXT_FAINT, anchor="midleft", max_width=col)
+            val_txt, vsize = fit_vtext(val, 16, col)
+            draw_vtext(surf, val_txt, (cx, stats_y + 22), vsize, theme.TEXT, weight=1.05)
+            cx += int(inner * wk)
 
     def _draw_footer(self, surf):
         dev = self.input.last_device
         if dev == "gamepad":
-            hints = [("A", "Play"), ("X", "Mode"), ("Y", "Favorite"), ("LB/RB", "Category"), ("START", "Settings")]
+            hints = [("A", "Play"), ("X", "Mode"), ("Y", "Favorite"), ("LB RB", "Category"), ("Start", "Settings")]
         elif dev in ("mouse", "touch"):
-            hints = [("CLICK", "Select"), ("CLICK AGAIN", "Play"), ("WHEEL", "Scroll")]
+            hints = [("Click", "Select, click again to play"), ("Wheel", "Scroll")]
         else:
-            hints = [("ARROWS", "Browse"), ("ENTER", "Play"), ("Q/E", "Category"), ("M", "Mode"), ("F", "Favorite"),
+            hints = [("Arrows", "Browse"), ("Enter", "Play"), ("Q E", "Category"), ("M", "Mode"), ("F", "Favorite"),
                      ("/", "Search"), ("O", "Settings")]
-        x = GRID.x
-        y = HEIGHT - 16
-        for key, label in hints:
-            kw = measure(key, 12, 1.0) + 14
-            chip = pygame.Rect(x, y - 11, kw, 20)
-            draw.round_rect(surf, chip, theme.SURFACE_2, 6)
-            draw_vtext(surf, key, chip.center, 12, theme.TEXT_DIM, anchor="center", weight=1.0)
-            x = chip.right + 8
-            lab = draw_text(surf, label, (x, y), 14, theme.TEXT_FAINT, anchor="midleft")
-            x = lab.right + 20
+        keycaps(surf, hints, (GRID.x, HEIGHT - 20))
+
+
+def text_line(size: int) -> int:
+    from ..gfx.text import font
+
+    return font(size).get_linesize()
+
+
+def logo_mark(size: int) -> pygame.Surface:
+    """The Arcadium mark: a dark A on an ember tile."""
+    def make():
+        s = pygame.Surface((size, size), pygame.SRCALPHA)
+        draw.round_rect(s, s.get_rect(), theme.ACCENT, max(4, size // 4))
+        draw_vtext(s, "A", (size / 2, size / 2 + size * 0.02), size * 0.52, theme.TEXT_DARK, anchor="center",
+                   weight=1.3)
+        return s
+
+    return draw.cached(("logo-mark", size), make)
