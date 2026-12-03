@@ -12,6 +12,7 @@ from ...core.tween import clamp, out_back, out_cubic
 from ...gfx import draw, theme
 from ...gfx.fx import Backdrop
 from ...gfx.text import draw_text, draw_vtext, measure
+from ...ui import hud
 from ..base import GameScene
 from .rules import (
     FULL,
@@ -101,7 +102,7 @@ class Noughts(GameScene):
         self.ultimate = mode == "Ultimate"
         self.two_player = mode == "2 Players"
         self.humans = {CROSS, NOUGHT} if self.two_player else {CROSS}
-        self.names = {CROSS: "PLAYER 1", NOUGHT: "PLAYER 2"} if self.two_player else {CROSS: "YOU", NOUGHT: "CPU"}
+        self.names = {CROSS: "Player 1", NOUGHT: "Player 2"} if self.two_player else {CROSS: "You", NOUGHT: "CPU"}
         self.backdrop = Backdrop(colors=(theme.CYAN, theme.VIOLET, theme.PINK), seed=11)
         self.rng = random.Random()
 
@@ -284,7 +285,7 @@ class Noughts(GameScene):
         color = COLORS[who]
         self.audio.play("nc_x" if who == CROSS else "nc_o")
         pop_burst(self.particles, cx, cy, color, 10 if not self.ultimate else 6, 0.45)
-        self.shake.add(0.05 if self.ultimate else 0.1)
+        self.shake.add(0.02 if self.ultimate else 0.04)
         winner = 0
         line_cells: list[tuple[float, float]] = []
         if self.ultimate:
@@ -295,10 +296,10 @@ class Noughts(GameScene):
                 self.closed[b] = [self.ub.status[b], self.time]
                 br = self.board_rect(b)
                 if self.ub.status[b] in (CROSS, NOUGHT):
-                    pop_burst(self.particles, br.centerx, br.centery, COLORS[self.ub.status[b]], 22, 0.8)
+                    pop_burst(self.particles, br.centerx, br.centery, COLORS[self.ub.status[b]], 12, 0.7)
                     self.audio.play("nc_local")
-                    self.floaters.add(br.centerx, br.y - 8, "BOARD", COLORS[self.ub.status[b]], 16, 0.8, 24)
-                    self.flash.trigger(COLORS[self.ub.status[b]], 0.08)
+                    self.floaters.add(br.centerx, br.y - 8, "Board", COLORS[self.ub.status[b]], 16, 0.8, 24)
+                    self.flash.trigger(COLORS[self.ub.status[b]], 0.06)
                     self.hitstop(0.04)
             if self.ub.winner:
                 winner = self.ub.winner
@@ -325,23 +326,23 @@ class Noughts(GameScene):
         self.results.append(winner)
         if winner == 3:
             self.draws += 1
-            self.banner = "ROUND DRAWN"
+            self.banner = "Round drawn"
             self.banner_color = theme.TEXT_DIM
             self.audio.play("tick", 0.8, pitch=0.7)
         else:
             self.wins[winner] += 1
             self.win_pop[winner] = self.time
             who = self.names[winner]
-            self.banner = f"{who} WIN THE ROUND" if who == "YOU" else f"{who} WINS THE ROUND"
+            self.banner = f"{who} win the round" if who == "You" else f"{who} wins the round"
             self.banner_color = COLORS[winner]
             good = winner in self.humans
             self.audio.play("win" if good else "lose", 0.8)
-            self.flash.trigger(COLORS[winner], 0.16)
-            self.shake.add(0.25 if not good else 0.15)
+            self.flash.trigger(COLORS[winner], 0.12)
+            self.shake.add(0.2 if not good else 0.12)
             if line_cells:
                 self.win_line = (line_cells[0], line_cells[-1], winner, self.time)
                 for px, py in line_cells:
-                    pop_burst(self.particles, px, py, COLORS[winner], 18, 0.9, colors=[COLORS[winner], theme.WHITE])
+                    pop_burst(self.particles, px, py, COLORS[winner], 10, 0.8, colors=[COLORS[winner], theme.WHITE])
         self.score = self.wins[CROSS]
         decided = self.wins[CROSS] >= TO_WIN or self.wins[NOUGHT] >= TO_WIN or len(self.results) >= ROUNDS
         if decided:
@@ -436,11 +437,11 @@ class Noughts(GameScene):
     def _deny(self, cell) -> None:
         self.audio.play("error", 0.5, cooldown=0.15)
         self.deny_t = self.time
-        self.shake.add(0.08)
+        self.shake.add(0.04)
         if self.ultimate and self.ub.next >= 0:
-            self.hint_flash = "PLAY IN THE GLOWING BOARD"
+            self.hint_flash = "Play in the glowing board"
         else:
-            self.hint_flash = "THAT SQUARE IS TAKEN"
+            self.hint_flash = "That square is taken"
 
     # ------------------------------------------------------------------ drawing
     def _pulse(self, speed: float = 3.0) -> float:
@@ -461,14 +462,17 @@ class Noughts(GameScene):
         ty = 38 if self.ultimate else 52
         if self.phase in ("round_end", "match_end"):
             k = out_back(clamp(self.round_t / 0.35))
-            col = self.banner_color
-            draw_vtext(surf, self.banner, (cx, ty), 20 * (0.85 + 0.15 * k), col, anchor="center", weight=1.1,
-                       glow=col, glow_strength=0.7, shadow=True)
+            size = 20 * (0.85 + 0.15 * k)
+            # a small dot in the winner's colour; the text itself stays neutral
+            w = measure(self.banner, size, 1.2)
+            x0 = cx - (w + 22) // 2
+            draw.circle(surf, self.banner_color, (x0 + 5, ty), 5)
+            draw_vtext(surf, self.banner, (x0 + 22, ty), size, theme.TEXT, anchor="midleft", weight=1.2)
         else:
-            draw_vtext(surf, f"ROUND {min(self.round + 1, ROUNDS)} OF {ROUNDS}", (cx, ty), 20, theme.TEXT,
-                       anchor="center", weight=1.1)
+            draw_vtext(surf, f"Round {min(self.round + 1, ROUNDS)} of {ROUNDS}", (cx, ty), 20, theme.TEXT,
+                       anchor="center", weight=1.2)
             if not self.ultimate:
-                draw_vtext(surf, f"FIRST TO {TO_WIN} WINS", (cx, 82), 12, theme.TEXT_DIM, anchor="center")
+                draw_vtext(surf, f"First to {TO_WIN} wins", (cx, 82), 12, theme.TEXT_DIM, anchor="center")
         py = 76 if self.ultimate else 118
         for i in range(ROUNDS):
             px = cx + (i - (ROUNDS - 1) / 2) * 34
@@ -492,35 +496,34 @@ class Noughts(GameScene):
             rect = pygame.Rect(x, 190, 204, 270)
             active = self.phase == "play" and self.turn == who
             col = COLORS[who]
-            draw.shadow(surf, rect, 18, blur=18, offset=(0, 8), alpha=90)
-            border = theme.mix(theme.BORDER, col, 0.9 if active else 0.25)
-            draw.round_rect(surf, rect, (*theme.SURFACE, 235), 18, 2 if active else 1, border)
-            if active:
-                draw.glow(surf, rect.center, 190, col, 0.1 + 0.07 * self._pulse(3))
+            # the player to move gets a lighter tile; no outline or halo
+            hud.tile(surf, rect, color=theme.SURFACE_2 if active else theme.SURFACE)
             sprite = mark_sprite(who, 24, col)
             surf.blit(sprite, sprite.get_rect(center=(rect.centerx, rect.y + 66)))
-            draw_vtext(surf, self.names[who], (rect.centerx, rect.y + 124), 16, theme.TEXT, anchor="center", weight=1.0)
-            draw_vtext(surf, "ROUNDS", (rect.centerx, rect.y + 160), 12, theme.TEXT_DIM, anchor="center")
+            draw_vtext(surf, self.names[who], (rect.centerx, rect.y + 124), 16, theme.TEXT, anchor="center", weight=1.15)
+            draw_vtext(surf, "ROUNDS", (rect.centerx, rect.y + 160), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
             pop = 1.0 + 0.25 * max(0.0, 1 - (self.time - self.win_pop[who]) * 3)
-            draw_vtext(surf, str(self.wins[who]), (rect.centerx, rect.y + 198), 34 * pop, col, anchor="center",
-                       weight=1.2, glow=col, glow_strength=0.5)
+            draw_vtext(surf, str(self.wins[who]), (rect.centerx, rect.y + 198), 34 * pop, theme.TEXT, anchor="center",
+                       weight=1.2)
             # status
             if self.phase == "play":
                 human = who in self.humans
                 if active:
                     if human:
-                        txt = "YOUR TURN" if not self.two_player else "PLAY"
-                        draw_vtext(surf, txt, (rect.centerx, rect.bottom - 24), 14, col, anchor="center", weight=1.0)
+                        txt = "Your turn" if not self.two_player else "Your move"
+                        draw_vtext(surf, txt, (rect.centerx, rect.bottom - 24), 14, theme.TEXT, anchor="center",
+                                   weight=1.1)
                     else:
-                        self._draw_thinking(surf, rect.centerx, rect.bottom - 24, col)
+                        self._draw_thinking(surf, rect.centerx, rect.bottom - 24, theme.TEXT_DIM)
             if who == self.starter and self.phase == "play":
-                draw_vtext(surf, "STARTS", (rect.centerx, rect.y + 20), 12, theme.TEXT_FAINT, anchor="center")
+                draw_vtext(surf, "STARTS", (rect.centerx, rect.y + 20), 10, theme.TEXT_FAINT, anchor="center",
+                           weight=1.05)
 
     def _draw_thinking(self, surf, cx, cy, col):
-        label = "THINKING"
+        label = "Thinking"
         tw = measure(label, 13, 1.0)
         x0 = cx - (tw + 26) // 2
-        draw_vtext(surf, label, (x0, cy), 13, col, anchor="midleft", weight=1.0)
+        draw_vtext(surf, label, (x0, cy), 13, col, anchor="midleft", weight=1.05)
         for i in range(3):
             ph = self.time * 6 - i * 0.9
             dy = -4 * max(0.0, math.sin(ph)) if not self.reduced_motion else 0
@@ -597,7 +600,7 @@ class Noughts(GameScene):
                 draw.line(surf, theme.mix(col, theme.BG, 0.5), p0, p1, w + 8)
                 draw.line(surf, col, p0, p1, w)
                 draw.line(surf, theme.mix(col, theme.WHITE, 0.6), p0, p1, max(2, w // 3))
-                draw.glow(surf, p1, 46, col, 0.8)
+                draw.glow(surf, p1, 32, col, 0.4)
 
     def _draw_board_focus(self, surf, sx, sy, col):
         """Dim boards you cannot play in and pulse the one(s) you can."""
@@ -613,8 +616,6 @@ class Noughts(GameScene):
             if playable:
                 a = (150 + 90 * pulse) if ub.next == b else (50 + 50 * pulse)
                 draw.outline_rect(surf, br, (*col, int(a)), 14, 3 if ub.next == b else 2)
-                if ub.next == b:
-                    draw.glow(surf, br.center, 130, col, 0.13 + 0.06 * pulse)
             else:
                 draw.round_rect(surf, br, (*theme.BG, 120), 14)
 
@@ -643,23 +644,20 @@ class Noughts(GameScene):
     def _draw_footer(self, surf):
         y = HEIGHT - 34
         if self.hint_flash and self.time - self.deny_t < 1.4:
-            draw_vtext(surf, self.hint_flash, (WIDTH // 2, y), 14, theme.AMBER, anchor="center", weight=1.0)
+            draw_text(surf, self.hint_flash, (WIDTH // 2, y), 14, theme.AMBER, anchor="center")
             return
         if self.phase == "round_end" and self.round_t > 0.7:
-            draw_vtext(surf, "SPACE OR CLICK FOR NEXT ROUND", (WIDTH // 2, y), 13, theme.TEXT_DIM, anchor="center")
+            draw_text(surf, "Space or click for next round", (WIDTH // 2, y), 14, theme.TEXT_DIM, anchor="center")
             return
         if self.phase != "play":
             return
         if not self.placed_any and self.turn in self.humans:
-            hint = "TAP A SQUARE" if self.input.last_device in ("mouse", "touch") else "ARROWS + SPACE TO PLACE"
+            hint = "Tap a square" if self.input.last_device in ("mouse", "touch") else "Arrows and Space to place"
             self.draw_prompt(surf, hint, y)
             return
         if self.ultimate:
             if self.ub.next >= 0:
-                txt = "PLAY INSIDE THE GLOWING BOARD"
+                txt = "Play inside the glowing board"
             else:
-                txt = "FREE CHOICE: PLAY IN ANY OPEN BOARD"
-            draw_vtext(surf, txt, (WIDTH // 2, y), 13, theme.TEXT_DIM, anchor="center")
-        else:
-            draw_text(surf, "Click a square, or use the arrow keys and Space.", (WIDTH // 2, y), 15,
-                      theme.TEXT_FAINT, anchor="center")
+                txt = "Free choice: play in any open board"
+            draw_text(surf, txt, (WIDTH // 2, y), 14, theme.TEXT_DIM, anchor="center")

@@ -11,7 +11,8 @@ from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, out_back, out_cubic
 from ...gfx import draw, theme
 from ...gfx.fx import Backdrop
-from ...gfx.text import draw_text, draw_vtext, measure
+from ...gfx.text import draw_vtext, measure
+from ...ui import hud
 from ..base import GameScene
 from .rules import Board, cpu_move
 
@@ -64,7 +65,7 @@ class DotsBoxes(GameScene):
         self.n = 6 if mode and mode.startswith("Large") else 4
         self.two_player = mode == "2 Players"
         self.humans = {1, 2} if self.two_player else {1}
-        self.names = {1: "PLAYER 1", 2: "PLAYER 2"} if self.two_player else {1: "YOU", 2: "CPU"}
+        self.names = {1: "Player 1", 2: "Player 2"} if self.two_player else {1: "You", 2: "CPU"}
         self.backdrop = Backdrop(colors=(theme.VIOLET, theme.CYAN, theme.AMBER), seed=5)
         self.rng = random.Random()
         self.board = Board(self.n)
@@ -131,7 +132,7 @@ class DotsBoxes(GameScene):
         size = self.side + PAD * 2
         s = pygame.Surface((size, size), pygame.SRCALPHA)
         panel = pygame.Rect(PAD, PAD, self.side, self.side).inflate(PAD, PAD)
-        draw.round_rect(s, panel, (*theme.SURFACE, 150), 26, 1, (*theme.BORDER, 150))
+        draw.round_rect(s, panel, (*theme.SURFACE, 150), theme.RADIUS_L)
         for e in range(self.g.ne):
             (c1, r1), (c2, r2) = self.g.ends[e]
             a, b = self._layer_dot(c1, r1), self._layer_dot(c2, r2)
@@ -228,9 +229,9 @@ class DotsBoxes(GameScene):
         r = self.box_rect(b)
         col = COLORS[who]
         self.audio.play("coin", 0.8, pitch=1.0 + 0.12 * min(idx, 8))
-        pop_burst(self.particles, r.centerx, r.centery, col, 18, 0.7, colors=[col, theme.WHITE, theme.mix(col, theme.WHITE, 0.5)])
+        pop_burst(self.particles, r.centerx, r.centery, col, 10, 0.6, colors=[col, theme.WHITE, theme.mix(col, theme.WHITE, 0.5)])
         self.floaters.add(r.centerx, r.centery - 6, "+1", theme.WHITE, 24, 0.9, 40)
-        self.shake.add(0.1)
+        self.shake.add(0.04)
         self.score_pop[who] = self.time
         if idx >= 1:
             self.floaters.add(r.centerx, r.centery + 22, f"x{idx + 1}", col, 16, 0.9, 30)
@@ -266,7 +267,7 @@ class DotsBoxes(GameScene):
                 good = (s1 > s2) if not self.two_player else (s1 != s2)
                 self.audio.play("win" if good else ("tick" if s1 == s2 else "lose"), 0.8)
                 if good:
-                    self.flash.trigger(theme.WHITE, 0.14)
+                    self.flash.trigger(theme.WHITE, 0.1)
                 self._finish_match()
             return
         if self.turn in self.humans:
@@ -339,31 +340,31 @@ class DotsBoxes(GameScene):
         s1, s2 = self.board.score[1], self.board.score[2]
         if self.phase == "end":
             if s1 == s2:
-                txt, col = "ALL SQUARE: A DRAW", theme.TEXT
+                txt, col = "All square: a draw", None
             else:
                 w = 1 if s1 > s2 else 2
-                txt = f"{self.names[w]} WIN" if self.names[w] == "YOU" else f"{self.names[w]} WINS"
+                txt = f"{self.names[w]} win" if self.names[w] == "You" else f"{self.names[w]} wins"
                 col = COLORS[w]
             k = out_back(clamp(self.end_t / 0.4))
-            draw_vtext(surf, txt, (cx, 36), 22 * (0.85 + 0.15 * k), col, anchor="center", weight=1.1, glow=col,
-                       glow_strength=0.7, shadow=True)
+            self._status_line(surf, txt, col, 22 * (0.85 + 0.15 * k))
         else:
             col = COLORS[self.turn]
             if self.turn in self.humans:
-                txt = "YOUR TURN" if not self.two_player else f"{self.names[self.turn]}'S TURN"
-                draw_vtext(surf, txt, (cx, 36), 22, col, anchor="center", weight=1.1, glow=col, glow_strength=0.4)
+                txt = "Your turn" if not self.two_player else f"{self.names[self.turn]}'s turn"
+                self._status_line(surf, txt, col, 22)
             else:
-                label = "CPU THINKING"
-                tw = measure(label, 22, 1.1)
-                x0 = cx - (tw + 40) // 2
-                draw_vtext(surf, label, (x0, 36), 22, col, anchor="midleft", weight=1.1, glow=col, glow_strength=0.4)
+                label = "CPU thinking"
+                tw = measure(label, 22, 1.2)
+                x0 = cx - (tw + 62) // 2
+                draw.circle(surf, col, (x0 + 6, 36), 6)
+                draw_vtext(surf, label, (x0 + 24, 36), 22, theme.TEXT, anchor="midleft", weight=1.2)
                 for i in range(3):
                     dy = -5 * max(0.0, math.sin(self.time * 6 - i * 0.9)) if not self.reduced_motion else 0
-                    draw.circle(surf, col, (x0 + tw + 12 + i * 11, 44 + dy), 2.5)
+                    draw.circle(surf, theme.TEXT_DIM, (x0 + 24 + tw + 12 + i * 11, 44 + dy), 2.5)
             if self.combo and self.time - self.extra_t < 2.5:
                 a = 0.6 + 0.4 * self._pulse(8)
-                draw_vtext(surf, "EXTRA TURN: GO AGAIN", (cx, 62), 13, theme.mix(theme.TEXT_DIM, col, a), anchor="center",
-                           weight=1.0)
+                draw_vtext(surf, "Extra turn: go again", (cx, 62), 13, theme.mix(theme.TEXT_FAINT, theme.TEXT, a),
+                           anchor="center", weight=1.05)
         # share bar
         w, h = 360, 8
         bar = pygame.Rect(0, 0, w, h)
@@ -376,32 +377,45 @@ class DotsBoxes(GameScene):
                 part = pygame.Rect(bar.x if left else bar.right - ww, bar.y, ww, h)
                 draw.round_rect(surf, part, COLORS[who], 4)
 
+    def _status_line(self, surf, txt, col, size):
+        """Centred status text, with a small dot in the acting player's colour instead of coloured letters."""
+        cx = WIDTH // 2
+        if col is None:
+            draw_vtext(surf, txt, (cx, 36), size, theme.TEXT, anchor="center", weight=1.2)
+            return
+        w = measure(txt, size, 1.2)
+        x0 = cx - (w + 22) // 2
+        draw.circle(surf, col, (x0 + 6, 36), 6)
+        draw_vtext(surf, txt, (x0 + 22, 36), size, theme.TEXT, anchor="midleft", weight=1.2)
+
     def _draw_cards(self, surf):
         for who, x in ((1, 48), (2, WIDTH - 48 - 204)):
             rect = pygame.Rect(x, 190, 204, 270)
             active = self.phase == "play" and self.turn == who
             col = COLORS[who]
-            draw.shadow(surf, rect, 18, blur=18, offset=(0, 8), alpha=90)
-            border = theme.mix(theme.BORDER, col, 0.9 if active else 0.25)
-            draw.round_rect(surf, rect, (*theme.SURFACE, 235), 18, 2 if active else 1, border)
-            if active:
-                draw.glow(surf, rect.center, 190, col, 0.1 + 0.07 * self._pulse(3))
+            # the player to move gets a lighter tile; no outline or halo
+            hud.tile(surf, rect, color=theme.SURFACE_2 if active else theme.SURFACE)
             spr = owner_mark(who, 20, col)
             surf.blit(spr, spr.get_rect(center=(rect.centerx, rect.y + 56)))
-            draw_vtext(surf, self.names[who], (rect.centerx, rect.y + 112), 16, theme.TEXT, anchor="center", weight=1.0)
-            draw_vtext(surf, "BOXES", (rect.centerx, rect.y + 150), 12, theme.TEXT_DIM, anchor="center")
+            draw_vtext(surf, self.names[who], (rect.centerx, rect.y + 112), 16, theme.TEXT, anchor="center",
+                       weight=1.15)
+            draw_vtext(surf, "BOXES", (rect.centerx, rect.y + 150), 10, theme.TEXT_FAINT, anchor="center",
+                       weight=1.05)
             pop = 1.0 + 0.3 * max(0.0, 1 - (self.time - self.score_pop[who]) * 3.5)
-            draw_vtext(surf, str(self.board.score[who]), (rect.centerx, rect.y + 184), 34 * pop, col, anchor="center",
-                       weight=1.2, glow=col, glow_strength=0.5)
-            draw_vtext(surf, f"OF {self.g.nb}", (rect.centerx, rect.y + 224), 12, theme.TEXT_FAINT, anchor="center")
+            draw_vtext(surf, str(self.board.score[who]), (rect.centerx, rect.y + 184), 34 * pop, theme.TEXT,
+                       anchor="center", weight=1.2)
+            draw_vtext(surf, f"of {self.g.nb}", (rect.centerx, rect.y + 224), 12, theme.TEXT_FAINT, anchor="center")
             if active:
                 if who in self.humans:
-                    txt = "YOUR TURN" if not self.two_player else "PLAY"
-                    draw_vtext(surf, txt, (rect.centerx, rect.bottom - 22), 13, col, anchor="center", weight=1.0)
+                    txt = "Your turn" if not self.two_player else "Your move"
+                    draw_vtext(surf, txt, (rect.centerx, rect.bottom - 22), 13, theme.TEXT, anchor="center",
+                               weight=1.1)
                 else:
-                    draw_vtext(surf, "THINKING", (rect.centerx, rect.bottom - 22), 13, col, anchor="center", weight=1.0)
+                    draw_vtext(surf, "Thinking", (rect.centerx, rect.bottom - 22), 13, theme.TEXT_DIM,
+                               anchor="center", weight=1.1)
                 if self.combo:
-                    draw_vtext(surf, f"RUN x{self.combo}", (rect.centerx, rect.y + 24), 12, col, anchor="center")
+                    draw_vtext(surf, f"RUN x{self.combo}", (rect.centerx, rect.y + 24), 10, theme.TEXT_DIM,
+                               anchor="center", weight=1.05)
 
     def _draw_board(self, surf, sx, sy):
         bx, by = self.ox - PAD + sx, self.oy - PAD + sy
@@ -433,14 +447,14 @@ class DotsBoxes(GameScene):
             tip = (a[0] + (b[0] - a[0]) * p + sx, a[1] + (b[1] - a[1]) * p + sy)
             col = COLORS[who]
             draw.line(surf, col, (a[0] + sx, a[1] + sy), tip, self.line_w)
-            draw.glow(surf, tip, 34, col, 0.7)
+            draw.glow(surf, tip, 24, col, 0.4)
             for c, r in self.g.ends[e]:
                 x, y = self.dot(c, r)
                 draw.circle(surf, DOT_COLOR, (x + sx, y + sy), self.dot_r)
         # last move glow
         if self.last_edge >= 0 and self.time - self.last_t < 1.2 and self.phase == "play":
             mx, my = self.edge_mid(self.last_edge)
-            draw.glow(surf, (mx + sx, my + sy), 40, theme.WHITE, 0.35 * (1 - (self.time - self.last_t) / 1.2))
+            draw.glow(surf, (mx + sx, my + sy), 28, theme.WHITE, 0.2 * (1 - (self.time - self.last_t) / 1.2))
         if self.phase == "play" and self.turn in self.humans:
             self._draw_preview(surf, sx, sy)
 
@@ -465,7 +479,7 @@ class DotsBoxes(GameScene):
         glow_col = theme.WHITE if closes else col
         ghost = theme.mix(theme.SURFACE_2, glow_col, 0.55 + 0.2 * self._pulse(6))
         draw.line(surf, ghost, pa, pb, self.line_w)
-        draw.glow(surf, ((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2), int(self.cell * 0.6), glow_col, 0.28)
+        draw.glow(surf, ((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2), int(self.cell * 0.45), glow_col, 0.18)
         for p in (pa, pb):
             draw.circle(surf, theme.mix(DOT_COLOR, glow_col, 0.5), p, self.dot_r + 2)
         if closes:
@@ -497,11 +511,9 @@ class DotsBoxes(GameScene):
 
     def _draw_footer(self, surf):
         y = HEIGHT - 34
+        # the how-to-play panel explains the rules; only the start prompt is drawn here
         if self.phase != "play":
             return
         if not self.placed_any and self.turn in self.humans:
-            hint = "TAP NEAR A LINE" if self.input.last_device in ("mouse", "touch") else "ARROWS + SPACE TO DRAW"
+            hint = "Tap near a line" if self.input.last_device in ("mouse", "touch") else "Arrows and Space to draw"
             self.draw_prompt(surf, hint, y)
-            return
-        draw_text(surf, "Close a box to score and play again. Arrows step between dots, boxes and lines.",
-                  (WIDTH // 2, y), 15, theme.TEXT_FAINT, anchor="center")

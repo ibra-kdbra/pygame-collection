@@ -663,7 +663,7 @@ class Boss(Enemy):
             g.clink(self.x + random.uniform(-30, 30), self.y - 20, dx, dy)
             if g.armor_hint_cd <= 0:
                 g.armor_hint_cd = 3.0
-                g.floater(self.x, self.y - 100, "ARMORED - wait for the glow", (255, 230, 150), 16)
+                g.floater(self.x, self.y - 100, "Armored, wait for the glow", (255, 230, 150), 16)
             return False
         self.hp -= dmg
         self.flash = 0.12
@@ -684,7 +684,7 @@ class Boss(Enemy):
             self.markers.clear()
             self.logs.clear()
             g.shake.add(0.7)
-            g.flash.trigger((255, 140, 200), 0.4)
+            g.flash.trigger((255, 140, 200), 0.3)
             g.audio.play("boom", 0.8, pitch=0.5)
             g.banner("Blightroot rages", "Its bark splits open")
             g.drop_hearts(self.x, self.y + 80, 2)

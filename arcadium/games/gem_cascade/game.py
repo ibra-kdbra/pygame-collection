@@ -22,6 +22,7 @@ from ...core.tween import clamp, damp, in_out_cubic, out_back
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
 from ...gfx.text import draw_vtext, measure
+from ...ui import hud
 from ..base import GameScene
 from . import art
 from . import board as B
@@ -43,7 +44,7 @@ MOVES_START = 30
 
 MODES = ("Timed", "Moves", "Zen")
 COMBO_COLORS = [theme.TEXT, theme.AMBER, theme.ORANGE, theme.PINK, theme.VIOLET, theme.CYAN]
-PRAISE = {3: "SWEET!", 4: "BRILLIANT!", 5: "DAZZLING!", 6: "SPECTACULAR!"}
+PRAISE = {3: "Sweet!", 4: "Brilliant!", 5: "Dazzling!", 6: "Spectacular!"}
 SCALE = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93]   # a pentatonic ladder: any combo sounds musical
 
 
@@ -158,8 +159,8 @@ class GemCascade(GameScene):
         pad = 40
         surf = pygame.Surface((PANEL.w + pad * 2, PANEL.h + pad * 2), pygame.SRCALPHA)
         rect = pygame.Rect(pad, pad, PANEL.w, PANEL.h)
-        draw.shadow(surf, rect, 26, 24, (0, 8), 130)
-        draw.round_rect(surf, rect, (*theme.SURFACE, 215), 26, 1, (*theme.BORDER, 220))
+        draw.shadow(surf, rect, theme.RADIUS_L, 24, (0, 8), 110)
+        draw.round_rect(surf, rect, (*theme.SURFACE, 235), theme.RADIUS_L)
         for r in range(B.N):
             for c in range(B.N):
                 cell = pygame.Rect(pad + 12 + c * CELL + 2, pad + 12 + r * CELL + 2, CELL - 4, CELL - 4)
@@ -284,10 +285,10 @@ class GemCascade(GameScene):
         cy = sum(r for r, _c in plan.cells) / n
         px, py = self.cell_center(cx, cy)
         combo_col = COMBO_COLORS[min(self.cascade - 1, len(COMBO_COLORS) - 1)]
-        self._pop(px, py, f"+{gain:,}", theme.TEXT, 22 + min(10, n), f"x{self.cascade}" if self.cascade >= 2 else None,
+        self._pop(px, py, f"+{gain:,}", theme.TEXT, 22 + min(8, n), f"x{self.cascade}" if self.cascade >= 2 else None,
                   combo_col)
         if self.cascade >= 3:
-            self._banner(PRAISE[min(self.cascade, 6)], combo_col, 30, 1.2, priority=1)
+            self._banner(PRAISE[min(self.cascade, 6)], theme.TEXT, 26, 1.2, priority=1)
         idx = min(self.cascade - 1, len(SCALE) - 1)
         self.audio.play(f"gc_n{idx}", 1.0)
         if n >= 4 or plan.activations:
@@ -302,9 +303,9 @@ class GemCascade(GameScene):
         x, y = self.cell_center(col, row)
         color = art.COLORS[p.kind] if p.kind >= 0 else theme.WHITE
         bright = theme.mix(color, theme.WHITE, 0.55)
-        self.particles.emit(x, y, 7, color, speed=(70, 260), life=(0.35, 0.75), size=(2.0, 4.5), gravity=520,
+        self.particles.emit(x, y, 5, color, speed=(70, 260), life=(0.35, 0.75), size=(2.0, 4.5), gravity=520,
                             drag=1.4, kind="square", spin=(-420, 420), colors=[color, bright, color])
-        self.particles.emit(x, y, 3, bright, speed=(10, 80), life=(0.25, 0.45), size=(4, 7), drag=3.0, glow=True)
+        self.particles.emit(x, y, 2, bright, speed=(10, 80), life=(0.25, 0.45), size=(4, 6), drag=3.0, glow=True)
         self.audio.play("pop", 0.35, pitch=1.0 + 0.1 * (self.rng.random() - 0.5), cooldown=0.045)
 
     def _fire_event(self, special: int, cell):
@@ -314,19 +315,19 @@ class GemCascade(GameScene):
             self.beams.append({"h": special == B.LINE_H, "i": r if special == B.LINE_H else c, "t": 0.0})
             self.audio.play("laser", 0.4, pitch=1.3, cooldown=0.05)
             self.shake.add(0.16)
-            self.particles.emit(x, y, 14, theme.WHITE, speed=(120, 420), life=(0.2, 0.5), size=(1.5, 3), kind="spark",
+            self.particles.emit(x, y, 8, theme.WHITE, speed=(120, 420), life=(0.2, 0.5), size=(1.5, 3), kind="spark",
                                 drag=3.0, glow=True)
         elif special == B.BOMB:
             self.particles.emit(x, y, 1, theme.WHITE, speed=(0, 0), life=(0.45, 0.45), size=(CELL * 2.6, CELL * 2.6),
                                 end_size=0.12, kind="ring", drag=0)
-            self.particles.emit(x, y, 18, theme.AMBER, speed=(100, 380), life=(0.3, 0.7), size=(2.5, 5), drag=3.5,
+            self.particles.emit(x, y, 11, theme.AMBER, speed=(100, 380), life=(0.3, 0.7), size=(2.5, 5), drag=3.5,
                                 glow=True, colors=[theme.AMBER, theme.ORANGE, theme.WHITE])
             self.audio.play("explode", 0.45, cooldown=0.08)
             self.shake.add(0.3)
             self.flash.trigger(theme.AMBER, 0.08)
         else:
             self.audio.play("powerup", 0.55, pitch=1.2, cooldown=0.1)
-            self.shake.add(0.3)
+            self.shake.add(0.2)
             self.flash.trigger(theme.WHITE, 0.1)
             plan = self.plan
             if plan is not None:
@@ -354,7 +355,7 @@ class GemCascade(GameScene):
             col = art.COLORS[kind] if kind >= 0 else theme.WHITE
             self.particles.emit(x, y, 1, col, speed=(0, 0), life=(0.4, 0.4), size=(CELL * 0.9, CELL * 0.9),
                                 end_size=0.2, kind="ring", drag=0)
-            self.particles.burst(x, y, col, 14, 0.8, colors=[col, theme.WHITE])
+            self.particles.burst(x, y, col, 9, 0.8, colors=[col, theme.WHITE])
             self.audio.play("gc_make", 0.7)
         moves = B.collapse(self.grid, self.rng, Piece)
         for g, fr, to, c in moves:
@@ -374,7 +375,7 @@ class GemCascade(GameScene):
             self._start_clear(B.plan_matches(self.grid))
             return
         if self.cascade >= 4:
-            self._banner(f"{self.cascade}X CASCADE", COMBO_COLORS[-1], 28, 1.3, priority=1)
+            self._banner(f"{self.cascade}x cascade", theme.TEXT, 26, 1.3, priority=1)
         self.cascade = 0
         if self.mode == "Timed" and self.time_left <= 0:
             self._finish("Time's up")
@@ -392,7 +393,7 @@ class GemCascade(GameScene):
         self.hint = None
 
     def _reshuffle(self):
-        self._banner("NO MOVES - SHUFFLING", theme.CYAN, 24, 1.3, priority=2)
+        self._banner("No moves, shuffling", theme.TEXT, 22, 1.3, priority=2)
         self.audio.play("whoosh", 0.6)
         moves = B.reshuffle(self.grid, self.rng)
         for k, (g, _old, (r, c)) in enumerate(moves):
@@ -409,16 +410,16 @@ class GemCascade(GameScene):
             bonus_text = ""
             if self.mode == "Timed":
                 self.time_left += 6
-                bonus_text = "+6 SEC"
+                bonus_text = "+6 sec"
             elif self.mode == "Moves":
                 self.moves_left += 4
-                bonus_text = "+4 MOVES"
+                bonus_text = "+4 moves"
             self.level_pop = 1.0
             self.audio.play("win", 0.55)
             self.flash.trigger(theme.CYAN, 0.08)
-            self._banner(f"LEVEL {self.level}", theme.CYAN, 36, 1.8, sub=bonus_text, priority=3)
+            self._banner(f"Level {self.level}", theme.TEXT, 30, 1.8, sub=bonus_text, priority=3)
             for _ in range(2):
-                self.particles.burst(BOARD.centerx + self.rng.randint(-160, 160), BOARD.y + 40, theme.CYAN, 18, 1.0,
+                self.particles.burst(BOARD.centerx + self.rng.randint(-160, 160), BOARD.y + 40, theme.CYAN, 10, 1.0,
                                      colors=[theme.CYAN, theme.VIOLET, theme.WHITE])
 
     def _finish(self, title: str):
@@ -608,7 +609,7 @@ class GemCascade(GameScene):
                     self.audio.play("tick", 0.5, pitch=1.4)
             if self.time_left <= 0:
                 self.timeup = True
-                self._banner("TIME!", theme.RED, 40, 1.4, priority=4)
+                self._banner("Time!", theme.RED, 30, 1.4, priority=4)
                 self.audio.play("horn", 0.4, pitch=0.8)
         self.pt += dt
         ph = self.phase
@@ -691,7 +692,7 @@ class GemCascade(GameScene):
         if p.special:
             col = art.COLORS[p.kind] if p.kind >= 0 else art.COLORS[phase]
             pulse = 0.5 + 0.5 * math.sin(self.time * 4 + p.x * 1.7)
-            draw.glow(surf, (px + ox + dx, py + oy + dy), 46, col, round(0.3 + 0.3 * pulse, 1))
+            draw.glow(surf, (px + ox + dx, py + oy + dy), 40, col, round(0.2 + 0.25 * pulse, 1))
         if abs(sx - 1) > 0.01 or abs(sy - 1) > 0.01:
             w, h = max(2, int(sprite.get_width() * sx)), max(2, int(sprite.get_height() * sy))
             sprite = pygame.transform.smoothscale(sprite, (w, h))
@@ -699,7 +700,7 @@ class GemCascade(GameScene):
         if p.pop >= 0 and p.pop < 0.09:
             # a quick bright flash as the gem breaks
             col = art.COLORS[p.kind] if p.kind >= 0 else theme.WHITE
-            draw.glow(surf, (px + ox, py + oy), 44, col, 0.6)
+            draw.glow(surf, (px + ox, py + oy), 40, col, 0.4)
 
     def _draw_beam(self, surf, b, ox, oy):
         life = clamp(b["t"] / 0.4)
@@ -737,8 +738,8 @@ class GemCascade(GameScene):
         rect.center = (round(x + ox), round(y + oy))
         sel = self.selected == self.cursor
         pulse = 0.5 + 0.5 * math.sin(self.time * 7)
-        draw.glow(surf, rect.center, 46, theme.WHITE if sel else theme.CYAN, 0.3 + 0.2 * round(pulse))
-        draw.outline_rect(surf, rect, (*(theme.WHITE if sel else theme.CYAN), 255), 14, 4 if sel else 3)
+        # the cursor is interface, so it gets the shared white focus ring rather than a gem colour
+        draw.outline_rect(surf, rect, (*theme.FOCUS, int(190 + 65 * pulse)), 14, 3 if sel else 2)
 
     def _draw_hover(self, surf, ox, oy):
         if self.phase != "idle" or self.input.last_device not in ("mouse", "touch"):
@@ -800,8 +801,8 @@ class GemCascade(GameScene):
     def _outlined(surf, text, pos, size, color, alpha=255):
         """Text with a dark outline so it stays readable on top of bright gems."""
         for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2), (2, 2)):
-            draw_vtext(surf, text, (pos[0] + dx, pos[1] + dy), size, (10, 12, 24), anchor="center", weight=1.1, alpha=alpha)
-        draw_vtext(surf, text, pos, size, color, anchor="center", weight=1.1, alpha=alpha)
+            draw_vtext(surf, text, (pos[0] + dx, pos[1] + dy), size, (10, 12, 24), anchor="center", weight=1.2, alpha=alpha)
+        draw_vtext(surf, text, pos, size, color, anchor="center", weight=1.2, alpha=alpha)
 
     def _draw_pops(self, surf):
         for x, y, text, color, size, life, mx, sub, subcolor in self.pops:
@@ -814,22 +815,8 @@ class GemCascade(GameScene):
         b = self.banner
         if b is not None:
             text, color, size, life, mx, sub, _prio = b
-            age = mx - life
-            k = out_back(clamp(age / 0.25))
-            alpha = int(255 * min(1.0, life / 0.3))
-            cy = BOARD.y + 76
-            w = max(measure(text, size, 1.1), measure(sub or "", size * 0.6, 1.0)) + 56
-            h = size + 34 + (size * 0.6 + 8 if sub else 0)
-            rect = pygame.Rect(0, 0, int(w * k), int(h * k))
-            rect.center = (BOARD.centerx, cy + (size * 0.3 if sub else 0))
-            if rect.w > 4:
-                draw.round_rect(surf, rect, (*theme.BG, int(210 * alpha / 255)), 18, 2, (*color, alpha))
-            if k > 0.55:
-                draw_vtext(surf, text, (BOARD.centerx, cy), size, color, anchor="center", weight=1.1, glow=color,
-                           glow_strength=0.5, alpha=alpha)
-                if sub:
-                    draw_vtext(surf, sub, (BOARD.centerx, cy + size * 0.95), size * 0.6, theme.AMBER, anchor="center",
-                               weight=1.0, alpha=alpha)
+            alpha = int(255 * min(1.0, life / 0.3, (mx - life) / 0.12 + 0.05))
+            hud.banner(surf, text, (BOARD.centerx, BOARD.y + 76), size, sub=sub or "", color=color, alpha=max(0, alpha))
 
     def _side_stats(self):
         if self.mode == "Timed":
@@ -838,49 +825,47 @@ class GemCascade(GameScene):
             return [("Moves left", self.moves_left), ("Best combo", f"x{max(1, self.best_combo)}")]
         return [("Gems cleared", self.cleared), ("Best combo", f"x{max(1, self.best_combo)}")]
 
-    def _bar(self, surf, rect, frac, color, back=theme.SURFACE_3, glow=False):
-        draw.round_rect(surf, rect, (*back, 230), rect.h // 2)
-        w = max(rect.h, int(rect.w * clamp(frac)))
-        if frac > 0.001:
-            draw.round_rect(surf, (rect.x, rect.y, w, rect.h), color, rect.h // 2)
-            if glow:
-                draw.glow(surf, (rect.x + w, rect.centery), 22, color, 0.4)
-
     def _draw_hud(self, surf):
         left, width = PANEL.x, PANEL.w
         base = goal(self.level - 1) if self.level > 1 else 0
         top = goal(self.level)
         frac = (self.shown - base) / (top - base)
         pop = self.level_pop
-        draw_vtext(surf, f"LEVEL {self.level}", (left + 4, 34), 16 + int(4 * pop), theme.TEXT, weight=1.05,
-                   glow=theme.CYAN if pop > 0.2 else None)
-        draw_vtext(surf, f"NEXT {top:,}", (left + width - 4, 34), 14, theme.TEXT_DIM, anchor="topright")
-        self._bar(surf, pygame.Rect(left, 58, width, 10), frac, theme.VIOLET if frac < 0.95 else theme.CYAN, glow=True)
+        draw_vtext(surf, f"Level {self.level}", (left + 4, 34), 16 + int(4 * pop), theme.TEXT, weight=1.2)
+        draw_vtext(surf, f"Next at {top:,}", (left + width - 4, 36), 13, theme.TEXT_DIM, anchor="topright",
+                   weight=1.05)
+        hud.bar(surf, pygame.Rect(left, 62, width, 8), clamp(frac))
         if not self.started and self.phase in ("intro", "idle"):
             self.draw_prompt(surf, "Swap two gems to start", y=98)
         elif self.mode == "Timed":
             low = self.time_left <= 10 and self.started
-            col = theme.RED if low else theme.AMBER
+            col = theme.RED if low else theme.TEXT
             if low and int(self.time * 4) % 2 == 0:
                 col = theme.ORANGE
-            icons.draw_icon(surf, "timer", (left + 14, 94), 20, col)
-            draw_vtext(surf, fmt_time(self.time_left), (left + 32, 94), 16, col, anchor="midleft", weight=1.05)
-            self._bar(surf, pygame.Rect(left + 88, 89, width - 88, 10), self.time_left / TIMED_START, col)
+            icons.draw_icon(surf, "timer", (left + 14, 98), 20, col)
+            draw_vtext(surf, fmt_time(self.time_left), (left + 32, 98), 16, col, anchor="midleft", weight=1.15)
+            hud.bar(surf, pygame.Rect(left + 96, 94, width - 96, 8), self.time_left / TIMED_START,
+                    theme.RED if low else theme.ACCENT)
         elif self.mode == "Moves":
             low = self.moves_left <= 5
-            col = theme.RED if low else theme.AMBER
-            icons.draw_icon(surf, "sparkle", (left + 14, 94), 20, col)
-            draw_vtext(surf, f"{self.moves_left} MOVES", (left + 32, 94), 16, col, anchor="midleft", weight=1.05)
-            self._bar(surf, pygame.Rect(left + 134, 89, width - 134, 10), self.moves_left / MOVES_START, col)
+            col = theme.RED if low else theme.TEXT
+            icons.draw_icon(surf, "sparkle", (left + 14, 98), 20, col)
+            label = f"{self.moves_left} moves"
+            draw_vtext(surf, label, (left + 32, 98), 16, col, anchor="midleft", weight=1.15)
+            bx = left + 32 + measure(label, 16, 1.15) + 16
+            hud.bar(surf, pygame.Rect(bx, 94, left + width - bx, 8), self.moves_left / MOVES_START,
+                    theme.RED if low else theme.ACCENT)
         else:
-            icons.draw_icon(surf, "sparkle", (left + 14, 94), 20, theme.TEAL)
-            draw_vtext(surf, "ZEN  -  NO CLOCK, NO PRESSURE", (left + 32, 94), 14, theme.TEAL, anchor="midleft")
-        self._draw_chip(surf, self._hint_rect(), "bulb", "HINT  (H)", self.hint_hover)
+            icons.draw_icon(surf, "sparkle", (left + 14, 98), 20, theme.TEXT_DIM)
+            draw_vtext(surf, "Zen: no clock, no pressure", (left + 32, 98), 14, theme.TEXT_DIM, anchor="midleft",
+                       weight=1.1)
+        self._draw_chip(surf, self._hint_rect(), "bulb", "Hint", "H", self.hint_hover)
         if self.mode == "Zen":
-            self._draw_chip(surf, self._finish_rect(), "flag", "FINISH  (C)", self.finish_hover)
+            self._draw_chip(surf, self._finish_rect(), "flag", "Finish", "C", self.finish_hover)
 
-    def _draw_chip(self, surf, rect, icon, label, hover):
+    def _draw_chip(self, surf, rect, icon, label, key, hover):
         grow = rect.inflate(int(6 * hover), int(4 * hover))
-        draw.round_rect(surf, grow, (*theme.SURFACE_2, 235), 14, 1, theme.CYAN if hover > 0.5 else theme.BORDER)
-        icons.draw_icon(surf, icon, (grow.x + 26, grow.centery), 22, theme.AMBER if hover > 0.5 else theme.TEXT_DIM)
-        draw_vtext(surf, label, (grow.x + 48, grow.centery), 14, theme.TEXT, anchor="midleft", weight=1.0)
+        hud.tile(surf, grow, color=theme.mix(theme.SURFACE, theme.SURFACE_2, 0.5 + 0.5 * hover))
+        icons.draw_icon(surf, icon, (grow.x + 26, grow.centery), 20, theme.TEXT if hover > 0.5 else theme.TEXT_DIM)
+        draw_vtext(surf, label, (grow.x + 48, grow.centery), 13, theme.TEXT, anchor="midleft", weight=1.1)
+        hud.keycaps(surf, [(key, "")], (grow.right - 38, grow.centery))

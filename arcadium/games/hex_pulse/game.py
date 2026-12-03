@@ -10,7 +10,7 @@ import pygame
 from ...config import CENTER, HEIGHT, WIDTH
 from ...core.tween import clamp, damp, lerp
 from ...gfx import draw, icons, theme
-from ...gfx.text import draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from .render import (C30, HEX_A, ORBIT, SECTOR, corner_vectors, draw_hexagon, draw_player, draw_walls,
                      mix)
@@ -20,7 +20,7 @@ BEAT = 60.0 / 124.0       # seconds per pulse
 LEVEL_TIME = 10.0         # seconds per level
 HIT_MARGIN = 0.075        # half width of the triangle in radians
 PALETTE = [theme.PINK, theme.CYAN, theme.AMBER, theme.VIOLET, theme.GREEN, theme.ORANGE]
-WORDS = ["GOOD", "NICE", "GREAT", "AWESOME", "FANTASTIC", "INSANE", "LEGENDARY", "UNREAL"]
+WORDS = ["Good", "Nice", "Great", "Awesome", "Fantastic", "Insane", "Legendary", "Unreal"]
 
 # per mode: wall speed, steering speed (rad/s), world spin (rad/s), starting difficulty
 MODES = {
@@ -234,17 +234,17 @@ class HexPulse(GameScene):
         self.level_banner = 1.6
         word = WORDS[min(self.level - 2, len(WORDS) - 1)]
         self.floaters.add(CENTER[0], 150, word, theme.WHITE, 30, 1.5, 22)
-        self.flash.trigger(self.accent, 0.3)
+        self.flash.trigger(self.accent, 0.22)
         self.app.audio.play("powerup", 0.55)
 
     def _die(self) -> None:
         self.dead = True
         px, py = self._player_screen()
         self.hitstop(0.1)
-        self.shake.add(0.85)
-        self.flash.trigger(theme.RED, 0.45)
-        self.particles.burst(px, py, theme.WHITE, 40, 1.4, colors=[theme.WHITE, self.accent, theme.RED])
-        self.particles.emit(px, py, 14, theme.WHITE, speed=(80, 300), life=(0.4, 0.9), size=(2, 4), kind="square",
+        self.shake.add(0.7)
+        self.flash.trigger(theme.RED, 0.3)
+        self.particles.burst(px, py, theme.WHITE, 24, 1.2, colors=[theme.WHITE, self.accent, theme.RED])
+        self.particles.emit(px, py, 8, theme.WHITE, speed=(80, 300), life=(0.4, 0.9), size=(2, 4), kind="square",
                             spin=(-500, 500), drag=2.0)
         self.app.audio.play("boom", 0.9)
         self.app.audio.play("hurt", 0.6)
@@ -346,7 +346,7 @@ class HexPulse(GameScene):
         self.close_calls += 1
         px, py = self._player_screen()
         self.particles.sparks(px, py, theme.AMBER, 8, direction=0, spread=180)
-        self.floaters.add(px, py - 26, "CLOSE", theme.AMBER, 14, 0.7, 30)
+        self.floaters.add(px, py - 26, "Close", theme.AMBER, 14, 0.7, 30)
         self.app.audio.play("zap", 0.35, pitch=1.0 + min(self.close_calls, 10) * 0.03, cooldown=0.08)
 
     # ------------------------------------------------------------------ drawing
@@ -363,7 +363,7 @@ class HexPulse(GameScene):
             u0, u1 = corners[i], corners[i + 1]
             pygame.draw.polygon(surf, light, [(cx, cy), (cx + u0[0] * far, cy + u0[1] * far),
                                               (cx + u1[0] * far, cy + u1[1] * far)])
-        draw.glow(surf, (cx, cy), 360, self.accent, 0.20 + 0.1 * pulse)
+        draw.glow(surf, (cx, cy), 240, self.accent, 0.10 + 0.06 * pulse)
 
         # beat echoes: hexagon outlines that grow and fade into the background
         for r in self.rings:
@@ -371,7 +371,8 @@ class HexPulse(GameScene):
             draw_hexagon(surf, cx, cy, HEX_A * (1.15 + r * 5.5), self.rot, None, col, 2)
 
         edge = mix(accent, theme.WHITE, 0.55)
-        draw_walls(surf, cx, cy, 1.0, corners, [(r.a, r.th, r.mask) for r in self.rows], accent, edge)
+        draw_walls(surf, cx, cy, 1.0, corners, [(r.a, r.th, r.mask) for r in self.rows],
+                   mix(accent, theme.BG, 0.2), edge)
 
         # central hexagon
         s = 1.0 + 0.17 * pulse
@@ -382,22 +383,21 @@ class HexPulse(GameScene):
         if not self.dead:
             tri = mix(theme.WHITE, theme.CYAN, 0.12)
             px, py = draw_player(surf, cx, cy, 1.0, self.rot, self.pa, tri, 1.0 + 0.1 * pulse)
-            draw.glow(surf, (px, py), 34, theme.CYAN, 0.8)
+            draw.glow(surf, (px, py), 24, theme.CYAN, 0.45)
         self.draw_fx(surf, (0, 0))
         self._draw_hud(surf)
 
     def _draw_hud(self, surf):
-        self.draw_score(surf, self.t, center=(WIDTH // 2, 54), size=46, glow=self.accent)
-        draw_vtext(surf, f"LEVEL {self.level}", (32, 32), 20, theme.TEXT, weight=1.0, glow=self.accent,
-                   glow_strength=0.4)
-        bar = pygame.Rect(32, 64, 120, 6)
-        draw.round_rect(surf, bar, theme.SURFACE_2, 3)
+        # time survived, level and best sit on the standard HUD tiles
+        hud.stat(surf, pygame.Rect(WIDTH // 2 - 72, 22, 144, 64), "Time", self.info.fmt(self.t), size=26)
+        lvl = hud.stat(surf, pygame.Rect(32, 22, 120, 68), "Level", self.level, size=24)
         frac = (self.t % LEVEL_TIME) / LEVEL_TIME if self.started else 0.0
-        if frac > 0.02:
-            draw.round_rect(surf, (bar.x, bar.y, max(6, int(bar.w * frac)), bar.h), self.accent, 3)
-        self.draw_best(surf, (WIDTH - 32, 32), "topright")
+        hud.bar(surf, (lvl.x + 14, lvl.bottom - 11, lvl.w - 28, 4), frac, color=self.accent)
+        best = self.best
+        if best is not None:
+            hud.stat(surf, pygame.Rect(WIDTH - 32 - 144, 22, 144, 64), "Best", self.info.fmt(best), size=22)
         if self.close_calls:
-            draw_vtext(surf, f"CLOSE CALLS {self.close_calls}", (WIDTH - 32, 56), 12, theme.AMBER, anchor="topright")
+            hud.stat(surf, pygame.Rect(WIDTH - 32 - 144, 94, 144, 64), "Close calls", self.close_calls, size=22)
         # steering hints at the screen edges double as touch targets
         for side, press in ((-1, self.press_l), (1, self.press_r)):
             x = 64 if side < 0 else WIDTH - 64

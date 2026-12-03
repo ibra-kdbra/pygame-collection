@@ -13,6 +13,7 @@ from ...core.tween import clamp, damp, lerp_color, out_back
 from ...gfx import draw, theme
 from ...gfx.fx import Backdrop
 from ...gfx.text import draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import art
 
@@ -124,7 +125,7 @@ class TileRush(GameScene):
         Backdrop(colors=(theme.TEAL, theme.BLUE, theme.VIOLET), seed=21).draw(bg, motion=False)
         plate = BOARD.inflate(28, 28)
         draw.shadow(bg, plate, 24, 24, (0, 10), 150)
-        draw.round_rect(bg, plate, (*theme.BG_2, 245), 22, 1, theme.BORDER)
+        draw.round_rect(bg, plate, (*theme.BG_2, 245), theme.RADIUS_L)
         return bg
 
     # ------------------------------------------------------------------ board helpers
@@ -300,12 +301,12 @@ class TileRush(GameScene):
         self.age[i] = 0.0
         self.floaters.add(x, y - 38, f"+{points}", theme.WHITE, 24)
         if bonus >= 7:
-            self.floaters.add(x, y - 74, "RUSH!", theme.AMBER, 16, 0.9, 40)
-        self.particles.burst(x, y, theme.AMBER, 30, 1.0, colors=[theme.AMBER, theme.WHITE, theme.TEAL])
+            self.floaters.add(x, y - 74, "Rush!", theme.AMBER, 16, 0.9, 40)
+        self.particles.burst(x, y, theme.AMBER, 16, 0.9, colors=[theme.AMBER, theme.WHITE, theme.TEAL])
         self.particles.emit(x, y, 1, theme.AMBER, speed=(0, 0), life=(0.5, 0.5), size=(10, 10), end_size=6.0,
                             kind="ring")
         self.app.audio.play("coin", 0.8, pitch=1.0 + min(self.streak, 12) * 0.04)
-        self.shake.add(0.14)
+        self.shake.add(0.06)
         # the whole floor rebuilds in a wave that starts at the star
         for j in range(COLS * ROWS):
             if self.state[j] == HOLE:
@@ -323,9 +324,9 @@ class TileRush(GameScene):
         self.app.audio.play("powerup", 0.6)
         self.flash.trigger(theme.TEAL, 0.22)
         cx = WIDTH // 2
-        self.floaters.add(cx, BOARD.y - 20, f"LEVEL {self.level}", theme.WHITE, 26, 1.4, 24)
+        self.floaters.add(cx, BOARD.y - 20, f"Level {self.level}", theme.WHITE, 26, 1.4, 24)
         if self.sweepers:
-            self.floaters.add(cx, BOARD.y + 12, "BLADES ARMING", theme.PINK, 14, 1.4, 24)
+            self.floaters.add(cx, BOARD.y + 12, "Blades arming", theme.PINK, 14, 1.4, 24)
 
     def _die(self, kind, x, y):
         self.dead = True
@@ -333,16 +334,16 @@ class TileRush(GameScene):
         self.hop = None
         self.path.clear()
         if kind == "fall":
-            self.shake.add(0.4)
-            self.particles.emit(x, y, 14, theme.SURFACE_3, speed=(40, 160), life=(0.4, 0.8), size=(3, 6),
+            self.shake.add(0.3)
+            self.particles.emit(x, y, 10, theme.SURFACE_3, speed=(40, 160), life=(0.4, 0.8), size=(3, 6),
                                 kind="square", gravity=500, drag=1.5, spin=(-400, 400))
             self.app.audio.play("drop", 0.8, pitch=0.7)
             self.app.audio.play("hurt", 0.5)
         else:
             self.hitstop(0.08)
-            self.shake.add(0.7)
-            self.flash.trigger(theme.RED, 0.4)
-            self.particles.burst(x, y, theme.WHITE, 36, 1.3, colors=[theme.CYAN, theme.PINK, theme.WHITE])
+            self.shake.add(0.6)
+            self.flash.trigger(theme.RED, 0.3)
+            self.particles.burst(x, y, theme.WHITE, 22, 1.2, colors=[theme.CYAN, theme.PINK, theme.WHITE])
             self.app.audio.play("boom", 0.9)
         self.game_over(stats=[("Stars", self.targets), ("Best streak", self.best_streak), ("Level", self.level),
                               ("Hops", self.hops)])
@@ -508,7 +509,7 @@ class TileRush(GameScene):
                     surf.blit(art.cracks(TILE, stage), (x + shake, y))
         elif s == TARGET:
             pulse = 0.5 + 0.5 * math.sin(self.time * 5)
-            draw.glow(surf, (x + TILE / 2, y + TILE / 2), 62, theme.AMBER, 0.45 + 0.3 * pulse)
+            draw.glow(surf, (x + TILE / 2, y + TILE / 2), 44, theme.AMBER, 0.3 + 0.2 * pulse)
             k = out_back(clamp(age / 0.35))
             if k < 1:
                 size = max(2, int(TILE * k))
@@ -537,7 +538,7 @@ class TileRush(GameScene):
                 draw.line(surf, theme.mix(theme.BG, theme.RED, 0.55), (px, py), (tx, ty), 18)
                 draw.line(surf, theme.mix(theme.PINK, theme.WHITE, 0.15), (px, py), (tx, ty), 10)
                 draw.line(surf, theme.mix(theme.PINK, theme.WHITE, 0.7), (px, py), (tx, ty), 3)
-                draw.glow(surf, (tx, ty), 40, theme.PINK, 0.7)
+                draw.glow(surf, (tx, ty), 28, theme.PINK, 0.4)
                 draw.circle(surf, theme.WHITE, (tx, ty), 8)
                 draw.circle(surf, theme.PINK, (tx, ty), 8, 3)
             elif blink:
@@ -570,7 +571,7 @@ class TileRush(GameScene):
         w, hgt = sprite.get_size()
         img = pygame.transform.smoothscale(sprite, (max(2, int(w * sx)), max(2, int(hgt * sy))))
         cy = py - h - 4 + bob + (hgt - img.get_height()) / 2
-        draw.glow(surf, (px, cy), 58, theme.CYAN, 0.5 * k)
+        draw.glow(surf, (px, cy), 38, theme.CYAN, 0.3 * k)
         surf.blit(img, img.get_rect(center=(round(px), round(cy))))
         # eyes look where the hopper is heading
         fx, fy = self.face
@@ -592,16 +593,10 @@ class TileRush(GameScene):
         if self.started and not self.dead:
             bonus = max(0, math.ceil(10 * (1 - self.rush_t / self.par)))
             frac = clamp(1 - self.rush_t / self.par)
-            bar = pygame.Rect(0, 0, 360, 12)
-            bar.midtop = (WIDTH // 2, 80)
-            draw.round_rect(surf, bar, theme.SURFACE_2, 6)
-            if frac > 0.01:
-                col = lerp_color(theme.ORANGE, theme.LIME, frac)
-                draw.round_rect(surf, (bar.x, bar.y, max(8, int(bar.w * frac)), bar.h), col, 6)
-            draw_vtext(surf, f"RUSH BONUS +{bonus}", (WIDTH // 2, 62), 14, theme.AMBER if bonus else theme.TEXT_DIM,
-                       anchor="center", weight=1.0)
-        else:
-            draw_vtext(surf, "REACH THE STAR TILE  -  TILES YOU LEAVE FALL AWAY", (WIDTH // 2, 80), 13, theme.TEXT_DIM,
-                       anchor="center")
+            bar = pygame.Rect(0, 0, 360, 8)
+            bar.midtop = (WIDTH // 2, 84)
+            hud.bar(surf, bar, frac, color=lerp_color(theme.ORANGE, theme.LIME, frac))
+            draw_vtext(surf, f"Rush bonus +{bonus}", (WIDTH // 2, 62), 14, theme.TEXT if bonus else theme.TEXT_DIM,
+                       anchor="center", weight=1.1)
         if not self.started:
             self.draw_prompt(surf, "Arrow keys or click a tile to start", HEIGHT - 50)

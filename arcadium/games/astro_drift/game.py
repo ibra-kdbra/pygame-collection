@@ -10,7 +10,8 @@ import pygame
 from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp
 from ...gfx import draw, icons, theme
-from ...gfx.text import draw_vtext
+from ...gfx.text import draw_text, draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import shapes as sh
 
@@ -340,7 +341,7 @@ class AstroDrift(GameScene):
         self.jump_t = JUMP_TIME
         self.jump_cd = JUMP_COOLDOWN
         self.audio.play("ad_jump", 0.8)
-        self.particles.emit(self.sx, self.sy, 22, theme.CYAN, speed=(60, 260), life=(0.25, 0.5), size=(1.5, 3), drag=3)
+        self.particles.emit(self.sx, self.sy, 12, theme.CYAN, speed=(60, 260), life=(0.25, 0.5), size=(1.5, 3), drag=3)
         self.particles.emit(self.sx, self.sy, 1, theme.CYAN, kind="ring", size=(50, 50), end_size=0.2, life=(0.35, 0.35),
                             speed=(0, 0), drag=0)
         self.svx = self.svy = 0.0
@@ -352,11 +353,11 @@ class AstroDrift(GameScene):
         self.invuln = 0.35
         self.particles.emit(self.sx, self.sy, 1, theme.CYAN, kind="ring", size=(70, 70), end_size=0.2, life=(0.4, 0.4),
                             speed=(0, 0), drag=0)
-        self.particles.emit(self.sx, self.sy, 16, theme.CYAN, speed=(50, 200), life=(0.25, 0.5), size=(1.5, 3), drag=3)
+        self.particles.emit(self.sx, self.sy, 10, theme.CYAN, speed=(50, 200), life=(0.25, 0.5), size=(1.5, 3), drag=3)
         self.audio.play("zap", 0.5)
         risk = 0.08 if self.zen else min(0.32, 0.12 + 0.012 * self.wave)
         if random.random() < risk:
-            self.floaters.add(self.sx, self.sy - 30, "JUMP FAILED", theme.RED, 18, 1.0, 30)
+            self.floaters.add(self.sx, self.sy - 30, "Jump failed", theme.RED, 18, 1.0, 30)
             self._kill_ship()
 
     def _update_respawn(self, dt):
@@ -395,7 +396,7 @@ class AstroDrift(GameScene):
         for _ in range(5):
             self._shard(x, y, random.uniform(3, 7), random.uniform(0, math.tau), random.choice((FLAME, SHIP_COLOR)),
                         1.0, 230)
-        self.particles.emit(x, y, 30, theme.WHITE, speed=(60, 380), life=(0.3, 0.9), size=(1.5, 3.2), drag=2.5,
+        self.particles.emit(x, y, 20, theme.WHITE, speed=(60, 380), life=(0.3, 0.9), size=(1.5, 3.2), drag=2.5,
                             colors=[SHIP_COLOR, FLAME, theme.CYAN])
         self.particles.emit(x, y, 1, theme.WHITE, kind="ring", size=(120, 120), end_size=0.2, life=(0.5, 0.5),
                             speed=(0, 0), drag=0)
@@ -406,7 +407,7 @@ class AstroDrift(GameScene):
             old = self.mult
             self.mult = max(1.0, round(self.mult * 0.5, 1))
             if old > 1.0:
-                self.floaters.add(x, y - 40, f"MULTIPLIER x{old:.1f} > x{self.mult:.1f}", theme.AMBER, 16, 1.4, 30)
+                self.floaters.add(x, y - 40, f"Multiplier x{old:.1f} > x{self.mult:.1f}", theme.AMBER, 16, 1.4, 30)
         else:
             self.lives -= 1
             if self.lives <= 0:
@@ -440,7 +441,7 @@ class AstroDrift(GameScene):
         elif self.score >= self.next_life:
             self.next_life += EXTRA_LIFE_EVERY
             self.lives += 1
-            self.floaters.add(WIDTH / 2, 150, "EXTRA SHIP", theme.LIME, 24, 1.6, 30)
+            self.floaters.add(WIDTH / 2, 150, "Extra ship", theme.LIME, 24, 1.6, 30)
             self.audio.play("powerup", 0.8)
             self.flash.trigger(theme.LIME, 0.15)
 
@@ -568,12 +569,12 @@ class AstroDrift(GameScene):
         for _ in range(n):
             self._shard(rk.x, rk.y, rk.r * random.uniform(0.2, 0.5), random.uniform(0, math.tau), sh.ROCK_COLORS[size],
                         0.9, 90 + 40 * (2 - size))
-        self.particles.emit(rk.x, rk.y, (16, 10, 6)[size], sh.ROCK_COLORS[size], speed=(40, 220), life=(0.25, 0.7),
+        self.particles.emit(rk.x, rk.y, (10, 6, 4)[size], sh.ROCK_COLORS[size], speed=(40, 220), life=(0.25, 0.7),
                             size=(1.5, 3), drag=2.5)
         self.particles.emit(rk.x, rk.y, 1, sh.ROCK_COLORS[size], kind="ring", size=(rk.r * 2.4,) * 2, end_size=0.2,
                             life=(0.28, 0.28), speed=(0, 0), drag=0)
         self.audio.play("ad_pop", (0.9, 0.7, 0.55)[size], pitch=(0.7, 1.0, 1.5)[size], cooldown=0.03)
-        self.shake.add((0.14, 0.07, 0.03)[size])
+        self.shake.add((0.1, 0.0, 0.0)[size])
         if size == 0:
             self.hitstop(0.02)
         if size < 2:
@@ -591,10 +592,10 @@ class AstroDrift(GameScene):
         self.saucer_kills += 1
         pts = 200 if s.big else 1000
         self._add_score(pts, s.x, s.y, ENEMY)
-        self.shake.add(0.3)
+        self.shake.add(0.2)
         self.hitstop(0.05)
         self.audio.play("explode", 0.7, pitch=1.3)
-        self.particles.emit(s.x, s.y, 26, ENEMY, speed=(60, 320), life=(0.3, 0.8), size=(1.5, 3.2), drag=2.5)
+        self.particles.emit(s.x, s.y, 16, ENEMY, speed=(60, 320), life=(0.3, 0.8), size=(1.5, 3.2), drag=2.5)
         self.particles.emit(s.x, s.y, 1, ENEMY, kind="ring", size=(100, 100), end_size=0.2, life=(0.4, 0.4),
                             speed=(0, 0), drag=0)
         for _ in range(8):
@@ -610,9 +611,9 @@ class AstroDrift(GameScene):
                 if self.wave_deaths == 0 and not self.zen:
                     bonus = 250 * min(self.wave, 8)
                     self.score += bonus
-                    self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, f"FLAWLESS +{bonus}", theme.LIME, 22, 1.8, 20)
+                    self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, f"Flawless +{bonus}", theme.LIME, 22, 1.8, 20)
                 else:
-                    self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, "WAVE CLEAR", theme.CYAN, 22, 1.8, 20)
+                    self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, "Wave clear", theme.CYAN, 22, 1.8, 20)
                 if self.zen:
                     self.mult = min(5.0, round(self.mult + 0.3, 1))
                     self.best_mult = max(self.best_mult, self.mult)
@@ -639,8 +640,8 @@ class AstroDrift(GameScene):
         if self._bg is None:
             s = pygame.Surface((WIDTH, HEIGHT))
             s.blit(draw.vgradient((WIDTH, HEIGHT), (10, 12, 30), sh.BG), (0, 0))
-            for x, y, rad, col, st in ((260, 180, 520, (60, 40, 140), 0.32), (1050, 560, 560, (20, 70, 120), 0.3),
-                                       (700, 120, 380, (110, 30, 90), 0.16)):
+            for x, y, rad, col, st in ((260, 180, 520, (60, 40, 140), 0.24), (1050, 560, 560, (20, 70, 120), 0.22),
+                                       (700, 120, 380, (110, 30, 90), 0.12)):
                 draw.glow(s, (x, y), rad, col, st)
             s.blit(draw.vignette((WIDTH, HEIGHT), 170), (0, 0))
             self._bg = s
@@ -661,11 +662,11 @@ class AstroDrift(GameScene):
             self._draw_saucer(surf, s, ox, oy)
         for x, y, *_ in self.bullets:
             for gx, gy in sh.ghosts(x, y, 6):
-                draw.glow(surf, (gx + ox, gy + oy), 14, theme.CYAN, 0.8)
+                draw.glow(surf, (gx + ox, gy + oy), 10, theme.CYAN, 0.6)
                 pygame.draw.circle(surf, theme.WHITE, (gx + ox, gy + oy), 2.5)
         for x, y, *_ in self.ebullets:
             for gx, gy in sh.ghosts(x, y, 6):
-                draw.glow(surf, (gx + ox, gy + oy), 14, ENEMY, 0.8)
+                draw.glow(surf, (gx + ox, gy + oy), 10, ENEMY, 0.6)
                 pygame.draw.circle(surf, (255, 220, 230), (gx + ox, gy + oy), 2.5)
         if self.alive and self.jump_t <= 0:
             self._draw_ship(surf, ox, oy)
@@ -690,7 +691,7 @@ class AstroDrift(GameScene):
         k = 1.0 if s.big else 0.62
         for gx, gy in sh.ghosts(s.x, s.y, 30):
             x, y = gx + ox, gy + oy
-            draw.glow(surf, (x, y), int(46 * k) + 8, col, 0.35)
+            draw.glow(surf, (x, y), int(40 * k) + 8, col, 0.25)
             body = [(x + px * k, y + py * k) for px, py in sh.SAUCER_BODY]
             top = [(x + px * k, y + py * k) for px, py in sh.SAUCER_TOP]
             sh.neon_poly(surf, col, body, 2)
@@ -707,7 +708,7 @@ class AstroDrift(GameScene):
         for gx, gy in sh.ghosts(self.sx, self.sy, 22):
             x, y = gx + ox, gy + oy
             pts = sh.xform(sh.SHIP_PTS, x, y, self.sang)
-            draw.glow(surf, (x, y), 34, theme.CYAN, 0.22)
+            draw.glow(surf, (x, y), 24, theme.CYAN, 0.15)
             sh.neon_poly(surf, SHIP_COLOR if not blink else theme.CYAN, pts, 2)
             if self.thrusting:
                 fl = 9 + 6 * random.random()
@@ -720,58 +721,72 @@ class AstroDrift(GameScene):
                 pygame.draw.circle(surf, theme.mix(sh.BG, theme.CYAN, 0.35 + 0.4 * a), (x, y), 24 + 2 * math.sin(self.time * 9), 2)
 
     def _draw_hud(self, surf):
+        right = WIDTH - 32
+        # lives (or the Zen label) top left
         if not self.zen:
+            n = max(1, self.lives)
+            tile = hud.tile(surf, (32, 28, 24 + n * 34, 48))
             for i in range(max(0, self.lives)):
-                pts = sh.xform(sh.SHIP_PTS, 52 + i * 34, 52, -math.pi / 2, 0.62)
+                pts = sh.xform(sh.SHIP_PTS, tile.x + 28 + i * 34, tile.centery, -math.pi / 2, 0.62)
                 sh.neon_poly(surf, SHIP_COLOR, pts, 2, halo=False)
         else:
-            draw_vtext(surf, "ZEN", (40, 40), 18, theme.CYAN, weight=1.0, glow=theme.CYAN, glow_strength=0.5)
-            draw_vtext(surf, "NO SAUCERS  /  UNLIMITED SHIPS", (40, 68), 11, theme.TEXT_DIM)
-        self.draw_score(surf, center=(WIDTH // 2, 46), size=40)
-        self.draw_best(surf, (WIDTH // 2, 90), anchor="center")
-        draw_vtext(surf, f"WAVE {self.wave}", (WIDTH - 40, 40), 18, theme.TEXT, anchor="topright", weight=1.0)
+            tile = hud.tile(surf, (32, 28, 232, 56))
+            draw_vtext(surf, "Zen", (tile.x + 16, tile.y + 18), 14, theme.TEXT, anchor="midleft", weight=1.2)
+            draw_text(surf, "No saucers, unlimited ships", (tile.x + 16, tile.y + 38), 13, theme.TEXT_DIM,
+                      anchor="midleft")
+        # score and best, top centre
+        hud.stat(surf, (WIDTH // 2 - 90, 28, 180, 72), "Score", self.info.fmt(self.score, self.mode), size=30)
+        if self.best is not None:
+            bt = hud.tile(surf, (WIDTH // 2 - 75, 106, 150, 30))
+            self.draw_best(surf, bt.center, anchor="center")
+        # wave (and Zen timer and multiplier) top right
+        hud.stat(surf, (right - 130, 28, 130, 70), "Wave", self.wave, size=26)
         if self.zen:
             left = max(0, int(self.zen_left))
-            draw_vtext(surf, f"{left // 60}:{left % 60:02d}", (WIDTH - 40, 68), 16, theme.TEXT_DIM, anchor="topright")
-            draw_vtext(surf, f"MULT x{self.mult:.1f}", (WIDTH - 40, 92), 14, theme.AMBER if self.mult > 1 else theme.TEXT_DIM,
-                       anchor="topright", weight=1.0)
+            hud.stat(surf, (right - 130, 106, 130, 70), "Time", f"{left // 60}:{left % 60:02d}", size=26)
+            hud.stat(surf, (right - 130, 184, 130, 70), "Multiplier", f"x{self.mult:.1f}",
+                     theme.AMBER if self.mult > 1 else theme.TEXT, size=26)
         # hyperspace meter
         ready = self.jump_cd <= 0
-        draw_vtext(surf, "JUMP", (40, HEIGHT - 52), 11, theme.TEXT if ready else theme.TEXT_FAINT, anchor="midleft")
-        pygame.draw.rect(surf, theme.SURFACE_3, (40, HEIGHT - 40, 90, 6), border_radius=3)
-        frac = 1.0 - clamp(self.jump_cd / JUMP_COOLDOWN)
-        pygame.draw.rect(surf, theme.CYAN if ready else theme.TEXT_FAINT, (40, HEIGHT - 40, int(90 * frac), 6),
-                         border_radius=3)
+        jt = hud.tile(surf, (32, HEIGHT - 76, 130, 48))
+        draw_vtext(surf, "JUMP", (jt.x + 16, jt.y + 16), 10, theme.TEXT_DIM if ready else theme.TEXT_FAINT,
+                   anchor="midleft", weight=1.05)
+        hud.bar(surf, (jt.x + 16, jt.y + 30, 98, 6), 1.0 - clamp(self.jump_cd / JUMP_COOLDOWN),
+                theme.CYAN if ready else theme.TEXT_FAINT)
         pointer = self._buttons_visible()
         if pointer:
             self._draw_buttons(surf)
         # banner and prompts
         if self.banner_t > 0 and self.started:
             a = clamp(self.banner_t / 0.5)
-            draw_vtext(surf, f"WAVE {self.wave}", (WIDTH / 2, HEIGHT / 2 - 90), 40, theme.TEXT, anchor="center", weight=1.1,
-                       glow=theme.CYAN, glow_strength=0.6, alpha=int(255 * a))
+            hud.banner(surf, f"Wave {self.wave}", (WIDTH / 2, HEIGHT / 2 - 90), 28, alpha=int(255 * a))
         if not self.started:
             self.draw_prompt(surf, "Tap to start" if self.input.last_device == "touch"
                              else ("Click to start" if pointer else "Press any key to start"), y=HEIGHT - 150)
-            hint = ("MOVE THE POINTER TO AIM  /  HOLD TO THRUST AND FIRE" if pointer
-                    else "LEFT / RIGHT TURN  /  UP THRUST  /  SPACE FIRE  /  K JUMP")
-            draw_vtext(surf, hint, (WIDTH / 2, HEIGHT - 100), 12, theme.TEXT_DIM, anchor="center")
+            # one quiet hint row while waiting; How to play has the full list
+            if pointer:
+                draw_text(surf, "Move the pointer to aim, hold to thrust and fire", (WIDTH / 2, HEIGHT - 108), 13,
+                          theme.TEXT_FAINT, anchor="center")
+            else:
+                hints = [("Left Right", "Turn"), ("Up", "Thrust"), ("Space", "Fire"), ("K", "Jump")]
+                hud.keycaps(surf, hints, (WIDTH // 2 - hud.keycaps_width(hints) // 2, HEIGHT - 108))
 
     def _draw_buttons(self, surf):
         mp = self.input.mouse_pos
         held = set()
         for pos in self.input.touches.values():
             held.add(BTN_FIRE.collidepoint(pos) and "fire" or BTN_JUMP.collidepoint(pos) and "jump" or "")
-        for rect, icon, label, key in ((BTN_FIRE, "bolt", "FIRE", "fire"), (BTN_JUMP, "sparkle", "JUMP", "jump")):
+        for rect, icon, label, key in ((BTN_FIRE, "bolt", "Fire", "fire"), (BTN_JUMP, "sparkle", "Jump", "jump")):
             c = rect.center
             rad = rect.w // 2 - 6
             down = key in held or (self.input.mouse_down(1) and rect.collidepoint(mp))
             hover = rect.collidepoint(mp)
             draw.circle(surf, (*theme.SURFACE, 215 if not down else 245), c, rad)
             col = theme.CYAN if key == "jump" else theme.PINK
-            draw.circle(surf, col if (hover or down) else theme.BORDER, c, rad, 3 if down else 2)
+            if hover or down:
+                draw.circle(surf, col, c, rad, 3 if down else 2)
             icons.draw_icon(surf, icon, c, int(rad * 0.9), col, 2.4)
-            draw_vtext(surf, label, (c[0], c[1] + rad + 14), 11, theme.TEXT_DIM, anchor="center")
+            draw_text(surf, label, (c[0], c[1] + rad + 14), 13, theme.TEXT_DIM, anchor="center")
             if key == "jump" and self.jump_cd > 0:
                 draw.arc(surf, theme.TEXT_FAINT, c, rad + 5, -math.pi / 2,
                          -math.pi / 2 + math.tau * (1 - clamp(self.jump_cd / JUMP_COOLDOWN)), 3)

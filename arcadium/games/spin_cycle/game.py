@@ -17,7 +17,8 @@ import pygame
 from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp, out_back
 from ...gfx import draw, theme
-from ...gfx.text import draw_vtext
+from ...gfx.text import draw_text
+from ...ui import hud
 from ..base import GameScene
 
 CX, CY = WIDTH // 2, 360
@@ -118,8 +119,8 @@ class SpinCycle(GameScene):
     # ------------------------------------------------------------------ setup
     def _build_bg(self):
         bg = pygame.Surface((WIDTH, HEIGHT))
-        bg.blit(draw.vgradient((WIDTH, HEIGHT), (14, 26, 24), theme.BG), (0, 0))
-        draw.glow(bg, (CX, CY), 440, ACCENT, 0.13)
+        bg.blit(draw.vgradient((WIDTH, HEIGHT), theme.mix(theme.BG, ACCENT, 0.05), theme.BG), (0, 0))
+        draw.glow(bg, (CX, CY), 320, ACCENT, 0.07)
         disc = pygame.Surface((ARENA * 2 + 8, ARENA * 2 + 8), pygame.SRCALPHA)
         pygame.draw.circle(disc, (10, 14, 22, 170), (ARENA + 4, ARENA + 4), ARENA)
         bg.blit(disc, (CX - ARENA - 4, CY - ARENA - 4))
@@ -181,7 +182,7 @@ class SpinCycle(GameScene):
         self.flipped_once = True
         self.squash = 1.0
         if self.mult > 1:
-            self.floaters.add(CX, CY - ARENA - 18, "SPIN RESET", theme.TEXT_DIM, 16, 0.8, 20)
+            self.floaters.add(CX, CY - ARENA - 18, "Spin reset", theme.TEXT_DIM, 16, 0.8, 20)
         self.turns_dir = 0
         self.turn_acc = 0.0
         x, y = self.tip
@@ -198,20 +199,20 @@ class SpinCycle(GameScene):
         a, b = line.ends()
         for k in range(5):
             t = k / 4
-            self.particles.burst(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, col, 5, 0.8,
+            self.particles.burst(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, col, 3, 0.7,
                                  colors=[col, theme.WHITE])
         self.floaters.add(line.x, line.y - 26, f"+{gain}", GOLD if line.gold or self.mult > 1 else theme.WHITE,
                           26 if line.gold else 20)
         self.audio.play("coin", 0.7, pitch=PITCHES[(self.chain - 1) % 6])
-        self.shake.add(0.08)
+        self.shake.add(0.03)
 
     def _die(self):
         self.dead = True
         x, y = self.tip
         self.hitstop(0.1)
-        self.shake.add(0.8)
-        self.flash.trigger(theme.RED, 0.4)
-        self.particles.burst(x, y, theme.WHITE, 36, 1.3, colors=[theme.WHITE, ACCENT, theme.RED])
+        self.shake.add(0.6)
+        self.flash.trigger(theme.RED, 0.3)
+        self.particles.burst(x, y, theme.WHITE, 22, 1.2, colors=[theme.WHITE, ACCENT, theme.RED])
         self.audio.play("boom")
         self.audio.play("hurt", 0.5)
         self.game_over(stats=[("Lines cut", self.cut), ("Best spin", f"x{self.best_mult}"),
@@ -254,7 +255,7 @@ class SpinCycle(GameScene):
                 self.turns_dir += 1
                 self.best_mult = max(self.best_mult, self.mult)
                 self.mult_pop = 1.0
-                self.floaters.add(CX, CY - ARENA - 18, f"SPIN x{self.mult}", ACCENT, 22, 1.0, 30)
+                self.floaters.add(CX, CY - ARENA - 18, f"Spin x{self.mult}", ACCENT, 22, 1.0, 30)
                 self.audio.play("powerup", 0.4)
                 self.flash.trigger(ACCENT, 0.08)
         self._update_tip(dt)
@@ -283,7 +284,7 @@ class SpinCycle(GameScene):
             ln.age += dt
             if ln.age > ln.life:
                 if self.chain >= 3:
-                    self.floaters.add(ln.x, ln.y, "CHAIN BROKEN", theme.TEXT_DIM, 14, 0.8)
+                    self.floaters.add(ln.x, ln.y, "Chain broken", theme.TEXT_DIM, 14, 0.8)
                 self.chain = 0
                 self.particles.burst(ln.x, ln.y, theme.TEXT_FAINT, 6, 0.4)
                 continue
@@ -337,7 +338,7 @@ class SpinCycle(GameScene):
         col = GOLD if ln.gold else LINE_COL
         width = 7 if ln.gold else 6
         mid = (ln.x + sx, ln.y + sy)
-        draw.glow(surf, mid, 64 if ln.gold else 52, col, 0.55 + 0.15 * math.sin(self.time * 6))
+        draw.glow(surf, mid, 44 if ln.gold else 36, col, 0.3 + 0.1 * math.sin(self.time * 6))
         a = (a[0] + sx, a[1] + sy)
         b = (b[0] + sx, b[1] + sy)
         draw.line(surf, theme.mix(col, theme.BG, 0.45), a, b, width + 4)
@@ -351,7 +352,7 @@ class SpinCycle(GameScene):
         x, y = b.x + sx, b.y + sy
         pop = out_back(clamp(b.age / 0.3))
         r = b.r * pop
-        draw.glow(surf, (x, y), int(b.r * 3.2), BALL_COL, 0.65)
+        draw.glow(surf, (x, y), int(b.r * 2.4), BALL_COL, 0.35)
         # spikes make the ball read as dangerous
         spin = self.time * 3 + b.x * 0.01
         for k in range(8):
@@ -389,7 +390,7 @@ class SpinCycle(GameScene):
         draw.line(surf, theme.mix(theme.BG, ACCENT, 0.35), pv, (tx, ty), 7)
         draw.line(surf, theme.mix(ACCENT, theme.WHITE, 0.4), pv, (tx, ty), 3)
         r = TIP_R * (1 + 0.3 * self.squash)
-        draw.glow(surf, (tx, ty), 56, ACCENT, 0.95)
+        draw.glow(surf, (tx, ty), 34, ACCENT, 0.5)
         draw.circle(surf, theme.WHITE, (tx, ty), r)
         draw.circle(surf, ACCENT, (tx, ty), r, 3)
         # hub with a notch that rotates with the arm
@@ -400,24 +401,16 @@ class SpinCycle(GameScene):
                          (pv[0] + math.cos(a) * 15, pv[1] + math.sin(a) * 15), 3)
 
     def _draw_hud(self, surf):
-        self.draw_score(surf, size=48, glow=ACCENT)
+        self.draw_score(surf, size=48)
         self.draw_best(surf, (WIDTH - 32, 32))
         col = ACCENT if self.mult > 1 else theme.TEXT
-        size = 36 + 8 * self.mult_pop
-        draw_vtext(surf, f"x{self.mult}", (32, 28), size, col, weight=1.1, glow=col if self.mult > 1 else None,
-                   glow_strength=0.5)
-        draw_vtext(surf, "SPIN", (34, 28 + 36 + 12 + 8), 12, theme.TEXT_DIM)
+        tile = hud.stat(surf, pygame.Rect(32, 22, 120, 72), "Spin max" if self.mult >= 5 else "Spin", f"x{self.mult}",
+                        col, size=24 + 4 * self.mult_pop)
         # progress of the current turn towards the next multiplier step
         if self.mult < 5 and self.started:
-            k = clamp(self.turn_acc / TAU)
-            pygame.draw.rect(surf, theme.SURFACE_3, (32, 102, 84, 6), border_radius=3)
-            if k > 0.01:
-                pygame.draw.rect(surf, col, (32, 102, int(84 * k), 6), border_radius=3)
-        elif self.mult >= 5:
-            draw_vtext(surf, "MAX", (32, 100), 12, ACCENT)
-        if not self.started or not self.flipped_once:
-            a = 0.55 + 0.35 * math.sin(self.time * 4)
-            draw_vtext(surf, "TAP TO REVERSE SPIN", (CX, CY + ARENA - 40), 14, theme.mix(theme.BG, theme.TEXT, a),
-                       anchor="center")
+            hud.bar(surf, (tile.x + 14, tile.bottom - 11, tile.w - 28, 4), clamp(self.turn_acc / TAU), color=col)
         if not self.started:
+            a = 0.55 + 0.35 * math.sin(self.time * 4)
+            draw_text(surf, "Tap to reverse the spin", (CX, CY + ARENA - 40), 14, theme.mix(theme.BG, theme.TEXT_DIM, a),
+                      anchor="center")
             self.draw_prompt(surf, "Tap or press Space to start", y=HEIGHT - 44)

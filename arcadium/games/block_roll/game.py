@@ -11,7 +11,8 @@ from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp, lerp, out_back, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx import three as T
-from ...gfx.text import draw_text, draw_vtext
+from ...gfx.text import draw_text, draw_vtext, fit_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import rules
 from .levels import LEVELS, PARS
@@ -444,7 +445,7 @@ class TumbleBlock(GameScene):
     def _start_selected(self):
         if not self._unlocked(self.sel):
             self.audio.play("error", 0.5)
-            self.shake.add(0.15)
+            self.shake.add(0.06)
             self._say("Clear the previous level first")
             return
         self.audio.play("click", 0.8)
@@ -785,9 +786,9 @@ class TumbleBlock(GameScene):
                 sp = self._screen_of((x, 0.1, z))
                 if sp:
                     col = GROUP[g]
-                    self.particles.emit(sp[0], sp[1], 10, col, speed=(60, 190), angle=(200, 340), life=(0.3, 0.6),
+                    self.particles.emit(sp[0], sp[1], 7, col, speed=(60, 190), angle=(200, 340), life=(0.3, 0.6),
                                         size=(2, 4), gravity=240, drag=2.5, kind="square")
-                    self.floaters.add(sp[0], sp[1] - 40, "BRIDGE " + ("OPEN" if mask >> g & 1 else "CLOSED"), col, 15, 1.0, 26)
+                    self.floaters.add(sp[0], sp[1] - 40, "Bridge " + ("open" if mask >> g & 1 else "closed"), col, 15, 1.0, 26)
         self.hint = None
 
     def _update_bridges(self, dt):
@@ -821,7 +822,7 @@ class TumbleBlock(GameScene):
                                     random.uniform(0, 6), random.uniform(-6, 6), 0.0])
             sp = self._screen_of((x, 0.2, z))
             if sp:
-                self.particles.emit(sp[0], sp[1], 14, self.view.pal["frag"], speed=(60, 220), angle=(200, 340),
+                self.particles.emit(sp[0], sp[1], 9, self.view.pal["frag"], speed=(60, 220), angle=(200, 340),
                                     life=(0.3, 0.7), size=(2, 5), gravity=420, drag=1.5, kind="square")
         else:
             self.audio.play("tb_fall", 0.6)
@@ -858,7 +859,7 @@ class TumbleBlock(GameScene):
         self.flash.trigger(theme.mix(self.view.pal["tele"], (255, 255, 255), 0.4), 0.18)
         sp = self._screen_of((mid[0], 0.6, mid[2]))
         if sp:
-            self.particles.emit(sp[0], sp[1], 22, self.view.pal["tele"], speed=(80, 260), life=(0.3, 0.7), size=(2, 5),
+            self.particles.emit(sp[0], sp[1], 14, self.view.pal["tele"], speed=(80, 260), life=(0.3, 0.7), size=(2, 5),
                                 drag=2.5)
         for i, c in enumerate(self.cubes):
             cell = (res.state[1 + 2 * i], res.state[2 + 2 * i])
@@ -896,7 +897,7 @@ class TumbleBlock(GameScene):
             self.hops = []
             self.phase = "idle"
             self.phase_t = 0.0
-            self.shake.add(0.08)
+            self.shake.add(0.04)
             self._say("Two cubes! Tab swaps them; line them up to merge", 3.0)
 
     def _merge(self, res):
@@ -908,7 +909,7 @@ class TumbleBlock(GameScene):
             x, _, z = self.view.center(c)
             sp = self._screen_of((x, 0.6, z))
             if sp:
-                self.particles.emit(sp[0], sp[1], 10, (255, 255, 255), speed=(50, 170), life=(0.25, 0.5), size=(2, 4),
+                self.particles.emit(sp[0], sp[1], 6, (255, 255, 255), speed=(50, 170), life=(0.25, 0.5), size=(2, 4),
                                     drag=3.0)
         self.flash.trigger((255, 255, 255), 0.08)
         self.active = 0
@@ -924,7 +925,7 @@ class TumbleBlock(GameScene):
         gx, _, gz = self.view.center(self.level.goal)
         sp = self._screen_of((gx, 0.2, gz))
         if sp:
-            self.particles.burst(sp[0], sp[1], (255, 214, 100), 30, 1.0, glow=False,
+            self.particles.burst(sp[0], sp[1], (255, 214, 100), 20, 1.0, glow=False,
                                  colors=[(255, 214, 100), (255, 255, 255), self.view.pal["accent"]])
         self.flash.trigger((255, 230, 160), 0.18)
 
@@ -1226,12 +1227,12 @@ class TumbleBlock(GameScene):
         gx, _, gz = view.center(view.level.goal)
         k = 0.5 + 0.5 * math.sin(t * 3.0)
         r.add_sprite((gx, 0.1, gz), lambda s, x, y, ppu, d, k=k: draw.glow(s, (x, y), int(ppu * (0.9 + 0.2 * k)),
-                                                                           (255, 214, 100), 0.35 + 0.2 * k), layer=0.6)
+                                                                           (255, 214, 100), 0.26 + 0.14 * k), layer=0.6)
         for cell, (kind, _g) in view.level.tiles.items():
             if kind == rules.TELE:
                 tx, _, tz = view.center(cell)
                 r.add_sprite((tx, 0.1, tz), lambda s, x, y, ppu, d, k=k, c=view.pal["tele"]: draw.glow(
-                    s, (x, y), int(ppu * (0.9 + 0.2 * k)), c, 0.3 + 0.2 * k), layer=0.6)
+                    s, (x, y), int(ppu * (0.9 + 0.2 * k)), c, 0.24 + 0.14 * k), layer=0.6)
         if self.state[0] == 0 and view.level.cube_spawn:
             for i, cell in enumerate(view.level.cube_spawn):
                 sx, _, sz = view.center(cell)
@@ -1269,33 +1270,37 @@ class TumbleBlock(GameScene):
     def _draw_hud(self, surf):
         lv = self.level
         pal = self.view.pal
-        accent = pal["accent"]
-        draw_vtext(surf, f"LEVEL {self.idx + 1}", (32, 30), 15, theme.TEXT_DIM, weight=1.0)
-        draw_vtext(surf, lv.name.upper(), (32, 54), 24, theme.TEXT, weight=1.0, glow=accent, glow_strength=0.4,
-                   shadow=True)
-        draw_vtext(surf, pal["name"].upper(), (32, 90), 13, accent, weight=1.0)
-        draw_vtext(surf, str(self.moves), (WIDTH // 2, 52), 50, theme.TEXT, anchor="center", weight=1.1,
-                   glow=accent, glow_strength=0.4, shadow=True)
-        draw_vtext(surf, "MOVES", (WIDTH // 2, 90), 12, theme.TEXT_DIM, anchor="center")
+        # level name, top left
+        left = pygame.Rect(24, 20, 232, 72)
+        hud.tile(surf, left)
+        draw_vtext(surf, f"LEVEL {self.idx + 1}", (left.x + 16, left.y + 14), 10, theme.TEXT_FAINT, weight=1.05)
+        draw_text(surf, pal["name"], (left.right - 16, left.y + 19), 13, theme.TEXT_FAINT, anchor="midright")
+        name, nsize = fit_vtext(lv.name, 20, left.w - 32, min_size=12, weight=1.2)
+        draw_vtext(surf, name, (left.x + 16, left.y + 38), nsize, theme.TEXT, weight=1.2)
+        # moves, stars and par, top centre
+        box = pygame.Rect(0, 20, 168, 126)
+        box.centerx = WIDTH // 2
+        hud.tile(surf, box)
+        draw_vtext(surf, "MOVES", (box.centerx, box.y + 18), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
+        draw_vtext(surf, str(self.moves), (box.centerx, box.y + 46), 30, theme.TEXT, anchor="center", weight=1.2)
         cur = stars_for(self.moves, self.par)
         for i in range(3):
             col = theme.AMBER if (i < cur and self.moves > 0) or self.moves == 0 else theme.TEXT_FAINT
-            icons.draw_icon(surf, "star", (WIDTH // 2 - 36 + i * 36, 120), 20, col)
-        draw_vtext(surf, f"PAR {self.par}", (WIDTH // 2, 146), 13, theme.TEXT_DIM, anchor="center", weight=1.0)
+            icons.draw_icon(surf, "star", (WIDTH // 2 - 30 + i * 30, box.y + 80), 18, col)
+        draw_text(surf, f"Par {self.par}", (box.centerx, box.y + 106), 13, theme.TEXT_DIM, anchor="center")
         best = self._best_moves(self.idx)
         if best is not None:
-            draw_vtext(surf, f"BEST {best}", (WIDTH - 32, 100), 13, theme.TEXT_DIM, anchor="topright", weight=1.0)
+            draw_text(surf, f"Best {best}", (WIDTH - 32, 100), 14, theme.TEXT_DIM, anchor="topright")
         for b in self.buttons:
             if self._button_on(b):
                 self._draw_button(surf, b)
-        draw_vtext(surf, "TURN VIEW", (96, 612), 11, theme.TEXT_FAINT, anchor="center")
         # contextual hints
         if self.toast_t > 0:
             a = int(255 * clamp(self.toast_t / 0.4))
             w = 40 + draw_text(pygame.Surface((1, 1)), self.toast, (0, 0), 16).w
             rect = pygame.Rect(0, 0, w, 40)
             rect.center = (WIDTH // 2, HEIGHT - 150)
-            draw.round_rect(surf, rect, (*theme.SURFACE, int(220 * a / 255)), 20, 1, (*theme.BORDER, a))
+            hud.tile(surf, rect, alpha=int(228 * a / 255))
             draw_text(surf, self.toast, rect.center, 16, theme.TEXT, anchor="center", alpha=a)
         elif not self.first_move and self.phase == "idle":
             msg = {0: "Arrows or swipe to roll. Stand upright on the glowing hole.",
@@ -1305,7 +1310,14 @@ class TumbleBlock(GameScene):
                 msg = "The teleporter splits the block into two cubes: Tab or tap switches between them."
             if not msg:
                 msg = "Get the block standing upright in the hole."
-            draw_text(surf, msg, (WIDTH // 2, HEIGHT - 112), 17, theme.TEXT, anchor="center", shadow=True)
+            w = 40 + draw_text(pygame.Surface((1, 1)), msg, (0, 0), 16).w
+            rect = pygame.Rect(0, 0, w, 40)
+            rect.center = (WIDTH // 2, HEIGHT - 112)
+            hud.tile(surf, rect)
+            draw_text(surf, msg, rect.center, 16, theme.TEXT, anchor="center")
+        if self.input.last_device == "keyboard":
+            hints = [("U", "Undo"), ("R", "Restart"), ("H", "Hint")]
+            hud.keycaps(surf, hints, ((WIDTH - hud.keycaps_width(hints)) // 2, HEIGHT - 32))
 
     def _draw_button(self, surf, b):
         hover = b.rect.collidepoint(self.input.mouse_pos) and self.input.last_device == "mouse"
@@ -1314,13 +1326,11 @@ class TumbleBlock(GameScene):
         rect = b.rect.inflate(int(-6 * k), int(-6 * k))
         a = 235 if hover or not keyboard else 170
         col = theme.SURFACE_3 if hover else theme.SURFACE_2
-        draw.round_rect(surf, rect, (*col, a), 14, 1, (*theme.BORDER, a))
+        draw.round_rect(surf, rect, (*col, a), theme.RADIUS_M)
         icon = b.icon
         if b.key == "rot_l":
             icon = "undo"
         icons.draw_icon(surf, icon, rect.center, min(rect.w, rect.h) - 24, theme.TEXT if hover else theme.TEXT_DIM)
-        if b.label and keyboard:
-            draw_vtext(surf, b.label, (rect.centerx, rect.bottom + 12), 11, theme.TEXT_FAINT, anchor="center")
 
     # -- select screen drawing
     def _draw_select(self, surf):
@@ -1344,33 +1354,31 @@ class TumbleBlock(GameScene):
         r.flush(surf)
         r.center = (WIDTH / 2, CENTER_Y)
         # left panel
-        draw_vtext(surf, "TUMBLE BLOCK", (56, 44), 34, theme.TEXT, weight=1.1, glow=theme.AMBER, glow_strength=0.5,
-                   shadow=True)
-        draw_vtext(surf, "SELECT A LEVEL", (58, 92), 14, theme.TEXT_DIM, weight=1.0)
+        draw_vtext(surf, "Tumble Block", (56, 44), 30, theme.TEXT, weight=1.2)
+        draw_text(surf, "Choose a level", (58, 84), 15, theme.TEXT_DIM)
         total = self._total_stars()
         icons.draw_icon(surf, "star", (66, 140), 24, theme.AMBER)
-        draw_vtext(surf, f"{total} / {NLEVELS * 3}", (88, 140), 20, theme.TEXT, anchor="midleft", weight=1.0)
+        draw_vtext(surf, f"{total} / {NLEVELS * 3}", (88, 140), 20, theme.TEXT, anchor="midleft", weight=1.15)
         for row in range(4):
             wp = PALETTES[row]
-            draw_vtext(surf, wp["name"].upper(), (58, 196 + row * 118 + 2), 13, wp["accent"], weight=1.0)
+            draw_vtext(surf, wp["name"].upper(), (58, 196 + row * 118 + 2), 10, theme.TEXT_DIM, weight=1.05)
         for n in range(NLEVELS):
             self._draw_card(surf, n)
         # details of the highlighted level
         lv = LEVELS[i]
-        draw_vtext(surf, f"LEVEL {i + 1}", (700, 60), 14, theme.TEXT_DIM, weight=1.0)
-        draw_vtext(surf, lv.name.upper(), (700, 84), 30, theme.TEXT, weight=1.1, glow=pal["accent"], glow_strength=0.4,
-                   shadow=True)
+        draw_vtext(surf, f"LEVEL {i + 1}", (700, 60), 10, theme.TEXT_FAINT, weight=1.05)
+        draw_vtext(surf, lv.name, (700, 82), 28, theme.TEXT, weight=1.2)
         bm = self._best_moves(i)
-        info = f"PAR {PARS[i]}" + (f"   BEST {bm}" if bm is not None else "")
-        draw_vtext(surf, info, (700, 130), 15, theme.TEXT_DIM, weight=1.0)
+        info = f"Par {PARS[i]}" + (f"   Best {bm}" if bm is not None else "")
+        draw_text(surf, info, (700, 126), 15, theme.TEXT_DIM)
         feats = self._features(lv)
         if feats:
             draw_text(surf, feats, (700, 160), 14, theme.TEXT_DIM)
         if not self._unlocked(i):
             icons.draw_icon(surf, "lock", (930, 330), 56, theme.TEXT_FAINT)
         else:
-            draw_vtext(surf, "ENTER / CLICK TO PLAY", (930, HEIGHT - 70), 14, theme.TEXT_DIM, anchor="center",
-                       weight=1.0, alpha=int(150 + 100 * math.sin(self.time * 4)))
+            hints = [("Enter", "Play")]
+            hud.keycaps(surf, hints, (930 - hud.keycaps_width(hints) // 2, HEIGHT - 52))
         if self.toast_t > 0:
             self.toast_t = max(0.0, self.toast_t - 1 / 60)
             draw_text(surf, self.toast, (930, HEIGHT - 100), 15, theme.AMBER, anchor="center")
@@ -1395,14 +1403,12 @@ class TumbleBlock(GameScene):
         sel = n == self.sel
         unlocked = self._unlocked(n)
         stars = self._stars(n)
-        pal = PALETTES[LEVELS[n].world % len(PALETTES)]
         bg = theme.SURFACE_3 if sel else theme.SURFACE
+        draw.round_rect(surf, rect, (*bg, 235 if unlocked else 150), theme.RADIUS_M)
         if sel:
-            rect = rect.inflate(6, 6)
-        draw.round_rect(surf, rect, (*bg, 235 if unlocked else 150), 14, 2 if sel else 1,
-                        pal["accent"] if sel else (*theme.BORDER, 200))
+            draw.outline_rect(surf, rect.inflate(4, 4), theme.FOCUS, theme.RADIUS_M + 2, 2)
         col = theme.TEXT if unlocked else theme.TEXT_FAINT
-        draw_vtext(surf, str(n + 1), (rect.centerx, rect.y + 30), 24, col, anchor="center", weight=1.1)
+        draw_vtext(surf, str(n + 1), (rect.centerx, rect.y + 30), 24, col, anchor="center", weight=1.15)
         if unlocked:
             for k in range(3):
                 icons.draw_icon(surf, "star", (rect.centerx - 22 + k * 22, rect.bottom - 22), 16,

@@ -11,7 +11,8 @@ from ...config import WIDTH
 from ...core.tween import clamp, damp, out_back
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
-from ...gfx.text import draw_paragraph, draw_vtext, measure
+from ...gfx.text import draw_vtext, measure
+from ...ui import hud
 from ..base import GameScene
 from . import art
 
@@ -81,20 +82,22 @@ class Button:
         self.press = 0.0
         self.on = False
 
-    def draw(self, surf, accent, active=False):
+    def draw(self, surf, active=False):
         r = self.rect
-        lift = self.hover
-        bg = theme.mix(theme.SURFACE, theme.SURFACE_2, lift)
+        # flat secondary button; a white ring shows the toggled-on state
+        bg = theme.mix(theme.SURFACE_2, theme.SURFACE_3, self.hover * 0.6)
         if self.press > 0.5:
-            bg = theme.mix(bg, accent, 0.25)
-        draw.round_rect(surf, r, (*bg, 235), 14, 1, accent if (active or lift > 0.5) else theme.BORDER)
-        icons.draw_icon(surf, self.icon, (r.x + 28, r.centery), 20, accent if active else theme.TEXT_DIM)
-        draw_vtext(surf, self.label, (r.x + 50, r.centery), 13, theme.TEXT, anchor="midleft", weight=1.0)
-        kw = measure(self.key, 11, 1.0) + 14
-        kr = pygame.Rect(0, 0, kw, 22)
+            bg = theme.SURFACE_3
+        draw.round_rect(surf, r, bg, theme.RADIUS_M)
+        if active:
+            draw.outline_rect(surf, r, theme.FOCUS, theme.RADIUS_M, 2)
+        icons.draw_icon(surf, self.icon, (r.x + 28, r.centery), 20, theme.TEXT if active else theme.TEXT_DIM)
+        draw_vtext(surf, self.label, (r.x + 50, r.centery), 13, theme.TEXT, anchor="midleft", weight=1.1)
+        kw = measure(self.key, 10, 1.05) + 14
+        kr = pygame.Rect(0, 0, max(22, kw), 22)
         kr.midright = (r.right - 12, r.centery)
-        draw.round_rect(surf, kr, theme.SURFACE_3, 6)
-        draw_vtext(surf, self.key, kr.center, 11, theme.TEXT_DIM, anchor="center", weight=1.0)
+        draw.round_rect(surf, kr, theme.SURFACE_3 if self.hover < 0.5 else theme.SURFACE, 6)
+        draw_vtext(surf, self.key, kr.center, 10, theme.TEXT_DIM, anchor="center", weight=1.05)
 
 
 class TileSlide(GameScene):
@@ -115,9 +118,9 @@ class TileSlide(GameScene):
         self._plate = None
         self._build_art()
         # buttons
-        self.btn_peek = Button((60, 420, 232, 48), "PEEK", "H", "eye", hold=True)
-        self.btn_numbers = Button((60, 478, 232, 48), "NUMBERS", "N", "list")
-        self.btn_art = Button((60, 536, 232, 48), "PICTURE", "T", "puzzle")
+        self.btn_peek = Button((60, 420, 232, 48), "Peek", "H", "eye", hold=True)
+        self.btn_numbers = Button((60, 478, 232, 48), "Numbers", "N", "list")
+        self.btn_art = Button((60, 536, 232, 48), "Picture", "T", "puzzle")
         self.buttons = [self.btn_peek, self.btn_numbers, self.btn_art]
         self.peek_btn_down = False
         self.peek = 0.0
@@ -219,7 +222,7 @@ class TileSlide(GameScene):
         self.art_index = (self.art_index + 1) % len(art.RENDERERS)
         self._build_art()
         self.app.audio.play("toggle", 0.6)
-        self.floaters.add(WIDTH // 2, self.by + self.size // 2, art.NAMES[self.art_index].upper(), theme.WHITE, 22, 1.1, 30)
+        self.floaters.add(WIDTH // 2, self.by + self.size // 2, art.NAMES[self.art_index], theme.WHITE, 22, 1.1, 30)
         self._reset_run()
         self.state_t = 0.6          # shorter memorise pause: the player already knows the drill
 
@@ -288,7 +291,7 @@ class TileSlide(GameScene):
         self.game_over(score, won=True, title="Picture restored", subtitle=f"{self.n} x {self.n} puzzle solved",
                        stats=stats, delay=2.6)
         self.app.audio.play("win", 0.9)
-        self.flash.trigger(theme.WHITE, 0.25)
+        self.flash.trigger(theme.WHITE, 0.2)
 
     # ------------------------------------------------------------------ input
     def _tile_at(self, p):
@@ -396,8 +399,8 @@ class TileSlide(GameScene):
     def _burst_edges(self):
         b = self.board
         for x, y in ((b.x, b.y), (b.right, b.y), (b.x, b.bottom), (b.right, b.bottom), (b.centerx, b.centery)):
-            self.particles.burst(x, y, theme.AMBER, 22, 1.1, colors=[theme.AMBER, theme.WHITE, theme.CYAN, theme.PINK])
-        self.shake.add(0.3)
+            self.particles.burst(x, y, theme.AMBER, 12, 1.1, colors=[theme.AMBER, theme.WHITE, theme.CYAN, theme.PINK])
+        self.shake.add(0.2)
 
     # ------------------------------------------------------------------ drawing
     def _plate_surface(self):
@@ -405,7 +408,7 @@ class TileSlide(GameScene):
             pad = 12
             w = self.size + pad * 2
             s = pygame.Surface((w, w), pygame.SRCALPHA)
-            s.blit(draw.round_rect_surface((w, w), 22, theme.SURFACE, 1, theme.BORDER), (0, 0))
+            s.blit(draw.round_rect_surface((w, w), theme.RADIUS_L, theme.SURFACE), (0, 0))
             for i in range(self.n * self.n):
                 x, y = self._cell_xy(i)
                 s.blit(draw.round_rect_surface((self.tile, self.tile), self.radius, (*theme.BG, 255)), (pad + x, pad + y))
@@ -418,9 +421,9 @@ class TileSlide(GameScene):
         plate = self._plate_surface()
         pr = pygame.Rect(0, 0, *plate.get_size())
         pr.center = self.board.center
-        draw.shadow(surf, pr.move(ox, oy), 22, 26, (0, 10), 150)
+        draw.shadow(surf, pr.move(ox, oy), 22, 26, (0, 10), 120)
         if self.glow > 0:
-            draw.glow(surf, (self.board.centerx + ox, self.board.centery + oy), int(self.size * 0.85), theme.AMBER, 0.5 * self.glow)
+            draw.glow(surf, (self.board.centerx + ox, self.board.centery + oy), int(self.size * 0.7), theme.AMBER, 0.25 * self.glow)
         surf.blit(plate, (pr.x + ox, pr.y + oy))
         n = self.n
         bx, by = self.bx + ox, self.by + oy
@@ -484,7 +487,7 @@ class TileSlide(GameScene):
             label = str(number)
             w = max(h, measure(label, h * 0.5, 1.0) + 14)
             b = pygame.Surface((w, h), pygame.SRCALPHA)
-            b.blit(draw.round_rect_surface((w, h), h // 2, (10, 12, 22, 200), 1, (255, 255, 255, 150)), (0, 0))
+            b.blit(draw.round_rect_surface((w, h), h // 2, (10, 12, 22, 200)), (0, 0))
             draw_vtext(b, label, (w // 2, h // 2), h * 0.5, theme.WHITE, anchor="center", weight=1.1)
             self.badges[number] = b
         return b
@@ -497,7 +500,7 @@ class TileSlide(GameScene):
         wob = math.sin(self.gap_shake * 50) * 5 * (self.gap_shake / 0.35) if self.gap_shake > 0 else 0
         pulse = 0.5 + 0.5 * math.sin(self.time * 4)
         r = pygame.Rect(bx + x + wob, by + y, self.tile, self.tile)
-        draw.outline_rect(surf, r, (*ACCENT, int(110 + 100 * pulse)), self.radius, 3)
+        draw.outline_rect(surf, r, (*ACCENT, int(110 + 100 * pulse)), self.radius, 2)
         icons.draw_icon(surf, "sparkle", r.center, int(self.tile * 0.22), (*ACCENT,), alpha=int(70 + 80 * pulse))
 
     def _draw_hover(self, surf, bx, by):
@@ -513,7 +516,7 @@ class TileSlide(GameScene):
             return
         x, y = self._cell_xy(cell)
         r = pygame.Rect(bx + x, by + y, self.tile, self.tile)
-        draw.outline_rect(surf, r, (255, 255, 255, 230), self.radius, 3)
+        draw.outline_rect(surf, r, (*theme.FOCUS, 230), self.radius, 2)
         dx = (b % n) - (cell % n)
         dy = (b // n) - (cell // n)
         name = ("chevron_right" if dx > 0 else "chevron_left") if dy == 0 else ("chevron_down" if dy > 0 else "chevron_up")
@@ -536,101 +539,89 @@ class TileSlide(GameScene):
                 surf.set_clip(prev)
             if k > 0:
                 a = int(255 * k * (0.7 + 0.3 * math.sin(self.time * 5)))
-                draw.outline_rect(surf, b.inflate(8, 8), (*theme.AMBER, a), 18, 4)
+                draw.outline_rect(surf, b.inflate(8, 8), (*theme.FOCUS, a), 18, 2)
         if self.peek > 0.02:
             self.full.set_alpha(int(255 * self.peek))
             surf.blit(self.full, b.topleft)
-            draw.outline_rect(surf, b.inflate(6, 6), (*theme.WHITE, int(200 * self.peek)), 18, 3)
+            draw.outline_rect(surf, b.inflate(6, 6), (*theme.FOCUS, int(200 * self.peek)), 18, 2)
             if self.peek > 0.5:
-                tag = pygame.Rect(0, 0, 120, 30)
+                tag = pygame.Rect(0, 0, 110, 30)
                 tag.midtop = (b.centerx, b.y + 12)
-                draw.round_rect(surf, tag, (10, 12, 22, 190), 15)
-                draw_vtext(surf, "PEEKING", tag.center, 13, theme.WHITE, anchor="center", weight=1.0)
+                draw.round_rect(surf, tag, (*theme.BG, 215), theme.RADIUS_M)
+                draw_vtext(surf, "Peeking", tag.center, 13, theme.TEXT, anchor="center", weight=1.1)
 
     # ------------------------------------------------------------------ HUD
     def _chip(self, surf, center, label, value, w=150):
-        rect = pygame.Rect(0, 0, w, 58)
+        rect = pygame.Rect(0, 0, w, 66)
         rect.center = center
-        draw.round_rect(surf, rect, (*theme.SURFACE, 215), 14, 1, (*theme.BORDER, 220))
-        draw_vtext(surf, label.upper(), (rect.centerx, rect.y + 16), 12, theme.TEXT_DIM, anchor="center")
-        draw_vtext(surf, value, (rect.centerx, rect.y + 40), 22, theme.TEXT, anchor="center", weight=1.05)
+        hud.stat(surf, rect, label, value, size=22)
 
     def _status(self):
         if self.state == "intro":
-            return "MEMORISE THE PICTURE", "eye"
+            return "Memorise the picture", "eye"
         if self.state == "scramble":
-            return "SHUFFLING...", "shuffle"
+            return "Shuffling...", "shuffle"
         if self.state == "solved":
-            return "PICTURE RESTORED", "star"
+            return "Picture restored", "star"
         if self.moves == 0:
             if self.input.last_device in ("keyboard", "gamepad"):
-                return "ARROWS MOVE A TILE INTO THE GAP", "keyboard"
-            return "CLICK A TILE NEXT TO THE GAP", "mouse"
-        return f"{self._in_place()} / {self.n * self.n - 1} IN PLACE", "puzzle"
+                return "Arrows move a tile into the gap", "keyboard"
+            return "Click a tile next to the gap", "mouse"
+        return f"{self._in_place()} / {self.n * self.n - 1} in place", "puzzle"
 
     def _draw_hud(self, surf):
-        self._chip(surf, (self.board.x + 75, 52), "Time", fmt_time(self.clock))
-        self._chip(surf, (self.board.right - 75, 52), "Moves", str(self.moves))
-        draw_vtext(surf, f"{int(round(self.score_shown)):,}", (WIDTH // 2, 46), 38, theme.TEXT, anchor="center", weight=1.1,
-                   glow=ACCENT, glow_strength=0.5, shadow=True)
-        draw_vtext(surf, "SCORE", (WIDTH // 2, 84), 12, theme.TEXT_DIM, anchor="center")
+        self._chip(surf, (self.board.x + 75, 54), "Time", fmt_time(self.clock))
+        self._chip(surf, (self.board.right - 75, 54), "Moves", str(self.moves))
+        draw_vtext(surf, f"{int(round(self.score_shown)):,}", (WIDTH // 2, 46), 38, theme.TEXT, anchor="center",
+                   weight=1.2, shadow=True)
+        draw_vtext(surf, "SCORE", (WIDTH // 2, 82), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
         txt, icon = self._status()
-        w = measure(txt, 13, 1.0) + 58
+        w = measure(txt, 13, 1.1) + 58
         rect = pygame.Rect(0, 0, w, 28)
-        rect.center = (WIDTH // 2, 107)
-        draw.round_rect(surf, rect, (*theme.SURFACE, 225), 14, 1, theme.BORDER)
-        icons.draw_icon(surf, icon, (rect.x + 19, rect.centery), 15, ACCENT)
-        draw_vtext(surf, txt, (rect.x + 34, rect.centery), 13, theme.TEXT, anchor="midleft", weight=1.0)
+        rect.center = (WIDTH // 2, 104)
+        hud.tile(surf, rect)
+        icons.draw_icon(surf, icon, (rect.x + 19, rect.centery), 15, theme.TEXT_DIM)
+        draw_vtext(surf, txt, (rect.x + 34, rect.centery), 13, theme.TEXT, anchor="midleft", weight=1.1)
 
     def _draw_panels(self, surf):
         # left: target picture + helpers
         cx = 176
-        draw_vtext(surf, "TARGET", (cx, 126), 12, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, "TARGET", (cx, 126), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
         ref = self._reference()
         rr = ref.get_rect(center=(cx, 252))
-        draw.shadow(surf, rr, 16, 16, (0, 8), 130)
+        draw.shadow(surf, rr, 16, 16, (0, 8), 110)
         surf.blit(ref, rr)
-        draw_vtext(surf, art.NAMES[self.art_index].upper(), (cx, 390), 13, theme.TEXT, anchor="center", weight=1.0)
-        self.btn_peek.draw(surf, ACCENT, self.peek > 0.3)
-        self.btn_numbers.draw(surf, ACCENT, self.numbers)
-        self.btn_art.draw(surf, ACCENT)
+        draw_vtext(surf, art.NAMES[self.art_index], (cx, 390), 13, theme.TEXT_DIM, anchor="center", weight=1.1)
+        self.btn_peek.draw(surf, self.peek > 0.3)
+        self.btn_numbers.draw(surf, self.numbers)
+        self.btn_art.draw(surf)
         on = pygame.Rect(0, 0, 36, 22)
         on.midright = (self.btn_numbers.rect.right - 46, self.btn_numbers.rect.centery)
-        draw_vtext(surf, "ON" if self.numbers else "OFF", on.center, 11, ACCENT if self.numbers else theme.TEXT_FAINT, anchor="center")
-        # right: par and tips
+        draw_vtext(surf, "ON" if self.numbers else "OFF", on.center, 10,
+                   theme.TEXT if self.numbers else theme.TEXT_FAINT, anchor="center", weight=1.05)
+        # right: progress and par
         rx = 1104
-        draw_vtext(surf, "PROGRESS", (rx, 126), 12, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, "PROGRESS", (rx, 126), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
         box = pygame.Rect(0, 0, 232, 74)
         box.midtop = (rx, 146)
-        draw.round_rect(surf, box, (*theme.SURFACE, 215), 14, 1, (*theme.BORDER, 220))
+        hud.tile(surf, box)
         total = self.n * self.n - 1
         placed = self._in_place() if self.state in ("play", "solved") else 0
         if self.state == "solved":
             placed = total
-        draw_vtext(surf, f"{placed} / {total}", (box.centerx, box.y + 26), 22, theme.TEXT, anchor="center", weight=1.05)
-        bar = pygame.Rect(box.x + 16, box.y + 54, box.w - 32, 8)
-        draw.round_rect(surf, bar, theme.SURFACE_3, 4)
-        if placed:
-            draw.round_rect(surf, (bar.x, bar.y, max(8, int(bar.w * placed / total)), 8), ACCENT, 4)
-        rows = [("Par moves", str(self.par_moves) if self.par_moves else "-"), ("Par time", fmt_time(PAR_TIME[self.n]))]
+        draw_vtext(surf, f"{placed} / {total}", (box.centerx, box.y + 26), 22, theme.TEXT, anchor="center", weight=1.15)
+        hud.bar(surf, pygame.Rect(box.x + 16, box.y + 54, box.w - 32, 8), placed / total, ACCENT)
+        rows = [("PAR MOVES", str(self.par_moves) if self.par_moves else "-"), ("PAR TIME", fmt_time(PAR_TIME[self.n]))]
         if self.best is not None:
-            rows.append(("Best score", self.info.fmt(self.best)))
+            rows.append(("BEST SCORE", self.info.fmt(self.best)))
         y = 238
         for label, value in rows:
             r = pygame.Rect(0, 0, 232, 40)
             r.midtop = (rx, y)
-            draw.round_rect(surf, r, (*theme.SURFACE, 180), 12)
-            draw_vtext(surf, label.upper(), (r.x + 14, r.centery), 12, theme.TEXT_DIM, anchor="midleft")
-            draw_vtext(surf, value, (r.right - 14, r.centery), 15, theme.TEXT, anchor="midright", weight=1.05)
+            hud.tile(surf, r, 190)
+            draw_vtext(surf, label, (r.x + 14, r.centery), 10, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
+            draw_vtext(surf, value, (r.right - 14, r.centery), 15, theme.TEXT, anchor="midright", weight=1.15)
             y += 48
-        y += 14
-        tips = [("Click a tile to slide it and every tile in its line toward the gap.", "mouse"),
-                ("Arrows / WASD move a tile into the gap.", "keyboard"),
-                ("Hold H or Space to peek at the picture.", "eye")]
-        for text, icon in tips:
-            icons.draw_icon(surf, icon, (rx - 108, y + 10), 18, theme.TEXT_FAINT)
-            used = draw_paragraph(surf, text, (rx - 88, y, 200, 60), 14, theme.TEXT_DIM, 1.3)
-            y += max(34, used + 12)
 
     def _reference(self):
         key = ("ts_ref", id(self.art))
@@ -644,7 +635,6 @@ def _make_reference(src: pygame.Surface) -> pygame.Surface:
     out = pygame.Surface((size, size), pygame.SRCALPHA)
     out.blit(img, (0, 0))
     out.blit(draw.round_rect_surface((size, size), 16, (255, 255, 255, 255)), (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-    draw.outline_rect(out, out.get_rect(), (255, 255, 255, 90), 16, 2)
     return out
 
 

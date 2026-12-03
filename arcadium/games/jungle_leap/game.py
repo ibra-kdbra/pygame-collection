@@ -8,7 +8,8 @@ from ...config import HEIGHT, WIDTH
 from ...core.tilemap import LevelError, TileMap
 from ...core.tween import damp
 from ...gfx import draw, icons, theme
-from ...gfx.text import draw_paragraph, draw_text, draw_vtext, fit_vtext
+from ...gfx.text import draw_paragraph, draw_text, draw_vtext, fit_vtext, measure
+from ...ui import hud
 from ...ui.tile_editor import PaletteItem, SlotPicker, TileEditor, minimap
 from ..base import GameScene
 from . import art
@@ -41,7 +42,6 @@ MINIMAP_ENTITIES = {"start": (255, 255, 255), "goal": (255, 210, 80), "fruit": (
                     "frog": (110, 230, 110), "mover_h": (230, 190, 120), "mover_v": (230, 190, 120),
                     "crumble": (200, 160, 120)}
 GEM_BONUS = 150
-STATS_HINT = "Hold Jump for height  ·  Down + Jump drops through planks"
 
 
 def load_map(data) -> TileMap | None:
@@ -170,17 +170,15 @@ class JungleEditor(TileEditor):
             r = pygame.Rect(x, 20, 92, 32)
             self._tab_rects.append(r)
             on = i == self.page
-            draw.round_rect(surf, r, theme.SURFACE_3 if on else theme.SURFACE_2, 16, 2 if on else 1,
-                            self.accent if on else theme.BORDER)
-            draw_vtext(surf, label, r.center, 12, theme.TEXT if on else theme.TEXT_DIM, anchor="center", weight=1.0)
+            draw.round_rect(surf, r, theme.SURFACE_3 if on else theme.SURFACE_2, theme.RADIUS_M)
+            draw_vtext(surf, label, r.center, 12, theme.TEXT if on else theme.TEXT_DIM, anchor="center", weight=1.1)
             x += 100
         th = self.map.meta.get("theme", "canopy")
         r = pygame.Rect(x + 8, 20, 150, 32)
         self._theme_rect = r
-        draw.round_rect(surf, r, theme.SURFACE_2, 16, 1, theme.BORDER)
+        draw.round_rect(surf, r, theme.SURFACE_2, theme.RADIUS_M)
         icons.draw_icon(surf, "sparkle", (r.x + 18, r.centery), 16, art.pal(th)["ui"])
-        draw_vtext(surf, THEME_NAMES[th].upper(), (r.x + 34, r.centery), 12, theme.TEXT, anchor="midleft", weight=1.0)
-        draw_text(surf, "N", (r.right - 12, r.centery), 13, theme.TEXT_FAINT, anchor="center")
+        draw_vtext(surf, THEME_NAMES[th], (r.x + 34, r.centery), 12, theme.TEXT, anchor="midleft", weight=1.1)
 
 
 # ---------------------------------------------------------------------------- touch / mouse buttons
@@ -280,7 +278,7 @@ class TouchPad:
             on = self.held[name] or (name == "left" and self.sticky < 0) or (name == "right" and self.sticky > 0)
             disc = pygame.Surface((r * 2 + 4, r * 2 + 4), pygame.SRCALPHA)
             pygame.draw.circle(disc, (12, 16, 30, int((150 if on else 84) * a)), (r + 2, r + 2), r)
-            pygame.draw.circle(disc, (255, 255, 255, int((220 if on else 120) * a)), (r + 2, r + 2), r, 3)
+            pygame.draw.circle(disc, (255, 255, 255, int((200 if on else 100) * a)), (r + 2, r + 2), r, 2)
             surf.blit(disc, (cx - r - 2, cy - r - 2))
             col = (255, 255, 255, int((255 if on else 190) * a))
             k = r * 0.42
@@ -297,7 +295,7 @@ class TouchPad:
             pygame.draw.lines(tmp, col, False, local, max(4, int(r * 0.13)))
             surf.blit(tmp, (cx - r, cy - r))
             if name == "jump":
-                draw_vtext(surf, "JUMP", (cx, cy + r * 0.52), 12, (255, 255, 255), anchor="center", weight=1.0,
+                draw_vtext(surf, "Jump", (cx, cy + r * 0.52), 12, (255, 255, 255), anchor="center", weight=1.1,
                            alpha=int(220 * a))
 
 
@@ -382,7 +380,7 @@ class JungleLeap(GameScene):
                                      action="Edit", accent=ACCENT, colors=MINIMAP_COLORS,
                                      entity_colors=MINIMAP_ENTITIES)
         else:
-            self.picker = SlotPicker(self.app, self.store, load_map, self._play_slot, title="My Levels",
+            self.picker = SlotPicker(self.app, self.store, load_map, self._play_slot, title="My levels",
                                      subtitle="Play the levels you built. Scores are not recorded.", action="Play",
                                      accent=ACCENT, colors=MINIMAP_COLORS, entity_colors=MINIMAP_ENTITIES,
                                      allow_empty=False)
@@ -406,7 +404,7 @@ class JungleLeap(GameScene):
             PaletteItem("Platform, sideways", entity="mover_h"), PaletteItem("Platform, up and down", entity="mover_v"),
             PaletteItem("Crumbling block", entity="crumble"),
         ]
-        self.editor = JungleEditor(self.app, m, [("TILES", palette), ("OBJECTS", objects)], title=f"Slot {n}",
+        self.editor = JungleEditor(self.app, m, [("Tiles", palette), ("Objects", objects)], title=f"Slot {n}",
                                    accent=ACCENT, on_test=self._start_test, on_change=self._autosave,
                                    draw_entity=self._draw_entity, validate=problem, background=self._editor_bg,
                                    min_size=MIN_SIZE, max_size=MAX_SIZE)
@@ -535,7 +533,7 @@ class JungleLeap(GameScene):
         gx, gy = w.goal
         self.flash.trigger((200, 255, 230), 0.3)
         self.audio.play("powerup", 0.8)
-        self.particles.emit(gx, gy - 60, 36, colors=theme.VIBRANT, speed=(160, 460), angle=(200, 340), life=(0.8, 1.6),
+        self.particles.emit(gx, gy - 60, 22, colors=theme.VIBRANT, speed=(160, 460), angle=(200, 340), life=(0.8, 1.6),
                             size=(3, 6), gravity=700, drag=0.8, kind="square", spin=(-500, 500))
         self.shake.add(0.2)
 
@@ -561,10 +559,10 @@ class JungleLeap(GameScene):
             self._remember(d.number, score, w.gem_found)
             last = d.number >= len(LEVELS)
             nxt = None if last else (lambda: self._start_adventure(d.number))
-            self.game_over(score, won=True, title="Temple Cleared!" if last else "Level Complete", subtitle=d.name,
+            self.game_over(score, won=True, title="Temple cleared" if last else "Level complete", subtitle=d.name,
                            stats=stats, next_action=nxt, next_label="Next level", delay=0.5)
         else:
-            self.game_over(score, won=True, title="Level Cleared", subtitle="Your own level", stats=stats,
+            self.game_over(score, won=True, title="Level cleared", subtitle="Your own level", stats=stats,
                            next_action=lambda: self._open_slots(edit=False), next_label="My levels", delay=0.5,
                            submit=False)
 
@@ -732,17 +730,20 @@ class JungleLeap(GameScene):
             self._menu_bg = art.Background("canopy", HEIGHT, seed=7)
         self._menu_bg.draw_back(surf, self.time * 26, 0, self.time, 0)
         draw.dim(surf, 90, (6, 14, 20))
-        draw_vtext(surf, "ADVENTURE", (WIDTH // 2, 62), 34, theme.TEXT, anchor="center", weight=1.15, glow=ACCENT,
-                   glow_strength=0.4)
+        draw_vtext(surf, "Adventure", (WIDTH // 2, 62), 30, theme.TEXT, anchor="center", weight=1.2, shadow=True)
         done = sum(1 for i in range(len(LEVELS)) if self._best(i + 1) is not None)
         draw_text(surf, f"{done} of {len(LEVELS)} levels cleared", (WIDTH // 2, 114), 17, theme.TEXT_DIM, anchor="center")
         unlocked = self._unlocked()
         for i, d in enumerate(LEVELS):
             self._draw_card(surf, i, d, i + 1 <= unlocked)
         dev = self.input.last_device
-        hint = ("Arrows choose  ·  Enter plays  ·  Esc menu" if dev in ("keyboard", "gamepad")
-                else "Click a level to play it")
-        draw_text(surf, hint, (WIDTH // 2, 676), 15, theme.TEXT_DIM, anchor="center")
+        if dev in ("keyboard", "gamepad"):
+            hints = [("Arrows", "Choose"), ("Enter", "Play"), ("Esc", "Menu")]
+            kw = hud.keycaps_width(hints)
+            hud.tile(surf, (WIDTH // 2 - kw // 2 - 16, 660, kw + 32, 32))
+            hud.keycaps(surf, hints, ((WIDTH - kw) // 2, 676))
+        else:
+            draw_text(surf, "Click a level to play it", (WIDTH // 2, 676), 15, theme.TEXT_DIM, anchor="center")
 
     def _draw_card(self, surf, i, d, unlocked):
         r = self._card_rect(i)
@@ -750,8 +751,8 @@ class JungleLeap(GameScene):
         body = r.move(0, -int(6 * h))
         sel = i == self.sel
         draw.shadow(surf, body, 20, blur=18, offset=(0, 10), alpha=int(90 + 60 * h))
-        draw.round_rect(surf, body, (*theme.mix(theme.SURFACE, theme.SURFACE_2, h), 238), 20, 2 if sel else 1,
-                        ACCENT if sel else theme.BORDER)
+        draw.round_rect(surf, body, (*theme.mix(theme.SURFACE, theme.SURFACE_2, h), 238), 20, 2 if sel else 0,
+                        theme.FOCUS if sel else None)
         prev = pygame.Rect(body.x + 12, body.y + 12, 258, 84)
         surf.blit(self._preview(i), prev.topleft)
         if not unlocked:
@@ -764,17 +765,17 @@ class JungleLeap(GameScene):
         draw.circle(surf, pcol if unlocked else theme.TEXT_FAINT, badge, 18, 2)
         draw_vtext(surf, str(d.number), badge, 16, theme.TEXT if unlocked else theme.TEXT_FAINT, anchor="center",
                    weight=1.1)
-        title, tsize = fit_vtext(d.name.upper(), 16, body.w - 96, min_size=12, weight=1.05)
+        title, tsize = fit_vtext(d.name, 17, body.w - 96, min_size=12, weight=1.15)
         draw_vtext(surf, title, (body.x + 62, body.y + 120), tsize, theme.TEXT if unlocked else theme.TEXT_DIM,
-                   anchor="midleft", weight=1.05)
+                   anchor="midleft", weight=1.15)
         draw_text(surf, "Sunny canopy" if d.theme == "canopy" else "Dusk ruins", (body.x + 62, body.y + 142), 14,
                   theme.TEXT_FAINT, anchor="midleft")
         # stats row
         y = body.y + 178
         best = self._best(d.number)
         if unlocked:
-            draw_vtext(surf, f"BEST {best:,}" if best is not None else "NOT PLAYED", (body.x + 20, y), 14,
-                       ACCENT if best is not None else theme.TEXT_FAINT, anchor="midleft", weight=1.0)
+            draw_vtext(surf, f"Best {best:,}" if best is not None else "Not played", (body.x + 20, y), 14,
+                       theme.TEXT if best is not None else theme.TEXT_FAINT, anchor="midleft", weight=1.1)
             gx = body.right - 34
             found = self._gem(d.number)
             icons.draw_icon(surf, "sparkle", (gx, y), 22, (130, 240, 255) if found else theme.TEXT_FAINT)
@@ -809,10 +810,7 @@ class JungleLeap(GameScene):
             return
         text, col, left = self.banner
         a = min(1.0, left * 3)
-        r = pygame.Rect(0, 0, 520, 44)
-        r.center = (WIDTH // 2 - 120, 100)
-        draw.round_rect(surf, r, (*theme.SURFACE_2, int(240 * a)), 22, 2, (*col, int(255 * a)))
-        draw_vtext(surf, text.upper(), r.center, 14, theme.TEXT, anchor="center", weight=1.0, alpha=int(255 * a))
+        hud.banner(surf, text, (WIDTH // 2 - 120, 100), size=16, color=col, alpha=int(255 * a))
 
     def _draw_play(self, surf):
         w = self.world
@@ -829,7 +827,7 @@ class JungleLeap(GameScene):
         p = w.player
         # hearts and fruit, top left
         panel = pygame.Rect(24, 22, 196, 78)
-        draw.round_rect(surf, panel, (*theme.BG, 150), 18)
+        hud.tile(surf, panel)
         for i in range(3):
             x, y = panel.x + 34 + i * 52, panel.y + 24
             fx = self.hearts_fx[i]
@@ -841,27 +839,29 @@ class JungleLeap(GameScene):
                 icons.draw_icon(surf, "heart_outline", (x, y), 28, theme.mix(theme.TEXT_FAINT, (255, 84, 110), fx))
         fr = art.fruit_sprite(w.theme, 0)
         surf.blit(fr, (panel.x + 14, panel.y + 40))
-        draw_vtext(surf, f"{w.fruit}", (panel.x + 54, panel.y + 56), 20, theme.TEXT, anchor="midleft", weight=1.1)
+        draw_vtext(surf, f"{w.fruit}", (panel.x + 54, panel.y + 56), 20, theme.TEXT, anchor="midleft", weight=1.2)
         draw_vtext(surf, f"/ {w.fruit_total}", (panel.x + 54 + 26 + 12 * len(str(w.fruit)), panel.y + 57), 14,
                    theme.TEXT_DIM, anchor="midleft")
         if w.combo >= 3:
-            draw_vtext(surf, f"x{w.combo}", (panel.right - 18, panel.y + 56), 16, (255, 214, 96), anchor="midright",
-                       weight=1.1)
-        # level name, top centre
+            draw_vtext(surf, f"x{w.combo}", (panel.right - 18, panel.y + 56), 16, theme.AMBER, anchor="midright",
+                       weight=1.2)
+        # level name, top centre, on its own small tile
         name = self.level_def.name if self.level_def else ("Test run" if self.kind == "test" else "Your level")
-        label = f"{self.level_def.number}  ·  {name}".upper() if self.level_def else name.upper()
-        txt, size = fit_vtext(label, 15, 360, min_size=12, weight=1.0)
-        draw_vtext(surf, txt, (WIDTH // 2, 36), size, theme.TEXT, anchor="center", weight=1.0, shadow=True)
+        label = f"{self.level_def.number}  ·  {name}" if self.level_def else name
+        txt, size = fit_vtext(label, 15, 360, min_size=12, weight=1.15)
+        tw = measure(txt, size, 1.15) + 40
+        hud.tile(surf, (WIDTH // 2 - tw // 2, 22, tw, 36))
+        draw_vtext(surf, txt, (WIDTH // 2, 40), size, theme.TEXT, anchor="center", weight=1.15)
         # timer and gem, top right
         panel = pygame.Rect(WIDTH - 214, 22, 190, 56)
-        draw.round_rect(surf, panel, (*theme.BG, 150), 18)
+        hud.tile(surf, panel)
         draw_vtext(surf, fmt_time(self.level_time), (panel.right - 18, panel.centery), 22, theme.TEXT, anchor="midright",
-                   weight=1.1)
+                   weight=1.2)
         gem_col = (130, 240, 255) if w.gem_found else theme.TEXT_FAINT
         icons.draw_icon(surf, "sparkle", (panel.x + 26, panel.centery), 24, gem_col)
         if self.input.last_device in ("mouse", "touch"):
             br = self.back_rect
-            draw.circle(surf, (*theme.BG, 150), br.center, 19)
+            hud.tile(surf, br.inflate(4, 4))
             icons.draw_icon(surf, "grid", br.center, 20, theme.TEXT_DIM)
 
     def _draw_intro(self, surf):
@@ -869,19 +869,18 @@ class JungleLeap(GameScene):
         rect = pygame.Rect(0, 0, 640, 188)
         rect.center = (WIDTH // 2, 262)
         a = min(1.0, self.intro * 4)
-        draw.shadow(surf, rect, 22, blur=22, offset=(0, 10), alpha=int(110 * a))
-        draw.round_rect(surf, rect, (*theme.SURFACE, int(232 * a)), 22, 1, (*theme.BORDER, int(255 * a)))
+        hud.tile(surf, rect, alpha=int(232 * a))
         if d:
-            draw_vtext(surf, f"LEVEL {d.number}", (rect.centerx, rect.y + 34), 14, art.pal(d.theme)["ui"],
-                       anchor="center", weight=1.0, alpha=int(255 * a))
-            draw_vtext(surf, d.name.upper(), (rect.centerx, rect.y + 70), 30, theme.TEXT, anchor="center", weight=1.15,
-                       glow=ACCENT, glow_strength=0.4, alpha=int(255 * a))
+            draw_vtext(surf, f"LEVEL {d.number}", (rect.centerx, rect.y + 32), 10, theme.TEXT_FAINT,
+                       anchor="center", weight=1.05, alpha=int(255 * a))
+            draw_vtext(surf, d.name, (rect.centerx, rect.y + 68), 28, theme.TEXT, anchor="center", weight=1.2,
+                       alpha=int(255 * a))
             draw_paragraph(surf, d.idea, (rect.x + 40, rect.y + 104, rect.w - 80, 70), 17, theme.TEXT_DIM,
                            line_height=1.35, align="center", max_lines=3)
         else:
-            title = "TEST RUN" if self.kind == "test" else "YOUR LEVEL"
-            draw_vtext(surf, title, (rect.centerx, rect.y + 60), 30, theme.TEXT, anchor="center", weight=1.15,
-                       glow=ACCENT, glow_strength=0.4, alpha=int(255 * a))
+            title = "Test run" if self.kind == "test" else "Your level"
+            draw_vtext(surf, title, (rect.centerx, rect.y + 60), 28, theme.TEXT, anchor="center", weight=1.2,
+                       alpha=int(255 * a))
             draw_paragraph(surf, "Reach the idol portal. Esc returns to the editor." if self.kind == "test"
                            else "Reach the idol portal at the end.", (rect.x + 40, rect.y + 104, rect.w - 80, 60), 17,
                            theme.TEXT_DIM, line_height=1.35, align="center", max_lines=2)
@@ -889,7 +888,4 @@ class JungleLeap(GameScene):
         txt = "Tap the arrows or jump to start" if dev == "touch" else (
             "Click an arrow or jump to start" if dev == "mouse" else "Move or jump to start")
         self.draw_prompt(surf, txt, 400)
-        draw_text(surf, "Backspace: back  ·  Esc: pause", (WIDTH // 2, 446), 14, theme.TEXT_DIM, anchor="center")
 
-    def draw_hint(self, surf):
-        draw_text(surf, STATS_HINT, (WIDTH // 2, HEIGHT - 20), 13, theme.TEXT_FAINT, anchor="center")

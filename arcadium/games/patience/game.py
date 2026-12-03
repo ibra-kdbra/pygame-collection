@@ -16,7 +16,8 @@ from ...config import HEIGHT, WIDTH
 from ...core.tween import damp
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
-from ...gfx.text import draw_vtext, measure
+from ...gfx.text import draw_text, draw_vtext, measure
+from ...ui import hud
 from ..base import GameScene
 from . import art
 from .art import CARD_H as CH
@@ -35,7 +36,6 @@ from .rules import (
     suit,
 )
 
-ACCENT = theme.AMBER
 COLX = [206 + i * 128 for i in range(7)]
 TOP_Y = 96
 TAB_Y = 270
@@ -68,19 +68,22 @@ class Button:
 
     def draw(self, surf, active=False):
         r = self.rect
-        bg = theme.mix(theme.SURFACE, theme.SURFACE_2, self.hover)
+        # flat tile like the shared widgets; a white ring marks the toggled-on state
+        bg = theme.mix(theme.SURFACE, theme.SURFACE_2, 0.5 + 0.5 * self.hover)
         if self.press > 0.5:
-            bg = theme.mix(bg, ACCENT, 0.25)
-        draw.round_rect(surf, r, (*bg, 235 if self.enabled else 130), 12, 1, ACCENT if (active or self.hover > 0.5) else theme.BORDER)
-        tint = ACCENT if active else (theme.TEXT_DIM if self.enabled else theme.TEXT_FAINT)
-        icons.draw_icon(surf, self.icon, (r.x + 22, r.centery), 18, tint)
-        draw_vtext(surf, self.label, (r.x + 38, r.centery), 11, theme.TEXT if self.enabled else theme.TEXT_FAINT,
-                   anchor="midleft", weight=1.0)
-        kw = measure(self.key, 11, 1.0) + 12
-        kr = pygame.Rect(0, 0, kw, 20)
+            bg = theme.SURFACE_3
+        draw.round_rect(surf, r, (*bg, 235 if self.enabled else 130), theme.RADIUS_M)
+        if active:
+            draw.outline_rect(surf, r, theme.FOCUS, theme.RADIUS_M, 2)
+        tint = theme.TEXT if active else (theme.TEXT_DIM if self.enabled else theme.TEXT_FAINT)
+        icons.draw_icon(surf, self.icon, (r.x + 20, r.centery), 16, tint)
+        draw_vtext(surf, self.label, (r.x + 36, r.centery), 11, theme.TEXT if self.enabled else theme.TEXT_FAINT,
+                   anchor="midleft", weight=1.05)
+        kw = measure(self.key, 10, 1.05) + 12
+        kr = pygame.Rect(0, 0, max(20, kw), 20)
         kr.midright = (r.right - 8, r.centery)
-        draw.round_rect(surf, kr, theme.SURFACE_3, 6)
-        draw_vtext(surf, self.key, kr.center, 11, theme.TEXT_DIM, anchor="center", weight=1.0)
+        draw.round_rect(surf, kr, theme.SURFACE_3, 5)
+        draw_vtext(surf, self.key, kr.center, 10, theme.TEXT_DIM, anchor="center", weight=1.05)
 
 
 class Bouncer:
@@ -146,10 +149,10 @@ class Patience(GameScene):
         self.msg = ""
         self.msg_t = 0.0
         self.btns = {
-            "undo": Button((24, 300, 148, 42), "UNDO", "U", "undo"),
-            "hint": Button((24, 350, 148, 42), "HINT", "H", "bulb"),
-            "new": Button((24, 400, 148, 42), "NEW", "N", "shuffle"),
-            "win": Button((24, 450, 148, 42), "WINNABLE", "W", "check"),
+            "undo": Button((24, 300, 148, 42), "Undo", "U", "undo"),
+            "hint": Button((24, 350, 148, 42), "Hint", "H", "bulb"),
+            "new": Button((24, 400, 148, 42), "New deal", "N", "shuffle"),
+            "win": Button((24, 450, 148, 42), "Winnable", "W", "check"),
         }
         self.app.audio.warm("swap", "drop", "pickup", "tick", "error", "win", "whoosh", "blip")
         self.app.audio.define("pt_flip", wave="noise", freq=2600, freq_end=900, duration=0.05, volume=0.16)
@@ -201,7 +204,7 @@ class Patience(GameScene):
                 self.delay[c] = 0.0
         self._layout()
         self.app.audio.play("whoosh", 0.4, pitch=1.2)
-        self.floaters.add(WIDTH // 2, TAB_Y - 30, "DRAW 3" if self.draw_n == 3 else "DRAW 1", theme.TEXT_DIM, 14, 1.2, 16)
+        self.floaters.add(WIDTH // 2, TAB_Y - 30, "Draw 3" if self.draw_n == 3 else "Draw 1", theme.TEXT_DIM, 14, 1.2, 16)
 
     def _next_deal_in_background(self, budget):
         if self.ready is not None and self.ready_winnable == self.winnable:
@@ -423,7 +426,7 @@ class Patience(GameScene):
             self.auto = plan
             self.auto_t = 0.35
             self.app.audio.play("powerup", 0.5)
-            self.floaters.add(WIDTH // 2, TAB_Y - 30, "AUTO-COMPLETE", theme.AMBER, 22, 1.4, 20)
+            self.floaters.add(WIDTH // 2, TAB_Y - 30, "Auto-complete", theme.AMBER, 22, 1.4, 20)
 
     def _win(self):
         self.phase = "won"
@@ -454,7 +457,7 @@ class Patience(GameScene):
         elif self.st.stock or self.st.waste:
             move = ("draw",) if self.st.stock else ("recycle",)
         else:
-            self.msg, self.msg_t = "NO MOVES LEFT", 2.0
+            self.msg, self.msg_t = "No moves left", 2.0
             self.app.audio.play("error", 0.3)
             return
         self.hint = move
@@ -465,17 +468,17 @@ class Patience(GameScene):
         st = self.st
         kind = move[0]
         if kind == "draw":
-            return "DRAW FROM THE STOCK"
+            return "Draw from the stock"
         if kind == "recycle":
-            return "TURN THE WASTE OVER"
+            return "Turn the waste over"
         cards = self._cards_of(move)
         name = card_name(cards[0])
         if kind in ("w2f", "t2f"):
-            return f"{name} GOES UP TO THE FOUNDATION"
+            return f"{name} goes up to the foundation"
         if kind == "f2t":
-            return f"{name} CAN COME BACK DOWN"
+            return f"{name} can come back down"
         dest = st.tab[move[3]] if kind == "t2t" else st.tab[move[1]]
-        where = f"ONTO {card_name(dest[-1])}" if dest else "INTO THE EMPTY COLUMN"
+        where = f"onto {card_name(dest[-1])}" if dest else "into the empty column"
         return f"{name} {where}"
 
     def _hint_rects(self):
@@ -521,7 +524,7 @@ class Patience(GameScene):
             self.save()
             self.ready = None
             self.bg_finder = None
-            self.msg, self.msg_t = ("NEXT DEALS ARE CHECKED WINNABLE" if self.winnable else "NEXT DEALS ARE RANDOM"), 2.2
+            self.msg, self.msg_t = ("Next deals are checked winnable" if self.winnable else "Next deals are random"), 2.2
 
     def _new_deal_request(self):
         if not self.started or self.phase != "play" or self.confirm_new > 0:
@@ -529,7 +532,7 @@ class Patience(GameScene):
             self.begin_deal()
             return
         self.confirm_new = 2.5
-        self.msg, self.msg_t = "PRESS NEW DEAL AGAIN TO CONFIRM", 2.5
+        self.msg, self.msg_t = "Press New deal again to confirm", 2.5
 
     def _mouse(self, dt):
         inp = self.input
@@ -880,8 +883,8 @@ class Patience(GameScene):
 
     def _draw_table(self, surf, ox, oy):
         fr = FELT.move(ox, oy)
-        draw.shadow(surf, fr, 26, 28, (0, 12), 140)
-        draw.round_rect(surf, fr, (22, 66, 58), 26, 2, (46, 110, 96))
+        draw.shadow(surf, fr, 26, 28, (0, 12), 110)
+        draw.round_rect(surf, fr, (22, 62, 54), 26)
         surf.blit(draw.cached(("pt_felt", fr.size), lambda: _felt(fr.size)), fr.topleft)
         # empty slots
         surf.blit(art.slot(symbol="recycle" if (not self.st.stock and self.phase == "play") else None),
@@ -901,9 +904,9 @@ class Patience(GameScene):
             x = cx - CW // 2 + a * (1 if k % 2 else -1) * min(1.0, t * 3)
             surf.blit(back, (x, cy - CH // 2 + k * 3))
         n = int(t * 4) % 4
-        draw_vtext(surf, "SHUFFLING" + "." * n, (cx, cy + CH // 2 + 40), 16, theme.TEXT, anchor="center", weight=1.0)
-        label = "CHECKING THE DEAL CAN BE WON" if self.winnable else "DEALING"
-        draw_vtext(surf, label, (cx, cy + CH // 2 + 66), 11, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, "Shuffling" + "." * n, (cx, cy + CH // 2 + 40), 16, theme.TEXT, anchor="center", weight=1.15)
+        label = "Checking that the deal can be won" if self.winnable else "Dealing"
+        draw_text(surf, label, (cx, cy + CH // 2 + 68), 14, theme.TEXT_DIM, anchor="center")
 
     def _blit_card(self, surf, c, x, y, lift=0.0):
         f = self.flip[c]
@@ -982,34 +985,21 @@ class Patience(GameScene):
                 draw.outline_rect(surf, r.inflate(8, 8).move(ox, oy), (*theme.CYAN, int(160 + 90 * pulse)), 12, 3)
             if dst is not None:
                 draw.outline_rect(surf, dst.inflate(8, 8).move(ox, oy), (*theme.GREEN, int(150 + 90 * pulse)), 12, 3)
-            text = self.hint_text(self.hint)
-            w = measure(text, 13, 1.0) + 40
-            pill = pygame.Rect(0, 0, w, 32)
-            pill.center = (WIDTH // 2, TAB_Y - 16)
-            draw.round_rect(surf, pill, (*theme.SURFACE, 235), 16, 1, theme.CYAN)
-            icons.draw_icon(surf, "bulb", (pill.x + 18, pill.centery), 16, theme.CYAN)
-            draw_vtext(surf, text, (pill.x + 32, pill.centery), 13, theme.TEXT, anchor="midleft", weight=1.0)
+            hud.banner(surf, self.hint_text(self.hint), (WIDTH // 2, TAB_Y - 16), 14)
         # keyboard cursor
         if self.input.last_device in ("keyboard", "gamepad") and self.auto is None:
             r = self._cursor_rect()
             a = int(170 + 85 * pulse)
-            draw.outline_rect(surf, r.inflate(10, 10).move(ox, oy), (*ACCENT, a), 14, 3)
-            icons.draw_icon(surf, "chevron_down", (r.centerx + ox, r.y - 12 + oy - 2 * pulse), 18, ACCENT, 3.0)
+            draw.outline_rect(surf, r.inflate(10, 10).move(ox, oy), (*theme.FOCUS, a), 14, 2)
+            icons.draw_icon(surf, "chevron_down", (r.centerx + ox, r.y - 12 + oy - 2 * pulse), 18, theme.FOCUS, 3.0)
             if self.held is not None:
                 legal = self._held_legal()
                 col = theme.GREEN if legal else theme.RED
                 draw.outline_rect(surf, r.inflate(16, 16).move(ox, oy), (*col, 200), 16, 2)
         if self.msg_t > 0 and self.msg:
-            w = measure(self.msg, 13, 1.0) + 40
-            pill = pygame.Rect(0, 0, w, 32)
-            pill.center = (WIDTH // 2, TAB_Y - 16)
-            draw.round_rect(surf, pill, (*theme.SURFACE, 235), 16, 1, ACCENT)
-            draw_vtext(surf, self.msg, pill.center, 13, theme.TEXT, anchor="center", weight=1.0)
+            hud.banner(surf, self.msg, (WIDTH // 2, TAB_Y - 16), 14)
         if self.deadlock and self.auto is None:
-            pill = pygame.Rect(0, 0, 520, 40)
-            pill.center = (WIDTH // 2, TAB_Y - 16)
-            draw.round_rect(surf, pill, (*theme.SURFACE, 240), 20, 1, theme.RED)
-            draw_vtext(surf, "NO MOVES LEFT  ·  UNDO OR DEAL AGAIN", pill.center, 13, theme.TEXT, anchor="center", weight=1.0)
+            hud.banner(surf, "No moves left  ·  undo or deal again", (WIDTH // 2, TAB_Y - 16), 14, color=theme.RED)
 
     def _held_legal(self):
         if self.held is None:
@@ -1050,48 +1040,30 @@ class Patience(GameScene):
                 surf.blit(art.card_face(b.card), (COLX[3 + suit(b.card)], TOP_Y))
 
     # ------------------------------------------------------------------ HUD
-    def _chip(self, surf, rect, label, value):
-        draw.round_rect(surf, rect, (*theme.SURFACE, 215), 12, 1, (*theme.BORDER, 220))
-        draw_vtext(surf, label.upper(), (rect.centerx, rect.y + 15), 11, theme.TEXT_DIM, anchor="center")
-        draw_vtext(surf, str(value), (rect.centerx, rect.y + 36), 20, theme.TEXT, anchor="center", weight=1.05)
-
     def _draw_hud(self, surf):
-        mode = "DRAW 3" if self.draw_n == 3 else "DRAW 1"
-        draw_vtext(surf, f"PATIENCE  ·  {mode}", (28, 28), 16, theme.TEXT, weight=1.05, glow=ACCENT, glow_strength=0.3)
-        note = "DEAL CHECKED: IT CAN BE WON" if self.verified else "RANDOM DEAL"
-        draw_vtext(surf, note, (28, 54), 11, theme.TEXT_FAINT)
+        mode = "Draw 3" if self.draw_n == 3 else "Draw 1"
+        draw_vtext(surf, f"Patience  ·  {mode}", (28, 28), 15, theme.TEXT, weight=1.15)
+        note = "Deal checked: it can be won" if self.verified else "Random deal"
+        draw_text(surf, note, (28, 52), 13, theme.TEXT_FAINT)
         self.draw_score(surf, self.score, center=(WIDTH // 2, 40), size=32, label=None)
-        draw_vtext(surf, "SCORE", (WIDTH // 2 + 92, 40), 11, theme.TEXT_DIM, anchor="midleft")
-        if self.best is not None:
-            draw_vtext(surf, f"BEST {self.best:,}", (WIDTH - 28, 28), 13, theme.TEXT_DIM, anchor="topright")
-        # left buttons and hints
+        draw_vtext(surf, "SCORE", (WIDTH // 2 + 92, 40), 10, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
+        self.draw_best(surf)
+        # left buttons
         for name, b in self.btns.items():
             b.draw(surf, active=(name == "hint" and self.hint is not None) or (name == "win" and self.winnable))
         # right stats
         x = 1126
         stats = [("Time", fmt_time(self.clock)), ("Moves", self.moves), ("Undos", self.undos)]
         for i, (label, value) in enumerate(stats):
-            self._chip(surf, pygame.Rect(x, 110 + i * 70, 128, 58), label, value)
+            hud.stat(surf, pygame.Rect(x, 100 + i * 76, 128, 66), label, value, size=20)
         placed = sum(self.st.found)
-        box = pygame.Rect(x, 330, 128, 70)
-        draw.round_rect(surf, box, (*theme.SURFACE, 215), 12, 1, (*theme.BORDER, 220))
-        draw_vtext(surf, "HOME", (box.centerx, box.y + 15), 11, theme.TEXT_DIM, anchor="center")
-        draw_vtext(surf, f"{placed} / 52", (box.centerx, box.y + 36), 18, theme.TEXT, anchor="center", weight=1.05)
-        bar = pygame.Rect(box.x + 14, box.y + 54, box.w - 28, 7)
-        draw.round_rect(surf, bar, theme.SURFACE_3, 3)
-        if placed:
-            draw.round_rect(surf, (bar.x, bar.y, max(7, int(bar.w * placed / 52)), 7), ACCENT, 3)
-        info = pygame.Rect(x, 418, 128, 70)
-        draw.round_rect(surf, info, (*theme.SURFACE, 215), 12, 1, (*theme.BORDER, 220))
-        draw_vtext(surf, "STOCK", (info.centerx - 30, info.y + 15), 11, theme.TEXT_DIM, anchor="center")
-        draw_vtext(surf, "WASTE", (info.centerx + 30, info.y + 15), 11, theme.TEXT_DIM, anchor="center")
-        draw_vtext(surf, str(len(self.st.stock)), (info.centerx - 30, info.y + 42), 20, theme.TEXT, anchor="center", weight=1.05)
-        draw_vtext(surf, str(len(self.st.waste)), (info.centerx + 30, info.y + 42), 20, theme.TEXT, anchor="center", weight=1.05)
-        keys = ("ARROWS MOVE  ·  ENTER PICK/DROP  ·  SPACE DRAW  ·  X AUTO-MOVE"
-                if self.input.last_device in ("keyboard", "gamepad") else
-                "DRAG CARDS  ·  CLICK A CARD TO SEND IT HOME OR TO THE BEST SPOT")
-        if self.phase != "won":
-            draw_vtext(surf, keys, (WIDTH // 2, 710), 11, theme.TEXT_FAINT, anchor="center")
+        box = hud.stat(surf, pygame.Rect(x, 336, 128, 74), "Home", f"{placed} / 52", size=18)
+        hud.bar(surf, pygame.Rect(box.x + 14, box.y + 60, box.w - 28, 5), placed / 52)
+        info = hud.tile(surf, pygame.Rect(x, 422, 128, 70))
+        for dx, label, n in ((-30, "STOCK", len(self.st.stock)), (30, "WASTE", len(self.st.waste))):
+            draw_vtext(surf, label, (info.centerx + dx, info.y + 18), 10, theme.TEXT_FAINT, anchor="center",
+                       weight=1.05)
+            draw_vtext(surf, str(n), (info.centerx + dx, info.y + 44), 20, theme.TEXT, anchor="center", weight=1.15)
 
 
 def _felt(size):

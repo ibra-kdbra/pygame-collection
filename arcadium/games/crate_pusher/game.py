@@ -16,7 +16,8 @@ from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
-from ...gfx.text import draw_paragraph, draw_vtext, measure
+from ...gfx.text import draw_paragraph, draw_text, draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import art
 from .levels import CHAPTERS, LEVELS
@@ -76,22 +77,19 @@ class Button:
         self.press = 0.0
         self.enabled = True
 
-    def draw(self, surf, accent, active=False):
+    def draw(self, surf, active=False):
         r = self.rect
-        bg = theme.mix(theme.SURFACE, theme.SURFACE_2, self.hover)
+        bg = theme.mix(theme.SURFACE_2, theme.SURFACE_3, self.hover)
         if self.press > 0.5:
-            bg = theme.mix(bg, accent, 0.25)
+            bg = theme.SURFACE_3
         alpha = 235 if self.enabled else 120
-        draw.round_rect(surf, r, (*bg, alpha), 14, 1, accent if (active or self.hover > 0.5) else theme.BORDER)
-        tint = accent if active else (theme.TEXT_DIM if self.enabled else theme.TEXT_FAINT)
+        draw.round_rect(surf, r, (*bg, alpha), theme.RADIUS_M)
+        if active:
+            draw.outline_rect(surf, r.inflate(4, 4), theme.FOCUS, theme.RADIUS_M + 2, 2)
+        tint = theme.TEXT if active else (theme.TEXT_DIM if self.enabled else theme.TEXT_FAINT)
         icons.draw_icon(surf, self.icon, (r.x + 28, r.centery), 20, tint)
-        draw_vtext(surf, self.label, (r.x + 50, r.centery), 13, theme.TEXT if self.enabled else theme.TEXT_FAINT,
-                   anchor="midleft", weight=1.0)
-        kw = measure(self.key, 11, 1.0) + 14
-        kr = pygame.Rect(0, 0, kw, 22)
-        kr.midright = (r.right - 12, r.centery)
-        draw.round_rect(surf, kr, theme.SURFACE_3, 6)
-        draw_vtext(surf, self.key, kr.center, 11, theme.TEXT_DIM, anchor="center", weight=1.0)
+        draw_vtext(surf, self.label, (r.x + 50, r.centery), 14, theme.TEXT if self.enabled else theme.TEXT_FAINT,
+                   anchor="midleft", weight=1.15)
 
 
 class CrateCourier(GameScene):
@@ -106,10 +104,10 @@ class CrateCourier(GameScene):
         self.select_t = 0.0
         self.hover_cell = -1
         self.btns = {
-            "undo": Button((40, 196, 224, 48), "UNDO", "U", "undo"),
-            "restart": Button((40, 254, 224, 48), "RESTART", "R", "restart"),
-            "hint": Button((40, 312, 224, 48), "HINT", "H", "bulb"),
-            "levels": Button((40, 370, 224, 48), "LEVELS", "L", "grid"),
+            "undo": Button((40, 196, 224, 48), "Undo", "U", "undo"),
+            "restart": Button((40, 254, 224, 48), "Restart", "R", "restart"),
+            "hint": Button((40, 312, 224, 48), "Hint", "H", "bulb"),
+            "levels": Button((40, 370, 224, 48), "Levels", "L", "grid"),
         }
         self.btn_cells: dict[int, pygame.Rect] = {}
         self.app.audio.warm("step", "drop", "pickup", "swap", "error", "win", "tick", "click")
@@ -271,14 +269,14 @@ class CrateCourier(GameScene):
         if on and not was_lit:
             self.pop[ci] = 1.0
             cx, cy = self._screen(*(v + 0.5 for v in self._tile(dest)))
-            self.particles.emit(cx, cy, 14, theme.GREEN, speed=(80, 220), life=(0.3, 0.7), size=(2, 4.5), drag=3.0,
+            self.particles.emit(cx, cy, 9, theme.GREEN, speed=(80, 220), life=(0.3, 0.7), size=(2, 4.5), drag=3.0,
                                 colors=[theme.GREEN, theme.WHITE, theme.LIME])
             self.particles.emit(cx, cy, 1, theme.GREEN, speed=(0, 0), life=(0.4, 0.4), size=(self.ts * 0.2, self.ts * 0.2),
                                 end_size=2.4, kind="ring", drag=0)
             self.floaters.add(cx, cy - self.ts * 0.5, "+1", theme.GREEN, 18, 0.8, 34)
             delivered = sum(1 for c in self.crates if c in lv.goals)
             self.app.audio.play("pickup", 0.7, pitch=0.9 + 0.08 * delivered)
-            self.shake.add(0.1)
+            self.shake.add(0.05)
         elif was_lit and not on:
             self.app.audio.play("tick", 0.3, pitch=0.7)
 
@@ -328,9 +326,9 @@ class CrateCourier(GameScene):
         self.score = self.total_stars()
         for g in self.lv.goals:
             cx, cy = self._screen(*(v + 0.5 for v in self._tile(g)))
-            self.particles.burst(cx, cy, theme.GREEN, 12, 0.7, glow=False, colors=[theme.GREEN, theme.AMBER, theme.WHITE])
-        self.shake.add(0.25)
-        self.flash.trigger(theme.GREEN, 0.18)
+            self.particles.burst(cx, cy, theme.GREEN, 8, 0.7, glow=False, colors=[theme.GREEN, theme.AMBER, theme.WHITE])
+        self.shake.add(0.12)
+        self.flash.trigger(theme.GREEN, 0.14)
         self.app.audio.play("win", 0.8)
         chapter_done = all(self.is_done(j) for j in self._chapter_range(self.idx))
         nxt = self.idx + 1 if self.idx + 1 < len(LEVELS) else None
@@ -627,7 +625,7 @@ class CrateCourier(GameScene):
         bw, bh = self.board_surf.get_size()
         plate = pygame.Rect(self.ox - 14 + ox, self.oy - 14 + oy, bw + 28, bh + 28)
         draw.shadow(surf, plate, 22, 24, (0, 10), int(130 * k))
-        draw.round_rect(surf, plate, (*theme.BG_2, 215), 22, 1, (*theme.BORDER, 180))
+        draw.round_rect(surf, plate, (*theme.BG_2, 215), theme.RADIUS_L + 4)
         if k < 1:
             img = self.board_surf.copy()
             img.set_alpha(int(255 * k))
@@ -645,7 +643,7 @@ class CrateCourier(GameScene):
             if self.lit[i] > 0.02:
                 m = self.cm[i]
                 x, y = self._screen(m.x + 0.5, m.y + 0.5)
-                draw.glow(surf, (x + ox, y + oy), int(ts * (0.95 + 0.12 * pulse)), theme.GREEN, 0.4 * self.lit[i])
+                draw.glow(surf, (x + ox, y + oy), int(ts * (0.95 + 0.12 * pulse)), theme.GREEN, 0.28 * self.lit[i])
         hint = self._hint_step()
         if hint:
             self._draw_hint_route(surf, hint, ox, oy)
@@ -736,33 +734,36 @@ class CrateCourier(GameScene):
         draw.polygon(surf, theme.CYAN, pts, 2, (10, 30, 50))
 
     # ------------------------------------------------------------------ HUD
-    def _chip(self, surf, center, label, value, w=140, accent=None):
+    def _chip(self, surf, center, label, value, w=140, color=theme.TEXT):
         rect = pygame.Rect(0, 0, w, 58)
         rect.center = center
-        draw.round_rect(surf, rect, (*theme.SURFACE, 215), 14, 1, (*(accent or theme.BORDER), 220))
-        draw_vtext(surf, label.upper(), (rect.centerx, rect.y + 16), 12, theme.TEXT_DIM, anchor="center")
-        draw_vtext(surf, str(value), (rect.centerx, rect.y + 40), 22, theme.TEXT, anchor="center", weight=1.05)
+        hud.stat(surf, rect, label, value, color, size=20)
 
     def _draw_hud(self, surf):
         e = LEVELS[self.idx]
         ch = CHAPTERS[e["chapter"]][0]
-        draw_vtext(surf, f"{e['chapter'] + 1}-{self.idx % PER_CHAPTER + 1}  {e['name']}", (40, 38), 22, theme.TEXT,
-                   weight=1.05, glow=ACCENT, glow_strength=0.3)
-        draw_vtext(surf, ch.upper(), (40, 72), 12, theme.TEXT_DIM)
+        draw_vtext(surf, f"{e['chapter'] + 1}-{self.idx % PER_CHAPTER + 1}  {e['name']}", (40, 32), 22, theme.TEXT,
+                   weight=1.2)
+        draw_text(surf, ch, (40, 70), 14, theme.TEXT_DIM)
+        # over par is a state worth a colour; the par tile beside it keeps the number readable
         over_par = self.moves > e["par"]
-        self._chip(surf, (WIDTH // 2 - 156, 52), "Moves", self.moves, accent=theme.AMBER if over_par else theme.GREEN)
+        self._chip(surf, (WIDTH // 2 - 156, 52), "Moves", self.moves, color=theme.AMBER if over_par else theme.TEXT)
         self._chip(surf, (WIDTH // 2, 52), "Pushes", self.pushes)
         self._chip(surf, (WIDTH // 2 + 156, 52), "Par", e["par"])
         # stars for this level and the running total
         best = int(self.done.get(str(self.idx), {}).get("stars", 0))
+        tile = pygame.Rect(0, 23, 150, 58)
+        tile.right = WIDTH - 40
+        hud.tile(surf, tile)
+        draw_vtext(surf, "BEST HERE", (tile.centerx, tile.y + 18), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
         for k in range(3):
-            art.star(surf, (WIDTH - 130 + k * 30, 40), 12, k < best)
-        draw_vtext(surf, "BEST ON THIS LEVEL", (WIDTH - 40, 66), 11, theme.TEXT_FAINT, anchor="topright")
-        draw_vtext(surf, f"TOTAL  {self.total_stars()} / {len(LEVELS) * 3}", (WIDTH - 40, 86), 13, theme.TEXT_DIM, anchor="topright")
+            art.star(surf, (tile.centerx - 30 + k * 30, tile.y + 40), 10, k < best)
+        draw_text(surf, f"Total {self.total_stars()} / {len(LEVELS) * 3}", (tile.right, 96), 13, theme.TEXT_DIM,
+                  anchor="midright")
 
     def _draw_side(self, surf):
         for name, b in self.btns.items():
-            b.draw(surf, ACCENT, active=(name == "hint" and self.hint_on and self.state == "play"))
+            b.draw(surf, active=(name == "hint" and self.hint_on and self.state == "play"))
         # hint status under the buttons
         y = 432
         if self.hint_on and self.state == "play":
@@ -770,56 +771,51 @@ class CrateCourier(GameScene):
                 draw_paragraph(surf, self.hint_msg, (44, y, 216, 40), 13, theme.RED, 1.3)
             elif self._hint_step() is None:
                 n = int(self.time * 4) % 4
-                draw_vtext(surf, "THINKING" + "." * n, (46, y + 4), 12, theme.CYAN)
+                draw_text(surf, "Thinking" + "." * n, (46, y + 4), 14, theme.TEXT_DIM)
             else:
-                draw_vtext(surf, "HINT ON - FOLLOW THE ARROW", (46, y + 4), 12, theme.CYAN)
+                draw_text(surf, "Hint on: follow the arrow", (46, y + 4), 14, theme.TEXT_DIM)
+        if self.input.last_device in ("keyboard", "gamepad"):
+            hud.keycaps(surf, [("U", "Undo"), ("R", "Restart")], (40, HEIGHT - 30))
         # crate progress on the right
         rx = 1130
-        draw_vtext(surf, "DELIVERED", (rx, 138), 12, theme.TEXT_DIM, anchor="center")
-        box = pygame.Rect(0, 0, 200, 96)
-        box.midtop = (rx, 158)
-        draw.round_rect(surf, box, (*theme.SURFACE, 215), 14, 1, (*theme.BORDER, 220))
+        box = pygame.Rect(0, 0, 200, 104)
+        box.midtop = (rx, 138)
+        hud.tile(surf, box)
         total = len(self.crates)
         placed = sum(1 for c in self.crates if c in self.lv.goals)
-        draw_vtext(surf, f"{placed} / {total}", (box.centerx, box.y + 28), 24, theme.TEXT, anchor="center", weight=1.1)
+        draw_vtext(surf, "DELIVERED", (box.centerx, box.y + 18), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
+        draw_vtext(surf, f"{placed} / {total}", (box.centerx, box.y + 44), 22, theme.TEXT, anchor="center", weight=1.15)
         sz = min(24, (box.w - 32) // max(1, total) - 4)
         x0 = box.centerx - (total * (sz + 4) - 4) / 2
         for i in range(total):
-            r = pygame.Rect(x0 + i * (sz + 4), box.y + 56, sz, sz)
+            r = pygame.Rect(x0 + i * (sz + 4), box.y + 68, sz, sz)
             on = i < placed
             draw.round_rect(surf, r, theme.GREEN if on else theme.SURFACE_3, 5)
             if on:
                 icons.draw_icon(surf, "check", r.center, int(sz * 0.8), theme.TEXT_DARK, 3.0)
         e = LEVELS[self.idx]
-        draw_vtext(surf, "STAR GOALS", (rx, 290), 12, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, "STAR GOALS", (rx, 280), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
         par = e["par"]
-        rows = [(3, f"up to {par + max(3, int(par * 0.12))} moves"), (2, f"up to {int(par * 1.6 + 10)} moves"),
-                (1, "any finish")]
-        y = 312
+        rows = [(3, f"Up to {par + max(3, int(par * 0.12))} moves"), (2, f"Up to {int(par * 1.6 + 10)} moves"),
+                (1, "Any finish")]
+        y = 298
         for n, text in rows:
-            r = pygame.Rect(0, 0, 212, 38)
+            r = pygame.Rect(0, 0, 200, 38)
             r.midtop = (rx, y)
-            draw.round_rect(surf, r, (*theme.SURFACE, 190), 12)
+            hud.tile(surf, r)
             for k in range(3):
                 art.star(surf, (r.x + 18 + k * 17, r.centery), 6.5, k < n)
-            draw_vtext(surf, text.upper(), (r.x + 74, r.centery), 11, theme.TEXT, anchor="midleft")
+            draw_text(surf, text, (r.x + 74, r.centery), 13, theme.TEXT_DIM, anchor="midleft")
             y += 46
-        y += 8
-        tips = ([("Arrows / WASD to move", "keyboard"), ("Undo as often as you like", "undo")]
-                if self.input.last_device in ("keyboard", "gamepad")
-                else [("Tap a tile to walk there", "touch"), ("Tap a crate to push it", "mouse")])
-        for text, icon in tips:
-            icons.draw_icon(surf, icon, (rx - 90, y + 10), 18, theme.TEXT_FAINT)
-            used = draw_paragraph(surf, text, (rx - 70, y, 170, 40), 13, theme.TEXT_DIM, 1.3)
-            y += max(30, used + 10)
 
     # ------------------------------------------------------------------ level select
     def _draw_select(self, surf):
         t = self.select_t
         k = out_cubic(clamp(t / 0.45))
-        draw_vtext(surf, "CRATE COURIER", (WIDTH // 2, 54), 34, theme.TEXT, anchor="center", weight=1.15,
-                   glow=ACCENT, glow_strength=0.5, shadow=True)
-        draw_vtext(surf, f"STARS  {self.total_stars()} / {len(LEVELS) * 3}", (WIDTH // 2, 96), 14, theme.AMBER, anchor="center")
+        draw_vtext(surf, "Crate Courier", (WIDTH // 2, 54), 30, theme.TEXT, anchor="center", weight=1.2)
+        stars_txt = f"{self.total_stars()} / {len(LEVELS) * 3}"
+        icons.draw_icon(surf, "star", (WIDTH // 2 - 28, 96), 16, theme.AMBER)
+        draw_vtext(surf, stars_txt, (WIDTH // 2 - 14, 96), 14, theme.TEXT_DIM, anchor="midleft", weight=1.15)
         cw, ch, gap = 96, 104, 10
         total_w = PER_CHAPTER * cw + (PER_CHAPTER - 1) * gap
         x0 = (WIDTH - total_w) // 2
@@ -828,18 +824,20 @@ class CrateCourier(GameScene):
         for c, (cname, ctag) in enumerate(CHAPTERS):
             done = sum(1 for j in range(c * PER_CHAPTER, (c + 1) * PER_CHAPTER) if self.is_done(j))
             hy = y + int((1 - k) * 18 * (c + 1))
-            draw_vtext(surf, f"CHAPTER {c + 1}  ·  {cname.upper()}", (x0, hy), 15, theme.TEXT, weight=1.05)
-            draw_vtext(surf, f"{done} / {PER_CHAPTER} DONE  ·  {ctag.upper()}", (x0 + total_w, hy + 2), 12, theme.TEXT_DIM,
-                       anchor="topright")
+            draw_vtext(surf, f"Chapter {c + 1}  \u00b7  {cname}", (x0, hy), 15, theme.TEXT, weight=1.15)
+            draw_text(surf, f"{done} / {PER_CHAPTER} done  \u00b7  {ctag.capitalize()}", (x0 + total_w, hy + 9), 13,
+                      theme.TEXT_DIM, anchor="midright")
             for j in range(PER_CHAPTER):
                 i = c * PER_CHAPTER + j
                 r = pygame.Rect(x0 + j * (cw + gap), hy + 28, cw, ch)
                 self.btn_cells[i] = r
                 self._draw_cell(surf, i, r, k)
             y += ch + 56
-        hint = ("ARROWS  MOVE   ·   ENTER  PLAY   ·   Q / E  CHAPTER" if self.input.last_device != "mouse"
-                else "CLICK A LEVEL TO PLAY")
-        draw_vtext(surf, hint, (WIDTH // 2, HEIGHT - 32), 12, theme.TEXT_FAINT, anchor="center")
+        if self.input.last_device != "mouse":
+            hints = [("Arrows", "Move"), ("Enter", "Play"), ("Q E", "Chapter")]
+            hud.keycaps(surf, hints, ((WIDTH - hud.keycaps_width(hints)) // 2, HEIGHT - 32))
+        else:
+            draw_text(surf, "Click a level to play", (WIDTH // 2, HEIGHT - 32), 14, theme.TEXT_FAINT, anchor="center")
 
     def _draw_cell(self, surf, i, r, k):
         open_ = self.is_open(i)
@@ -849,9 +847,10 @@ class CrateCourier(GameScene):
         e = LEVELS[i]
         done = self.done.get(str(i))
         base = theme.mix(theme.SURFACE, theme.SURFACE_2, 1.0 if sel else 0.0)
-        border = ACCENT if sel else (theme.GREEN if done else theme.BORDER)
         draw.shadow(surf, rr, 12, 10, (0, 6), 90 if sel else 50)
-        draw.round_rect(surf, rr, (*base, 240), 12, 2 if sel else 1, border)
+        draw.round_rect(surf, rr, (*base, 240), theme.RADIUS_M)
+        if sel:
+            draw.outline_rect(surf, rr.inflate(4, 4), theme.FOCUS, theme.RADIUS_M + 2, 2)
         prev = art.preview(self.level_obj(i), rr.w - 16, rr.h - 62, f"{i}")
         if open_:
             surf.blit(prev, prev.get_rect(center=(rr.centerx, rr.y + 12 + (rr.h - 62) // 2)))
@@ -861,15 +860,15 @@ class CrateCourier(GameScene):
             surf.blit(dim, dim.get_rect(center=(rr.centerx, rr.y + 12 + (rr.h - 62) // 2)))
             icons.draw_icon(surf, "lock", (rr.centerx, rr.y + 12 + (rr.h - 62) // 2), 26, theme.TEXT_DIM)
         draw_vtext(surf, f"{i % PER_CHAPTER + 1}", (rr.x + 10, rr.y + 10), 13, theme.TEXT if open_ else theme.TEXT_FAINT,
-                   weight=1.1)
+                   weight=1.15)
         stars = int(done.get("stars", 0)) if done else 0
         for s in range(3):
             art.star(surf, (rr.centerx - 24 + s * 24, rr.bottom - 26), 8.5, s < stars)
         if sel:
-            draw_vtext(surf, e["name"].upper(), (WIDTH // 2, HEIGHT - 92), 18, theme.TEXT, anchor="center", weight=1.05,
-                       glow=ACCENT, glow_strength=0.35)
+            draw_vtext(surf, e["name"], (WIDTH // 2, HEIGHT - 96), 20, theme.TEXT, anchor="center", weight=1.2)
+            n_crates = len(self.level_obj(i).crates)
             if done:
-                info = f"BEST  {done['moves']} MOVES  ·  PAR {e['par']}"
+                info = f"Best {done['moves']} moves  \u00b7  Par {e['par']}"
             else:
-                info = f"PAR  {e['par']} MOVES  ·  {len(self.level_obj(i).crates)} CRATES"
-            draw_vtext(surf, info if open_ else "LOCKED", (WIDTH // 2, HEIGHT - 68), 12, theme.TEXT_DIM, anchor="center")
+                info = f"Par {e['par']} moves  \u00b7  {n_crates} {'crate' if n_crates == 1 else 'crates'}"
+            draw_text(surf, info if open_ else "Locked", (WIDTH // 2, HEIGHT - 68), 14, theme.TEXT_DIM, anchor="center")

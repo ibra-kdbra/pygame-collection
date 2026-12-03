@@ -444,17 +444,17 @@ G...........B...................
 ]
 
 STAGES = [
-    dict(name="Lamplit Streets", theme="town", rows=18, sections=S1, par=140, boss=None,
+    dict(name="Lamplit streets", theme="town", rows=18, sections=S1, par=140, boss=None,
          blurb="Learn the lantern blaster on moonlit cobbles."),
-    dict(name="Whispering Graves", theme="graveyard", rows=18, sections=S2, par=170, boss=None,
+    dict(name="Whispering graves", theme="graveyard", rows=18, sections=S2, par=170, boss=None,
          blurb="Crumbling bridges and restless shades."),
-    dict(name="Hollow Manor", theme="manor", rows=18, sections=S3, par=170, boss="duchess",
+    dict(name="Hollow manor", theme="manor", rows=18, sections=S3, par=170, boss="duchess",
          blurb="Balconies, ladders and the Mourning Duchess."),
-    dict(name="Clockwork Roofs", theme="roofs", rows=24, sections=S4, par=190, boss=None,
+    dict(name="Clockwork roofs", theme="roofs", rows=24, sections=S4, par=190, boss=None,
          blurb="Climb the tower above the wind and the bats."),
-    dict(name="The Deep Vaults", theme="vaults", rows=18, sections=S5, par=200, boss=None,
+    dict(name="The deep vaults", theme="vaults", rows=18, sections=S5, par=200, boss=None,
          blurb="Spikes, loose floors and walls that bite back."),
-    dict(name="Moonlit Reckoning", theme="finale", rows=18, sections=S6, par=230, boss="regent",
+    dict(name="Moonlit reckoning", theme="finale", rows=18, sections=S6, par=230, boss="regent",
          blurb="Face the Pale Regent beneath a silver moon."),
 ]
 

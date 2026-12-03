@@ -220,7 +220,7 @@ class Boss(Enemy):
         self.spiral = random.uniform(0, math.tau)
         self.cx = FW / 2
         self.dying = 0.0
-        self.name = ("DREADNOUGHT", "BEHEMOTH")[self.variant]
+        self.name = ("Dreadnought", "Behemoth")[self.variant]
 
     def damage_phase(self) -> int:
         f = self.hp / self.max_hp

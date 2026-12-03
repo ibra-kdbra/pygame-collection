@@ -12,7 +12,7 @@ from ...config import WIDTH
 from ...core.input import PAD_LB, PAD_RB
 from ...core.tween import in_out_cubic
 from ...gfx import draw, theme
-from ...gfx.text import draw_vtext
+from ...ui import hud as ui_hud
 from ..base import GameScene
 from . import art, hud
 from . import world as W
@@ -354,7 +354,7 @@ class GroveQuest(GameScene):
         self.kills += 1
         col = {"slime": (190, 110, 230), "crawler": (214, 70, 128), "flower": (232, 78, 160), "bat": (130, 90, 170),
                "knight": (190, 200, 230)}.get(e.kind, (255, 255, 255))
-        self.particles.burst(e.x, e.y, col, 22, 0.9)
+        self.particles.burst(e.x, e.y, col, 14, 0.8)
         self.particles.emit(e.x, e.y, 6, (255, 255, 255), speed=(30, 90), life=(0.25, 0.4), size=(8, 12), end_size=0.1, kind="ring")
         self.audio.play("pop", 0.7, pitch=0.8)
         self.shake.add(0.12)
@@ -371,7 +371,7 @@ class GroveQuest(GameScene):
             if p.hp < p.maxhp:
                 p.hp = min(p.maxhp, p.hp + 2)
                 self.heart_pulse = 1.0
-                self.floater(pk.x, pk.y - 20, "+HEART", (255, 120, 140))
+                self.floater(pk.x, pk.y - 20, "+1 heart", (255, 120, 140))
             else:
                 self.floater(pk.x, pk.y - 20, "+1", (255, 160, 170))
                 self.seeds = min(999, self.seeds + 1)
@@ -383,7 +383,7 @@ class GroveQuest(GameScene):
             self.audio.play("coin", 0.4, pitch=1.0 + 0.1 * (n > 1), cooldown=0.03)
         elif k == "bomb":
             self.bombs = min(12, self.bombs + 2)
-            self.floater(pk.x, pk.y - 20, "+2 BOMBS", (255, 200, 120), 16)
+            self.floater(pk.x, pk.y - 20, "+2 bombs", (255, 200, 120), 16)
             self.audio.play("pickup", 0.5)
         self.particles.sparks(pk.x, pk.y, (255, 240, 170), 6, 270, 80, 0.5)
 
@@ -428,7 +428,7 @@ class GroveQuest(GameScene):
         R = 104
         self.audio.play("explode", 0.9)
         self.shake.add(0.45)
-        self.particles.burst(x, y, (255, 180, 80), 40, 1.4, colors=[(255, 200, 90), (255, 120, 60), (90, 80, 90)])
+        self.particles.burst(x, y, (255, 180, 80), 26, 1.2, colors=[(255, 200, 90), (255, 120, 60), (90, 80, 90)])
         self.particles.emit(x, y, 10, (255, 255, 255), speed=(0, 0), life=(0.3, 0.45), size=(R * 0.7, R * 0.9), end_size=0.2, kind="ring")
         self.rings.append([x, y, 0.0])
         for rr in range(room.tm.rows):
@@ -441,7 +441,7 @@ class GroveQuest(GameScene):
                             self.flags.add(f"x:{room.rd.id}:{cc}:{rr}")
                             room.set_tile(cc, rr, W.RUBBLE)
                             self.particles.burst(cx, cy, (160, 150, 170), 24, 1.0)
-                            self.floater(cx, cy - 30, "SECRET!", (255, 230, 150), 18)
+                            self.floater(cx, cy - 30, "Secret!", (255, 230, 150), 18)
                             self.audio.play("gq_chime", 0.6, pitch=1.2)
                             self.persist()
                         elif t == W.CRYSTAL:
@@ -498,7 +498,7 @@ class GroveQuest(GameScene):
         self.shake.add(0.7)
         self.hitstop(0.12)
         self.audio.play("lose", 0.8)
-        self.particles.burst(self.player.x, self.player.y - 10, (255, 255, 255), 30, 1.2)
+        self.particles.burst(self.player.x, self.player.y - 10, (255, 255, 255), 18, 1.0)
         self.persist()
 
     def respawn(self):
@@ -608,7 +608,7 @@ class GroveQuest(GameScene):
         self.player.pose = 1.0
         self.player.face = 0
         x, y = (c + 0.5) * T, (r + 0.5) * T
-        self.particles.burst(x, y, (255, 226, 120), 26, 1.1)
+        self.particles.burst(x, y, (255, 226, 120), 16, 1.0)
         self.audio.play("open", 0.8)
         self.audio.play("win" if it in ("sling", "bombs", "cloak", "keyring") else "powerup", 0.6)
         self.persist()
@@ -628,7 +628,7 @@ class GroveQuest(GameScene):
         elif it == "bombs":
             if self.bombs <= 0:
                 self.audio.play("error", 0.4)
-                self.floater(p.x, p.y - 50, "NO BOMBS", (255, 180, 120), 16)
+                self.floater(p.x, p.y - 50, "No bombs", (255, 180, 120), 16)
                 p.item_cd = 0.3
                 return
             bx, by = p.x + fx * 30, p.y + fy * 30
@@ -1069,8 +1069,8 @@ class GroveQuest(GameScene):
         if not ok:
             if self.door_msg_cd <= 0:
                 self.door_msg_cd = 2.0
-                msg = {W.DOOR: "LOCKED - needs a small key", W.RING_GATE: "SEALED - a key ring may open it",
-                       W.BOSS_DOOR: "SEALED - needs the Heartwood Key"}[t]
+                msg = {W.DOOR: "Locked, needs a small key", W.RING_GATE: "Sealed, a key ring may open it",
+                       W.BOSS_DOOR: "Sealed, needs the Heartwood Key"}[t]
                 self.floater(p.x, p.y - 56, msg, (255, 214, 140), 16)
                 self.audio.play("error", 0.4)
             return
@@ -1091,7 +1091,7 @@ class GroveQuest(GameScene):
         self.audio.play("open", 0.9)
         self.audio.play("powerup", 0.4, pitch=1.2)
         self.shake.add(0.25)
-        self.floater(p.x, p.y - 56, "UNLOCKED", (255, 240, 170), 18)
+        self.floater(p.x, p.y - 56, "Unlocked", (255, 240, 170), 18)
         self.persist()
 
     # -- actions
@@ -1211,7 +1211,7 @@ class GroveQuest(GameScene):
     # -- boss events
     def boss_dying(self):
         self.hitstop(0.25)
-        self.flash.trigger((255, 255, 255), 0.6)
+        self.flash.trigger((255, 255, 255), 0.4)
         self.shake.add(0.8)
         self.audio.play("boom", 1.0, pitch=0.5)
 
@@ -1225,10 +1225,10 @@ class GroveQuest(GameScene):
         for c in (9, 10):
             self.room.set_tile(c, 0, W.GATE_OPEN)
         self.drop_hearts(boss.x, boss.y + 90, 2)
-        self.banner("The Grove Lives", "Colour returns to the forest")
+        self.banner("The grove lives", "Colour returns to the forest")
         self.audio.play("win", 1.0)
         self.audio.play("gq_chime", 0.8, pitch=0.8)
-        self.flash.trigger((255, 255, 220), 0.6)
+        self.flash.trigger((255, 255, 220), 0.35)
         self.persist()
 
     def finish(self):
@@ -1238,7 +1238,7 @@ class GroveQuest(GameScene):
         score = max(100, 10000 - t * 2 - self.deaths * 400 + hearts * 200 + secrets * 500)
         self.score = score
         self.persist()
-        self.game_over(score, won=True, title="The Grove Lives", subtitle="Blightroot is no more. Green returns to every root.",
+        self.game_over(score, won=True, title="The grove lives", subtitle="Blightroot is no more. Green returns to every root.",
                        stats=[("Time", f"{t // 60}:{t % 60:02d}"), ("Hearts", hearts), ("Secrets", f"{secrets}/6"),
                               ("Falls", self.deaths)], delay=0.3)
 
@@ -1307,20 +1307,20 @@ class GroveQuest(GameScene):
             surf.blit(ts.tufts[z][k], (ox + x - 13, oy + y - 22))
         for c, r, on in room.crystals:
             cx, cy = ox + c * T + 32, oy + r * T + 24
-            draw.glow(surf, (cx, cy), 56, (255, 210, 100) if on else (110, 130, 220), (0.6 if on else 0.3) + 0.15 * math.sin(t * 4 + c))
+            draw.glow(surf, (cx, cy), 44, (255, 210, 100) if on else (110, 130, 220), (0.45 if on else 0.25) + 0.1 * math.sin(t * 4 + c))
         for c, r, on in room.plates:
             if on:
-                draw.glow(surf, (ox + c * T + 32, oy + r * T + 32), 44, (255, 210, 100), 0.4)
+                draw.glow(surf, (ox + c * T + 32, oy + r * T + 32), 36, (255, 210, 100), 0.3)
         for c, r in room.chests:
             a = 0.5 + 0.5 * math.sin(t * 4 + c + r)
             sx, sy = ox + c * T + 32 + math.sin(t * 2 + c) * 12, oy + r * T + 8 - a * 6
             pygame.draw.circle(surf, (255, 240, 170), (int(sx), int(sy)), 2 + int(a * 2))
         for c, r in room.gates:
-            draw.glow(surf, (ox + c * T + 32, oy + r * T + 32), 40, (180, 90, 200), 0.3)
+            draw.glow(surf, (ox + c * T + 32, oy + r * T + 32), 32, (180, 90, 200), 0.22)
         for c, r in room.torches:
             fx, fy = ox + c * T + 32, oy + r * T + 14
             fl = 0.7 + 0.3 * math.sin(t * 13 + c * 3) + 0.1 * math.sin(t * 29)
-            draw.glow(surf, (fx, fy + 4), int(110 * fl), (255, 150, 70), 0.55)
+            draw.glow(surf, (fx, fy + 4), int(90 * fl), (255, 150, 70), 0.42)
             pygame.draw.polygon(surf, (255, 130, 50), [(fx - 7, fy + 6), (fx, fy - 14 * fl), (fx + 7, fy + 6)])
             pygame.draw.polygon(surf, (255, 220, 120), [(fx - 4, fy + 6), (fx, fy - 7 * fl), (fx + 4, fy + 6)])
         if not actors:
@@ -1367,7 +1367,7 @@ class GroveQuest(GameScene):
         # light: dappled sun in the grove, drifting violet haze when corrupted
         if not dungeon:
             col = (255, 240, 170) if self.restored else (150, 110, 200)
-            st = 0.30 if self.restored else 0.16
+            st = 0.22 if self.restored else 0.12
             for x, y, ph, sp in self.dapple:
                 px = (x + t * 14 * sp) % 1400 - 60
                 py = y + math.sin(t * sp + ph) * 24
@@ -1420,10 +1420,8 @@ class GroveQuest(GameScene):
             draw.dim(surf, int(230 * a), (10, 4, 10))
             if self.dead_t > 0.7:
                 al = min(255, int(255 * (self.dead_t - 0.7) * 2))
-                draw_vtext(surf, "YOU FELL", (WIDTH // 2, 330), 40, (255, 190, 190), anchor="center", weight=1.2, alpha=al,
-                           glow=(255, 70, 90), glow_strength=0.4)
-                draw_vtext(surf, f"Falls {self.deaths}  -  waking at the room entrance", (WIDTH // 2, 392), 15, theme.TEXT_DIM,
-                           anchor="center", alpha=al)
+                ui_hud.banner(surf, "You fell", (WIDTH // 2, 350), size=28, alpha=al,
+                              sub=f"Falls {self.deaths}  -  waking at the room entrance")
         if self.state in ("play", "slide", "win"):
             hud.draw_banner(self, surf)
         surf.set_clip(None)

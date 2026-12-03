@@ -216,12 +216,12 @@ _MINI = {0: 100, 1: 200, 2: 400}
 def clear_score(lines: int, tspin: str | None, b2b: bool, combo: int, level: int):
     """Return (points, label, is_difficult) for a lock that cleared ``lines`` rows."""
     if tspin == "full":
-        base, label = _TSPIN[lines], {0: "T-SPIN", 1: "T-SPIN SINGLE", 2: "T-SPIN DOUBLE", 3: "T-SPIN TRIPLE"}[lines]
+        base, label = _TSPIN[lines], {0: "T-spin", 1: "T-spin single", 2: "T-spin double", 3: "T-spin triple"}[lines]
     elif tspin == "mini":
-        base, label = _MINI[min(lines, 2)], "MINI T-SPIN" if lines == 0 else f"MINI T-SPIN {'SINGLE' if lines == 1 else 'DOUBLE'}"
+        base, label = _MINI[min(lines, 2)], "Mini T-spin" if lines == 0 else f"Mini T-spin {'single' if lines == 1 else 'double'}"
     elif lines:
         base = _BASE[lines]
-        label = {1: "SINGLE", 2: "DOUBLE", 3: "TRIPLE", 4: "QUAD"}[lines]
+        label = {1: "Single", 2: "Double", 3: "Triple", 4: "Quad"}[lines]
     else:
         return 0, "", False
     difficult = lines == 4 or (tspin is not None and lines > 0)

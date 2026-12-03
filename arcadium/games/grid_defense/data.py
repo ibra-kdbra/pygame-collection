@@ -14,7 +14,7 @@ START_LIVES = 20
 SELL_RATIO = 0.7
 
 MODES = ("first", "last", "strong", "close")
-MODE_LABEL = {"first": "FIRST", "last": "LAST", "strong": "STRONG", "close": "CLOSE"}
+MODE_LABEL = {"first": "First", "last": "Last", "strong": "Strong", "close": "Close"}
 MODE_HINT = {
     "first": "Hits the enemy closest to the exit.",
     "last": "Hits the enemy furthest from the exit.",
@@ -28,35 +28,35 @@ TOWERS = {
     "pulse": dict(
         name="Pulse Node", color=theme.CYAN, cost=50, key=1,
         blurb="Rapid-fire bolts. Cheap and dependable, but plating soaks up weak hits.",
-        role="RAPID FIRE", upgrades=[40, 70, 120],
+        role="Rapid fire", upgrades=[40, 70, 120],
         levels=[dict(dmg=7, rate=3.0, range=3.0), dict(dmg=10, rate=3.4, range=3.2),
                 dict(dmg=15, rate=4.0, range=3.4), dict(dmg=22, rate=5.0, range=3.7)],
     ),
     "rail": dict(
         name="Rail Spike", color=theme.VIOLET, cost=120, key=2,
         blurb="Slow, huge armour-piercing slug with enormous reach. Later tiers pierce a whole line.",
-        role="LONG RANGE", upgrades=[90, 150, 250],
+        role="Long range", upgrades=[90, 150, 250],
         levels=[dict(dmg=62, rate=0.55, range=6.0, pierce=1), dict(dmg=95, rate=0.6, range=6.6, pierce=1),
                 dict(dmg=150, rate=0.7, range=7.2, pierce=2), dict(dmg=240, rate=0.8, range=8.0, pierce=3)],
     ),
     "mortar": dict(
         name="Mortar Coil", color=theme.ORANGE, cost=100, key=3,
         blurb="Lobs shells that burst in an area. Great against crowds and armour, cannot hit instantly.",
-        role="SPLASH", upgrades=[80, 130, 210],
+        role="Splash", upgrades=[80, 130, 210],
         levels=[dict(dmg=40, rate=0.5, range=4.5, radius=52), dict(dmg=58, rate=0.55, range=4.8, radius=58),
                 dict(dmg=84, rate=0.6, range=5.1, radius=64), dict(dmg=125, rate=0.7, range=5.5, radius=74)],
     ),
     "field": dict(
         name="Stasis Field", color=theme.GREEN, cost=80, key=4,
         blurb="Never shoots. Slows every enemy in its ring so other towers get more time. Slows do not stack.",
-        role="SLOWING", upgrades=[60, 100, 170],
+        role="Slowing", upgrades=[60, 100, 170],
         levels=[dict(dmg=0, rate=0, range=2.4, slow=0.30), dict(dmg=4, rate=0, range=2.7, slow=0.40),
                 dict(dmg=9, rate=0, range=3.0, slow=0.50), dict(dmg=15, rate=0, range=3.4, slow=0.60)],
     ),
     "arc": dict(
         name="Arc Coil", color=theme.AMBER, cost=90, key=5,
         blurb="Lightning leaps between enemies. Shreds swarms and does double damage to shields.",
-        role="CHAIN", upgrades=[70, 120, 200],
+        role="Chain", upgrades=[70, 120, 200],
         levels=[dict(dmg=14, rate=1.1, range=3.2, jumps=3), dict(dmg=20, rate=1.25, range=3.4, jumps=4),
                 dict(dmg=28, rate=1.4, range=3.6, jumps=5), dict(dmg=40, rate=1.6, range=3.9, jumps=7)],
     ),

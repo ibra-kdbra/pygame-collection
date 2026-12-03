@@ -15,7 +15,8 @@ import pygame
 from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp, out_back
 from ...gfx import draw, icons, theme
-from ...gfx.text import draw_vtext
+from ...gfx.text import draw_text, draw_vtext
+from ...ui import hud
 from ..base import GameScene
 
 CX, CY = WIDTH // 2, 376
@@ -115,18 +116,18 @@ class RingDrift(GameScene):
     # ------------------------------------------------------------------ setup
     def _build_bg(self):
         bg = pygame.Surface((WIDTH, HEIGHT))
-        bg.blit(draw.vgradient((WIDTH, HEIGHT), (24, 16, 46), theme.BG), (0, 0))
-        draw.glow(bg, (CX, CY), 420, theme.VIOLET, 0.16)
+        bg.blit(draw.vgradient((WIDTH, HEIGHT), theme.mix(theme.BG, theme.VIOLET, 0.07), theme.BG), (0, 0))
+        draw.glow(bg, (CX, CY), 320, theme.VIOLET, 0.08)
         for k in range(3):
-            draw.circle(bg, (28, 30, 58), (CX, CY), 70 + k * 50, 1)
+            draw.circle(bg, theme.SURFACE, (CX, CY), 70 + k * 50, 1)
         for k in range(72):
             a = k * TAU / 72
             r0, r1 = R + BAND + 8, R + BAND + (16 if k % 6 == 0 else 11)
-            pygame.draw.line(bg, (52, 58, 104) if k % 6 == 0 else (34, 38, 72),
+            pygame.draw.line(bg, theme.SURFACE_3 if k % 6 == 0 else theme.SURFACE_2,
                              pos_on_ring(a, r0), pos_on_ring(a, r1), 2)
-        draw.circle(bg, (30, 34, 66), (CX, CY), R, BAND * 2)
-        draw.circle(bg, (70, 78, 134), (CX, CY), R + BAND, 2)
-        draw.circle(bg, (70, 78, 134), (CX, CY), R - BAND, 2)
+        draw.circle(bg, theme.SURFACE_2, (CX, CY), R, BAND * 2)
+        draw.circle(bg, theme.BORDER, (CX, CY), R + BAND, 2)
+        draw.circle(bg, theme.BORDER, (CX, CY), R - BAND, 2)
         return bg
 
     # ------------------------------------------------------------------ helpers
@@ -196,7 +197,7 @@ class RingDrift(GameScene):
             gain = 5 * self.mult
             col = STAR_COL
             self.audio.play("powerup", 0.6)
-            self.flash.trigger(STAR_COL, 0.15)
+            self.flash.trigger(STAR_COL, 0.12)
         else:
             self.combo += 1
             gain = self.mult
@@ -208,37 +209,37 @@ class RingDrift(GameScene):
         self.best_combo = max(self.best_combo, self.combo)
         self.score += gain
         self.chain = self._chain_time()
-        self.particles.burst(x, y, col, 20, 1.0, colors=[col, theme.WHITE])
+        self.particles.burst(x, y, col, 12, 0.9, colors=[col, theme.WHITE])
         self.floaters.add(x * 0.9 + CX * 0.1, y * 0.9 + CY * 0.1, f"+{gain}", theme.WHITE, 22 if dot.kind != STAR else 28)
-        self.shake.add(0.07)
+        self.shake.add(0.03)
         self.mult_pop = 1.0
         if self.mult > old_mult:
-            self.floaters.add(CX, CY - 120, f"MULTIPLIER x{self.mult}", theme.AMBER, 22, 1.1, 30)
+            self.floaters.add(CX, CY - 120, f"Multiplier x{self.mult}", theme.AMBER, 22, 1.1, 30)
 
     def _wrong(self, dot):
         x, y = pos_on_ring(dot.ang)
         if self.combo >= 3:
-            self.floaters.add(x * 0.9 + CX * 0.1, y * 0.9 + CY * 0.1, "WRONG SHAPE", theme.RED, 16, 0.9)
+            self.floaters.add(x * 0.9 + CX * 0.1, y * 0.9 + CY * 0.1, "Wrong shape", theme.RED, 16, 0.9)
         self.combo = 0
         self.chain = 0.0
         self.audio.play("error", 0.6)
-        self.shake.add(0.15)
-        self.particles.burst(x, y, theme.TEXT_DIM, 10, 0.6)
+        self.shake.add(0.08)
+        self.particles.burst(x, y, theme.TEXT_DIM, 6, 0.5)
 
     def _hurt(self):
         self.lives -= 1
         x, y = pos_on_ring(self.angle)
-        self.shake.add(0.55)
+        self.shake.add(0.4)
         self.hitstop(0.07)
-        self.flash.trigger(theme.RED, 0.35)
-        self.particles.burst(x, y, theme.RED, 24, 1.1, colors=[theme.RED, theme.WHITE, COLORS[self.need]])
+        self.flash.trigger(theme.RED, 0.3)
+        self.particles.burst(x, y, theme.RED, 14, 1.0, colors=[theme.RED, theme.WHITE, COLORS[self.need]])
         self.combo = 0
         self.chain = 0.0
         if self.lives <= 0:
             self.dead = True
             self.hitstop(0.1)
-            self.shake.add(0.8)
-            self.particles.burst(x, y, theme.WHITE, 36, 1.3, colors=[theme.WHITE, COLORS[self.need], theme.RED])
+            self.shake.add(0.6)
+            self.particles.burst(x, y, theme.WHITE, 22, 1.2, colors=[theme.WHITE, COLORS[self.need], theme.RED])
             self.audio.play("boom")
             self.game_over(stats=[("Dots", self.collected), ("Best chain", self.best_combo), ("Stars", self.stars),
                                   ("Time", f"{int(self.run_t)}s")])
@@ -276,7 +277,7 @@ class RingDrift(GameScene):
             self.chain -= dt
             if self.chain <= 0:
                 self.combo = 0
-                self.floaters.add(CX, CY - 120, "CHAIN LOST", theme.TEXT_DIM, 16, 0.9)
+                self.floaters.add(CX, CY - 120, "Chain lost", theme.TEXT_DIM, 16, 0.9)
         # dots
         self.dot_cd -= dt
         want = 4 + min(3, int(self.run_t // 40))
@@ -354,7 +355,7 @@ class RingDrift(GameScene):
         fade = 1.0 if s.age < s.tele + s.life else max(0.0, 1 - (s.age - s.tele - s.life) / 0.4)
         col = theme.mix(theme.BG, theme.RED, 0.35 + 0.65 * fade)
         x, y = pos_on_ring(s.ang)
-        draw.glow(surf, (x, y), 90, theme.RED, 0.4 * fade)
+        draw.glow(surf, (x, y), 60, theme.RED, 0.25 * fade)
         self._band(surf, a0, a1, R - BAND - 3, R + BAND + 3, col)
         # bright leading edge shows which way it is travelling
         lead = a1 if s.speed > 0 else a0
@@ -386,7 +387,7 @@ class RingDrift(GameScene):
             col = STAR_COL if d.kind == STAR else COLORS[d.kind]
             wanted = d.kind == need or d.kind == STAR
             r = DOT_R * pop * (1.1 + 0.12 * math.sin(self.time * 7) if wanted else 0.9)
-            draw.glow(surf, (x, y), 44 if wanted else 30, col, 0.75 if wanted else 0.3)
+            draw.glow(surf, (x, y), 30 if wanted else 22, col, 0.45 if wanted else 0.2)
             if wanted:
                 draw.circle(surf, (*col, 120), (x, y), r + 8 + 2 * math.sin(self.time * 7), 2)
             shape(surf, d.kind, x, y, r, col if wanted else theme.mix(col, theme.BG, 0.3))
@@ -404,7 +405,7 @@ class RingDrift(GameScene):
         if blink:
             return
         r = RIDER_R * (1 + 0.3 * self.squash)
-        draw.glow(surf, (x, y), 58, col, 0.95)
+        draw.glow(surf, (x, y), 36, col, 0.5)
         draw.circle(surf, theme.WHITE, (x, y), r + 2)
         shape(surf, self.need, x, y, r * 0.72, col)
         # chevron ahead of the rider shows the heading
@@ -421,11 +422,11 @@ class RingDrift(GameScene):
             if k > 0.02:
                 pygame.draw.arc(surf, theme.mix(theme.BG, col, 0.8), (CX - 86, CY - 86, 172, 172),
                                 math.pi / 2 - TAU * k, math.pi / 2, 5)
-        draw.circle(surf, (30, 34, 66), (CX, CY), 86, 2)
+        draw.circle(surf, theme.SURFACE_2, (CX, CY), 86, 2)
         size = 44 + 10 * self.mult_pop
-        draw_vtext(surf, f"x{self.mult}", (CX, CY - 12), size, col, anchor="center", weight=1.1,
-                   glow=col if self.mult > 1 else None, glow_strength=0.5)
-        draw_vtext(surf, "COMBO " + str(self.combo), (CX, CY + 28), 12, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, f"x{self.mult}", (CX, CY - 12), size, col, anchor="center", weight=1.2)
+        draw_vtext(surf, "COMBO " + str(self.combo), (CX, CY + 28), 10, theme.TEXT_FAINT, anchor="center",
+                   weight=1.05)
         # colour order: the lit shape is the one to grab now
         for i in range(3):
             x = CX + (i - 1) * 42
@@ -433,21 +434,21 @@ class RingDrift(GameScene):
             on = i == self.need
             c = COLORS[i]
             if on:
-                draw.glow(surf, (x, y), 34, c, 0.8)
                 draw.circle(surf, theme.WHITE, (x, y), 18, 2)
             shape(surf, i, x, y, 10 if on else 7, c if on else theme.mix(c, theme.BG, 0.55))
             if i < 2:
                 pygame.draw.polygon(surf, theme.TEXT_FAINT, [(x + 21, y - 4), (x + 27, y), (x + 21, y + 4)])
-        draw_vtext(surf, "COLLECT IN ORDER", (CX, CY + 172), 11, theme.TEXT_FAINT, anchor="center")
 
     def _draw_hud(self, surf):
-        self.draw_score(surf, size=48, glow=theme.VIOLET)
+        self.draw_score(surf, size=48)
         self.draw_best(surf, (WIDTH - 32, 32))
+        # lives sit on a standard tile so they line up with other games
+        hud.tile(surf, pygame.Rect(28, 24, 20 + self.max_lives * 36, 40))
         for i in range(self.max_lives):
-            icons.draw_icon(surf, "heart" if i < self.lives else "heart_outline", (48 + i * 36, 44), 26,
+            icons.draw_icon(surf, "heart" if i < self.lives else "heart_outline", (56 + i * 36, 44), 24,
                             theme.RED if i < self.lives else theme.TEXT_FAINT)
-        if not self.started or not self.flipped_once:
-            a = 0.55 + 0.35 * math.sin(self.time * 4)
-            draw_vtext(surf, "TAP TO REVERSE", (CX, CY - 150), 14, theme.mix(theme.BG, theme.TEXT, a), anchor="center")
         if not self.started:
+            a = 0.55 + 0.35 * math.sin(self.time * 4)
+            draw_text(surf, "Tap to reverse direction", (CX, CY - 150), 14, theme.mix(theme.BG, theme.TEXT_DIM, a),
+                      anchor="center")
             self.draw_prompt(surf, "Tap or press Space to start", y=HEIGHT - 52)

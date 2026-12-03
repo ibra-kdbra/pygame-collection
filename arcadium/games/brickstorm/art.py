@@ -18,13 +18,13 @@ BOMB = (255, 96, 70)
 
 # capsule kinds: key -> (colour, label for the how-to / HUD)
 CAPSULES = {
-    "wide": (theme.CYAN, "WIDE"),
-    "multi": (theme.VIOLET, "MULTI"),
-    "slow": (theme.BLUE, "SLOW"),
-    "laser": (theme.RED, "LASER"),
-    "sticky": (theme.LIME, "STICKY"),
-    "life": (theme.PINK, "LIFE"),
-    "shrink": (theme.ORANGE, "SHRINK"),
+    "wide": (theme.CYAN, "Wide"),
+    "multi": (theme.VIOLET, "Multi-ball"),
+    "slow": (theme.BLUE, "Slow"),
+    "laser": (theme.RED, "Laser"),
+    "sticky": (theme.LIME, "Sticky"),
+    "life": (theme.PINK, "Extra life"),
+    "shrink": (theme.ORANGE, "Shrink"),
 }
 
 

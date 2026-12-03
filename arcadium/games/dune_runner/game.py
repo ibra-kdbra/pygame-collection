@@ -11,6 +11,7 @@ from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp, in_out_sine, lerp
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_vtext, measure
+from ...ui import hud
 from ..base import GameScene
 from . import art
 
@@ -33,10 +34,10 @@ SAND = [(214, 156, 124), (236, 188, 120), (176, 104, 104), (44, 46, 92)]
 
 CODES = {"IMMORTAL": "immortal", "NIGHTFALL": "nightfall", "AUTOPILOT": "autopilot", "TURBO": "turbo"}
 CHEAT_INFO = {
-    "immortal": ("IMMORTAL", theme.CYAN, "heart", "No more crashes"),
-    "nightfall": ("NIGHTFALL", theme.VIOLET, "sparkle", "Day and night swap"),
-    "autopilot": ("AUTOPILOT", theme.GREEN, "play", "The fox runs itself"),
-    "turbo": ("TURBO", theme.AMBER, "bolt", "Extra speed"),
+    "immortal": ("Immortal", theme.CYAN, "heart", "No more crashes"),
+    "nightfall": ("Nightfall", theme.VIOLET, "sparkle", "Day and night swap"),
+    "autopilot": ("Autopilot", theme.GREEN, "play", "The fox runs itself"),
+    "turbo": ("Turbo", theme.AMBER, "bolt", "Extra speed"),
 }
 
 
@@ -197,8 +198,8 @@ class DuneRunner(GameScene):
             self.tweens.to(self, "phase_offset", self.phase_offset_target, 1.6, in_out_sine)
         if on and name in ("immortal", "autopilot"):
             self.cheated = True
-        state = "" if name == "nightfall" else (" ON" if on else " OFF")
-        self.floaters.add(WIDTH / 2, 170, f"{label}{state}", color, 30, 1.9, 24)
+        state = "" if name == "nightfall" else (" on" if on else " off")
+        self.floaters.add(WIDTH / 2, 170, f"{label}{state}", color, 26, 1.9, 24)
         self.floaters.add(WIDTH / 2, 206, blurb if on or name == "nightfall" else "Back to normal", theme.TEXT_DIM, 14,
                           1.9, 24)
         self.flash.trigger(color, 0.25)
@@ -273,11 +274,11 @@ class DuneRunner(GameScene):
     def _crash(self, o: Obstacle):
         self.dead = True
         self.hitstop(0.1)
-        self.shake.add(0.8)
-        self.flash.trigger(theme.RED, 0.4)
+        self.shake.add(0.6)
+        self.flash.trigger(theme.RED, 0.3)
         x, y = FOX_X, self.fy - 30
-        self.particles.burst(x, y, theme.ORANGE, 40, 1.3, colors=[theme.ORANGE, theme.WHITE, theme.AMBER, theme.CYAN])
-        self.particles.emit(x, y, 10, self.dust_col, speed=(60, 240), life=(0.5, 1.0), size=(4, 8), drag=2.0,
+        self.particles.burst(x, y, theme.ORANGE, 24, 1.1, colors=[theme.ORANGE, theme.WHITE, theme.AMBER, theme.CYAN])
+        self.particles.emit(x, y, 6, self.dust_col, speed=(60, 240), life=(0.5, 1.0), size=(4, 8), drag=2.0,
                             gravity=300)
         self.app.audio.play("hit", 0.9)
         self.app.audio.play("hurt", 0.5)
@@ -478,11 +479,11 @@ class DuneRunner(GameScene):
         if p < 0.5:
             low = clamp(1.0 - math.sin(u * math.pi) * 1.8)
             col = theme.mix((255, 236, 170), (255, 120, 70), low)
-            draw.glow(surf, (bx, by), 190, col, 0.5)
+            draw.glow(surf, (bx, by), 170, col, 0.4)
             draw.circle(surf, col, (bx, by), 42)
             draw.circle(surf, theme.mix(col, theme.WHITE, 0.5), (bx, by), 24)
         else:
-            draw.glow(surf, (bx, by), 150, (170, 190, 255), 0.4)
+            draw.glow(surf, (bx, by), 130, (170, 190, 255), 0.3)
             draw.circle(surf, (232, 236, 255), (bx, by), 32)
             for dx, dy, r in ((-10, -6, 7), (9, 10, 5), (11, -11, 3.5)):
                 draw.circle(surf, (200, 206, 238), (bx + dx, by + dy), r)
@@ -524,8 +525,7 @@ class DuneRunner(GameScene):
             # shadow on the sand
             sh = art.shadow(60)
             surf.blit(sh, sh.get_rect(center=(x + o.w / 2, GROUND_Y + 14)))
-            draw.glow(surf, (x + 22, y + 37), 34, (255, 60, 80), 0.6 + 0.2 * math.sin(o.phase * 2))
-            draw.glow(surf, (x + 48, y + 56), 22, (255, 170, 80), 0.5)
+            draw.glow(surf, (x + 22, y + 37), 26, (255, 60, 80), 0.45 + 0.15 * math.sin(o.phase * 2))
             surf.blit(art.drone(), (x, y))
             blade = 54 * (0.25 + 0.75 * abs(math.sin(self.time * 38 + o.phase)))
             pygame.draw.ellipse(surf, (214, 224, 255), (x + 48 - blade / 2, y + 10, blade, 5))
@@ -550,12 +550,12 @@ class DuneRunner(GameScene):
         surf.blit(sh, sh.get_rect(center=(x, GROUND_Y + 3 + oy)))
         night = self.night
         if night > 0.1:
-            draw.glow(surf, (x - 16, feet - 32), 60, (60, 226, 214), 0.35 * night)
+            draw.glow(surf, (x - 16, feet - 32), 50, (60, 226, 214), 0.25 * night)
         surf.blit(frame, frame.get_rect(center=(round(x), round(centre_y))))
         if self.shield > 0.02:
             r = 58 + 3 * math.sin(self.time * 6)
             c = (x, feet - 32)
-            draw.glow(surf, c, int(r * 1.5), theme.CYAN, 0.5 * self.shield)
+            draw.glow(surf, c, int(r * 1.3), theme.CYAN, 0.3 * self.shield)
             draw.circle(surf, (*theme.CYAN, int(150 * self.shield)), c, r, 2)
 
     def _draw_hud(self, surf):
@@ -563,12 +563,12 @@ class DuneRunner(GameScene):
         self.draw_best(surf, (WIDTH - 32, 32), "topright")
         # speed gauge, top left
         frac = clamp((self.speed - 150) / 900)
-        draw_vtext(surf, f"SPEED {int(self.speed / 8)}", (32, 32), 14, theme.TEXT, weight=1.0)
-        bar = pygame.Rect(32, 58, 130, 6)
-        draw.round_rect(surf, bar, theme.SURFACE_2, 3)
-        if frac > 0.02:
-            draw.round_rect(surf, (bar.x, bar.y, max(6, int(bar.w * frac)), bar.h),
-                            theme.mix(theme.AMBER, theme.RED, frac), 3)
+        box = pygame.Rect(32, 28, 150, 56)
+        hud.tile(surf, box)
+        draw_vtext(surf, "SPEED", (box.x + 16, box.y + 18), 10, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
+        draw_vtext(surf, f"{int(self.speed / 8)}", (box.right - 16, box.y + 18), 14, theme.TEXT, anchor="midright",
+                   weight=1.15)
+        hud.bar(surf, (box.x + 16, box.y + 38, box.w - 32, 6), frac, color=theme.mix(theme.AMBER, theme.RED, frac))
         # active codes
         chips = [(CHEAT_INFO[k][0], CHEAT_INFO[k][1], CHEAT_INFO[k][2]) for k, on in self.cheats.items()
                  if on and k != "nightfall"]
@@ -576,21 +576,26 @@ class DuneRunner(GameScene):
             chips.append((CHEAT_INFO["nightfall"][0], CHEAT_INFO["nightfall"][1], CHEAT_INFO["nightfall"][2]))
         x = 32
         for label, color, icon in chips:
-            w = measure(label, 12, 1.0) + 46
-            r = pygame.Rect(x, 82, w, 28)
-            draw.round_rect(surf, r, (*theme.SURFACE, 220), 14, 1, color)
+            w = measure(label, 12, 1.1) + 46
+            r = pygame.Rect(x, 94, w, 28)
+            hud.tile(surf, r)
             icons.draw_icon(surf, icon, (r.x + 16, r.centery), 14, color)
-            draw_vtext(surf, label, (r.x + 30, r.centery), 12, theme.TEXT, anchor="midleft", weight=1.0)
+            draw_vtext(surf, label, (r.x + 30, r.centery), 12, theme.TEXT, anchor="midleft", weight=1.1)
             x += w + 8
         if self.cheated and not self.dead:
-            draw_vtext(surf, "SCORE WON'T BE SAVED", (32, 122), 11, theme.AMBER)
-        # pointer zones are explained while they matter
+            draw_vtext(surf, "Score won't be saved", (32, 138), 12, theme.AMBER, weight=1.05)
+        # pointer split line, shown only while it matters; the wording lives in the hint row below
         show_zones = self.input.last_device in ("mouse", "touch") and self.hint_t < (60 if not self.started else 10)
         if show_zones:
-            y = ZONE_Y
             for x in range(0, WIDTH, 28):
-                pygame.draw.line(surf, theme.TEXT_FAINT, (x, y), (x + 12, y), 1)
-            draw_vtext(surf, "TAP ABOVE: JUMP", (WIDTH - 32, y - 22), 12, theme.TEXT_DIM, anchor="topright")
-            draw_vtext(surf, "HOLD BELOW: DUCK", (WIDTH - 32, y + 12), 12, theme.TEXT_DIM, anchor="topright")
+                pygame.draw.line(surf, theme.TEXT_FAINT, (x, ZONE_Y), (x + 12, ZONE_Y), 1)
         if not self.started:
-            self.draw_prompt(surf, "Press Space or tap to run", HEIGHT - 70)
+            self.draw_prompt(surf, "Press Space or tap to run", HEIGHT - 80)
+            if self.input.last_device in ("mouse", "touch"):
+                hints = [("Tap above", "Jump"), ("Hold below", "Duck")]
+            else:
+                hints = [("Space", "Jump"), ("Down", "Duck")]
+            kw = hud.keycaps_width(hints)
+            # the sand is bright, so the hint row sits on a tile to stay readable
+            hud.tile(surf, (WIDTH // 2 - kw // 2 - 16, HEIGHT - 52, kw + 32, 32))
+            hud.keycaps(surf, hints, ((WIDTH - kw) // 2, HEIGHT - 36))

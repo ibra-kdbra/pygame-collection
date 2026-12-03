@@ -12,6 +12,7 @@ from ...core.tween import clamp, damp, lerp, lerp_color
 from ...gfx import draw, theme
 from ...gfx import three as T
 from ...gfx.text import draw_text, draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import floor_color
 
@@ -264,8 +265,8 @@ class SkylineStack(GameScene):
 
         if info["kind"] == "miss":
             if self.zen:
-                if not any(f[2] == "MISSED - TRY AGAIN" for f in self.floaters.items):
-                    self.floaters.add(WIDTH / 2, HEIGHT * 0.26, "MISSED - TRY AGAIN", theme.AMBER, 18, 1.2, 24)
+                if not any(f[2] == "Missed, try again" for f in self.floaters.items):
+                    self.floaters.add(WIDTH / 2, HEIGHT * 0.26, "Missed, try again", theme.AMBER, 18, 1.2, 24)
                 self.audio.play("ss_tumble", 0.8)
                 self._spawn_slab()
             else:
@@ -298,15 +299,15 @@ class SkylineStack(GameScene):
             self.shake.add(0.04)
             self.kick = -0.05
             if pop:
-                txt = "PERFECT" if self.combo < 2 else f"PERFECT x{self.combo}"
+                txt = "Perfect" if self.combo < 2 else f"Perfect x{self.combo}"
                 self.floaters.add(pop[0], pop[1] - 46, txt, GOLD, 20 + min(self.combo, 8) * 2, 1.0, 46)
-                self.particles.emit(pop[0], pop[1], 12 + 2 * min(self.combo, 8), GOLD, speed=(120, 380),
+                self.particles.emit(pop[0], pop[1], 8 + min(self.combo, 8), GOLD, speed=(120, 380),
                                     angle=(200, 340), life=(0.4, 0.9), size=(2, 4.5), gravity=420, drag=2.0,
                                     kind="spark", glow=False, spread=40)
             if info.get("grew"):
                 self.audio.play("powerup", 0.45, pitch=1.2)
                 if pop:
-                    self.floaters.add(pop[0], pop[1] - 18, "SLAB GROWN", theme.CYAN, 16, 1.1, 30)
+                    self.floaters.add(pop[0], pop[1] - 18, "Slab grown", theme.CYAN, 16, 1.1, 30)
         else:
             frac = info.get("piece", 0.0)
             self.audio.play("ss_thud", 0.8 + 0.4 * frac, pitch=0.95 + 0.1 * random.random())
@@ -314,14 +315,14 @@ class SkylineStack(GameScene):
             self.shake.add(0.07 + 0.2 * frac)
             self.kick = -0.1 - 0.12 * frac
             if pop:
-                self.particles.emit(pop[0], pop[1] + 8, 8 + int(12 * frac), theme.mix(col, theme.WHITE, 0.4),
+                self.particles.emit(pop[0], pop[1] + 8, 6 + int(8 * frac), theme.mix(col, theme.WHITE, 0.4),
                                     speed=(60, 220), angle=(180, 360), life=(0.3, 0.7), size=(2, 4), gravity=380,
                                     drag=2.5, kind="square", spread=60)
         if f.idx % 10 == 0 and f.idx > 0:
             self.audio.play("clear", 0.6)
             if pop:
-                self.floaters.add(WIDTH / 2, HEIGHT * 0.38, f"FLOOR {f.idx}", theme.WHITE, 30, 1.5, 24)
-                self.particles.burst(pop[0], pop[1], col, 26, 1.1, colors=[col, GOLD, theme.WHITE])
+                self.floaters.add(WIDTH / 2, HEIGHT * 0.38, f"Floor {f.idx}", theme.WHITE, 26, 1.5, 24)
+                self.particles.burst(pop[0], pop[1], col, 16, 1.0, colors=[col, GOLD, theme.WHITE])
         if self.zen and f.idx >= ZEN_FLOORS:
             self._finish(won=True)
 
@@ -331,7 +332,7 @@ class SkylineStack(GameScene):
 
     def _end_run(self):
         self.pull = True
-        self.shake.add(0.5)
+        self.shake.add(0.4)
         self.hitstop(0.05)
         self.flash.trigger(theme.RED, 0.18)
         self.audio.play("lose", 0.7)
@@ -345,7 +346,7 @@ class SkylineStack(GameScene):
         self.pull = True
         self.audio.play("win", 0.8)
         self.flash.trigger(GOLD, 0.25)
-        self.game_over(self.score, won=True, title="Skyline Complete", subtitle="You topped out at floor 50",
+        self.game_over(self.score, won=True, title="Skyline complete", subtitle="You topped out at floor 50",
                        stats=self._stats(), delay=2.6)
 
     # ------------------------------------------------------------------ frame
@@ -569,24 +570,25 @@ class SkylineStack(GameScene):
         self.draw_score(surf, self.score, size=56, label="floors")
         self.draw_best(surf)
         if self.combo >= 2:
-            # quantised pop size keeps the glowing text cache small
-            size = 15 + 4 * round(self.combo_pop * 2) / 2
-            draw_vtext(surf, f"PERFECT CHAIN x{self.combo}", (WIDTH // 2, 128), int(size), GOLD, anchor="center",
-                       weight=1.0, glow=GOLD)
+            # the banner is cached per text, so only a coarse pop size is used
+            size = 16 + 3 * round(self.combo_pop * 2) / 2
+            hud.banner(surf, f"Perfect chain x{self.combo}", (WIDTH // 2, 138), size=int(size), color=GOLD)
         if self.zen:
-            draw_vtext(surf, "ZEN", (32, 32), 15, theme.TEXT_DIM, weight=1.0)
-            bar = pygame.Rect(32, 62, 150, 6)
-            draw.round_rect(surf, bar, (*theme.SURFACE_2, 220), 3)
-            fill = bar.copy()
-            fill.w = max(6, int(bar.w * clamp(self.score / ZEN_FLOORS)))
-            draw.round_rect(surf, fill, floor_color(self.score), 3)
-            draw_vtext(surf, f"{self.score} / {ZEN_FLOORS}", (32, 78), 12, theme.TEXT_DIM)
+            box = pygame.Rect(32, 28, 168, 64)
+            hud.tile(surf, box)
+            draw_vtext(surf, "Zen", (box.x + 16, box.y + 18), 13, theme.TEXT, weight=1.15, anchor="midleft")
+            draw_vtext(surf, f"{self.score} / {ZEN_FLOORS}", (box.right - 16, box.y + 18), 12, theme.TEXT_DIM,
+                       anchor="midright", weight=1.05)
+            hud.bar(surf, (box.x + 16, box.y + 40, box.w - 32, 6), clamp(self.score / ZEN_FLOORS),
+                    color=floor_color(self.score))
         else:
-            draw_vtext(surf, "CLASSIC", (32, 32), 15, theme.TEXT_DIM, weight=1.0)
+            box = pygame.Rect(32, 28, 112, 36)
+            hud.tile(surf, box)
+            draw_vtext(surf, "Classic", box.center, 13, theme.TEXT, anchor="center", weight=1.15)
         if not self.started:
             self.draw_prompt(surf, "Tap or press Space to drop the slab")
             draw_text(surf, "Line it up: whatever hangs over gets sliced off", (WIDTH // 2, HEIGHT - 66), 15,
                       theme.TEXT_DIM, anchor="center")
         elif self.score < 3 and not self.over:
-            draw_text(surf, "Land dead centre for PERFECT chains", (WIDTH // 2, HEIGHT - 50), 15, theme.TEXT_DIM,
+            draw_text(surf, "Land dead centre for perfect chains", (WIDTH // 2, HEIGHT - 50), 15, theme.TEXT_DIM,
                       anchor="center", alpha=int(255 * clamp(1.5 - self.hint_t / 3)))

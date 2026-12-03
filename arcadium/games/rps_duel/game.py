@@ -11,7 +11,8 @@ from ...config import WIDTH
 from ...core.tween import clamp, damp, out_back, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
-from ...gfx.text import draw_text, draw_vtext
+from ...gfx.text import draw_text, draw_vtext, measure
+from ...ui import hud
 from ..base import GameScene
 from .art import GESTURE_COLORS, LABELS, gesture_sprite
 from .rules import BEATS, WHEEL, Mind, beaten_by, beats, gestures, outcome
@@ -182,7 +183,7 @@ class HandDuel(GameScene):
         wx, wy = PLAYER_X, HAND_Y
         cx, cy = CPU_X, HAND_Y
         self.audio.play("hit", 0.7)
-        pop_burst(self.particles, (wx + cx) / 2, HAND_Y, theme.WHITE, 16, 0.8,
+        pop_burst(self.particles, (wx + cx) / 2, HAND_Y, theme.WHITE, 10, 0.7,
                   colors=[GESTURE_COLORS[a], GESTURE_COLORS[b], theme.WHITE])
         if self.result > 0:
             self.points["you"] += 1
@@ -192,10 +193,10 @@ class HandDuel(GameScene):
             self.score = self.points["you"]
             self.score_pop["you"] = self.time
             verb = BEATS[a][b]
-            self.shown_text = f"{LABELS[a]} {verb.upper()} {LABELS[b]}"
+            self.shown_text = f"{LABELS[a]} {verb} {LABELS[b]}"
             self.audio.play("score", 0.8)
             self.flash.trigger(YOU_COLOR, 0.1)
-            pop_burst(self.particles, cx, cy, GESTURE_COLORS[a], 22, 1.0)
+            pop_burst(self.particles, cx, cy, GESTURE_COLORS[a], 12, 0.9)
             self.floaters.add(110, 190, "+1", YOU_COLOR, 28, 1.0, 40)
         elif self.result < 0:
             self.points["cpu"] += 1
@@ -203,15 +204,15 @@ class HandDuel(GameScene):
             self.streak = 0
             self.score_pop["cpu"] = self.time
             verb = BEATS[b][a]
-            self.shown_text = f"{LABELS[b]} {verb.upper()} {LABELS[a]}"
+            self.shown_text = f"{LABELS[b]} {verb} {LABELS[a]}"
             self.audio.play("hurt", 0.5)
-            self.shake.add(0.3)
+            self.shake.add(0.15)
             self.flash.trigger(CPU_COLOR, 0.1)
-            pop_burst(self.particles, wx, wy, GESTURE_COLORS[b], 22, 1.0)
+            pop_burst(self.particles, wx, wy, GESTURE_COLORS[b], 12, 0.9)
             self.floaters.add(WIDTH - 110, 190, "+1", CPU_COLOR, 28, 1.0, 40)
         else:
             self.ties += 1
-            self.shown_text = f"BOTH PLAYED {LABELS[a]}"
+            self.shown_text = f"Both played {LABELS[a].lower()}"
             self.audio.play("tick", 0.8, pitch=0.7)
         if max(self.points.values()) >= TARGET:
             self.decided = True
@@ -223,7 +224,7 @@ class HandDuel(GameScene):
         rate = int(round(100 * self.wins / max(1, self.rounds_played)))
         fav = max(self.counts, key=lambda k: self.counts[k])
         stats = [("Win rate", f"{rate}%"), ("Best streak", self.best_streak), ("Rounds", self.rounds_played),
-                 ("Favourite", LABELS[fav].title())]
+                 ("Favourite", LABELS[fav])]
         title = "You win the match" if won else "CPU takes the match"
         self.game_over(you, won=won, title=title, subtitle=f"{you} - {cpu}", stats=stats, delay=2.2)
 
@@ -318,8 +319,8 @@ class HandDuel(GameScene):
 
     def _draw_header(self, surf):
         cx = WIDTH // 2
-        draw_vtext(surf, f"ROUND {self.round}", (cx, 40), 22, theme.TEXT, anchor="center", weight=1.1)
-        draw_vtext(surf, f"FIRST TO {TARGET} POINTS", (cx, 70), 12, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, f"Round {self.round}", (cx, 40), 22, theme.TEXT, anchor="center", weight=1.2)
+        draw_vtext(surf, f"First to {TARGET} points", (cx, 70), 12, theme.TEXT_DIM, anchor="center")
 
     def _pips(self, surf, x, y, n, color):
         for i in range(TARGET):
@@ -330,26 +331,21 @@ class HandDuel(GameScene):
                 draw.circle(surf, theme.SURFACE_3, (px, y), 7, 2)
 
     def _build_columns(self) -> None:
-        """Pre-render the static parts of both side columns (card bodies, labels, rule wheel panel)."""
+        """Pre-render the static parts of both side columns (stat panels and the rule wheel panel)."""
         self._col_x = {"left": 20, "right": WIDTH - 20 - 260}
         for side in ("left", "right"):
             col = pygame.Surface((260, 630), pygame.SRCALPHA)
-            ox = 28 if side == "left" else 28            # cards are 204 wide inside a 260 wide strip
-            top = pygame.Rect(ox, 20, 204, 220)
-            draw.shadow(col, top, 18, blur=18, offset=(0, 8), alpha=90)
-            draw.round_rect(col, top, (*theme.SURFACE, 235), 18, 1, (*theme.mix(theme.BORDER, YOU_COLOR if side == "left" else CPU_COLOR, 0.25), 255))
-            draw_vtext(col, "YOU" if side == "left" else "CPU", (top.centerx, top.y + 28), 18, theme.TEXT,
-                       anchor="center", weight=1.1)
-            draw_vtext(col, f"OF {TARGET}", (top.centerx, top.y + 192), 12, theme.TEXT_FAINT, anchor="center")
+            ox = 28            # panels are 204 wide inside a 260 wide strip
             low = pygame.Rect(ox, 260, 204, 326)
-            draw.round_rect(col, low, (*theme.SURFACE, 215), 18, 1, (*theme.BORDER, 160))
+            hud.tile(col, low)
             if side == "left":
                 y = low.y + 34
                 for label in ("WIN RATE", "STREAK", "BEST STREAK", "W / L / D"):
-                    draw_vtext(col, label, (low.x + 20, y), 12, theme.TEXT_DIM)
+                    draw_vtext(col, label, (low.x + 20, y), 10, theme.TEXT_FAINT, weight=1.05)
                     y += 76
             else:
-                draw_vtext(col, "RULE WHEEL", (low.centerx, low.y + 26), 13, theme.TEXT_DIM, anchor="center")
+                draw_vtext(col, "RULE WHEEL", (low.centerx, low.y + 26), 10, theme.TEXT_FAINT, anchor="center",
+                           weight=1.05)
                 col.blit(self._wheel_surf, (self._wheel_origin[0] - self._col_x["right"], self._wheel_origin[1] - 90))
             if side == "left":
                 self._col_left = col
@@ -362,18 +358,25 @@ class HandDuel(GameScene):
         for who, color, x in (("you", YOU_COLOR, 48), ("cpu", CPU_COLOR, WIDTH - 48 - 204)):
             rect = pygame.Rect(x, 110, 204, 220)
             lead = self.points[who] > self.points["cpu" if who == "you" else "you"]
-            if lead:
-                draw.outline_rect(surf, rect, (*color, 200), 18, 2)
+            # the leader's tile is a step lighter; no outline
+            hud.tile(surf, rect, color=theme.SURFACE_2 if lead else theme.SURFACE)
+            name = "You" if who == "you" else "CPU"
+            nw = measure(name, 16, 1.15)
+            nx = rect.centerx - (nw + 20) // 2
+            draw.circle(surf, color, (nx + 5, rect.y + 28), 5)
+            draw_vtext(surf, name, (nx + 20, rect.y + 28), 16, theme.TEXT, anchor="midleft", weight=1.15)
             pop = 1.0 + 0.35 * max(0.0, 1 - (self.time - self.score_pop[who]) * 3.0)
-            draw_vtext(surf, str(self.points[who]), (rect.centerx, rect.y + 96), 54 * pop, color, anchor="center",
-                       weight=1.25, glow=color, glow_strength=0.5)
+            draw_vtext(surf, str(self.points[who]), (rect.centerx, rect.y + 96), 54 * pop, theme.TEXT,
+                       anchor="center", weight=1.25)
             self._pips(surf, rect.centerx, rect.y + 160, self.points[who], color)
+            draw_vtext(surf, f"OF {TARGET}", (rect.centerx, rect.y + 192), 10, theme.TEXT_FAINT, anchor="center",
+                       weight=1.05)
         # player stats (left, below)
         rate = f"{int(round(100 * self.wins / self.rounds_played))}%" if self.rounds_played else "--"
         values = (rate, f"{self.streak}", f"{self.best_streak}", f"{self.wins} / {self.losses} / {self.ties}")
         y = 350 + 34
         for value in values:
-            draw_vtext(surf, value, (68, y + 30), 22, theme.TEXT, weight=1.1)
+            draw_vtext(surf, value, (68, y + 30), 22, theme.TEXT, weight=1.15)
             y += 76
         if self.streak >= 2:
             icons.draw_icon(surf, "bolt", (216, 350 + 100), 26, theme.AMBER)
@@ -429,7 +432,7 @@ class HandDuel(GameScene):
         if self.state == "reveal" and self.clashed and self.result != 0:
             won = (self.result > 0) == (who == "you")
             if won:
-                qglow(surf, (x + sx, y + sy), 190, GESTURE_COLORS[kind], 0.5)
+                qglow(surf, (x + sx, y + sy), 130, GESTURE_COLORS[kind], 0.25)
         img = self._hand_img(kind, who == "cpu", tilt, scale)
         if alpha < 255:
             img = img.copy()
@@ -441,49 +444,48 @@ class HandDuel(GameScene):
 
     def _draw_arena(self, surf, sx, sy):
         cx = WIDTH // 2
-        # arena floor glow
-        qglow(surf, (cx, HAND_Y + 40), 330, theme.VIOLET, 0.12)
         self._draw_hand(surf, "you", sx, sy)
         self._draw_hand(surf, "cpu", sx, sy)
-        draw_vtext(surf, "YOU", (PLAYER_X, HAND_Y + 140), 13, YOU_COLOR, anchor="center", weight=1.0)
-        draw_vtext(surf, "CPU", (CPU_X, HAND_Y + 140), 13, CPU_COLOR, anchor="center", weight=1.0)
+        for name, nx, ncol in (("You", PLAYER_X, YOU_COLOR), ("CPU", CPU_X, CPU_COLOR)):
+            half = (measure(name, 13, 1.05) + 16) // 2
+            draw.circle(surf, ncol, (nx - half + 4, HAND_Y + 140), 4)
+            draw_vtext(surf, name, (nx - half + 16, HAND_Y + 140), 13, theme.TEXT_DIM, anchor="midleft", weight=1.05)
         t = self.state_t
         if self.state == "countdown":
             n = int(t / BEAT)
-            label = ("3", "2", "1", "GO!")[min(n, 3)]
+            label = ("3", "2", "1", "Go!")[min(n, 3)]
             ph = (t - n * BEAT) / BEAT
             k = out_back(clamp(ph * 3.5))
-            col = theme.AMBER if label == "GO!" else theme.TEXT
-            size = (70 if label != "GO!" else 56) * (0.6 + 0.4 * k)
-            draw_vtext(surf, label, (cx, HAND_Y - 10), size, col, anchor="center", weight=1.3, glow=col,
-                       glow_strength=0.7, shadow=True, alpha=int(255 * (1 - 0.5 * max(0.0, ph - 0.7) / 0.3)))
-            lock = GESTURE_COLORS[self.player_pick]
-            draw_vtext(surf, "LOCKED IN", (cx, HAND_Y + 62), 12, lock, anchor="center")
+            col = theme.AMBER if label == "Go!" else theme.TEXT
+            size = (70 if label != "Go!" else 56) * (0.6 + 0.4 * k)
+            draw_vtext(surf, label, (cx, HAND_Y - 10), size, col, anchor="center", weight=1.25, shadow=True,
+                       alpha=int(255 * (1 - 0.5 * max(0.0, ph - 0.7) / 0.3)))
+            draw_vtext(surf, "Locked in", (cx, HAND_Y + 62), 13, theme.TEXT_DIM, anchor="center", weight=1.05)
         elif self.state == "choose":
             msg = self._choose_hint()
             a = 0.65 + 0.35 * (0.5 + 0.5 * math.sin(self.time * 3.5))
-            draw_vtext(surf, msg, (cx, 134), 16, theme.mix(theme.TEXT_DIM, theme.TEXT, a), anchor="center",
-                       weight=1.0)
+            draw_text(surf, msg, (cx, 134), 15, theme.mix(theme.TEXT_DIM, theme.TEXT, a), anchor="center")
         elif self.state == "reveal" and self.clashed:
             k = out_back(clamp((t - CLASH_AT) / 0.35))
             if self.result > 0:
-                txt, col = "YOU WIN THE ROUND", YOU_COLOR
+                txt, col = "You win the round", YOU_COLOR
             elif self.result < 0:
-                txt, col = "CPU WINS THE ROUND", CPU_COLOR
+                txt, col = "CPU wins the round", CPU_COLOR
             else:
-                txt, col = "DRAW: AGAIN", theme.TEXT_DIM
-            draw_vtext(surf, txt, (cx, 132), 24 * (0.8 + 0.2 * k), col, anchor="center", weight=1.1, glow=col,
-                       glow_strength=0.6, shadow=True)
-            draw_vtext(surf, self.shown_text, (cx, 428), 15, theme.TEXT, anchor="center", weight=1.0,
-                       alpha=int(255 * clamp((t - CLASH_AT - 0.15) / 0.2)))
+                txt, col = "Draw, go again", theme.TEXT_DIM
+            rect = hud.banner(surf, txt, (cx, 132), size=20, alpha=int(255 * k))
+            if self.result != 0:
+                draw.circle(surf, col, (rect.x + 16, rect.centery), 4)
+            draw_text(surf, self.shown_text, (cx, 428), 16, theme.TEXT, anchor="center",
+                      alpha=int(255 * clamp((t - CLASH_AT - 0.15) / 0.2)))
             if t > 0.8 and not self.decided:
-                draw_vtext(surf, "SPACE OR CLICK TO CONTINUE", (cx, 454), 12, theme.TEXT_FAINT, anchor="center")
+                draw_text(surf, "Space or click to continue", (cx, 454), 13, theme.TEXT_FAINT, anchor="center")
 
     def _choose_hint(self) -> str:
         n = len(self.pool)
         if self.input.last_device in ("mouse", "touch"):
-            return "CLICK A GESTURE" if not self.placed_any else "PICK YOUR GESTURE"
-        return f"PRESS 1-{n} OR USE ARROWS + SPACE"
+            return "Click a gesture" if not self.placed_any else "Pick your gesture"
+        return f"Press 1-{n}, or arrows and Space"
 
     def _card_body(self, i: int, state: str) -> pygame.Surface:
         """Cached card bitmap (with shadow margin) for the normal, dim or locked look."""
@@ -497,10 +499,8 @@ class HandDuel(GameScene):
         m = 30
         surf = pygame.Surface((r.w + 2 * m, r.h + 2 * m), pygame.SRCALPHA)
         body = pygame.Rect(m, m, r.w, r.h)
-        draw.shadow(surf, body, 16, blur=16, offset=(0, 8), alpha=90)
-        border = theme.mix(theme.BORDER, col, 0.9 if state == "locked" else 0.2)
-        draw.round_rect(surf, body, (*theme.SURFACE, 215 if state == "dim" else 245), 16,
-                        2 if state == "locked" else 1, border)
+        draw.round_rect(surf, body, (*(theme.SURFACE_2 if state == "locked" else theme.SURFACE),
+                                     215 if state == "dim" else 245), theme.RADIUS_M)
         size = 100 if len(self.pool) == 3 else 90
         spr = gesture_sprite(g, size)
         if state == "dim":
@@ -508,14 +508,14 @@ class HandDuel(GameScene):
             spr.set_alpha(100)
         surf.blit(spr, spr.get_rect(center=(body.centerx, body.y + 84)))
         draw_vtext(surf, LABELS[g], (body.centerx, body.y + 152), 15 if len(self.pool) == 3 else 13,
-                   theme.TEXT if state != "dim" else theme.TEXT_FAINT, anchor="center", weight=1.0)
+                   theme.TEXT if state != "dim" else theme.TEXT_FAINT, anchor="center", weight=1.15)
         badge = pygame.Rect(0, 0, 26, 26)
         badge.center = (body.x + 22, body.y + 22)
         draw.round_rect(surf, badge, theme.SURFACE_3 if state != "locked" else col, 8)
         draw_vtext(surf, str(i + 1), badge.center, 13, theme.TEXT if state != "locked" else theme.TEXT_DARK,
                    anchor="center", weight=1.1)
         if state == "locked":
-            draw_vtext(surf, "LOCKED", (body.centerx, body.bottom - 20), 12, col, anchor="center")
+            draw_vtext(surf, "Locked", (body.centerx, body.bottom - 20), 12, theme.TEXT_DIM, anchor="center", weight=1.05)
         self._card_cache[key] = surf
         return surf
 
@@ -532,7 +532,6 @@ class HandDuel(GameScene):
             surf.blit(self._card_body(i, "locked" if locked else "dim" if dim else "normal"), (body.x - 30, body.y - 30))
             glow_k = max(k, 1.0 if locked else 0.0)
             if glow_k > 0.05:
-                qglow(surf, (body.centerx, body.y + 80), 110, col, 0.28 * glow_k)
                 draw.outline_rect(surf, body, (*col, qa(230 * glow_k)), 16, 2)
             if choose and self.cursor == i and self._cursor_visible():
                 pulse = 0.5 if self.reduced_motion else 0.5 + 0.5 * math.sin(self.time * 6)
@@ -556,9 +555,9 @@ class HandDuel(GameScene):
             x, y = self._node_pos(focus)
             draw.circle(surf, GESTURE_COLORS[focus], (x, y), 22, 2)
             qglow(surf, (x, y), 40, GESTURE_COLORS[focus], 0.4)
-            wins = ", ".join(LABELS[g].title() for g in beats(focus, self.pool))
-            loses = ", ".join(LABELS[g].title() for g in beaten_by(focus, self.pool))
-            draw_text(surf, f"{LABELS[focus].title()} beats {wins}", (rect.centerx, rect.y + 236), 14, theme.GREEN,
+            wins = ", ".join(LABELS[g] for g in beats(focus, self.pool))
+            loses = ", ".join(LABELS[g] for g in beaten_by(focus, self.pool))
+            draw_text(surf, f"{LABELS[focus]} beats {wins}", (rect.centerx, rect.y + 236), 14, theme.GREEN,
                       anchor="center", max_width=rect.w - 24)
             draw_text(surf, f"Loses to {loses}", (rect.centerx, rect.y + 262), 14, theme.RED, anchor="center",
                       max_width=rect.w - 24)
@@ -572,7 +571,7 @@ class HandDuel(GameScene):
         # CPU read meter
         if self.rounds_played:
             pct = int(round(100 * self.read_hits / self.rounds_played))
-            draw_vtext(surf, f"CPU READ YOU {pct}%", (rect.centerx, rect.bottom - 24), 12, theme.TEXT_DIM, anchor="center")
+            draw_text(surf, f"CPU read you {pct}%", (rect.centerx, rect.bottom - 24), 13, theme.TEXT_DIM, anchor="center")
         else:
-            draw_vtext(surf, "CPU LEARNS YOUR HABITS", (rect.centerx, rect.bottom - 24), 12, theme.TEXT_FAINT,
-                       anchor="center")
+            draw_text(surf, "CPU learns your habits", (rect.centerx, rect.bottom - 24), 13, theme.TEXT_FAINT,
+                      anchor="center")

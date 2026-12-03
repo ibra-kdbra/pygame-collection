@@ -9,11 +9,10 @@ import pygame
 from ...config import HEIGHT, WIDTH
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_paragraph, draw_text, draw_vtext
+from ...ui import hud
 from . import art
 from . import world as W
 
-ACCENT = (110, 224, 150)
-PANEL = (16, 20, 34)
 USABLE = ("sling", "bombs", "cloak")
 SLOT = 56
 SLOT_RECTS = [pygame.Rect(822 + i * 64, 12, SLOT, SLOT) for i in range(4)]
@@ -34,9 +33,16 @@ def shop_row_rect(i):
 TITLE_BTNS = [pygame.Rect(440, 400, 400, 62), pygame.Rect(440, 478, 400, 62)]
 
 
-def _panel(surf, rect, alpha=235, border=ACCENT):
-    draw.shadow(surf, rect, 18, 24, (0, 10), 120)
-    draw.round_rect(surf, rect, (*PANEL, alpha), 18, 2, (*border, 200))
+def _panel(surf, rect, alpha=240):
+    """A large flat panel for dialogs, the shop and the map: soft shadow, no outline."""
+    draw.shadow(surf, rect, theme.RADIUS_L, 24, (0, 10), 90)
+    draw.round_rect(surf, rect, (*theme.SURFACE, alpha), theme.RADIUS_L)
+
+
+def _focus_row(surf, rect, selected, radius=14):
+    """A list row: a lighter fill when selected, plus a white focus outline."""
+    draw.round_rect(surf, rect, theme.SURFACE_3 if selected else theme.SURFACE_2, radius, 2 if selected else 0,
+                    theme.FOCUS if selected else None)
 
 
 # --------------------------------------------------------------------------- HUD bar
@@ -47,9 +53,8 @@ def _bar():
     s = _BAR.get("bar")
     if s is None:
         s = pygame.Surface((WIDTH, W.HUD_H))
-        s.blit(draw.vgradient((WIDTH, W.HUD_H), (26, 32, 46), (12, 14, 24)), (0, 0))
-        pygame.draw.line(s, (*ACCENT, 255), (0, W.HUD_H - 2), (WIDTH, W.HUD_H - 2), 2)
-        pygame.draw.line(s, (40, 60, 70), (0, W.HUD_H - 4), (WIDTH, W.HUD_H - 4), 1)
+        s.fill(theme.BG_2)
+        pygame.draw.line(s, theme.LINE, (0, W.HUD_H - 1), (WIDTH, W.HUD_H - 1))
         _BAR["bar"] = s
     return s
 
@@ -70,19 +75,18 @@ def draw_hud(g, surf):
             surf.blit(sprite, (x + 13 - sprite.get_width() / 2, y + 13 - sprite.get_height() / 2))
         else:
             if low and kind != "empty":
-                draw.glow(surf, (x + 13, y + 13), 26, (255, 60, 80), 0.5 + 0.4 * math.sin(g.time * 8))
+                draw.glow(surf, (x + 13, y + 13), 20, (255, 60, 80), 0.35 + 0.25 * math.sin(g.time * 8))
             surf.blit(art.heart_sprite(kind), (x, y))
     # counters
     x = 20
     y = 56
-    for name, val, color in (("seed", g.seeds, (170, 240, 130)), ("bombs", g.bombs, (255, 200, 120)),
-                             ("key", g.keys, (250, 200, 80))):
+    for name, val in (("seed", g.seeds), ("bombs", g.bombs), ("key", g.keys)):
         if name == "bombs" and "bombs" not in g.items:
             continue
         if name == "key" and not (g.has_ring or g.keys or g.bosskey):
             continue
         surf.blit(art.item_icon(name, 22), (x, y - 11))
-        draw_vtext(surf, str(val), (x + 28, y), 14, color, anchor="midleft", weight=1.0)
+        draw_vtext(surf, str(val), (x + 28, y), 14, theme.TEXT, anchor="midleft", weight=1.15)
         x += 28 + 16 + 14 * max(1, len(str(val))) + 12
     if g.bosskey:
         surf.blit(art.item_icon("bosskey", 22), (x, y - 11))
@@ -92,46 +96,41 @@ def draw_hud(g, surf):
     if boss is not None:
         w = 360
         rect = pygame.Rect(cx - w // 2, 40, w, 14)
-        draw_vtext(surf, "BLIGHTROOT", (cx, 22), 13, (255, 200, 220), anchor="center", glow=(255, 90, 150), glow_strength=0.4)
-        draw.round_rect(surf, rect, (40, 20, 40), 7, 1, (110, 70, 120))
+        draw_vtext(surf, "Blightroot", (cx, 22), 14, theme.TEXT, anchor="center", weight=1.15)
         k = max(0.0, boss.hp / boss.max_hp)
-        if k > 0:
-            fill = pygame.Rect(rect.x + 2, rect.y + 2, int((w - 4) * k), 10)
-            draw.round_rect(surf, fill, (236, 74, 120) if boss.phase < 2 else (255, 120, 70), 5)
+        hud.bar(surf, rect, k, color=(236, 74, 120) if boss.phase < 2 else (255, 120, 70))
         for t in (1 / 3, 2 / 3):
-            pygame.draw.line(surf, (255, 230, 240), (rect.x + w * t, rect.y + 1), (rect.x + w * t, rect.bottom - 2), 1)
+            pygame.draw.line(surf, theme.BG_2, (rect.x + w * t, rect.y + 1), (rect.x + w * t, rect.bottom - 2), 2)
     else:
         rd = g.room.rd
-        draw_vtext(surf, W.REGION_NAMES[rd.region].upper(), (cx, 18), 11, (150, 170, 190), anchor="center")
-        draw_vtext(surf, rd.name.upper(), (cx, 38), 17, theme.TEXT, anchor="center", weight=1.0, shadow=True)
-        draw_text(surf, g.objective(), (cx, 62), 15, (170, 224, 190), anchor="center", max_width=420)
-    # item slots
+        draw_vtext(surf, W.REGION_NAMES[rd.region].upper(), (cx, 18), 10, theme.TEXT_FAINT, anchor="center",
+                   weight=1.05)
+        draw_vtext(surf, rd.name, (cx, 38), 17, theme.TEXT, anchor="center", weight=1.2)
+        draw_text(surf, g.objective(), (cx, 62), 15, theme.TEXT_DIM, anchor="center", max_width=420)
+    # item slots: quiet tiles, the selected one gets a small accent bar
     inv = g.selected_item()
     for i, rect in enumerate(SLOT_RECTS):
         if i < 3:
             name = USABLE[i]
             have = name in g.items
             sel = have and name == inv
-            col = ACCENT if sel else (70, 82, 104)
-            draw.round_rect(surf, rect, (30, 38, 54) if have else (20, 24, 36), 12, 2, col if have else (46, 54, 72))
-            if sel:
-                draw.glow(surf, rect.center, 44, ACCENT, 0.35)
+            hud.tile(surf, rect, alpha=255 if sel else (228 if have else 150),
+                     color=theme.SURFACE_3 if sel else theme.SURFACE)
             if have:
                 surf.blit(art.item_icon(name, 40), (rect.x + 8, rect.y + 6))
                 if name == "bombs":
-                    draw_vtext(surf, f"x{g.bombs}", (rect.right - 5, rect.bottom - 5), 11, theme.TEXT, anchor="bottomright",
-                               weight=1.0, shadow=True)
+                    draw_vtext(surf, f"x{g.bombs}", (rect.right - 6, rect.bottom - 6), 11, theme.TEXT,
+                               anchor="bottomright", weight=1.15)
+                if sel:
+                    draw.round_rect(surf, (rect.x + 16, rect.bottom - 5, rect.w - 32, 3), theme.ACCENT, 1)
             else:
-                draw_vtext(surf, "?", rect.center, 16, (60, 70, 92), anchor="center")
-            if sel:
-                draw_vtext(surf, "K", (rect.x + 6, rect.bottom - 4), 10, ACCENT, anchor="bottomleft", weight=1.0, shadow=True)
+                draw_vtext(surf, "?", rect.center, 16, theme.TEXT_FAINT, anchor="center")
         else:
-            draw.round_rect(surf, rect, (28, 34, 48) if g.has_ring else (20, 24, 36), 12, 2, (236, 190, 80) if g.has_ring else (46, 54, 72))
+            hud.tile(surf, rect, alpha=228 if g.has_ring else 150)
             if g.has_ring:
                 surf.blit(art.item_icon("keyring", 40), (rect.x + 8, rect.y + 6))
             else:
-                draw_vtext(surf, "?", rect.center, 16, (60, 70, 92), anchor="center")
-    draw_vtext(surf, "Q  E", (SLOT_RECTS[0].x - 10, 40), 10, (110, 124, 150), anchor="midright")
+                draw_vtext(surf, "?", rect.center, 16, theme.TEXT_FAINT, anchor="center")
     draw_minimap(g, surf, MAP_RECT, small=True)
 
 
@@ -164,7 +163,7 @@ def draw_minimap(g, surf, rect, small=False, region=None, big=False):
     ch = (rect.h - gap * (rows - 1)) / rows
     known = known_rooms(g, region)
     if small:
-        draw.round_rect(surf, rect.inflate(8, 6), (14, 18, 28), 8, 1, (60, 80, 96))
+        hud.tile(surf, rect.inflate(8, 6))
     cur = g.room.rd
     for (gx, gy), (rd, seen) in known.items():
         r = pygame.Rect(int(rect.x + gx * (cw + gap)), int(rect.y + gy * (ch + gap)), int(cw), int(ch))
@@ -216,19 +215,21 @@ def draw_map_overlay(g, surf):
     draw.dim(surf, 170)
     rect = pygame.Rect(120, 100, 1040, 520)
     _panel(surf, rect)
-    draw_vtext(surf, "MAP", (rect.x + 32, rect.y + 28), 18, theme.TEXT, weight=1.1, glow=ACCENT, glow_strength=0.3)
+    draw_vtext(surf, "Map", (rect.x + 32, rect.y + 28), 20, theme.TEXT, weight=1.2)
     dun_seen = any(r.region == "dun" for r in (W.ROOMS[i] for i in g.visited if i in W.ROOMS))
     ow = pygame.Rect(rect.x + 40, rect.y + 90, 560 if dun_seen else 960, 380 if dun_seen else 380)
     if not dun_seen:
         ow = pygame.Rect(rect.x + 100, rect.y + 90, 840, 380)
-    draw_vtext(surf, W.REGION_NAMES["over"].upper(), (ow.x, ow.y - 22), 11, (150, 180, 160))
+    draw_vtext(surf, W.REGION_NAMES["over"].upper(), (ow.x, ow.y - 22), 10, theme.TEXT_FAINT, weight=1.05)
     draw_minimap(g, surf, ow, region="over", big=True)
     if dun_seen:
         dn = pygame.Rect(rect.x + 640, rect.y + 90, 360, 240)
-        draw_vtext(surf, W.REGION_NAMES["dun"].upper(), (dn.x, dn.y - 22), 11, (180, 160, 210))
+        draw_vtext(surf, W.REGION_NAMES["dun"].upper(), (dn.x, dn.y - 22), 10, theme.TEXT_FAINT, weight=1.05)
         draw_minimap(g, surf, dn, region="dun", big=True)
-    draw_text(surf, "Chest = unopened   Coin = shop   Arrow = stairs   Tab / M to close", (rect.centerx, rect.bottom - 26), 15,
-              theme.TEXT_DIM, anchor="center")
+    draw_text(surf, "Chest = unopened   Coin = shop   Arrow = stairs", (rect.x + 32, rect.bottom - 26), 15,
+              theme.TEXT_DIM, anchor="midleft")
+    hints = [("Tab", "Close")]
+    hud.keycaps(surf, hints, (rect.right - 32 - hud.keycaps_width(hints), rect.bottom - 26))
 
 
 # --------------------------------------------------------------------------- banner and dialogs
@@ -238,14 +239,7 @@ def draw_banner(g, surf):
         return
     a = min(1.0, t / 0.35, (dur - t) / 0.5)
     y = 150 + (1 - min(1.0, t / 0.35)) * -20
-    w = 520
-    rect = pygame.Rect(0, 0, w, 84 if sub else 64)
-    rect.center = (WIDTH // 2, y + 30)
-    draw.round_rect(surf, rect, (*PANEL, int(215 * a)), 16, 1, (*ACCENT, int(190 * a)))
-    draw_vtext(surf, title.upper(), (rect.centerx, rect.y + (30 if sub else 32)), 22, theme.TEXT, anchor="center", weight=1.1,
-               glow=ACCENT, glow_strength=0.35, alpha=int(255 * a))
-    if sub:
-        draw_text(surf, sub, (rect.centerx, rect.y + 62), 15, (176, 220, 190), anchor="center", alpha=int(255 * a))
+    hud.banner(surf, title, (WIDTH // 2, y + 30), size=22, sub=sub, alpha=int(255 * a))
 
 
 def dialog_rect():
@@ -260,13 +254,14 @@ def draw_dialog(g, surf):
     r = rect.move(0, off)
     _panel(surf, r, int(240 * a))
     if d.get("title"):
-        draw_vtext(surf, d["title"].upper(), (r.x + 32, r.y + 22), 13, ACCENT, weight=1.0)
+        draw_vtext(surf, d["title"], (r.x + 32, r.y + 22), 14, theme.TEXT_DIM, weight=1.15)
     txt = d["pages"][d["i"]]
     draw_paragraph(surf, txt, (r.x + 32, r.y + 52, r.w - 64, 90), 23, theme.TEXT, line_height=1.35)
     more = d["i"] < len(d["pages"]) - 1
     pulse = 0.5 + 0.5 * math.sin(g.time * 6)
-    hint = "NEXT" if more else "CLOSE"
-    draw_vtext(surf, hint, (r.right - 32, r.bottom - 22), 12, (200, 230, 210), anchor="bottomright", alpha=int(140 + 100 * pulse))
+    hint = "Next" if more else "Close"
+    draw_vtext(surf, hint, (r.right - 32, r.bottom - 22), 13, theme.TEXT_DIM, anchor="bottomright", weight=1.1,
+               alpha=int(140 + 100 * pulse))
     if len(d["pages"]) > 1:
         draw_vtext(surf, f"{d['i'] + 1}/{len(d['pages'])}", (r.x + 32, r.bottom - 22), 11, theme.TEXT_FAINT, anchor="bottomleft")
 
@@ -275,55 +270,55 @@ def draw_shop(g, surf):
     draw.dim(surf, 150)
     _panel(surf, SHOP_RECT)
     surf.blit(art.merchant_sprite(), (SHOP_RECT.x + 24, SHOP_RECT.y - 70))
-    draw_vtext(surf, "PEDDLER MOSS", (SHOP_RECT.x + 160, SHOP_RECT.y + 28), 18, theme.TEXT, weight=1.1)
+    draw_vtext(surf, "Peddler Moss", (SHOP_RECT.x + 160, SHOP_RECT.y + 28), 20, theme.TEXT, weight=1.2)
     surf.blit(art.item_icon("seed", 26), (SHOP_RECT.right - 130, SHOP_RECT.y + 14))
-    draw_vtext(surf, str(g.seeds), (SHOP_RECT.right - 96, SHOP_RECT.y + 28), 18, (170, 240, 130), anchor="midleft", weight=1.1)
+    draw_vtext(surf, str(g.seeds), (SHOP_RECT.right - 96, SHOP_RECT.y + 28), 18, theme.TEXT, anchor="midleft", weight=1.2)
     for i, (key, name, desc, price) in enumerate(SHOP_ROWS):
         r = shop_row_rect(i)
         ok, why = g.shop_available(key)
         sel = i == g.shop_sel
-        draw.round_rect(surf, r, (34, 44, 62) if sel else (22, 28, 42), 14, 2, ACCENT if sel else (50, 62, 84))
+        _focus_row(surf, r, sel)
         icon = {"bombs5": "bombs", "refill": "heart", "heartc": "heart"}[key]
         surf.blit(art.item_icon(icon, 44), (r.x + 14, r.y + 16))
-        col = theme.TEXT if ok else (110, 120, 140)
-        draw_vtext(surf, name.upper(), (r.x + 76, r.y + 24), 15, col, weight=1.0)
-        draw_text(surf, why or desc, (r.x + 76, r.y + 44), 15, (170, 184, 204) if ok else (200, 120, 120))
+        col = theme.TEXT if ok else theme.TEXT_FAINT
+        draw_vtext(surf, name, (r.x + 76, r.y + 24), 15, col, weight=1.15)
+        draw_text(surf, why or desc, (r.x + 76, r.y + 44), 15, theme.TEXT_DIM if ok else theme.TEXT_FAINT)
         surf.blit(art.item_icon("seed", 24), (r.right - 104, r.centery - 12))
         draw_vtext(surf, str(price), (r.right - 72, r.centery), 16, (170, 240, 130) if g.seeds >= price else (240, 120, 120),
                    anchor="midleft", weight=1.1)
-    draw_text(surf, "W / S choose  -  Space buy  -  Esc leave", (SHOP_RECT.centerx, SHOP_RECT.bottom - 22), 15, theme.TEXT_DIM,
-              anchor="center")
+    hints = [("W S", "Choose"), ("Space", "Buy"), ("Esc", "Leave")]
+    hud.keycaps(surf, hints, (SHOP_RECT.centerx - hud.keycaps_width(hints) // 2, SHOP_RECT.bottom - 22))
 
 
 # --------------------------------------------------------------------------- title menu
 def draw_title(g, surf):
     draw.dim(surf, 150)
     cx = WIDTH // 2
-    t = g.time
-    glow = 0.35 + 0.15 * math.sin(t * 2)
-    draw_vtext(surf, "GROVE QUEST", (cx, 190), 72, (236, 255, 226), anchor="center", weight=1.25, glow=ACCENT,
-               glow_strength=glow + 0.3, shadow=True)
-    draw_text(surf, "Heal the grove. Mend the roots. Wake the green.", (cx, 262), 20, (200, 230, 210), anchor="center", shadow=True)
+    draw_vtext(surf, "Grove Quest", (cx, 190), 64, theme.TEXT, anchor="center", weight=1.25, shadow=True)
+    draw_text(surf, "Heal the grove. Mend the roots. Wake the green.", (cx, 262), 20, theme.TEXT_DIM, anchor="center",
+              shadow=True)
     sv = g.save_summary()
-    labels = [("CONTINUE", sv or "No saved adventure yet"), ("NEW GAME", "")]
+    labels = [("Continue", sv or "No saved adventure yet"), ("New game", "")]
     for i, r in enumerate(TITLE_BTNS):
         enabled = i == 1 or sv is not None
-        sel = i == g.menu_sel
-        col = (38, 52, 70) if sel and enabled else (22, 28, 42)
-        draw.round_rect(surf, r, (*col, 240), 18, 2, ACCENT if (sel and enabled) else (60, 72, 94))
-        if sel and enabled:
-            draw.glow(surf, r.center, 180, ACCENT, 0.18)
+        sel = i == g.menu_sel and enabled
+        draw.round_rect(surf, r, (*(theme.SURFACE_3 if sel else theme.SURFACE), 240), theme.RADIUS_L,
+                        2 if sel else 0, theme.FOCUS if sel else None)
         title, sub = labels[i]
         if i == 1 and g.confirm_new:
-            title, sub = "PRESS AGAIN TO ERASE SAVE", "Starts over from the beginning"
+            title, sub = "Press again to erase save", "Starts over from the beginning"
         elif i == 1 and sv is not None:
             sub = "Replaces your saved adventure"
-        draw_vtext(surf, title, (r.centerx, r.centery - (8 if sub else 0)), 18, theme.TEXT if enabled else (90, 100, 120), anchor="center",
-                   weight=1.1)
+        draw_vtext(surf, title, (r.centerx, r.centery - (8 if sub else 0)), 18,
+                   theme.TEXT if enabled else theme.TEXT_FAINT, anchor="center", weight=1.2)
         if sub:
-            draw_text(surf, sub, (r.centerx, r.centery + 16), 14, (170, 190, 200) if enabled else (90, 100, 120), anchor="center")
-    kb = g.input.last_device in ("keyboard", "gamepad")
-    draw_text(surf, "W / S choose   -   Space start" if kb else "Tap an option to begin", (cx, HEIGHT - 70), 16, theme.TEXT_DIM, anchor="center")
+            draw_text(surf, sub, (r.centerx, r.centery + 16), 14, theme.TEXT_DIM if enabled else theme.TEXT_FAINT,
+                      anchor="center")
+    if g.input.last_device in ("keyboard", "gamepad"):
+        hints = [("W S", "Choose"), ("Space", "Start")]
+        hud.keycaps(surf, hints, (cx - hud.keycaps_width(hints) // 2, HEIGHT - 70))
+    else:
+        draw_text(surf, "Tap an option to begin", (cx, HEIGHT - 70), 16, theme.TEXT_DIM, anchor="center")
     icons.draw_icon(surf, "sparkle", (cx - 4, 306), 16, (255, 230, 150))
 
 
@@ -338,5 +333,5 @@ def draw_item_get(g, surf, ox, oy):
     spr = art.item_icon(icon, 40) if icon != "heart" else art.heart_sprite("full", 40)
     spr = pygame.transform.smoothscale(spr, (size, size))
     x, y = p.x + ox, p.y + oy - 96 - 14 * k
-    draw.glow(surf, (x, y), 90, (255, 230, 140), 0.55 + 0.2 * math.sin(g.time * 10))
+    draw.glow(surf, (x, y), 64, (255, 230, 140), 0.4 + 0.15 * math.sin(g.time * 10))
     surf.blit(spr, (x - size / 2, y - size / 2))

@@ -9,7 +9,7 @@ import pygame
 
 from ...core.tween import clamp, out_back
 from ...gfx import draw, icons, theme
-from ...gfx.text import draw_text, draw_vtext
+from ...gfx.text import draw_vtext
 from ..base import GameScene
 from .layouts import COLS, LAYOUTS, ROWS
 
@@ -299,9 +299,8 @@ class Serpent(GameScene):
             self.grow += 1
             self.eaten += 1
             self.apples_since_gold += 1
-            self.particles.burst(x, y, theme.RED, 16, 0.8, colors=[theme.RED, theme.PINK, theme.WHITE])
+            self.particles.burst(x, y, theme.RED, 10, 0.8, colors=[theme.RED, theme.PINK, theme.WHITE])
             self.audio.play("coin", 0.8, pitch=1.0 + 0.1 * (self.streak - 1))
-            self.shake.add(0.05)
             self._spawn_apple()
             self._maybe_spawn_bonus()
         elif item.kind == GOLD:
@@ -313,18 +312,18 @@ class Serpent(GameScene):
             self.grow += 2
             self.eaten += 1
             self.golds += 1
-            self.particles.burst(x, y, theme.AMBER, 34, 1.2, colors=[theme.AMBER, theme.WHITE, theme.ORANGE])
+            self.particles.burst(x, y, theme.AMBER, 20, 1.0, colors=[theme.AMBER, theme.WHITE, theme.ORANGE])
             self.particles.emit(x, y, 1, theme.AMBER, kind="ring", size=(18, 18), end_size=3.0, life=(0.5, 0.5), speed=(0, 0))
             self.audio.play("powerup", 0.9)
-            self.shake.add(0.18)
+            self.shake.add(0.1)
             self.flash.trigger(theme.AMBER, 0.14)
         else:
             pts = 25
             self.slow_t = SLOW_TIME
-            self.particles.burst(x, y, theme.CYAN, 26, 1.0, colors=[theme.CYAN, theme.WHITE, theme.BLUE])
+            self.particles.burst(x, y, theme.CYAN, 16, 0.9, colors=[theme.CYAN, theme.WHITE, theme.BLUE])
             self.audio.play("charge", 0.8, pitch=1.2)
-            self.flash.trigger(theme.CYAN, 0.16)
-            self.floaters.add(x, y - 36, "SLOW-MO", theme.CYAN, 20, 1.2, 30)
+            self.flash.trigger(theme.CYAN, 0.12)
+            self.floaters.add(x, y - 36, "Slow-mo", theme.CYAN, 20, 1.2, 30)
         self.score += pts
         self.score_pop = 1.0
         label = f"+{pts}" + (f"  x{self.streak}" if item.kind != SLOW and self.streak > 1 else "")
@@ -333,7 +332,7 @@ class Serpent(GameScene):
         level = 1 + self.eaten // 4
         if level > self.speed_level:
             self.speed_level = level
-            self.floaters.add(FIELD.centerx, FIELD.y + 40, "SPEED UP", theme.GREEN, 20, 1.1, 24)
+            self.floaters.add(FIELD.centerx, FIELD.y + 40, "Speed up", theme.GREEN, 20, 1.1, 24)
             self.audio.play("blip", 0.5, pitch=1.3)
         if self.maze and item.kind != SLOW and self.eaten % MAZE_EVERY == 0 and self.incoming is None:
             self._begin_layout_change()
@@ -344,7 +343,7 @@ class Serpent(GameScene):
         self.incoming = nxt - set(self.body) - {i.pos for i in self.items}
         self.incoming_t = WARN_TIME
         self.audio.play("charge", 0.6, pitch=0.9)
-        self.floaters.add(FIELD.centerx, FIELD.centery - 70, "MAZE SHIFT", theme.VIOLET, 24, 1.4, 20)
+        self.floaters.add(FIELD.centerx, FIELD.centery - 70, "Maze shift", theme.VIOLET, 24, 1.4, 20)
 
     def _solidify_layout(self):
         # never drop a wall directly in front of the head: keep the next few cells open
@@ -355,7 +354,7 @@ class Serpent(GameScene):
             px, py = center(x, y)
             self.particles.emit(px, py, 1, theme.VIOLET, speed=(20, 80), life=(0.3, 0.5), size=(3, 5))
         self.incoming = None
-        self.shake.add(0.3)
+        self.shake.add(0.15)
         self.audio.play("boom", 0.4, pitch=1.4)
         # fruit that ended up inside a wall moves to a free tile
         for it in self.items:
@@ -372,7 +371,7 @@ class Serpent(GameScene):
         self.audio.play("lose", 0.7)
         self.shake.add(0.8)
         self.hitstop(0.09)
-        self.flash.trigger(theme.RED, 0.4)
+        self.flash.trigger(theme.RED, 0.3)
         # frozen snapshot of the body for the break-apart animation
         self.death_pts = [center(*c) for c in self.body]
         dur = 0.6 + 0.035 * len(self.body)
@@ -393,7 +392,7 @@ class Serpent(GameScene):
             while done < min(k, len(self.death_pts)):
                 x, y = self.death_pts[done]
                 c = theme.mix(HEAD_COL, TAIL_COL, done / max(1, len(self.death_pts) - 1))
-                self.particles.burst(x, y, c, 8, 0.7, colors=[c, theme.WHITE])
+                self.particles.burst(x, y, c, 5, 0.7, colors=[c, theme.WHITE])
                 done += 1
             self._dk = done
             return
@@ -557,7 +556,7 @@ class Serpent(GameScene):
         bob = math.sin(self.time * 4 + it.pos[0]) * 1.5
         if it.kind == APPLE:
             r = 11 * pop
-            draw.glow(surf, (x, y), 34, theme.RED, 0.45)
+            draw.glow(surf, (x, y), 26, theme.RED, 0.3)
             draw.circle(surf, theme.mix(theme.RED, (60, 0, 20), 0.35), (x, y + bob), r + 1.5)
             draw.circle(surf, theme.mix(theme.RED, theme.PINK, 0.25), (x, y + bob), r)
             draw.circle(surf, theme.mix(theme.RED, theme.WHITE, 0.55), (x - r * 0.35, y + bob - r * 0.35), max(1, r * 0.3))
@@ -568,7 +567,7 @@ class Serpent(GameScene):
             left = (it.ttl or 1) - it.age
             if left < 2.5 and int(self.time * 8) % 2 == 0:
                 return
-            draw.glow(surf, (x, y), 54, theme.AMBER, 0.7)
+            draw.glow(surf, (x, y), 40, theme.AMBER, 0.45)
             spin = self.time * 1.5
             draw.polygon(surf, theme.AMBER, draw.star_points((x, y + bob), 14 * pop, 6.5 * pop, 5, spin - math.pi / 2),
                          1, theme.WHITE)
@@ -579,7 +578,7 @@ class Serpent(GameScene):
             left = (it.ttl or 1) - it.age
             if left < 2.5 and int(self.time * 8) % 2 == 0:
                 return
-            draw.glow(surf, (x, y), 50, theme.CYAN, 0.6)
+            draw.glow(surf, (x, y), 38, theme.CYAN, 0.4)
             draw.circle(surf, (14, 40, 60), (x, y), 14 * pop)
             draw.circle(surf, theme.CYAN, (x, y), 14 * pop, 2)
             icons.draw_icon(surf, "timer", (x, y), int(18 * pop), theme.WHITE)
@@ -666,37 +665,11 @@ class Serpent(GameScene):
         self._slow_tint.set_alpha(int(255 * min(1.0, self.slow_t / 0.5)))
         surf.blit(self._slow_tint, (0, 0))
 
-    def _card(self, surf, x, y, w, h):
-        draw.round_rect(surf, (x, y, w, h), (*theme.SURFACE, 205), 14, 1, (*theme.BORDER, 200))
-
-    def _draw_side(self, surf):
-        lx, w = 24, 152
-        draw_vtext(surf, "SERPENT", (lx + w / 2, 80), 20, theme.TEXT, anchor="center", weight=1.1, glow=self.info.color,
-                   glow_strength=0.6)
-        y = 120
-        for key, action in self.info.controls:
-            self._card(surf, lx, y, w, 50)
-            draw_text(surf, action, (lx + 12, y + 7), 13, theme.TEXT_DIM)
-            draw_vtext(surf, key.upper(), (lx + 12, y + 35), 11, theme.TEXT, anchor="midleft")
-            y += 58
-        rx = FIELD.right + 24
-        pop = 1 + 0.12 * self.score_pop
-        self._card(surf, rx, 72, w, 96)
-        draw_vtext(surf, "SCORE", (rx + w / 2, 96), 11, theme.TEXT_DIM, anchor="center")
-        draw_vtext(surf, f"{self.score:,}", (rx + w / 2, 134), int(30 * pop), theme.TEXT, anchor="center", weight=1.1,
-                   glow=self.info.color, glow_strength=0.4 + 0.5 * self.score_pop)
-        rows = [("Best", self.info.fmt(self.best) if self.best is not None else "-"), ("Length", len(self.body)),
-                ("Speed", self.speed_level), ("Streak", f"x{self.streak}" if self.streak > 1 else "-")]
-        y = 180
-        for label, value in rows:
-            self._card(surf, rx, y, w, 66)
-            draw_vtext(surf, label.upper(), (rx + w / 2, y + 20), 11, theme.TEXT_DIM, anchor="center")
-            draw_vtext(surf, value, (rx + w / 2, y + 45), 20, theme.TEXT, anchor="center", weight=1.0)
-            y += 74
-
     def _draw_hud(self, surf):
-        self._draw_side(surf)
-        draw_vtext(surf, self.mode_name.upper(), (FIELD.x, 36), 13, theme.TEXT_DIM, anchor="midleft")
+        # shared side panels: title and controls on the left, stat tiles on the right
+        self.draw_side_panels(surf, FIELD, stats=[("Length", len(self.body)), ("Speed", self.speed_level),
+                                                  ("Streak", f"x{self.streak}" if self.streak > 1 else "-")])
+        draw_vtext(surf, self.mode_name, (FIELD.x, 36), 14, theme.TEXT_DIM, anchor="midleft", weight=1.1)
         # streak window bar and slow-mo timer, centred above the board
         cx = FIELD.centerx
         if self.streak > 1:
@@ -707,11 +680,13 @@ class Serpent(GameScene):
             fill = int(w * clamp(self.streak_t / STREAK_WINDOW))
             if fill > 2:
                 draw.round_rect(surf, (bar.x, bar.y, fill, 6), theme.AMBER, 3)
-            draw_vtext(surf, f"STREAK x{self.streak}", (bar.x - 14, 36), 13, theme.AMBER, anchor="midright")
+            draw_vtext(surf, f"Streak x{self.streak}", (bar.x - 14, 36), 14, theme.AMBER, anchor="midright", weight=1.1)
         if self.slow_t > 0:
-            draw_vtext(surf, f"SLOW-MO {self.slow_t:0.1f}", (FIELD.right - 4, 36), 14, theme.CYAN, anchor="midright")
+            draw_vtext(surf, f"Slow-mo {self.slow_t:0.1f}", (FIELD.right - 4, 36), 14, theme.CYAN, anchor="midright",
+                       weight=1.1)
         if self.maze and self.incoming is not None:
-            draw_vtext(surf, f"MAZE SHIFT {max(0.0, self.incoming_t):0.1f}", (cx + 40, 36), 13, theme.AMBER, anchor="midleft")
+            draw_vtext(surf, f"Maze shift {max(0.0, self.incoming_t):0.1f}", (cx + 40, 36), 14, theme.AMBER,
+                       anchor="midleft", weight=1.1)
 
 
 def _tint(size, color):

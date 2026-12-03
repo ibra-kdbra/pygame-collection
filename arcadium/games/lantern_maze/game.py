@@ -11,6 +11,7 @@ from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp, lerp
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_text, draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from .art import lantern
 from .maze import Level
@@ -24,8 +25,8 @@ RADIUS = 0.22                # player collision radius
 MAX_FUEL = 100.0
 WARM = (255, 190, 96)
 CRYSTAL_COLORS = ((70, 214, 255), (255, 196, 70))
-MAP_BOX = pygame.Rect(WIDTH - 32 - 210, 140, 210, 210)
-MAP_BTN = pygame.Rect(WIDTH - 32 - 110, 98, 110, 30)
+MAP_BOX = pygame.Rect(WIDTH - 32 - 210, 184, 210, 210)
+MAP_BTN = pygame.Rect(WIDTH - 32 - 150, 142, 150, 32)
 
 SFX = {
     "lm_drip": dict(wave="sine", freq=1700, freq_end=620, duration=0.12, attack=0.001, decay=0.06, sustain=0.0,
@@ -98,7 +99,7 @@ class LanternMaze(GameScene):
         for _ in range(28):
             self._respawn_mote(self._new_mote())
         self._reveal()
-        self.banner_text = f"FLOOR {self.floor}"
+        self.banner_text = f"Floor {self.floor}"
         self.banner_sub = "Find the portal" if self.floor <= 2 else ""
         self.banner_t = 2.2
 
@@ -258,7 +259,6 @@ class LanternMaze(GameScene):
             self.walked += got
             if want > 0.02 and got < want * 0.35:
                 self.audio.play("lm_bump", 0.8, pitch=random.uniform(0.9, 1.1), cooldown=0.3)
-                self.shake.add(0.05)
                 self.fwd_v *= 0.6
             self.walk_phase += got * 2.7
             self.step_acc += got
@@ -347,15 +347,14 @@ class LanternMaze(GameScene):
         self.flare = 1.0
         col = CRYSTAL_COLORS[c[2]]
         pos = (WIDTH // 2, HEIGHT // 2 + 40)
-        self.particles.burst(pos[0], pos[1], col, 30 if big else 20, 1.0, colors=[col, theme.WHITE, WARM])
-        self.particles.sparks(pos[0], pos[1], WARM, 10, direction=270, spread=80)
+        self.particles.burst(pos[0], pos[1], col, 18 if big else 12, 1.0, colors=[col, theme.WHITE, WARM])
+        self.particles.sparks(pos[0], pos[1], WARM, 6, direction=270, spread=80)
         self.floaters.add(pos[0], pos[1] - 40, f"+{pts}", theme.WHITE, 26, 1.0, 60)
-        self.floaters.add(pos[0], pos[1] - 12, f"LANTERN +{int(gain_fuel)}", col, 14, 1.0, 40)
+        self.floaters.add(pos[0], pos[1] - 12, f"Lantern +{int(gain_fuel)}", col, 14, 1.0, 40)
         self.audio.play("coin", 0.9, pitch=1.0 + min(self.combo - 1, 6) * 0.06)
         self.audio.play("pickup", 0.5, pitch=0.8 if big else 1.0)
         self.audio.play("lm_flame", 0.5)
-        self.flash.trigger(col, 0.16)
-        self.shake.add(0.1)
+        self.flash.trigger(col, 0.12)
 
     def _clear_floor(self) -> None:
         self.state = "cleared"
@@ -364,14 +363,14 @@ class LanternMaze(GameScene):
         self.score += bonus
         refuel = 25 * (0.85 if self.hard else 1.0)
         self.fuel = min(MAX_FUEL, self.fuel + refuel)
-        self.clear_info = (f"FLOOR {self.floor} CLEARED", f"+{bonus} BONUS   -   LANTERN +{int(refuel)}")
+        self.clear_info = (f"Floor {self.floor} cleared", f"+{bonus} bonus  ·  Lantern +{int(refuel)}")
         self.audio.play("win", 0.9)
         self.audio.play("powerup", 0.5)
-        self.flash.trigger((150, 210, 255), 0.5)
-        self.shake.add(0.3)
+        self.flash.trigger((150, 210, 255), 0.35)
+        self.shake.add(0.15)
         self.hitstop(0.05)
         cx, cy = WIDTH // 2, HEIGHT // 2
-        self.particles.burst(cx, cy, (150, 210, 255), 50, 1.4, colors=[(150, 210, 255), theme.WHITE, theme.VIOLET])
+        self.particles.burst(cx, cy, (150, 210, 255), 28, 1.2, colors=[(150, 210, 255), theme.WHITE, theme.VIOLET])
         self._swap_done = False
 
     def _update_cleared(self, dt) -> None:
@@ -397,7 +396,7 @@ class LanternMaze(GameScene):
         secs = int(self.play_time)
         self.game_over(
             self.score,
-            title="Lantern Out",
+            title="Lantern out",
             subtitle="The darkness closes in.",
             stats=[("Floor reached", self.floor), ("Crystals", self.crystals_got),
                    ("Distance", f"{int(self.walked * 3)} m"), ("Time", f"{secs // 60}:{secs % 60:02d}")],
@@ -453,53 +452,58 @@ class LanternMaze(GameScene):
         x = WIDTH - 150 + swing + math.sin(self.time * 1.3) * 3
         y = HEIGHT - 70 + bobv + math.sin(self.time * 1.9) * 2
         if lit:
-            draw.glow(surf, (x, y - 40), int(230 * (0.5 + 0.5 * dim)), WARM, 0.55 * flick * dim)
-            draw.glow(surf, (x, y - 40), int(90 * (0.5 + 0.5 * dim)), (255, 230, 170), 0.8 * flick * dim)
+            draw.glow(surf, (x, y - 40), int(190 * (0.5 + 0.5 * dim)), WARM, 0.42 * flick * dim)
+            draw.glow(surf, (x, y - 40), int(70 * (0.5 + 0.5 * dim)), (255, 230, 170), 0.6 * flick * dim)
         img = lantern(96, 138, lit)
         surf.blit(img, img.get_rect(midbottom=(x, y + 70)))
 
     def _draw_hud(self, surf) -> None:
         low = self.fuel < 22
         pulse = 0.5 + 0.5 * math.sin(self.time * 8)
-        # lantern gauge
-        surf.blit(lantern(30, 44), (32, 26))
-        draw_vtext(surf, "LANTERN", (76, 26), 12, theme.TEXT_DIM)
-        bar = pygame.Rect(76, 46, 224, 16)
-        draw.round_rect(surf, bar, (*theme.SURFACE, 220), 8, 1, theme.BORDER)
-        f = clamp(self.fuel / MAX_FUEL)
-        if f > 0.01:
-            fill = pygame.Rect(bar.x + 2, bar.y + 2, max(8, int((bar.w - 4) * f)), bar.h - 4)
-            col = theme.mix(theme.RED, theme.AMBER, clamp(f * 1.6)) if not low else theme.mix(theme.RED, theme.WHITE, pulse * 0.3)
-            draw.round_rect(surf, fill, col, 6)
-        draw_vtext(surf, f"{int(self.fuel)}%", (bar.right + 12, bar.centery), 14, theme.RED if low else theme.TEXT,
-                   anchor="midleft", weight=1.0)
+        # lantern gauge on a tile so it reads against any wall colour
+        tile = hud.tile(surf, (24, 24, 292, 66))
+        surf.blit(lantern(30, 44), (tile.x + 14, tile.y + 11))
         if low:
-            draw_vtext(surf, "LOW FUEL", (76, 74), 12, theme.RED, alpha=int(150 + 105 * pulse))
+            draw_vtext(surf, "Low fuel", (tile.x + 60, tile.y + 20), 11, theme.RED, anchor="midleft", weight=1.15,
+                       alpha=int(150 + 105 * pulse))
+        else:
+            draw_vtext(surf, "LANTERN", (tile.x + 60, tile.y + 20), 10, theme.TEXT_FAINT, anchor="midleft",
+                       weight=1.05)
+        f = clamp(self.fuel / MAX_FUEL)
+        col = theme.mix(theme.RED, theme.AMBER, clamp(f * 1.6)) if not low else theme.mix(theme.RED, theme.WHITE, pulse * 0.3)
+        hud.bar(surf, (tile.x + 60, tile.y + 36, 148, 10), f, col)
+        draw_vtext(surf, f"{int(self.fuel)}%", (tile.right - 16, tile.y + 41), 14, theme.RED if low else theme.TEXT,
+                   anchor="midright", weight=1.15)
         # crystal counter
-        surf.blit(self.tex_gem, (34, 80 if not low else 94))
-        draw_vtext(surf, f"x {self.crystals_got}", (60, 93 if not low else 107), 15, theme.TEXT, anchor="midleft")
+        gem = hud.tile(surf, (24, 96, 96, 36))
+        surf.blit(self.tex_gem, (gem.x + 16, gem.y + 6))
+        draw_vtext(surf, f"x {self.crystals_got}", (gem.x + 44, gem.centery), 15, theme.TEXT, anchor="midleft",
+                   weight=1.15)
         # centre score
-        self.draw_score(surf, center=(WIDTH // 2, 54), size=44, label="score", glow=WARM)
+        hud.stat(surf, (WIDTH // 2 - 90, 24, 180, 70), "Score", self.info.fmt(self.score, self.mode), size=30)
+        if self.combo >= 2:
+            chain = hud.tile(surf, (WIDTH // 2 - 60, 100, 120, 32))
+            draw_vtext(surf, f"Chain x{self.combo}", chain.center, 14, theme.AMBER, anchor="center", weight=1.15)
         # floor + best
-        draw_vtext(surf, f"FLOOR {self.floor}", (WIDTH - 32, 28), 24, theme.TEXT, anchor="topright", weight=1.0,
-                   glow=theme.CYAN, glow_strength=0.4)
-        self.draw_best(surf, (WIDTH - 32, 64), "topright")
+        hud.stat(surf, (WIDTH - 32 - 150, 24, 150, 70), "Floor", self.floor, size=30)
+        if self.best is not None:
+            bt = hud.tile(surf, (WIDTH - 32 - 150, 100, 150, 34))
+            self.draw_best(surf, (bt.centerx, bt.centery), "center")
         if not self.hard:
             self._draw_minimap(surf)
         else:
-            draw_vtext(surf, "HARDCORE", (WIDTH - 32, 84), 12, theme.RED, anchor="topright")
-        if self.combo >= 2:
-            draw_vtext(surf, f"CHAIN x{self.combo}", (WIDTH // 2, 120), 14, theme.AMBER, anchor="center")
+            draw_vtext(surf, "Hardcore", (WIDTH - 32, 150), 13, theme.RED, anchor="topright", weight=1.15)
 
     def _draw_minimap(self, surf) -> None:
-        r = MAP_BTN
-        draw.round_rect(surf, r, (*theme.SURFACE, 220), 15, 1, theme.AMBER if self.show_map else theme.BORDER)
-        draw_vtext(surf, "MAP  [TAB]", r.center, 11, theme.TEXT if self.show_map else theme.TEXT_DIM, anchor="center")
+        r = hud.tile(surf, MAP_BTN, color=theme.SURFACE_3 if self.show_map else theme.SURFACE)
+        draw_vtext(surf, "Map", (r.x + 16, r.centery), 13, theme.TEXT if self.show_map else theme.TEXT_DIM,
+                   anchor="midleft", weight=1.15)
+        hud.keycaps(surf, [("Tab", "")], (r.right - 16 - hud.keycaps_width([("Tab", "")]), r.centery))
         if not self.show_map:
             return
         lv = self.level
         box = MAP_BOX
-        draw.round_rect(surf, box, (*theme.BG, 170), 14, 1, theme.BORDER)
+        draw.round_rect(surf, box, (*theme.BG, 190), theme.RADIUS_M)
         cs = self.cell
         mw, mh = lv.gw * cs, lv.gh * cs
         ox, oy = box.centerx - mw // 2, box.centery - mh // 2
@@ -521,7 +525,6 @@ class LanternMaze(GameScene):
                (pxs + math.cos(a + 2.5) * r * 0.8, pys + math.sin(a + 2.5) * r * 0.8),
                (pxs + math.cos(a - 2.5) * r * 0.8, pys + math.sin(a - 2.5) * r * 0.8)]
         pygame.draw.polygon(surf, theme.AMBER, pts)
-        draw_vtext(surf, "MAP", (box.x + 10, box.bottom - 8), 10, theme.TEXT_FAINT, anchor="bottomleft")
 
     def _draw_overlays(self, surf) -> None:
         if self.state == "dying" and self._dim > 0:
@@ -536,25 +539,20 @@ class LanternMaze(GameScene):
             surf.blit(veil, (0, 0))
             if t > 0.25:
                 al = int(255 * clamp((t - 0.25) / 0.3) * (clamp((1.5 - t) / 0.3)))
-                tc = theme.mix(theme.TEXT, theme.TEXT_DARK, clamp((t - 0.5) / 0.6))
-                draw_vtext(surf, self.clear_info[0], (WIDTH // 2, HEIGHT // 2 - 20), 52, tc, anchor="center",
-                           weight=1.1, alpha=al)
-                draw_vtext(surf, self.clear_info[1], (WIDTH // 2, HEIGHT // 2 + 40), 16, tc, anchor="center", alpha=al)
+                hud.banner(surf, self.clear_info[0], (WIDTH // 2, HEIGHT // 2), 30, sub=self.clear_info[1], alpha=al)
         elif self.banner_t > 0 and self.state == "play":
             t = self.banner_t
             a = int(255 * clamp(min(t / 0.6, (2.2 - t) / 0.3 + 0.2 if t > 1.9 else 1.0)))
-            draw_vtext(surf, self.banner_text, (WIDTH // 2, 170), 40, theme.TEXT, anchor="center", weight=1.1,
-                       glow=WARM, glow_strength=0.6, alpha=a)
-            if self.banner_sub:
-                draw_vtext(surf, self.banner_sub.upper(), (WIDTH // 2, 212), 14, theme.TEXT_DIM, anchor="center", alpha=a)
+            hud.banner(surf, self.banner_text, (WIDTH // 2, 190), 28, sub=self.banner_sub, alpha=a)
         self._draw_touch_hints(surf)
         if not self.started:
             dev = self.input.last_device
             if dev in ("mouse", "touch"):
-                txt = "Hold the screen: sides turn, middle walks"
+                self.draw_prompt(surf, "Hold the screen to walk", y=HEIGHT - 70)
             else:
-                txt = "W / Arrows to walk   A / D to turn   Q / E to strafe"
-            self.draw_prompt(surf, txt, y=HEIGHT - 70)
+                self.draw_prompt(surf, "Press a movement key to start", y=HEIGHT - 70)
+                hints = [("W", "Walk"), ("A D", "Turn"), ("Q E", "Strafe")]
+                hud.keycaps(surf, hints, (WIDTH // 2 - hud.keycaps_width(hints) // 2, HEIGHT - 120))
 
     def _draw_touch_hints(self, surf) -> None:
         if self.input.last_device not in ("mouse", "touch") or self.state != "play":
@@ -565,9 +563,9 @@ class LanternMaze(GameScene):
             on = self.ptr_zone == name
             a = 110 if on else (46 if self.started else 80)
             r = pygame.Rect(x + 24, HEIGHT - 150, third - 48, 112)
-            draw.round_rect(surf, r, (255, 255, 255, 14 if on else 6), 18, 1, (255, 255, 255, a))
+            draw.round_rect(surf, r, (255, 255, 255, 22 if on else 10), 18)
             icons.draw_icon(surf, icon, r.center, 34, theme.TEXT, alpha=a + 60)
-            label = {"left": "TURN", "mid": "WALK", "right": "TURN"}[name]
+            label = {"left": "Turn", "mid": "Walk", "right": "Turn"}[name]
             draw_text(surf, label, (r.centerx, r.bottom - 22), 13, theme.TEXT_DIM, anchor="center", alpha=a + 60)
 
 

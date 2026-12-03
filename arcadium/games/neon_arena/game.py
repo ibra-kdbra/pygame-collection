@@ -10,7 +10,8 @@ import pygame
 from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, out_cubic
 from ...gfx import draw, icons, theme
-from ...gfx.text import draw_vtext
+from ...gfx.text import draw_text, draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from . import art
 from .grid import WarpGrid
@@ -329,7 +330,7 @@ class NeonArena(GameScene):
         self.lives -= 1
         self.shake.add(0.9)
         self.hitstop(0.1)
-        self.flash.trigger(theme.WHITE, 0.4)
+        self.flash.trigger(theme.WHITE, 0.3)
         self.grid.ring(x, y, 60, 900, 90)
         self.border_pulse = 1.0
         self.audio.play("explode", 1.0)
@@ -687,7 +688,7 @@ class NeonArena(GameScene):
                 a = random.uniform(0, math.tau)
                 sp = random.uniform(40, 200)
                 self.geoms.append([e.x, e.y, math.cos(a) * sp, math.sin(a) * sp, 6.0, random.uniform(0, 6.28)])
-        cnt = {"c": 14, "w": 16, "s": 22, "m": 10, "n": 34, "h": 60}[key]
+        cnt = {"c": 9, "w": 10, "s": 14, "m": 6, "n": 22, "h": 40}[key]
         self.particles.emit(e.x, e.y, cnt, col, speed=(60, 380 if big else 300), life=(0.3, 0.9), size=(1.5, 3.2),
                             drag=2.6, kind="spark", colors=[col, theme.mix(col, theme.WHITE, 0.6), col])
         self.particles.emit(e.x, e.y, 1, col, kind="ring", size=(e.r * 4,) * 2, end_size=0.15, life=(0.3, 0.3),
@@ -695,7 +696,7 @@ class NeonArena(GameScene):
         self.grid.ring(e.x, e.y, {"h": 52, "n": 34, "s": 28}.get(key, 18), 560 if big else 460, 60)
         self.audio.play("ne_pop", 0.7 if not big else 0.9, pitch={"c": 1.0, "w": 0.85, "s": 0.7, "m": 1.3, "n": 0.6,
                                                                   "h": 0.4}[key], cooldown=0.02)
-        self.shake.add({"c": 0.04, "w": 0.05, "s": 0.12, "m": 0.03, "n": 0.25, "h": 0.5}[key])
+        self.shake.add({"c": 0.0, "w": 0.0, "s": 0.06, "m": 0.0, "n": 0.2, "h": 0.5}[key])
         if big:
             self.hitstop(0.03 if key != "h" else 0.07)
         if e.kind == "s" and not e.mini:
@@ -742,12 +743,12 @@ class NeonArena(GameScene):
         if self.score >= self.next_bomb_score:
             self.next_bomb_score += BOMB_EVERY
             self.bombs = min(5, self.bombs + 1)
-            self.floaters.add(WIDTH / 2, 130, "BONUS BOMB", theme.AMBER, 20, 1.5, 24)
+            self.floaters.add(WIDTH / 2, 130, "Bonus bomb", theme.AMBER, 20, 1.5, 24)
             self.audio.play("powerup", 0.6)
         if self.score >= self.next_life_score:
             self.next_life_score += LIFE_EVERY
             self.lives = min(6, self.lives + 1)
-            self.floaters.add(WIDTH / 2, 160, "EXTRA SHIP", theme.LIME, 22, 1.6, 24)
+            self.floaters.add(WIDTH / 2, 160, "Extra ship", theme.LIME, 22, 1.6, 24)
             self.audio.play("win", 0.5)
 
     def _update_geoms(self, dt):
@@ -793,7 +794,7 @@ class NeonArena(GameScene):
         self.invuln = max(self.invuln, 0.8)
         self.audio.play("ne_bomb", 1.0)
         self.audio.play("explode", 0.6, pitch=0.8)
-        self.flash.trigger(theme.WHITE, 0.55, 3.0)
+        self.flash.trigger(theme.WHITE, 0.35, 3.0)
         self.shake.add(0.7)
         self.hitstop(0.05)
         self.grid.ring(self.px, self.py, 70, 1100, 110)
@@ -838,12 +839,12 @@ class NeonArena(GameScene):
                 self.wave_t = 2.6
                 bonus = 250 * self.wave
                 self.score += bonus
-                self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, f"WAVE CLEAR  +{bonus}", theme.LIME, 24, 2.0, 20)
+                self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, f"Wave clear  +{bonus}", theme.LIME, 24, 2.0, 20)
                 self.audio.play("win", 0.5)
                 self.flash.trigger(theme.LIME, 0.12)
                 if self.wave >= len(WAVES):
                     mins, secs = divmod(int(self.play_t), 60)
-                    self.game_over(won=True, title="Arena Cleared", subtitle="All 20 waves survived", delay=1.4,
+                    self.game_over(won=True, title="Arena cleared", subtitle="All 20 waves survived", delay=1.4,
                                    stats=[("Waves", self.wave), ("Enemies", self.kills),
                                           ("Best multiplier", f"x{self.best_mult}"), ("Time", f"{mins}:{secs:02d}")])
         elif self.wave_state == "break":
@@ -905,42 +906,44 @@ class NeonArena(GameScene):
             pygame.draw.lines(surf, art.PLAYER, True, pts, 2)
         for i in range(self.bombs):
             icons.draw_icon(surf, "bomb", (58 + i * 30, 66), 20, theme.AMBER, 2.2)
-        self.draw_score(surf, center=(WIDTH // 2, 36), size=32, glow=theme.BLUE)
+        self.draw_score(surf, center=(WIDTH // 2, 36), size=32)
         m = self.mult
         draw_vtext(surf, f"x{m}", (WIDTH // 2 - 6, 72), 17, art.GEOM if m > 1 else theme.TEXT_DIM, anchor="midright",
                    weight=1.1)
         frac = (self.geom_count % GEOMS_PER_MULT) / GEOMS_PER_MULT if m < MAX_MULT else 1.0
-        pygame.draw.rect(surf, theme.SURFACE_3, (WIDTH // 2 + 2, 68, 86, 8), border_radius=4)
-        pygame.draw.rect(surf, art.GEOM, (WIDTH // 2 + 2, 68, int(86 * frac), 8), border_radius=4)
+        hud.bar(surf, (WIDTH // 2 + 2, 68, 86, 8), frac, art.GEOM)
         if self.waves_mode:
-            draw_vtext(surf, f"WAVE {max(1, self.wave)} / {len(WAVES)}", (WIDTH - 40, 28), 18, theme.TEXT,
-                       anchor="topright", weight=1.0)
+            draw_vtext(surf, f"Wave {max(1, self.wave)} / {len(WAVES)}", (WIDTH - 40, 28), 18, theme.TEXT,
+                       anchor="topright", weight=1.15)
             left = len(self.enemies) + len(self.spawns) + len(self.queue)
-            draw_vtext(surf, f"{left} LEFT", (WIDTH - 40, 56), 13, theme.TEXT_DIM, anchor="topright")
+            draw_vtext(surf, f"{left} left", (WIDTH - 40, 56), 13, theme.TEXT_DIM, anchor="topright")
         else:
             mins, secs = divmod(int(self.play_t), 60)
-            draw_vtext(surf, f"LEVEL {int(self.level)}", (WIDTH - 40, 28), 18, theme.TEXT, anchor="topright", weight=1.0)
+            draw_vtext(surf, f"Level {int(self.level)}", (WIDTH - 40, 28), 18, theme.TEXT, anchor="topright", weight=1.15)
             draw_vtext(surf, f"{mins}:{secs:02d}", (WIDTH - 40, 56), 13, theme.TEXT_DIM, anchor="topright")
         self.draw_best(surf, (WIDTH - 40, 74), anchor="topright")
         if self.banner_t > 0 and self.waves_mode and self.started:
             a = clamp(self.banner_t / 0.5)
-            draw_vtext(surf, f"WAVE {self.wave}", (WIDTH / 2, HEIGHT / 2 - 40), 44, theme.TEXT, anchor="center",
-                       weight=1.1, glow=theme.BLUE, glow_strength=0.6, alpha=int(255 * a))
+            hud.banner(surf, f"Wave {self.wave}", (WIDTH / 2, HEIGHT / 2 - 120), 26, alpha=int(255 * a))
         if not self.started:
             touch = self.input.last_device == "touch"
             txt = "Touch a stick to start" if touch else "Press a key or click to start"
             self.draw_prompt(surf, txt, y=HEIGHT - 150)
-            hint = ("LEFT STICK MOVES  /  RIGHT STICK AIMS AND FIRES" if touch or not self.kb_used and
-                    self.input.last_device == "mouse" else "WASD MOVE  /  MOUSE OR ARROWS AIM AND FIRE  /  SPACE BOMB")
-            draw_vtext(surf, hint, (WIDTH / 2, HEIGHT - 108), 12, theme.TEXT_DIM, anchor="center")
+            # one quiet hint row while waiting to start; the How to play panel has the full list
+            if touch or not self.kb_used and self.input.last_device == "mouse":
+                draw_text(surf, "Left stick moves, right stick aims and fires", (WIDTH / 2, HEIGHT - 108), 13,
+                          theme.TEXT_FAINT, anchor="center")
+            else:
+                hints = [("WASD", "Move"), ("Mouse / arrows", "Aim and fire"), ("Space", "Bomb")]
+                hud.keycaps(surf, hints, (WIDTH // 2 - hud.keycaps_width(hints) // 2, HEIGHT - 108))
 
     def _draw_touch(self, surf):
         inp = self.input
         show = inp.last_device == "touch" or (inp.last_device == "mouse" and not self.kb_used)
         if not show:
             return
-        art.draw_stick(surf, self.sticks["L"], "MOVE", STICK_HINT["L"], theme.CYAN)
-        art.draw_stick(surf, self.sticks["R"], "AIM", STICK_HINT["R"], theme.PINK)
+        art.draw_stick(surf, self.sticks["L"], "Move", STICK_HINT["L"], theme.CYAN)
+        art.draw_stick(surf, self.sticks["R"], "Aim", STICK_HINT["R"], theme.PINK)
         r = BOMB_BTN
         hot = r.collidepoint(inp.mouse_pos) and inp.mouse_down(1)
         draw.circle(surf, (*theme.SURFACE, 220 if not hot else 250), r.center, r.w // 2)
@@ -948,4 +951,4 @@ class NeonArena(GameScene):
         col = theme.AMBER if ready else theme.TEXT_FAINT
         draw.circle(surf, col, r.center, r.w // 2, 2)
         icons.draw_icon(surf, "bomb", (r.centerx, r.centery - 2), 30, col, 2.4)
-        draw_vtext(surf, "BOMB", (r.centerx, r.bottom + 12), 11, theme.TEXT_DIM, anchor="center")
+        draw_text(surf, "Bomb", (r.centerx, r.bottom + 14), 13, theme.TEXT_DIM, anchor="center")

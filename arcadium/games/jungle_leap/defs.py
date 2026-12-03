@@ -15,7 +15,7 @@ ENTITIES = ("start", "goal", "fruit", "gem", "heart", "checkpoint", "beetle", "f
             "crumble")
 
 THEMES = ("canopy", "ruins")
-THEME_NAMES = {"canopy": "Sunny Canopy", "ruins": "Dusk Ruins"}
+THEME_NAMES = {"canopy": "Sunny canopy", "ruins": "Dusk ruins"}
 
 # World bounds a level may use in the editor.
 MIN_SIZE = (24, 14)

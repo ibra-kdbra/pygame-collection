@@ -51,31 +51,31 @@ def _obstacles(seed: int, path: set, count: int):
 
 _DEFS = [
     dict(
-        id="boot", hp=0.9, name="Boot Sector", difficulty=1, money=190, seed=11, chips=5,
+        id="boot", hp=0.9, name="Boot sector", difficulty=1, money=190, seed=11, chips=5,
         blurb="One winding trace. A gentle first board for learning the ropes.",
         lanes=[[(-1, 2), (5, 2), (5, 7), (2, 7), (2, 12), (10, 12), (10, 5), (15, 5), (15, 10), (19, 10), (19, 3),
                 (22, 3)]],
     ),
     dict(
-        id="twinbus", hp=1.0, name="Twin Bus", difficulty=2, money=210, seed=23, chips=5,
+        id="twinbus", hp=1.0, name="Twin bus", difficulty=2, money=210, seed=23, chips=5,
         blurb="Two lanes merge into one. Guard the junction and the long tail.",
         lanes=[[(-1, 2), (6, 2), (6, 7), (12, 7), (17, 7), (17, 2), (22, 2)],
                [(12, 15), (12, 7), (17, 7), (17, 2), (22, 2)]],
     ),
     dict(
-        id="spiral", hp=1.05, name="Spiral Trace", difficulty=2, money=200, seed=31, chips=4,
+        id="spiral", hp=1.05, name="Spiral trace", difficulty=2, money=200, seed=31, chips=4,
         blurb="A tight spiral toward the core. Towers in the narrow gaps cover two passes at once.",
         lanes=[[(-1, 1), (20, 1), (20, 13), (1, 13), (1, 3), (18, 3), (18, 11), (3, 11), (3, 5), (16, 5), (16, 9),
                 (5, 9), (5, 7), (12, 7)]],
     ),
     dict(
-        id="fork", hp=1.1, name="Fork & Join", difficulty=2, money=210, seed=47, chips=5,
+        id="fork", hp=1.1, name="Fork & join", difficulty=2, money=210, seed=47, chips=5,
         blurb="Enemies alternate between two branches that rejoin before the exit.",
         lanes=[[(-1, 7), (4, 7), (4, 2), (12, 2), (12, 7), (17, 7), (17, 12), (22, 12)],
                [(-1, 7), (4, 7), (4, 12), (12, 12), (12, 7), (17, 7), (17, 12), (22, 12)]],
     ),
     dict(
-        id="parallel", hp=1.15, name="Parallel Lines", difficulty=3, money=230, seed=59, chips=4,
+        id="parallel", hp=1.15, name="Parallel lines", difficulty=3, money=230, seed=59, chips=4,
         blurb="Two separate lanes, two exits. Leaks on either side cost lives.",
         lanes=[[(-1, 2), (19, 2), (19, 5), (-1, 5)],
                [(22, 12), (2, 12), (2, 9), (22, 9)]],

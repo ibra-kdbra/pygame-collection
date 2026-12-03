@@ -182,24 +182,22 @@ def key_sprite(letter: str, state: str, w: int, h: int) -> pygame.Surface:
     from ...gfx import icons
     from ...gfx.text import vtext
 
+    # flat keys with no outline: the badge and the strike carry the state, the fill only supports it
     if state == "ok":
-        top, bottom, border, ink = (34, 110, 86), (22, 70, 62), theme.GREEN, theme.TEXT
+        fill, ink = (30, 96, 76), theme.TEXT
     elif state == "bad":
-        top, bottom, border, ink = (46, 34, 56), (28, 22, 40), (170, 70, 84), theme.TEXT_FAINT
+        fill, ink = theme.SURFACE, theme.TEXT_FAINT
     else:
-        top, bottom, border, ink = theme.SURFACE_3, theme.SURFACE_2, theme.BORDER, theme.TEXT
+        fill, ink = theme.SURFACE_3, theme.TEXT
     s = pygame.Surface((w, h), pygame.SRCALPHA)
-    s.blit(draw.round_rect_surface((w, h), 12, border), (0, 0))
-    s.blit(draw.gradient_round_rect((w - 4, h - 4), 10, top, bottom), (2, 2))
-    if state == "idle":
-        pygame.draw.line(s, (255, 255, 255, 36), (10, 4), (w - 10, 4), 2)
+    s.blit(draw.round_rect_surface((w, h), theme.RADIUS_M, fill), (0, 0))
     img = vtext(letter, 22, ink, 1.15)
     s.blit(img, img.get_rect(center=(w // 2, h // 2 + 1)))
     if state == "ok":
         pygame.draw.circle(s, theme.GREEN, (w - 12, 12), 8)
         icons.draw_icon(s, "check", (w - 12, 12), 11, theme.TEXT_DARK, 2.6)
     elif state == "bad":
-        pygame.draw.line(s, (220, 90, 104), (12, h - 12), (w - 12, 12), 3)
-        pygame.draw.circle(s, (170, 70, 84), (w - 12, 12), 8)
+        pygame.draw.line(s, (150, 70, 82), (12, h - 12), (w - 12, 12), 3)
+        pygame.draw.circle(s, (150, 70, 82), (w - 12, 12), 8)
         icons.draw_icon(s, "close", (w - 12, 12), 10, theme.TEXT, 2.6)
     return s

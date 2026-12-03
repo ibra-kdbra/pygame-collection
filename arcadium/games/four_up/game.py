@@ -11,7 +11,8 @@ from ...config import WIDTH
 from ...core.tween import clamp, damp, out_cubic
 from ...gfx import draw, theme
 from ...gfx.fx import Backdrop
-from ...gfx.text import draw_vtext
+from ...gfx.text import draw_text, draw_vtext, measure
+from ...ui import hud
 from ..base import GameScene
 from . import art
 from . import logic as L
@@ -69,7 +70,7 @@ class FourUp(GameScene):
         super().__init__(app, info, mode)
         self.cfg = MODES[mode]
         self.two_player = self.cfg is None
-        self.names = ["PLAYER 1", "PLAYER 2"] if self.two_player else ["YOU", "CPU"]
+        self.names = ["Player 1", "Player 2"] if self.two_player else ["You", "CPU"]
         self.backdrop = Backdrop(colors=(theme.BLUE, theme.PINK, theme.AMBER), blob_strength=0.2, seed=13)
         self.rng = random.Random()
         self.tt: dict = {}
@@ -132,7 +133,7 @@ class FourUp(GameScene):
         self.state = "serve"
         self.state_t = 0.0
         self.sel = 3
-        self.banner = (f"ROUND {self.round}", theme.TEXT)
+        self.banner = (f"Round {self.round}", theme.TEXT)
         if self.round > 1:
             self.audio.play("fu_start", 0.8)
 
@@ -196,7 +197,7 @@ class FourUp(GameScene):
         self.state = "round_end"
         self.state_t = 0.0
         if winner is None:
-            self.banner = ("DRAW", theme.TEXT_DIM)
+            self.banner = ("Draw", theme.TEXT_DIM)
             self.audio.play("bell", 0.7)
         else:
             self.wins[winner] += 1
@@ -204,14 +205,14 @@ class FourUp(GameScene):
             self.line_t = 0.0
             col = art.COLORS[winner]
             if self.two_player:
-                self.banner = (f"{self._name(winner)} WINS THE ROUND", col)
+                self.banner = (f"{self._name(winner)} wins the round", col)
             else:
-                self.banner = ("YOU WIN THE ROUND" if winner == 0 else "CPU WINS THE ROUND", col)
+                self.banner = ("You win the round" if winner == 0 else "CPU wins the round", col)
             self.audio.play("win" if (winner == 0 or self.two_player) else "lose", 0.7)
-            self.flash.trigger(col, 0.12)
-            self.shake.add(0.25)
+            self.flash.trigger(col, 0.1)
+            self.shake.add(0.2)
             for c, r in self.line:
-                self.particles.burst(col_x(c), row_y(r), col, 12, 0.9, colors=[col, theme.WHITE])
+                self.particles.burst(col_x(c), row_y(r), col, 7, 0.8, colors=[col, theme.WHITE])
             # discs the winner used: the first player places the extra disc on odd totals
             discs = (self.board.moves + 1) // 2 if self.board.first == winner else self.board.moves // 2
             if (winner == 0 or self.two_player) and (self.fastest is None or discs < self.fastest):
@@ -395,7 +396,7 @@ class FourUp(GameScene):
             ghost = art.ghost_sprite(player, RADIUS, 90)
             surf.blit(ghost, ghost.get_rect(center=(round(gx), round(gy))))
         sprite = art.disc_sprite(player, RADIUS)
-        draw.glow(surf, (x, y), 56, col, 0.45)
+        draw.glow(surf, (x, y), 42, col, 0.3)
         surf.blit(sprite, sprite.get_rect(center=(round(x), round(y))))
         if not self.human_turn and self.cpu_move is None:
             # orbiting dots around the preview disc show the CPU is working
@@ -438,7 +439,7 @@ class FourUp(GameScene):
         pulse = round(0.5 + 0.5 * math.sin(self.line_t * 7), 1)
         for c, r in self.line:
             x, y = col_x(c) + ox, row_y(r) + oy
-            draw.glow(surf, (x, y), 58, col, 0.5 + 0.25 * pulse)
+            draw.glow(surf, (x, y), 44, col, 0.3 + 0.15 * pulse)
             draw.circle(surf, theme.WHITE, (x, y), RADIUS + 4 + pulse * 2, 3)
         lines = self.board.winning_lines()
         if lines:
@@ -456,17 +457,15 @@ class FourUp(GameScene):
     def _player_card(self, surf, p: int, rect: pygame.Rect):
         active = self.state == "turn" and self.board.to_move == p
         col = art.COLORS[p]
-        if active:
-            draw.glow(surf, rect.center, int(rect.w * 0.6), col, 0.18 + 0.1 * round(0.5 + 0.5 * math.sin(self.time * 5), 1))
-        draw.round_rect(surf, rect, (*theme.SURFACE, 235), 16, 2 if active else 1, col if active else theme.BORDER)
+        # the active player's tile is simply a step lighter; no outline or halo
+        hud.tile(surf, rect, color=theme.SURFACE_2 if active else theme.SURFACE)
         icon = art.disc_sprite(p, 16)
         surf.blit(icon, icon.get_rect(center=(rect.x + 34, rect.centery)))
-        draw_vtext(surf, self._name(p), (rect.x + 66, rect.y + 20), 15, theme.TEXT, anchor="midleft", weight=1.05)
+        draw_vtext(surf, self._name(p), (rect.x + 66, rect.y + 20), 15, theme.TEXT, anchor="midleft", weight=1.15)
         for i in range(TO_WIN):
             cx, cy = rect.x + 72 + i * 22, rect.y + 43
             if i < self.wins[p]:
                 draw.circle(surf, col, (cx, cy), 7)
-                draw.circle(surf, theme.WHITE, (cx, cy), 7, 1)
             else:
                 draw.circle(surf, theme.SURFACE_3, (cx, cy), 7, 2)
 
@@ -474,21 +473,26 @@ class FourUp(GameScene):
         self._player_card(surf, 0, pygame.Rect(PLATE.x, 26, 200, 62))
         self._player_card(surf, 1, pygame.Rect(PLATE.right - 200, 26, 200, 62))
         mid = PLATE.centerx
-        shown = f"ROUND {self.round} OF {ROUNDS}" if self.round <= ROUNDS else "DECIDER ROUND"
-        draw_vtext(surf, shown, (mid, 46), 12, theme.TEXT_DIM, anchor="center")
-        draw_vtext(surf, f"FIRST TO {TO_WIN}", (mid, 68), 12, theme.TEXT_FAINT, anchor="center")
+        shown = f"Round {self.round} of {ROUNDS}" if self.round <= ROUNDS else "Decider round"
+        draw_vtext(surf, shown, (mid, 46), 12, theme.TEXT_DIM, anchor="center", weight=1.05)
+        draw_vtext(surf, f"First to {TO_WIN}", (mid, 68), 12, theme.TEXT_FAINT, anchor="center")
         text, color = self._status()
         big = self.state in ("round_end", "match_end", "serve")
-        if text:
-            draw_vtext(surf, text, (mid, 106), 24 if big else 16, color, anchor="center", weight=1.05,
-                       glow=color if big else None, glow_strength=0.5)
+        if text and big:
+            hud.banner(surf, text, (mid, 118), size=20)
+        elif text:
+            # turn indicator: a small dot in the player's colour next to plain text
+            w = measure(text, 16, 1.05)
+            x0 = mid - (w + 22) // 2
+            draw.circle(surf, color, (x0 + 5, 112), 5)
+            draw_vtext(surf, text, (x0 + 22, 112), 16, theme.TEXT, anchor="midleft", weight=1.05)
         if self.state == "round_end" and self.state_t > 0.9:
             a = 0.55 + 0.45 * math.sin(self.time * 4)
-            lab = "SPACE OR CLICK FOR RESULTS" if self._match_over() else "PRESS SPACE OR CLICK TO CONTINUE"
-            draw_vtext(surf, lab, (mid, PLATE.bottom + 24), 13, theme.TEXT_DIM, anchor="center", alpha=int(255 * a))
+            lab = "Space or click for results" if self._match_over() else "Space or click to continue"
+            draw_text(surf, lab, (mid, PLATE.bottom + 24), 14, theme.TEXT_DIM, anchor="center", alpha=int(255 * a))
         elif not self.started and self.state in ("turn", "serve") and self.human_turn:
-            draw_vtext(surf, "CLICK A COLUMN OR USE THE ARROW KEYS", (mid, PLATE.bottom + 24), 13, theme.TEXT_DIM,
-                       anchor="center")
+            hints = [("Arrows", "Choose"), ("Space", "Drop")]
+            hud.keycaps(surf, hints, (mid - hud.keycaps_width(hints) // 2, PLATE.bottom + 24))
 
     def _status(self):
         if self.state in ("round_end", "match_end", "serve"):
@@ -498,8 +502,8 @@ class FourUp(GameScene):
         if self.state == "drop":
             return "", col
         if self.human_turn:
-            return (f"{self._name(p)}'S TURN" if self.two_player else "YOUR TURN"), col
-        return "CPU THINKING" + "." * (1 + int(self.time * 3) % 3), col
+            return (f"{self._name(p)}'s turn" if self.two_player else "Your turn"), col
+        return "CPU thinking" + "." * (1 + int(self.time * 3) % 3), col
 
 
 def _band(color) -> pygame.Surface:

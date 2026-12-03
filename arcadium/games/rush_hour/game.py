@@ -10,7 +10,8 @@ import pygame
 from ...config import HEIGHT, WIDTH
 from ...core.tween import approach, clamp, damp, in_out_cubic
 from ...gfx import draw, icons, theme
-from ...gfx.text import draw_vtext, measure
+from ...gfx.text import draw_text, draw_vtext, measure, text_width
+from ...ui import hud
 from ..base import GameScene
 from .art import (CX, KINDS, LANE_W, LANES, ROAD_L, ROAD_R, TILE_H, TILE_PAD, TRAFFIC_COLORS, car_rotated,
                   cone_surface, world_tile)
@@ -311,7 +312,7 @@ class RushHour(GameScene):
                 lead.honk = 0.6
                 lead.swerve = False
                 moved = True
-                self.floaters.add(lead.x, lead.y - lead.h / 2 - 8, "MOVE!", theme.AMBER, 16, 0.8)
+                self.floaters.add(lead.x, lead.y - lead.h / 2 - 8, "Move!", theme.AMBER, 16, 0.8)
                 self.particles.sparks(lead.x, lead.y + lead.h / 2, theme.AMBER, 8, 90, 80)
         self.horn_cd = HORN_COOLDOWN if moved else 1.0
 
@@ -340,16 +341,16 @@ class RushHour(GameScene):
         car.phase = 0
         self.crash_vx = (self.p_x - car.x) * 5 + random.uniform(-40, 40)
         self.hitstop(0.1)
-        self.shake.add(0.85)
-        self.flash.trigger(theme.RED, 0.4)
-        self.particles.burst(cx, cy, theme.ORANGE, 34, 1.3, colors=[theme.ORANGE, theme.AMBER, theme.WHITE, theme.RED])
-        self.particles.emit(cx, cy, 16, theme.WHITE, speed=(80, 420), life=(0.5, 1.1), size=(2.5, 4.5), gravity=420,
+        self.shake.add(0.8)
+        self.flash.trigger(theme.RED, 0.3)
+        self.particles.burst(cx, cy, theme.ORANGE, 22, 1.3, colors=[theme.ORANGE, theme.AMBER, theme.WHITE, theme.RED])
+        self.particles.emit(cx, cy, 10, theme.WHITE, speed=(80, 420), life=(0.5, 1.1), size=(2.5, 4.5), gravity=420,
                             drag=1.2, kind="square", spin=(-700, 700), colors=[PLAYER_COLOR, car.color, (50, 54, 70)])
-        self.particles.sparks(cx, cy, theme.AMBER, 22, 270, 180, 1.2)
+        self.particles.sparks(cx, cy, theme.AMBER, 14, 270, 180, 1.2)
         self.audio.play("explode", 0.9)
         self.audio.play("hit", 0.9)
         km = self.dist_px / 10000
-        self.game_over(delay=1.5, subtitle="", stats=[
+        self.game_over(delay=1.5, title="Game over", subtitle="", stats=[
             ("Distance", f"{km:.2f} km"), ("Top speed", f"{self.top_kmh} km/h"),
             ("Close passes", self.close_passes), ("Coins", self.coin_count)])
 
@@ -462,14 +463,14 @@ class RushHour(GameScene):
             self.near_misses += 1
             self.close_passes += 1
             self._register_chain()
-            self._add_bonus(30, px, py, "NEAR MISS", theme.PINK, 18)
+            self._add_bonus(30, px, py, "Near miss", theme.PINK, 18)
             self.audio.play("zap", 0.7, pitch=1.0 + min(self.chain, 10) * 0.04)
             self.particles.sparks(px, py - 30, theme.PINK, 10, 270, 70)
             self.shake.add(0.08)
         elif c.min_gap <= 46:
             self.close_passes += 1
             self._register_chain()
-            self._add_bonus(10, px, py, "CLOSE", theme.CYAN, 15)
+            self._add_bonus(10, px, py, "Close", theme.CYAN, 15)
             self.audio.play("blip", 0.5, pitch=1.0 + min(self.chain, 10) * 0.05, cooldown=0.04)
 
     def _update_coins(self, dt, running):
@@ -524,9 +525,9 @@ class RushHour(GameScene):
             for ly in (60, 420):
                 yy = (ly + self.road_off) % TILE_H
                 for lx in (ROAD_L - 30, ROAD_R + 30):
-                    draw.glow(surf, (lx + ox, yy + oy), 150, (255, 206, 120), 0.42)
-                    draw.glow(surf, (lx + ox, yy + oy + TILE_H), 150, (255, 206, 120), 0.42)
-                    draw.glow(surf, (lx + ox, yy + oy - TILE_H), 150, (255, 206, 120), 0.42)
+                    draw.glow(surf, (lx + ox, yy + oy), 120, (255, 206, 120), 0.3)
+                    draw.glow(surf, (lx + ox, yy + oy + TILE_H), 120, (255, 206, 120), 0.3)
+                    draw.glow(surf, (lx + ox, yy + oy - TILE_H), 120, (255, 206, 120), 0.3)
 
     def _draw_speed_lines(self, surf, ox, oy, dt):
         k = clamp((self.v - 240) / 640)
@@ -552,7 +553,7 @@ class RushHour(GameScene):
         if c.phase == 1 and int(self.time * 5) % 2 == 0:       # indicator blinks on the side it will move to
             for yy in (-c.h / 2 + 6, c.h / 2 - 6):
                 bx = x + c.dir * (c.w / 2 - 1)
-                draw.glow(surf, (bx, y + yy), 22, (255, 170, 30), 0.9)
+                draw.glow(surf, (bx, y + yy), 16, (255, 170, 30), 0.7)
                 pygame.draw.circle(surf, (255, 190, 60), (bx, y + yy), 3)
 
     def _draw_player(self, surf, ox, oy):
@@ -561,7 +562,7 @@ class RushHour(GameScene):
         surf.blit(spr, spr.get_rect(center=(round(x), round(y))))
         if self.horn_flash > 0:
             a = self.horn_flash / 0.35
-            draw.glow(surf, (x, y - 46), 40, theme.AMBER, 0.8 * a)
+            draw.glow(surf, (x, y - 46), 30, theme.AMBER, 0.5 * a)
 
     def _draw_lights(self, surf, ox, oy, lane_cars):
         """Night only: cones from every car plus a hot glow on tail lights."""
@@ -577,9 +578,9 @@ class RushHour(GameScene):
     def _draw_taillights(self, surf, ox, oy):
         for c in self.cars:
             for sx in (-1, 1):
-                draw.glow(surf, (c.x + ox + sx * (c.w / 2 - 11), c.y + oy + c.h / 2 - 7), 30, (255, 40, 50), 0.85)
+                draw.glow(surf, (c.x + ox + sx * (c.w / 2 - 11), c.y + oy + c.h / 2 - 7), 24, (255, 40, 50), 0.6)
         for sx in (-1, 1):
-            draw.glow(surf, (self.p_x + ox + sx * 17, PLAYER_Y + oy + 43), 34, (255, 40, 50), 0.9)
+            draw.glow(surf, (self.p_x + ox + sx * 17, PLAYER_Y + oy + 43), 26, (255, 40, 50), 0.65)
 
     def _draw_horn_waves(self, surf, ox, oy):
         for age in self.waves:
@@ -603,7 +604,7 @@ class RushHour(GameScene):
                 spr = _coin_frame(frame)
                 surf.blit(spr, spr.get_rect(center=(round(co[0] + ox), round(co[1] + oy))))
                 if self.night:
-                    draw.glow(surf, (co[0] + ox, co[1] + oy), 30, theme.AMBER, 0.5)
+                    draw.glow(surf, (co[0] + ox, co[1] + oy), 22, theme.AMBER, 0.35)
         self._draw_speed_lines(surf, ox, oy, dt)
         for c in sorted_cars:
             self._draw_car(surf, c, ox, oy)
@@ -617,67 +618,57 @@ class RushHour(GameScene):
         self._draw_hud(surf)
         self.flash.draw(surf)
         if self.state == "idle":
+            hints = [("Left / Right", "Change lane"), ("Space", "Horn")]
+            kw = hud.keycaps_width(hints)
+            hud.tile(surf, pygame.Rect(CX - kw // 2 - 14, HEIGHT - 112, kw + 28, 28), 200)
+            hud.keycaps(surf, hints, (CX - kw // 2, HEIGHT - 98))
             self.draw_prompt(surf, "Tap or press any key", y=HEIGHT - 64)
 
     # ------------------------------------------------------------------ drawing: HUD
-    def _card(self, surf, rect, alpha=205):
-        draw.round_rect(surf, rect, (*theme.SURFACE, alpha), 16, 1, (*theme.BORDER, 190))
-
     def _draw_hud(self, surf):
-        accent = theme.AMBER
         # left column: score, speed, combo
-        r = pygame.Rect(32, 32, 352, 138)
-        self._card(surf, r)
-        draw_vtext(surf, "SCORE", (r.x + 20, r.y + 22), 12, theme.TEXT_DIM)
-        draw.glow(surf, (r.x + 90, r.y + 70), 130, accent, 0.16)
-        draw_vtext(surf, f"{self.score:,}", (r.x + 20, r.y + 70), 48, theme.TEXT, anchor="midleft", weight=1.1,
-                   shadow=True)
+        r = hud.tile(surf, (32, 32, 352, 138))
+        draw_vtext(surf, "SCORE", (r.x + 20, r.y + 22), 10, theme.TEXT_FAINT, weight=1.05)
+        draw_vtext(surf, f"{self.score:,}", (r.x + 20, r.y + 70), 44, theme.TEXT, anchor="midleft", weight=1.2)
         if self.best is not None:
-            draw_vtext(surf, f"BEST {self.info.fmt(self.best)}", (r.x + 20, r.bottom - 22), 13, theme.TEXT_DIM,
-                       anchor="midleft")
-        mode = "NIGHT" if self.night else "DAY"
-        draw_vtext(surf, mode, (r.right - 20, r.y + 22), 12, accent, anchor="topright")
+            draw_text(surf, f"Best  {self.info.fmt(self.best)}", (r.x + 20, r.bottom - 22), 13, theme.TEXT_DIM,
+                      anchor="midleft")
+        draw_text(surf, "Night" if self.night else "Day", (r.right - 20, r.y + 22), 13, theme.TEXT_DIM,
+                  anchor="midright")
 
-        r = pygame.Rect(32, 184, 352, 104)
-        self._card(surf, r)
+        r = hud.tile(surf, (32, 184, 352, 104))
         kmh = int(self.v * KMH)
-        draw_vtext(surf, "SPEED", (r.x + 20, r.y + 22), 12, theme.TEXT_DIM)
-        draw_vtext(surf, f"{kmh}", (r.x + 20, r.y + 62), 34, theme.TEXT, anchor="midleft", weight=1.1)
-        draw_vtext(surf, "KM/H", (r.x + 20 + measure(str(kmh), 34, 1.1) + 10, r.y + 70), 12, theme.TEXT_DIM,
-                   anchor="midleft")
-        bar = pygame.Rect(r.x + 20, r.bottom - 24, r.w - 40, 8)
-        draw.round_rect(surf, bar, theme.SURFACE_3, 4)
+        draw_vtext(surf, "SPEED", (r.x + 20, r.y + 22), 10, theme.TEXT_FAINT, weight=1.05)
+        draw_vtext(surf, f"{kmh}", (r.x + 20, r.y + 58), 30, theme.TEXT, anchor="midleft", weight=1.2)
+        draw_vtext(surf, "KM/H", (r.x + 20 + measure(str(kmh), 30, 1.2) + 10, r.y + 64), 10, theme.TEXT_FAINT,
+                   anchor="midleft", weight=1.05)
         k = clamp((self.v - 190) / 810)
-        if k > 0.02:
-            col = theme.mix(theme.CYAN, theme.RED, clamp((k - 0.35) / 0.65))
-            draw.round_rect(surf, (bar.x, bar.y, max(8, int(bar.w * k)), bar.h), col, 4)
+        # the bar warms from cool to hot with speed, which is a state signal rather than decoration
+        hud.bar(surf, (r.x + 20, r.bottom - 24, r.w - 40, 8), k,
+                theme.mix(theme.CYAN, theme.RED, clamp((k - 0.35) / 0.65)))
 
-        r = pygame.Rect(32, 302, 352, 96)
-        self._card(surf, r)
+        r = hud.tile(surf, (32, 302, 352, 96))
         active = self.chain > 0
-        draw_vtext(surf, "COMBO", (r.x + 20, r.y + 22), 12, theme.TEXT_DIM)
-        draw_vtext(surf, f"x{self.mult}", (r.x + 20, r.y + 60), 30, accent if active else theme.TEXT_FAINT,
-                   anchor="midleft", weight=1.1, glow=accent if active else None, glow_strength=0.5)
-        bar = pygame.Rect(r.x + 20, r.bottom - 22, r.w - 40, 8)
-        draw.round_rect(surf, bar, theme.SURFACE_3, 4)
+        draw_vtext(surf, "COMBO", (r.x + 20, r.y + 22), 10, theme.TEXT_FAINT, weight=1.05)
+        draw_vtext(surf, f"x{self.mult}", (r.x + 20, r.y + 56), 28, theme.TEXT if active else theme.TEXT_FAINT,
+                   anchor="midleft", weight=1.2)
+        hud.bar(surf, (r.x + 20, r.bottom - 22, r.w - 40, 8), clamp(self.chain_t / 3.2) if active else 0.0,
+                theme.ACCENT)
         if active:
-            draw.round_rect(surf, (bar.x, bar.y, max(8, int(bar.w * clamp(self.chain_t / 3.2))), bar.h), accent, 4)
-            draw_vtext(surf, f"{self.chain} CHAIN", (r.right - 20, r.y + 22), 12, theme.TEXT_DIM, anchor="topright")
+            draw_text(surf, f"{self.chain} chain", (r.right - 20, r.y + 22), 13, theme.TEXT_DIM, anchor="midright")
 
         # right column: distance and coins
         km = self.dist_px / 10000
-        r = pygame.Rect(896, 32, 352, 100)
-        self._card(surf, r)
-        draw_vtext(surf, "DISTANCE", (r.x + 20, r.y + 22), 12, theme.TEXT_DIM)
-        draw_vtext(surf, f"{km:.2f}", (r.x + 20, r.y + 64), 34, theme.TEXT, anchor="midleft", weight=1.1)
-        draw_vtext(surf, "KM", (r.x + 20 + measure(f"{km:.2f}", 34, 1.1) + 10, r.y + 72), 12, theme.TEXT_DIM,
-                   anchor="midleft")
-        r = pygame.Rect(896, 146, 352, 70)
-        self._card(surf, r)
-        pygame.draw.circle(surf, theme.AMBER, (r.x + 34, r.centery), 12)
-        pygame.draw.circle(surf, theme.shade(theme.AMBER, 0.6), (r.x + 34, r.centery), 7)
-        draw_vtext(surf, f"{self.coin_count}", (r.x + 62, r.centery), 26, theme.TEXT, anchor="midleft", weight=1.1)
-        draw_vtext(surf, "COINS", (r.right - 20, r.centery), 12, theme.TEXT_DIM, anchor="midright")
+        r = hud.tile(surf, (896, 32, 352, 100))
+        draw_vtext(surf, "DISTANCE", (r.x + 20, r.y + 22), 10, theme.TEXT_FAINT, weight=1.05)
+        draw_vtext(surf, f"{km:.2f}", (r.x + 20, r.y + 62), 30, theme.TEXT, anchor="midleft", weight=1.2)
+        draw_vtext(surf, "KM", (r.x + 20 + measure(f"{km:.2f}", 30, 1.2) + 10, r.y + 68), 10, theme.TEXT_FAINT,
+                   anchor="midleft", weight=1.05)
+        r = hud.tile(surf, (896, 146, 352, 70))
+        pygame.draw.circle(surf, theme.AMBER, (r.x + 34, r.centery), 11)
+        pygame.draw.circle(surf, theme.shade(theme.AMBER, 0.6), (r.x + 34, r.centery), 6)
+        draw_vtext(surf, f"{self.coin_count}", (r.x + 62, r.centery), 24, theme.TEXT, anchor="midleft", weight=1.2)
+        draw_vtext(surf, "COINS", (r.right - 20, r.centery), 10, theme.TEXT_FAINT, anchor="midright", weight=1.05)
 
         self._draw_horn_button(surf)
         mx, my = self.input.mouse_pos
@@ -686,8 +677,7 @@ class RushHour(GameScene):
         self._draw_hint(surf)
 
     def _draw_pedal(self, surf, name, rect, hover):
-        steer = name in ("left", "right")
-        held = False
+        """Touch pad: a flat tile, one shade lighter while pressed. Small icon and label only."""
         if name == "left":
             held = self.input.held("left")
         elif name == "right":
@@ -697,17 +687,14 @@ class RushHour(GameScene):
         else:
             held = self.input.held("down") or self.pedal_brake > 0
         down = held or (self.btn_down == name)
-        col = theme.CYAN if steer else (theme.GREEN if name == "gas" else theme.RED)
-        fill = theme.mix(theme.SURFACE, col, 0.45 if down else (0.16 if hover else 0.06))
         r = rect.inflate(-6, -6) if down else rect
-        draw.round_rect(surf, r, (*fill, 225), 20, 2, (*theme.mix(theme.BORDER, col, 0.7 if down else 0.35), 230))
+        hud.tile(surf, r, 235, theme.SURFACE_3 if down else (theme.mix(theme.SURFACE_2, theme.SURFACE_3, 0.4)
+                                                              if hover else theme.SURFACE_2))
         icon = {"left": "left", "right": "right", "gas": "up", "brake": "down"}[name]
-        draw_icon_c = theme.WHITE if down else theme.mix(theme.TEXT_DIM, col, 0.55)
-        icons.draw_icon(surf, icon, (r.centerx, r.centery - 12), 52, draw_icon_c, 3.2)
-        label = {"left": "LEFT", "right": "RIGHT", "gas": "GAS", "brake": "BRAKE"}[name]
-        hint = {"left": "A / <", "right": "D / >", "gas": "W / UP", "brake": "S / DOWN"}[name]
-        draw_vtext(surf, label, (r.centerx, r.bottom - 38), 14, theme.TEXT if down else theme.TEXT_DIM, anchor="center")
-        draw_vtext(surf, hint, (r.centerx, r.bottom - 18), 10, theme.TEXT_FAINT, anchor="center")
+        icons.draw_icon(surf, icon, (r.centerx, r.centery - 14), 30, theme.TEXT if down else theme.TEXT_DIM, 2.6)
+        label = {"left": "Left", "right": "Right", "gas": "Gas", "brake": "Brake"}[name]
+        draw_vtext(surf, label, (r.centerx, r.bottom - 34), 13, theme.TEXT if down else theme.TEXT_DIM,
+                   anchor="center", weight=1.15)
 
     def _draw_horn_button(self, surf):
         cx, cy = HORN_C
@@ -715,42 +702,35 @@ class RushHour(GameScene):
         hover = math.hypot(self.input.mouse_pos[0] - cx, self.input.mouse_pos[1] - cy) <= HORN_R
         pressed = self.horn_flash > 0.15
         r = HORN_R - (5 if pressed else 0)
-        draw.circle(surf, (*theme.SURFACE, 225), (cx, cy), r + 8)
-        col = theme.AMBER if ready else theme.TEXT_FAINT
-        fill = theme.mix(theme.SURFACE_2, theme.AMBER, 0.5 if pressed else (0.2 if hover and ready else 0.08))
-        draw.circle(surf, fill, (cx, cy), r)
+        draw.circle(surf, (*(theme.SURFACE_3 if pressed else (theme.SURFACE_2 if ready or not hover
+                                                              else theme.SURFACE_3)), 235), (cx, cy), r)
         k = 1.0 if ready else clamp(1 - self.horn_cd / HORN_COOLDOWN)
-        draw.circle(surf, theme.SURFACE_3, (cx, cy), r + 4, 4)
-        if k >= 1.0:
-            draw.circle(surf, theme.AMBER, (cx, cy), r + 4, 4)
-            draw.glow(surf, (cx, cy), r + 40, theme.AMBER, 0.14 + 0.1 * math.sin(self.time * 5))
-        elif k > 0.01:
-            draw.arc(surf, theme.AMBER, (cx, cy), r + 4, -math.pi / 2, -math.pi / 2 + math.tau * k, 4)
-        icons.draw_icon(surf, "volume", (cx, cy - 12), 46, theme.WHITE if pressed else col, 3)
-        draw_vtext(surf, "HORN", (cx, cy + 30), 14, theme.TEXT if ready else theme.TEXT_FAINT, anchor="center")
-        draw_vtext(surf, "SPACE", (cx, cy + HORN_R + 22), 10, theme.TEXT_FAINT, anchor="center")
+        if not ready and k > 0.01:
+            # neutral cooldown sweep; the button is ready again when the ring closes
+            draw.arc(surf, theme.TEXT_FAINT, (cx, cy), r - 5, -math.pi / 2, -math.pi / 2 + math.tau * k, 3)
+        icons.draw_icon(surf, "volume", (cx, cy - 12), 30, theme.TEXT if (ready or pressed) else theme.TEXT_FAINT, 2.6)
+        draw_vtext(surf, "Horn", (cx, cy + 22), 13, theme.TEXT if ready else theme.TEXT_FAINT, anchor="center",
+                   weight=1.15)
         if not ready and k < 1:
-            draw_vtext(surf, f"{self.horn_cd:.1f}S", (cx, cy + 52), 12, theme.TEXT_DIM, anchor="center")
+            draw_text(surf, f"{self.horn_cd:.1f}s", (cx, cy + 44), 13, theme.TEXT_DIM, anchor="center")
 
     def _draw_hint(self, surf):
+        """Teaching tips in plain sentences. Controls live in the How to play panel."""
         text = None
-        pointer = self.input.last_device in ("mouse", "touch")
         if self.state == "run":
-            if self.hint_t < 6:
-                text = "TAP THE ROAD TO CHANGE LANE" if pointer else "LEFT / RIGHT CHANGE LANE"
-            elif self.hint_t < 12:
-                text = "GAS = MORE POINTS, BRAKE = SAFER"
+            if 6 <= self.hint_t < 12:
+                text = "Gas scores more, brake is safer"
             elif not self.honked and self.horn_cd <= 0:
                 for o in self.cars:
                     if abs(o.x - self.p_x) < 40 and 80 < PLAYER_Y - o.y < 330:
-                        text = "HONK TO MOVE THE CAR AHEAD"
+                        text = "Honk to move the car ahead"
                         break
         if text:
-            w = measure(text, 13, 1.0) + 32
+            w = text_width(text, 14) + 40
             rect = pygame.Rect(0, 0, min(w, ROAD_R - ROAD_L + 20), 34)
             rect.midtop = (CX, 40)
-            draw.round_rect(surf, rect, (*theme.SURFACE, 220), 17, 1, (*theme.BORDER, 220))
-            draw_vtext(surf, text, rect.center, 13, theme.TEXT, anchor="center", weight=1.0)
+            hud.tile(surf, rect, 225)
+            draw_text(surf, text, rect.center, 14, theme.TEXT, anchor="center")
 
 
 _COIN_CACHE: dict[int, pygame.Surface] = {}

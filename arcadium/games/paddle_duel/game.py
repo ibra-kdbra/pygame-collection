@@ -13,6 +13,7 @@ from ...core.tween import clamp, damp, out_back
 from ...gfx import draw, theme
 from ...gfx.fx import Backdrop
 from ...gfx.text import draw_vtext
+from ...ui import hud
 from ..base import GameScene
 from .cpu import Cpu
 
@@ -53,7 +54,7 @@ class PaddleDuel(GameScene):
         super().__init__(app, info, mode)
         self.two_players = mode == "2 Players"
         self.cpu = None if self.two_players else Cpu(1 if mode == "Vs CPU Hard" else 0)
-        self.names = ("P1", "P2") if self.two_players else ("YOU", "CPU")
+        self.names = ("P1", "P2") if self.two_players else ("You", "CPU")
         self.ball = Ball()
         self.scores = [0, 0]
         self.paddle_y = [float(FIELD.centery)] * 2
@@ -191,7 +192,7 @@ class PaddleDuel(GameScene):
         px = self.paddle_x(side) + direction * PADDLE_W / 2
         self.particles.sparks(px, b.y, col, 10, 0 if side == 0 else 180, 55, 0.6 + k)
         self.particles.emit(px, b.y, 1, col, kind="ring", size=(16, 16), end_size=2.6, life=(0.25, 0.25), speed=(0, 0))
-        self.shake.add(0.05 + 0.1 * k)
+        self.shake.add(0.08 * k)
         self.audio.play("pd_paddle", 0.9, pitch=0.85 + 0.7 * k)
         if self.cpu and side == 0:
             self.cpu.reroll(self.paddle_y[0], FIELD.centery)
@@ -204,15 +205,16 @@ class PaddleDuel(GameScene):
         b = self.ball
         x = FIELD.right if scorer == 0 else FIELD.x
         col = COLORS[scorer]
-        self.particles.burst(x, clamp(b.y, FIELD.y, FIELD.bottom), col, 34, 1.3)
-        self.particles.sparks(x, b.y, theme.WHITE, 16, 180 if scorer == 0 else 0, 70, 1.2)
-        self.shake.add(0.5)
+        self.particles.burst(x, clamp(b.y, FIELD.y, FIELD.bottom), col, 20, 1.1)
+        self.particles.sparks(x, b.y, theme.WHITE, 10, 180 if scorer == 0 else 0, 70, 1.2)
+        self.shake.add(0.3)
         self.hitstop(0.06)
         self.flash.trigger(col, 0.22)
         human_scored = scorer == 0 or self.two_players
         self.audio.play("score" if human_scored else "hurt", 0.9)
         who = self.names[scorer]
-        self.banner = [f"POINT TO {who}", col, 0.0]
+        who = who.lower() if who == "You" else who
+        self.banner = [f"Point to {who}", col, 0.0]
         self.serve_dir = 1 if scorer == 0 else -1    # the conceding side gets the next ball... to defend
         b.vx = b.vy = 0.0
         if self.scores[scorer] >= WIN_SCORE:
@@ -364,7 +366,6 @@ class PaddleDuel(GameScene):
         b = self.ball
         self.particles.sparks(b.x, y, theme.TEXT, 6, 90 if y == FIELD.y else 270, 50, 0.5)
         self.audio.play("pd_wall", 0.8, pitch=0.9 + 0.3 * (b.speed / BALL_MAX), cooldown=0.03)
-        self.shake.add(0.02)
 
     # ------------------------------------------------------------------ drawing
     def _draw_paddle(self, surf, side, ox, oy):
@@ -374,7 +375,7 @@ class PaddleDuel(GameScene):
         h = PADDLE_H
         rect = pygame.Rect(0, 0, w, h)
         rect.center = (round(self.paddle_x(side) + ox), round(self.paddle_y[side] + oy))
-        draw.glow(surf, rect.center, 110, col, 0.28 + 0.4 * self.hit_flash[side])
+        draw.glow(surf, rect.center, 72, col, 0.2 + 0.3 * self.hit_flash[side])
         base = theme.mix(col, theme.WHITE, 0.55 * self.hit_flash[side])
         surf.blit(draw.gradient_round_rect((w, h), w // 2, theme.mix(base, theme.WHITE, 0.35), theme.shade(base, 0.72)),
                   rect.topleft)
@@ -398,7 +399,7 @@ class PaddleDuel(GameScene):
         x, y = b.x + ox, b.y + oy
         if self.state == "idle":
             y += math.sin(self.time * 3) * 6
-        draw.glow(surf, (x, y), 52 + int(26 * k), theme.mix(theme.AMBER, theme.ORANGE, k), 0.55 + 0.3 * k)
+        draw.glow(surf, (x, y), 36 + int(16 * k), theme.mix(theme.AMBER, theme.ORANGE, k), 0.4 + 0.2 * k)
         draw.circle(surf, col, (x, y), BALL_R)
         # rotating notch shows the spin
         nx, ny = math.cos(b.angle), math.sin(b.angle)
@@ -412,35 +413,33 @@ class PaddleDuel(GameScene):
             ax = f.right if right else f.x
             anchor = "midright" if right else "midleft"
             name = self.names[side]
-            draw_vtext(surf, name, (ax, 66), 20, col, anchor=anchor, weight=1.1, glow=col, glow_strength=0.4)
+            draw_vtext(surf, name, (ax, 66), 20, theme.TEXT, anchor=anchor, weight=1.2)
             # point pips
             for i in range(WIN_SCORE):
                 px = ax + (-1 if right else 1) * (8 + i * 22)
                 filled = i < self.scores[side]
                 c = (px, 100)
                 if filled:
-                    draw.glow(surf, c, 16, col, 0.5)
                     draw.circle(surf, col, c, 6)
                 else:
                     draw.circle(surf, theme.SURFACE_3, c, 6, 2)
             sc = self.scores[side]
             size = int(56 + 14 * self.score_pop[side])
             x = WIDTH / 2 + (96 if right else -96)
-            draw_vtext(surf, str(sc), (x, 66), size, theme.TEXT, anchor="center", weight=1.1, glow=col,
-                       glow_strength=0.35 + 0.6 * self.score_pop[side])
+            draw_vtext(surf, str(sc), (x, 66), size, theme.TEXT, anchor="center", weight=1.2)
         draw_vtext(surf, "-", (WIDTH / 2, 66), 24, theme.TEXT_FAINT, anchor="center")
-        draw_vtext(surf, f"FIRST TO {WIN_SCORE}", (WIDTH / 2, 24), 12, theme.TEXT_DIM, anchor="center")
+        draw_vtext(surf, f"First to {WIN_SCORE}", (WIDTH / 2, 24), 13, theme.TEXT_DIM, anchor="center", weight=1.1)
         self.draw_best(surf, (WIDTH - 28, 20), "topright")
         # match point hint
         for side in (0, 1):
             if self.scores[side] == WIN_SCORE - 1 and self.state in ("serve", "play", "goal") and not self.over:
                 a = 0.6 + 0.4 * math.sin(self.time * 6)
                 x = WIDTH / 2 + (96 if side else -96)
-                draw_vtext(surf, "MATCH POINT", (x, 112), 11, COLORS[side], anchor="center", alpha=int(255 * a))
+                draw_vtext(surf, "Match point", (x, 112), 12, theme.TEXT, anchor="center", weight=1.15, alpha=int(255 * a))
         if self.rally >= 3 and self.state == "play":
             size = int(14 + 6 * self.rally_pop)
-            draw_vtext(surf, f"RALLY {self.rally}", (WIDTH / 2, FIELD.bottom - 22), size, theme.TEXT_DIM, anchor="center",
-                       alpha=200)
+            draw_vtext(surf, f"Rally {self.rally}", (WIDTH / 2, FIELD.bottom - 22), size, theme.TEXT_DIM, anchor="center",
+                       weight=1.1, alpha=200)
 
     def _draw_serve(self, surf, ox, oy):
         t = self.serve_t
@@ -451,7 +450,7 @@ class PaddleDuel(GameScene):
         size = int(70 * (1.25 - 0.25 * out_back(clamp(phase * 2))))
         a = int(255 * clamp(1.2 - phase * 0.4))
         cx, cy = FIELD.centerx + ox, FIELD.centery - 110 + oy
-        draw_vtext(surf, str(n), (cx, cy), size, theme.TEXT, anchor="center", weight=1.2, glow=theme.CYAN, alpha=a)
+        draw_vtext(surf, str(n), (cx, cy), size, theme.TEXT, anchor="center", weight=1.2, alpha=a)
         # arrow showing who receives the ball
         d = self.serve_dir
         bx, by = FIELD.centerx + ox, FIELD.centery + oy
@@ -474,14 +473,18 @@ class PaddleDuel(GameScene):
         if self.state == "serve":
             self._draw_serve(surf, ox, oy)
         if self.banner:
-            text, col, age = self.banner
-            a = clamp(1 - (age - 0.9) / 0.4)
-            pop = out_back(clamp(age / 0.25))
-            draw_vtext(surf, text, (FIELD.centerx, FIELD.centery - 90), int(34 * (0.6 + 0.4 * pop)), theme.WHITE,
-                       anchor="center", weight=1.1, glow=col, shadow=True, alpha=int(255 * a))
+            text, _col, age = self.banner
+            a = clamp(1 - (age - 0.9) / 0.4) * clamp(age / 0.12)
+            hud.banner(surf, text, (FIELD.centerx, FIELD.centery - 90), 26, alpha=int(255 * a))
         self.draw_fx(surf, (ox, oy))
         self._draw_hud(surf)
         if self.state == "idle":
-            hint = "Press W / S or Up / Down, or drag, to start" if not self.two_players else \
-                "W / S and Up / Down move the paddles. Press any key"
-            self.draw_prompt(surf, hint, HEIGHT - 32)
+            self.draw_prompt(surf, "Press a key or drag to start", HEIGHT - 32)
+            # quiet hints in the court's lower corners while waiting to start (clear of the centre line)
+            y = FIELD.bottom - 26
+            if self.two_players:
+                hud.keycaps(surf, [("W S", "Move")], (FIELD.x + 22, y))
+                right = [("Up Down", "Move")]
+                hud.keycaps(surf, right, (FIELD.right - 22 - hud.keycaps_width(right), y))
+            else:
+                hud.keycaps(surf, [("W S / Up Down", "Move")], (FIELD.x + 22, y))
