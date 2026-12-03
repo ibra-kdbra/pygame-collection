@@ -11,7 +11,7 @@ from ..core.scene import Scene
 from ..core.tween import clamp, damp, out_back, out_cubic
 from ..gfx import draw, icons, theme
 from ..gfx.particles import Particles
-from ..gfx.text import draw_paragraph, draw_text, draw_vtext, measure
+from ..gfx.text import draw_paragraph, draw_text, draw_vtext, font, measure, wrap
 from ..ui import UI, Button
 
 
@@ -283,6 +283,24 @@ class HelpOverlay(Overlay):
         self.start_prompt = start_prompt
         self.ui = UI(app, [Button((0, 0, 240, 52), "Let's play" if start_prompt else "Got it", self.close, "primary",
                                   "play" if start_prompt else "check", info.color)])
+        self._layout()
+
+    def _layout(self) -> None:
+        """Size the panel so the whole description fits: widen it first, then tighten the control rows."""
+        self.controls = self.info.controls[:8]
+        n = len(self.controls)
+        lh = int(font(16).get_linesize() * 1.4 / 1.15)
+        for pitch in (46, 40):
+            room = HEIGHT - 40 - 116 - 14 - pitch * n - 90
+            fit = max(3, room // lh)
+            for width in (620, 720, 820):
+                lines = len(wrap(self.info.description, 16, width - 96))
+                if lines <= fit:
+                    break
+            if lines <= fit:
+                break
+        self.pitch, self.panel_w, self.desc_lines = pitch, width, min(lines, fit)
+        self.panel_h = min(HEIGHT - 40, 116 + self.desc_lines * lh + 14 + pitch * n + 90)
 
     def update(self, dt):
         super().update(dt)
@@ -299,26 +317,24 @@ class HelpOverlay(Overlay):
             self.draw_backdrop(surf)
         else:
             draw.dim(surf, int(150 * self.appear))
-        controls = self.info.controls[:8]
-        h = 250 + 46 * len(controls) + 70
-        rect = self.panel_rect(620, min(HEIGHT - 40, h))
+        rect = self.panel_rect(self.panel_w, self.panel_h)
         self.draw_panel(surf, rect, self.info.color)
         draw_vtext(surf, "HOW TO PLAY", (rect.centerx, rect.y + 44), 14, self.info.color, anchor="center", weight=1.0)
         draw_vtext(surf, self.info.title.upper(), (rect.centerx, rect.y + 82), 32, theme.TEXT, anchor="center",
                    weight=1.15)
         used = draw_paragraph(surf, self.info.description, (rect.x + 48, rect.y + 116, rect.w - 96, 90), 16,
-                              theme.TEXT_DIM, align="center", max_lines=4)
+                              theme.TEXT_DIM, align="center", max_lines=self.desc_lines)
         y = rect.y + 130 + used
-        for key, action in controls:
-            row = pygame.Rect(rect.x + 48, y, rect.w - 96, 38)
+        for key, action in self.controls:
+            row = pygame.Rect(rect.x + 48, y, rect.w - 96, self.pitch - 8)
             draw.round_rect(surf, row, theme.SURFACE_2, 10)
             kw = measure(key.upper(), 13, 1.0) + 24
-            chip = pygame.Rect(row.right - kw - 8, row.y + 6, kw, 26)
+            chip = pygame.Rect(row.right - kw - 8, row.centery - 13, kw, 26)
             draw.round_rect(surf, chip, theme.SURFACE_3, 8, 1, theme.BORDER)
             draw_vtext(surf, key.upper(), chip.center, 13, theme.TEXT, anchor="center", weight=1.0)
             draw_text(surf, action, (row.x + 16, row.centery), 15, theme.TEXT, anchor="midleft",
                       max_width=row.w - kw - 40)
-            y += 46
+            y += self.pitch
         btn = self.ui.widgets[0]
         btn.rect.midbottom = (rect.centerx, rect.bottom - 22)
         self.ui.draw(surf)
