@@ -24,6 +24,7 @@ from ..core.tilemap import TileMap
 from ..core.tween import clamp, damp
 from ..gfx import draw, icons, theme
 from ..gfx.text import draw_text, draw_vtext, fit_vtext, measure
+from .hud import keycaps, keycaps_width
 from .widgets import UI, Button, IconButton
 
 VIEW = pygame.Rect(16, 72, 944, 600)
@@ -47,7 +48,7 @@ class PaletteItem:
 
 class TileEditor:
     def __init__(self, app, tilemap: TileMap, palette: list[PaletteItem], *, title: str = "Level editor",
-                 accent=theme.CYAN, on_test: Callable | None = None, on_change: Callable | None = None,
+                 accent=theme.ACCENT, on_test: Callable | None = None, on_change: Callable | None = None,
                  draw_entity: Callable | None = None, validate: Callable | None = None,
                  background: Callable | None = None, min_size=(12, 8), max_size=(240, 60)):
         self.app = app
@@ -357,7 +358,7 @@ class TileEditor:
         inp = self.app.input
         for tool, b in self.tool_buttons.items():
             b.active = tool == self.tool
-            b.active_color = self.accent
+            b.active_color = theme.TEXT
         self.undo_btn.enabled = bool(self.undo_stack)
         self.redo_btn.enabled = bool(self.redo_stack)
         self.zin_btn.enabled = self.zoom_i > 0
@@ -503,10 +504,9 @@ class TileEditor:
         self._draw_footer(surf)
 
     def _draw_header(self, surf):
-        draw_vtext(surf, "LEVEL EDITOR", (VIEW.x + 4, 26), 22, theme.TEXT, anchor="midleft", weight=1.1,
-                   glow=self.accent, glow_strength=0.35)
-        name, size = fit_vtext(self.title.upper(), 14, 360, min_size=12)
-        draw_vtext(surf, name, (VIEW.x + 4, 52), size, self.accent, anchor="midleft", weight=1.0)
+        draw_vtext(surf, "Level editor", (VIEW.x + 4, 28), 20, theme.TEXT, anchor="midleft", weight=1.2)
+        name, size = fit_vtext(self.title, 13, 360, min_size=11)
+        draw_vtext(surf, name, (VIEW.x + 4, 53), size, theme.TEXT_DIM, anchor="midleft", weight=1.05)
         m = self.map
         info = f"{m.cols} x {m.rows}  ·  {len(m.entities)} objects  ·  zoom {int(self.zoom * 100)}%"
         draw_text(surf, info, (VIEW.right, 26), 15, theme.TEXT_DIM, anchor="midright")
@@ -517,7 +517,7 @@ class TileEditor:
         icons.draw_icon(surf, "check" if saved else "timer", (r.x - 12, r.centery), 14, col)
 
     def _draw_view(self, surf):
-        draw.round_rect(surf, VIEW.inflate(8, 8), theme.SURFACE, 14, 1, theme.BORDER)
+        draw.round_rect(surf, VIEW.inflate(8, 8), theme.SURFACE, theme.RADIUS_M)
         prev_clip = surf.get_clip()
         surf.set_clip(VIEW)
         z = self.zoom
@@ -577,7 +577,7 @@ class TileEditor:
         if self.show_grid:
             self._draw_grid(surf)
         outline = pygame.Rect(VIEW.x + (-self.cam[0]) * z, VIEW.y + (-self.cam[1]) * z, m.width * z, m.height * z)
-        pygame.draw.rect(surf, theme.mix(theme.BORDER, self.accent, 0.5), outline, 2)
+        pygame.draw.rect(surf, theme.BORDER, outline, 2)
         self._draw_cursor(surf)
 
     def _draw_grid(self, surf):
@@ -612,8 +612,8 @@ class TileEditor:
         if self.tool == "paint":
             ghost = draw.cached(("ed-ghost", self.sel, rect.size), lambda: self._ghost(item, rect.size))
             surf.blit(ghost, rect.topleft)
-        colour = theme.RED if self.tool == "erase" else self.accent
-        a = int(170 + 85 * math.sin(self.time * 6))
+        colour = theme.RED if self.tool == "erase" else theme.FOCUS
+        a = int(190 + 65 * math.sin(self.time * 5))
         grow = int(2 + 3 * self.pulse)
         draw.outline_rect(surf, rect.inflate(grow * 2, grow * 2), (*colour, a), 6, 2)
         if keyboard:
@@ -640,21 +640,21 @@ class TileEditor:
                 surf.blit(pygame.transform.smoothscale(tmp, rect.size), rect.topleft)
 
     def _draw_side(self, surf):
-        draw.round_rect(surf, SIDE, theme.SURFACE, 16, 1, theme.BORDER)
-        # tool row label under the buttons
+        draw.round_rect(surf, SIDE, theme.SURFACE, theme.RADIUS_L)
+        # the active tool sits on a light disc; labels under the buttons
         tb = self.tool_buttons
         for tool, b in tb.items():
             if tool == self.tool:
-                draw.circle(surf, (*self.accent, 60), b.rect.center, b.radius + 6)
+                draw.circle(surf, theme.PRIMARY, b.rect.center, b.radius + 1)
         self.ui.draw(surf)
         for tool, b in tb.items():
             on = tool == self.tool
-            draw_vtext(surf, f"{tool.upper()}", (b.rect.centerx, b.rect.bottom + 14), 12,
-                       self.accent if on else theme.TEXT_FAINT, anchor="center", weight=1.0 if on else 0.9)
+            draw_text(surf, tool.capitalize(), (b.rect.centerx, b.rect.bottom + 14), 13,
+                      theme.TEXT if on else theme.TEXT_FAINT, anchor="center")
         # palette
         area = self.palette_area
-        pygame.draw.line(surf, theme.BORDER, (area.x, area.y - 34), (area.right, area.y - 34))
-        draw_vtext(surf, "PALETTE", (area.x + 2, area.y - 14), 12, theme.TEXT_FAINT, anchor="midleft")
+        pygame.draw.line(surf, theme.LINE, (area.x, area.y - 34), (area.right, area.y - 34))
+        draw_vtext(surf, "PALETTE", (area.x + 2, area.y - 14), 10, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
         sel_item = self.palette[self.sel]
         draw_text(surf, sel_item.label, (area.right, area.y - 14), 15, theme.TEXT, anchor="midright",
                   max_width=area.w - 90)
@@ -672,20 +672,22 @@ class TileEditor:
             hover = rect.collidepoint(self.app.input.mouse_pos) and self.app.input.last_device in ("mouse", "touch")
             bg = theme.SURFACE_3 if selected else (theme.SURFACE_2 if not hover else theme.mix(theme.SURFACE_2,
                                                                                                 theme.SURFACE_3, 0.6))
-            draw.round_rect(surf, rect, bg, 12, 2 if selected else 1, self.accent if selected else theme.BORDER)
+            draw.round_rect(surf, rect, bg, theme.RADIUS_M)
+            if selected:
+                draw.outline_rect(surf, rect.inflate(6, 6), (*theme.FOCUS, 255), theme.RADIUS_M + 3, 2)
             inner = rect.inflate(-22, -22).move(4, 4)
             img = draw.cached(("ed-pal", id(self), i, inner.size), lambda it=item, sz=inner.size: self._icon(it, sz))
             surf.blit(img, inner.topleft)
             if i < 9:
-                draw_vtext(surf, str(i + 1), (rect.x + 6, rect.y + 5), 12,
-                           self.accent if selected else theme.TEXT_FAINT, weight=1.0)
+                draw_vtext(surf, str(i + 1), (rect.x + 7, rect.y + 6), 10,
+                           theme.TEXT if selected else theme.TEXT_FAINT, weight=1.05)
         # size controls
         x0 = SIDE.x + 16
         y3 = self.size_buttons[0].rect.centery
-        draw_vtext(surf, "WIDTH", (x0, y3), 12, theme.TEXT_DIM, anchor="midleft")
-        draw_vtext(surf, str(self.map.cols), (x0 + 110, y3), 16, theme.TEXT, anchor="midright", weight=1.0)
-        draw_vtext(surf, "HEIGHT", (x0, y3 + 40), 12, theme.TEXT_DIM, anchor="midleft")
-        draw_vtext(surf, str(self.map.rows), (x0 + 110, y3 + 40), 16, theme.TEXT, anchor="midright", weight=1.0)
+        draw_text(surf, "Width", (x0, y3), 14, theme.TEXT_DIM, anchor="midleft")
+        draw_vtext(surf, str(self.map.cols), (x0 + 110, y3), 15, theme.TEXT, anchor="midright", weight=1.1)
+        draw_text(surf, "Height", (x0, y3 + 40), 14, theme.TEXT_DIM, anchor="midleft")
+        draw_vtext(surf, str(self.map.rows), (x0 + 110, y3 + 40), 15, theme.TEXT, anchor="midright", weight=1.1)
 
 
     def _icon(self, item, size):
@@ -696,19 +698,12 @@ class TileEditor:
     def _draw_footer(self, surf):
         dev = self.app.input.last_device
         if dev in ("keyboard", "gamepad"):
-            hints = [("ARROWS", "Move"), ("SPACE", "Place"), ("X", "Erase"), ("Q/E", "Palette"),
-                     ("B/F/H", "Tools"), ("U/Y", "Undo"), ("T", "Test"), ("ESC", "Menu")]
+            hints = [("Arrows", "Move"), ("Space", "Place"), ("X", "Erase"), ("Q E", "Palette"),
+                     ("B F H", "Tools"), ("U Y", "Undo, redo"), ("T", "Test"), ("Esc", "Menu")]
         else:
-            hints = [("LEFT DRAG", "Paint"), ("RIGHT DRAG", "Erase"), ("WHEEL", "Zoom"), ("MIDDLE DRAG", "Pan"),
-                     ("ESC", "Menu")]
-        x = VIEW.x
-        y = VIEW.bottom + 26
-        for key, label in hints:
-            w = draw.cached(("ed-key", key), lambda k=key: _key_cap(k))
-            surf.blit(w, (x, y - w.get_height() // 2))
-            x += w.get_width() + 6
-            r = draw_text(surf, label, (x, y), 14, theme.TEXT_DIM, anchor="midleft")
-            x = r.right + 18
+            hints = [("Left drag", "Paint"), ("Right drag", "Erase"), ("Wheel", "Zoom"), ("Middle drag", "Pan"),
+                     ("Esc", "Menu")]
+        keycaps(surf, hints, (VIEW.x, VIEW.bottom + 26))
 
 
 class _Isolated:
@@ -733,14 +728,6 @@ class _Isolated:
 
     def __getattr__(self, name):
         return getattr(self._real, name)
-
-
-def _key_cap(label: str) -> pygame.Surface:
-    w = measure(label, 12, 1.0) + 16
-    s = pygame.Surface((w, 22), pygame.SRCALPHA)
-    draw.round_rect(s, s.get_rect(), theme.SURFACE_2, 6, 1, theme.BORDER)
-    draw_vtext(s, label, (w // 2, 11), 12, theme.TEXT, anchor="center", weight=1.0)
-    return s
 
 
 # --------------------------------------------------------------------------- level slots
@@ -782,7 +769,7 @@ class SlotPicker:
     CARD_W, CARD_H = 352, 330
 
     def __init__(self, app, store: dict, load: Callable, on_pick: Callable, *, title: str, subtitle: str = "",
-                 action: str = "Edit", accent=theme.CYAN, slots: int = 3, colors: dict | None = None,
+                 action: str = "Edit", accent=theme.ACCENT, slots: int = 3, colors: dict | None = None,
                  entity_colors: dict | None = None, allow_empty: bool = True, allow_delete: bool = True):
         self.app = app
         self.store = store
@@ -888,8 +875,7 @@ class SlotPicker:
         return pygame.Rect(card.right - 52, card.y + 12, 40, 40)
 
     def draw(self, surf):
-        draw_vtext(surf, self.title.upper(), (640, 92), 34, theme.TEXT, anchor="center", weight=1.15,
-                   glow=self.accent, glow_strength=0.4)
+        draw_vtext(surf, self.title, (640, 92), 28, theme.TEXT, anchor="center", weight=1.25)
         if self.subtitle:
             draw_text(surf, self.subtitle, (640, 138), 17, theme.TEXT_DIM, anchor="center")
         for i, name in enumerate(self.names):
@@ -898,8 +884,9 @@ class SlotPicker:
             body = r.move(0, -int(6 * h))
             usable = self.usable(i)
             draw.shadow(surf, body, 20, blur=20, offset=(0, 10), alpha=int(80 + 60 * h))
-            draw.round_rect(surf, body, theme.mix(theme.SURFACE, theme.SURFACE_2, h), 20, 2 if i == self.sel else 1,
-                            self.accent if i == self.sel else theme.BORDER)
+            draw.round_rect(surf, body, theme.mix(theme.SURFACE, theme.SURFACE_2, h), theme.RADIUS_L)
+            if i == self.sel:
+                draw.outline_rect(surf, body.inflate(8, 8), (*theme.FOCUS, 255), theme.RADIUS_L + 4, 2)
             m = self._maps[name]
             prev = pygame.Rect(body.x + 16, body.y + 16, body.w - 32, 150)
             draw.round_rect(surf, prev, theme.BG, 12)
@@ -907,8 +894,8 @@ class SlotPicker:
                 surf.blit(self._previews[name], prev.topleft)
             else:
                 icons.draw_icon(surf, "plus" if self.allow_empty else "lock", prev.center, 40, theme.TEXT_FAINT)
-            draw_vtext(surf, f"SLOT {i + 1}", (body.x + 20, body.y + 196), 20, theme.TEXT, anchor="midleft",
-                       weight=1.1)
+            draw_vtext(surf, f"Slot {i + 1}", (body.x + 20, body.y + 196), 18, theme.TEXT, anchor="midleft",
+                       weight=1.2)
             if m is not None:
                 info = f"{m.cols} x {m.rows} tiles · {len(m.entities)} objects"
             else:
@@ -916,24 +903,28 @@ class SlotPicker:
             draw_text(surf, info, (body.x + 20, body.y + 228), 15, theme.TEXT_DIM, anchor="midleft")
             btn = pygame.Rect(body.x + 16, body.bottom - 68, body.w - 32, 52)
             if usable:
-                top = theme.shade(self.accent, 1.0 + 0.15 * h) if i == self.sel else theme.SURFACE_3
-                bot = theme.shade(self.accent, 0.8) if i == self.sel else theme.SURFACE_2
-                surf.blit(draw.gradient_round_rect(btn.size, 14, top, bot), btn.topleft)
+                fill = theme.mix(theme.PRIMARY, theme.WHITE, h) if i == self.sel else theme.mix(
+                    theme.SURFACE_2, theme.SURFACE_3, h)
+                draw.round_rect(surf, btn, fill, theme.RADIUS_M)
                 fg = theme.TEXT_DARK if i == self.sel else theme.TEXT
                 label = self.action if m is not None or self.action != "Edit" else "Create"
                 icon_name = "play" if self.action != "Edit" else ("brush" if m is not None else "plus")
-                w = 26 + 10 + measure(label.upper(), 18, 1.0)
-                icons.draw_icon(surf, icon_name, (btn.centerx - w / 2 + 13, btn.centery), 26, fg)
-                draw_vtext(surf, label.upper(), (btn.centerx - w / 2 + 36, btn.centery), 18, fg, anchor="midleft",
-                           weight=1.0)
+                w = 22 + 9 + measure(label, 15, 1.05)
+                icons.draw_icon(surf, icon_name, (btn.centerx - w / 2 + 11, btn.centery), 22, fg)
+                draw_vtext(surf, label, (btn.centerx - w / 2 + 31, btn.centery), 15, fg, anchor="midleft",
+                           weight=1.05)
             else:
-                draw.round_rect(surf, btn, theme.SURFACE_2, 14)
-                draw_vtext(surf, "EMPTY", btn.center, 16, theme.TEXT_FAINT, anchor="center")
+                draw.round_rect(surf, btn, theme.SURFACE_2, theme.RADIUS_M)
+                draw_text(surf, "Empty", btn.center, 15, theme.TEXT_FAINT, anchor="center")
             if self.allow_delete and m is not None:
                 dr = self._delete_rect(body)
                 draw.circle(surf, (*theme.BG, 210), dr.center, 18)
                 icons.draw_icon(surf, "trash", dr.center, 20, theme.mix(theme.TEXT_DIM, theme.RED, 0.5))
         dev = self.app.input.last_device
-        hint = ("Arrows choose  ·  Enter opens  ·  X deletes  ·  Esc menu" if dev in ("keyboard", "gamepad")
-                else "Click a slot to open it  ·  bin icon deletes")
-        draw_text(surf, hint, (640, 572), 15, theme.TEXT_FAINT, anchor="center")
+        if dev in ("keyboard", "gamepad"):
+            hints = [("Arrows", "Choose"), ("Enter", "Open")] + ([("X", "Delete")] if self.allow_delete else [])
+            hints.append(("Esc", "Menu"))
+            keycaps(surf, hints, (640 - keycaps_width(hints) / 2, 572))
+        else:
+            hint = "Click a slot to open it" + ("  ·  the bin icon deletes it" if self.allow_delete else "")
+            draw_text(surf, hint, (640, 572), 15, theme.TEXT_FAINT, anchor="center")

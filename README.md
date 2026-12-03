@@ -87,8 +87,15 @@ The full catalogue with modes and controls is in [docs/GAMES.md](docs/GAMES.md).
 - **Every input works everywhere.** Keyboard, mouse, touch and gamepads (Xbox,
   PlayStation, Switch layouts) are mapped to the same actions; the on-screen hints follow
   the device you are using.
-- **No asset files.** All graphics, the display typeface, sound effects and music are
-  generated in code, so the whole project is a few hundred kilobytes of Python.
+- **No asset files.** All graphics, sound effects and music are generated in code, so the
+  whole project is a few hundred kilobytes of Python.
+- **Its own typeface.** Arcadium Sans is a rounded sans (capitals, lowercase, figures and
+  punctuation, with kerning) drawn as curves in code and compiled to TrueType at start-up.
+- **A quiet interface.** Graphite surfaces, light text, one warm accent and white focus
+  rings; colour is left to the games.
+- **Sound design in code.** A small DSP engine (band-limited oscillators, envelopes,
+  filters, FM, modal mallets, plucked strings and convolution reverb) renders every effect
+  and each game's music, loudness-matched so nothing is shrill.
 - **Low-poly 3D and pseudo-3D** games built on a small flat-shaded renderer, a raycaster
   and a classic road projector, all in plain Python.
 - **Level editor.** Platformers ship with an in-game editor: paint tiles, place objects,
@@ -115,8 +122,8 @@ Each game lists its own controls on its card and in its pause menu.
 ```
 arcadium/
   core/      app services: scenes, input, audio (dsp, sfx, music), storage, tile maps, tweens
-  gfx/       drawing toolkit, vector typeface, icons, particles, effects, 3D renderer
-  ui/        widgets and the tile level editor
+  gfx/       drawing toolkit, typeface (Arcadium Sans), icons, particles, effects, 3D renderer
+  ui/        widgets, HUD helpers and the tile level editor
   hub/       launcher, overlays (pause, results, help, settings), splash
   games/     one package per game, discovered automatically
 tests/       headless tests: engine, launcher, editor and every game with fuzzed input
