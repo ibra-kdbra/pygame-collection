@@ -1,6 +1,7 @@
 """Every discovered game must launch, survive fuzzed input in every mode, and render."""
 
 import random
+import zlib
 
 import pytest
 
@@ -22,7 +23,8 @@ def test_registry_is_consistent():
 
 @pytest.mark.parametrize("info", GAMES, ids=[g.id for g in GAMES])
 def test_game_runs(app, info):
-    rng = random.Random(hash(info.id) & 0xFFFF)
+    # a stable seed (str hashes change per process) so a failure reproduces on the next run
+    rng = random.Random(zlib.crc32(info.id.encode()))
     modes = info.modes or [None]
     for mode in modes:
         app.launch(info, mode)
@@ -45,3 +47,20 @@ def test_thumbnail_renders_at_any_size(info):
         surf = pygame.Surface(size)
         for t in (0.0, 1.3, 7.7):
             info.thumbnail(surf, t)
+
+
+def test_grid_defense_tower_tip_survives_losing_the_selection(app):
+    """Selling or deselecting a tower while its buttons are hovered must not break the tooltip."""
+    import pygame
+
+    info = next(g for g in GAMES if g.id == "grid_defense")
+    app.launch(info, info.modes[0])
+    app.step(2)
+    game = app.current_game
+    game.input.last_device = "mouse"
+    game.sel_tower = None
+    surf = pygame.Surface(app.screen.get_size())
+    for hid in ("mode", "up", "sell"):
+        game.hover_id = hid
+        game._draw_tip(surf)
+    app.back_to_hub()

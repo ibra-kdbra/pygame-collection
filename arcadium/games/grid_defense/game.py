@@ -1045,6 +1045,9 @@ class CircuitSiege(GameScene):
         hid = self.hover_id
         if not hid or hid in ("grid",) or self.input.last_device == "touch":
             return
+        # the hover is found before this frame's clicks and hotkeys, which may have sold or deselected the tower
+        if hid in ("mode", "up", "sell") and self.sel_tower is None:
+            return
         title = body = ""
         anchor = self.input.mouse_pos
         if hid.startswith("shop"):
