@@ -49,6 +49,14 @@ def make_icon(path: Path) -> None:
     pygame.quit()
 
 
+def write_fonts(folder: Path) -> None:
+    """Ship the typeface as .ttf files so the browser build skips generating it at startup."""
+    sys.path.insert(0, str(ROOT))
+    from arcadium.gfx import typeface
+
+    typeface.write_files(folder)
+
+
 def stage() -> Path:
     if STAGE.exists():
         shutil.rmtree(STAGE)
@@ -58,6 +66,7 @@ def stage() -> Path:
     src = (ROOT / "main.py").read_text(encoding="utf-8")
     (STAGE / "main.py").write_text(HEADER + src, encoding="utf-8")
     make_icon(STAGE / "favicon.png")
+    write_fonts(STAGE / "arcadium" / "gfx" / "fonts")
     return STAGE
 
 

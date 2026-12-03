@@ -1,177 +1,96 @@
 """Typography.
 
-Two faces are used across the app:
+All text uses Arcadium Sans, the app's own typeface (:mod:`.typeface`), in
+four weights. Two entry points:
 
-* **Display face** - an original geometric typeface defined right here as
-  stroke paths (cap height 6 units). Corners are filleted automatically, so a
-  glyph is just a list of polylines. It is rendered supersampled and cached,
-  and is used for titles, buttons, labels and numbers.
-* **Body face** - the platform UI font (falls back to the font that ships with
-  pygame), used for paragraphs and small print.
+* :func:`draw_vtext` - display text: titles, buttons, labels, numbers. ``size``
+  is the cap height in pixels; all-caps strings get a little extra letter
+  spacing automatically, as small caps labels need it.
+* :func:`draw_text` / :func:`draw_paragraph` - running text, where ``size`` is
+  the font size in pixels.
 """
 
 from __future__ import annotations
 
-import math
+import io
 from collections import OrderedDict
 from functools import lru_cache
 
 import pygame
 
-from ..config import IS_WEB
-from . import theme
+from . import theme, typeface
 
-# --------------------------------------------------------------------------- display face
+CAP = typeface.CAP / typeface.UPM          # cap height as a fraction of the em
 
-S = 0  # marker: keep this corner sharp
+# --------------------------------------------------------------------------- faces
 
-GLYPHS: dict[str, tuple[float, list]] = {
-    "A": (4, [[(0, 6), (0, 0), (4, 0), (4, 6)], [(0, 3.3), (4, 3.3)]]),
-    "B": (4, [[(0, 3), (3.4, 3), (3.4, 0), (0, 0, S), (0, 6, S), (4, 6), (4, 3), (3.4, 3)]]),
-    "C": (4, [[(4, 0), (0, 0), (0, 6), (4, 6)]]),
-    "D": (4, [[(0, 0, S), (3, 0), (4, 1.2), (4, 4.8), (3, 6), (0, 6, S), (0, 0, S)]]),
-    "E": (4, [[(4, 0), (0, 0, S), (0, 6, S), (4, 6)], [(0, 3), (3.2, 3)]]),
-    "F": (4, [[(4, 0), (0, 0, S), (0, 6)], [(0, 3), (3.2, 3)]]),
-    "G": (4, [[(4, 0), (0, 0), (0, 6), (4, 6), (4, 3), (2.2, 3)]]),
-    "H": (4, [[(0, 0), (0, 6)], [(4, 0), (4, 6)], [(0, 3), (4, 3)]]),
-    "I": (0, [[(0, 0), (0, 6)]]),
-    "J": (4, [[(4, 0), (4, 6), (0, 6), (0, 4.2)]]),
-    "K": (4, [[(0, 0), (0, 6)], [(4, 0), (0.3, 3.3)], [(1.8, 2.1), (4, 6)]]),
-    "L": (3.8, [[(0, 0), (0, 6, S), (3.8, 6)]]),
-    "M": (5, [[(0, 6), (0, 0), (5, 0), (5, 6)], [(2.5, 0), (2.5, 4.4)]]),
-    "N": (4, [[(0, 6), (0, 0, S), (4, 6, S), (4, 0)]]),
-    "O": (4.6, [[(0, 0), (4.6, 0), (4.6, 6), (0, 6), (0, 0)]]),
-    "P": (4, [[(0, 6), (0, 0, S), (4, 0), (4, 3.4), (0, 3.4)]]),
-    "Q": (4.6, [[(0, 0), (4.6, 0), (4.6, 6), (0, 6), (0, 0)], [(3.1, 4.5), (4.9, 6.4)]]),
-    "R": (4, [[(0, 6), (0, 0, S), (4, 0), (4, 3.4), (0, 3.4)], [(2.3, 3.4), (4, 6)]]),
-    # A diagonal spine keeps S clearly apart from 5 (flat bar, square corners).
-    "S": (4, [[(4, 0.7), (3.3, 0), (0.7, 0), (0, 0.7), (0, 2.2), (4, 3.8), (4, 5.3), (3.3, 6), (0.7, 6), (0, 5.3)]]),
-    "T": (4, [[(0, 0), (4, 0)], [(2, 0), (2, 6)]]),
-    "U": (4, [[(0, 0), (0, 6), (4, 6), (4, 0)]]),
-    "V": (4, [[(0, 0), (2, 6, S), (4, 0)]]),
-    "W": (5, [[(0, 0), (0, 6), (5, 6), (5, 0)], [(2.5, 6), (2.5, 1.6)]]),
-    "X": (4, [[(0, 0), (4, 6)], [(4, 0), (0, 6)]]),
-    "Y": (4, [[(0, 0), (2, 3, S), (4, 0)], [(2, 3), (2, 6)]]),
-    "Z": (4, [[(0, 0), (4, 0, S), (0, 6, S), (4, 6)]]),
-    "0": (4, [[(0, 0), (4, 0), (4, 6), (0, 6), (0, 0)]]),  # narrower than O
-    "1": (4, [[(0.7, 1.2), (2.5, 0, S), (2.5, 6)]]),  # full advance: digits are tabular
-    "2": (4, [[(0, 0), (4, 0), (4, 3), (0, 3), (0, 6, S), (4, 6)]]),
-    "3": (4, [[(0, 0), (4, 0), (4, 6), (0, 6)], [(1.2, 3), (4, 3)]]),
-    "4": (4, [[(0, 0), (0, 3.8, S), (4, 3.8)], [(3, 1.6), (3, 6)]]),
-    "5": (4, [[(4, 0), (0, 0, S), (0, 3, S), (4, 3), (4, 6), (0, 6)]]),
-    "6": (4, [[(4, 0), (0, 0), (0, 6), (4, 6), (4, 3), (0, 3)]]),
-    "7": (4, [[(0, 0), (4, 0, S), (1.6, 6)]]),
-    "8": (4, [[(0, 0), (4, 0), (4, 6), (0, 6), (0, 0)], [(0, 3), (4, 3)]]),
-    "9": (4, [[(4, 3), (0, 3), (0, 0), (4, 0), (4, 6), (0, 6)]]),
-    " ": (2.0, []),
-    ".": (0, [[(0, 6)]]),
-    ",": (0.6, [[(0.6, 5.5), (0.6, 6), (0, 7)]]),
-    ":": (0, [[(0, 1.8)], [(0, 6)]]),
-    ";": (0.6, [[(0.6, 1.8)], [(0.6, 5.5), (0.6, 6), (0, 7)]]),
-    "!": (0, [[(0, 0), (0, 4)], [(0, 6)]]),
-    "?": (4, [[(0, 0), (4, 0), (4, 3), (2, 3), (2, 4.2)], [(2, 6)]]),
-    "-": (3, [[(0, 3.2), (3, 3.2)]]),
-    "+": (4, [[(0, 3), (4, 3)], [(2, 1), (2, 5)]]),
-    "=": (3.6, [[(0, 2.2), (3.6, 2.2)], [(0, 4.2), (3.6, 4.2)]]),
-    "/": (3, [[(0, 6.2), (3, -0.2)]]),
-    "\\": (3, [[(0, -0.2), (3, 6.2)]]),
-    "'": (0, [[(0, 0), (0, 1.7)]]),
-    '"': (1.3, [[(0, 0), (0, 1.7)], [(1.3, 0), (1.3, 1.7)]]),
-    "(": (1.6, [[(1.6, -0.4), (0, 0.8), (0, 5.2), (1.6, 6.4)]]),
-    ")": (1.6, [[(0, -0.4), (1.6, 0.8), (1.6, 5.2), (0, 6.4)]]),
-    "[": (1.4, [[(1.4, -0.4), (0, -0.4, S), (0, 6.4, S), (1.4, 6.4)]]),
-    "]": (1.4, [[(0, -0.4), (1.4, -0.4, S), (1.4, 6.4, S), (0, 6.4)]]),
-    "<": (3, [[(3, 0.8), (0, 3, S), (3, 5.2)]]),
-    ">": (3, [[(0, 0.8), (3, 3, S), (0, 5.2)]]),
-    "^": (3, [[(0, 2), (1.5, 0, S), (3, 2)]]),
-    "_": (4, [[(0, 6.8), (4, 6.8)]]),
-    "|": (0, [[(0, -0.5), (0, 6.5)]]),
-    "%": (4, [[(0, 6.2), (4, -0.2)], [(0, 0), (1.3, 0), (1.3, 1.5), (0, 1.5), (0, 0)],
-              [(2.7, 4.5), (4, 4.5), (4, 6), (2.7, 6), (2.7, 4.5)]]),
-    "#": (4.4, [[(1.4, 0.4), (1.4, 5.6)], [(3, 0.4), (3, 5.6)], [(0, 2.1), (4.4, 2.1)], [(0, 3.9), (4.4, 3.9)]]),
-    "*": (3, [[(1.5, 1.2), (1.5, 4.8)], [(0, 2.1), (3, 3.9)], [(0, 3.9), (3, 2.1)]]),
-    "&": (4.4, [[(4.4, 6), (0.6, 1.6), (0.6, 0), (2.6, 0), (2.6, 1.6), (0, 4.1), (0, 6), (3, 6), (4.4, 4.2)]]),
-    "$": (4, [[(4, 0.8), (0, 0.8), (0, 3), (4, 3), (4, 5.2), (0, 5.2)], [(2, -0.3), (2, 6.3)]]),
-    "~": (4, [[(0, 3.6), (1, 2.6), (3, 3.6), (4, 2.6)]]),
-    "x": (3, [[(0, 1.6), (3, 4.6)], [(3, 1.6), (0, 4.6)]]),  # multiplication sign
-    "@": (5, [[(3.4, 4), (3.4, 2), (1.6, 2), (1.6, 4), (5, 4), (5, 0), (0, 0), (0, 6), (4.6, 6)]]),
-}
-GLYPHS["×"] = GLYPHS["x"]
-GLYPHS["·"] = (0, [[(0, 3)]])
-GLYPHS["—"] = (5, [[(0, 3.2), (5, 3.2)]])
-GLYPHS["–"] = GLYPHS["-"]
-GLYPHS["…"] = (3.4, [[(0, 6)], [(1.7, 6)], [(3.4, 6)]])
-
-TOP, BOTTOM = -0.8, 7.4
-FILLET = 1.05
+_FONTS: dict[tuple, pygame.font.Font] = {}
+_STREAMS: list = []                         # keep in-memory font files alive
 
 
-def _fillet(points, closed: bool):
-    pts = [(p[0], p[1], len(p) == 3) for p in points]
-    if closed:
-        pts = pts[:-1]
-    n = len(pts)
-    out = []
-    for i in range(n):
-        x, y, sharp = pts[i]
-        interior = closed or 0 < i < n - 1
-        if not interior or sharp:
-            out.append((x, y))
-            continue
-        px, py, _ = pts[i - 1]
-        nx, ny, _ = pts[(i + 1) % n]
-        ax, ay = px - x, py - y
-        bx, by = nx - x, ny - y
-        la, lb = math.hypot(ax, ay), math.hypot(bx, by)
-        if la < 1e-6 or lb < 1e-6:
-            out.append((x, y))
-            continue
-        cos = (ax * bx + ay * by) / (la * lb)
-        if cos < -0.985:  # almost straight
-            out.append((x, y))
-            continue
-        d = min(FILLET, la / 2, lb / 2)
-        p1 = (x + ax / la * d, y + ay / la * d)
-        p2 = (x + bx / lb * d, y + by / lb * d)
-        for k in range(7):
-            t = k / 6
-            u = 1 - t
-            out.append((u * u * p1[0] + 2 * u * t * x + t * t * p2[0], u * u * p1[1] + 2 * u * t * y + t * t * p2[1]))
-    if closed:
-        out.append(out[0])
-    return out
+def face(weight: str, px: int) -> pygame.font.Font:
+    """Arcadium Sans at ``px`` pixels per em."""
+    key = (weight, px)
+    f = _FONTS.get(key)
+    if f is None:
+        path = typeface.font_path(weight)
+        if path is not None:
+            f = pygame.font.Font(str(path), px)
+        else:
+            stream = io.BytesIO(typeface.load(weight))
+            _STREAMS.append(stream)
+            f = pygame.font.Font(stream, px)
+        _FONTS[key] = f
+    return f
 
 
-_PATHS: dict[str, tuple[float, list]] = {}
+def weight_name(weight: float) -> str:
+    """Map the numeric weights used across the app onto the four cuts."""
+    if weight < 0.85:
+        return "regular"
+    if weight < 1.02:
+        return "medium"
+    if weight < 1.13:
+        return "semibold"
+    return "bold"
 
 
-def _glyph(ch: str):
-    g = _PATHS.get(ch)
-    if g is None:
-        width, strokes = GLYPHS.get(ch, GLYPHS.get(ch.upper(), GLYPHS[" "]))
-        paths = []
-        for stroke in strokes:
-            closed = len(stroke) > 2 and stroke[0][:2] == stroke[-1][:2]
-            paths.append(_fillet(stroke, closed) if len(stroke) > 2 else [(p[0], p[1]) for p in stroke])
-        g = (width, paths)
-        _PATHS[ch] = g
-    return g
+# --------------------------------------------------------------------------- display text
+
+def _caps(text: str) -> bool:
+    return any(c.isalpha() for c in text) and text == text.upper()
 
 
-def _layout(text: str, weight: float, tracking: float):
-    x = weight / 2
-    items = []
-    for ch in text:
-        width, paths = _glyph(ch if ch in GLYPHS else ch.upper())
-        items.append((x, paths))
-        x += width + tracking
-    total = x - tracking + weight / 2 if text else 0
-    return total, items
+def _setup(text: str, size: float, weight: float, tracking: float):
+    px = max(6, round(size / CAP))
+    extra = (tracking - 1.55) * size / 6 * 0.75
+    if _caps(text):
+        extra += px * (0.085 if size < 13 else 0.06)
+    return face(weight_name(weight), px), px, extra
+
+
+def _advances(f: pygame.font.Font, px: int, text: str, extra: float) -> list[float]:
+    """Pen position of every character (plus the end), with kerning and tracking."""
+    metrics = f.metrics(text)
+    pos, x = [], 0.0
+    scale = px / typeface.UPM
+    for i, ch in enumerate(text):
+        pos.append(x)
+        m = metrics[i]
+        x += (m[4] if m else px * 0.5) + extra
+        if i + 1 < len(text):
+            x += typeface.KERN.get((ch, text[i + 1]), 0) * scale
+    pos.append(x - extra if text else 0.0)
+    return pos
 
 
 def measure(text: str, size: float, weight: float = 0.9, tracking: float = 1.55) -> int:
-    total, _ = _layout(text, weight, tracking)
-    return int(math.ceil(total * size / 6)) + 2
+    """Width in pixels of ``text`` drawn with :func:`draw_vtext`."""
+    text = str(text)
+    f, px, extra = _setup(text, size, weight, tracking)
+    if abs(extra) < 0.25:
+        return f.size(text)[0]
+    return int(_advances(f, px, text, extra)[-1] + 0.999)
 
 
 @lru_cache(maxsize=1024)
@@ -190,8 +109,21 @@ def fit_vtext(text: str, size: float, max_width: int, min_size: float = 12, weig
 _VCACHE: OrderedDict = OrderedDict()
 
 
+def _render_white(text: str, size: float, weight: float, tracking: float) -> pygame.Surface:
+    f, px, extra = _setup(text, size, weight, tracking)
+    white = (255, 255, 255)
+    if abs(extra) < 0.25 or len(text) < 2:
+        return f.render(text, True, white)
+    pos = _advances(f, px, text, extra)
+    surf = pygame.Surface((max(1, int(pos[-1] + 0.999) + 2), f.get_height()), pygame.SRCALPHA)
+    for ch, x in zip(text, pos, strict=False):
+        if ch != " ":
+            surf.blit(f.render(ch, True, white), (round(x), 0), special_flags=pygame.BLEND_RGBA_MAX)
+    return surf
+
+
 def vtext(text: str, size: float, color=theme.TEXT, weight: float = 0.9, tracking: float = 1.55) -> pygame.Surface:
-    """Render ``text`` in the display face. ``size`` is the cap height in pixels."""
+    """Render ``text`` as display text. ``size`` is the cap height in pixels."""
     key = (text, round(size, 1), tuple(color), weight, tracking)
     surf = _VCACHE.get(key)
     if surf is not None:
@@ -207,135 +139,54 @@ def vtext(text: str, size: float, color=theme.TEXT, weight: float = 0.9, trackin
     if len(color) == 4:
         surf.set_alpha(color[3])
     _VCACHE[key] = surf
-    while len(_VCACHE) > 700:
+    while len(_VCACHE) > 900:
         _VCACHE.popitem(last=False)
     return surf
 
 
-def _render_white(text: str, size: float, weight: float, tracking: float) -> pygame.Surface:
-    scale = size / 6
-    ss = 4 if size < 18 else 3
-    total, items = _layout(text, weight, tracking)
-    w = max(1, int(math.ceil(total * scale)) + 2)
-    h = max(1, int(math.ceil((BOTTOM - TOP) * scale)) + 2)
-    big = pygame.Surface((w * ss, h * ss), pygame.SRCALPHA)
-    k = scale * ss
-    oy = -TOP * k + ss
-    sw = max(1.0, weight * k)
-    r = sw / 2
-    white = (255, 255, 255, 255)
-    for x0, paths in items:
-        ox = x0 * k + ss
-        for path in paths:
-            pts = [(ox + px * k, oy + py * k) for px, py in path]
-            if len(pts) == 1 or all(p == pts[0] for p in pts):
-                pygame.draw.circle(big, white, pts[0], r * 1.15)
-                continue
-            for i in range(len(pts) - 1):
-                (ax, ay), (bx, by) = pts[i], pts[i + 1]
-                dx, dy = bx - ax, by - ay
-                ln = math.hypot(dx, dy)
-                if ln < 1e-6:
-                    continue
-                nx, ny = -dy / ln * r, dx / ln * r
-                pygame.draw.polygon(big, white, [(ax + nx, ay + ny), (bx + nx, by + ny), (bx - nx, by - ny), (ax - nx, ay - ny)])
-            for p in pts:
-                pygame.draw.circle(big, white, p, r)
-    return pygame.transform.smoothscale(big, (w, h))
-
-
-def vtext_glow(text: str, size: float, color, weight: float = 0.9, tracking: float = 1.55, blur: int | None = None):
-    """Blurred halo to draw (additively) behind display text."""
-    blur = blur or max(2, int(size * 0.28))
-    key = ("glow", text, round(size, 1), tuple(color[:3]), weight, tracking, blur)
-    surf = _VCACHE.get(key)
-    if surf is None:
-        src = vtext(text, size, color, weight, tracking)
-        pad = blur * 2
-        s = pygame.Surface((src.get_width() + pad * 2, src.get_height() + pad * 2), pygame.SRCALPHA)
-        s.blit(src, (pad, pad))
-        # Blur at half size with two box passes: same soft halo, a fraction of the cost.
-        k = 2 if blur >= 6 else 1
-        w, h = s.get_size()
-        small = pygame.transform.smoothscale(s, (max(1, w // k), max(1, h // k))) if k > 1 else s
-        r = max(1, round(blur / k * 0.7))
-        small = pygame.transform.box_blur(pygame.transform.box_blur(small, r), r)
-        s = pygame.transform.smoothscale(small, (w, h)) if k > 1 else small
-        surf = pygame.Surface(s.get_size())
-        surf.fill((0, 0, 0))
-        surf.blit(s, (0, 0))
-        _VCACHE[key] = surf
-    return surf
+def cap_offset(size: float, weight: float = 0.9) -> int:
+    """Distance from the top of a :func:`vtext` surface to the cap line."""
+    px = max(6, round(size / CAP))
+    f = face(weight_name(weight), px)
+    return f.get_ascent() - round(px * CAP)
 
 
 def draw_vtext(surf, text, pos, size=24, color=theme.TEXT, anchor="topleft", weight=0.9, tracking=1.55,
                glow=None, glow_strength=1.0, shadow=False, alpha=None) -> pygame.Rect:
-    img = vtext(str(text), size, color, weight, tracking)
+    """Draw display text aligned on its cap height; returns the cap-height rect.
+
+    ``glow`` and ``glow_strength`` are accepted for older call sites and ignored:
+    text is drawn flat.
+    """
+    text = str(text)
+    img = vtext(text, size, color, weight, tracking)
     rect = img.get_rect(**{anchor: (round(pos[0]), round(pos[1]))})
-    # the surface has a margin above the cap height for accents; align on caps
-    cap_offset = int(-TOP * size / 6) + 1
-    rect.y -= cap_offset if anchor.startswith("top") else 0
-    if anchor in ("center", "midleft", "midright"):
-        rect.y += int((rect.h / 2) - (cap_offset + size / 2))
+    top = cap_offset(size, weight)
+    cap = round(size)
+    if anchor.startswith("top"):
+        rect.y -= top
+    elif anchor in ("center", "midleft", "midright"):
+        rect.y += rect.h // 2 - (top + cap // 2)
     elif anchor.startswith("bottom"):
-        rect.y += int(rect.h - cap_offset - size)
-    if glow:
-        g = vtext_glow(str(text), size, glow, weight, tracking)
-        gx = rect.x - (g.get_width() - rect.w) // 2
-        gy = rect.y - (g.get_height() - rect.h) // 2
-        if glow_strength < 1:
-            g = g.copy()
-            g.fill((int(255 * glow_strength),) * 3, special_flags=pygame.BLEND_MULT)
-        surf.blit(g, (gx, gy), special_flags=pygame.BLEND_ADD)
+        rect.y += rect.h - (top + cap)
     if shadow:
-        sh = vtext(str(text), size, (0, 0, 0, 120), weight, tracking)
-        surf.blit(sh, (rect.x, rect.y + max(2, int(size * 0.08))))
+        sh = vtext(text, size, (0, 0, 0, 90), weight, tracking)
+        surf.blit(sh, (rect.x, rect.y + max(1, round(size * 0.07))))
     if alpha is not None and alpha < 255:
         img = img.copy()
         img.set_alpha(int(alpha))
     surf.blit(img, rect)
-    return pygame.Rect(rect.x, rect.y + cap_offset, rect.w, int(size))
+    return pygame.Rect(rect.x, rect.y + top, rect.w, cap)
 
 
-# --------------------------------------------------------------------------- body face
+# --------------------------------------------------------------------------- running text
 
-_FONT_FILES: dict[bool, str | None] = {}
-_FONTS: dict[tuple, pygame.font.Font] = {}
 _TCACHE: OrderedDict = OrderedDict()
-
-_PREFERRED = ["segoeui", "helveticaneue", "sfprotext", "inter", "notosans", "opensans", "ubuntu",
-              "dejavusans", "liberationsans", "arial"]
-
-
-def _font_file(bold: bool) -> str | None:
-    if bold in _FONT_FILES:
-        return _FONT_FILES[bold]
-    path = None
-    if not IS_WEB:
-        try:
-            for name in _PREFERRED:
-                path = pygame.font.match_font(name, bold=bold)
-                if path:
-                    break
-        except Exception:
-            path = None
-    _FONT_FILES[bold] = path
-    return path
 
 
 def font(size: int, bold: bool = False) -> pygame.font.Font:
-    key = (size, bold)
-    f = _FONTS.get(key)
-    if f is None:
-        path = _font_file(bold)
-        try:
-            f = pygame.font.Font(path, size) if path else pygame.font.Font(None, int(size * 1.3))
-        except Exception:
-            f = pygame.font.Font(None, int(size * 1.3))
-        if bold and not path:
-            f.set_bold(False)
-        _FONTS[key] = f
-    return f
+    """Running-text font: ``size`` pixels per em, semibold when ``bold``."""
+    return face("semibold" if bold else "regular", max(6, int(size)))
 
 
 def text(txt: str, size: int = 18, color=theme.TEXT, bold: bool = False) -> pygame.Surface:

@@ -65,7 +65,7 @@ def test_every_card_title_fits(app):
     from arcadium.hub.home import CARD_W
 
     for g in discover():
-        text, _ = fit_vtext(g.card_title.upper(), 13, CARD_W - 28, 11, 1.0)
+        text, _ = fit_vtext(g.card_title, 14, CARD_W - 28, 11, 1.05)
         assert not text.endswith("…"), f"{g.id}: title too long for a card; set short_title"
 
 

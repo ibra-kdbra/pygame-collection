@@ -31,3 +31,6 @@ screenshots/
 Thumbs.db
 .idea/
 .vscode/
+
+# typeface files written by the web build
+arcadium/gfx/fonts/
