@@ -14,7 +14,7 @@ explains why the old games were replaced instead of patched.
 | Connected | pygame | 495 | Hypercasual lane flipper |
 | Dino | pygame | 480 | Endless runner with cheat codes |
 | Dodgy Walls | pygame | 419 | Hypercasual wall dodger |
-| Dots & Boxes | pygame | 229 | Two players only, no AI |
+| Dots & Boxes | pygame | 229 | Two players only, no computer opponent |
 | Flappy Bird | pygame | 312 | Trademarked name, mobile-only |
 | GhostBusters | pygame | 1319 | Trademarked name, `pickle` levels |
 | Hangman | pygame | 261 | Word list file |
