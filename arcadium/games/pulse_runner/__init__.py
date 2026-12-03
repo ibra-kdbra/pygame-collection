@@ -62,10 +62,8 @@ INFO = GameInfo(
     id="pulse_runner",
     title="Pulse Runner",
     tagline="Every obstacle lands on the beat.",
-    description="A neon auto-runner locked to its own soundtrack. Jump spikes and gaps, slide under laser gates, bounce "
-                "off pads and flip gravity through portals across five levels that climb from 110 to 160 BPM. Hit the "
-                "beat for perfect timing, restart instantly in sync with the music, or learn each level in Practice "
-                "mode with checkpoints.",
+    description="A neon auto-runner locked to its own soundtrack. Jump spikes and gaps, slide under laser gates, ride pads "
+                "and flip gravity across five levels from 110 to 160 BPM. Practice mode adds checkpoints.",
     category="arcade",
     entry="game:PulseRunner",
     controls=[("Space / Up / Click", "Jump (hold = higher)"), ("Down / Hold SLIDE", "Slide, or fall faster"),

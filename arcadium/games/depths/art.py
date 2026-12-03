@@ -1,4 +1,4 @@
-"""Procedural art for Lantern Depths: lit tiles, creatures and item glyphs (all cached)."""
+"""Procedural art for Ember Depths: lit tiles, creatures and item glyphs (all cached)."""
 
 from __future__ import annotations
 

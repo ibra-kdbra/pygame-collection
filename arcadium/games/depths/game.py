@@ -1,4 +1,4 @@
-"""Lantern Depths scene: input, camera, tweens and HUD around the turn-based ``World``."""
+"""Ember Depths scene: input, camera, tweens and HUD around the turn-based ``World``."""
 
 from __future__ import annotations
 
@@ -792,9 +792,11 @@ class LanternDepths(GameScene):
         # log
         self._panel(surf, LOG_RECT, 170)
         lines = w.log[-4:]
-        for i, (text, col) in enumerate(lines):
+        for i, (text, col, times) in enumerate(lines):
             age = len(lines) - 1 - i
             a = 255 - age * 50
+            if times > 1:
+                text = f"{text}  x{times}"
             draw_text(surf, text, (LOG_RECT.x + 14, LOG_RECT.y + 8 + i * 22), 15, col, alpha=a, max_width=LOG_RECT.w - 28)
         # quickbar
         for i in range(data.INV_SLOTS):

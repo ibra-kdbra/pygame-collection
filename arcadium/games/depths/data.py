@@ -1,4 +1,4 @@
-"""Rules data for Lantern Depths: monsters, items and potion appearances."""
+"""Rules data for Ember Depths: monsters, items and potion appearances."""
 
 from __future__ import annotations
 

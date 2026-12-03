@@ -61,7 +61,7 @@ def thumbnail(surf, t):
 INFO = GameInfo(
     id="grid_defense",
     title="Circuit Siege",
-    tagline="Hold the board against waves of rogue code.",
+    tagline="Hold the board against waves of hostile code.",
     description="Build five kinds of tower on a circuit board and stop twenty waves of crawlers, shields, healers and "
                 "bosses from reaching the core. Upgrade through three tiers, retarget each tower, call waves early "
                 "for bonus credits and earn up to three stars on six boards, or go Endless and see how long you last.",

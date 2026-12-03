@@ -1,4 +1,4 @@
-"""Lantern Depths rules: the turn loop, monsters, items and the player.
+"""Ember Depths rules: the turn loop, monsters, items and the player.
 
 Nothing here draws. ``World.events`` collects short tuples (hits, bolts, pick-ups ...)
 that the scene turns into tweens, particles and sound.
@@ -81,7 +81,7 @@ class World:
         self.clarity = 0
         self.alive = True
         self.won = False
-        self.log: list[tuple[str, tuple]] = []
+        self.log: list[list] = []        # [text, colour, repeats]
         self.events: list[tuple] = []
         self.known: set[str] = set()
         self.floor: dungeon.Floor | None = None
@@ -109,7 +109,11 @@ class World:
 
     # ------------------------------------------------------------------ naming / stats
     def say(self, text: str, color=C_INFO) -> None:
-        self.log.append((text, color))
+        last = self.log[-1] if self.log else None
+        if last is not None and last[0] == text and last[1] == color:
+            last[2] += 1               # repeated message: count it instead of filling the log
+            return
+        self.log.append([text, color, 1])
         if len(self.log) > 60:
             del self.log[:20]
 
