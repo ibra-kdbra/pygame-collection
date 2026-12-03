@@ -39,7 +39,9 @@ class GameInfo:
     default_mode: int = 0
     score_label: str = "Score"
     higher_is_better: bool = True
+    reverse_score_modes: tuple = ()      # modes ranked the other way round, e.g. a time trial in a points game
     format_score: Callable | None = None  # f(value) -> str
+    format_mode_score: Callable | None = None  # f(value, mode) -> str; used instead of format_score when set
     music: str | None = "arcade"
     order: int = 100
     replaces: str | None = None          # legacy game this title replaces (docs only)
@@ -56,9 +58,15 @@ class GameInfo:
         module = importlib.import_module(f"{self.package}.{mod_name}")
         return getattr(module, cls_name)
 
-    def fmt(self, value) -> str:
+    def ranks_higher(self, mode: str | None = None) -> bool:
+        """Whether a bigger score is better in ``mode``."""
+        return self.higher_is_better != (mode in self.reverse_score_modes)
+
+    def fmt(self, value, mode: str | None = None) -> str:
         if value is None:
             return "—"
+        if self.format_mode_score:
+            return self.format_mode_score(value, mode)
         if self.format_score:
             return self.format_score(value)
         if isinstance(value, float) and not value.is_integer():
@@ -156,7 +164,7 @@ class GameScene(Scene):
         score = self.score if score is None else score
         new_best = False
         if submit:
-            new_best = self.app.storage.submit(self.info.id, score, self.mode, self.info.higher_is_better)
+            new_best = self.app.storage.submit(self.info.id, score, self.mode, self.info.ranks_higher(self.mode))
         self._results = dict(score=score, won=won, title=title or ("Victory" if won else "Game Over"),
                              subtitle=subtitle, stats=stats or [], new_best=new_best,
                              best=self.app.storage.best(self.info.id, self.mode), next_action=next_action,
@@ -213,7 +221,7 @@ class GameScene(Scene):
     def draw_score(self, surf, value=None, center=(WIDTH // 2, 54), size=44, label: str | None = None,
                    color=theme.TEXT, glow=None) -> None:
         value = self.score if value is None else value
-        draw_vtext(surf, self.info.fmt(value), center, size, color, anchor="center", weight=1.1,
+        draw_vtext(surf, self.info.fmt(value, self.mode), center, size, color, anchor="center", weight=1.1,
                    glow=glow or self.info.color, glow_strength=0.5, shadow=True)
         if label:
             draw_vtext(surf, label.upper(), (center[0], center[1] + size * 0.62 + 10), 12, theme.TEXT_DIM, anchor="center")
@@ -221,7 +229,7 @@ class GameScene(Scene):
     def draw_best(self, surf, pos=(WIDTH - 28, 28), anchor="topright") -> None:
         best = self.best
         if best is not None:
-            draw_vtext(surf, f"BEST {self.info.fmt(best)}", pos, 15, theme.TEXT_DIM, anchor=anchor)
+            draw_vtext(surf, f"BEST {self.info.fmt(best, self.mode)}", pos, 15, theme.TEXT_DIM, anchor=anchor)
 
     def draw_prompt(self, surf, txt="Press Space or click to start", y=HEIGHT - 110, color=theme.TEXT) -> None:
         """Pulsing "press to start" pill."""
@@ -262,9 +270,9 @@ class GameScene(Scene):
             y += 54
         cx = right.centerx
         y = 70
-        rows = [(self.info.score_label, self.info.fmt(self.score))]
+        rows = [(self.info.score_label, self.info.fmt(self.score, self.mode))]
         if self.best is not None:
-            rows.append(("Best", self.info.fmt(self.best)))
+            rows.append(("Best", self.info.fmt(self.best, self.mode)))
         rows += stats or []
         for label, value in rows:
             box = pygame.Rect(0, 0, right.w - 70, 74)

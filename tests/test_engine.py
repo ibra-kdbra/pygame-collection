@@ -95,3 +95,18 @@ def test_multi_touch_tracking():
     assert set(inp.touches) == {2} and 1 in inp.touches_ended and inp.touches[2][0] < 640
     inp.release_all()
     assert not inp.touches
+
+
+def test_per_mode_score_order_and_format(tmp_path):
+    from arcadium.games.base import GameInfo
+
+    info = GameInfo(id="t", title="T", tagline="", description="", category="arcade", entry="game:T",
+                    modes=["Points", "Trial"], reverse_score_modes=("Trial",),
+                    format_mode_score=lambda v, m: f"{v}s" if m == "Trial" else f"{v} pts")
+    assert info.ranks_higher("Points") and not info.ranks_higher("Trial")
+    assert info.fmt(12, "Trial") == "12s" and info.fmt(12, "Points") == "12 pts" and info.fmt(None) == "—"
+    store = Storage(tmp_path / "save.json")
+    assert store.submit("t", 50, "Trial", info.ranks_higher("Trial"))
+    assert store.submit("t", 40, "Trial", info.ranks_higher("Trial"))
+    assert not store.submit("t", 45, "Trial", info.ranks_higher("Trial"))
+    assert store.best("t", "Trial") == 40

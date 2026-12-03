@@ -26,6 +26,13 @@ _RUN = 5.0           # seconds spent rolling
 _CYCLE = _RUN + 1.2  # then sink into the exit and start again
 
 
+def _format_result(value, mode):
+    if mode == "Time Attack":
+        ms = max(0, int(value))
+        return f"{ms // 60000}:{ms % 60000 / 1000:04.1f}"
+    return f"{int(value)}/36"
+
+
 def _shade(c, k):
     return (min(255, int(c[0] * k)), min(255, int(c[1] * k)), min(255, int(c[2] * k)))
 
@@ -83,15 +90,15 @@ def thumbnail(surf, t):
         quad((14, 10, 26), hx + 0.08, hz + 0.08, hx + 0.92, hz + 0.92)
     # exit ring
     ex, ez = _ROUTE[-1]
-    quad((255, 214, 100), ex - 0.42, ez - 0.42, ex + 0.42, ez + 0.42)
-    quad((26, 16, 44), ex - 0.3, ez - 0.3, ex + 0.3, ez + 0.3)
+    for rad, col in ((0.46, (255, 214, 100)), (0.32, (26, 16, 44))):
+        pygame.draw.polygon(surf, col, [P(ex + math.cos(a * math.tau / 10) * rad, 0, ez + math.sin(a * math.tau / 10) * rad)
+                                        for a in range(10)])
     gem = _GEM if s < _TOTAL * 0.3 else None
     # shadow under the marble
     r = 0.3
     if ph < _RUN + 0.5:
         sh = [P(mx + math.cos(a * math.tau / 8) * r * 1.2, 0, mz + math.sin(a * math.tau / 8) * r * 0.9)
               for a in range(8)]
-        tmp_rect = pygame.Rect(0, 0, 0, 0)
         xs = [p[0] for p in sh]
         ys = [p[1] for p in sh]
         tmp_rect = pygame.Rect(int(min(xs)) - 1, int(min(ys)) - 1, int(max(xs) - min(xs)) + 3, int(max(ys) - min(ys)) + 3)
@@ -154,10 +161,9 @@ INFO = GameInfo(
     modes=["Courses", "Time Attack"],
     score_label="Result",
     higher_is_better=True,
-    # Courses score is total stars (at most 36); Time Attack stores 1,000,000 minus the total in milliseconds
-    # so that a higher value is a faster run, and both are decoded here.
-    format_score=lambda v: (f"{int(v)}/36" if v <= 36 else
-                            f"{int(max(0, 1_000_000 - v) // 60000)}:{max(0, 1_000_000 - v) % 60000 / 1000:04.1f}"),
+    # Courses scores total stars; Time Attack records the total time in milliseconds, lowest first.
+    reverse_score_modes=("Time Attack",),
+    format_mode_score=_format_result,
     music="calm",
     order=31,
     year_style="3D tilt maze",

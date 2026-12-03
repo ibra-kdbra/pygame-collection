@@ -214,6 +214,7 @@ class MarbleGarden(GameScene):
         self.orient = _I3
         self.started = False
         self.roll_t = 0.0
+        self.dust_t = 0.0
         self.tick_sec = -1
         self.low_pulse = 0.0
         self.gem_pulse = 0.0
@@ -383,6 +384,7 @@ class MarbleGarden(GameScene):
             self.load_course(self.ta_idx)
         self._roll_visual(dt)
         self._update_roll_sound(dt)
+        self._dust(dt)
 
     def _update_drop(self, dt):
         if self.drop_y > 0 or self.drop_v:
@@ -411,6 +413,19 @@ class MarbleGarden(GameScene):
             self.roll_t = 0.12
             pitch = 0.85 if sp < 2.5 else (1.0 if sp < 5 else 1.2)
             self.audio.play("mt_roll", min(0.9, 0.25 + sp * 0.07), pitch=pitch)
+
+    def _dust(self, dt):
+        mb = self.marble
+        sp = math.hypot(mb.vx, mb.vz)
+        self.dust_t -= dt
+        if mb.state != "play" or sp < 3.8 or self.dust_t > 0 or self.drop_y > 0:
+            return
+        self.dust_t = 0.07
+        lx, lz = self.view.local(mb.x, mb.z)
+        p = self._screen_of(lx, 0.02, lz)
+        if p:
+            light = mix(self.view.pal["floor"][0], (255, 255, 255), 0.55)
+            self.particles.burst(p[0], p[1], light, 2, 0.22, glow=False)
 
     def _timer_tick(self):
         t = self.time_left
@@ -630,7 +645,7 @@ class MarbleGarden(GameScene):
         self.ta_idx += 1
         if self.ta_idx >= NCOURSES:
             total_ms = max(12000, self.ta_ms)
-            score = 1_000_000 - total_ms
+            score = total_ms
             self.score = score
             self.game_over(score, won=True, title="Time Attack clear",
                            subtitle="All twelve courses in a row",
@@ -882,7 +897,7 @@ class MarbleGarden(GameScene):
         # right side
         if self.ta:
             if self.best is not None:
-                draw_vtext(surf, f"BEST {self.info.fmt(self.best)}", (WIDTH - 32, 100), 13, theme.TEXT_DIM,
+                draw_vtext(surf, f"BEST {self.info.fmt(self.best, self.mode)}", (WIDTH - 32, 100), 13, theme.TEXT_DIM,
                            anchor="topright", weight=1.0)
         else:
             best = self._best_time(self.idx)

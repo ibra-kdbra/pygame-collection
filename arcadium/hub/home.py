@@ -201,8 +201,9 @@ class HomeScene(Scene):
         only cards mid hover-animation are composed fresh.
         """
         store = self.app.storage
-        best = store.best(g.id, store.game(g.id).get("mode") if g.modes else None)
-        badge = g.fmt(best) if best is not None else ("NEW" if store.plays(g.id) == 0 else "")
+        mode = store.game(g.id).get("mode") if g.modes else None
+        best = store.best(g.id, mode)
+        badge = g.fmt(best, mode) if best is not None else ("NEW" if store.plays(g.id) == 0 else "")
         key = (g.id, hq, selected, store.is_favorite(g.id), badge)
         resting = hq in (0.0, 1.0)
         if resting:
@@ -619,7 +620,7 @@ class HomeScene(Scene):
         mode = g.modes[self.mode_choice.index] if g.modes and self.mode_choice.visible else None
         best = store.best(g.id, mode)
         entry = store.game(g.id)
-        stats = [("BEST", g.fmt(best) if best is not None else "NO SCORE"), ("PLAYS", str(store.plays(g.id))),
+        stats = [("BEST", g.fmt(best, mode) if best is not None else "NO SCORE"), ("PLAYS", str(store.plays(g.id))),
                  ("TIME", fmt_time(float(entry.get("time", 0) or 0)))]
         widths = (0.44, 0.26, 0.30)
         cx = r.x + 20
