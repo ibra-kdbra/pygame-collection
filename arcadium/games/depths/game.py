@@ -432,7 +432,7 @@ class LanternDepths(GameScene):
                 _, x, y = e
                 self._burst(x, y, (255, 150, 70), 26, speed=(80, 280), life=(0.3, 0.7), size=(3, 6))
                 self.particles.emit(x * T + T / 2, y * T + T / 2, 1, (255, 200, 120), speed=(0, 0), life=(0.35, 0.35),
-                                    size=(T * 1.2, T * 1.2), end_size=1.0, kind="ring", drag=0)
+                                    size=(T * 1.6, T * 1.6), end_size=0.15, kind="ring", drag=0)
                 self.shake.add(0.5)
                 self.flash.trigger((255, 170, 80), 0.25)
                 audio.play("boom", 0.8)
@@ -479,7 +479,7 @@ class LanternDepths(GameScene):
             elif k == "fire":
                 _, x, y = e
                 self.particles.emit(x * T + T / 2, y * T + T / 2, 1, (255, 150, 70), speed=(0, 0), life=(0.4, 0.4),
-                                    size=(T * 5, T * 5), end_size=1.0, kind="ring", drag=0)
+                                    size=(T * 5, T * 5), end_size=0.1, kind="ring", drag=0)
                 self._burst(x, y, (255, 140, 60), 30, speed=(80, 300), life=(0.3, 0.7))
                 self.shake.add(0.35)
                 audio.play("explode", 0.7)
@@ -533,8 +533,7 @@ class LanternDepths(GameScene):
         self.ended = True
         self.score = self._score_now()
         killer = w.last_hit_by or "the dark"
-        stats = [("Deepest floor", w.depth if not won else f"{data.MAX_DEPTH} (escaped)"), ("Gold", w.gold),
-                 ("Monsters slain", w.kills), ("Turns taken", w.turn)]
+        stats = [("Floor", w.depth), ("Gold", w.gold), ("Slain", w.kills), ("Turns", w.turn)]
         if won:
             self.game_over(self.score, won=True, title="You Escaped",
                            subtitle="You walked out of the Depths with your lantern still burning.", stats=stats,
