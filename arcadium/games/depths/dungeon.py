@@ -1,4 +1,4 @@
-"""Procedural floors for Lantern Depths: BSP rooms, corridors, field of view and paths."""
+"""Procedural floors for Ember Depths: BSP rooms, corridors, field of view and paths."""
 
 from __future__ import annotations
 

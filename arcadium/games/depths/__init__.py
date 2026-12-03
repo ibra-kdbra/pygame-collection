@@ -1,4 +1,4 @@
-"""Lantern Depths: a small turn-based dungeon crawl lit by a failing lantern."""
+"""Ember Depths: a small turn-based dungeon crawl lit by a failing lantern."""
 
 import math
 
@@ -55,12 +55,11 @@ def thumbnail(surf, t):
 
 INFO = GameInfo(
     id="depths",
-    title="Lantern Depths",
+    title="Ember Depths",
     tagline="Ten floors down, one failing flame.",
-    description="A compact turn-based dungeon crawl. Nothing moves until you do, and your lantern burns a little with "
-                "every step, shrinking the circle of light you can see by. Learn which potions are which, dodge "
-                "heavy blows, outsmart eight kinds of creature and two bosses, and climb out alive. Permadeath. "
-                "Daily mode gives everyone the same dungeon for the day.",
+    description="A turn-based dungeon crawl where nothing moves until you do. Your lantern burns with every step and "
+                "the light shrinks. Learn the potions, outsmart eight creatures and two bosses, and escape alive. "
+                "Daily mode shares one dungeon per day.",
     category="action",
     entry="game:LanternDepths",
     controls=[("Arrows / WASD", "Move and attack"), ("Q E Z C", "Diagonals"), ("Space", "Wait a turn"),
