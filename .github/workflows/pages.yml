@@ -50,7 +50,7 @@ jobs:
               print(f"{len(names)} files")
           print(f"bundle {apk.stat().st_size / 1e6:.2f} MB")
           PY
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: web/arcadium/build/web
 
