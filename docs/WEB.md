@@ -15,7 +15,10 @@ python tools/build_web.py              # build only -> web/arcadium/build/web/
 `tools/build_web.py` copies only `main.py` and the `arcadium/` package into
 `web/arcadium/`, adds the dependency header pygbag reads (numpy, used to
 synthesise all sound), renders the favicon and runs pygbag. The output folder is
-static: `index.html`, `arcadium.apk` and `favicon.png`. Host it anywhere that
+static: `index.html`, `arcadium.apk`, `favicon.png` and `preview.png`.
+After pygbag finishes, the script restyles its loading page in Arcadium's
+colours and adds link-preview tags (`preview.png` is the card image); `--serve`
+skips that step and shows pygbag's default page. Host it anywhere that
 serves static files over HTTP(S).
 
 ## Publishing on GitHub Pages
