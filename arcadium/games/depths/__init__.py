@@ -58,8 +58,9 @@ INFO = GameInfo(
     title="Ember Depths",
     tagline="Ten floors down, one failing flame.",
     description="A turn-based dungeon crawl where nothing moves until you do. Your lantern burns with every step and "
-                "the light shrinks. Learn the potions, outsmart eight creatures and two bosses, and escape alive. "
-                "Daily mode shares one dungeon per day.",
+                "the light shrinks; when the oil runs out, the dark starts taking your health. Learn the potions, "
+                "outsmart eight creatures and two bosses, and escape alive. You can retreat up the stairs from a boss. "
+                "Score is depth x 1,000 plus gold plus 50 per kill. Daily mode shares one dungeon per day.",
     category="action",
     daily='Daily',
     entry="game:LanternDepths",
