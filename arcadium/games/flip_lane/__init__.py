@@ -91,6 +91,7 @@ INFO = GameInfo(
                 "same colour. Read each incoming gate, flip in time, and keep your combo alive as the rails "
                 "speed up.",
     category="arcade",
+    daily=True,
     entry="game:FlipLane",
     controls=[("Space / Click / Tap", "Swap lanes (also Up / Down / Enter)"), ("Esc / P", "Pause")],
     color=theme.CYAN,

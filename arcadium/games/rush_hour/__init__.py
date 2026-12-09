@@ -76,6 +76,7 @@ INFO = GameInfo(
                 "lanes, squeeze past traffic for close-overtake bonuses, collect coins and hit the horn to push the "
                 "car ahead aside. Drive by day or by headlight at night.",
     category="arcade",
+    daily=True,
     entry="game:RushHour",
     controls=[("Left / Right  (A / D)", "Change lane"), ("Up / Down  (W / S)", "Gas and brake"),
               ("Space", "Honk the car ahead"), ("Click / tap road", "Steer, buttons for the rest"),

@@ -12,7 +12,7 @@ class Field:
     def __init__(self, cols: int, rows: int, mines: int, rng: random.Random | None = None):
         self.cols, self.rows, self.mines = cols, rows, mines
         self.n = cols * rows
-        self.rng = rng or random.Random()
+        self.rng = rng or random.Random(random.getrandbits(32))
         self.mine = [False] * self.n
         self.count = [0] * self.n
         self.state = [HIDDEN] * self.n

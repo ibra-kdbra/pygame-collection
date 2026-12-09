@@ -56,6 +56,9 @@ class App:
         from .hub.overlays import Toast
 
         self.toasts = Toast()
+        from .core.progress import Progress
+
+        self.progress = Progress(self)
         self.audio.warm("hover", "click", "back", "tick", "toggle", "open")
         self._scanlines = None
 
@@ -137,7 +140,10 @@ class App:
         return scene
 
     # ------------------------------------------------------------------ games
-    def launch(self, info, mode: str | None = None, replace: bool = False) -> None:
+    def launch(self, info, mode: str | None = None, replace: bool = False, daily=None) -> None:
+        """Start ``info`` in ``mode``. ``daily`` (a DailyChallenge) seeds the run so it matches every player's."""
+        import random
+
         from .hub.overlays import HelpOverlay
 
         self._end_game_session()
@@ -145,7 +151,10 @@ class App:
         while self.stack and self.stack[-1].overlay:
             self.stack.pop().exit()
         cls = info.load_scene()
+        random.seed(daily.seed if daily is not None else None)
+        self.progress.game_launched()
         scene = cls(self, info, mode)
+        scene.daily = daily
         if replace and self.stack and self.stack[-1] is self.current_game:
             self.replace(scene)
         else:
@@ -162,6 +171,7 @@ class App:
         if self.current_game is not None:
             self.storage.record_play(self.current_game.info.id, self.time - self._game_started_at)
             self.current_game = None
+            self.progress.session_ended()
 
     def back_to_hub(self) -> None:
         self._end_game_session()

@@ -87,6 +87,7 @@ INFO = GameInfo(
     tagline="Smash 20 stages of bricks and chain explosions.",
     description="Slide the paddle, angle each rebound by where the ball lands, and smash twenty handcrafted walls of normal, armoured, steel and explosive bricks. Catch capsules for lasers, multi-ball and more, and dodge the shrink hazard.",
     category="arcade",
+    daily='Endless',
     entry="game:Brickstorm",
     controls=[("Mouse / touch", "Slide the paddle"), ("A D / Arrows", "Slide the paddle"),
               ("Space / Click", "Launch, fire, release"), ("Q / E", "Pick a stage"), ("Esc / P", "Pause")],

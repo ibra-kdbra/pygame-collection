@@ -99,6 +99,7 @@ INFO = GameInfo(
                 "the walls, swap with the next bubble, and watch for bombs, rainbow wilds and stubborn stones. Clear 15 "
                 "handcrafted boards in Puzzle or hold out as long as you can in Arcade.",
     category="puzzle",
+    daily='Arcade',
     entry="game:BubblePop",
     controls=[("Mouse / Touch", "Aim, release to fire"), ("Left / Right", "Rotate the aim"), ("Space / Enter", "Fire"),
               ("Shift / X / Right-click", "Swap with next bubble"), ("G", "Guide: full or short"),

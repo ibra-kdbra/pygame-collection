@@ -127,6 +127,7 @@ INFO = GameInfo(
                 "pops a balloon, and with none left he drifts gently down to a safety net. Pick Animals, Space or Food, "
                 "use a hint when stuck, and keep the streak alive across longer and longer words.",
     category="puzzle",
+    daily=True,
     entry="game:WordRescue",
     controls=[("A-Z", "Guess a letter"), ("Click / Tap", "Press an on-screen key"), ("Arrows + Enter", "Move and pick a key"),
               ("Tab", "Use a hint"), ("Esc", "Pause")],

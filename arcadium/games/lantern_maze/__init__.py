@@ -65,6 +65,7 @@ INFO = GameInfo(
                 "as the oil burns down: grab glowing crystals to refuel, then find the portal to drop to a larger "
                 "floor. A map shows only the corridors you have seen. Hardcore mode drains faster and hides it.",
     category="3d",
+    daily=True,
     entry="game:LanternMaze",
     controls=[("W / S / Up / Down", "Walk"), ("A / D / Left / Right", "Turn"), ("Q / E", "Strafe"),
               ("Tab / M", "Toggle map"), ("Hold screen", "Sides turn, middle walks"), ("Esc / P", "Pause")],

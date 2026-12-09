@@ -104,7 +104,7 @@ class Noughts(GameScene):
         self.humans = {CROSS, NOUGHT} if self.two_player else {CROSS}
         self.names = {CROSS: "Player 1", NOUGHT: "Player 2"} if self.two_player else {CROSS: "You", NOUGHT: "CPU"}
         self.backdrop = Backdrop(colors=(theme.CYAN, theme.VIOLET, theme.PINK), seed=11)
-        self.rng = random.Random()
+        self.rng = random.Random(random.getrandbits(32))
 
         # board geometry (1280x720 canvas)
         if self.ultimate:

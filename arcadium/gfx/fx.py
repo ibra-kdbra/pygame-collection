@@ -18,7 +18,7 @@ class Shake:
         self.trauma = 0.0
         self.strength = strength
         self.max_offset = max_offset
-        self.time = random.random() * 100
+        self.time = random.Random().random() * 100
         self.offset = (0, 0)
 
     def add(self, amount: float) -> None:

@@ -83,6 +83,7 @@ INFO = GameInfo(
                 "friendly geometric creatures. Chain matches for a streak bonus and clear the board quickly for a "
                 "time bonus. Easy gives you a short peek at every card first.",
     category="puzzle",
+    daily='Normal',
     entry="game:PairUp",
     controls=[("Click / Tap", "Flip a card"), ("Arrows / WASD", "Move the cursor"), ("Enter / Space", "Flip the selected card"),
               ("Esc / P", "Pause")],

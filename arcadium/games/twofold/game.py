@@ -63,7 +63,7 @@ class Twofold(GameScene):
         self.goal = L.GOALS[self.n]
         self.cell = BOARD_PX // self.n
         self.tile_px = self.cell - GAPS[self.n]
-        self.rng = random.Random()
+        self.rng = random.Random(random.getrandbits(32))
         self.backdrop = Backdrop(colors=(theme.AMBER, theme.PINK, theme.VIOLET), blob_strength=0.2, seed=9)
         self.grid = L.new_grid(self.n)
         self.ghosts: list = []         # [value, x0, y0, x1, y1, t] tiles sliding into a merge

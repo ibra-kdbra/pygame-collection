@@ -62,6 +62,7 @@ INFO = GameInfo(
                 "sides and leave a gap, so weave through each one, grab the glowing orbs in between and chain them "
                 "for a multiplier. The walls fall faster and the gaps shrink the longer you survive.",
     category="arcade",
+    daily=True,
     entry="game:WallWeaver",
     controls=[("Space / Click / Tap", "Reverse direction"), ("Left / Right", "Set direction"),
               ("Esc / P", "Pause")],

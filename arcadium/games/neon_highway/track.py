@@ -89,7 +89,7 @@ class Track:
     """One stage worth of road plus roadside props and checkpoint gates."""
 
     def __init__(self, stage: int, rng: random.Random | None = None):
-        self.rng = rng or random.Random()
+        self.rng = rng or random.Random(random.getrandbits(32))
         self.stage = stage
         self.palette = PALETTES[(stage - 1) % len(PALETTES)]
         self.curve: list[float] = []

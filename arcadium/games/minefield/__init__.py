@@ -84,6 +84,7 @@ INFO = GameInfo(
                 "them, and open everything else. Your first dig is always safe and opens an area. Click a number "
                 "whose flags match to open all its neighbours at once. Race the clock on three board sizes.",
     category="puzzle",
+    daily='Intermediate',
     entry="game:Minefield",
     controls=[("Click / Space", "Reveal a square or chord"), ("Right-click / F / long-press", "Flag a mine"),
               ("Arrows / WASD", "Move the cursor"), ("E / Tab", "Switch dig and flag mode"), ("Esc / P", "Pause")],

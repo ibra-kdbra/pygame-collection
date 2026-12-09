@@ -84,6 +84,7 @@ INFO = GameInfo(
     description="Tap to flutter your glowing lantern moth between pairs of lit pillars. The gates tighten as day melts "
                 "into night. Scoop up sparks and brush close to the stone for bonuses, but never touch it.",
     category="arcade",
+    daily=True,
     entry="game:Flutter",
     controls=[("Space / Up / Click / Tap", "Flap"), ("Esc / P", "Pause")],
     color=theme.AMBER,

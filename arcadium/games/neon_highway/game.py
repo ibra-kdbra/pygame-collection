@@ -69,7 +69,7 @@ class NeonHighway(GameScene):
                         "nh_eng0", "nh_eng3", "nh_eng7")
         self.r = Renderer()
         self.stage = 1
-        self.track = Track(1, random.Random())
+        self.track = Track(1, random.Random(random.getrandbits(32)))
         self._next_track = None
         self._prep = None
         self.r.set_palette(self.track.palette)
@@ -326,7 +326,7 @@ class NeonHighway(GameScene):
 
     def _prepare_next(self) -> None:
         """Build the next stage ahead of time; its assets are made a piece per frame."""
-        self._next_track = Track(self.stage + 1, random.Random())
+        self._next_track = Track(self.stage + 1, random.Random(random.getrandbits(32)))
         self._prep = self.r.prepare(self._next_track.palette)
 
     def _next_stage(self) -> None:

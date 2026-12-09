@@ -143,6 +143,7 @@ INFO = GameInfo(
                 "its own pip pattern, so you can read the board at a glance. Reach the goal tile (1,024 on the small board, more on the larger ones), then keep going. "
                 "Three undos per game save you from a slip.",
     category="puzzle",
+    daily=True,
     entry="game:Twofold",
     controls=[("Arrows / WASD", "Slide the tiles"), ("Swipe / Drag", "Slide the tiles"),
               ("U / Z", "Undo the last move (3 per game)"), ("Esc / P", "Pause")],

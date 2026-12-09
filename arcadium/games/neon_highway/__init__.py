@@ -89,6 +89,7 @@ INFO = GameInfo(
                 "each checkpoint before time runs out. Every cleared stage loops into a new palette with tighter "
                 "bends and busier lanes. Endless mode drops the clock but gives you only three crashes.",
     category="3d",
+    daily='Endless',
     entry="game:NeonHighway",
     controls=[("Up / W", "Accelerate"), ("Down / S", "Brake"), ("Left / Right", "Steer"),
               ("Hold mouse or touch", "Drive; move sideways to steer"), ("Esc / P", "Pause")],

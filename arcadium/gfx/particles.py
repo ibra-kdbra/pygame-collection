@@ -14,6 +14,9 @@ import pygame
 
 from . import draw
 
+# effects draw from their own generator so they never shift a game's (possibly seeded) randomness
+_RNG = random.Random()
+
 # particle layout: [x, y, vx, vy, life, max_life, size, end_size, color, gravity, drag, kind, glow, spin, angle]
 X, Y, VX, VY, LIFE, MAX, SIZE, END, COLOR, GRAV, DRAG, KIND, GLOW, SPIN, ANG = range(15)
 
@@ -51,13 +54,13 @@ class Particles:
         n = max(1, int(round(count * self.density))) if count else 0
         room = self.limit - len(self.items)
         n = min(n, room)
-        rnd = random.uniform
+        rnd = _RNG.uniform
         for _ in range(n):
             a = math.radians(rnd(angle[0], angle[1]))
             sp = rnd(speed[0], speed[1])
             lf = rnd(life[0], life[1])
             sz = rnd(size[0], size[1])
-            c = random.choice(colors) if colors else color
+            c = _RNG.choice(colors) if colors else color
             px = x + (rnd(-spread, spread) if spread else 0)
             py = y + (rnd(-spread, spread) if spread else 0)
             self.items.append([px, py, math.cos(a) * sp, math.sin(a) * sp, lf, lf, sz, end_size * sz if end_size else 0.0,

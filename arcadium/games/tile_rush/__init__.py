@@ -70,6 +70,7 @@ INFO = GameInfo(
     description="Hop across a grid to the glowing star tile. Every tile you leave crumbles into a pit, so never double "
                 "back. Spinning blades sweep the board and punish dawdlers. Each star rebuilds the floor.",
     category="arcade",
+    daily=True,
     entry="game:TileRush",
     controls=[("Arrows / WASD", "Hop one tile"),
               ("Click / Tap a tile", "Hop there (finds a safe path)"),
