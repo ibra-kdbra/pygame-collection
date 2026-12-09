@@ -86,7 +86,7 @@ INFO = GameInfo(
     category="puzzle",
     daily='Intermediate',
     entry="game:Minefield",
-    controls=[("Click / Space", "Reveal a square or chord"), ("Right-click / F / long-press", "Flag a mine"),
+    controls=[("Click / Space", "Reveal a square or chord"), ("Right-click / F / long-press on touch", "Flag a mine"),
               ("Arrows / WASD", "Move the cursor"), ("E / Tab", "Switch dig and flag mode"), ("Esc / P", "Pause")],
     color=theme.ORANGE,
     thumbnail=thumbnail,

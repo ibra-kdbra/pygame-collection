@@ -422,9 +422,8 @@ class Blockfall(GameScene):
         inp = self.input
         if not self.started:
             if inp.any_pressed() or self.vpressed:
-                self.started = True
-            else:
-                return
+                self.started = True   # the key that starts the run is not also a move (Space would hard drop)
+            return
         self.run_time += dt
         if self.ultra:
             self.time_left -= dt
@@ -450,6 +449,8 @@ class Blockfall(GameScene):
         left_h, right_h = self._held("left"), self._held("right")
         if self._act("hold"):
             self._hold()
+            if self.piece is None:      # the held piece could not spawn: the run just ended
+                return
         # horizontal movement with DAS / ARR; the most recent press wins
         if left_p:
             self.das_dir, self.das_t, self.arr_t = -1, 0.0, 0.0
