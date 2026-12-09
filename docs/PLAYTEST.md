@@ -181,6 +181,120 @@ crude bot crashing about ten times was still alive at five minutes with
 - A checkpoint reached after the clock ran out no longer adds time.
 - The same bots now run out of time on stages 4-5 (244-335 s).
 
+### Orbit Dash
+
+The first dash was a coin flip: rings stayed frozen until the first tap, and
+43 of 100 runs died within about 1.5 s of it. Every level-up reshuffled the
+rings while the rider was still flying, which caused most deaths even for a
+careful bot.
+
+- An aim line sweeps round the hub and a tap dashes along it. Targets sit in
+  three lanes worth 1, 2 and 3 points, and farther lanes are harder to reach.
+- Rings move from the first frame, so you can wait for a gap. A level-up
+  keeps the ring positions and slides new hazards in before arming them.
+- Each level adds one new thing: more hazards, reversing rings, gates, an
+  outer-ring hazard. Grazing a hazard earns a thread bonus, paid once you
+  land safely.
+- A target that runs out is a miss (three allowed on Normal, two on Hard),
+  so idling ends the run.
+- On Normal, a first dash that ignores the hazards is now lethal 7.5% of
+  the time (was 43%). A careful bot is never killed by a hazard.
+
+### Spin Cycle
+
+The whole arm cut lines, so never tapping was the best way to score: an
+idle player reached the top multiplier in under 30 seconds.
+
+- Only the tip cuts. Most new lines start off the path the arm is already
+  sweeping, so you score by tapping to reverse onto them.
+- Dotted guides show where the tip will go, with and without a tap.
+- Reversing costs two multiplier steps instead of resetting it. Cuts in a
+  row build a chain, and gold and orbiting lines add variety.
+- Incoming balls get a longer warning, never spawn beside the tip, and
+  arrive later in the run.
+- Idle play now scores about a fifth of what a cut-seeking bot does and
+  dies first. Bots that dodge well survive about 100 s, the length of the
+  test.
+
+### Ring Drift
+
+Grabbing the wrong shape cost nothing but the combo, so the colour rule
+could be ignored: a bot that only dodged scored as much as a colour-aware
+one and lasted twice as long. Nothing changed after 150 seconds.
+
+- A wrong shape lights a hazard arc on that spot after a short warning.
+- A large "Grab" tile shows the shape cycle. Wanted dots are bigger and
+  glow, and the shape you need is always on the ring.
+- Dots start drifting at 30 s, a fourth shape joins at 55 s (40 s on Hard),
+  and wider and twin sweepers follow. Speeds ramp until 240 s.
+- The dodge-only bot now scores 29 to the colour-aware bot's 42.
+
+### Dots & Boxes
+
+The CPU never declined boxes or played for chain parity, and a simple
+endgame bot beat it 32-3. Keyboard play needed two presses per line, and
+nothing warned you before you handed over a box.
+
+- A new Smart CPU plays for chain parity, declines the last two boxes when
+  that keeps control, and solves the endgame exactly. The old CPU stays as
+  Easy, giving four CPU modes plus two players.
+- Smart beat the old CPU 37-0 (three draws) and the endgame bot 34-5. Its
+  search is spread across frames, so a move never takes more than a few
+  milliseconds of any one frame.
+- Arrow keys move line to line and Tab jumps to the next free line.
+- A line that would give away a box is tinted red with "Gives N".
+- Forced captures play out quickly, so a long chain takes about 2 s, not 6.
+- Saved bests from the old mode names carry over to the Easy CPU modes.
+
+### Paddle Duel
+
+Easy lost to anyone who followed the ball. Hard against a good player
+stalled: the ball hit its speed cap and rallies ran past 150 hits, so many
+matches never finished. Each point also cost 3.5 s of waiting.
+
+- Easy, standard and Hard CPUs that differ in reaction time, aim and
+  paddle speed. The CPU's aim gets shakier as a rally runs long.
+- From the sixth hit of a rally, both paddles shrink, down to 45% by hit 18.
+- Swiping the paddle as you hit now curves the ball's flight.
+- The wait between points is about 2 s instead of 3.5 s.
+- A strong bot against Hard now always finishes, winning 7-1 on average in
+  about four minutes, with its longest rally down from 178 to 43.
+
+### Word Rescue
+
+The ramp ran backwards: words got longer, and longer words are easier to
+guess. One lost word ended the run, yet a careful player almost never lost
+one, so runs were endless. The list had only 275 words.
+
+- Words are ranked by how hard they are to guess, and the run moves up that
+  ranking. Balloons per word drop from six to five, then four.
+- Three lives: a lost word costs one and a perfect word wins one back.
+- About 1,030 words in six categories: Animals, Space, Food, Nature, Home and
+  Travel, each playable on its own or mixed.
+- The score rewards balloons kept, clean words, difficulty and streaks
+  rather than word length.
+- A bot that always picks the best letter used to clear 200 words without a
+  loss; its runs now end after a median of about 28 words.
+
+### Ember Depths
+
+Running out of lantern oil did nothing except shrink the light. The floor-5
+boss killed about half the bots, and the log cut messages short and repeated
+"Can't walk there".
+
+- At zero oil, the dark takes one health every five turns and stops health
+  regenerating. A countdown warns you first, oil is a little more plentiful,
+  and flasks you have seen stay on the map.
+- The stairs above a boss warn you once and the floor before holds a
+  healing flask. You can retreat upstairs from a boss, which then recovers
+  half its lost health.
+- Bosses raise their weapon a turn before they strike, so you can step out
+  of reach, and a boss health bar shows during the fight.
+- The log shows five wrapped lines, bumping a wall no longer floods it, and
+  hits show bigger damage numbers. The results screen breaks the score down.
+- With a typical kit, the dodging bot's wins against the Warden rose from 21
+  to 51 of 60 fights.
+
 ## Notes for later
 
 Findings not acted on yet, kept so they are not lost:
@@ -211,3 +325,6 @@ Findings not acted on yet, kept so they are not lost:
 - **Blockfall:** inputs during the line-clear delay are dropped (no initial rotation or hold buffering).
 - **Astro Drift:** waves vary little after wave 6.
 - **Circuit Siege:** early waves are trivial.
+- **Ember Depths:** the Glim Mage's bolt ignores armour and is the top killer on floors 4-9.
+- **Word Rescue:** Space has the smallest list (123 words), so it repeats soonest.
+- **Spin Cycle:** a player who only taps to dodge still scores about 85% of a cut-seeker; the gap could be wider.

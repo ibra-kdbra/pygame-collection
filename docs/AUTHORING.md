@@ -26,14 +26,15 @@ def thumbnail(surf, t):
 INFO = GameInfo(
     id="orbit_dash",                 # == folder name, snake_case
     title="Orbit Dash",               # original name — never a trademark
-    tagline="Thread the needle between orbiting hazards.",   # <= 50 chars
+    tagline="Aim, time the gap, dash through the rings.",   # <= 50 chars
     description="2-4 sentences: goal, twist, what makes it fun.",
     category="arcade",                # arcade | action | puzzle | classic | 3d
     entry="game:OrbitDash",           # module:Class inside the package
-    controls=[("Space / Click / Tap", "Dash"), ("Esc / P", "Pause")],
+    controls=[("Space / Click / Tap", "Dash along the aim line"), ("Esc / P", "Pause")],
     color=theme.PINK,                 # the game's accent colour
     thumbnail=thumbnail,
     modes=["Normal", "Hard"],         # optional; each mode keeps its own best score
+    old_modes={},                     # renamed modes {"old name": "new name"} so saved bests move over
     score_label="Score",              # e.g. "Time", "Moves", "Wave"
     higher_is_better=True,            # False for times / move counts
     format_score=None,                # e.g. lambda v: f"{v:.1f}s"
@@ -44,12 +45,13 @@ INFO = GameInfo(
     replaces="Arc Dash",              # legacy title it replaces (docs only), or None
     year_style="One-tap timing game", # short genre note shown in the launcher
     short_title="",                   # optional shorter name if the title is too long for a card
-    daily=False,                      # daily challenge: False = not in the rotation,
+    daily=True,                       # daily challenge: False = not in the rotation,
                                       #   True = default mode, "Endless" = that mode
     achievements=[                    # 3-5 trophies, see "Trophies" below
-        Achievement("first_orbit", "Liftoff", "Pass your first gate."),
-        Achievement("score_50", "Steady hands", "Score 50 in Normal."),
-        Achievement("no_dash", "Coasting", "Score 10 without dashing.", secret=True),
+        Achievement("first_contact", "First contact", "Collect a target."),
+        Achievement("in_rhythm", "In rhythm", "Collect 10 targets in a row."),
+        Achievement("hard_nerves", "Hard orbit", "Score 60 in Hard."),
+        Achievement("needle", "Eye of the needle", "Bank a +3 thread bonus on one dash.", secret=True),
     ],
 )
 ```
@@ -58,7 +60,7 @@ INFO = GameInfo(
 
 ### Trophies
 
-Award one from the scene with `self.unlock("first_orbit")`. It is safe to call
+Award one from the scene with `self.unlock("first_contact")`. It is safe to call
 every frame (only the first call counts), the toast and sound are handled for
 you, and `self.unlocked(id)` tells you whether the player already has it.
 
