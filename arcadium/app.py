@@ -65,6 +65,9 @@ class App:
         from .hub.overlays import Toast
 
         self.toasts = Toast()
+        if self.gpu is not None and getattr(self, "_gpu_slow", False):
+            self.toasts.show("GPU effects are running without a graphics card and may be slow", theme.AMBER,
+                             "info", 5.0)
         from .core.progress import Progress
 
         self.progress = Progress(self)
@@ -117,6 +120,8 @@ class App:
             gpu.bloom_passes = False
             gpu.set(bloom=0.0, vignette=0.0)
         print(f"GPU effects on: {gpu.info.get('renderer')} / {gpu.info.get('version')}")
+        renderer = str(gpu.info.get("renderer", "")).lower()
+        self._gpu_slow = any(k in renderer for k in ("swiftshader", "llvmpipe", "softpipe", "software"))
         return True
 
     def _open_window(self) -> pygame.Surface:
@@ -147,9 +152,10 @@ class App:
 
         Also tells the shared backgrounds whether the GPU draws the vignette.
         """
-        from .gfx import fx
+        from .gfx import fx, three
 
         fx.GPU["vignette"] = self.gpu is not None
+        three.GPU = self.gpu
         inp = getattr(self, "input", None)
         if inp is not None:
             inp.map_pos = self.gpu.to_frame if self.gpu is not None else None
@@ -222,10 +228,15 @@ class App:
     def top(self) -> Scene | None:
         return self.stack[-1] if self.stack else None
 
+    def snapshot(self) -> pygame.Surface:
+        """A copy of the last frame as players saw it before effects (with GPU 3D composed in)."""
+        scene = self.gpu.read_scene() if self.gpu is not None else None
+        return scene if scene is not None else self.screen.copy()
+
     def _begin_fade(self, duration: float = 0.35) -> None:
         if self.headless or not self.stack:
             return
-        self._fade_from = self.screen.copy()
+        self._fade_from = self.snapshot()
         self._fade_t = 0.0
         self._fade_dur = 0.18 if self.settings["reduced_motion"] else duration
 

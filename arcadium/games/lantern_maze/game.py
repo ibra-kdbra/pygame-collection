@@ -527,6 +527,8 @@ class LanternMaze(GameScene):
             surf.blit(self._tmp, (ox, oy))
         else:
             pygame.transform.scale(view, surf.get_size(), surf)
+            if surf.get_flags() & pygame.SRCALPHA:      # scaling copies the view's empty alpha byte
+                surf.fill((0, 0, 0, 255), special_flags=pygame.BLEND_RGBA_MAX)
         self._draw_portal_glow(surf)
         self._draw_lantern(surf)
         self._draw_hud(surf)

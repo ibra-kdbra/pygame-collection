@@ -28,7 +28,7 @@ class Overlay(Scene):
         self.backdrop = None
         self._settled = None
         if self.blur:
-            snap = app.screen.copy()
+            snap = app.snapshot()
             self.backdrop = draw.blurred(snap, 14, 0.25)
             # Once fully shown, the blurred and dimmed frame is one opaque blit and the
             # frozen scene underneath no longer needs drawing at all.
