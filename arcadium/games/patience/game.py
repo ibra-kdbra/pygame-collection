@@ -1069,7 +1069,8 @@ class Patience(GameScene):
         box = hud.stat(surf, pygame.Rect(x, 336, 128, 74), "Home", f"{placed} / 52", size=18)
         hud.bar(surf, pygame.Rect(box.x + 14, box.y + 60, box.w - 28, 5), placed / 52)
         info = hud.tile(surf, pygame.Rect(x, 422, 128, 70))
-        for dx, label, n in ((-30, "STOCK", len(self.st.stock)), (30, "WASTE", len(self.st.waste))):
+        pygame.draw.line(surf, theme.BORDER, (info.centerx, info.y + 12), (info.centerx, info.bottom - 12))
+        for dx, label, n in ((-32, "STOCK", len(self.st.stock)), (32, "WASTE", len(self.st.waste))):
             draw_vtext(surf, label, (info.centerx + dx, info.y + 18), 10, theme.TEXT_FAINT, anchor="center",
                        weight=1.05)
             draw_vtext(surf, str(n), (info.centerx + dx, info.y + 44), 20, theme.TEXT, anchor="center", weight=1.15)
