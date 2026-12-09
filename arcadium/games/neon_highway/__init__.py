@@ -85,19 +85,21 @@ INFO = GameInfo(
     id="neon_highway",
     title="Neon Highway",
     tagline="Race the clock through a synthwave sunset.",
-    description="Hammer the throttle down an endless neon road of curves and hills, thread through traffic and hit "
-                "each checkpoint before time runs out. Every cleared stage loops into a new palette with tighter "
-                "bends and busier lanes. Endless mode drops the clock but gives you only three crashes.",
+    description="Drive an endless neon road of curves and hills, thread through traffic and hit each checkpoint "
+                "before the clock runs out. Crashes cost seconds, bends need you to lift off, and every stage "
+                "tightens the clock. Endless drops the timer: three crashes end the run, and chains of close "
+                "passes multiply your score.",
     category="3d",
     daily='Endless',
     entry="game:NeonHighway",
     controls=[("Up / W", "Accelerate"), ("Down / S", "Brake"), ("Left / Right", "Steer"),
-              ("Hold mouse or touch", "Drive; move sideways to steer"), ("Esc / P", "Pause")],
+              ("C", "Toggle auto-throttle"), ("Hold mouse or touch", "Drive; move sideways to steer"),
+              ("Esc / P", "Pause")],
     color=theme.PINK,
     thumbnail=thumbnail,
     modes=["Arcade", "Endless"],
-    score_label="Distance",
-    format_score=lambda v: f"{v:.1f} km",
+    score_label="Score",
+    format_mode_score=lambda v, mode: f"{v:.1f} km" if mode == "Arcade" else f"{int(v):,}",
     music="retro",
     order=20,
     year_style="Pseudo-3D arcade racer",

@@ -62,13 +62,16 @@ INFO = GameInfo(
     title="Lantern Maze",
     tagline="Walk the dark halls before your lantern dies.",
     description="Explore a fresh maze on every floor in first person, lit only by your lantern. The light shrinks "
-                "as the oil burns down: grab glowing crystals to refuel, then find the portal to drop to a larger "
-                "floor. A map shows only the corridors you have seen. Hardcore mode drains faster and hides it.",
+                "as the oil burns: walk into glowing crystals to refuel and follow the portal's hum to the exit. "
+                "Mazes grow, then gain loops, pillared halls and dark floors. Hardcore burns oil 20% faster, "
+                "gives 10% less from crystals, and removes the map and the portal glow.",
     category="3d",
     daily=True,
     entry="game:LanternMaze",
-    controls=[("W / S / Up / Down", "Walk"), ("A / D / Left / Right", "Turn"), ("Q / E", "Strafe"),
-              ("Tab / M", "Toggle map"), ("Hold screen", "Sides turn, middle walks"), ("Esc / P", "Pause")],
+    controls=[("W / S / Up / Down", "Walk"), ("A / D", "Strafe"), ("Left / Right / Q / E", "Turn"),
+              ("Space / X", "Turn around"), ("Hold mouse or touch", "Walk; drag sideways to steer"),
+              ("Screen edges", "Turn"), ("Right mouse drag", "Look around"), ("Tab / M", "Toggle map"),
+              ("Esc / P", "Pause")],
     color=theme.AMBER,
     thumbnail=thumbnail,
     modes=["Explorer", "Hardcore"],
@@ -79,8 +82,8 @@ INFO = GameInfo(
     achievements=[
         Achievement("first_crystal", "Spark of light", "Pick up your first crystal."),
         Achievement("crystal_chain", "Magpie", "Collect 3 crystals, each within 4 seconds of the last."),
-        Achievement("deep_delver", "Deep delver", "Reach floor 8 in Explorer."),
-        Achievement("hardcore_dive", "Blind descent", "Reach floor 5 in Hardcore."),
+        Achievement("deep_delver", "Deep delver", "Reach floor 10 in Explorer."),
+        Achievement("hardcore_dive", "Blind descent", "Reach floor 6 in Hardcore."),
         Achievement("close_call", "Last flicker", "Step into a portal with the lantern almost out.", secret=True),
     ],
 )
