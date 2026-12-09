@@ -565,6 +565,7 @@ class Brickstorm(GameScene):
         cx, cy = self.brick_rect(br).center
         self.hitstop(0.045)
         self.shake.add(0.3)
+        self.shockwave(cx, cy, 0.9)
         self.flash.trigger((255, 190, 120), 0.18)
         self.audio.play("explode", 0.55, pitch=1.2, cooldown=0.04)
         self.particles.emit(cx, cy, 1, theme.AMBER, kind="ring", size=(BW * 1.7,) * 2, end_size=0.15,

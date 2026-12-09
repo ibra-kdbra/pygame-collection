@@ -90,6 +90,7 @@ INFO = GameInfo(
                 "is sliced off and tumbles away, so the tower narrows with every sloppy drop. Land dead centre to "
                 "chain perfects, win slab size back and climb through a sky that darkens into space.",
     category="3d",
+    post_fx={'bloom': 0.4, 'threshold': 0.78, 'white': 0.1},
     daily=True,
     entry="game:SkylineStack",
     controls=[("Space / Enter / Click / Tap", "Drop the slab"), ("Esc / P", "Pause")],

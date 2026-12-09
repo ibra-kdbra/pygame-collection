@@ -66,6 +66,7 @@ INFO = GameInfo(
                 "Mazes grow, then gain loops, pillared halls and dark floors. Hardcore burns oil 20% faster, "
                 "gives 10% less from crystals, and removes the map and the portal glow.",
     category="3d",
+    post_fx={'bloom': 0.7, 'threshold': 0.5, 'white': 0.3, 'vignette': 0.45, 'contrast': 1.06},
     daily=True,
     entry="game:LanternMaze",
     controls=[("W / S / Up / Down", "Walk"), ("A / D", "Strafe"), ("Left / Right / Q / E", "Turn"),

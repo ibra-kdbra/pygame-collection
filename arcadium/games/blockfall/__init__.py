@@ -151,6 +151,7 @@ INFO = GameInfo(
                 "T-spins for big bonuses, and keep up as gravity climbs. Marathon runs to 150 lines; Ultra is a "
                 "two-minute score attack.",
     category="puzzle",
+    post_fx={'bloom': 0.7, 'spread': 1.15},
     daily='Ultra',
     entry="game:Blockfall",
     controls=[("Left / Right", "Move (hold to slide)"), ("Down", "Soft drop"), ("Space", "Hard drop"),

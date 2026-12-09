@@ -53,6 +53,7 @@ INFO = GameInfo(
                 "minutes the pace keeps climbing and the dunes throw drone pairs, quick double hops and sinkholes at "
                 "you. Some say typing certain words mid-run does something strange.",
     category="arcade",
+    post_fx={'bloom': 0.25, 'threshold': 0.92, 'white': 0.05, 'vignette': 0.15},
     daily=True,
     entry="game:DuneRunner",
     controls=[("Space / Up / W", "Jump (hold to go higher and farther)"),

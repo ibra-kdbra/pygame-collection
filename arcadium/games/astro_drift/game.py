@@ -384,6 +384,7 @@ class AstroDrift(GameScene):
         self.alive = False
         x, y = self.sx, self.sy
         self.shake.add(0.8)
+        self.shockwave(x, y, 1.3)
         self.hitstop(0.09)
         self.flash.trigger(theme.RED, 0.3)
         self.audio.play("explode", 0.9)

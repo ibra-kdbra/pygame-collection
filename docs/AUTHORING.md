@@ -35,6 +35,7 @@ INFO = GameInfo(
     thumbnail=thumbnail,
     modes=["Normal", "Hard"],         # optional; each mode keeps its own best score
     old_modes={},                     # renamed modes {"old name": "new name"} so saved bests move over
+    post_fx={"bloom": 0.95},          # GPU effects over the category's look, see docs/GPU.md
     score_label="Score",              # e.g. "Time", "Moves", "Wave"
     higher_is_better=True,            # False for times / move counts
     format_score=None,                # e.g. lambda v: f"{v:.1f}s"
@@ -57,6 +58,14 @@ INFO = GameInfo(
 ```
 
 `Achievement` comes from `..base` too.
+
+### GPU effects
+
+When a player turns on GPU effects, every frame goes through bloom, colour
+grading and a vignette, with the look set by `post_fx` (see
+[GPU.md](GPU.md)). Call `self.shockwave(x, y, strength)` at big moments
+(explosions, a boss falling). It is safe to call whether or not the effects
+are on. Screen shake becomes a chromatic jolt on its own.
 
 ### Trophies
 

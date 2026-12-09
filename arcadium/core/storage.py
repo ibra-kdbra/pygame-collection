@@ -295,6 +295,7 @@ class Settings:
         "reduced_motion": False,
         "particles": 1.0,  # 0.25 .. 1.0 density
         "crt": False,
+        "gpu": False,      # GPU effects (OpenGL / WebGL shaders)
     }
 
     def __init__(self, storage: Storage):

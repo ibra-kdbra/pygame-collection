@@ -49,6 +49,8 @@ class Input:
 
         self.mouse_pos = (0, 0)
         self.mouse_rel = (0, 0)
+        # Maps a window position onto the 1280x720 frame when SDL does not (the OpenGL window).
+        self.map_pos = None
         self.mouse_held: set[int] = set()
         self.mouse_pressed: set[int] = set()
         self.mouse_released: set[int] = set()
@@ -145,21 +147,22 @@ class Input:
         elif t == pygame.TEXTINPUT:
             self.text += e.text
         elif t == pygame.MOUSEMOTION:
-            self.mouse_pos = e.pos
+            self.mouse_pos = self._pos(e.pos)
             rx, ry = self.mouse_rel
-            self.mouse_rel = (rx + e.rel[0], ry + e.rel[1])
+            dx, dy = self._rel(e.rel)
+            self.mouse_rel = (rx + dx, ry + dy)
             self.mouse_moved = True
             if not getattr(e, "touch", False) and (abs(e.rel[0]) + abs(e.rel[1]) > 1):
                 self.last_device = "mouse"
         elif t == pygame.MOUSEBUTTONDOWN:
-            self.mouse_pos = e.pos
+            self.mouse_pos = self._pos(e.pos)
             if e.button in (4, 5):  # legacy wheel buttons, handled by MOUSEWHEEL
                 return
             self.mouse_held.add(e.button)
             self.mouse_pressed.add(e.button)
             self.last_device = "touch" if getattr(e, "touch", False) else "mouse"
         elif t == pygame.MOUSEBUTTONUP:
-            self.mouse_pos = e.pos
+            self.mouse_pos = self._pos(e.pos)
             if e.button in (4, 5):
                 return
             self.mouse_held.discard(e.button)
@@ -235,6 +238,19 @@ class Input:
             if rect.collidepoint(x, y):
                 return fid
         return None
+
+    def _pos(self, pos):
+        if self.map_pos is None:
+            return pos
+        x, y = self.map_pos(pos)
+        return (round(x), round(y))
+
+    def _rel(self, rel):
+        if self.map_pos is None:
+            return rel
+        ox, oy = self.map_pos((0, 0))
+        x, y = self.map_pos(rel)
+        return (round(x - ox), round(y - oy))
 
     @staticmethod
     def finger_pos(event) -> tuple[float, float]:

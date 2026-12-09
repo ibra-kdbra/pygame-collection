@@ -242,6 +242,7 @@ class HexPulse(GameScene):
         px, py = self._player_screen()
         self.hitstop(0.1)
         self.shake.add(0.7)
+        self.shockwave(px, py, 1.3)
         self.flash.trigger(theme.RED, 0.3)
         self.particles.burst(px, py, theme.WHITE, 24, 1.2, colors=[theme.WHITE, self.accent, theme.RED])
         self.particles.emit(px, py, 8, theme.WHITE, speed=(80, 300), life=(0.4, 0.9), size=(2, 4), kind="square",

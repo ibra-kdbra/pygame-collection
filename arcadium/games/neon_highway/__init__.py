@@ -90,6 +90,7 @@ INFO = GameInfo(
                 "tightens the clock. Endless drops the timer: three crashes end the run, and chains of close "
                 "passes multiply your score.",
     category="3d",
+    post_fx={'bloom': 0.7, 'spread': 1.25, 'threshold': 0.62, 'saturation': 1.08, 'aberration': 0.4},
     daily='Endless',
     entry="game:NeonHighway",
     controls=[("Up / W", "Accelerate"), ("Down / S", "Brake"), ("Left / Right", "Steer"),
