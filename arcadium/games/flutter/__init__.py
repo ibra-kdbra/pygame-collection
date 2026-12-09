@@ -81,14 +81,17 @@ INFO = GameInfo(
     id="flutter",
     title="Flutter",
     tagline="Flap through the lit gates.",
-    description="Tap to flutter your glowing lantern moth between pairs of lit pillars. The gates tighten as day melts "
-                "into night. Scoop up sparks and brush close to the stone for bonuses, but never touch it.",
+    description="Tap to flutter your glowing lantern moth between pairs of lit pillars. Every gate scores 10; sparks "
+                "and close brushes with the stone add small bonuses. The gaps keep tightening, later gates bob up "
+                "and down, gusts push you about, and at night the stone fades away so you read each gap by its "
+                "lit lips (sparks are worth double then). Hard starts narrower and faster.",
     category="arcade",
     daily=True,
     entry="game:Flutter",
     controls=[("Space / Up / Click / Tap", "Flap"), ("Esc / P", "Pause")],
     color=theme.AMBER,
     thumbnail=thumbnail,
+    modes=["Normal", "Hard"],
     score_label="Score",
     music="calm",
     order=40,
