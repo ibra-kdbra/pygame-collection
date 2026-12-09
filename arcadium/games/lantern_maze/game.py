@@ -8,7 +8,8 @@ import random
 import pygame
 
 from ...config import HEIGHT, WIDTH
-from ...core.tween import clamp, damp, lerp
+from ...core.input import PAD_DOWN, PAD_LB, PAD_LEFT, PAD_RB, PAD_RIGHT, PAD_UP, STICK_DEADZONE
+from ...core.tween import clamp, damp
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_text, draw_vtext
 from ...ui import hud
@@ -20,13 +21,21 @@ from .render import Caster
 VW, VH = 320, 180            # internal view size (scaled 4x to the screen)
 SPEED = 3.0                  # units per second
 STRAFE = 2.4
-TURN = 2.3                   # radians per second
+TURN = 3.0                   # radians per second on keys, sticks and the screen edges
+MOUSE_TURN = 0.0045          # radians per pixel of drag
+SPIN_RATE = math.pi / 0.2    # the quick 180 takes a fifth of a second
+EDGE = WIDTH * 0.22          # width of the screen-edge turning bands for mouse and touch
+HUM_RANGE = 20.0             # how far away the portal can be heard
+GLOW_RANGE = 11.0            # how close before the portal's glow shows at the screen edge
 RADIUS = 0.22                # player collision radius
 MAX_FUEL = 100.0
+DEEP_TROPHY_FLOOR = 10       # Explorer
+HARD_TROPHY_FLOOR = 6        # Hardcore, where there is no map
 WARM = (255, 190, 96)
 CRYSTAL_COLORS = ((70, 214, 255), (255, 196, 70))
 MAP_BOX = pygame.Rect(WIDTH - 32 - 210, 184, 210, 210)
 MAP_BTN = pygame.Rect(WIDTH - 32 - 150, 142, 150, 32)
+TURN_BTN = pygame.Rect(24, 140, 150, 32)
 
 SFX = {
     "lm_drip": dict(wave="sine", freq=1700, freq_end=620, duration=0.12, attack=0.001, decay=0.06, sustain=0.0,
@@ -37,9 +46,29 @@ SFX = {
                     release=0.03, volume=0.35, lowpass=0.12),
     "lm_shimmer": dict(wave="sine", freq=2300, freq_end=3300, duration=0.22, attack=0.01, decay=0.1, sustain=0.2,
                        release=0.1, volume=0.13, vibrato=0.3, vibrato_rate=14),
+    "lm_hum": dict(wave="sine", freq=196, freq_end=262, duration=0.45, attack=0.06, decay=0.15, sustain=0.4,
+                   release=0.2, volume=0.3, vibrato=0.25, vibrato_rate=5),
     "lm_flame": dict(wave="noise", freq=800, freq_end=300, duration=0.5, attack=0.02, decay=0.2, sustain=0.2,
                      release=0.25, volume=0.22, lowpass=0.1),
 }
+
+
+def lerp_edge(k: float) -> float:
+    """Edge-band turn strength: gentle at the inner edge of the band, full speed at the screen edge."""
+    return 0.45 + 0.55 * clamp(k)
+
+
+def drain_rate(floor: int, hard: bool) -> float:
+    """Oil burned per second. It creeps up for 16 floors, then stays put so late floors test skill, not a fixed floor."""
+    return (1.0 + 0.015 * min(floor, 16)) * (1.2 if hard else 1.0)
+
+
+def crystal_fuel(big: bool, hard: bool) -> float:
+    return (24 if big else 10) * (0.9 if hard else 1.0)
+
+
+def portal_fuel(hard: bool, floor: int = 1) -> float:
+    return 25 * (0.9 if hard else 1.0)
 
 
 class LanternMaze(GameScene):
@@ -60,6 +89,13 @@ class LanternMaze(GameScene):
         self.show_map = not self.hard
         self.flare = 0.0             # brief extra light when a crystal is picked up
         self.turn_v = self.fwd_v = self.str_v = 0.0
+        self.spin = 0.0              # radians left in a quick 180
+        self.hum_t = 0.0
+        self.hint = self.hint_key = ""
+        self.hint_t = 0.0
+        self.hints_done: set[str] = set()
+        self.exit_bearing = 0.0
+        self.exit_close = 0.0        # 0 far .. 1 on top of the portal (drives the hum and the edge glow)
         self.walk_phase = 0.0
         self.combo_t = 0.0
         self.combo = 0
@@ -99,10 +135,11 @@ class LanternMaze(GameScene):
         for _ in range(28):
             self._respawn_mote(self._new_mote())
         self._reveal()
-        if self.floor >= (5 if self.hard else 8):
+        if self.floor >= (HARD_TROPHY_FLOOR if self.hard else DEEP_TROPHY_FLOOR):
             self.unlock("hardcore_dive" if self.hard else "deep_delver")
         self.banner_text = f"Floor {self.floor}"
-        self.banner_sub = "Find the portal" if self.floor <= 2 else ""
+        self.banner_sub = "Find the portal" if self.floor <= 2 else ("Low light, extra crystals" if lv.dim else "")
+        self.hint_t = 0.0
         self.banner_t = 2.2
 
     def _new_mote(self):
@@ -124,7 +161,7 @@ class LanternMaze(GameScene):
     # ------------------------------------------------------------------ helpers
     @property
     def drain(self) -> float:
-        return (1.0 + 0.03 * min(self.floor, 25)) * (1.4 if self.hard else 1.0)
+        return drain_rate(self.floor, self.hard)
 
     def light_radius(self) -> float:
         f = clamp(self.fuel / MAX_FUEL)
@@ -136,6 +173,8 @@ class LanternMaze(GameScene):
             r *= 1 + 0.025 * math.sin(self.time * 9.1) + 0.015 * math.sin(self.time * 23.7)
         if self.state == "dying":
             r *= max(0.12, 1 - self.state_t / 1.4)
+        if self.level.dim:
+            r *= 0.8
         return max(0.8, r)
 
     def _blocked(self, x: float, y: float) -> bool:
@@ -181,39 +220,61 @@ class LanternMaze(GameScene):
 
     # ------------------------------------------------------------------ input
     def _read_input(self):
+        """Return (turn, move, strafe, look): analog -1..1 values plus a direct look angle from dragging."""
         inp = self.input
-        ax, ay = inp.axis()
-        turn = ax + inp.right_axis()[0]
-        move = -ay
-        strafe = (inp.key_held(pygame.K_e) - inp.key_held(pygame.K_q)) * 1.0
+        kh = inp.key_held
+        # WASD walks and strafes, arrows (and Q / E) turn, like most first-person games
+        move = float((kh(pygame.K_w) or kh(pygame.K_UP)) - (kh(pygame.K_s) or kh(pygame.K_DOWN)))
+        strafe = float(kh(pygame.K_d) - kh(pygame.K_a))
+        turn = float(kh(pygame.K_RIGHT) - kh(pygame.K_LEFT) + kh(pygame.K_e) - kh(pygame.K_q))
+        # gamepad: left stick walks and strafes, right stick or bumpers turn, d-pad walks and turns
+        lx, ly = inp.axes[0], inp.axes[1]
+        if abs(lx) > STICK_DEADZONE or abs(ly) > STICK_DEADZONE:
+            strafe += lx
+            move -= ly
+        held = inp.held_pad
+        move += (PAD_UP in held) - (PAD_DOWN in held)
+        turn += (PAD_RIGHT in held) - (PAD_LEFT in held) + (PAD_RB in held) - (PAD_LB in held) + inp.right_axis()[0]
+        look = 0.0
         # pointer: fresh presses only, so the click that launched the game never walks the player
-        if inp.clicked(1):
+        fresh = inp.clicked(1)
+        if fresh:
             self._ptr_active = True
-            if not self.hard and MAP_BTN.collidepoint(inp.mouse_pos):
+            if self.state == "play" and TURN_BTN.collidepoint(inp.mouse_pos) and inp.last_device in ("mouse", "touch"):
+                self._ptr_active = False
+                self.spin = math.pi if self.started else 0.0
+            elif not self.hard and MAP_BTN.collidepoint(inp.mouse_pos):
                 self._ptr_active = False
                 self._toggle_map()
         if not inp.mouse_down(1):
             self._ptr_active = False
         self.ptr_zone = None
+        drag = 0.0 if fresh else clamp(inp.mouse_rel[0], -120, 120) * MOUSE_TURN
         if self._ptr_active:
             mx, my = inp.mouse_pos
-            third = WIDTH / 3
-            if mx < third:
-                turn -= lerp(0.55, 1.0, clamp((third - mx) / third))
+            if mx < EDGE:
+                turn -= lerp_edge((EDGE - mx) / EDGE)
                 self.ptr_zone = "left"
-            elif mx > 2 * third:
-                turn += lerp(0.55, 1.0, clamp((mx - 2 * third) / third))
+            elif mx > WIDTH - EDGE:
+                turn += lerp_edge((mx - (WIDTH - EDGE)) / EDGE)
                 self.ptr_zone = "right"
             elif my > HEIGHT * 0.8:
                 move -= 0.7
                 self.ptr_zone = "back"
             else:
                 move += 1.0
-                turn += (mx - WIDTH / 2) / third * 1.3      # steer gently while walking
+                look = drag                  # drag sideways to steer while walking
                 self.ptr_zone = "mid"
+        elif inp.mouse_down(3):
+            look = drag                      # right button: look around without walking
         if inp.key_pressed(pygame.K_TAB) or inp.key_pressed(pygame.K_m):
             self._toggle_map()
-        return clamp(turn, -1, 1), clamp(move, -1, 1), clamp(strafe, -1, 1)
+        if self.started and (inp.pressed("action") or inp.pressed("action2")) and not self.spin:
+            self.spin = math.pi              # quick 180 on Space / X / Shift / pad A or X
+        length = math.hypot(move, strafe)
+        if length > 1:
+            move, strafe = move / length, strafe / length
+        return clamp(turn, -1, 1), clamp(move, -1, 1), clamp(strafe, -1, 1), look
 
     def _toggle_map(self) -> None:
         if self.hard:
@@ -226,7 +287,7 @@ class LanternMaze(GameScene):
         super().update(dt)
         if self.frozen or self.over:
             return
-        turn, move, strafe = self._read_input()
+        turn, move, strafe, look = self._read_input()
         active_input = bool(turn or move or strafe)
         if not self.started and (active_input or self.input.tap()):
             self.started = True
@@ -248,11 +309,15 @@ class LanternMaze(GameScene):
             return
 
         # --- steering with a little inertia so motion feels weighty
-        self.turn_v = damp(self.turn_v, turn * TURN, 16, dt)
+        self.turn_v = damp(self.turn_v, turn * TURN, 22, dt)
         self.fwd_v = damp(self.fwd_v, move * (SPEED if move > 0 else SPEED * 0.65), 11, dt)
         self.str_v = damp(self.str_v, strafe * STRAFE, 11, dt)
         if self.started:
-            self.ang += self.turn_v * dt
+            self.ang += self.turn_v * dt + look
+            if self.spin:
+                step = math.copysign(min(abs(self.spin), SPIN_RATE * dt), self.spin)
+                self.ang += step
+                self.spin -= step
             c, s = math.cos(self.ang), math.sin(self.ang)
             mvx = (c * self.fwd_v - s * self.str_v) * dt
             mvy = (s * self.fwd_v + c * self.str_v) * dt
@@ -298,7 +363,44 @@ class LanternMaze(GameScene):
             self.reveal_t = 0.1
             self._reveal()
         self._ambience(dt)
+        self._exit_cue(dt)
+        self._update_hints(dt)
         self._animate_motes(dt)
+
+    def _exit_cue(self, dt) -> None:
+        """A hum that gets louder, higher and quicker as the portal gets close, panned towards it."""
+        ex, ey = self.level.exit_pos()
+        d = math.hypot(ex - self.px, ey - self.py)
+        self.exit_bearing = (math.atan2(ey - self.py, ex - self.px) - self.ang + math.pi) % math.tau - math.pi
+        self.exit_close = clamp(1 - d / HUM_RANGE)
+        if not self.started or self.exit_close <= 0:
+            return
+        self.hum_t -= dt
+        if self.hum_t <= 0:
+            k = self.exit_close
+            self.hum_t = 1.8 - 1.3 * k
+            self.audio.play("lm_hum", 0.18 + 0.7 * k, pitch=0.8 + 0.7 * k, pan=math.sin(self.exit_bearing) * 0.9)
+
+    def _update_hints(self, dt) -> None:
+        """Short teaching lines on the first floors, each shown once."""
+        self.hint_t = max(0.0, self.hint_t - dt)
+        if self.hint_t > 0 or not self.started or self.banner_t > 0:
+            return
+        if self.floor == 1:
+            order = (("crystal", "Walk into crystals to refuel your lantern"),
+                     ("hum", "Listen for the portal's hum: it rises as you get close"))
+        elif self.floor == 2 and not self.hard:
+            order = (("map", "Tab opens the map. It shows only what you have seen"),)
+        else:
+            return
+        for key, text in order:
+            if key in self.hints_done:
+                continue
+            if key == "hum" and "crystal" not in self.hints_done:
+                return
+            self.hints_done.add(key)
+            self.hint, self.hint_key, self.hint_t = text, key, 6.0
+            return
 
     def _animate_motes(self, dt) -> None:
         R = self.light_radius()
@@ -340,11 +442,14 @@ class LanternMaze(GameScene):
         self.crystals.remove(c)
         big = c[2] == 1
         self.crystals_got += 1
-        gain_fuel = (24 if big else 10) * (0.85 if self.hard else 1.0)
+        gain_fuel = crystal_fuel(big, self.hard)
         self.fuel = min(MAX_FUEL, self.fuel + gain_fuel)
         self.combo = self.combo + 1 if self.combo_t > 0 else 1
         self.combo_t = 4.0
         self.unlock("first_crystal")
+        self.hints_done.add("crystal")
+        if self.hint_key == "crystal":
+            self.hint_t = 0.0           # lesson learned: stop telling
         if self.combo >= 3:
             self.unlock("crystal_chain")
         pts = 30 if big else 10
@@ -368,7 +473,7 @@ class LanternMaze(GameScene):
         self.score += bonus
         if self.fuel < 6:   # checked before the portal refuels the lantern
             self.unlock("close_call")
-        refuel = 25 * (0.85 if self.hard else 1.0)
+        refuel = portal_fuel(self.hard)
         self.fuel = min(MAX_FUEL, self.fuel + refuel)
         self.clear_info = (f"Floor {self.floor} cleared", f"+{bonus} bonus  ·  Lantern +{int(refuel)}")
         self.audio.play("win", 0.9)
@@ -422,6 +527,7 @@ class LanternMaze(GameScene):
             surf.blit(self._tmp, (ox, oy))
         else:
             pygame.transform.scale(view, surf.get_size(), surf)
+        self._draw_portal_glow(surf)
         self._draw_lantern(surf)
         self._draw_hud(surf)
         self.draw_fx(surf)
@@ -442,6 +548,23 @@ class LanternMaze(GameScene):
         jit = self.shake.offset[0] * 0.0008
         return self.caster.render(self.level.grid, self.level.gw, self.px, self.py, self.ang + sway + jit, R, bob,
                                   sprites, self.motes, self.time)
+
+    def _draw_portal_glow(self, surf) -> None:
+        """A faint blue wash at the screen edge on the portal's side once it is near (Explorer only)."""
+        if self.hard or self.state != "play" or not self.started:
+            return
+        d = (1 - self.exit_close) * HUM_RANGE
+        k = clamp(1 - d / GLOW_RANGE)
+        if k <= 0:
+            return
+        b = self.exit_bearing
+        ahead = math.cos(b) > 0
+        # ahead of you the wash sits where the portal is; behind you it hugs the nearer side
+        x = WIDTH / 2 + (math.sin(b) * 0.5 * WIDTH if ahead else math.copysign(0.5 * WIDTH, math.sin(b)))
+        x = clamp(x, 0, WIDTH)
+        strip = draw.cached(("lm_portal_wash", HEIGHT), lambda: _wash(HEIGHT))
+        strip.set_alpha(int(235 * k * (0.85 + 0.15 * math.sin(self.time * 3))))
+        surf.blit(strip, (int(x) - strip.get_width() // 2, 0))
 
     def _draw_lantern(self, surf) -> None:
         """The lantern held low at the bottom right of the view."""
@@ -496,6 +619,10 @@ class LanternMaze(GameScene):
         if self.best is not None:
             bt = hud.tile(surf, (WIDTH - 32 - 150, 100, 150, 34))
             self.draw_best(surf, (bt.centerx, bt.centery), "center")
+        if self.input.last_device in ("mouse", "touch") and self.state == "play":
+            r = hud.tile(surf, TURN_BTN)
+            icons.draw_icon(surf, "undo", (r.x + 22, r.centery), 18, theme.TEXT_DIM)
+            draw_vtext(surf, "Turn around", (r.x + 40, r.centery), 12, theme.TEXT, anchor="midleft", weight=1.1)
         if not self.hard:
             self._draw_minimap(surf)
         else:
@@ -551,28 +678,31 @@ class LanternMaze(GameScene):
             t = self.banner_t
             a = int(255 * clamp(min(t / 0.6, (2.2 - t) / 0.3 + 0.2 if t > 1.9 else 1.0)))
             hud.banner(surf, self.banner_text, (WIDTH // 2, 190), 28, sub=self.banner_sub, alpha=a)
+        if self.hint_t > 0 and self.state == "play":
+            a = int(255 * clamp(min(self.hint_t / 0.4, (6.0 - self.hint_t) / 0.3)))
+            hud.banner(surf, self.hint, (WIDTH // 2, HEIGHT - 140), 16, alpha=a)
         self._draw_touch_hints(surf)
         if not self.started:
             dev = self.input.last_device
             if dev in ("mouse", "touch"):
-                self.draw_prompt(surf, "Hold the screen to walk", y=HEIGHT - 70)
+                self.draw_prompt(surf, "Hold the screen to walk, drag to steer", y=HEIGHT - 70)
             else:
                 self.draw_prompt(surf, "Press a movement key to start", y=HEIGHT - 70)
-                hints = [("W", "Walk"), ("A D", "Turn"), ("Q E", "Strafe")]
+                hints = [("W S", "Walk"), ("A D", "Strafe"), ("Left Right", "Turn")]
                 hud.keycaps(surf, hints, (WIDTH // 2 - hud.keycaps_width(hints) // 2, HEIGHT - 120))
 
     def _draw_touch_hints(self, surf) -> None:
         if self.input.last_device not in ("mouse", "touch") or self.state != "play":
             return
-        third = WIDTH // 3
-        zones = (("left", "left", 0), ("mid", "up", third), ("right", "right", 2 * third))
-        for name, icon, x in zones:
+        edge = int(EDGE)
+        zones = (("left", "left", 0, edge), ("mid", "up", edge, WIDTH - 2 * edge), ("right", "right", WIDTH - edge, edge))
+        for name, icon, x, w in zones:
             on = self.ptr_zone == name
             a = 110 if on else (46 if self.started else 80)
-            r = pygame.Rect(x + 24, HEIGHT - 150, third - 48, 112)
+            r = pygame.Rect(x + 16, HEIGHT - 300, w - 32, 96)      # clear of the lantern and the start prompt
             draw.round_rect(surf, r, (255, 255, 255, 22 if on else 10), 18)
             icons.draw_icon(surf, icon, r.center, 34, theme.TEXT, alpha=a + 60)
-            label = {"left": "Turn", "mid": "Walk", "right": "Turn"}[name]
+            label = {"left": "Turn", "mid": "Walk, drag to steer", "right": "Turn"}[name]
             draw_text(surf, label, (r.centerx, r.bottom - 22), 13, theme.TEXT_DIM, anchor="center", alpha=a + 60)
 
 
@@ -580,3 +710,13 @@ def _solid(size, color):
     s = pygame.Surface(size)
     s.fill(color)
     return s
+
+
+def _wash(h):
+    """A soft vertical band of portal blue, brightest down the middle."""
+    w = 220
+    band = pygame.Surface((w, h), pygame.SRCALPHA)
+    for x in range(w):
+        k = (1 - abs(x - w / 2) / (w / 2)) ** 2
+        band.fill((110, 170, 255, int(190 * k)), (x, 0, 1, h))
+    return band

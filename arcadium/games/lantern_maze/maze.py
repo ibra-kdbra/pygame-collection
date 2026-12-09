@@ -8,8 +8,30 @@ wide and walls are one unit thick, so a ``cw x ch`` maze needs a
 
 from __future__ import annotations
 
+import math
 import random
 from collections import deque
+
+
+def floor_size(floor: int) -> int:
+    """Cells per side: one more every two floors up to 17 (floor 24), then a slow creep to 21."""
+    if floor <= 24:
+        return 5 + (floor + 1) // 2
+    return min(21, 17 + (floor - 24) // 4)
+
+
+def braid_chance(floor: int) -> float:
+    """Share of dead ends opened into loops; starts on floor 7 and tops out at 60%."""
+    return min(0.6, max(0.0, 0.1 * (floor - 6)))
+
+
+def hall_count(floor: int) -> int:
+    return 0 if floor < 9 else min(4, 1 + (floor - 9) // 3)
+
+
+def is_dim_floor(floor: int) -> bool:
+    """Every fourth floor after 12 is a low-light floor."""
+    return floor > 12 and floor % 4 == 0
 
 
 class Level:
@@ -21,11 +43,14 @@ class Level:
     def __init__(self, floor: int, rng: random.Random | None = None):
         rng = rng or random
         self.floor = floor
-        # floors grow by one cell per side until they reach a cap
-        self.cw = self.ch = min(5 + floor, 17)
+        self.cw = self.ch = floor_size(floor)
         self.gw, self.gh = self.cw * 2 + 1, self.ch * 2 + 1
         self.grid = [1] * (self.gw * self.gh)
+        self.dim = is_dim_floor(floor)
         self._carve(rng)
+        # past the growth cap the layout itself changes: loops first, then open halls
+        self._braid(rng, braid_chance(floor))
+        self._halls(rng, hall_count(floor))
         self.dist = self._bfs(self.start)
         far = max(self.dist.values())
         # the exit sits near the far end so the whole floor has to be explored
@@ -56,6 +81,36 @@ class Level:
             self.grid[(y + dy // 2) * gw + x + dx // 2] = 0
             self.grid[(y + dy) * gw + x + dx] = 0
             stack.append((x + dx, y + dy))
+
+    def _braid(self, rng, chance: float) -> None:
+        """Knock through some dead ends so the maze has loops (a wall-follower can no longer be sure to win)."""
+        if chance <= 0:
+            return
+        gw = self.gw
+        for x, y in self.dead_ends():
+            if rng.random() >= chance:
+                continue
+            opts = []
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                wx, wy, nx, ny = x + dx, y + dy, x + 2 * dx, y + 2 * dy
+                if 0 < nx < gw - 1 and 0 < ny < self.gh - 1 and self.grid[wy * gw + wx]:
+                    opts.append((wx, wy))
+            if opts:
+                wx, wy = rng.choice(opts)
+                self.grid[wy * gw + wx] = 0
+
+    def _halls(self, rng, count: int) -> None:
+        """Open a few pillared halls: wide rooms where the corridors lose their guide walls."""
+        gw = self.gw
+        for _ in range(count):
+            w, h = rng.choice((2, 3)), rng.choice((2, 2, 3))
+            cx, cy = rng.randrange(self.cw - w + 1), rng.randrange(self.ch - h + 1)
+            for y in range(cy * 2 + 1, (cy + h) * 2):
+                for x in range(cx * 2 + 1, (cx + w) * 2):
+                    # keep a pillar on every wall junction so the hall is not a bare field
+                    if x % 2 == 0 and y % 2 == 0:
+                        continue
+                    self.grid[y * gw + x] = 0
 
     def open(self, x: int, y: int) -> bool:
         return 0 <= x < self.gw and 0 <= y < self.gh and self.grid[y * self.gw + x] == 0
@@ -91,6 +146,8 @@ class Level:
         """
         cells = self.cw * self.ch
         want = int(self.CRYSTAL_BASE + cells / self.CRYSTAL_DIV)
+        if self.dim:
+            want = int(want * 1.3)      # dark floors pay back with more crystals
         taken = {self.start, self.exit}
         spots = [c for c in self.dead_ends() if c not in taken]
         rng.shuffle(spots)
@@ -100,11 +157,30 @@ class Level:
         rng.shuffle(rest)
         picked += rest[: want - len(picked)]
         out = [[x + 0.5, y + 0.5, 0] for x, y in picked]
+        if self.floor == 1:
+            teach = self._teach_spot(taken)
+            if teach:
+                out.append([teach[0] + 0.5, teach[1] + 0.5, 0])
         # one big crystal per floor, far from the start
         out.sort(key=lambda c: self.dist[(int(c[0]), int(c[1]))])
         if out:
             out[-1 - rng.randrange(min(3, len(out)))][2] = 1
         return out
+
+    def _teach_spot(self, taken):
+        """A cell a few steps down the opening corridor, so floor 1 shows a crystal before anything else."""
+        dx, dy = ((1, 0), (0, 1), (-1, 0), (0, -1))[round(self.start_angle() / (math.pi / 2)) % 4]
+        x, y = self.start
+        spot = None
+        for n in range(1, 9):
+            x, y = x + dx, y + dy
+            if not self.open(x, y):
+                break
+            if n >= 2 and x % 2 and y % 2 and (x, y) not in taken:
+                spot = (x, y)
+                if n >= 6:
+                    break
+        return spot
 
     def _texture(self, rng) -> None:
         """Wall texture per cell in coarse patches so stone, brick and moss form believable zones."""
@@ -134,8 +210,6 @@ class Level:
 
     def start_angle(self) -> float:
         """Face the open direction with the longest straight view."""
-        import math
-
         best, best_len = 0.0, -1
         for k, (dx, dy) in enumerate(((1, 0), (0, 1), (-1, 0), (0, -1))):
             n, x, y = 0, self.start[0], self.start[1]
