@@ -67,6 +67,11 @@ grading and a vignette, with the look set by `post_fx` (see
 (explosions, a boss falling). It is safe to call whether or not the effects
 are on. Screen shake becomes a chromatic jolt on its own.
 
+With GPU effects on, scenes drawn with `gfx/three.py` render on the GPU. Keep
+using layers and `depth_bias` as usual. Sprites from `add_sprite` are drawn
+over the 3D scene, so use them for glows and labels rather than for things
+that should hide behind geometry. Build meshes once, not every frame.
+
 ### Trophies
 
 Award one from the scene with `self.unlock("first_contact")`. It is safe to call

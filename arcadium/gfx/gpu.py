@@ -89,7 +89,7 @@ in vec2 v_uv;
 out vec4 out_color;
 
 vec3 fetch(vec2 uv) {
-    return texture(Frame, vec2(uv.x, 1.0 - uv.y)).SWIZZLE;
+    return texture(Frame, FLIP(uv)).SWIZZLE;
 }
 
 void main() {
@@ -164,7 +164,7 @@ in vec2 v_uv;
 out vec4 out_color;
 
 vec3 frame_at(vec2 uv) {
-    return texture(Frame, vec2(uv.x, 1.0 - uv.y)).SWIZZLE;
+    return texture(Frame, FLIP(uv)).SWIZZLE;
 }
 
 vec2 ripple(vec4 w, vec2 uv, float aspect) {
@@ -258,11 +258,12 @@ class GLPresenter:
         _CREATED = True
         self.ctx = ctx = zengl.context()
         self.info = dict(ctx.info)
-        # What the app draws into: a plain 32-bit surface, uploaded as raw bytes.
-        self.surface = pygame.Surface(size, depth=32)
+        # What the app draws into: a 32-bit surface with alpha, uploaded as raw bytes. Games draw it
+        # opaque; the alpha only matters after a 3D flush, when the frame becomes the over layer.
+        self.surface = pygame.Surface(size, pygame.SRCALPHA, 32)
         if self.surface.get_pitch() != w * 4:
             raise ValueError("frame rows must be tightly packed")
-        swz = _swizzle(self.surface)
+        self.swizzle = swz = _swizzle(self.surface)
 
         self.frame = ctx.image(size, "rgba8unorm")
         sizes = [(max(1, w >> i), max(1, h >> i)) for i in range(1, 5)]      # 1/2, 1/4, 1/8, 1/16
@@ -274,10 +275,11 @@ class GLPresenter:
             return {"type": "sampler", "binding": binding, "image": image, "min_filter": "linear",
                     "mag_filter": "linear", "wrap_x": "clamp_to_edge", "wrap_y": "clamp_to_edge"}
 
-        def pipeline(fs, inputs, target, uniforms):
+        def pipeline(fs, inputs, target, uniforms, swizzle=swz, flip=True):
             return ctx.pipeline(
                 vertex_shader=FULLSCREEN_VS,
-                fragment_shader=fs.replace("SWIZZLE", swz),
+                fragment_shader=fs.replace("SWIZZLE", swizzle).replace(
+                    "FLIP(uv)", "vec2(uv.x, 1.0 - uv.y)" if flip else "uv"),
                 layout=[{"name": name, "binding": i} for i, (name, _img) in enumerate(inputs)],
                 resources=[sampler(i, img) for i, (_name, img) in enumerate(inputs)],
                 uniforms=uniforms,
@@ -286,10 +288,9 @@ class GLPresenter:
                 vertex_count=3,
             )
 
+        self._pipeline = pipeline
         fx = DEFAULT_FX
-        self.passes = [pipeline(PREFILTER_FS, [("Frame", self.frame)], self.down[0],
-                                {"texel": (1.0 / w, 1.0 / h), "threshold": fx["threshold"], "white": fx["white"]})]
-        self.prefilter = self.passes[0]
+        self.passes = []                        # downsamples and upsamples, shared by both sources
         for i in range(1, 4):
             src = self.down[i - 1]
             self.passes.append(pipeline(DOWN_FS, [("Source", src)], self.down[i],
@@ -301,12 +302,12 @@ class GLPresenter:
                          {"texel": (1.0 / low.size[0], 1.0 / low.size[1]), "spread": fx["spread"]})
             self.ups.append(p)
             self.passes.append(p)
-        waves = {f"wave{i}": (0.0, 0.0, 0.0, 0.0) for i in range(WAVES)}
-        self.composite = pipeline(COMPOSITE_FS, [("Frame", self.frame), ("Bloom", self.up[0])], self.output,
-                                  {"bloom": fx["bloom"], "vignette": fx["vignette"], "crt": fx["crt"],
-                                   "exposure": fx["exposure"], "contrast": fx["contrast"],
-                                   "saturation": fx["saturation"], "tint": fx["tint"],
-                                   "aberration": fx["aberration"], "size": (float(w), float(h)), **waves})
+        # The effect chain reads either the uploaded frame or, after a GPU 3D frame, the composed scene.
+        self.prefilter, self.composite = self._chain(self.frame, swz)
+        self.chains = {"frame": (self.prefilter, self.composite)}
+        self.scene3d = None             # GPU 3D drawing, made on the first 3D flush
+        self._3d_frame = False          # a renderer flushed onto this frame
+        self.drew_3d = False            # the last presented frame had GPU 3D
 
         self.current = {k: (list(v) if isinstance(v, tuple) else v) for k, v in DEFAULT_FX.items()}
         self.target = dict(DEFAULT_FX)
@@ -314,6 +315,53 @@ class GLPresenter:
         self.waves: list[list[float]] = []    # [x_uv, y_uv, age, strength, duration]
         self.bloom_passes = True        # False: skip the bloom passes (composite only)
         self.timings = {"upload": 0.0, "gpu": 0.0, "flip": 0.0}
+
+    def _chain(self, source, swizzle: str, flip: bool = True):
+        """Prefilter and composite pipelines reading ``source`` (``flip``: rows stored top first)."""
+        w, h = self.size
+        fx = DEFAULT_FX
+        waves = {f"wave{i}": (0.0, 0.0, 0.0, 0.0) for i in range(WAVES)}
+        pre = self._pipeline(PREFILTER_FS, [("Frame", source)], self.down[0],
+                             {"texel": (1.0 / w, 1.0 / h), "threshold": fx["threshold"], "white": fx["white"]},
+                             swizzle, flip)
+        comp = self._pipeline(COMPOSITE_FS, [("Frame", source), ("Bloom", self.up[0])], self.output,
+                              {"bloom": fx["bloom"], "vignette": fx["vignette"], "crt": fx["crt"],
+                               "exposure": fx["exposure"], "contrast": fx["contrast"],
+                               "saturation": fx["saturation"], "tint": fx["tint"],
+                               "aberration": fx["aberration"], "size": (float(w), float(h)), **waves},
+                              swizzle, flip)
+        return pre, comp
+
+    # ------------------------------------------------------------------ GPU 3D
+    @property
+    def can_draw_3d(self) -> bool:
+        return True
+
+    def draw_3d(self, renderer, records, offset, surf) -> int | None:
+        """Take a ``three.Renderer``'s records for this frame; None asks it to draw in software instead."""
+        if self._3d_frame or tuple(renderer.size) != tuple(self.size) or surf is not self.surface:
+            return None
+        if self.scene3d is None:
+            from .gpu3d import Scene3D
+
+            self.scene3d = Scene3D(self.ctx, self.size, HEADER, self.swizzle)
+            self.scene3d.bind_over(self.frame)
+            self.chains["scene"] = self._chain(self.scene3d.resolved, "rgb", flip=False)
+        sprites = self.scene3d.prepare(renderer, records, offset)
+        self.scene3d.under.write(surf.get_view("1"))      # what is drawn so far sits under the 3D
+        surf.fill((0, 0, 0, 1))                           # what is drawn next sits over it (see gpu3d)
+        for _layer, _key, x, y, ppu, depth, fn in sprites:
+            fn(surf, x, y, ppu, depth)
+        self._3d_frame = True
+        return renderer.faces_drawn
+
+    def read_scene(self) -> pygame.Surface | None:
+        """The last composed frame before effects (for screen fades), or None without GPU 3D."""
+        if not self.drew_3d or self.scene3d is None:
+            return None
+        raw = self.scene3d.resolved.read()
+        img = pygame.image.frombytes(bytes(raw), self.size, "RGBA")
+        return pygame.transform.flip(img, False, True)
 
     # ------------------------------------------------------------------ effects
     def apply(self, preset: dict | None = None, instant: bool = False) -> None:
@@ -397,12 +445,19 @@ class GLPresenter:
         t0 = time.perf_counter()
         self.frame.write(surf.get_view("1"))
         t1 = time.perf_counter()
+        three_d = self._3d_frame
+        self.prefilter, self.composite = self.chains["scene" if three_d else "frame"]
         self._push_uniforms()
         self.ctx.new_frame()
+        if three_d:
+            self.scene3d.render()
         if self.bloom_passes and self.current["bloom"] > 0.001:
+            self.prefilter.render()
             for p in self.passes:
                 p.render()
         self.composite.render()
+        self._3d_frame = False
+        self.drew_3d = three_d
         if self.window:
             x, y, w, h = self.window_rect()
             self.output.blit(None, (x, y), (w, h), filter=True)

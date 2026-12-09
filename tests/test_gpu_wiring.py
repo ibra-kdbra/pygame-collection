@@ -124,3 +124,33 @@ def test_backgrounds_leave_the_vignette_to_the_gpu():
     finally:
         fx.GPU["vignette"] = False
     assert sum(without[:3]) > sum(with_vignette[:3])
+
+
+def test_recorded_3d_replays_in_software_off_the_gpu_frame():
+    """With a GPU around, a renderer flushing onto another surface (a thumbnail) still draws it."""
+    from arcadium.gfx import three
+
+    class Taker:
+        can_draw_3d = True
+        surface = pygame.Surface((8, 8))
+
+        def draw_3d(self, *a):
+            raise AssertionError("must not be asked for a surface that is not its frame")
+
+    def draw(gpu):
+        three.GPU = gpu
+        try:
+            r = three.Renderer(fog=(theme_bg := (10, 10, 14), 5, 30))
+            r.begin(three.Camera((0, 2, -6)).look_at((0, 0, 0)))
+            r.add(three.box(2, 1, 2, (200, 120, 40)), pos=(0, 0, 0), rot=(0.4, 0, 0), outline=(255, 255, 255))
+            r.add_line((-3, 0, 0), (3, 0, 0), (90, 200, 255), 3)
+            r.add_shadow((0, 0, 0), 1.2)
+            out = pygame.Surface((1280, 720))
+            out.fill(theme_bg)
+            r.flush(out)
+            return out
+        finally:
+            three.GPU = None
+
+    plain, replayed = draw(None), draw(Taker())
+    assert pygame.image.tobytes(plain, "RGB") == pygame.image.tobytes(replayed, "RGB")

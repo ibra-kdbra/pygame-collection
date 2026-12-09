@@ -13,6 +13,8 @@ finished frame is shown through OpenGL shaders instead of
 - **CRT**: a curved screen with scanlines and an RGB mask. With GPU effects
   on, it replaces the plain "Retro scanlines" overlay.
 - **Vignette**: drawn by the GPU, so the shared backgrounds skip their own.
+- **GPU 3D**: the 3D games draw their scenes on the GPU with 4x
+  multisampling (see below).
 
 Effects ease between scenes, so moving from the launcher into a game blends
 from one look to the next.
@@ -62,6 +64,52 @@ For big moments, call `self.shockwave(x, y, strength)` with screen
 coordinates. It does nothing when GPU effects are off or motion is reduced.
 Screen shake needs no extra code: the app turns it into a chromatic jolt.
 
+## GPU 3D
+
+With GPU effects on, the 3D games (Tumble Block, Hyperdrive, Marble Garden and
+Skyline Stack) draw their scenes on the GPU, with 4x multisampling. Their code
+is unchanged. `three.Renderer` records what a game queues and hands it to the
+presenter at `flush`.
+
+When a renderer flushes onto the frame:
+
+- What is already on the frame (the sky) becomes the **under** layer.
+- The frame is cleared to alpha 1/255, and everything drawn afterwards (the
+  HUD and the renderer's sprite callbacks) becomes the **over** layer. pygame
+  blends into it as premultiplied colour. Additive light (glows) keeps
+  alpha 1/255, so one premultiplied "over" composites both.
+- Meshes are drawn between the two, instanced per mesh.
+
+The shading matches the software renderer:
+
+- the same hemisphere ambient and directional light;
+- linear fog;
+- back-face culling;
+- the same projection, including the shake offset.
+
+The painter's rules that games rely on are kept:
+
+- **Layers:** the depth buffer is cleared before each layer, so a higher layer
+  always draws over a lower one.
+- **Bias:** `depth_bias` becomes a small depth offset, so coplanar decals win
+  over the face they sit on.
+- **Shadows:** blob shadows are drawn after layer 0.
+- **Lines:** they become screen-space quads, so widths over one pixel work in
+  WebGL.
+- **Outlines:** they are drawn as GL lines.
+
+There are a few differences. Sprites (`add_sprite`) are drawn over the 3D
+scene in depth order rather than interleaved with faces. Within a layer, the
+depth buffer decides overlap per pixel rather than per face.
+
+Only one renderer per frame goes to the GPU; a second flush in the same frame,
+and any flush onto another surface (launcher thumbnails), replays the record
+through the software path. The app's `snapshot()` (used for pause blurs and
+fades) reads the composed frame.
+
+Mesh buffers are cached per `Mesh` object and freed when unused for a few
+seconds, so build meshes once rather than every frame.
+
 ## How it works
 
 `arcadium/gfx/gpu.py` holds `GLPresenter`. Each frame it:
@@ -97,6 +145,12 @@ SwiftShader), so GPU numbers here are pessimistic.
 | Browser launcher, software | 40 fps (Python busy 23.5 ms per frame) |
 | Browser launcher, GPU | 21 fps; same with the bloom passes off |
 | Desktop window, Neon Highway with bloom | 51-58 fps with OpenGL emulated on the CPU |
+| GPU 3D, Python side per frame (desktop) | about the same as software (2.2-2.4 ms) |
+| GPU 3D in the browser (Hyperdrive) | 15 fps with WebGL emulated on the CPU (57 fps in software) |
+
+With emulated WebGL the multisampled 3D scene and the effect passes are the
+cost; Python itself is as busy as in software. When the browser reports a
+software renderer (SwiftShader, llvmpipe), the app says GPU effects may be slow.
 
 In the browser, Python waits about 20 ms per frame for the emulated WebGL. On
 real hardware that wait should mostly vanish, but this still needs confirming
@@ -107,9 +161,12 @@ content: shadows, panels and backgrounds take most of each frame.
 
 ## Tests
 
-- `tests/test_gpu.py` renders through a headless OpenGL context. It checks
-  colours and orientation, that bloom favours colour over white, the CRT curve,
-  shockwaves, the chromatic split, preset easing and letterboxing. It skips
-  where no headless OpenGL is available.
-- `tests/test_gpu_wiring.py` checks the presets, game hooks, mouse mapping and
-  setting without OpenGL.
+- `tests/test_gpu.py` renders through a headless OpenGL context. It checks:
+  - colours and orientation, that bloom favours colour over white, the CRT
+    curve, shockwaves, the chromatic split, preset easing and letterboxing;
+  - for GPU 3D: the sky and HUD layering, layers drawing on top, agreement
+    with the software projection, and the fallback for a second flush.
+
+  It skips where no headless OpenGL is available.
+- `tests/test_gpu_wiring.py` checks the presets, game hooks, mouse mapping,
+  setting and the software replay of recorded 3D, without OpenGL.
