@@ -312,6 +312,7 @@ class RushHour(GameScene):
                 lead.honk = 0.6
                 lead.swerve = False
                 moved = True
+                self.unlock("move_it")
                 self.floaters.add(lead.x, lead.y - lead.h / 2 - 8, "Move!", theme.AMBER, 16, 0.8)
                 self.particles.sparks(lead.x, lead.y + lead.h / 2, theme.AMBER, 8, 90, 80)
         self.horn_cd = HORN_COOLDOWN if moved else 1.0
@@ -398,6 +399,8 @@ class RushHour(GameScene):
                 lvl = int((self.v - 190) / 160)
                 self.audio.play("engine", 0.1, pitch=1.0 + 0.12 * min(lvl, self._engine_levels))
         self.score = int(self.dist_px * POINTS_PER_PX + self.bonus)
+        if self.night and running and self.score >= 1500:
+            self.unlock("night_1500")
         self.road_off = (self.road_off + self.v * dt) % TILE_H
 
         # lateral motion of the player: eased pursuit of the target lane
@@ -461,6 +464,8 @@ class RushHour(GameScene):
         px, py = c.x, PLAYER_Y + 20
         if c.min_gap <= 14:
             self.near_misses += 1
+            if self.near_misses >= 5:
+                self.unlock("near_five")
             self.close_passes += 1
             self._register_chain()
             self._add_bonus(30, px, py, "Near miss", theme.PINK, 18)
@@ -480,6 +485,7 @@ class RushHour(GameScene):
             co[2] += dt * 10
             if running and abs(co[0] - self.p_x) < 36 and abs(co[1] - PLAYER_Y) < 58:
                 self.coin_count += 1
+                self.unlock("first_coin")
                 self._register_chain()
                 self._add_bonus(5, co[0], co[1] - 24, "", theme.AMBER, 16)
                 self.audio.play("coin", 0.55, pitch=1.0 + min(self.chain, 14) * 0.035, cooldown=0.03)

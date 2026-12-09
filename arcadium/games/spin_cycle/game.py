@@ -193,6 +193,11 @@ class SpinCycle(GameScene):
     def _cut(self, line):
         gain = self.mult * (3 if line.gold else 1)
         self.score += gain
+        self.unlock("first_cut")
+        if line.gold:
+            self.unlock("gold_line")
+        if self.hard and self.score >= 120:
+            self.unlock("hard_120")
         self.cut += 1
         self.chain += 1
         col = GOLD if line.gold else LINE_COL
@@ -254,6 +259,8 @@ class SpinCycle(GameScene):
             if self.turns_dir < 4:
                 self.turns_dir += 1
                 self.best_mult = max(self.best_mult, self.mult)
+                if self.mult >= 5:
+                    self.unlock("full_spin")
                 self.mult_pop = 1.0
                 self.floaters.add(CX, CY - ARENA - 18, f"Spin x{self.mult}", ACCENT, 22, 1.0, 30)
                 self.audio.play("powerup", 0.4)

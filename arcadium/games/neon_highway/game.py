@@ -90,6 +90,7 @@ class NeonHighway(GameScene):
         self.top_speed = 0.0
         self.passed = 0
         self.hits = 0
+        self.stage_hits = 0             # crashes on the current stage, for the spotless-stage trophy
         self.invuln = 0.0
         self.bounce = 0.0
         self.low_tick = 0
@@ -170,6 +171,8 @@ class NeonHighway(GameScene):
         if gap < 0.5 and self.speed > MAX_SPEED * 0.35:
             self.pass_combo = self.pass_combo + 1 if self.combo_t > 0 else 1
             self.combo_t = 3.0
+            if self.pass_combo >= 3:
+                self.unlock("slipstream")
             bonus = 0.5 if not self.endless else 0.0
             self.time_left += bonus
             txt = "Close pass" + (f"  +{bonus:.1f}s" if bonus else "")
@@ -268,6 +271,8 @@ class NeonHighway(GameScene):
         if self.started:
             self.km += step * KM_PER_UNIT
             self.score = self.km
+            if self.endless and self.km >= 20:
+                self.unlock("long_haul")
         if self.pos >= track.length:
             self._next_stage()
         front = self.pos + PLAYER_Z
@@ -304,6 +309,12 @@ class NeonHighway(GameScene):
         final = self.gate_i == len(track.gates) - 1
         self.gate_i += 1
         self.checkpoints += 1
+        self.unlock("first_gate")
+        if final and not self.endless:
+            if self.stage_hits == 0:
+                self.unlock("clean_stage")
+            if self.stage >= 3:
+                self.unlock("three_stages")
         if final:
             self._prepare_next()
         nxt = track.section_len[self.gate_i] if self.gate_i < len(track.gates) else 900
@@ -343,6 +354,7 @@ class NeonHighway(GameScene):
         for c in self.cars:
             c.z = (c.z - old) % self.track.length
         self.gate_i = 0
+        self.stage_hits = 0
         self.banner = (f"Stage {self.stage}", self.track.palette.name, theme.PINK, 2.4)
         self.audio.play("powerup", 0.8)
         self.flash.trigger((255, 255, 255), 0.3, decay=6.0)
@@ -366,6 +378,7 @@ class NeonHighway(GameScene):
 
     def _crash(self, car: Car | None, prop: str | None = None) -> None:
         self.hits += 1
+        self.stage_hits += 1
         self.invuln = 1.3
         cx, cy = self.car_screen
         sp = self.speed / MAX_SPEED

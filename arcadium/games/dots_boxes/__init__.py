@@ -1,7 +1,7 @@
 """Dots & Boxes: connect the dots, close boxes, and keep the turn while you score."""
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 P1 = theme.CYAN
 P2 = theme.AMBER
@@ -103,4 +103,11 @@ INFO = GameInfo(
     order=20,
     replaces="Dots & Boxes",
     year_style="Pen-and-paper classic",
+    achievements=[
+        Achievement("first_box", "First claim", "Close your first box against the CPU."),
+        Achievement("beat_cpu", "Out-penned", "Beat the CPU on either grid size."),
+        Achievement("long_run", "Chain gang", "Claim 5 boxes in one turn against the CPU."),
+        Achievement("big_board", "Wide open", "Beat the CPU on the large 6x6 grid."),
+        Achievement("landslide", "Landslide", "Beat the CPU by 8 or more boxes."),
+    ],
 )

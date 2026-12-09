@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _SKY_TOP, _SKY_MID, _SKY_HOR = (14, 6, 44), (104, 26, 118), (255, 108, 96)
 _SUN_TOP, _SUN_BOT = (255, 238, 130), (255, 64, 156)
@@ -101,4 +101,11 @@ INFO = GameInfo(
     music="retro",
     order=20,
     year_style="Pseudo-3D arcade racer",
+    achievements=[
+        Achievement("first_gate", "Green light", "Pass your first checkpoint."),
+        Achievement("slipstream", "Slipstream", "Make 3 close passes in a row."),
+        Achievement("clean_stage", "Spotless stage", "Clear a stage in Arcade without a crash."),
+        Achievement("three_stages", "Triple crown", "Clear 3 stages in Arcade."),
+        Achievement("long_haul", "Long haul", "Drive 20 km in Endless."),
+    ],
 )

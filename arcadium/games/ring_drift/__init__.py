@@ -3,7 +3,7 @@
 import math
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _DOTS = ((0.5, 0), (1.55, 1), (2.45, 2), (3.35, 0), (4.3, 1), (5.2, 2))
 _COLS = (theme.CYAN, theme.PINK, theme.AMBER)
@@ -73,4 +73,10 @@ INFO = GameInfo(
     order=22,
     replaces="Qircle Rush",
     year_style="Orbital colour chaser",
+    achievements=[
+        Achievement("first_match", "Colour matched", "Collect a dot that matches your colour."),
+        Achievement("star_catcher", "Star catcher", "Collect a golden star."),
+        Achievement("full_chain", "Full multiplier", "Reach the x6 multiplier."),
+        Achievement("hard_300", "Hard drift", "Score 300 in Hard."),
+    ],
 )

@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from . import art
 
 # A short route on a 6 x 4 board; the hopper walks it and every tile it leaves drops away.
@@ -82,4 +82,10 @@ INFO = GameInfo(
     order=30,
     replaces="HyperTile Dash",
     year_style="Hopping puzzle-arcade",
+    achievements=[
+        Achievement("first_star", "First star", "Hop onto a star tile."),
+        Achievement("on_a_roll", "On a roll", "Grab 8 stars in a row with a time bonus."),
+        Achievement("blade_dancer", "Blade dancer", "Reach level 5."),
+        Achievement("score_400", "Star collector", "Score 400 in one run."),
+    ],
 )

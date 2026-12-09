@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 
 def _jet(surf, x, y, s, color, down=False):
@@ -79,4 +79,11 @@ INFO = GameInfo(
     order=20,
     replaces="Aeroblasters",
     year_style="Vertical shoot-'em-up",
+    achievements=[
+        Achievement("first_kill", "Splash one", "Shoot down an enemy."),
+        Achievement("hot_streak", "Hot streak", "Reach a x5 streak multiplier."),
+        Achievement("boss_down", "Boss down", "Shoot down a boss."),
+        Achievement("clean_kill", "Perfect form", "Defeat a boss in a wave where you were never hit."),
+        Achievement("hard_ten", "Hard flier", "Clear wave 10 in Hard."),
+    ],
 )

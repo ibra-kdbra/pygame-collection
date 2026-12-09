@@ -209,6 +209,10 @@ class DotsBoxes(GameScene):
         if done:
             self.combo += len(done)
             self.best_run[who] = max(self.best_run[who], self.combo)
+            if not self.two_player and who == 1:   # two players could be one person playing both sides
+                self.unlock("first_box")
+                if self.combo >= 5:
+                    self.unlock("long_run")
             for i, b in enumerate(done):
                 self.box_events.append([b, who, self.time + LINE_TIME + 0.03 * i, False, self.combo - len(done) + i])
         else:
@@ -248,6 +252,12 @@ class DotsBoxes(GameScene):
             self.game_over(s1, won=won, title=title, subtitle=f"{s1} - {s2}", stats=stats, delay=1.3, submit=False)
             return
         won = s1 > s2
+        if won:
+            self.unlock("beat_cpu")
+            if self.n == 6:
+                self.unlock("big_board")
+            if s1 - s2 >= 8:
+                self.unlock("landslide")
         title = "You win" if won else ("A draw" if s1 == s2 else "CPU wins")
         stats = [("Your boxes", s1), ("CPU boxes", s2), ("Biggest run", self.best_run[1]),
                  ("Lines drawn", self.lines_drawn[1])]

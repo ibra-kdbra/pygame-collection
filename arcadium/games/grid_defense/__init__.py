@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 
 def thumbnail(surf, t):
@@ -77,4 +77,11 @@ INFO = GameInfo(
     music="action",
     order=20,
     year_style="Tower defence",
+    achievements=[
+        Achievement("power_on", "Power on", "Build your first tower."),
+        Achievement("full_tier", "Full tier", "Upgrade a tower to its top tier."),
+        Achievement("core_held", "Core held", "Win a board in Campaign."),
+        Achievement("spotless_board", "Spotless board", "Win a Campaign board with three stars."),
+        Achievement("long_siege", "Long siege", "Clear wave 25 in Endless."),
+    ],
 )

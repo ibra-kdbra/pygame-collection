@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from . import art
 
 
@@ -66,4 +66,11 @@ INFO = GameInfo(
     order=50,
     replaces="Dino",
     year_style="Endless runner",
+    achievements=[
+        Achievement("first_dodge", "Fleet foot", "Get past your first obstacle."),
+        Achievement("drone_duck", "Low flyer", "Slide under a drone without jumping."),
+        Achievement("night_run", "Into the dark", "Stay alive until the sky turns to night."),
+        Achievement("distance_3000", "Long haul", "Reach a distance of 3000 in one run."),
+        Achievement("secret_word", "Sand whisperer", "Type one of the hidden words mid-run.", secret=True),
+    ],
 )

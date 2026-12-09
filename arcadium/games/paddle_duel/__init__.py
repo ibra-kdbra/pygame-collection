@@ -4,7 +4,7 @@ import pygame
 
 from ...gfx import draw, theme
 from ...gfx.text import draw_vtext
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 
 def _tri(x):
@@ -81,4 +81,11 @@ INFO = GameInfo(
     order=20,
     replaces="Pong",
     year_style="Two-paddle classic",
+    achievements=[
+        Achievement("first_point", "On the board", "Score your first point against the CPU."),
+        Achievement("beat_cpu", "Seven and out", "Win a match against the CPU."),
+        Achievement("long_rally", "Rally on", "Keep one rally going for 20 hits against the CPU."),
+        Achievement("hard_win", "Hard return", "Win a match in Vs CPU Hard."),
+        Achievement("clean_sheet", "Clean sheet", "Win 7-0 in Vs CPU Hard."),
+    ],
 )

@@ -209,7 +209,8 @@ class TileRush(GameScene):
         origin = self.idx(self.gx, self.gy)
         if self.state[origin] in (FLOOR, HOLE):      # the tile we leave is gone for a while
             self.state[origin] = HOLE
-            self.life[origin] = HOLE_LIFE
+            # it must grow back before the stand-still timer runs out, or a boxed-in player has no way out
+            self.life[origin] = min(HOLE_LIFE, self.dwell - 0.6)
             self.age[origin] = 0.0
             ox, oy = centre(self.gx, self.gy)
             self.particles.emit(ox, oy, 7, theme.SURFACE_3, speed=(30, 120), life=(0.35, 0.6), size=(3, 6),
@@ -296,6 +297,11 @@ class TileRush(GameScene):
         points = 10 + bonus + min(self.streak - 1, 10)
         self.score += points
         self.targets += 1
+        self.unlock("first_star")
+        if self.streak >= 8:
+            self.unlock("on_a_roll")
+        if self.score >= 400:
+            self.unlock("score_400")
         i = self.idx(self.gx, self.gy)
         self.state[i] = FLOOR
         self.age[i] = 0.0
@@ -320,6 +326,8 @@ class TileRush(GameScene):
         self._spawn_target()
 
     def _level_up(self):
+        if self.level >= 5:
+            self.unlock("blade_dancer")
         self._apply_level()
         self.app.audio.play("powerup", 0.6)
         self.flash.trigger(theme.TEAL, 0.22)

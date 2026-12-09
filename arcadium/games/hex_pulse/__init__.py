@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from .render import HEX_A, ORBIT, SECTOR, corner_vectors, draw_hexagon, draw_player, draw_walls, mix
 
 _SPACING = 118.0   # world units between rows in the preview
@@ -82,4 +82,10 @@ INFO = GameInfo(
     order=20,
     replaces="Hex Dash",
     year_style="Rhythmic survival",
+    achievements=[
+        Achievement("first_beats", "Finding the beat", "Survive 15 seconds in any mode."),
+        Achievement("hairline", "Hairline", "Make 8 close calls in one run."),
+        Achievement("full_minute", "Full minute", "Survive 60 seconds in Normal."),
+        Achievement("hyper_30", "Hyper nerve", "Survive 30 seconds in Hyper."),
+    ],
 )

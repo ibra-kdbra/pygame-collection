@@ -1,7 +1,9 @@
 """Every discovered game must launch, survive fuzzed input in every mode, and render."""
 
 import random
+import re
 import zlib
+from pathlib import Path
 
 import pytest
 
@@ -19,6 +21,21 @@ def test_registry_is_consistent():
         assert g.category in ("arcade", "action", "puzzle", "classic", "3d"), g.id
         assert g.title and g.tagline and g.description and g.controls, g.id
         assert g.thumbnail is not None, f"{g.id} has no thumbnail"
+
+
+def test_mode_names_in_code_are_declared():
+    """A typo such as "My levels" for "My Levels" silently sends players to the wrong screen."""
+    root = Path(__file__).resolve().parents[1] / "arcadium" / "games"
+    same = re.compile(r"""\bmode\s*[!=]=\s*["']([^"']+)["']""")
+    member = re.compile(r"""\bmode\s+(?:not\s+)?in\s+\(([^)]*)\)""")
+    for g in GAMES:
+        for path in (root / g.id).rglob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            names = same.findall(text) + [n for grp in member.findall(text)
+                                          for n in re.findall(r"""["']([^"']+)["']""", grp)]
+            for name in names:
+                if name[0].isupper() or name[0].isdigit():   # lowercase "modes" are AI states and the like
+                    assert name in g.modes, f"{g.id}/{path.name} compares mode to '{name}', not one of {g.modes}"
 
 
 @pytest.mark.parametrize("info", GAMES, ids=[g.id for g in GAMES])

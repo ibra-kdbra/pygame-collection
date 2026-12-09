@@ -3,7 +3,7 @@
 import math
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 
 def thumbnail(surf, t):
@@ -46,4 +46,10 @@ INFO = GameInfo(
     order=10,
     replaces="Arc Dash",
     year_style="One-tap timing game",
+    achievements=[
+        Achievement("first_contact", "First contact", "Reach the outer target once."),
+        Achievement("close_call", "Close call", "Graze a hazard without hitting it."),
+        Achievement("in_rhythm", "In rhythm", "Collect 10 targets in a row."),
+        Achievement("hard_nerves", "Nerves of steel", "Score 40 in Hard."),
+    ],
 )

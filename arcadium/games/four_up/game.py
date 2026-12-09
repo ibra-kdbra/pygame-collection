@@ -217,6 +217,10 @@ class FourUp(GameScene):
             discs = (self.board.moves + 1) // 2 if self.board.first == winner else self.board.moves // 2
             if (winner == 0 or self.two_player) and (self.fastest is None or discs < self.fastest):
                 self.fastest = discs
+            if winner == 0 and not self.two_player:   # two players could be one person on both sides
+                self.unlock("first_round")
+                if discs <= 6:
+                    self.unlock("quick_four")
         self.score = self.wins[0]
 
     def _match_over(self) -> bool:
@@ -241,6 +245,12 @@ class FourUp(GameScene):
                            subtitle=f"Final score {self.wins[0]} - {self.wins[1]}", stats=stats, submit=False,
                            delay=0.4)
         else:
+            if won:
+                self.unlock("beat_cpu")
+                if self.wins[1] == 0:
+                    self.unlock("sweep")
+                if self.mode == "Vs CPU Hard":
+                    self.unlock("hard_match")
             self.game_over(self.wins[0], won=won, title="Match won!" if won else "Match lost",
                            subtitle=f"{self.mode}: {self.wins[0]} - {self.wins[1]}", stats=stats, delay=0.4)
 

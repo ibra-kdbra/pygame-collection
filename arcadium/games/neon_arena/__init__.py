@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _C = {"c": (90, 170, 255), "w": (196, 124, 255), "s": (90, 238, 150), "n": (255, 164, 72), "h": (255, 96, 176)}
 _BG = (6, 8, 20)
@@ -121,4 +121,11 @@ INFO = GameInfo(
     music="action",
     order=32,
     year_style="Twin-stick arena shooter",
+    achievements=[
+        Achievement("first_blast", "First blast", "Destroy an enemy."),
+        Achievement("well_breaker", "Well breaker", "Shoot down a gravity well."),
+        Achievement("multiplier_x8", "Geom magnet", "Reach a x8 multiplier in one run."),
+        Achievement("wave_ten", "Wave ten", "Clear wave 10 in Waves."),
+        Achievement("long_stand", "Long stand", "Last five minutes in Survival."),
+    ],
 )

@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from . import art
 
 _STARS = [(0.08, 0.1, 1), (0.23, 0.28, 0), (0.41, 0.07, 0), (0.55, 0.22, 1), (0.7, 0.1, 0), (0.86, 0.3, 1),
@@ -94,4 +94,11 @@ INFO = GameInfo(
     order=40,
     replaces="Flappy Bird",
     year_style="One-tap flyer",
+    achievements=[
+        Achievement("first_gate", "First gate", "Fly between a pair of pillars."),
+        Achievement("close_shave", "Close shave", "Brush the stone for 3 near misses in one run."),
+        Achievement("spark_trail", "Spark trail", "Collect 10 sparks in a row without missing one."),
+        Achievement("gate_runner", "Gate runner", "Pass 25 gates in one run."),
+        Achievement("night_flier", "Night flier", "Pass a gate after the sky has turned to night."),
+    ],
 )

@@ -99,6 +99,8 @@ class LanternMaze(GameScene):
         for _ in range(28):
             self._respawn_mote(self._new_mote())
         self._reveal()
+        if self.floor >= (5 if self.hard else 8):
+            self.unlock("hardcore_dive" if self.hard else "deep_delver")
         self.banner_text = f"Floor {self.floor}"
         self.banner_sub = "Find the portal" if self.floor <= 2 else ""
         self.banner_t = 2.2
@@ -342,6 +344,9 @@ class LanternMaze(GameScene):
         self.fuel = min(MAX_FUEL, self.fuel + gain_fuel)
         self.combo = self.combo + 1 if self.combo_t > 0 else 1
         self.combo_t = 4.0
+        self.unlock("first_crystal")
+        if self.combo >= 3:
+            self.unlock("crystal_chain")
         pts = 30 if big else 10
         self.score += pts
         self.flare = 1.0
@@ -361,6 +366,8 @@ class LanternMaze(GameScene):
         self.state_t = 0.0
         bonus = 100 + 25 * (self.floor - 1)
         self.score += bonus
+        if self.fuel < 6:   # checked before the portal refuels the lantern
+            self.unlock("close_call")
         refuel = 25 * (0.85 if self.hard else 1.0)
         self.fuel = min(MAX_FUEL, self.fuel + refuel)
         self.clear_info = (f"Floor {self.floor} cleared", f"+{bonus} bonus  ·  Lantern +{int(refuel)}")
