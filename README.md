@@ -32,14 +32,14 @@ Jump straight into a game with `arcadium --game blockfall`, list all games with
 <!-- games:start -->
 | Game | Category | What it is |
 |---|---|---|
-| **Orbit Dash** | Arcade | Thread the needle between orbiting hazards. |
+| **Orbit Dash** | Arcade | Aim, time the gap, dash through the rings. |
 | **Flip Lane** | Arcade | Swap two tethered orbs between lanes. |
 | **Hex Pulse** | Arcade | Orbit the pulse and slip through the gaps. |
 | **Rush Hour** | Arcade | Weave through traffic. Honk to clear. |
 | **Wall Weaver** | Arcade | Weave through sliding walls. |
 | **Pulse Runner** | Arcade | Every obstacle lands on the beat. |
-| **Ring Drift** | Arcade | Ride the ring, match the colours. |
-| **Spin Cycle** | Arcade | Spin, cut the lines, dodge the balls. |
+| **Ring Drift** | Arcade | Ride the ring, match the shapes. |
+| **Spin Cycle** | Arcade | Steer the spinning tip through the lines. |
 | **Brickstorm** | Arcade | Smash 20 stages of bricks and chain explosions. |
 | **Key Rush** | Arcade | Tap the tiles, play the tune. |
 | **Tile Rush** | Arcade | Hop, grab, never look back. |
@@ -135,7 +135,7 @@ arcadium/
   games/     one package per game, discovered automatically
 tests/       headless tests: engine, launcher, editor and every game with fuzzed input
 tools/       screenshot QA, web build, docs generator, sprite sheet slicer
-docs/        authoring guide, web notes, catalogue, audit
+docs/        authoring guide, web notes, catalogue, audits
 ```
 
 ## Development
@@ -151,6 +151,8 @@ python tools/build_web.py --serve         # browser build on http://localhost:80
 New games are a single package under `arcadium/games/`; see
 [docs/AUTHORING.md](docs/AUTHORING.md) for the API, design rules and performance budget.
 The browser build is described in [docs/WEB.md](docs/WEB.md).
+How every game was playtested and scored, and what was reworked as a result, is in
+[docs/PLAYTEST.md](docs/PLAYTEST.md).
 
 ## License
 
