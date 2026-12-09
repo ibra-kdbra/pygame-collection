@@ -11,6 +11,10 @@ from ..config import HEIGHT, WIDTH
 from . import draw, theme
 
 
+# Set by the app while the GPU stage draws the vignette, so backgrounds skip their own.
+GPU = {"vignette": False}
+
+
 class Shake:
     """Trauma-based screen shake (offset grows with trauma squared)."""
 
@@ -127,7 +131,8 @@ class Backdrop:
                 x = w * (bx + 0.12 * math.sin(t * speed * 2 + phase))
                 y = h * (by + 0.12 * math.cos(t * speed * 1.6 + phase * 1.3))
                 draw.glow(frame, (x, y), radius, color, self.strength)
-            frame.blit(draw.vignette((w, h), 130), (0, 0))
+            if not GPU["vignette"]:
+                frame.blit(draw.vignette((w, h), 130), (0, 0))
             self._frame_tick = tick
         surf.blit(self._frame, (0, 0))
 
@@ -170,13 +175,14 @@ class Ambient:
         light.fill(color, special_flags=pygame.BLEND_MULT)
         small.blit(light, (self.center[0] * sw - r, self.center[1] * sh - r), special_flags=pygame.BLEND_ADD)
         frame = pygame.transform.smoothscale(small, (w, h))
-        frame.blit(draw.vignette((w, h), 120), (0, 0))
+        if not GPU["vignette"]:
+            frame.blit(draw.vignette((w, h), 120), (0, 0))
         return frame
 
     def draw(self, surf: pygame.Surface, motion: bool = True) -> None:
         if not motion:
             self.color = [float(c) for c in self.target]
-        key = tuple(int(c) // 3 for c in self.color)
+        key = (*(int(c) // 3 for c in self.color), GPU["vignette"])
         if self._frame is None or key != self._key:
             self._frame = self._build(tuple(min(255, k * 3) for k in key))
             self._key = key

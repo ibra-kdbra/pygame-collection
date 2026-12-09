@@ -65,6 +65,7 @@ INFO = GameInfo(
     description="A neon auto-runner locked to its own soundtrack. Jump spikes and gaps, slide under laser gates, ride pads "
                 "and flip gravity across five levels from 110 to 160 BPM. Practice mode adds checkpoints.",
     category="arcade",
+    post_fx={'bloom': 0.95, 'spread': 1.3},
     entry="game:PulseRunner",
     controls=[("Space / Up / Click", "Jump (hold = higher)"), ("Down / Hold SLIDE", "Slide, or fall faster"),
               ("Swipe down", "Slide on touch"), ("R", "Restart the attempt"), ("C / X", "Practice: add / remove a checkpoint"),

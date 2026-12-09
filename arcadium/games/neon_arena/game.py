@@ -333,6 +333,7 @@ class NeonArena(GameScene):
         x, y = self.px, self.py
         self.lives -= 1
         self.shake.add(0.9)
+        self.shockwave(x, y, 1.4)
         self.hitstop(0.1)
         self.flash.trigger(theme.WHITE, 0.3)
         self.grid.ring(x, y, 60, 900, 90)
@@ -806,6 +807,7 @@ class NeonArena(GameScene):
         self.audio.play("explode", 0.6, pitch=0.8)
         self.flash.trigger(theme.WHITE, 0.35, 3.0)
         self.shake.add(0.7)
+        self.shockwave(self.px, self.py, 2.0)
         self.hitstop(0.05)
         self.grid.ring(self.px, self.py, 70, 1100, 110)
         self.border_pulse = 1.0

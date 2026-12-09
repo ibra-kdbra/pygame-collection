@@ -67,6 +67,7 @@ INFO = GameInfo(
                 "grab spread shot, rapid fire, shields and screen-clearing bombs, and keep your kill streak alive "
                 "for a bigger multiplier. Every fifth wave a boss arrives with a health bar and three attack phases.",
     category="action",
+    post_fx={'bloom': 0.75, 'spread': 1.2},
     daily=True,
     entry="game:SkyAce",
     controls=[("Arrows / WASD", "Fly"), ("Hold Space / Z", "Fire"), ("X / Shift / Right click", "Bomb"),

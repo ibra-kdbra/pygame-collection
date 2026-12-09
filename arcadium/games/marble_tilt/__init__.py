@@ -152,6 +152,7 @@ INFO = GameInfo(
                 "keep the ride lively. Twelve handmade courses with star ratings and best times, plus a Time Attack "
                 "mode that chains all twelve for a total time.",
     category="3d",
+    post_fx={'bloom': 0.3, 'threshold': 0.9, 'white': 0.05, 'vignette': 0.18},
     entry="game:MarbleGarden",
     controls=[("Arrows / WASD", "Tilt the board"), ("Drag mouse or finger", "Tilt toward the drag"),
               ("Left stick", "Tilt (gamepad)"), ("R", "Restart course"), ("L", "Course select"),

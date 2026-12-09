@@ -264,6 +264,7 @@ class OrbitDash(GameScene):
         self.state = "dead"
         self.hitstop(0.09)
         self.shake.add(0.6)
+        self.shockwave(pos[0], pos[1], 1.2)
         self.flash.trigger(theme.RED, 0.3)
         self.particles.burst(pos[0], pos[1], theme.WHITE, 22, 1.2, colors=[theme.WHITE, self.color, theme.RED])
         self.app.audio.play("boom")

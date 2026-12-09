@@ -153,8 +153,8 @@ New games are a single package under `arcadium/games/`; see
 The browser build is described in [docs/WEB.md](docs/WEB.md).
 How every game was playtested and scored, and what was reworked as a result, is in
 [docs/PLAYTEST.md](docs/PLAYTEST.md).
-Experimental GPU effects (OpenGL and WebGL shaders) and their measurements are in
-[docs/GPU.md](docs/GPU.md).
+GPU effects (bloom, colour grading, shockwaves and CRT through OpenGL and WebGL shaders) are
+described in [docs/GPU.md](docs/GPU.md); turn them on in Settings.
 
 ## License
 

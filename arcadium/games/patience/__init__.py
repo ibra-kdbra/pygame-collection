@@ -79,6 +79,7 @@ INFO = GameInfo(
                 "Points: +5 to a column, +10 home, +5 for turning a card, -15 off a foundation, "
                 "-100 per recycle (-20 in Draw 3), plus a time bonus.",
     category="classic",
+    post_fx={'bloom': 0.15, 'threshold': 0.9, 'white': 0.0},
     daily=True,
     entry="game:Patience",
     controls=[("Arrows", "Move the cursor"), ("Enter", "Pick up / drop"), ("Space", "Draw from the stock"),

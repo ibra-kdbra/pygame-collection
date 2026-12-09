@@ -177,6 +177,7 @@ INFO = GameInfo(
                 "teleporters split the block into two cubes you steer one at a time. 24 handmade levels with par "
                 "scores and a built-in hint.",
     category="3d",
+    post_fx={'bloom': 0.3, 'threshold': 0.9, 'white': 0.05, 'vignette': 0.15},
     entry="game:TumbleBlock",
     controls=[("Arrows / WASD", "Roll the block"), ("Swipe / drag", "Roll toward the swipe"),
               ("Q / E", "Turn the camera"), ("Tab", "Switch cube"), ("U / Z", "Undo"), ("R", "Restart level"),

@@ -66,6 +66,7 @@ INFO = GameInfo(
                 "bosses from reaching the core. Upgrade through three tiers, retarget each tower, call waves early "
                 "for bonus credits and earn up to three stars on six boards, or go Endless and see how long you last.",
     category="action",
+    post_fx={'bloom': 0.8, 'spread': 1.2, 'threshold': 0.55},
     entry="game:CircuitSiege",
     controls=[("Click / Tap", "Pick a tower, then a tile"), ("1-5, Arrows, Enter", "Choose, move, build"),
               ("U / S / Tab", "Upgrade, sell, retarget"), ("N / F", "Next wave / double speed"),
