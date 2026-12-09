@@ -34,10 +34,12 @@ TOWERS = {
     ),
     "rail": dict(
         name="Rail Spike", color=theme.VIOLET, cost=120, key=2,
-        blurb="Slow, huge armour-piercing slug with enormous reach. Later tiers pierce a whole line.",
+        blurb="Slow, huge armour-piercing slug with long reach. Later tiers pierce a whole line.",
         role="Long range", upgrades=[90, 150, 250],
-        levels=[dict(dmg=62, rate=0.55, range=6.0, pierce=1), dict(dmg=95, rate=0.6, range=6.6, pierce=1),
-                dict(dmg=150, rate=0.7, range=7.2, pierce=2), dict(dmg=240, rate=0.8, range=8.0, pierce=3)],
+        # reach was 6-8 cells, enough for one tower type to win most boards alone; 4.8-6.2 keeps it the
+        # long-range pick without covering half the path
+        levels=[dict(dmg=62, rate=0.55, range=4.8, pierce=1), dict(dmg=95, rate=0.6, range=5.2, pierce=1),
+                dict(dmg=150, rate=0.7, range=5.6, pierce=2), dict(dmg=240, rate=0.8, range=6.2, pierce=3)],
     ),
     "mortar": dict(
         name="Mortar Coil", color=theme.ORANGE, cost=100, key=3,
@@ -166,6 +168,7 @@ def hp_scale(n: int, endless: bool = False) -> float:
     mult = 1.0 + 0.10 * k + 0.0045 * k * k
     if endless and n > MAX_WAVES:
         mult += 0.12 * (n - MAX_WAVES) ** 1.4
+        mult *= 1.06 ** (n - MAX_WAVES)   # compounding, so even a maxed board falls eventually
     return mult
 
 

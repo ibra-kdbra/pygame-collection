@@ -984,7 +984,10 @@ class GroveQuest(GameScene):
             self.update_dash(dt)
         else:
             self.move_player(dt, ctl)
-        if ctl.attack and p.atk_cd <= 0 and p.dash <= 0:
+        # a press during the swing cooldown is kept briefly instead of dropped, so attacks chain cleanly
+        self.atk_buf = 0.15 if ctl.attack else max(0.0, getattr(self, "atk_buf", 0.0) - dt)
+        if self.atk_buf > 0 and p.atk_cd <= 0 and p.dash <= 0:
+            self.atk_buf = 0.0
             self.do_action()
             if self.state != "play":
                 return

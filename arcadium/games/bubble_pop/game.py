@@ -155,7 +155,11 @@ class BubblePop(GameScene):
     # ------------------------------------------------------------------ bubbles to shoot
     def _pick(self) -> int:
         g = self.grid
-        special_ok = not (self.puzzle and self.board_idx < 2) and g.count() > 6
+        stones = sum(1 for _, _, b in g.cells() if b.v == STONE)
+        if stones and not g.colors_present():
+            return BOMB              # only stones left, and only a bomb breaks stone: never leave the board stuck
+        # stones do not count toward "enough bubbles for a special", or a stone board starves of bombs
+        special_ok = not (self.puzzle and self.board_idx < 2) and g.count() - stones > 6
         if special_ok:
             self.since_bomb += 1
             self.since_rainbow += 1

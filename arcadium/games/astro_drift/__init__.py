@@ -81,7 +81,7 @@ INFO = GameInfo(
     category="arcade",
     daily=True,
     entry="game:AstroDrift",
-    controls=[("Arrows / WASD", "Turn and thrust"), ("Space / J", "Fire"), ("K / Shift", "Hyperspace jump"),
+    controls=[("Arrows / WASD", "Turn and thrust"), ("Space / J", "Fire"), ("K / Shift", "Hyperspace (risky: it can fail)"),
               ("Mouse / touch", "Aim at pointer, hold to thrust and fire"), ("Esc / P", "Pause")],
     color=theme.CYAN,
     thumbnail=thumbnail,
