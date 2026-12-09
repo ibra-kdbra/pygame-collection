@@ -43,6 +43,9 @@ class App:
             for old, new in info.old_modes.items():
                 self.storage.rename_mode(info.id, old, new)
         self.settings = Settings(self.storage)
+        self.gpu = None                  # GLPresenter when GPU effects are on (experimental)
+        self._gpu_stats = [time.perf_counter(), 0]
+        self._busy = 0.0                 # seconds spent in frame() since the last stats line
         self.screen = self._open_window()
         self.input = Input()
         self.audio = Audio(self.settings, enabled=audio and not headless)
@@ -68,8 +71,35 @@ class App:
         self._scanlines = None
 
     # ------------------------------------------------------------------ window
+    def _flag(self, name: str) -> bool:
+        """A developer switch: ``?name=1`` in the page URL, or ARCADIUM_<NAME>=1 on desktop."""
+        if self.headless:
+            return False
+        if IS_WEB:
+            try:
+                import platform as web  # pygbag exposes the browser window here
+
+                return f"{name}=1" in str(web.window.location.search)
+            except Exception:  # noqa: BLE001 - any failure means "not requested"
+                return False
+        return os.environ.get(f"ARCADIUM_{name.upper()}") == "1"
+
     def _open_window(self) -> pygame.Surface:
         pygame.display.set_caption(TITLE)
+        self._stats_on = self._flag("stats")
+        if self._flag("gpu"):
+            try:
+                from .gfx.gpu import GLPresenter
+
+                self.gpu = GLPresenter(SIZE)
+                if self._flag("nofx"):          # measuring: frame only, no bloom passes
+                    self.gpu.bloom_passes = False
+                    self.gpu.set(bloom=0.0, vignette=0.0)
+                print(f"GPU effects on: {self.gpu.info.get('renderer')} / {self.gpu.info.get('version')}")
+                return self.gpu.surface
+            except Exception:  # noqa: BLE001 - fall back to the software path
+                traceback.print_exc()
+                self.gpu = None
         if IS_WEB or self.headless:
             screen = pygame.display.set_mode(SIZE)
         else:
@@ -287,8 +317,39 @@ class App:
         if self.settings["show_fps"]:
             draw_vtext(surf, f"{self.fps:4.0f} FPS", (12, HEIGHT - 12), 12, theme.LIME, anchor="bottomleft",
                        shadow=True)
-        if not self.headless:
+        if self.gpu is not None:
+            self.gpu.present(surf)
+        elif not self.headless:
             pygame.display.flip()
+        if self._stats_on or self.gpu is not None:
+            self._report_stats()
+
+    def _report_stats(self) -> None:
+        """Print the frame rate (and GPU costs) every few seconds, for measuring builds."""
+        st = self._gpu_stats
+        st[1] += 1
+        span = time.perf_counter() - st[0]
+        if span < 4.0:
+            return
+        n = st[1]
+        scene = type(self.top).__name__ if self.top else "-"
+        line = f"[stats] {scene} fps {n / span:5.1f} | busy {self._busy / n * 1000:5.1f} ms"
+        self._busy = 0.0
+        if self.gpu is not None:
+            tm = self.gpu.timings
+            line += (f" | upload {tm['upload'] / n * 1000:5.2f} ms | gpu {tm['gpu'] / n * 1000:5.2f} ms"
+                     f" | flip {tm['flip'] / n * 1000:5.2f} ms")
+            for k in tm:
+                tm[k] = 0.0
+        print(line)
+        if IS_WEB:
+            try:
+                import platform as web
+
+                web.window.console.log(line)
+            except Exception:  # noqa: BLE001, S110 - the terminal copy is enough
+                pass
+        st[0], st[1] = time.perf_counter(), 0
 
     def _scanline_surface(self) -> pygame.Surface:
         if self._scanlines is None:
@@ -317,7 +378,9 @@ class App:
             dt = min(raw, MAX_DT)
             if raw > 0:
                 self.fps += (1.0 / raw - self.fps) * 0.05
+            t0 = time.perf_counter()
             self.frame(dt)
+            self._busy += time.perf_counter() - t0
             await asyncio.sleep(0)
         self._end_game_session()
         self.storage.flush()
@@ -350,6 +413,24 @@ def _make_icon() -> pygame.Surface:
     return s
 
 
+def _web_args() -> list[str]:
+    """Options from the page URL, e.g. ``?game=blockfall&mode=Marathon`` opens that game directly."""
+    try:
+        from urllib.parse import parse_qs
+
+        import platform as web  # pygbag exposes the browser window here
+
+        query = parse_qs(str(web.window.location.search).lstrip("?"))
+    except Exception:  # noqa: BLE001 - no usable URL: start normally
+        return []
+    out = []
+    for key in ("game", "mode"):
+        value = query.get(key, [""])[0]
+        if value and len(value) <= 40 and all(c.isalnum() or c in " _-" for c in value):
+            out += [f"--{key}", value]
+    return out
+
+
 def build(argv: list[str] | None = None) -> App:
     """Create the app and its first scene from command line options."""
     import argparse
@@ -360,7 +441,7 @@ def build(argv: list[str] | None = None) -> App:
     parser.add_argument("--no-audio", action="store_true", help="disable sound")
     parser.add_argument("--skip-intro", action="store_true", help="skip the animated intro")
     parser.add_argument("--list", action="store_true", help="print the game ids and exit")
-    args = parser.parse_args(argv if argv is not None else ([] if IS_WEB else sys.argv[1:]))
+    args = parser.parse_args(argv if argv is not None else (_web_args() if IS_WEB else sys.argv[1:]))
 
     from .games.base import by_id, discover
 
