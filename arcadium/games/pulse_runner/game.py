@@ -348,6 +348,8 @@ class PulseRunner(GameScene):
             if run.events:
                 self._handle_events(run)
         self.run_time += dt
+        if not self.practice and run.alive and run.x >= 0.5 * tr.end_x:
+            self.unlock("halfway")
         beat = run.t / tr.beat_s
         if int(beat) != int(self.beat):
             self.pulse = 1.0
@@ -394,6 +396,7 @@ class PulseRunner(GameScene):
             return
         self.cue_done.add(best)
         self.perfects += 1
+        self.unlock("on_the_beat")
         self.pops.append([PX + 20, self._player_y() - 46, "Perfect", theme.WHITE, 0.6])
         self.audio.play("pr_perfect", 0.5)
         self.particles.emit(PX, self._player_y(), 1, self.pal["acc"], speed=(0, 0), life=(0.3, 0.3), size=(30, 30),
@@ -487,6 +490,12 @@ class PulseRunner(GameScene):
         self.data["best"][lid] = 100.0
         self.data["done"][lid] = True
         self.save()
+        self.unlock("halfway")
+        self.unlock("level_clear")
+        if self.attempt == 1:
+            self.unlock("no_crash")
+        if all(self.data["done"].get(lv.id) for lv in levels.LEVELS):
+            self.unlock("all_clear")
         self._submitted = self._points()
         self.score = self._points()
         self.game_over(self.score, won=True, title="Level clear", subtitle=f"{self.level.name} cleared on beat.",

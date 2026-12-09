@@ -208,6 +208,14 @@ class RingDrift(GameScene):
         old_mult = self.mult
         self.best_combo = max(self.best_combo, self.combo)
         self.score += gain
+        if dot.kind == STAR:
+            self.unlock("star_catcher")
+        else:
+            self.unlock("first_match")
+        if self.mult >= 6:
+            self.unlock("full_chain")
+        if self.hard and self.score >= 300:
+            self.unlock("hard_300")
         self.chain = self._chain_time()
         self.particles.burst(x, y, col, 12, 0.9, colors=[col, theme.WHITE])
         self.floaters.add(x * 0.9 + CX * 0.1, y * 0.9 + CY * 0.1, f"+{gain}", theme.WHITE, 22 if dot.kind != STAR else 28)

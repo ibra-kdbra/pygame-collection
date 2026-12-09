@@ -3,7 +3,7 @@
 import math
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 
 def thumbnail(surf, t):
@@ -64,4 +64,10 @@ INFO = GameInfo(
     order=23,
     replaces="Rotate Dash",
     year_style="One-tap spinner",
+    achievements=[
+        Achievement("first_cut", "First cut", "Cut a line with the arm."),
+        Achievement("gold_line", "Gold standard", "Cut a golden line."),
+        Achievement("full_spin", "Full spin", "Reach the x5 spin multiplier."),
+        Achievement("hard_120", "Hard spin", "Score 120 in Hard."),
+    ],
 )

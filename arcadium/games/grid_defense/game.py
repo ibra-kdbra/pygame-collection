@@ -300,6 +300,7 @@ class CircuitSiege(GameScene):
             return False
         t = b.place(kind, *cell)
         self.sel_tower = t
+        self.unlock("power_on")
         keep = self.input.key_held(pygame.K_LSHIFT) or self.input.key_held(pygame.K_RSHIFT)
         if not keep and b.money < cost:
             self.place_kind = None
@@ -319,7 +320,8 @@ class CircuitSiege(GameScene):
             self.audio.play("error", 0.5)
             self._say(f"Need {cost - b.money} more credits", theme.RED)
             return
-        b.upgrade(t)
+        if b.upgrade(t) and t.upgrade_cost is None:
+            self.unlock("full_tier")
 
     def _sell(self) -> None:
         b, t = self.battle, self.sel_tower
@@ -508,6 +510,8 @@ class CircuitSiege(GameScene):
             elif k == "wave_clear":
                 _, n, bonus = e
                 self.floaters.add(GX + GW / 2, GY + 70, f"Wave cleared  +{bonus}", theme.GREEN, 22, 1.4, 20)
+                if self.endless and n >= 25:
+                    self.unlock("long_siege")
                 audio.play("score", 0.7)
             elif k == "boss_phase":
                 en = e[1]
@@ -552,6 +556,9 @@ class CircuitSiege(GameScene):
             if stars > int(stored.get(self.map_def["id"], 0)):
                 stored[self.map_def["id"]] = stars
                 self.save()
+            self.unlock("core_held")
+            if stars == 3:
+                self.unlock("spotless_board")
             idx = maps.MAPS.index(self.map_def)
             nxt = None
             if idx + 1 < len(maps.MAPS):

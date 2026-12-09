@@ -66,6 +66,7 @@ class HandDuel(GameScene):
         self.streak = self.best_streak = 0
         self.counts = dict.fromkeys(self.pool, 0)
         self.read_hits = 0
+        self.read_rounds = 0     # rounds where the CPU had a clear favourite to compare against
         self.state = "choose"            # choose | countdown | reveal | done
         self.state_t = 0.0
         self.beat_seen = -1
@@ -172,9 +173,13 @@ class HandDuel(GameScene):
         a, b = self.player_pick, self.cpu_pick
         pool = self.pool
         # how well did the CPU read us? compare its top prediction (made before learning this move) to the move
+        # a flat prediction (no history yet, or a tie) is not a read, so it never counts either way
         pred = self.mind.predict()
-        if pred.index(max(pred)) == pool.index(a):
-            self.read_hits += 1
+        top = max(pred)
+        if pred.count(top) == 1:
+            self.read_rounds += 1
+            if pred.index(top) == pool.index(a):
+                self.read_hits += 1
         self.mind.observe(a)
         self.counts[a] += 1
         self.last_cpu = b
@@ -190,6 +195,9 @@ class HandDuel(GameScene):
             self.wins += 1
             self.streak += 1
             self.best_streak = max(self.best_streak, self.streak)
+            self.unlock("first_round")
+            if self.streak >= 4:
+                self.unlock("hot_hand")
             self.score = self.points["you"]
             self.score_pop["you"] = self.time
             verb = BEATS[a][b]
@@ -221,6 +229,10 @@ class HandDuel(GameScene):
     def _finish(self) -> None:
         you, cpu = self.points["you"], self.points["cpu"]
         won = you > cpu
+        if won:
+            self.unlock("win_elements" if self.elements else "win_classic")
+            if cpu == 0:
+                self.unlock("shutout")
         rate = int(round(100 * self.wins / max(1, self.rounds_played)))
         fav = max(self.counts, key=lambda k: self.counts[k])
         stats = [("Win rate", f"{rate}%"), ("Best streak", self.best_streak), ("Rounds", self.rounds_played),
@@ -569,8 +581,8 @@ class HandDuel(GameScene):
             col = YOU_COLOR if self.result > 0 else CPU_COLOR
             self._arrow(surf, win, lose, col, 4)
         # CPU read meter
-        if self.rounds_played:
-            pct = int(round(100 * self.read_hits / self.rounds_played))
+        if self.read_rounds >= 3:
+            pct = int(round(100 * self.read_hits / self.read_rounds))
             draw_text(surf, f"CPU read you {pct}%", (rect.centerx, rect.bottom - 24), 13, theme.TEXT_DIM, anchor="center")
         else:
             draw_text(surf, "CPU learns your habits", (rect.centerx, rect.bottom - 24), 13, theme.TEXT_FAINT,

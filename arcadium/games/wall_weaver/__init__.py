@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 
 def _gap(k):
@@ -73,4 +73,10 @@ INFO = GameInfo(
     order=21,
     replaces="Dodgy Walls",
     year_style="One-tap weaving",
+    achievements=[
+        Achievement("first_gap", "Through the gap", "Pass your first wall."),
+        Achievement("orb_chain", "Orb chain", "Collect 5 orbs in a row."),
+        Achievement("wall_runner", "Wall runner", "Pass 30 walls in one run."),
+        Achievement("hard_250", "Needle and thread", "Score 250 in Hard."),
+    ],
 )

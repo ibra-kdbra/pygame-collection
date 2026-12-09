@@ -184,6 +184,10 @@ class FlipLane(GameScene):
         self.particles.emit(OX, CY, 1, theme.WHITE, speed=(0, 0), life=(0.35, 0.35), size=(26, 26), kind="ring")
         self.particles.emit(OX, CY, 8, theme.WHITE, speed=(80, 220), life=(0.2, 0.4), size=(1.5, 3), drag=4, glow=True)
 
+    def _score_trophies(self):
+        if self.hard and self.score >= 150:
+            self.unlock("hard_150")
+
     def _collect(self, it):
         it.done = True
         self.squares += 1
@@ -191,6 +195,10 @@ class FlipLane(GameScene):
         self.best_combo = max(self.best_combo, self.combo)
         gain = self.mult
         self.score += gain
+        self.unlock("first_pickup")
+        if self.mult >= 5:
+            self.unlock("full_multiplier")
+        self._score_trophies()
         x, y = it.x, LANE_Y[it.lane]
         c = COLORS[it.col]
         self.particles.burst(x, y, c, 10, 0.8, colors=[c, theme.WHITE])
@@ -217,6 +225,9 @@ class FlipLane(GameScene):
         it.done = True
         self.gates += 1
         self.score += 1
+        if self.gates >= 10:
+            self.unlock("gate_runner")
+        self._score_trophies()
         y = LANE_Y[it.lane]
         self.floaters.add(OX + 10, y + (44 if it.lane == 1 else -44), "Clean +1", COLORS[it.col], 14, 0.7, 30)
         self.particles.sparks(OX, y, COLORS[it.col], 8, direction=0, spread=40)

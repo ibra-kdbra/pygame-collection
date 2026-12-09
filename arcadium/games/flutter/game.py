@@ -290,8 +290,15 @@ class Flutter(GameScene):
         x, y = FX + MOTH_X, self.my
         self.app.audio.play("score", 0.4, pitch=1.0 + min(self.gate_count, 20) * 0.015)
         self.floaters.add(x + 40, y - 50, "+1", theme.WHITE, 20, 0.8, 50)
+        self.unlock("first_gate")
+        if self.gate_count >= 25:
+            self.unlock("gate_runner")
+        if self.night > 0.5:
+            self.unlock("night_flier")
         if 0 < g.margin < 11:
             self.graze_count += 1
+            if self.graze_count >= 3:
+                self.unlock("close_shave")
             self.floaters.add(x + 56, y - 78, "Close! +1", theme.AMBER, 15, 0.9, 40)
             self.particles.sparks(x + 8, y, theme.AMBER, 10, direction=0, spread=180)
             self.app.audio.play("zap", 0.4)
@@ -301,6 +308,8 @@ class Flutter(GameScene):
         self.spark_count += 1
         self.chain += 1
         self.best_chain = max(self.best_chain, self.chain)
+        if self.chain >= 10:
+            self.unlock("spark_trail")
         x, y = FX + s[0], s[1]
         self.particles.burst(x, y, (255, 230, 150), 8, 0.6, colors=[(255, 230, 150), theme.WHITE, theme.CYAN])
         self.floaters.add(x, y - 24, "+1", (255, 236, 170), 16, 0.7, 50)

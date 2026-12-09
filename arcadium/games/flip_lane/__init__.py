@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _COLS = (theme.CYAN, theme.PINK)
 # Column pattern for the preview: which side the pair needs, and what rushes in.
@@ -101,4 +101,10 @@ INFO = GameInfo(
     order=20,
     replaces="Connected",
     year_style="One-tap lane swapper",
+    achievements=[
+        Achievement("first_pickup", "Colour match", "Collect a square with the orb of its colour."),
+        Achievement("gate_runner", "Gate runner", "Clear 10 gates in one run."),
+        Achievement("full_multiplier", "Full multiplier", "Reach the x5 combo multiplier."),
+        Achievement("hard_150", "Hard lanes", "Score 150 in Hard."),
+    ],
 )

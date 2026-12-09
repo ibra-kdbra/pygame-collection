@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _SKY = ((28, 66, 120), (150, 212, 222))
 _FLOOR = ((126, 204, 98), (112, 190, 88))
@@ -167,4 +167,11 @@ INFO = GameInfo(
     music="calm",
     order=31,
     year_style="3D tilt maze",
+    achievements=[
+        Achievement("first_exit", "Home stretch", "Roll the marble to the golden exit."),
+        Achievement("gem_hunter", "Gem hunter", "Collect every gem on a course."),
+        Achievement("steady_hands", "Steady hands", "Earn 3 stars on a course without falling."),
+        Achievement("all_courses", "Garden master", "Clear all 12 courses in Courses."),
+        Achievement("time_attack", "Marathon roller", "Finish all 12 courses in Time Attack."),
+    ],
 )

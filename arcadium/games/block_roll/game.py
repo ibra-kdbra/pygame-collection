@@ -304,6 +304,7 @@ class TumbleBlock(GameScene):
         self.cam_pos = (self.view.cx, self.view.cz)
         self.level_time = 0.0
         self.undos = 0
+        self.hints = 0
         self.first_move = False
         self.hint = None
         self.hint_t = 0.0
@@ -615,6 +616,7 @@ class TumbleBlock(GameScene):
             return
         cube, d = path[0]
         self.hint = (cube, d)
+        self.hints += 1
         self.hint_t = 0.0
         self.audio.play("pickup", 0.5)
         if cube is not None and cube != self.active:
@@ -951,6 +953,16 @@ class TumbleBlock(GameScene):
         self.save()
         total = self._total_stars()
         self.score = total
+        self.unlock("first_clear")
+        if stars == 3 and self.undos == 0 and self.hints == 0:
+            self.unlock("par_clear")
+        cleared = sum(1 for n in range(NLEVELS) if self._stars(n) > 0)
+        if cleared >= 12:
+            self.unlock("halfway")
+        if cleared >= NLEVELS:
+            self.unlock("all_clear")
+        if total >= 60:
+            self.unlock("star_collector")
         nxt = i + 1 if i + 1 < NLEVELS else None
         sub = f"Level {i + 1} - {stars} star{'s' if stars != 1 else ''}" + (" (par beaten)" if stars == 3 else "")
         self.game_over(total, won=True, title="Level clear" if nxt is not None else "All levels clear", subtitle=sub,

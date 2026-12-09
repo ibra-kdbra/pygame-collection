@@ -3,7 +3,7 @@
 import math
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 
 def thumbnail(surf, t):
@@ -83,4 +83,11 @@ INFO = GameInfo(
     order=60,
     replaces="GhostBusters",
     year_style="Run-and-gun platformer",
+    achievements=[
+        Achievement("first_light", "First light", "Banish your first spectre."),
+        Achievement("piercing_light", "Piercing light", "Hit two spectres with a single charged beam."),
+        Achievement("boss_banished", "Night boss down", "Defeat a boss spectre in Story."),
+        Achievement("untouched", "Untouched", "Clear Story stage 3 or later without taking a hit."),
+        Achievement("far_run", "Far run", "Run 400 m in Endless."),
+    ],
 )

@@ -196,6 +196,7 @@ class DuneRunner(GameScene):
         if name == "nightfall":
             self.phase_offset_target = getattr(self, "phase_offset_target", 0.0) + 0.5
             self.tweens.to(self, "phase_offset", self.phase_offset_target, 1.6, in_out_sine)
+        self.unlock("secret_word")
         if on and name in ("immortal", "autopilot"):
             self.cheated = True
         state = "" if name == "nightfall" else (" on" if on else " off")
@@ -316,6 +317,13 @@ class DuneRunner(GameScene):
         else:
             self.t += dt
             self.score = int(self.dist / 34)
+            # trophies are for honest runs only: immortal and autopilot switch them off
+            if not self.cheated:
+                if self.score >= 3000:
+                    self.unlock("distance_3000")
+                # the natural sky reaches night at phase 0.7, whatever Nightfall did to the view
+                if self.t >= 0.6 * DAY_LENGTH:
+                    self.unlock("night_run")
             self.cooldown -= self.speed * dt
             if self.cooldown <= 0:
                 self._spawn()
@@ -393,6 +401,11 @@ class DuneRunner(GameScene):
             if not o.passed and o.x + o.w < FOX_X - 30:
                 o.passed = True
                 self.dodged += 1
+                if not self.cheated:
+                    self.unlock("first_dodge")
+            if (o.kind == "drone_mid" and self.ducking and self.on_ground and not self.cheated
+                    and abs(o.x + o.w / 2 - FOX_X) < 30 and not fox.colliderect(o.rect())):
+                self.unlock("drone_duck")
             if self.started and fox.colliderect(o.rect()):
                 if self.cheats["immortal"]:
                     if random.random() < 0.3:

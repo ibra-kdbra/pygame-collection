@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _COLORS = [theme.CYAN, theme.BLUE, theme.VIOLET, theme.PINK, theme.ORANGE]
 
@@ -98,4 +98,11 @@ INFO = GameInfo(
     music="action",
     order=30,
     year_style="Paddle-and-ball brick breaker",
+    achievements=[
+        Achievement("first_crack", "First crack", "Break your first brick."),
+        Achievement("wall_down", "Wall down", "Clear a stage."),
+        Achievement("chain_reaction", "Chain reaction", "Set off an explosive brick with another blast."),
+        Achievement("endless_8", "Endless wall", "Reach stage 8 in Endless."),
+        Achievement("storm_breaker", "Storm breaker", "Clear all 20 stages in Campaign."),
+    ],
 )

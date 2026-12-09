@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from .rules import DIRS, LIE_X, LIE_Z, STAND, _roll_block
 
 _SKY = ((24, 40, 96), (110, 170, 200))
@@ -189,4 +189,11 @@ INFO = GameInfo(
     music="calm",
     order=30,
     year_style="3D rolling puzzle",
+    achievements=[
+        Achievement("first_clear", "First tumble", "Clear your first level."),
+        Achievement("par_clear", "Right on par", "Clear a level in par moves without undo or hints."),
+        Achievement("halfway", "Halfway home", "Clear 12 levels."),
+        Achievement("all_clear", "Block master", "Clear all 24 levels."),
+        Achievement("star_collector", "Star collector", "Earn 60 stars across all levels."),
+    ],
 )

@@ -99,7 +99,7 @@ class Rebound(GameScene):
         self._reset_play_state()
         if mode == "Create":
             self.open_slots(True)
-        elif mode == "My levels":
+        elif mode == "My Levels":
             self.open_slots(False)
         else:
             self.open_select()
@@ -501,6 +501,8 @@ class Rebound(GameScene):
 
     def ev_gate_open(self):
         w = self.world
+        if self.kind == "campaign":
+            self.unlock("gate_open")
         self.audio.play("rb_gate", 0.9)
         self.flash.trigger((120, 255, 200), 0.22)
         if w.exit:
@@ -591,6 +593,9 @@ class Rebound(GameScene):
 
     def complete_level(self):
         w = self.world
+        # levels built in the editor only earn the one trophy for building; the rest are campaign-only
+        if self.kind in ("test", "custom"):
+            self.unlock("home_grown")
         if self.kind == "test":
             self.return_to_editor(f"Level cleared in {fmt_time(self.elapsed)}", theme.GREEN)
             return
@@ -602,6 +607,12 @@ class Rebound(GameScene):
         subtitle = self.level_name
         if campaign:
             self.record_campaign(score)
+            if self.total_gems and w.gems_got >= self.total_gems:
+                self.unlock("every_gem")
+            if self.deaths == 0 and self.index >= 3:
+                self.unlock("no_deaths")
+            if self.index + 1 >= len(LEVELS):
+                self.unlock("campaign_done")
             if self.index + 1 < len(LEVELS):
                 nxt = self.index + 1
                 next_action, next_label = (lambda: self.start_campaign(nxt)), "Next level"

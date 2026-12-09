@@ -230,6 +230,8 @@ class SkylineStack(GameScene):
             self.combo += 1
             self.perfects += 1
             self.best_combo = max(self.best_combo, self.combo)
+            if not self.zen and self.combo >= 5:
+                self.unlock("perfect_five")
             if self.combo >= 3:
                 for k in (0, 1):
                     if new_s[k] < START_SIZE - 1e-6:
@@ -287,7 +289,13 @@ class SkylineStack(GameScene):
         y_top = (f.idx + 1) * SLAB_H
         col = floor_color(f.idx)
         pop = self._screen(f.c[0], y_top, f.c[1])
+        if not self.zen:
+            if f.idx >= 15:
+                self.unlock("stack_15")
+            if f.idx >= 35:
+                self.unlock("stack_35")
         if info.get("kind") == "perfect":
+            self.unlock("first_perfect")
             f.flash = 1.0
             self.ripples.append([0.0, f.c[0], f.c[1], w, d, y_top, 0.0])
             if self.combo >= 3:
@@ -324,6 +332,7 @@ class SkylineStack(GameScene):
                 self.floaters.add(WIDTH / 2, HEIGHT * 0.38, f"Floor {f.idx}", theme.WHITE, 26, 1.5, 24)
                 self.particles.burst(pop[0], pop[1], col, 16, 1.0, colors=[col, GOLD, theme.WHITE])
         if self.zen and f.idx >= ZEN_FLOORS:
+            self.unlock("zen_summit")
             self._finish(won=True)
 
     def _stats(self):

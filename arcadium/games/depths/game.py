@@ -44,8 +44,8 @@ INV_PANEL = pygame.Rect((WIDTH - 700) // 2, 110, 700, 470)
 class LanternDepths(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
-        self.daily = mode == "Daily"
-        if self.daily:
+        self.daily_run = mode == "Daily"   # not self.daily: the launcher owns that (daily challenge)
+        if self.daily_run:
             today = datetime.date.today()
             seed = int(today.strftime("%Y%m%d"))
             self.daily_label = today.strftime("%Y-%m-%d")
@@ -420,6 +420,8 @@ class LanternDepths(GameScene):
                 audio.play("hurt", 0.7, cooldown=0.1)
             elif k == "death":
                 m = e[1]
+                if m.kind == "boss1":
+                    self.unlock("warden_felled")
                 self._burst(m.x, m.y, data.MONSTERS[m.kind]["color"], 12 if m.kind.startswith("boss") else 7,
                             speed=(60, 220))
                 audio.play("pop", 0.5, pitch=0.8)
@@ -448,6 +450,10 @@ class LanternDepths(GameScene):
                     audio.play("pickup", 0.6)
                 self._burst(x, y, theme.AMBER, 6, speed=(30, 100))
             elif k == "descend":
+                if e[1] >= 2:
+                    self.unlock("going_down")
+                if e[1] >= 5:
+                    self.unlock("halfway")
                 self.floor_banner = [f"Floor {e[1]}", 2.2, 2.2]
                 self.cam_snap = True
                 self.pops.clear()
@@ -487,6 +493,7 @@ class LanternDepths(GameScene):
                 self.shake.add(0.25)
                 audio.play("explode", 0.7)
             elif k == "reveal":
+                self.unlock("too_good")
                 self._pop(e[1], e[2], "Mimic!", theme.RED, 22, 1.1)
                 self.shake.add(0.2)
                 audio.play("horn", 0.5, pitch=1.6)
@@ -520,6 +527,7 @@ class LanternDepths(GameScene):
                 self.shake.add(0.8)
                 audio.play("lose")
             elif k == "won":
+                self.unlock("out_of_the_dark")
                 self.flash.trigger(theme.AMBER, 0.35)
                 audio.play("win")
         ev.clear()
@@ -778,7 +786,7 @@ class LanternDepths(GameScene):
                    anchor="midleft", weight=1.2)
         draw_text(surf, f"Gold {w.gold}", (right.x + 16, right.y + 56), 14, theme.TEXT_DIM, anchor="midleft")
         draw_text(surf, f"Kills {w.kills}", (right.x + 108, right.y + 56), 14, theme.TEXT_DIM, anchor="midleft")
-        if self.daily:
+        if self.daily_run:
             draw_vtext(surf, "DAILY", (right.right - 16, right.y + 56), 10, theme.TEXT_FAINT, anchor="midright",
                        weight=1.05)
         # minimap

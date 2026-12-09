@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _WALL = (96, 106, 140)
 _WARM = (255, 190, 96)
@@ -76,4 +76,11 @@ INFO = GameInfo(
     music="calm",
     order=10,
     year_style="First-person maze crawl",
+    achievements=[
+        Achievement("first_crystal", "Spark of light", "Pick up your first crystal."),
+        Achievement("crystal_chain", "Magpie", "Collect 3 crystals, each within 4 seconds of the last."),
+        Achievement("deep_delver", "Deep delver", "Reach floor 8 in Explorer."),
+        Achievement("hardcore_dive", "Blind descent", "Reach floor 5 in Hardcore."),
+        Achievement("close_call", "Last flicker", "Step into a portal with the lantern almost out.", secret=True),
+    ],
 )

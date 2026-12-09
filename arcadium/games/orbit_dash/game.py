@@ -176,15 +176,25 @@ class OrbitDash(GameScene):
                     if d < PLAYER_R + HAZARD_R + 14 and self.near_miss_cd <= 0:
                         self.near_miss_cd = 0.4
                         self.score += 1
+                        self.unlock("close_call")
+                        self._score_trophies()
                         self.floaters.add(px, py - 30, "Close! +1", theme.AMBER, 16, 0.8)
                         self.app.audio.play("zap", 0.5)
                         self.particles.sparks(px, py, theme.AMBER, 8)
+
+    def _score_trophies(self):
+        if self.hard and self.score >= 40:
+            self.unlock("hard_nerves")
 
     def collect(self):
         self.streak += 1
         self.best_streak = max(self.best_streak, self.streak)
         gain = 1 + (self.streak >= 5) + (self.streak >= 10)
         self.score += gain
+        self.unlock("first_contact")
+        if self.streak >= 10:
+            self.unlock("in_rhythm")
+        self._score_trophies()
         tx, ty = self.target_pos
         self.particles.burst(tx, ty, theme.AMBER, 14, 0.9, colors=[theme.AMBER, theme.WHITE, self.color])
         self.floaters.add(tx, ty - 28, f"+{gain}", theme.WHITE, 22)

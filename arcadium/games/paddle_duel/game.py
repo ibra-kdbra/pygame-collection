@@ -185,6 +185,8 @@ class PaddleDuel(GameScene):
         self.best_rally = max(self.best_rally, self.rally)
         self.top_speed = max(self.top_speed, speed)
         self.rally_pop = 1.0
+        if self.cpu and self.rally >= 20:
+            self.unlock("long_rally")
         self.hit_flash[side] = 1.0
         self.pad_squash[side] = 1.0
         k = speed / BALL_MAX
@@ -200,6 +202,8 @@ class PaddleDuel(GameScene):
     def _goal(self, scorer: int):
         self.scores[scorer] += 1
         self.score_pop[scorer] = 1.0
+        if self.cpu and scorer == 0:   # versus the CPU only: two players could be one person
+            self.unlock("first_point")
         self.state = "goal"
         self.goal_t = 0.0
         b = self.ball
@@ -231,6 +235,11 @@ class PaddleDuel(GameScene):
             self.game_over(score=self.scores[winner], won=True, title=f"Player {winner + 1} Wins",
                            subtitle=f"{self.scores[0]} - {self.scores[1]}", stats=stats, submit=False, delay=1.4)
         elif winner == 0:
+            self.unlock("beat_cpu")
+            if self.cpu.level == 1:
+                self.unlock("hard_win")
+                if self.scores[1] == 0:
+                    self.unlock("clean_sheet")
             self.audio.play("win", 0.9)
             self.game_over(score=self.scores[0], won=True, title="Victory", stats=stats, delay=1.4)
         else:

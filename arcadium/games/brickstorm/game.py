@@ -21,6 +21,8 @@ BW, BH = art.BW, art.BH
 PAD_TOP = FIELD.bottom - 56
 BALL_R = 8
 MAX_ANGLE = math.radians(64)
+MIN_DX = 0.12            # a paddle bounce always drifts sideways, so a straight-up loop cannot miss forever
+STALL_T = 12.0           # seconds without a break before the paddle steers the ball toward a brick
 PAD_W = 120
 PAD_WIDE = 190
 PAD_SHRUNK = 76
@@ -97,6 +99,7 @@ class Brickstorm(GameScene):
         self.launched_once = False
         self.stage_t = 0.0
         self.stage_time = 0.0
+        self.since_break = 0.0
         self.total_bricks = 0
         self.stage_combo = 0
         self.best_combo = 0
@@ -141,6 +144,8 @@ class Brickstorm(GameScene):
         if not self.endless and n >= self.data.get("highest", 1):
             self.data["highest"] = n
             self.save()
+        if self.endless and n >= 8:
+            self.unlock("endless_8")
         spec = get_stage(n, self.endless, self.seed)
         # Level names are stored in title case; the interface shows sentence case.
         name = spec["name"]
@@ -166,6 +171,7 @@ class Brickstorm(GameScene):
         self.total_bricks = sum(1 for b in self.bricks if b.kind != "m")
         self.stage_t = 0.0
         self.stage_time = 0.0
+        self.since_break = 0.0
         self.stage_combo = 0
         self.banner_t = 2.2
         self.caps.clear()
@@ -264,6 +270,7 @@ class Brickstorm(GameScene):
                 self.timers[k] = max(0.0, self.timers[k] - dt)
         if self.state == "play":
             self.stage_time += dt
+            self.since_break += dt
 
         self.ui_hit = False
         self._stage_picker()
@@ -444,7 +451,29 @@ class Brickstorm(GameScene):
             b.off = b.x - self.px
             b.hold = 3.0
             return
-        b.dx, b.dy = self._dir_for(off, clamp(self.pad_vx / 2600, -0.12, 0.12))
+        dx, dy = self._dir_for(off, clamp(self.pad_vx / 2600, -0.12, 0.12))
+        target = self._stall_target(b) if self.since_break > STALL_T else None
+        if target is not None:
+            ax, ay = target[0] - b.x, target[1] - b.y
+            n = math.hypot(ax, ay) or 1.0
+            dx, dy = dx * 0.35 + ax / n * 0.65, dy * 0.35 + ay / n * 0.65
+        elif abs(dx) < MIN_DX:
+            side = (1 if dx > 0 else -1) if dx else random.choice((-1, 1))
+            dx = MIN_DX * side
+        dy = min(dy, -0.3)                      # always leave the paddle upwards
+        k = 1 / math.hypot(dx, dy)
+        b.dx, b.dy = dx * k, dy * k
+
+    def _stall_target(self, b: Ball):
+        """Centre of the nearest brick that can still break, or None."""
+        best, best_d = None, 0.0
+        for br in self.bricks:
+            if br.alive and br.kind != "m":
+                cx, cy = self.brick_rect(br).center
+                d = (cx - b.x) ** 2 + (cy - b.y) ** 2
+                if best is None or d < best_d:
+                    best, best_d = (cx, cy), d
+        return best
 
     def _ball_bricks(self, b: Ball):
         r0 = int((b.y - BALL_R - GRID_Y) // BH)
@@ -483,6 +512,8 @@ class Brickstorm(GameScene):
     # ------------------------------------------------------------------ bricks
     def _hit_brick(self, br: Brick, dmg: int, ball: Ball | None, mult: int | None = None):
         cx, cy = self.brick_rect(br).center
+        if br.kind != "m":
+            self.since_break = 0.0
         if br.kind == "m":
             br.flash = 0.6
             self.audio.play("bk_metal", 0.7, pitch=1.0 + random.choice((0, 0.12, -0.1)), cooldown=0.05)
@@ -507,6 +538,7 @@ class Brickstorm(GameScene):
             return
         br.alive = False
         self.broken += 1
+        self.unlock("first_crack")
         base = {"n": 10, "t": 25 * br.maxhp, "x": 40}.get(br.kind, 10)
         pts = base * m
         self.score += pts
@@ -555,6 +587,8 @@ class Brickstorm(GameScene):
             self.pending.remove(p)
             if p[1].alive:
                 self._hit_brick(p[1], 2, None, p[2])
+                if p[1].kind == "x" and not p[1].alive:
+                    self.unlock("chain_reaction")
 
     # ------------------------------------------------------------------ capsules
     def _maybe_drop(self, x, y):
@@ -680,6 +714,9 @@ class Brickstorm(GameScene):
                               ("Time", f"{mins}:{secs:02d}")], delay=1.0)
 
     def _begin_clear(self):
+        self.unlock("wall_down")
+        if self.stage >= len(LEVELS) and not self.endless:
+            self.unlock("storm_breaker")
         self.state = "clear"
         self.sweep = 0.0
         self.caps.clear()
