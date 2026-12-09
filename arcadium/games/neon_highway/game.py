@@ -489,6 +489,7 @@ class NeonHighway(GameScene):
         self.particles.sparks(cx, cy - 10, theme.AMBER, 10, direction=270, spread=120)
         self.audio.play("nh_crash", 1.0)
         self.audio.play("hit", 0.6)
+        self.shockwave(cx, cy - 30, 1.0)
         self.floaters.add(cx, cy - 170, "Crash" + (f"  -{cost:.0f}s" if cost else ""), HOT, 28, 0.9, 50)
         if self.endless and self.hits >= MAX_HITS:
             self.state = "crashed"

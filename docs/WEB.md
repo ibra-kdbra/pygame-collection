@@ -49,7 +49,7 @@ The page address takes a few options:
 | Option | Effect |
 |---|---|
 | `?game=blockfall` | opens that game directly (`&mode=Marathon` picks a mode) |
-| `?gpu=1` | experimental GPU effects through WebGL, see [GPU.md](GPU.md) |
+| `?gpu=1` / `?gpu=0` | GPU effects on or off for this visit (otherwise the setting decides), see [GPU.md](GPU.md) |
 | `?stats=1` | prints the frame rate to the browser console every few seconds |
 
 ## Performance

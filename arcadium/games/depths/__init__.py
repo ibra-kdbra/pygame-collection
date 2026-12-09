@@ -62,6 +62,7 @@ INFO = GameInfo(
                 "outsmart eight creatures and two bosses, and escape alive. You can retreat up the stairs from a boss. "
                 "Score is depth x 1,000 plus gold plus 50 per kill. Daily mode shares one dungeon per day.",
     category="action",
+    post_fx={'bloom': 0.55, 'threshold': 0.55, 'white': 0.25, 'vignette': 0.35},
     daily='Daily',
     entry="game:LanternDepths",
     controls=[("Arrows / WASD", "Move and attack"), ("Q E Z C", "Diagonals"), ("Space", "Wait a turn"),

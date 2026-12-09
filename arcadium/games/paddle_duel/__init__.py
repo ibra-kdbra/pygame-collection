@@ -71,6 +71,7 @@ INFO = GameInfo(
                 "both paddles, so points are won with skill. Pick an Easy, standard or Hard CPU, or share the "
                 "keyboard with a friend. First to seven points wins.",
     category="classic",
+    post_fx={'bloom': 0.75, 'spread': 1.2, 'threshold': 0.55},
     entry="game:PaddleDuel",
     controls=[("W / S or Up / Down", "Move paddle"), ("Drag / Touch", "Slide paddle"),
               ("2 Players", "W / S vs Up / Down"), ("Esc / P", "Pause")],

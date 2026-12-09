@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parent.parent
 STAGE = ROOT / "web" / "arcadium"
 
 # All sound is synthesised with numpy; in the browser pygbag fetches it from
-# its package index. zengl (about 36 KB) backs the experimental GPU effects,
-# switched on with ?gpu=1. Declared with the PEP 723 header pygbag reads.
+# its package index. zengl (about 36 KB) backs the GPU effects (Settings, or
+# ?gpu=1). Declared with the PEP 723 header pygbag reads.
 HEADER = '''# /// script
 # dependencies = [
 #   "pygame-ce",

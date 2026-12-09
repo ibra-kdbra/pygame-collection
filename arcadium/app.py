@@ -48,6 +48,7 @@ class App:
         self._busy = 0.0                 # seconds spent in frame() since the last stats line
         self.screen = self._open_window()
         self.input = Input()
+        self._map_input()
         self.audio = Audio(self.settings, enabled=audio and not headless)
         self.clock = pygame.time.Clock()
         self.stack: list[Scene] = []
@@ -71,35 +72,61 @@ class App:
         self._scanlines = None
 
     # ------------------------------------------------------------------ window
+    def _query(self) -> str:
+        """The page's query string in the browser ("" elsewhere or when unreadable)."""
+        if not IS_WEB:
+            return ""
+        try:
+            import platform as web  # pygbag exposes the browser window here
+
+            return str(web.window.location.search)
+        except Exception:  # noqa: BLE001 - no usable URL
+            return ""
+
     def _flag(self, name: str) -> bool:
         """A developer switch: ``?name=1`` in the page URL, or ARCADIUM_<NAME>=1 on desktop."""
         if self.headless:
             return False
         if IS_WEB:
-            try:
-                import platform as web  # pygbag exposes the browser window here
-
-                return f"{name}=1" in str(web.window.location.search)
-            except Exception:  # noqa: BLE001 - any failure means "not requested"
-                return False
+            return f"{name}=1" in self._query()
         return os.environ.get(f"ARCADIUM_{name.upper()}") == "1"
+
+    def _gpu_wanted(self) -> bool:
+        """GPU effects: the setting, unless ``?gpu=0/1`` (browser) or ARCADIUM_GPU=0/1 (desktop) says otherwise."""
+        if self.headless:
+            return False
+        forced = None
+        if IS_WEB:
+            q = self._query()
+            forced = True if "gpu=1" in q else (False if "gpu=0" in q else None)
+        elif os.environ.get("ARCADIUM_GPU") in ("0", "1"):
+            forced = os.environ["ARCADIUM_GPU"] == "1"
+        return bool(self.settings["gpu"]) if forced is None else forced
+
+    def _open_gpu(self) -> bool:
+        """Open the OpenGL window. False (and a software window is still needed) when it fails."""
+        try:
+            from .gfx.gpu import GLPresenter
+
+            gpu = GLPresenter(SIZE, flags=0 if IS_WEB else pygame.RESIZABLE)
+        except Exception:  # noqa: BLE001 - no OpenGL, no zengl, driver trouble: stay in software
+            traceback.print_exc()
+            return False
+        self.gpu = gpu
+        if self._flag("nofx"):              # measuring: frame only, no bloom passes
+            gpu.bloom_passes = False
+            gpu.set(bloom=0.0, vignette=0.0)
+        print(f"GPU effects on: {gpu.info.get('renderer')} / {gpu.info.get('version')}")
+        return True
 
     def _open_window(self) -> pygame.Surface:
         pygame.display.set_caption(TITLE)
         self._stats_on = self._flag("stats")
-        if self._flag("gpu"):
-            try:
-                from .gfx.gpu import GLPresenter
-
-                self.gpu = GLPresenter(SIZE)
-                if self._flag("nofx"):          # measuring: frame only, no bloom passes
-                    self.gpu.bloom_passes = False
-                    self.gpu.set(bloom=0.0, vignette=0.0)
-                print(f"GPU effects on: {self.gpu.info.get('renderer')} / {self.gpu.info.get('version')}")
-                return self.gpu.surface
-            except Exception:  # noqa: BLE001 - fall back to the software path
-                traceback.print_exc()
-                self.gpu = None
+        self._fx_key = None
+        if self._gpu_wanted() and self._open_gpu():
+            self._map_input()
+            return self.gpu.surface
+        self.gpu = None
         if IS_WEB or self.headless:
             screen = pygame.display.set_mode(SIZE)
         else:
@@ -112,7 +139,73 @@ class App:
                 pygame.display.set_icon(_make_icon())
             except pygame.error:
                 pass
+        self._map_input()
         return screen
+
+    def _map_input(self) -> None:
+        """An OpenGL window is not scaled by SDL, so mouse positions are mapped onto the frame here.
+
+        Also tells the shared backgrounds whether the GPU draws the vignette.
+        """
+        from .gfx import fx
+
+        fx.GPU["vignette"] = self.gpu is not None
+        inp = getattr(self, "input", None)
+        if inp is not None:
+            inp.map_pos = self.gpu.to_frame if self.gpu is not None else None
+
+    def set_gpu(self, on: bool) -> bool:
+        """Switch GPU effects. Desktop switches at once; the browser reloads the page (it cannot switch)."""
+        on = bool(on)
+        self.settings["gpu"] = on
+        if IS_WEB:
+            self.storage.flush()
+            _reload_without("gpu")
+            return True
+        if self.headless or (self.gpu is not None) == on:
+            return True
+        fullscreen = self.settings["fullscreen"]
+        if on:
+            if not self._open_gpu():
+                self.settings["gpu"] = False
+                self.screen = self._open_window()
+                self.toasts.show("GPU effects need OpenGL and zengl (pip install zengl)", theme.RED, "info")
+                return False
+            self.screen = self.gpu.surface
+            self._map_input()
+        else:
+            self.gpu = None
+            self.screen = self._open_window()
+        self._scanlines = None
+        self._fx_key = None
+        if fullscreen:
+            self.settings["fullscreen"] = False
+            self.set_fullscreen(True)
+        return True
+
+    def _update_gpu(self, dt: float) -> None:
+        """Ease the effects towards the current scene's preset and feed in shakes."""
+        gpu = self.gpu
+        game = self.current_game if self.current_game in self.stack else None
+        crt = bool(self.settings["crt"])
+        key = (game.info.id if game else "hub", crt)
+        if key != self._fx_key:
+            from .gfx.gpu import preset_for
+
+            preset = preset_for(game.info if game else None)
+            if crt:
+                preset["crt"] = max(preset.get("crt", 0.0), 0.8)
+            gpu.apply(preset, instant=self._fx_key is None)
+            self._fx_key = key
+        calm = self.settings["reduced_motion"]
+        if game is not None and not calm:
+            trauma = game.shake.trauma
+            if trauma > 0.05:
+                gpu.jolt(trauma * trauma * 5.0)
+        if calm:
+            gpu.waves.clear()
+            gpu.kick = 0.0
+        gpu.update(dt)
 
     def set_fullscreen(self, on: bool) -> None:
         if IS_WEB or self.headless:
@@ -309,7 +402,7 @@ class App:
             else:
                 self._fade_from.set_alpha(int(255 * (1 - in_out_cubic(k))))
                 surf.blit(self._fade_from, (0, 0))
-        if self.settings["crt"]:
+        if self.settings["crt"] and self.gpu is None:
             surf.blit(self._scanline_surface(), (0, 0))
         from .hub.overlays import ResultsOverlay
 
@@ -318,10 +411,11 @@ class App:
             draw_vtext(surf, f"{self.fps:4.0f} FPS", (12, HEIGHT - 12), 12, theme.LIME, anchor="bottomleft",
                        shadow=True)
         if self.gpu is not None:
+            self._update_gpu(self._dt)
             self.gpu.present(surf)
         elif not self.headless:
             pygame.display.flip()
-        if self._stats_on or self.gpu is not None:
+        if self._stats_on:
             self._report_stats()
 
     def _report_stats(self) -> None:
@@ -367,7 +461,7 @@ class App:
             folder = self.storage.path.parent / "screenshots"
             folder.mkdir(parents=True, exist_ok=True)
             name = folder / time.strftime("arcadium-%Y%m%d-%H%M%S.png")
-            pygame.image.save(self.screen, str(name))
+            pygame.image.save(self.gpu.read() if self.gpu is not None else self.screen, str(name))
             self.toasts.show("Screenshot saved", theme.GREEN, "check")
         except (OSError, pygame.error):
             self.toasts.show("Could not save screenshot", theme.RED, "info")
@@ -411,6 +505,25 @@ def _make_icon() -> pygame.Surface:
     box = glyph.get_bounding_rect()
     s.blit(glyph, (32 - box.centerx, 32 - box.centery))
     return s
+
+
+def _reload_without(name: str) -> None:
+    """Reload the page, dropping ``name`` from its query so saved settings decide again."""
+    try:
+        from urllib.parse import parse_qs, urlencode
+
+        import platform as web  # pygbag exposes the browser window here
+
+        search = str(web.window.location.search)
+        query = parse_qs(search.lstrip("?"))
+        if name in query:
+            query.pop(name)
+            new = urlencode(query, doseq=True)
+            web.window.location.search = ("?" + new) if new else ""
+        else:
+            web.window.location.reload()
+    except Exception:  # noqa: BLE001 - the setting still applies on the next visit
+        traceback.print_exc()
 
 
 def _web_args() -> list[str]:

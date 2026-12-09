@@ -10,7 +10,7 @@ from ..gfx.text import draw_text, draw_vtext
 from ..ui import UI, Button, Slider, Toggle
 from .overlays import ConfirmOverlay, Overlay
 
-W, H = 860, 590
+W, H = 860, 650
 
 
 class SettingsOverlay(Overlay):
@@ -41,6 +41,10 @@ class SettingsOverlay(Overlay):
         def set_fullscreen(v):
             app.set_fullscreen(v)
 
+        def set_gpu(v):
+            if not app.set_gpu(v):
+                self.gpu_toggle.value = False
+
         y = ry + 128
         widgets = [
             Slider((lx, y, cw, 50), "Master", s["master"], vol("master")),
@@ -52,6 +56,10 @@ class SettingsOverlay(Overlay):
             widgets.append(Toggle((lx, y2, cw, 50), "Fullscreen", s["fullscreen"], set_fullscreen, note="F11"))
         widgets.append(Toggle((lx, y2 + (row if not IS_WEB else 0), cw, 50), "Show FPS", s["show_fps"],
                               setter("show_fps"), note="F3"))
+        self.gpu_toggle = Toggle((lx, y2 + row * (2 if not IS_WEB else 1), cw, 50), "GPU effects",
+                                 app.gpu is not None, set_gpu,
+                                 note="Glow and colour; reloads the page" if IS_WEB else "Glow, colour and CRT")
+        widgets.append(self.gpu_toggle)
         widgets += [
             Toggle((rx2, y, cw, 50), "Screen shake", s["screen_shake"], setter("screen_shake")),
             Toggle((rx2, y + row, cw, 50), "Reduced motion", s["reduced_motion"], setter("reduced_motion"),
