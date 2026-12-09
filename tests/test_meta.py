@@ -50,6 +50,16 @@ def test_achievements_are_well_formed():
             assert len(a.description) <= 72, (info.id, a.description)
 
 
+def test_every_game_has_trophies_with_distinct_titles():
+    titles = [a.title.lower() for a in prog.meta_achievements()]
+    for info in GAMES:
+        assert 3 <= len(info.achievements) <= 5, info.id
+        assert sum(a.secret for a in info.achievements) <= 1, info.id
+        titles += [a.title.lower() for a in info.achievements]
+    dupes = sorted({t for t in titles if titles.count(t) > 1})
+    assert not dupes, f"trophy titles used twice: {dupes}"
+
+
 def test_every_unlock_in_code_is_declared():
     pattern = re.compile(r"""\.unlock\(\s*["']([a-z0-9_]+)["']""")
     for info in GAMES:

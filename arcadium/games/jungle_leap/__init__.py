@@ -72,7 +72,7 @@ INFO = GameInfo(
     year_style="Jungle platformer",
     achievements=[
         Achievement("first_stomp", "Bounce back", "Stomp an enemy in Adventure."),
-        Achievement("untouched", "Untouched", "Clear Adventure level 4 or later without a hit."),
+        Achievement("untouched", "Not a scratch", "Clear Adventure level 4 or later without a hit."),
         Achievement("temple_cleared", "Temple cleared", "Clear the final level in Adventure."),
         Achievement("gem_collector", "Gem collector", "Find the hidden gem in all eight Adventure levels."),
         Achievement("home_grown", "Home grown", "Clear a level you built yourself."),

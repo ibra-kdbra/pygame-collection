@@ -262,6 +262,15 @@ class GemCascade(GameScene):
         self.points += gain
         self.cleared += n
         self.specials_made += len(plan.spawns)
+        self.unlock("first_match")
+        if plan.spawns:
+            self.unlock("forge")
+        if any(special == B.PRISM for _kind, special in plan.spawns.values()):
+            self.unlock("prism")
+        if self.cascade >= 6:
+            self.unlock("cascade_6")
+        if self.mode == "Timed" and self.points >= 10000:
+            self.unlock("timed_10k")
         max_depth = max(plan.depth.values()) if plan.depth else 0
         self.clear_len = POP_TIME + 0.08 + CHAIN_STEP * max_depth
         # gems that merge into a new special slide toward it

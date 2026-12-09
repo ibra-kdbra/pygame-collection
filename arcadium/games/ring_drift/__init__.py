@@ -76,7 +76,7 @@ INFO = GameInfo(
     achievements=[
         Achievement("first_match", "Colour matched", "Collect a dot that matches your colour."),
         Achievement("star_catcher", "Star catcher", "Collect a golden star."),
-        Achievement("full_chain", "Full multiplier", "Reach the x6 multiplier."),
+        Achievement("full_chain", "Six-fold drift", "Reach the x6 multiplier."),
         Achievement("hard_300", "Hard drift", "Score 300 in Hard."),
     ],
 )

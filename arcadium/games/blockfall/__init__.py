@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from .sprites import PALETTE
 
 _ORDER = "TZLJISO"
@@ -163,4 +163,11 @@ INFO = GameInfo(
     order=10,
     replaces="Tetris",
     year_style="Falling-block puzzle",
+    achievements=[
+        Achievement("first_line", "Row cleared", "Clear your first line."),
+        Achievement("quad", "Four at once", "Clear 4 lines at once."),
+        Achievement("t_spin", "Tight twist", "Clear lines with a full T-spin."),
+        Achievement("marathon_done", "Marathon master", "Clear 150 lines in Marathon."),
+        Achievement("all_clear", "Spotless", "Empty the whole board after a clear.", secret=True),
+    ],
 )

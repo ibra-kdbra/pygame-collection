@@ -81,7 +81,7 @@ INFO = GameInfo(
     year_style="Vertical shoot-'em-up",
     achievements=[
         Achievement("first_kill", "Splash one", "Shoot down an enemy."),
-        Achievement("hot_streak", "Hot streak", "Reach a x5 streak multiplier."),
+        Achievement("hot_streak", "Ace streak", "Reach a x5 streak multiplier."),
         Achievement("boss_down", "Boss down", "Shoot down a boss."),
         Achievement("clean_kill", "Perfect form", "Defeat a boss in a wave where you were never hit."),
         Achievement("hard_ten", "Hard flier", "Clear wave 10 in Hard."),

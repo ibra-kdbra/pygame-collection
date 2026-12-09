@@ -96,9 +96,9 @@ INFO = GameInfo(
     year_style="One-tap flyer",
     achievements=[
         Achievement("first_gate", "First gate", "Fly between a pair of pillars."),
-        Achievement("close_shave", "Close shave", "Brush the stone for 3 near misses in one run."),
+        Achievement("close_shave", "Feather touch", "Brush the stone for 3 near misses in one run."),
         Achievement("spark_trail", "Spark trail", "Collect 10 sparks in a row without missing one."),
-        Achievement("gate_runner", "Gate runner", "Pass 25 gates in one run."),
+        Achievement("gate_runner", "Pillar weaver", "Pass 25 gates in one run."),
         Achievement("night_flier", "Night flier", "Pass a gate after the sky has turned to night."),
     ],
 )

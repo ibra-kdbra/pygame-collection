@@ -70,7 +70,7 @@ INFO = GameInfo(
         Achievement("first_dodge", "Fleet foot", "Get past your first obstacle."),
         Achievement("drone_duck", "Low flyer", "Slide under a drone without jumping."),
         Achievement("night_run", "Into the dark", "Stay alive until the sky turns to night."),
-        Achievement("distance_3000", "Long haul", "Reach a distance of 3000 in one run."),
+        Achievement("distance_3000", "Dune marathon", "Reach a distance of 3000 in one run."),
         Achievement("secret_word", "Sand whisperer", "Type one of the hidden words mid-run.", secret=True),
     ],
 )

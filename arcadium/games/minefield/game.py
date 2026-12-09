@@ -314,6 +314,8 @@ class Minefield(GameScene):
             return
         self.clicks += 1
         cells, hit = f.chord(i)
+        if cells and not hit:
+            self.unlock("chord")
         self._after_open(cells, hit, i)
 
     def _after_open(self, cells, hit: bool, origin: int) -> None:
@@ -363,6 +365,13 @@ class Minefield(GameScene):
     def _start_win(self, origin: int) -> None:
         f = self.field
         self.phase = "win"
+        self.unlock("cleared")
+        if self.mode == "Intermediate" and self.elapsed < 90:
+            self.unlock("fast_intermediate")
+        if self.mode == "Expert":
+            self.unlock("expert")
+        if self.mode in ("Intermediate", "Expert") and self.flags_placed == 0:
+            self.unlock("no_flags")
         hr, hc = divmod(origin, self.cols)
         order = [i for i in range(f.n) if f.mine[i] and f.state[i] != FLAG]
         for i in order:

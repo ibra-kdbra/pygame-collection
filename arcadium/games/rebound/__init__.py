@@ -112,6 +112,6 @@ INFO = GameInfo(
         Achievement("every_gem", "Every gem", "Clear a Campaign level after collecting every gem."),
         Achievement("no_deaths", "Steady roll", "Clear Campaign level 4 or later without losing a life."),
         Achievement("campaign_done", "Full circle", "Clear all ten Campaign levels."),
-        Achievement("home_grown", "Home grown", "Clear a level you built yourself."),
+        Achievement("home_grown", "Built to bounce", "Clear a level you built yourself."),
     ],
 )

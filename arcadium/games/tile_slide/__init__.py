@@ -3,7 +3,7 @@
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 # One loop of the blank walking around a 2x2 block. After three laps the picture is whole again.
 _PATH = [(2, 2), (1, 2), (1, 1), (2, 1)]
@@ -117,4 +117,11 @@ INFO = GameInfo(
     order=20,
     replaces="Picture Sliding Puzzle",
     year_style="Sliding puzzle",
+    achievements=[
+        Achievement("restored", "Back together", "Restore any picture."),
+        Achievement("quick_3x3", "Nimble fingers", "Solve a 3x3 puzzle in under 30 seconds."),
+        Achievement("par_moves", "Efficient shuffler", "Solve a 4x4 or 5x5 puzzle within par moves."),
+        Achievement("no_peek", "Trust your eyes", "Solve a 4x4 or 5x5 puzzle without peeking."),
+        Achievement("big_picture", "Big picture", "Solve a 5x5 puzzle."),
+    ],
 )

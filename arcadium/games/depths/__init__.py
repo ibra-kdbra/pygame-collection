@@ -75,7 +75,7 @@ INFO = GameInfo(
     year_style="Dungeon crawl",
     achievements=[
         Achievement("going_down", "Going down", "Take the stairs to floor 2."),
-        Achievement("halfway", "Halfway there", "Reach floor 5."),
+        Achievement("halfway", "Deeper still", "Reach floor 5."),
         Achievement("warden_felled", "Warden felled", "Defeat the Warden of the Hollow."),
         Achievement("out_of_the_dark", "Out of the dark", "Escape the Depths alive."),
         Achievement("too_good", "Too good to be true", "Uncover a Mimic disguised as a treasure chest.", secret=True),

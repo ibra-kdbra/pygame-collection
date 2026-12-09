@@ -84,8 +84,8 @@ INFO = GameInfo(
     year_style="Hopping puzzle-arcade",
     achievements=[
         Achievement("first_star", "First star", "Hop onto a star tile."),
-        Achievement("on_a_roll", "On a roll", "Grab 8 stars in a row with a time bonus."),
+        Achievement("on_a_roll", "Star chain", "Grab 8 stars in a row with a time bonus."),
         Achievement("blade_dancer", "Blade dancer", "Reach level 5."),
-        Achievement("score_400", "Star collector", "Score 400 in one run."),
+        Achievement("score_400", "Star hoarder", "Score 400 in one run."),
     ],
 )

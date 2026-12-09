@@ -6,7 +6,7 @@ import pygame
 
 from ...gfx import draw, theme
 from ...gfx.text import vtext
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _COLORS = [theme.RED, theme.ORANGE, theme.AMBER, theme.GREEN, theme.CYAN, theme.VIOLET]
 _OFFSETS = [(-0.9, 0.3), (0.0, -0.1), (0.9, 0.3), (-0.45, 1.05), (0.45, 1.05), (0.0, 0.55)]
@@ -138,4 +138,10 @@ INFO = GameInfo(
     order=30,
     replaces="Hangman",
     year_style="Word guessing",
+    achievements=[
+        Achievement("first_word", "First rescue", "Solve your first word."),
+        Achievement("no_misses", "Steady aim", "Solve a word without guessing a wrong letter."),
+        Achievement("streak_8", "Long flight", "Solve 8 words in one run."),
+        Achievement("perfect_3", "Sure thing", "Solve 3 words in a row without a wrong letter."),
+    ],
 )

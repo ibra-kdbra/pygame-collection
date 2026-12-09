@@ -238,6 +238,8 @@ class PairUp(GameScene):
     def _on_match(self, a: Card, b: Card):
         self.streak += 1
         self.best_streak = max(self.best_streak, self.streak)
+        if self.streak >= 5:
+            self.unlock("streak_5")
         self.found += 1
         gain = 100 + 25 * min(self.streak - 1, 8)
         for k, c in enumerate((a, b)):
@@ -272,6 +274,11 @@ class PairUp(GameScene):
     def _win(self):
         self.clock_running = False
         self._set_state("win")
+        self.unlock("cleared")
+        if self.mode == "Normal" and self.clock < 60:
+            self.unlock("quick_normal")
+        if self.mode == "Hard" and self.moves <= 38:
+            self.unlock("hard_tidy")
         par = PAR_TIME[self.mode]
         self.bonus = int(max(0.0, par - self.clock) * BONUS_RATE[self.mode])
         self.score += self.bonus
