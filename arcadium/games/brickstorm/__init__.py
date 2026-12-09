@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _COLORS = [theme.CYAN, theme.BLUE, theme.VIOLET, theme.PINK, theme.ORANGE]
 
@@ -87,6 +87,7 @@ INFO = GameInfo(
     tagline="Smash 20 stages of bricks and chain explosions.",
     description="Slide the paddle, angle each rebound by where the ball lands, and smash twenty handcrafted walls of normal, armoured, steel and explosive bricks. Catch capsules for lasers, multi-ball and more, and dodge the shrink hazard.",
     category="arcade",
+    daily='Endless',
     entry="game:Brickstorm",
     controls=[("Mouse / touch", "Slide the paddle"), ("A D / Arrows", "Slide the paddle"),
               ("Space / Click", "Launch, fire, release"), ("Q / E", "Pick a stage"), ("Esc / P", "Pause")],
@@ -97,4 +98,11 @@ INFO = GameInfo(
     music="action",
     order=30,
     year_style="Paddle-and-ball brick breaker",
+    achievements=[
+        Achievement("first_crack", "First crack", "Break your first brick."),
+        Achievement("wall_down", "Wall down", "Clear a stage."),
+        Achievement("chain_reaction", "Chain reaction", "Set off an explosive brick with another blast."),
+        Achievement("endless_8", "Endless wall", "Reach stage 8 in Endless."),
+        Achievement("storm_breaker", "Storm breaker", "Clear all 20 stages in Campaign."),
+    ],
 )

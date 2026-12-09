@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 HEAD = (170, 244, 90)
 TAIL = (40, 190, 150)
@@ -99,6 +99,7 @@ INFO = GameInfo(
                 "pickup when it gets hectic. Classic walls kill, Wrap lets you slip through the edges, and Maze "
                 "throws shifting obstacle layouts in your way.",
     category="classic",
+    daily=True,
     entry="game:Serpent",
     controls=[("Arrows / WASD", "Steer"), ("Click / Tap", "Turn toward point"), ("Swipe", "Turn that way"),
               ("Esc / P", "Pause")],
@@ -109,4 +110,11 @@ INFO = GameInfo(
     order=10,
     replaces="Snake",
     year_style="Grid snake",
+    achievements=[
+        Achievement("first_fruit", "First bite", "Eat your first fruit."),
+        Achievement("golden", "Golden touch", "Eat a golden fruit before it fades."),
+        Achievement("streak_5", "Hot streak", "Chain fruit up to a x5 multiplier."),
+        Achievement("classic_30", "Long and strong", "Eat 30 fruit in one Classic run."),
+        Achievement("maze_15", "Maze runner", "Eat 15 fruit in one Maze run."),
+    ],
 )

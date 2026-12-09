@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from . import art
 from . import logic as L
 
@@ -145,4 +145,11 @@ INFO = GameInfo(
     order=45,
     replaces=None,
     year_style="Drop-four classic",
+    achievements=[
+        Achievement("first_round", "Four in a line", "Win a round against the CPU."),
+        Achievement("beat_cpu", "Match winner", "Win a match against the CPU."),
+        Achievement("quick_four", "Quick four", "Win a round with 6 discs or fewer against the CPU."),
+        Achievement("sweep", "Clean sweep", "Win a match 3-0 against the CPU."),
+        Achievement("hard_match", "Outthought it", "Win a match in Vs CPU Hard."),
+    ],
 )

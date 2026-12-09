@@ -3,7 +3,7 @@
 import math
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _PERIOD = 6.0
 _SEQ = ("rock", "scissors", "paper")
@@ -67,4 +67,11 @@ INFO = GameInfo(
     order=40,
     replaces="Rock Paper Scissor",
     year_style="Mind game",
+    achievements=[
+        Achievement("first_round", "First blood", "Win a round against the CPU."),
+        Achievement("win_classic", "Mind reader", "Win a match in Classic."),
+        Achievement("win_elements", "Five-way victor", "Win a match in Elements."),
+        Achievement("hot_hand", "Hot hand", "Win 4 rounds in a row."),
+        Achievement("shutout", "Perfect read", "Win a match 5-0."),
+    ],
 )

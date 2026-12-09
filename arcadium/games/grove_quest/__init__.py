@@ -3,7 +3,7 @@
 import math
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _CORRUPT = {"top": (88, 84, 116), "bot": (66, 62, 94), "path": (130, 120, 142), "tree": (50, 42, 82), "tree_hi": (86, 74, 128),
             "hero": (236, 236, 224)}
@@ -76,4 +76,11 @@ INFO = GameInfo(
     order=20,
     replaces="Zelda-2d",
     year_style="Top-down action adventure",
+    achievements=[
+        Achievement("brush_cutter", "Brush cutter", "Cut down a bush with your blade."),
+        Achievement("under_the_gate", "Under the gate", "Step into the dungeon beneath the Thorn Gate."),
+        Achievement("sharp_eyes", "Sharp eyes", "Find all six secret chests."),
+        Achievement("grove_healed", "Colour returns", "Defeat the Blightroot."),
+        Achievement("unbroken", "Unbroken", "Defeat the Blightroot without falling once."),
+    ],
 )

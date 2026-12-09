@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 # Looping story for the thumbnail: the courier pushes one crate along a row and onto a pad, then another down a column.
 _CYCLE = 7.0
@@ -93,4 +93,11 @@ INFO = GameInfo(
     order=30,
     replaces=None,
     year_style="Warehouse push puzzle",
+    achievements=[
+        Achievement("first_level", "First delivery", "Clear your first level."),
+        Achievement("dock_cleared", "Dock cleared", "Clear all 10 Loading Dock levels."),
+        Achievement("gold_10", "Three-star haul", "Earn 3 stars on 10 different levels."),
+        Achievement("hub_clean", "Straight shooter", "Clear a Sorting Hub level without undo or hints."),
+        Achievement("all_cleared", "Warehouse master", "Clear all 30 levels."),
+    ],
 )

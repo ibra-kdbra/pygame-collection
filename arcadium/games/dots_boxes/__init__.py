@@ -1,7 +1,7 @@
 """Dots & Boxes: connect the dots, close boxes, and keep the turn while you score."""
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 P1 = theme.CYAN
 P2 = theme.AMBER
@@ -89,18 +89,27 @@ INFO = GameInfo(
     title="Dots & Boxes",
     tagline="Close boxes, keep the turn, outscore your rival.",
     description="Take turns drawing a line between two neighbouring dots. Close the fourth side of a box to claim it "
-                "and move again. Starve your rival of safe lines so they have to open a chain for you. Play the CPU "
-                "on a 4x4 or 6x6 grid, or share the screen with a friend.",
+                "and move again, but never draw a box's third side. Run your rival out of safe lines so they must "
+                "open a chain, and learn to decline the last two boxes to keep control. The Easy CPU just grabs boxes; "
+                "the Smart CPU fights for chain parity and solves the endgame. Play on 4x4 or 6x6, or share the screen.",
     category="classic",
     entry="game:DotsBoxes",
-    controls=[("Click / Tap", "Draw the nearest line"), ("Arrows / WASD", "Step the cursor"),
-              ("Space / Enter", "Draw the line"), ("Esc / P", "Pause")],
+    controls=[("Click / Tap", "Draw the nearest line"), ("Arrows / WASD", "Move between lines"),
+              ("Tab", "Next free line"), ("Space / Enter", "Draw the line"), ("Esc / P", "Pause")],
     color=theme.VIOLET,
     thumbnail=thumbnail,
-    modes=["Small vs CPU", "Large vs CPU", "2 Players"],
+    modes=["Small vs Easy CPU", "Small vs Smart CPU", "Large vs Easy CPU", "Large vs Smart CPU", "2 Players"],
+    old_modes={"Small vs CPU": "Small vs Easy CPU", "Large vs CPU": "Large vs Easy CPU"},
     score_label="Boxes",
     music="calm",
     order=20,
     replaces="Dots & Boxes",
     year_style="Pen-and-paper classic",
+    achievements=[
+        Achievement("first_box", "First claim", "Close your first box against the CPU."),
+        Achievement("beat_cpu", "Out-penned", "Beat the CPU on either grid size."),
+        Achievement("long_run", "Chain gang", "Claim 5 boxes in one turn against the CPU."),
+        Achievement("big_board", "Wide open", "Beat the CPU on the large 6x6 grid."),
+        Achievement("landslide", "Landslide", "Beat the CPU by 8 or more boxes."),
+    ],
 )

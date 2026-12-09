@@ -89,7 +89,7 @@ class Track:
     """One stage worth of road plus roadside props and checkpoint gates."""
 
     def __init__(self, stage: int, rng: random.Random | None = None):
-        self.rng = rng or random.Random()
+        self.rng = rng or random.Random(random.getrandbits(32))
         self.stage = stage
         self.palette = PALETTES[(stage - 1) % len(PALETTES)]
         self.curve: list[float] = []
@@ -158,6 +158,10 @@ class Track:
         for _ in range(SECTIONS):
             start = len(self.curve)
             target = int(SECTION * scale) - 40
+            if self.stage == 1 and not self.gates:
+                # stage 1 opens with a sharp bend so the lift-off warning has something to teach
+                self._straight(30)
+                self._road(36, 30, 36, self.rng.choice((-1, 1)) * 4, 0)
             while len(self.curve) - start < target:
                 self._random_piece(hard)
             # settle to level ground so each gate is on a flat straight

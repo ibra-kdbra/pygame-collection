@@ -36,16 +36,17 @@ BTN_W, BTN_H = 56, 52
 BUTTONS = ("wait", "get", "bag", "map")
 BTN_RECTS = {n: pygame.Rect(WIDTH - MARGIN - 4 * BTN_W - 3 * 6 + i * (BTN_W + 6), HEIGHT - MARGIN - BTN_H, BTN_W, BTN_H)
              for i, n in enumerate(BUTTONS)}
-MINI = pygame.Rect(WIDTH - MARGIN - dungeon.W * 3, 112, dungeon.W * 3, dungeon.H * 3)
-LOG_RECT = pygame.Rect(MARGIN, HEIGHT - MARGIN - 4 * 22 - 14, 560, 4 * 22 + 14)
+MINI = pygame.Rect(WIDTH - MARGIN - dungeon.W * 3, 132, dungeon.W * 3, dungeon.H * 3)
+LOG_LINES = 5
+LOG_RECT = pygame.Rect(MARGIN, HEIGHT - MARGIN - LOG_LINES * 22 - 14, 560, LOG_LINES * 22 + 14)
 INV_PANEL = pygame.Rect((WIDTH - 700) // 2, 110, 700, 470)
 
 
 class LanternDepths(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
-        self.daily = mode == "Daily"
-        if self.daily:
+        self.daily_run = mode == "Daily"   # not self.daily: the launcher owns that (daily challenge)
+        if self.daily_run:
             today = datetime.date.today()
             seed = int(today.strftime("%Y%m%d"))
             self.daily_label = today.strftime("%Y-%m-%d")
@@ -66,6 +67,10 @@ class LanternDepths(GameScene):
         self.path_goal = None
         self.pbump = (0.0, 0.0, 0.0)
         self.pops: list = []
+        self.floor_sub = ""
+        self.tile_flashes: list = []     # [tx, ty, life, total, colour]: a tile that lights up when it is hit
+        self.notice: list | None = None  # [title, sub, left, total]: a short banner for one-off warnings
+        self._tint: dict = {}
         self.bolts: list = []
         self.inv_open = False
         self.inv_sel = 0
@@ -243,13 +248,15 @@ class LanternDepths(GameScene):
             self._act("move", tx - w.px, ty - w.py)
             return
         if not w.explored[ty * dungeon.W + tx] or not w.floor.walkable(tx, ty) and mon is None:
-            self._say("Can't walk there.")
+            self._deny(tx, ty)
             return
         blocked = frozenset((m.x, m.y) for m in w.mons if m.alive and (w.monster_visible(m) or m.disguised) and
                             (m.x, m.y) != (tx, ty))
+        if w.depth in (5, 10) and (tx, ty) != w.floor.start:
+            blocked |= {w.floor.start}       # walking across the way up would retreat by accident
         path = dungeon.find_path(w.floor, (w.px, w.py), (tx, ty), blocked)
         if not path:
-            self._say("No way there.")
+            self._deny(tx, ty)
             return
         self.path = path
         self.path_goal = (tx, ty)
@@ -259,6 +266,11 @@ class LanternDepths(GameScene):
 
     def _say(self, text: str) -> None:
         self.w.say(text, C_INFO)
+
+    def _deny(self, tx: int, ty: int) -> None:
+        """A click that cannot be followed: a sound and a small mark on the tile, no log spam."""
+        self.audio.play("error", 0.25, cooldown=0.12)
+        self._pop(tx, ty, "x", theme.TEXT_DIM, 16, 0.5, 10)
 
     def _walk_path(self) -> None:
         w = self.w
@@ -294,10 +306,14 @@ class LanternDepths(GameScene):
         if kind == "move":
             res = w.player_move(dx, dy)
             if res == "blocked":
+                # a nudge toward the wall and a soft sound say "no"; the log stays free of repeated messages
                 self.audio.play("error", 0.25, cooldown=0.12)
+                self.pbump = (dx, dy, 0.18)
                 self.path = []
                 return res
-            self.lock = 0.2 if res == "attacked" else 0.11
+            self.lock = 0.2 if res in ("attacked", "warned") else 0.11
+            if res == "warned":
+                self.path = []
         elif kind == "wait":
             w.wait()
             self.lock = 0.1
@@ -380,6 +396,9 @@ class LanternDepths(GameScene):
     def _pop(self, tx, ty, text, color, size=18, life=0.9, rise=34):
         self.pops.append([tx * T + T / 2, ty * T + 6, str(text), color, size, life, life, rise])
 
+    def _tile_flash(self, tx, ty, color, life=0.2):
+        self.tile_flashes.append([tx, ty, life, life, color])
+
     def _burst(self, tx, ty, color, n=10, speed=(40, 160), life=(0.25, 0.55), size=(2, 4.5)):
         self.particles.emit(tx * T + T / 2, ty * T + T / 2, n, color, speed=speed, life=life, size=size, drag=3.0)
 
@@ -401,7 +420,8 @@ class LanternDepths(GameScene):
             elif k == "hit":
                 _, x, y, dmg, how, kind = e
                 col = theme.AMBER if how == "crit" else ((255, 150, 90) if how == "fire" else theme.WHITE)
-                self._pop(x, y, f"{dmg}{'!' if how == 'crit' else ''}", col, 24 if how == "crit" else 18)
+                self._pop(x, y, f"{dmg}{'!' if how == 'crit' else ''}", col, 28 if how == "crit" else 21, 1.0, 40)
+                self._tile_flash(x, y, col if how != "hit" else (255, 255, 255))
                 mcol = data.MONSTERS[kind]["color"]
                 self._burst(x, y, mcol, 8 if how == "crit" else 5)
                 if how == "crit":
@@ -413,13 +433,16 @@ class LanternDepths(GameScene):
                     audio.play("hit", 0.6, pitch=0.9 + random.random() * 0.25)
             elif k == "hurt":
                 _, x, y, amt = e
-                self._pop(x, y, f"-{amt}", theme.RED, 22)
+                self._pop(x, y, f"-{amt}", (255, 110, 110), 26, 1.0, 40)
+                self._tile_flash(x, y, theme.RED, 0.28)
                 self.hurt_flash = 1.0
                 self.shake.add(0.2)
                 self.flash.trigger(theme.RED, 0.07)
                 audio.play("hurt", 0.7, cooldown=0.1)
             elif k == "death":
                 m = e[1]
+                if m.kind == "boss1":
+                    self.unlock("warden_felled")
                 self._burst(m.x, m.y, data.MONSTERS[m.kind]["color"], 12 if m.kind.startswith("boss") else 7,
                             speed=(60, 220))
                 audio.play("pop", 0.5, pitch=0.8)
@@ -448,7 +471,14 @@ class LanternDepths(GameScene):
                     audio.play("pickup", 0.6)
                 self._burst(x, y, theme.AMBER, 6, speed=(30, 100))
             elif k == "descend":
+                if e[1] >= 2:
+                    self.unlock("going_down")
+                if e[1] >= 5:
+                    self.unlock("halfway")
                 self.floor_banner = [f"Floor {e[1]}", 2.2, 2.2]
+                self.floor_sub = ("Back up. Rest here, then try again." if e[2] else "")
+                self.notice = None
+                self.tile_flashes.clear()
                 self.cam_snap = True
                 self.pops.clear()
                 self.bolts.clear()
@@ -487,6 +517,7 @@ class LanternDepths(GameScene):
                 self.shake.add(0.25)
                 audio.play("explode", 0.7)
             elif k == "reveal":
+                self.unlock("too_good")
                 self._pop(e[1], e[2], "Mimic!", theme.RED, 22, 1.1)
                 self.shake.add(0.2)
                 audio.play("horn", 0.5, pitch=1.6)
@@ -507,6 +538,15 @@ class LanternDepths(GameScene):
                 audio.play("heartbeat", 0.6, pitch=0.6)
             elif k == "poison":
                 self.hurt_flash = max(self.hurt_flash, 0.4)
+            elif k == "dark":
+                # the empty lantern bites: a violet cue so the player can tell it from a monster's blow
+                self._pop(w.px, w.py - 0.7, "The dark", theme.VIOLET, 15, 1.0, 20)
+                self.flash.trigger((40, 20, 70), 0.3)
+                audio.play("heartbeat", 0.5, pitch=0.7)
+            elif k == "warn":
+                title = "The Warden waits below" if e[1] == 5 else "The Lantern Eater waits below"
+                self.notice = [title, "Heal up first. Step on the stairs again to go down.", 4.0, 4.0]
+                audio.play("horn", 0.5, pitch=0.7)
             elif k == "boss_dead":
                 self.flash.trigger(theme.AMBER, 0.35)
             elif k == "open":
@@ -520,6 +560,7 @@ class LanternDepths(GameScene):
                 self.shake.add(0.8)
                 audio.play("lose")
             elif k == "won":
+                self.unlock("out_of_the_dark")
                 self.flash.trigger(theme.AMBER, 0.35)
                 audio.play("win")
         ev.clear()
@@ -536,7 +577,9 @@ class LanternDepths(GameScene):
         self.ended = True
         self.score = self._score_now()
         killer = w.last_hit_by or "the dark"
-        stats = [("Floor", w.depth), ("Gold", w.gold), ("Slain", w.kills), ("Turns", w.turn)]
+        # the score formula, shown as its parts so the total is no mystery
+        stats = [("Depth x 1,000", f"{w.score_depth * 1000:,}"), ("Gold", f"+{w.gold:,}"),
+                 ("Kills x 50", f"+{w.kills * 50:,}"), ("Turns", f"{w.turn:,}")]
         if won:
             self.game_over(self.score, won=True, title="You escaped",
                            subtitle="You walked out of the Depths with your lantern still burning.", stats=stats,
@@ -576,6 +619,13 @@ class LanternDepths(GameScene):
             p[5] -= dt
             p[1] -= p[7] * dt
         self.pops = [p for p in self.pops if p[5] > 0]
+        for f in self.tile_flashes:
+            f[2] -= dt
+        self.tile_flashes = [f for f in self.tile_flashes if f[2] > 0]
+        if self.notice:
+            self.notice[2] -= dt
+            if self.notice[2] <= 0:
+                self.notice = None
         for b in self.bolts:
             b[5] -= dt
         self.bolts = [b for b in self.bolts if b[5] > 0]
@@ -606,6 +656,10 @@ class LanternDepths(GameScene):
         surf.fill((6, 7, 14))
         self._draw_world(surf, ox, oy)
         self._draw_hud(surf)
+        if self.notice and self.floor_banner is None:
+            title, sub, left, total = self.notice
+            a = clamp(min((total - left) * 5, left * 2.5, 1.0))
+            hud.banner(surf, title, (WIDTH // 2, 190), 26, sub=sub, alpha=int(255 * a))
         if self.map_mode == 1:
             self._draw_big_map(surf)
         if self.inv_open:
@@ -660,6 +714,7 @@ class LanternDepths(GameScene):
                 img = art.dim(img, lvl)
             bob = math.sin(t * 3 + ix) * 1.5 if d is not None else 0
             blit(img, (ix * T - camx + 6, iy * T - camy + 8 + bob))
+        self._draw_danger(surf, camx, camy)
         # creatures
         for m in sorted(w.mons, key=lambda q: q.ry):
             if not m.alive or not w.monster_visible(m):
@@ -691,7 +746,7 @@ class LanternDepths(GameScene):
             blit(img, (px, py))
             if not m.awake and not m.disguised and m.kind != "mimic":
                 draw_vtext(surf, "Z", (px + 30, py + 2), 12, (200, 210, 255), anchor="center")
-            if m.wind:
+            if m.wind or m.rear:
                 draw_vtext(surf, "!", (px + T / 2, py - 8), 16, theme.RED, anchor="center")
             if m.hp < m.max_hp and not m.disguised:
                 bw = 30 if not m.kind.startswith("boss") else 50
@@ -711,6 +766,8 @@ class LanternDepths(GameScene):
                 py += by / n * off
             py += math.sin(t * 4) * 1.0
             blit(art.creature("player", 0, LEVELS, self.hurt_flash > 0.6), (px, py))
+        for tx, ty, life, total, col in self.tile_flashes:
+            self._tint_tile(surf, (tx * T - camx, ty * T - camy), col, 150 * life / total)
         # bolts
         for x0b, y0b, x1b, y1b, col, life, mx in self.bolts:
             u = 1 - life / mx
@@ -737,6 +794,33 @@ class LanternDepths(GameScene):
         # queued path markers
         for (tx, ty) in self.path:
             pygame.draw.circle(surf, (255, 214, 120), (tx * T - camx + T / 2, ty * T - camy + T / 2), 3)
+
+    def _tint_tile(self, surf, pos, color, alpha: float) -> None:
+        """A one-tile colour wash. The surfaces are cached per colour; only the alpha changes."""
+        key = tuple(color[:3])
+        img = self._tint.get(key)
+        if img is None:
+            img = self._tint[key] = pygame.Surface((T, T), pygame.SRCALPHA)
+            img.fill((*key, 255))
+        img.set_alpha(int(max(0, min(255, alpha))))
+        surf.blit(img, pos)
+
+    def _draw_danger(self, surf, camx, camy) -> None:
+        """Mark where a wound-up blow or a charge is about to land, so it can be dodged on purpose."""
+        w = self.w
+        pulse = 105 + 45 * math.sin(self.time * 10)
+        for m in w.mons:
+            if not m.alive or not w.monster_visible(m):
+                continue
+            if m.kind == "boss1" and m.wind:
+                x, y = m.x, m.y
+                for _ in range(5):
+                    x, y = x + m.wdir[0], y + m.wdir[1]
+                    if not w.floor.walkable(x, y):
+                        break
+                    self._tint_tile(surf, (x * T - camx, y * T - camy), theme.RED, pulse)
+            elif (m.rear or (m.kind == "brute" and m.wind)) and max(abs(m.x - w.px), abs(m.y - w.py)) <= 1:
+                self._tint_tile(surf, (w.px * T - camx, w.py * T - camy), theme.RED, pulse)
 
     # ------------------------------------------------------------------ HUD
     def _bar(self, surf, rect, frac, color):
@@ -772,20 +856,27 @@ class LanternDepths(GameScene):
                 draw_text(surf, txt, (sx, panel.y + 80), 13, col, anchor="midleft")
                 sx += measure(txt, 13, 0.9) + 8
         # depth / gold tile
-        right = pygame.Rect(WIDTH - MARGIN - 240, MARGIN, 240, 76)
+        right = pygame.Rect(WIDTH - MARGIN - 240, MARGIN, 240, 92)
         hud.tile(surf, right)
-        draw_vtext(surf, f"Floor {w.depth} / {data.MAX_DEPTH}", (right.x + 16, right.y + 26), 18, theme.TEXT,
+        draw_vtext(surf, f"Floor {w.depth} / {data.MAX_DEPTH}", (right.x + 16, right.y + 24), 18, theme.TEXT,
                    anchor="midleft", weight=1.2)
-        draw_text(surf, f"Gold {w.gold}", (right.x + 16, right.y + 56), 14, theme.TEXT_DIM, anchor="midleft")
-        draw_text(surf, f"Kills {w.kills}", (right.x + 108, right.y + 56), 14, theme.TEXT_DIM, anchor="midleft")
-        if self.daily:
-            draw_vtext(surf, "DAILY", (right.right - 16, right.y + 56), 10, theme.TEXT_FAINT, anchor="midright",
+        draw_text(surf, f"Score {self.score:,}", (right.x + 16, right.y + 52), 14, theme.TEXT, anchor="midleft")
+        draw_text(surf, f"Gold {w.gold}", (right.x + 16, right.y + 74), 14, theme.TEXT_DIM, anchor="midleft")
+        draw_text(surf, f"Kills {w.kills}", (right.x + 108, right.y + 74), 14, theme.TEXT_DIM, anchor="midleft")
+        if self.daily_run:
+            draw_vtext(surf, "DAILY", (right.right - 16, right.y + 24), 10, theme.TEXT_FAINT, anchor="midright",
                        weight=1.05)
+        self._draw_lantern_warning(surf, panel)
+        self._draw_boss_bar(surf)
         # minimap
         if self.map_mode == 0:
             r = MINI
             hud.tile(surf, r.inflate(12, 12), 215)
             surf.blit(self.mini, r.topleft)
+            # flasks seen earlier stay marked, so the way to oil is easy to find in the dark
+            for (ix, iy), it in w.items.items():
+                if it.k == "oil" and w.explored[iy * dungeon.W + ix]:
+                    pygame.draw.rect(surf, theme.AMBER, (r.x + ix * 3, r.y + iy * 3, 3, 3))
             if int(self.time * 2.5) % 2 == 0:
                 pygame.draw.rect(surf, theme.WHITE, (r.x + w.px * 3 - 1, r.y + w.py * 3 - 1, 5, 5))
             for m in w.mons:
@@ -793,13 +884,18 @@ class LanternDepths(GameScene):
                     pygame.draw.rect(surf, theme.RED, (r.x + m.x * 3, r.y + m.y * 3, 3, 3))
         # log
         hud.tile(surf, LOG_RECT, 190)
-        lines = w.log[-4:]
-        for i, (text, col, times) in enumerate(lines):
-            age = len(lines) - 1 - i
-            a = 255 - age * 50
+        # newest message at the bottom; long ones wrap onto a second line instead of being cut off
+        rows = []
+        for age, (text, col, times) in enumerate(reversed(w.log[-LOG_LINES:])):
             if times > 1:
                 text = f"{text}  x{times}"
-            draw_text(surf, text, (LOG_RECT.x + 14, LOG_RECT.y + 8 + i * 22), 15, col, alpha=a, max_width=LOG_RECT.w - 28)
+            for ln in reversed(wrap(text, 15, LOG_RECT.w - 28)):
+                rows.append((ln, col, age))
+            if len(rows) >= LOG_LINES:
+                break
+        for i, (ln, col, age) in enumerate(reversed(rows[:LOG_LINES])):
+            draw_text(surf, ln, (LOG_RECT.x + 14, LOG_RECT.y + 8 + i * 22 + 10), 15, col, anchor="midleft",
+                      alpha=max(110, 255 - age * 45))
         # quickbar: hover is shown by a lighter fill, not an outline
         for i in range(data.INV_SLOTS):
             r = self._slot_rect(i)
@@ -826,9 +922,39 @@ class LanternDepths(GameScene):
             text, left, total = self.floor_banner
             t = 1 - left / total
             a = clamp(min(t * 5, left * 2.5, 1.0))
-            sub = "The lantern flickers. Find the stairs." if w.depth == 1 else (
-                "A boss guards the exit." if w.depth in (5, 10) else "")
+            sub = self.floor_sub or ("The lantern flickers. Find the stairs." if w.depth == 1 else (
+                "A boss sleeps near the exit. The way back up is behind you." if w.depth in (5, 10) else ""))
             hud.banner(surf, text, (WIDTH // 2, 190), 30, sub=sub, alpha=int(255 * a))
+
+    def _draw_lantern_warning(self, surf, panel) -> None:
+        """Count down the light before it goes out, and the dark's sting after, so neither is a surprise."""
+        w = self.w
+        if w.oil > data.WARN_OIL:
+            return
+        strip = pygame.Rect(panel.x, panel.bottom + 8, panel.w, 36)
+        hud.tile(surf, strip)
+        blink = int(self.time * 3) % 2 == 0
+        icons.draw_icon(surf, "bulb", (strip.x + 26, strip.centery), 18, theme.RED if blink else theme.AMBER)
+        if w.oil > 0:
+            msg = f"Lantern dies in {w.light_turns} turns"
+        else:
+            msg = f"The dark: -1 health in {w.dark_in} turns"
+        draw_text(surf, msg, (strip.x + 46, strip.centery), 14, theme.TEXT, anchor="midleft", max_width=strip.w - 56)
+
+    def _draw_boss_bar(self, surf) -> None:
+        w = self.w
+        boss = next((m for m in w.mons if m.alive and m.kind.startswith("boss") and m.awake and w.monster_visible(m)),
+                    None)
+        if boss is None:
+            return
+        rect = pygame.Rect(0, 0, 380, 50)
+        rect.midtop = (WIDTH // 2, MARGIN)
+        hud.tile(surf, rect)
+        draw_vtext(surf, data.MONSTERS[boss.kind]["name"], (rect.x + 16, rect.y + 17), 13, theme.TEXT, anchor="midleft",
+                   weight=1.2)
+        draw_vtext(surf, f"{boss.hp} / {boss.max_hp}", (rect.right - 16, rect.y + 17), 13, theme.TEXT_DIM,
+                   anchor="midright", weight=1.1)
+        self._bar(surf, (rect.x + 16, rect.y + 31, rect.w - 32, 10), boss.hp / boss.max_hp, theme.RED)
 
     def _slot_rect(self, i: int) -> pygame.Rect:
         return pygame.Rect(QB_X + i * (SLOT + 5), QB_Y, SLOT, SLOT)
@@ -904,6 +1030,10 @@ class LanternDepths(GameScene):
         if w.stairs_known():
             draw_vtext(surf, "Stairs", (rect.x + 12 + ex * scale + scale // 2, rect.y + 12 + ey * scale - 10), 13,
                        theme.TEXT, anchor="center", weight=1.15)
+        for (ix, iy), it in w.items.items():
+            if it.k == "oil" and w.explored[iy * dungeon.W + ix]:
+                pygame.draw.circle(surf, theme.AMBER, (rect.x + 12 + ix * scale + scale // 2,
+                                                       rect.y + 12 + iy * scale + scale // 2), 4)
         if int(self.time * 3) % 2 == 0:
             pygame.draw.circle(surf, theme.WHITE, (rect.x + 12 + w.px * scale + scale // 2, rect.y + 12 + w.py * scale + scale // 2), 5)
         for m in w.mons:

@@ -128,7 +128,7 @@ class Patience(GameScene):
         self.ready_verified = False
         self.verified = False
         self.bg_finder: DealFinder | None = None
-        self.moves = self.undos = 0
+        self.moves = self.undos = self.hints = 0
         self.clock = 0.0
         self.started = False
         self.drag = None
@@ -182,7 +182,7 @@ class Patience(GameScene):
         self.order = list(order)
         self.st = State.deal(order, self.draw_n)
         self.history = []
-        self.moves = self.undos = 0
+        self.moves = self.undos = self.hints = 0
         self.score = 0
         self.clock = 0.0
         self.started = False
@@ -352,6 +352,7 @@ class Patience(GameScene):
         if kind in ("w2f", "t2f"):
             c = cards[0]
             x, y = COLX[3 + suit(c)] + CW / 2, TOP_Y + CH / 2
+            self.unlock("first_home")
             audio.play("pickup", 0.55, pitch=0.85 + 0.05 * rank(c), cooldown=0.03)
             self.particles.emit(x, y, 10, theme.AMBER, speed=(60, 220), life=(0.3, 0.7), size=(2, 4), drag=3,
                                 kind="square", spin=(-300, 300), colors=[theme.AMBER, theme.WHITE, theme.CYAN])
@@ -441,6 +442,13 @@ class Patience(GameScene):
         self.trail = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
         self.app.audio.play("win", 0.8)
         self.flash.trigger(theme.AMBER, 0.2)
+        self.unlock("clear_deal")
+        if self.draw_n == 3:
+            self.unlock("draw_three")
+        if self.clock < 240:
+            self.unlock("fast_deal")
+        if self.undos == 0 and self.hints == 0:
+            self.unlock("clean_deal")
         stats = [("Time", fmt_time(self.clock)), ("Moves", self.moves), ("Undos", self.undos), ("Time bonus", bonus)]
         mode = "Draw 3" if self.draw_n == 3 else "Draw 1"
         self.game_over(self.score, won=True, title="Deal cleared", subtitle=f"{mode}  ·  all 52 cards home", stats=stats,
@@ -461,6 +469,7 @@ class Patience(GameScene):
             self.app.audio.play("error", 0.3)
             return
         self.hint = move
+        self.hints += 1
         self.hint_t = 4.0
         self.app.audio.play("blip", 0.5, pitch=1.2)
 
@@ -1060,7 +1069,8 @@ class Patience(GameScene):
         box = hud.stat(surf, pygame.Rect(x, 336, 128, 74), "Home", f"{placed} / 52", size=18)
         hud.bar(surf, pygame.Rect(box.x + 14, box.y + 60, box.w - 28, 5), placed / 52)
         info = hud.tile(surf, pygame.Rect(x, 422, 128, 70))
-        for dx, label, n in ((-30, "STOCK", len(self.st.stock)), (30, "WASTE", len(self.st.waste))):
+        pygame.draw.line(surf, theme.BORDER, (info.centerx, info.y + 12), (info.centerx, info.bottom - 12))
+        for dx, label, n in ((-32, "STOCK", len(self.st.stock)), (32, "WASTE", len(self.st.waste))):
             draw_vtext(surf, label, (info.centerx + dx, info.y + 18), 10, theme.TEXT_FAINT, anchor="center",
                        weight=1.05)
             draw_vtext(surf, str(n), (info.centerx + dx, info.y + 44), 20, theme.TEXT, anchor="center", weight=1.15)

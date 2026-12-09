@@ -6,7 +6,7 @@ import pygame
 
 from ...core.tween import clamp, in_out_cubic, out_back, out_cubic
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from . import art
 
 _LOOP = 4.8
@@ -110,6 +110,7 @@ INFO = GameInfo(
                 "wipes a whole colour. Cascades pile up multipliers, and the board reshuffles itself when you run "
                 "out of moves. Race the clock, count your swaps, or relax in Zen.",
     category="puzzle",
+    daily='Moves',
     entry="game:GemCascade",
     controls=[("Drag / Swipe", "Swap with a neighbour"), ("Click / Tap", "Pick a gem, then a neighbour"),
               ("Arrows / WASD", "Move cursor (or swap when picked)"), ("Enter / Space", "Pick up / put down a gem"),
@@ -123,4 +124,11 @@ INFO = GameInfo(
     order=15,
     replaces=None,
     year_style="Match-three with special gems",
+    achievements=[
+        Achievement("first_match", "First sparkle", "Clear your first match."),
+        Achievement("forge", "Gem forger", "Forge a special gem."),
+        Achievement("prism", "Prism maker", "Forge a prism by lining up five gems."),
+        Achievement("cascade_6", "Avalanche", "Trigger a 6-step cascade with a single swap."),
+        Achievement("timed_10k", "Gem rush", "Score 10,000 in Timed."),
+    ],
 )

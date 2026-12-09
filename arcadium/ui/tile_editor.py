@@ -763,15 +763,23 @@ class SlotPicker:
 
     ``store`` is the game's JSON dict of saved levels (``slot1``...). ``load``
     turns stored data into a TileMap (returning None for missing or invalid
-    data). ``on_pick(slot, tilemap_or_none)`` is called on confirm.
+    data). ``on_pick(slot, tilemap_or_none)`` is called on confirm. With
+    ``share_id`` (the game's id) saved levels can be copied out as share codes
+    and codes pasted back in (see ``arcadium/core/sharecode.py``).
     """
 
     CARD_W, CARD_H = 352, 330
 
     def __init__(self, app, store: dict, load: Callable, on_pick: Callable, *, title: str, subtitle: str = "",
                  action: str = "Edit", accent=theme.ACCENT, slots: int = 3, colors: dict | None = None,
-                 entity_colors: dict | None = None, allow_empty: bool = True, allow_delete: bool = True):
+                 entity_colors: dict | None = None, allow_empty: bool = True, allow_delete: bool = True,
+                 share_id: str | None = None, share_title: str = ""):
         self.app = app
+        self.share_id = share_id
+        self.share_title = share_title or "this game"
+        self.import_rect = pygame.Rect(0, 0, 252, 46)
+        self.import_rect.center = (640, 628)
+        self.import_hover = 0.0
         self.store = store
         self.load = load
         self.on_pick = on_pick
@@ -838,6 +846,46 @@ class SlotPicker:
         self.app.push(ConfirmOverlay(self.app, f"Delete slot {i + 1}?", "This level is erased for good.", do_delete,
                                      "Delete", danger=True))
 
+    # ------------------------------------------------------------------ share codes
+    def copy_code(self, i):
+        from ..core import sharecode
+        from .share import ShareOverlay
+
+        m = self._maps.get(self.names[i])
+        if m is None:
+            self.app.audio.play("error")
+            self.app.toasts.show("That slot is empty, so there is nothing to share.", theme.AMBER, "info")
+            return
+        self.app.audio.play("open")
+        code = sharecode.encode(self.share_id, m.to_dict())
+        self.app.push(ShareOverlay(self.app, self.share_title, self.share_id, mode="copy", slot_index=i, code=code))
+
+    def import_target(self) -> int:
+        """The selected slot when it is free, else the first free slot, else the selected one (replaced)."""
+        if self._maps.get(self.names[self.sel]) is None:
+            return self.sel
+        for i, name in enumerate(self.names):
+            if self._maps.get(name) is None:
+                return i
+        return self.sel
+
+    def import_code(self):
+        from .share import ShareOverlay
+
+        i = self.import_target()
+        self.app.audio.play("open")
+        self.app.push(ShareOverlay(self.app, self.share_title, self.share_id, mode="paste", slot_index=i,
+                                   load=self.load, replaces=self._maps.get(self.names[i]) is not None,
+                                   on_import=self._save_import))
+
+    def _save_import(self, i, level):
+        self.store[self.names[i]] = level.to_dict()
+        self.app.storage.mark_dirty()
+        self.refresh()
+        self.sel = i
+        self.app.audio.play("confirm")
+        self.app.toasts.show(f"Level imported into slot {i + 1}", theme.ACCENT, "check")
+
     def update(self, dt):
         self.time += dt
         inp = self.app.input
@@ -859,20 +907,37 @@ class SlotPicker:
             self.hover[i] = damp(self.hover[i], 1.0 if i == self.sel else 0.0, 14, dt)
             if over and inp.clicked(1):
                 inp.consume()
-                bin_rect = self._delete_rect(r)
-                if self.allow_delete and self._maps[self.names[i]] and bin_rect.collidepoint(mx, my):
+                filled = self._maps[self.names[i]] is not None
+                if self.allow_delete and filled and self._delete_rect(r).collidepoint(mx, my):
                     self.delete(i)
+                elif self.share_id and filled and self._copy_rect(r).collidepoint(mx, my):
+                    self.copy_code(i)
                 else:
                     self.pick(i)
+                return
+        if self.share_id:
+            over_import = pointer and self.import_rect.collidepoint(mx, my)
+            self.import_hover = damp(self.import_hover, 1.0 if over_import else 0.0, 16, dt)
+            if over_import and inp.clicked(1):
+                inp.consume()
+                self.import_code()
                 return
         if inp.pressed("confirm"):
             inp.consume()
             self.pick(self.sel)
         elif self.allow_delete and (inp.key_pressed(pygame.K_DELETE) or inp.key_pressed(pygame.K_x)):
             self.delete(self.sel)
+        elif self.share_id and inp.key_pressed(pygame.K_c):
+            self.copy_code(self.sel)
+        elif self.share_id and inp.key_pressed(pygame.K_v):
+            self.import_code()
 
     def _delete_rect(self, card):
         return pygame.Rect(card.right - 52, card.y + 12, 40, 40)
+
+    def _copy_rect(self, card):
+        # sits where the bin would be when slots cannot be deleted
+        return pygame.Rect(card.right - (100 if self.allow_delete else 52), card.y + 12, 40, 40)
 
     def draw(self, surf):
         draw_vtext(surf, self.title, (640, 92), 28, theme.TEXT, anchor="center", weight=1.25)
@@ -920,11 +985,34 @@ class SlotPicker:
                 dr = self._delete_rect(body)
                 draw.circle(surf, (*theme.BG, 210), dr.center, 18)
                 icons.draw_icon(surf, "trash", dr.center, 20, theme.mix(theme.TEXT_DIM, theme.RED, 0.5))
+            if self.share_id and m is not None:
+                cr = self._copy_rect(body)
+                draw.circle(surf, (*theme.BG, 210), cr.center, 18)
+                icons.draw_icon(surf, "copy", cr.center, 19, theme.TEXT_DIM)
         dev = self.app.input.last_device
         if dev in ("keyboard", "gamepad"):
             hints = [("Arrows", "Choose"), ("Enter", "Open")] + ([("X", "Delete")] if self.allow_delete else [])
+            if self.share_id:
+                hints += [("C", "Copy code"), ("V", "Paste code")]
             hints.append(("Esc", "Menu"))
             keycaps(surf, hints, (640 - keycaps_width(hints) / 2, 572))
         else:
-            hint = "Click a slot to open it" + ("  ·  the bin icon deletes it" if self.allow_delete else "")
-            draw_text(surf, hint, (640, 572), 15, theme.TEXT_FAINT, anchor="center")
+            parts = ["Click a slot to open it"]
+            if self.share_id:
+                parts.append("the copy icon shares it")
+            if self.allow_delete:
+                parts.append("the bin deletes it")
+            draw_text(surf, "  ·  ".join(parts), (640, 572), 15, theme.TEXT_FAINT, anchor="center")
+        if self.share_id:
+            self._draw_import(surf)
+
+    def _draw_import(self, surf):
+        r = self.import_rect
+        h = self.import_hover
+        body = r.move(0, -int(round(2 * h)))
+        draw.round_rect(surf, body, theme.mix(theme.SURFACE_2, theme.SURFACE_3, h), body.h // 2)
+        label = "Paste a level code"
+        w = 20 + 9 + measure(label, 14, 1.05)
+        icons.draw_icon(surf, "paste", (body.centerx - w / 2 + 10, body.centery), 20, theme.TEXT)
+        draw_vtext(surf, label, (body.centerx - w / 2 + 29, body.centery), 14, theme.TEXT, anchor="midleft",
+                   weight=1.05)

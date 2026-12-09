@@ -104,7 +104,7 @@ class Noughts(GameScene):
         self.humans = {CROSS, NOUGHT} if self.two_player else {CROSS}
         self.names = {CROSS: "Player 1", NOUGHT: "Player 2"} if self.two_player else {CROSS: "You", NOUGHT: "CPU"}
         self.backdrop = Backdrop(colors=(theme.CYAN, theme.VIOLET, theme.PINK), seed=11)
-        self.rng = random.Random()
+        self.rng = random.Random(random.getrandbits(32))
 
         # board geometry (1280x720 canvas)
         if self.ultimate:
@@ -295,6 +295,8 @@ class Noughts(GameScene):
             if self.ub.status[b] != before and self.ub.status[b] != 0:
                 self.closed[b] = [self.ub.status[b], self.time]
                 br = self.board_rect(b)
+                if self.ub.status[b] == CROSS:
+                    self.unlock("small_board")
                 if self.ub.status[b] in (CROSS, NOUGHT):
                     pop_burst(self.particles, br.centerx, br.centery, COLORS[self.ub.status[b]], 12, 0.7)
                     self.audio.play("nc_local")
@@ -336,6 +338,8 @@ class Noughts(GameScene):
             self.banner = f"{who} win the round" if who == "You" else f"{who} wins the round"
             self.banner_color = COLORS[winner]
             good = winner in self.humans
+            if winner == CROSS and not self.two_player:
+                self.unlock("round_win")
             self.audio.play("win" if good else "lose", 0.8)
             self.flash.trigger(COLORS[winner], 0.12)
             self.shake.add(0.2 if not good else 0.12)
@@ -361,6 +365,12 @@ class Noughts(GameScene):
             self.game_over(wx, won=won, title=title, subtitle=f"{wx} - {wo}", stats=stats, delay=1.7, submit=False)
             return
         won = wx > wo
+        if won:
+            self.unlock("match_win")
+            if wo == 0:
+                self.unlock("clean_sweep")
+            if self.ultimate:
+                self.unlock("ultimate_win")
         title = "Match won" if won else ("Match drawn" if wx == wo else "Match lost")
         stats = [("Rounds won", wx), ("Rounds lost", wo), ("Draws", self.draws), ("Your moves", self.moves[CROSS])]
         self.game_over(wx, won=won, title=title, subtitle=f"{wx} - {wo} over {len(self.results)} rounds",

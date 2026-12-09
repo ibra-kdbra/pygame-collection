@@ -312,6 +312,7 @@ class HexPulse(GameScene):
     def _advance(self, dt: float) -> None:
         self.t += dt
         self.score = self.t
+        self._time_trophies()
         if int(self.t / LEVEL_TIME) + 1 > self.level:
             self._level_up()
         self.flip_in -= dt
@@ -342,8 +343,18 @@ class HexPulse(GameScene):
         self.rows = keep
         self._fill_rows()
 
+    def _time_trophies(self) -> None:
+        if self.t >= 15:
+            self.unlock("first_beats")
+        if self.cfg is MODES["Normal"] and self.t >= 60:
+            self.unlock("full_minute")
+        if self.cfg is MODES["Hyper"] and self.t >= 30:
+            self.unlock("hyper_30")
+
     def _on_close_call(self) -> None:
         self.close_calls += 1
+        if self.close_calls >= 8:
+            self.unlock("hairline")
         px, py = self._player_screen()
         self.particles.sparks(px, py, theme.AMBER, 8, direction=0, spread=180)
         self.floaters.add(px, py - 26, "Close", theme.AMBER, 14, 0.7, 30)

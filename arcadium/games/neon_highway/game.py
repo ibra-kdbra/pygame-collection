@@ -27,6 +27,11 @@ CENTRIFUGAL = 0.34
 KMH = 310                           # speed shown at MAX_SPEED
 KM_PER_UNIT = 6.5e-6                # one world unit in kilometres, so top speed is about 280 km/h of "real" distance
 START_TIME = 30.0
+STEER_RATE = 2.1                    # road units per second of sideways travel at full speed and full lock
+BEND_MARGIN = 0.8                   # share of steering authority a bend may use, leaving room for traffic
+BEND_WARN = 2.6                     # curve strength that earns a warning
+BEND_LOOK = 80                      # segments ahead that are checked for bends
+PAR_SCORE_PER_KM = 100              # Endless points per kilometre before the chain multiplier
 LANE_X = (-0.66, 0.0, 0.66)
 CAR_HIT_W = 0.26                    # half the combined width of two cars in road units
 MAX_HITS = 3
@@ -44,6 +49,41 @@ SFX.update({
     "nh_tick": dict(wave="square", freq=1500, duration=0.05, attack=0.001, decay=0.03, sustain=0.0, release=0.02,
                     volume=0.14, duty=0.4),
 })
+
+
+def crash_cost(stage: int) -> float:
+    """Seconds a crash takes off the Arcade clock; it grows a little with the stage."""
+    return 3.0 + 0.5 * min(stage - 1, 4)
+
+
+def checkpoint_pace(stage: int) -> float:
+    """Checkpoint time as a multiple of the full-speed time for the next section.
+
+    Generous on the first two stages, then it tightens until the clock only rewards clean, quick driving.
+    """
+    if stage <= 2:
+        return 1.35 - 0.05 * (stage - 1)
+    return max(1.04, 1.18 - 0.035 * (stage - 3))
+
+
+def safe_speed(curve: float) -> float:
+    """Largest speed (fraction of MAX_SPEED) at which steering can still hold a bend of this strength.
+
+    Steering authority is STEER_RATE * (0.1 + 0.9 * speed); the push outwards is
+    2 * speed^2 * curve * CENTRIFUGAL. Solve authority = push for the speed.
+    """
+    c = abs(curve)
+    if c < 1e-6:
+        return 1.0
+    a = 2 * c * CENTRIFUGAL
+    auth = BEND_MARGIN * STEER_RATE
+    b, d = auth * 0.9, auth * 0.1
+    return min(1.0, (b + math.sqrt(b * b + 4 * a * d)) / (2 * a))
+
+
+def chain_multiplier(chain: int) -> float:
+    """Endless score multiplier for a run of close passes."""
+    return 1.0 + 0.25 * min(chain, 8)
 
 
 class Car:
@@ -69,7 +109,7 @@ class NeonHighway(GameScene):
                         "nh_eng0", "nh_eng3", "nh_eng7")
         self.r = Renderer()
         self.stage = 1
-        self.track = Track(1, random.Random())
+        self.track = Track(1, random.Random(random.getrandbits(32)))
         self._next_track = None
         self._prep = None
         self.r.set_palette(self.track.palette)
@@ -90,6 +130,7 @@ class NeonHighway(GameScene):
         self.top_speed = 0.0
         self.passed = 0
         self.hits = 0
+        self.stage_hits = 0             # crashes on the current stage, for the spotless-stage trophy
         self.invuln = 0.0
         self.bounce = 0.0
         self.low_tick = 0
@@ -100,6 +141,12 @@ class NeonHighway(GameScene):
         self.banner = None              # (title, sub, colour, time_left)
         self.pass_combo = 0
         self.combo_t = 0.0
+        self.best_chain = 0
+        self.points = 0.0               # Endless score: distance points times the close-pass multiplier
+        self.auto = bool(self.data.get("auto", False))
+        self.bend = None                # (direction, safe speed fraction) while a bend is coming up
+        self.bends_seen = 0
+        self.bend_taught = False
         self._ptr_active = False
         self.ptr_mode = None
         self.ptr_x = WIDTH / 2
@@ -167,12 +214,19 @@ class NeonHighway(GameScene):
         gap = abs(c.x - self.px)
         side = 1 if c.x > self.px else -1
         self.audio.play("whoosh", 0.35, pitch=random.uniform(0.9, 1.2), pan=side * 0.6, cooldown=0.12)
-        if gap < 0.5 and self.speed > MAX_SPEED * 0.35:
+        if gap < 0.56 and self.speed > MAX_SPEED * 0.35:
             self.pass_combo = self.pass_combo + 1 if self.combo_t > 0 else 1
-            self.combo_t = 3.0
+            self.best_chain = max(self.best_chain, self.pass_combo)
+            self.combo_t = 3.5
+            if self.pass_combo >= 3:
+                self.unlock("slipstream")
             bonus = 0.5 if not self.endless else 0.0
             self.time_left += bonus
             txt = "Close pass" + (f"  +{bonus:.1f}s" if bonus else "")
+            if self.endless:
+                pts = 25 * chain_multiplier(self.pass_combo)
+                self.points += pts
+                txt += f"  +{int(pts)}"
             if self.pass_combo >= 2:
                 txt += f"  x{self.pass_combo}"
             self.floaters.add(self.car_screen[0] + side * 150, self.car_screen[1] - 90, txt, theme.AMBER, 18, 1.0, 50)
@@ -186,6 +240,10 @@ class NeonHighway(GameScene):
         ax, _ = inp.axis()
         throttle = inp.held("up") or inp.held("action") or inp.key_held(pygame.K_w)
         brake = inp.held("down") or inp.held("action2")
+        if inp.pressed("action3"):
+            self._toggle_auto()
+        if self.auto and self.started:
+            throttle = True
         target = ax
         if inp.clicked(1):
             self._ptr_active = True
@@ -205,6 +263,33 @@ class NeonHighway(GameScene):
                 throttle = True
                 self.ptr_mode = "gas"
         return target, throttle, brake
+
+    def _toggle_auto(self) -> None:
+        """Auto-throttle keeps the pedal down so only steering and braking are needed."""
+        self.auto = not self.auto
+        self.data["auto"] = self.auto
+        self.save()
+        self.floaters.add(WIDTH // 2, HEIGHT // 2 + 20, "Auto-throttle on" if self.auto else "Auto-throttle off",
+                          theme.TEXT, 18, 1.0, 30)
+        self.audio.play("toggle", 0.7)
+
+    def pause_actions(self) -> list:
+        return [(f"Auto-throttle: {'on' if self.auto else 'off'}", "bolt", self._toggle_auto)]
+
+    def _scan_bend(self, seg: int) -> None:
+        """Look down the road for a bend that full throttle cannot hold, and note a safe speed for it."""
+        track = self.track
+        worst = 0.0
+        for k in range(0, BEND_LOOK, 4):
+            c = track.curve[(seg + k) % track.n]
+            if abs(c) > abs(worst):
+                worst = c
+        if abs(worst) >= BEND_WARN and safe_speed(worst) < 0.97:
+            if self.bend is None:
+                self.bends_seen += 1
+            self.bend = (1 if worst > 0 else -1, safe_speed(worst))
+        else:
+            self.bend = None
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
@@ -238,8 +323,9 @@ class NeonHighway(GameScene):
         self.lean = 0 if abs(self.steer) < 0.25 else (1 if self.steer > 0 else -1)
         seg = int(front // SEG) % track.n
         slope = (track.y[seg + 1] - track.y[seg]) / SEG
-        self.px += self.steer * dt * 2.1 * (0.1 + 0.9 * sp if self.speed > 100 else 0.0)
+        self.px += self.steer * dt * STEER_RATE * (0.1 + 0.9 * sp if self.speed > 100 else 0.0)
         self.px -= dt * 2 * sp * sp * track.curve[seg] * CENTRIFUGAL
+        self._scan_bend(seg)
 
         # --- speed
         off = abs(self.px) > 1.0
@@ -267,7 +353,13 @@ class NeonHighway(GameScene):
                 self._collide(self.pos + PLAYER_Z)
         if self.started:
             self.km += step * KM_PER_UNIT
-            self.score = self.km
+            if self.endless:
+                self.points += step * KM_PER_UNIT * PAR_SCORE_PER_KM * chain_multiplier(self.pass_combo)
+                self.score = int(self.points)
+                if self.km >= 20:
+                    self.unlock("long_haul")
+            else:
+                self.score = self.km
         if self.pos >= track.length:
             self._next_stage()
         front = self.pos + PLAYER_Z
@@ -285,7 +377,7 @@ class NeonHighway(GameScene):
                     self.audio.play("nh_tick", 1.0, pitch=1.0 + (10 - n) * 0.05)
         # --- checkpoints
         gates = self.track.gates
-        if self.gate_i < len(gates) and front >= gates[self.gate_i] * SEG > prev_front - 1:
+        if self.state == "drive" and self.gate_i < len(gates) and front >= gates[self.gate_i] * SEG > prev_front - 1:
             self._checkpoint()
         # --- world interaction
         if self.state == "drive":
@@ -304,11 +396,17 @@ class NeonHighway(GameScene):
         final = self.gate_i == len(track.gates) - 1
         self.gate_i += 1
         self.checkpoints += 1
+        self.unlock("first_gate")
+        if final and not self.endless:
+            if self.stage_hits == 0:
+                self.unlock("clean_stage")
+            if self.stage >= 3:
+                self.unlock("three_stages")
         if final:
             self._prepare_next()
         nxt = track.section_len[self.gate_i] if self.gate_i < len(track.gates) else 900
         # time to drive the next section at a "par" pace; par gets stricter with each stage
-        pace = max(1.15, 1.35 - 0.025 * (self.stage - 1))
+        pace = checkpoint_pace(self.stage)
         bonus = nxt * SEG / MAX_SPEED * pace
         if self.endless:
             title = f"Stage {self.stage} clear" if final else "Checkpoint"
@@ -326,7 +424,7 @@ class NeonHighway(GameScene):
 
     def _prepare_next(self) -> None:
         """Build the next stage ahead of time; its assets are made a piece per frame."""
-        self._next_track = Track(self.stage + 1, random.Random())
+        self._next_track = Track(self.stage + 1, random.Random(random.getrandbits(32)))
         self._prep = self.r.prepare(self._next_track.palette)
 
     def _next_stage(self) -> None:
@@ -343,6 +441,7 @@ class NeonHighway(GameScene):
         for c in self.cars:
             c.z = (c.z - old) % self.track.length
         self.gate_i = 0
+        self.stage_hits = 0
         self.banner = (f"Stage {self.stage}", self.track.palette.name, theme.PINK, 2.4)
         self.audio.play("powerup", 0.8)
         self.flash.trigger((255, 255, 255), 0.3, decay=6.0)
@@ -366,7 +465,12 @@ class NeonHighway(GameScene):
 
     def _crash(self, car: Car | None, prop: str | None = None) -> None:
         self.hits += 1
+        self.stage_hits += 1
         self.invuln = 1.3
+        self.pass_combo = 0
+        self.combo_t = 0.0
+        cost = 0.0 if self.endless else crash_cost(self.stage)
+        self.time_left = max(0.0, self.time_left - cost)
         cx, cy = self.car_screen
         sp = self.speed / MAX_SPEED
         if car is not None:
@@ -385,7 +489,7 @@ class NeonHighway(GameScene):
         self.particles.sparks(cx, cy - 10, theme.AMBER, 10, direction=270, spread=120)
         self.audio.play("nh_crash", 1.0)
         self.audio.play("hit", 0.6)
-        self.floaters.add(cx, cy - 170, "Crash", HOT, 28, 0.9, 50)
+        self.floaters.add(cx, cy - 170, "Crash" + (f"  -{cost:.0f}s" if cost else ""), HOT, 28, 0.9, 50)
         if self.endless and self.hits >= MAX_HITS:
             self.state = "crashed"
             self.state_t = 0.0
@@ -400,9 +504,14 @@ class NeonHighway(GameScene):
         self.flash.trigger((255, 120, 80), 0.2)
 
     def _finish(self) -> None:
-        self.score = round(self.km, 1)
-        stats = [("Stage", self.stage), ("Checkpoints", self.checkpoints),
-                 ("Top speed", f"{int(self.top_speed / MAX_SPEED * KMH)} km/h"), ("Cars passed", self.passed)]
+        self.score = int(self.points) if self.endless else round(self.km, 1)
+        top = f"{int(self.top_speed / MAX_SPEED * KMH)} km/h"
+        if self.endless:
+            stats = [("Distance", f"{self.km:.1f} km"), ("Best chain", f"x{self.best_chain}"), ("Top speed", top),
+                     ("Cars passed", self.passed)]
+        else:
+            stats = [("Stage", self.stage), ("Checkpoints", self.checkpoints), ("Top speed", top),
+                     ("Cars passed", self.passed)]
         self.game_over(self.score, title="Crashed out" if self.state == "crashed" else "Time up",
                        subtitle="Three crashes ended the run." if self.state == "crashed" else "The clock beat you.",
                        stats=stats)
@@ -459,7 +568,7 @@ class NeonHighway(GameScene):
         if not self.started:
             pointer = self.input.last_device in ("mouse", "touch")
             self.draw_prompt(surf, "Hold to drive" if pointer else "Hold Up or W to drive", y=HEIGHT // 2 + 60)
-            hints = ([("Mouse", "Steer")] if pointer else [("Left Right", "Steer"), ("Down", "Brake")])
+            hints = ([("Mouse", "Steer")] if pointer else [("Left Right", "Steer"), ("Down", "Brake"), ("C", "Auto-throttle")])
             hud.keycaps(surf, hints, ((WIDTH - hud.keycaps_width(hints)) // 2, HEIGHT // 2 + 106))
 
     def _readout(self, surf, rect, label, value, color=theme.TEXT, size=24):
@@ -475,7 +584,7 @@ class NeonHighway(GameScene):
             value = f"{self.time_left:.1f}" if self.time_left < 10 else f"{int(math.ceil(self.time_left))}"
             self._readout(surf, pygame.Rect(WIDTH // 2 - 80, 28, 160, 76), "TIME LEFT", value, col, 32)
         else:
-            self._readout(surf, pygame.Rect(WIDTH // 2 - 80, 28, 160, 76), "DISTANCE", f"{self.km:.1f} km", theme.TEXT, 28)
+            self._readout(surf, pygame.Rect(WIDTH // 2 - 80, 28, 160, 76), "SCORE", f"{int(self.points):,}", theme.TEXT, 28)
             for i in range(MAX_HITS):
                 icons.draw_icon(surf, "heart" if i >= self.hits else "heart_outline", (WIDTH // 2 - 30 + i * 30, 124), 20,
                                 theme.PINK if i >= self.hits else theme.TEXT_FAINT)
@@ -493,10 +602,15 @@ class NeonHighway(GameScene):
         hud.bar(surf, pygame.Rect(left.x + 16, left.y + 58, left.w - 32, 5), f)
         # --- top right: distance (or cars passed) and best
         right = pygame.Rect(WIDTH - 32 - 160, 28, 160, 76)
-        if not self.endless:
-            self._readout(surf, right, "DISTANCE", f"{self.km:.1f} km", theme.TEXT, 28)
-        else:
-            self._readout(surf, right, "CARS PASSED", f"{self.passed}", theme.TEXT, 28)
+        self._readout(surf, right, "DISTANCE", f"{self.km:.1f} km", theme.TEXT, 28)
+        if self.endless and self.state == "drive":
+            chain = hud.tile(surf, pygame.Rect(32, 112, 232, 36))
+            mult = chain_multiplier(self.pass_combo)
+            on = self.pass_combo > 0
+            draw_vtext(surf, f"Chain x{self.pass_combo}" if on else "Chain", (chain.x + 16, chain.centery), 13,
+                       theme.AMBER if on else theme.TEXT_DIM, anchor="midleft", weight=1.15)
+            draw_vtext(surf, f"score x{mult:.2f}", (chain.right - 16, chain.centery), 13,
+                       theme.TEXT if on else theme.TEXT_FAINT, anchor="midright", weight=1.1)
         self.draw_best(surf, (WIDTH - 32, 120), "topright")
         # --- bottom right: speed
         kmh = int(self.speed / MAX_SPEED * KMH)
@@ -504,7 +618,12 @@ class NeonHighway(GameScene):
         hud.tile(surf, box)
         draw_vtext(surf, str(kmh), (box.x + 98, box.y + 32), 36, theme.TEXT, anchor="midright", weight=1.15)
         draw_vtext(surf, "KM/H", (box.x + 110, box.y + 38), 10, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
-        hud.bar(surf, pygame.Rect(box.x + 16, box.bottom - 22, box.w - 32, 5), self.speed / MAX_SPEED)
+        bar = pygame.Rect(box.x + 16, box.bottom - 22, box.w - 32, 5)
+        hud.bar(surf, bar, self.speed / MAX_SPEED)
+        if self.bend and self.state == "drive":
+            # a tick on the speed bar marks the speed the coming bend can be taken at
+            tx = bar.x + int(bar.w * self.bend[1])
+            pygame.draw.line(surf, theme.AMBER, (tx, bar.y - 5), (tx, bar.bottom + 4), 2)
         if self.offroad:
             hud.banner(surf, "Off road", (WIDTH // 2, HEIGHT - 150), 18, color=theme.AMBER,
                        alpha=int(170 + 85 * pulse))
@@ -513,10 +632,35 @@ class NeonHighway(GameScene):
             title, sub, col, left_t = self.banner
             a = int(255 * clamp(left_t / 0.4))
             hud.banner(surf, title, (WIDTH // 2, 208), 30, sub=sub, alpha=a)
+        self._draw_bend_warning(surf, pulse)
         if self.state == "timeup":
             hud.banner(surf, "Time up", (WIDTH // 2, HEIGHT // 2 - 40), 36, color=theme.RED)
         if self.state == "crashed":
             hud.banner(surf, "Wrecked", (WIDTH // 2, HEIGHT // 2 - 40), 36, color=theme.RED)
+
+    def _draw_bend_warning(self, surf, pulse: float) -> None:
+        """Chevrons pointing into the bend plus the speed that holds it; wordier on the first bends of a run."""
+        if not self.bend or self.state != "drive" or not self.started:
+            return
+        d, safe = self.bend
+        too_fast = self.speed / MAX_SPEED > safe + 0.04
+        kmh = int(safe * KMH / 5) * 5
+        teach = self.stage == 1 and self.bends_seen <= 2
+        if too_fast:
+            text = f"Lift off to {kmh}" if teach else f"Slow to {kmh}"
+        else:
+            text = f"Hold {kmh}"
+        w = 250 if teach and too_fast else 210
+        r = pygame.Rect(WIDTH // 2 - w // 2, 282, w, 44)
+        hud.tile(surf, r)
+        col = theme.AMBER if too_fast else theme.TEXT_DIM
+        name = "chevron_right" if d > 0 else "chevron_left"
+        a = int(150 + 105 * pulse) if too_fast else 170
+        gx = r.centerx + d * (r.w // 2 - 40)
+        for k in range(3):
+            icons.draw_icon(surf, name, (gx + (k - 1) * 12, r.centery), 20, col, alpha=a)
+        draw_vtext(surf, text, (r.centerx - d * 20, r.centery), 14, theme.TEXT if too_fast else theme.TEXT_DIM,
+                   anchor="center", weight=1.15)
 
     def _draw_pointer_hints(self, surf) -> None:
         """Quiet feedback for pointer steering: the brake state and the steering line, no instructions."""

@@ -6,7 +6,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _HUES: dict[int, tuple] = {}
 
@@ -90,6 +90,7 @@ INFO = GameInfo(
                 "is sliced off and tumbles away, so the tower narrows with every sloppy drop. Land dead centre to "
                 "chain perfects, win slab size back and climb through a sky that darkens into space.",
     category="3d",
+    daily=True,
     entry="game:SkylineStack",
     controls=[("Space / Enter / Click / Tap", "Drop the slab"), ("Esc / P", "Pause")],
     color=theme.CYAN,
@@ -99,4 +100,11 @@ INFO = GameInfo(
     music="calm",
     order=10,
     year_style="One-tap stacking game",
+    achievements=[
+        Achievement("first_perfect", "Dead centre", "Land a perfect drop."),
+        Achievement("stack_15", "Rising block", "Stack 15 floors in Classic."),
+        Achievement("stack_35", "Cloud piercer", "Stack 35 floors in Classic."),
+        Achievement("perfect_five", "Plumb line", "Land 5 perfect drops in a row in Classic."),
+        Achievement("zen_summit", "Zen summit", "Reach floor 50 in Zen."),
+    ],
 )

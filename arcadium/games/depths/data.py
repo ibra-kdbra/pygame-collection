@@ -6,8 +6,11 @@ MAX_DEPTH = 10
 START_HP = 34
 OIL_MAX = 120.0
 OIL_START = 100.0
-OIL_PER_TURN = 0.5
+OIL_PER_TURN = 0.4
 OIL_FLASK = 32.0
+OIL_FLASKS = 4        # flasks lying on each floor (one more from floor 6)
+DARK_EVERY = 5        # with the lantern out, the dark takes 1 health this often
+WARN_OIL = 20.0       # the HUD starts counting down the light below this much oil
 INV_SLOTS = 8
 
 # --------------------------------------------------------------------------- monsters
@@ -31,9 +34,9 @@ MONSTERS = {
                      blurb="Calls imps to its side. Reach it fast."),
     "imp": dict(name="Imp", hp=3, dmg=(1, 3), sight=10, color=(255, 100, 130), first=99, weight=0,
                 blurb="A summoned pest."),
-    "boss1": dict(name="Warden of the Hollow", hp=62, dmg=(4, 8), sight=12, color=(230, 90, 90), first=99, weight=0,
-                  blurb="Charges down straight lines and calls grunts when hurt."),
-    "boss2": dict(name="The Lantern Eater", hp=115, dmg=(6, 10), sight=14, color=(255, 190, 80), first=99, weight=0,
+    "boss1": dict(name="Warden of the Hollow", hp=58, dmg=(4, 8), sight=12, color=(230, 90, 90), first=99, weight=0,
+                  blurb="Raises its axe before each blow, charges down straight lines and calls grunts when hurt."),
+    "boss2": dict(name="The Lantern Eater", hp=100, dmg=(6, 10), sight=14, color=(255, 190, 80), first=99, weight=0,
                   blurb="Spits bolts, devours your oil and summons wraiths."),
 }
 
@@ -43,7 +46,7 @@ POTIONS = {
     "vigor": dict(name="Vigor", info="Raises maximum health by 5 and heals 5.", weight=10),
     "might": dict(name="Might", info="Permanently adds 1 to your attack.", weight=10),
     "clarity": dict(name="Clarity", info="Reveals every monster on the floor for 30 turns.", weight=16),
-    "poison": dict(name="Poison", info="Lose 1 health a turn for 8 turns.", weight=14),
+    "poison": dict(name="Poison", info="Lose 1 health a turn for 6 turns.", weight=14),
     "murk": dict(name="Murk", info="Dims your light by 3 tiles for 40 turns.", weight=14),
 }
 POTION_ORDER = list(POTIONS)

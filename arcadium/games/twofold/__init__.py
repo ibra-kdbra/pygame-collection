@@ -8,7 +8,7 @@ import pygame
 from ...core.tween import clamp, out_back, out_cubic
 from ...gfx import draw, theme
 from ...gfx.text import draw_vtext
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from . import art
 from . import logic as L
 
@@ -143,6 +143,7 @@ INFO = GameInfo(
                 "its own pip pattern, so you can read the board at a glance. Reach the goal tile (1,024 on the small board, more on the larger ones), then keep going. "
                 "Three undos per game save you from a slip.",
     category="puzzle",
+    daily=True,
     entry="game:Twofold",
     controls=[("Arrows / WASD", "Slide the tiles"), ("Swipe / Drag", "Slide the tiles"),
               ("U / Z", "Undo the last move (3 per game)"), ("Esc / P", "Pause")],
@@ -155,4 +156,10 @@ INFO = GameInfo(
     order=25,
     replaces=None,
     year_style="Sliding merge puzzle",
+    achievements=[
+        Achievement("tile_128", "Warming up", "Build a 128 tile on any board."),
+        Achievement("goal", "Summit", "Reach the goal tile on any board."),
+        Achievement("goal_no_undo", "Clean climb", "Reach the goal tile without using undo."),
+        Achievement("tile_2048", "Beyond the goal", "Build a 2,048 tile on the 4x4 board."),
+    ],
 )

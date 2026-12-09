@@ -22,7 +22,7 @@ DIRS8 = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 
 class Mon:
     __slots__ = ("kind", "x", "y", "hp", "max_hp", "awake", "alive", "cd", "uid", "disguised", "fuse", "wind",
-                 "alert", "phase", "flip", "rx", "ry", "bump", "bx", "by", "flash", "wdir", "seen", "in_wall", "dmg")
+                 "alert", "phase", "flip", "rx", "ry", "bump", "bx", "by", "flash", "wdir", "seen", "in_wall", "dmg", "rear")
 
     def __init__(self, kind: str, x: int, y: int, depth: int, uid: int):
         st = MONSTERS[kind]
@@ -49,6 +49,7 @@ class Mon:
         self.wdir = (0, 0)
         self.seen = False
         self.in_wall = False
+        self.rear = False          # a boss that has raised its weapon and will strike next turn
 
     @property
     def name(self) -> str:
@@ -97,6 +98,10 @@ class World:
         self.damage_taken = 0
         self.regen_t = 0
         self._low_oil_warned = 0
+        self.dark_turns = 0              # consecutive turns spent with an empty lantern
+        self.max_depth = 0
+        self.boss_warned: set[int] = set()
+        self.floors: dict[int, dict] = {}    # floors left behind, kept so a retreat finds them as they were
         self._dm: dict | None = None
         self.last_hit_by = ""
         # randomised potion look per run: colour and shape are shuffled independently
@@ -170,26 +175,54 @@ class World:
 
     @property
     def score_depth(self) -> int:
-        return MAX_DEPTH + 1 if self.won else self.depth
+        # the deepest floor counts, so retreating from a boss never costs points
+        return MAX_DEPTH + 1 if self.won else max(self.depth, self.max_depth)
+
+    @property
+    def light_turns(self) -> int:
+        """Turns of lantern oil left (0 once the flame is out)."""
+        return int(self.oil / data.OIL_PER_TURN + 0.999) if self.oil > 0 else 0
+
+    @property
+    def dark_in(self) -> int:
+        """Turns until the next sting of the dark (only meaningful when the oil is out)."""
+        return data.DARK_EVERY - self.dark_turns % data.DARK_EVERY
 
     # ------------------------------------------------------------------ floors
-    def descend_to(self, depth: int) -> None:
+    def descend_to(self, depth: int, up: bool = False) -> None:
+        """Move to ``depth``. A floor visited before is restored as it was left."""
+        if self.floor is not None:
+            self.floors[self.depth] = dict(floor=self.floor, mons=self.mons, mon_at=self.mon_at, items=self.items,
+                                           explored=self.explored)
+            if up and self.depth in (5, 10):
+                # a boss that was left behind recovers part of its wounds, so retreating is not a free grind
+                for m in self.mons:
+                    if m.alive and m.kind.startswith("boss"):
+                        m.hp = min(m.max_hp, m.hp + (m.max_hp - m.hp) // 2)
+                        m.rear = m.wind = False
         self.depth = depth
-        rng = random.Random(self.seed * 7919 + depth * 104729)
-        boss = depth in (5, 10)
-        self.floor = dungeon.generate(rng, depth, boss)
-        self.mons = []
-        self.mon_at = {}
-        self.items = {}
-        self.explored = bytearray(dungeon.W * dungeon.H)
-        self.px, self.py = self.floor.start
-        self._populate(rng)
+        self.max_depth = max(self.max_depth, depth)
+        saved = self.floors.get(depth)
+        if saved is not None:
+            self.floor, self.mons, self.mon_at = saved["floor"], saved["mons"], saved["mon_at"]
+            self.items, self.explored = saved["items"], saved["explored"]
+            self.px, self.py = self.floor.exit if up else self.floor.start
+        else:
+            rng = random.Random(self.seed * 7919 + depth * 104729)
+            boss = depth in (5, 10)
+            self.floor = dungeon.generate(rng, depth, boss)
+            self.mons = []
+            self.mon_at = {}
+            self.items = {}
+            self.explored = bytearray(dungeon.W * dungeon.H)
+            self.px, self.py = self.floor.start
+            self._populate(rng)
         self._dm = None
-        self.events.append(("descend", depth))
+        self.events.append(("descend", depth, up))
         if depth == 1:
-            self.say("You step into the Depths. Find the stairs down; your lantern will not last forever.", C_WARN)
+            self.say("You step into the Depths. Find the stairs down. Your lantern will not last.", C_WARN)
         elif depth in (5, 10):
-            self.say(f"Floor {depth}. Something huge waits near the stairs.", C_WARN)
+            self.say(f"Floor {depth}. Something huge sleeps near the stairs. The way back up is behind you.", C_WARN)
         else:
             self.say(f"Floor {depth}.", C_INFO)
         self.refresh_vision()
@@ -251,12 +284,16 @@ class World:
         for _ in range(rng.randint(5, 7)):
             x, y = take()
             self.items[(x, y)] = FloorItem(x, y, "gold", {"n": int(rng.randint(6, 16) * (1 + d * 0.3))})
-        for _ in range(3 + (1 if d >= 6 else 0)):
+        for _ in range(data.OIL_FLASKS + (1 if d >= 6 else 0)):
             x, y = take()
             self.items[(x, y)] = FloorItem(x, y, "oil")
         for _ in range(rng.randint(2, 3)):
             x, y = take()
             self.items[(x, y)] = FloorItem(x, y, "potion", {"id": self._roll_potion(rng)})
+        if d + 1 in (5, 10):
+            # the floor before a boss always holds one healing flask, and its label is readable
+            x, y = take()
+            self.items[(x, y)] = FloorItem(x, y, "potion", {"id": "heal", "label": True})
         for _ in range(rng.randint(1, 2)):
             x, y = take()
             self.items[(x, y)] = FloorItem(x, y, "scroll", {"id": rng.choice(list(data.SCROLLS))})
@@ -323,6 +360,20 @@ class World:
             self._open_chest(item)
             self._end_turn()
             return "opened"
+        if self.floor.at(nx, ny) == dungeon.DOWN and self.depth + 1 in (5, 10) and self.depth + 1 not in self.boss_warned:
+            # one-time warning before a boss floor: stop on the edge, no turn passes
+            self.boss_warned.add(self.depth + 1)
+            boss = "Warden of the Hollow" if self.depth + 1 == 5 else "Lantern Eater"
+            self.say(f"The {boss} waits below. Heal up first. Step on the stairs again to go down.", C_WARN)
+            self.events.append(("warn", self.depth + 1))
+            return "warned"
+        if self.floor.at(nx, ny) == dungeon.UP and self.depth in (5, 10):
+            # the way back up from a boss floor: a deliberate retreat to rest and heal
+            self.px, self.py = nx, ny
+            self.say("You climb back up to catch your breath.", C_INFO)
+            self.descend_to(self.depth - 1, up=True)
+            self._end_turn(skip_monsters=True)
+            return "ascended"
         self.px, self.py = nx, ny
         self.events.append(("step",))
         result = "moved"
@@ -383,13 +434,15 @@ class World:
             self.events.append(("pickup", self.px, self.py, "oil", 0))
             self._low_oil_warned = 0
         else:
-            it = {"k": item.k, **item.d}
+            it = {"k": item.k, **{k: v for k, v in item.d.items() if k != "label"}}
             if item.k in ("weapon", "armour") and self._better(it):
                 self._equip(it, from_floor=True)
             elif len(self.inv) >= data.INV_SLOTS:
                 self.say("Your pack is full. Drop something first.", C_BAD)
                 return False
             else:
+                if item.d.get("label"):
+                    self.known.add("heal")      # the label teaches the player this potion for the rest of the run
                 self.inv.append(it)
                 self.say(f"You pick up the {self.item_name(it)}.", C_ITEM)
             self.events.append(("pickup", self.px, self.py, item.k, 0))
@@ -471,7 +524,7 @@ class World:
             self.clarity = 30
             self.say("Every living thing glows in your mind.", C_GOOD)
         elif pid == "poison":
-            self.poison = 8
+            self.poison = 6
             self.say("Poison burns through you!", C_BAD)
         elif pid == "murk":
             self.murk = 40
@@ -668,18 +721,26 @@ class World:
         frac = self.oil / OIL_MAX
         if self.oil <= 0 and self._low_oil_warned < 3:
             self._low_oil_warned = 3
-            self.say("Your lantern gutters out. You can barely see!", C_BAD)
+            self.say("Your lantern gutters out. The dark gnaws at you until you find oil.", C_BAD)
         elif frac < 0.12 and self._low_oil_warned < 2:
             self._low_oil_warned = 2
-            self.say("The lantern flickers. Oil is nearly gone!", C_BAD)
+            self.say("The lantern flickers. When it dies, the dark will hurt you.", C_BAD)
         elif frac < 0.3 and self._low_oil_warned < 1:
             self._low_oil_warned = 1
             self.say("Your lantern burns low. Look for oil flasks.", C_WARN)
+        if self.oil <= 0:
+            # an empty lantern has teeth: the dark takes health on a steady beat and nothing heals
+            self.dark_turns += 1
+            if self.dark_turns % data.DARK_EVERY == 0:
+                self._hurt_player(1, "the dark", armour=False)
+                self.events.append(("dark",))
+        else:
+            self.dark_turns = 0
         if self.poison > 0:
             self.poison -= 1
             self._hurt_player(1, "poison", armour=False)
             self.events.append(("poison",))
-        elif self.hp < self.max_hp:
+        elif self.hp < self.max_hp and self.oil > 0:
             self.regen_t += 1
             if self.regen_t >= 7:
                 self.regen_t = 0
@@ -923,8 +984,17 @@ class World:
             return
         ddx, ddy = self.px - m.x, self.py - m.y
         straight = ddx == 0 or ddy == 0 or abs(ddx) == abs(ddy)
+        if cheb > 1:
+            m.rear = False
         if cheb <= 1:
-            self._monster_hit(m)
+            # like the Moss Brute, the Warden raises its axe first: step out of reach to dodge the blow
+            if m.rear:
+                m.rear = False
+                self._monster_hit(m)
+            else:
+                m.rear = True
+                self.say("The Warden raises its axe!", C_WARN)
+                self.events.append(("windup", m))
         elif straight and 2 <= cheb <= 7 and m.cd == 0 and dungeon.line_clear(self.floor, m.x, m.y, self.px, self.py):
             m.wind = True
             m.wdir = ((ddx > 0) - (ddx < 0), (ddy > 0) - (ddy < 0))
@@ -942,8 +1012,16 @@ class World:
             self.say("The Lantern Eater swallows your light!", C_BAD)
             self.events.append(("drain",))
             return
+        if cheb > 1:
+            m.rear = False
         if cheb <= 1:
-            self._monster_hit(m)
+            if m.rear:
+                m.rear = False
+                self._monster_hit(m)
+            else:
+                m.rear = True
+                self.say("The Lantern Eater rears up!", C_WARN)
+                self.events.append(("windup", m))
         elif sees and cheb <= 7 and m.cd == 0:
             m.cd = 3
             dmg = self.rng.randint(3, 6)

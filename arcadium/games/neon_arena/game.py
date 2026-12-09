@@ -241,11 +241,15 @@ class NeonArena(GameScene):
         if not self.started and (mx or my or aim_vec or bomb or self.input.any_pressed() or self.sticks["L"]
                                  or self.sticks["R"]):
             self.started = True
+            self.bomb_buf = 0.0          # the key that starts the run must not also spend a smart bomb
+            bomb = False
         if self.over:
             self._update_world(dt)
             return
         if self.started:
             self.play_t += dt
+            if self.play_t >= 300 and not self.waves_mode:
+                self.unlock("long_stand")
         if self.alive:
             self._update_player(dt, mx, my, aim_vec, fire)
             if bomb and self.bombs > 0 and self.started:
@@ -669,6 +673,8 @@ class NeonArena(GameScene):
                 e.vx += b[2] * 0.03
                 e.vy += b[3] * 0.03
             return
+        if e.kind == "h":
+            self.unlock("well_breaker")
         self._kill_enemy(e)
 
     def _kill_enemy(self, e: Enemy, score=True, geoms=True):
@@ -676,6 +682,8 @@ class NeonArena(GameScene):
             return
         e.dead = True
         self.kills += 1 if score else 0
+        if score:
+            self.unlock("first_blast")
         col = art.COLORS[e.kind]
         key = "m" if (e.kind == "s" and e.mini) else e.kind
         big = key in ("s", "n", "h")
@@ -782,6 +790,8 @@ class NeonArena(GameScene):
         self.particles.emit(g[0], g[1], 3, art.GEOM, speed=(30, 120), life=(0.15, 0.3), size=(1.5, 2.2), drag=3)
         if self.mult > old:
             self.best_mult = max(self.best_mult, self.mult)
+            if self.mult >= 8:
+                self.unlock("multiplier_x8")
             self.floaters.add(self.px, self.py - 34, f"x{self.mult}", art.GEOM, 20, 0.9, 40)
             self.audio.play("pickup", 0.5, pitch=1.0 + min(0.6, self.mult * 0.03))
         self.best_mult = max(self.best_mult, self.mult)
@@ -842,6 +852,8 @@ class NeonArena(GameScene):
                 self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, f"Wave clear  +{bonus}", theme.LIME, 24, 2.0, 20)
                 self.audio.play("win", 0.5)
                 self.flash.trigger(theme.LIME, 0.12)
+                if self.wave >= 10:
+                    self.unlock("wave_ten")
                 if self.wave >= len(WAVES):
                     mins, secs = divmod(int(self.play_t), 60)
                     self.game_over(won=True, title="Arena cleared", subtitle="All 20 waves survived", delay=1.4,

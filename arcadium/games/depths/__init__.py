@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 
 def thumbnail(surf, t):
@@ -58,9 +58,11 @@ INFO = GameInfo(
     title="Ember Depths",
     tagline="Ten floors down, one failing flame.",
     description="A turn-based dungeon crawl where nothing moves until you do. Your lantern burns with every step and "
-                "the light shrinks. Learn the potions, outsmart eight creatures and two bosses, and escape alive. "
-                "Daily mode shares one dungeon per day.",
+                "the light shrinks; when the oil runs out, the dark starts taking your health. Learn the potions, "
+                "outsmart eight creatures and two bosses, and escape alive. You can retreat up the stairs from a boss. "
+                "Score is depth x 1,000 plus gold plus 50 per kill. Daily mode shares one dungeon per day.",
     category="action",
+    daily='Daily',
     entry="game:LanternDepths",
     controls=[("Arrows / WASD", "Move and attack"), ("Q E Z C", "Diagonals"), ("Space", "Wait a turn"),
               ("G", "Pick up"), ("I / 1-8", "Pack / use item"), ("M", "Map"), ("Tap", "Walk or attack"),
@@ -72,4 +74,11 @@ INFO = GameInfo(
     music="calm",
     order=21,
     year_style="Dungeon crawl",
+    achievements=[
+        Achievement("going_down", "Going down", "Take the stairs to floor 2."),
+        Achievement("halfway", "Deeper still", "Reach floor 5."),
+        Achievement("warden_felled", "Warden felled", "Defeat the Warden of the Hollow."),
+        Achievement("out_of_the_dark", "Out of the dark", "Escape the Depths alive."),
+        Achievement("too_good", "Too good to be true", "Uncover a Mimic disguised as a treasure chest.", secret=True),
+    ],
 )

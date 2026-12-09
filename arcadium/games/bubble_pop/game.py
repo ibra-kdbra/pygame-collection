@@ -80,6 +80,7 @@ class BubblePop(GameScene):
         self.falling: list = []         # [x, y, vx, vy, v, delay]
         self.jiggling: list = []
         self.shots = 0
+        self.shot_bounced = False       # whether the shot now landing hit a wall on the way
         self.since_drop = 0
         self.chain = 0
         self.best_chain = 0
@@ -154,7 +155,11 @@ class BubblePop(GameScene):
     # ------------------------------------------------------------------ bubbles to shoot
     def _pick(self) -> int:
         g = self.grid
-        special_ok = not (self.puzzle and self.board_idx < 2) and g.count() > 6
+        stones = sum(1 for _, _, b in g.cells() if b.v == STONE)
+        if stones and not g.colors_present():
+            return BOMB              # only stones left, and only a bomb breaks stone: never leave the board stuck
+        # stones do not count toward "enough bubbles for a special", or a stone board starves of bombs
+        special_ok = not (self.puzzle and self.board_idx < 2) and g.count() - stones > 6
         if special_ok:
             self.since_bomb += 1
             self.since_rainbow += 1
@@ -319,6 +324,7 @@ class BubblePop(GameScene):
         if s["d"] >= s["total"]:
             self.shot = None
             end = s["pts"][-1]
+            self.shot_bounced = len(s["pts"]) > 2
             self._land(end[0], end[1], s["v"])
 
     # ------------------------------------------------------------------ resolving a landed bubble
@@ -349,9 +355,13 @@ class BubblePop(GameScene):
         if popped:
             self.chain += 1
             self.best_chain = max(self.best_chain, self.chain)
+            self.unlock("first_pop")
+            if self.shot_bounced:
+                self.unlock("bank_shot")
             gained += self._pop_cells(popped, r, c, bomb)
             falls = g.unsupported()
             if falls:
+                self.unlock("cut_loose")
                 gained += self._drop_cells(falls)
             mult = 1.0 + 0.5 * min(self.chain - 1, 8)
             gained = int(round(gained * mult))
@@ -464,6 +474,8 @@ class BubblePop(GameScene):
         self.state = "over"
         self.end_t = 0.0
         bonus = 250 + 25 * max(0, self.par_shots - self.shots)
+        if self.shots < self.par_shots:
+            self.unlock("under_par")
         self.board_bonus = bonus
         self.pts += bonus
         best = self.pdata["best"]
@@ -557,6 +569,8 @@ class BubblePop(GameScene):
             lvl = 1 + self.popped_total // 45
             if lvl != self.level:
                 self.level = lvl
+                if lvl >= 5:
+                    self.unlock("arcade_lv5")
                 self.drop_every = max(4, 8 - (lvl - 1) // 2)
                 self.push_period = max(10.0, 26.0 - 2.0 * (lvl - 1))
                 self.push_timer = min(self.push_timer, self.push_period)

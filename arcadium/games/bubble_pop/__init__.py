@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _COLORS = [(82, 214, 255), (255, 96, 176), (255, 208, 70), (84, 226, 128)]
 _CYCLE = 6.0
@@ -99,6 +99,7 @@ INFO = GameInfo(
                 "the walls, swap with the next bubble, and watch for bombs, rainbow wilds and stubborn stones. Clear 15 "
                 "handcrafted boards in Puzzle or hold out as long as you can in Arcade.",
     category="puzzle",
+    daily='Arcade',
     entry="game:BubblePop",
     controls=[("Mouse / Touch", "Aim, release to fire"), ("Left / Right", "Rotate the aim"), ("Space / Enter", "Fire"),
               ("Shift / X / Right-click", "Swap with next bubble"), ("G", "Guide: full or short"),
@@ -110,4 +111,11 @@ INFO = GameInfo(
     order=40,
     replaces=None,
     year_style="Bubble shooter",
+    achievements=[
+        Achievement("first_pop", "First pop", "Pop a group of three or more bubbles."),
+        Achievement("cut_loose", "Cut loose", "Make a cluster fall by popping what holds it up."),
+        Achievement("bank_shot", "Bank shot", "Pop a group with a shot that bounced off a wall."),
+        Achievement("under_par", "Sharp shooter", "Clear a Puzzle board in fewer shots than par."),
+        Achievement("arcade_lv5", "Staying power", "Reach level 5 in Arcade."),
+    ],
 )

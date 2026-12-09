@@ -533,6 +533,8 @@ class SpectreHunter(GameScene):
         for s in self.eshots:
             if not s.dead and pygame.Rect(int(s.x - 14), int(s.y - 14), 28, 28).clipline(p0, p1):
                 self._break_shot(s)
+        if len(beam.hit) >= 2:
+            self.unlock("piercing_light")
         if hit_any:
             self.shots_hit += 1
             self.hitstop(0.05)
@@ -544,6 +546,7 @@ class SpectreHunter(GameScene):
 
     def on_kill(self, e):
         self.kills += 1
+        self.unlock("first_light")
         big = e.kind in ("poltergeist", "boss")
         self.hitstop(0.07 if big else 0.04)
         if big:
@@ -566,6 +569,7 @@ class SpectreHunter(GameScene):
         self.flash.trigger((255, 255, 255), 0.35)
 
     def on_boss_dead(self, boss):
+        self.unlock("boss_banished")
         self.boss_done = True
         self.exit_open = True
         for cell in self.seal_cells:
@@ -693,6 +697,8 @@ class SpectreHunter(GameScene):
         par = self.spec["par"]
         time_bonus = int(max(0.0, par - self.stage_time) * 4)
         clean = 500 if self.hits_taken == 0 else 0
+        if clean and i >= 2:
+            self.unlock("untouched")
         acc_bonus = int(acc * 300)
         stage_score = self.motes_got * 10 + self.kills * 25 + time_bonus + clean + acc_bonus + 500
         self.score = stage_score
@@ -780,6 +786,8 @@ class SpectreHunter(GameScene):
             self.diff = min(5.0, 1.0 + self.distance / 110)
             self.speed = 1.0 + min(0.6, (self.diff - 1) * 0.15)
             self.score = self.motes_got + int(self.distance)
+            if self.distance >= 400:
+                self.unlock("far_run")
         else:
             self.score = self.motes_got * 10 + self.kills * 25
         self.radiant = max(0.0, self.radiant - dt)

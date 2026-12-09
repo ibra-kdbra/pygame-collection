@@ -3,7 +3,7 @@
 import math
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 
 def thumbnail(surf, t):
@@ -48,12 +48,13 @@ def thumbnail(surf, t):
 INFO = GameInfo(
     id="spin_cycle",
     title="Spin Cycle",
-    tagline="Spin, cut the lines, dodge the balls.",
-    description="A glowing arm spins around the arena while its length breathes in and out. Tap to reverse the spin "
-                "and sweep the arm through the lines that flash into view. The longer you spin without reversing, "
-                "the higher your multiplier climbs, but bouncing balls will punish the tip, so pick your moment "
-                "to turn.",
+    tagline="Steer the spinning tip through the lines.",
+    description="A glowing arm spins around the arena while its length breathes in and out, and only its tip cuts. "
+                "Tap to reverse the spin and steer the tip through lines that flash into view, following the dotted "
+                "guides. Holding one direction builds a multiplier up to x5 and every reversal resets it, so choose "
+                "your turns. Bouncing balls end the run if they touch the tip.",
     category="arcade",
+    daily=True,
     entry="game:SpinCycle",
     controls=[("Space / Click / Tap", "Reverse spin (also Up / Down)"), ("Esc / P", "Pause")],
     color=theme.LIME,
@@ -63,4 +64,11 @@ INFO = GameInfo(
     order=23,
     replaces="Rotate Dash",
     year_style="One-tap spinner",
+    achievements=[
+        Achievement("first_cut", "First cut", "Cut a line with the tip of the arm."),
+        Achievement("gold_line", "Gold standard", "Cut a golden line."),
+        Achievement("full_spin", "Full spin", "Reach the x5 spin multiplier."),
+        Achievement("clean_sweep", "Tip of the blade", "Cut 8 lines in a row without letting one run out.", secret=True),
+        Achievement("hard_120", "Hard spin", "Score 150 in Hard."),
+    ],
 )
