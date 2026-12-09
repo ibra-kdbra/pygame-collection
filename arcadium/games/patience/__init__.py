@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from . import art
 
 _CYCLE = 6.0
@@ -79,6 +79,7 @@ INFO = GameInfo(
                 "Points: +5 to a column, +10 home, +5 for turning a card, -15 off a foundation, "
                 "-100 per recycle (-20 in Draw 3), plus a time bonus.",
     category="classic",
+    daily=True,
     entry="game:Patience",
     controls=[("Arrows", "Move the cursor"), ("Enter", "Pick up / drop"), ("Space", "Draw from the stock"),
               ("Drag / Click", "Move a card, or click to auto-move"), ("X", "Send to its best spot"), ("H", "Hint"),
@@ -91,4 +92,11 @@ INFO = GameInfo(
     music="calm",
     order=40,
     year_style="Klondike solitaire",
+    achievements=[
+        Achievement("first_home", "Homeward", "Send a card up to a foundation."),
+        Achievement("clear_deal", "Deal cleared", "Win a deal in either draw mode."),
+        Achievement("draw_three", "Three at a time", "Win a deal in Draw 3."),
+        Achievement("fast_deal", "Quick hands", "Win a deal in under 4 minutes."),
+        Achievement("clean_deal", "No take-backs", "Win a deal without using undo or hints."),
+    ],
 )

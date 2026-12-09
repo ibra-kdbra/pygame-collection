@@ -1131,6 +1131,8 @@ class World:
             feet = p.b.y + p.b.h
             if p.b.vy > 60 and feet - er.y < 20 + p.b.vy * 0.02:
                 e.dead = 0.001
+                if s.kind == "adventure":
+                    s.unlock("first_stomp")
                 p.bounce(STOMP_V + 180 if self.ctl.jump_held else STOMP_V)
                 p.b.y = er.y - p.b.h - 1
                 s.hitstop(0.05)

@@ -63,7 +63,7 @@ class Twofold(GameScene):
         self.goal = L.GOALS[self.n]
         self.cell = BOARD_PX // self.n
         self.tile_px = self.cell - GAPS[self.n]
-        self.rng = random.Random()
+        self.rng = random.Random(random.getrandbits(32))
         self.backdrop = Backdrop(colors=(theme.AMBER, theme.PINK, theme.VIOLET), blob_strength=0.2, seed=9)
         self.grid = L.new_grid(self.n)
         self.ghosts: list = []         # [value, x0, y0, x1, y1, t] tiles sliding into a merge
@@ -178,6 +178,15 @@ class Twofold(GameScene):
         if not L.can_move(self.grid):
             self.state = "over"
             self.finish_pending = 0.9
+        top = max((m[1].value for m in mv.merges), default=0)
+        if top >= 128:
+            self.unlock("tile_128")
+        if top >= 2048 and self.mode == "4x4":
+            self.unlock("tile_2048")
+        if top >= self.goal:
+            self.unlock("goal")
+            if self.undos_left == UNDOS:
+                self.unlock("goal_no_undo")
         if any(m[1].value >= self.goal for m in mv.merges) and not self.reached:
             self.reached = True
             self.state = "won"

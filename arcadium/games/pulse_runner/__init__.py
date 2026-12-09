@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 
 def thumbnail(surf, t):
@@ -76,4 +76,11 @@ INFO = GameInfo(
     music=None,
     order=22,
     year_style="Rhythm runner",
+    achievements=[
+        Achievement("on_the_beat", "On the beat", "Land a perfect hit on the beat."),
+        Achievement("halfway", "Halfway there", "Reach 50% of any level in Normal."),
+        Achievement("level_clear", "Beat the beat", "Clear any level in Normal."),
+        Achievement("no_crash", "Clean run", "Clear a level in Normal without crashing."),
+        Achievement("all_clear", "Full playlist", "Clear all five levels in Normal."),
+    ],
 )

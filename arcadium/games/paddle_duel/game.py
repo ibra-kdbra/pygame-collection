@@ -22,15 +22,25 @@ PADDLE_W = 16
 PADDLE_H = 112
 PADDLE_INSET = 44            # distance of paddle centre from the field edge
 BALL_R = 10
-BALL_START = 440.0
-BALL_MAX = 1180.0
-SPEEDUP = 1.055              # per paddle hit
+BALL_START = 470.0
+BALL_MAX = 1180.0            # normal top speed, reached after about 14 hits
+BALL_HARD_MAX = 1500.0       # long rallies keep speeding up, slowly, so they cannot go on for ever
+SPEEDUP = 1.07               # per paddle hit
+SPEEDUP_LATE = 1.025         # per hit once past BALL_MAX
 MAX_ANGLE = math.radians(58)
 PLAYER_SPEED = 780.0
 POINTER_SPEED = 1500.0
 PADDLE_ACCEL = 6500.0
 WIN_SCORE = 7
-SERVE_TIME = 2.4
+SERVE_TIME = 2.4             # the very first serve of a match
+SERVE_QUICK = 1.2            # later serves: the match is on, no need to wait
+GOAL_PAUSE = 0.8
+CURVE = 3.4e-4               # path curvature per px for a full-speed paddle swipe (about 170 px over the court)
+SPIN_DECAY = 0.25            # per second
+PRESSURE_FROM = 6            # hits into a rally before the paddles start to shrink
+PRESSURE_SPAN = 12           # hits over which they shrink to their smallest
+PADDLE_MIN = 0.45            # smallest paddle, as a fraction of PADDLE_H
+LEVELS = {"Vs CPU Easy": 0, "Vs CPU": 1, "Vs CPU Hard": 2}
 COLORS = (theme.CYAN, theme.PINK)
 
 
@@ -53,7 +63,10 @@ class PaddleDuel(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.two_players = mode == "2 Players"
-        self.cpu = None if self.two_players else Cpu(1 if mode == "Vs CPU Hard" else 0)
+        self.cpu = None if self.two_players else Cpu(LEVELS.get(mode, 1))
+        self.ph = float(PADDLE_H)     # current paddle height: shrinks in long rallies
+        self.serve_len = SERVE_TIME
+        self.points_played = 0
         self.names = ("P1", "P2") if self.two_players else ("You", "CPU")
         self.ball = Ball()
         self.scores = [0, 0]
@@ -110,7 +123,7 @@ class PaddleDuel(GameScene):
         return FIELD.x + PADDLE_INSET if side == 0 else FIELD.right - PADDLE_INSET
 
     def _limits(self):
-        half = PADDLE_H / 2
+        half = self.ph / 2
         return FIELD.y + half + 4, FIELD.bottom - half - 4
 
     # ------------------------------------------------------------------ input
@@ -163,6 +176,10 @@ class PaddleDuel(GameScene):
         if self.cpu and self.serve_dir == 1:
             self.cpu.reroll(self.paddle_y[0], FIELD.centery)
 
+    def pressure(self) -> float:
+        """0..1: how far this rally has gone past the point where the paddles start to shrink."""
+        return clamp((self.rally - PRESSURE_FROM) / PRESSURE_SPAN, 0.0, 1.0)
+
     def _reset_ball(self):
         b = self.ball
         b.x, b.y = float(FIELD.centerx), float(FIELD.centery)
@@ -172,22 +189,26 @@ class PaddleDuel(GameScene):
     def _paddle_hit(self, side: int):
         b = self.ball
         py = self.paddle_y[side]
-        r = clamp((b.y - py) / (PADDLE_H / 2 + BALL_R), -1.0, 1.0)
-        spin_angle = clamp(self.paddle_vy[side] / 1000.0, -1.0, 1.0) * math.radians(14)
-        angle = clamp(r * MAX_ANGLE + spin_angle, -MAX_ANGLE - 0.1, MAX_ANGLE + 0.1)
-        speed = min(BALL_MAX, max(b.speed, BALL_START) * SPEEDUP)
+        r = clamp((b.y - py) / (self.ph / 2 + BALL_R), -1.0, 1.0)
+        angle = r * MAX_ANGLE
+        speed = max(b.speed, BALL_START) * SPEEDUP
+        if speed > BALL_MAX:
+            speed = min(BALL_HARD_MAX, max(b.speed, BALL_MAX) * SPEEDUP_LATE)
         direction = 1 if side == 0 else -1
         b.vx = math.cos(angle) * speed * direction
         b.vy = math.sin(angle) * speed
-        b.spin = self.paddle_vy[side] / 300.0
+        # a paddle swiped up or down puts real spin on the ball: it curves that way in flight
+        b.spin = clamp(self.paddle_vy[side] / PLAYER_SPEED, -1.0, 1.0)
         b.x = self.paddle_x(side) + direction * (PADDLE_W / 2 + BALL_R + 0.5)
         self.rally += 1
         self.best_rally = max(self.best_rally, self.rally)
         self.top_speed = max(self.top_speed, speed)
         self.rally_pop = 1.0
+        if self.cpu and self.rally >= 20:
+            self.unlock("long_rally")
         self.hit_flash[side] = 1.0
         self.pad_squash[side] = 1.0
-        k = speed / BALL_MAX
+        k = min(1.0, speed / BALL_MAX)
         col = COLORS[side]
         px = self.paddle_x(side) + direction * PADDLE_W / 2
         self.particles.sparks(px, b.y, col, 10, 0 if side == 0 else 180, 55, 0.6 + k)
@@ -195,13 +216,16 @@ class PaddleDuel(GameScene):
         self.shake.add(0.08 * k)
         self.audio.play("pd_paddle", 0.9, pitch=0.85 + 0.7 * k)
         if self.cpu and side == 0:
-            self.cpu.reroll(self.paddle_y[0], FIELD.centery)
+            self.cpu.reroll(self.paddle_y[0], FIELD.centery, self.rally)
 
     def _goal(self, scorer: int):
         self.scores[scorer] += 1
         self.score_pop[scorer] = 1.0
+        if self.cpu and scorer == 0:   # versus the CPU only: two players could be one person
+            self.unlock("first_point")
         self.state = "goal"
         self.goal_t = 0.0
+        self.points_played += 1
         b = self.ball
         x = FIELD.right if scorer == 0 else FIELD.x
         col = COLORS[scorer]
@@ -231,6 +255,11 @@ class PaddleDuel(GameScene):
             self.game_over(score=self.scores[winner], won=True, title=f"Player {winner + 1} Wins",
                            subtitle=f"{self.scores[0]} - {self.scores[1]}", stats=stats, submit=False, delay=1.4)
         elif winner == 0:
+            self.unlock("beat_cpu")
+            if self.cpu.level == 2:
+                self.unlock("hard_win")
+                if self.scores[1] == 0:
+                    self.unlock("clean_sheet")
             self.audio.play("win", 0.9)
             self.game_over(score=self.scores[0], won=True, title="Victory", stats=stats, delay=1.4)
         else:
@@ -261,6 +290,7 @@ class PaddleDuel(GameScene):
             self.ball.angle += dt * 2
             if started:
                 self.state = "serve"
+                self.serve_len = SERVE_TIME
                 self.serve_t = SERVE_TIME
                 self.last_count = 99
         self._move_paddles(dt, axes)
@@ -268,7 +298,7 @@ class PaddleDuel(GameScene):
         if self.state == "serve":
             self._reset_ball()
             self.serve_t -= dt
-            n = max(0, math.ceil(self.serve_t / (SERVE_TIME / 3)))
+            n = max(0, math.ceil(self.serve_t / (self.serve_len / 3)))
             if n != self.last_count and n > 0:
                 self.last_count = n
                 self.audio.play("blip", 0.5, pitch=0.8 + 0.2 * (3 - n))
@@ -278,9 +308,10 @@ class PaddleDuel(GameScene):
             self._step_ball(dt)
         elif self.state == "goal":
             self.goal_t += dt
-            if self.goal_t > 1.1 and not self.over:
+            if self.goal_t > GOAL_PAUSE and not self.over:
                 self.state = "serve"
-                self.serve_t = SERVE_TIME
+                self.serve_len = SERVE_QUICK
+                self.serve_t = SERVE_QUICK
                 self.last_count = 99
                 self._reset_ball()
         # ball trail sampling at a fixed rate so the length does not depend on frame rate
@@ -291,7 +322,10 @@ class PaddleDuel(GameScene):
                 self.trail.append((b.x, b.y))
         elif self.trail:
             self.trail.popleft()
-        b.angle += b.spin * dt
+        b.angle += b.spin * 9 * dt
+        # long rallies shrink both paddles; a new rally starts at full size
+        want = PADDLE_H * (1 - (1 - PADDLE_MIN) * (self.pressure() if self.state == "play" else 0.0))
+        self.ph = damp(self.ph, want, 10, dt)
 
     def _move_paddles(self, dt, axes):
         lo, hi = self._limits()
@@ -301,7 +335,7 @@ class PaddleDuel(GameScene):
             if side == 1 and self.cpu:
                 if self.state in ("play",):
                     b = self.ball
-                    want = self.cpu.update(dt, b, self.paddle_x(1), self.paddle_y[1], PADDLE_H / 2, FIELD.y + BALL_R,
+                    want = self.cpu.update(dt, b, self.paddle_x(1), self.paddle_y[1], self.ph / 2, FIELD.y + BALL_R,
                                            FIELD.bottom - BALL_R, FIELD.centery, b.vx > 0)
                 else:
                     want = clamp((FIELD.centery - self.paddle_y[1]) / 0.1, -300, 300)
@@ -332,6 +366,8 @@ class PaddleDuel(GameScene):
         n = max(1, int(math.ceil(b.speed * dt / 7.0)))
         h = dt / n
         for _ in range(n):
+            if b.spin:
+                self._curve(h)
             b.x += b.vx * h
             b.y += b.vy * h
             # walls
@@ -348,7 +384,7 @@ class PaddleDuel(GameScene):
                 if (side == 0 and b.vx >= 0) or (side == 1 and b.vx <= 0):
                     continue
                 px = self.paddle_x(side)
-                touching = abs(b.x - px) <= PADDLE_W / 2 + BALL_R and abs(b.y - self.paddle_y[side]) <= PADDLE_H / 2 + BALL_R * 0.8
+                touching = abs(b.x - px) <= PADDLE_W / 2 + BALL_R and abs(b.y - self.paddle_y[side]) <= self.ph / 2 + BALL_R * 0.8
                 # a ball already behind the paddle centre is lost: it cannot be rescued
                 in_front = b.x > px - 2 if side == 0 else b.x < px + 2
                 if touching and in_front:
@@ -362,6 +398,17 @@ class PaddleDuel(GameScene):
                 self._goal(0)
                 return
 
+    def _curve(self, h: float) -> None:
+        """Bend the ball's path by its spin: the turn is proportional to distance travelled, not time."""
+        b = self.ball
+        speed = b.speed
+        turn = b.spin * CURVE * speed * h * (1 if b.vx > 0 else -1)
+        c, s = math.cos(turn), math.sin(turn)
+        vx, vy = b.vx * c - b.vy * s, b.vx * s + b.vy * c
+        if abs(vy) < 0.95 * speed:      # never let a curve turn the ball into a vertical shot
+            b.vx, b.vy = vx, vy
+        b.spin *= 1 - SPIN_DECAY * h
+
     def _wall_hit(self, y):
         b = self.ball
         self.particles.sparks(b.x, y, theme.TEXT, 6, 90 if y == FIELD.y else 270, 50, 0.5)
@@ -372,7 +419,7 @@ class PaddleDuel(GameScene):
         col = COLORS[side]
         sq = self.pad_squash[side]
         w = int(PADDLE_W * (1 + 0.5 * sq))
-        h = PADDLE_H
+        h = max(8, int(round(self.ph)))
         rect = pygame.Rect(0, 0, w, h)
         rect.center = (round(self.paddle_x(side) + ox), round(self.paddle_y[side] + oy))
         draw.glow(surf, rect.center, 72, col, 0.2 + 0.3 * self.hit_flash[side])
@@ -440,11 +487,15 @@ class PaddleDuel(GameScene):
             size = int(14 + 6 * self.rally_pop)
             draw_vtext(surf, f"Rally {self.rally}", (WIDTH / 2, FIELD.bottom - 22), size, theme.TEXT_DIM, anchor="center",
                        weight=1.1, alpha=200)
+            if self.rally >= PRESSURE_FROM:
+                draw_vtext(surf, "Paddles shrinking", (WIDTH / 2 + 84, FIELD.bottom - 22), 11, theme.TEXT_FAINT,
+                           anchor="midleft", weight=1.05)
 
     def _draw_serve(self, surf, ox, oy):
         t = self.serve_t
-        n = max(1, math.ceil(t / (SERVE_TIME / 3)))
-        phase = 1 - ((t / (SERVE_TIME / 3)) % 1.0 or 1.0)
+        third = self.serve_len / 3
+        n = max(1, math.ceil(t / third))
+        phase = 1 - ((t / third) % 1.0 or 1.0)
         if t <= 0:
             return
         size = int(70 * (1.25 - 0.25 * out_back(clamp(phase * 2))))

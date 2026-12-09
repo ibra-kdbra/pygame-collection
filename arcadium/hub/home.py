@@ -19,7 +19,7 @@ import pygame
 from ..config import HEIGHT, IS_WEB, WIDTH
 from ..core.scene import Scene
 from ..core.tween import clamp, damp, out_cubic
-from ..games.base import GameInfo, discover
+from ..games.base import GameInfo, by_id, discover
 from ..gfx import draw, icons, theme
 from ..gfx.fx import Ambient
 from ..gfx.text import draw_paragraph, draw_text, draw_vtext, fit_vtext, measure, text_width
@@ -113,7 +113,8 @@ class HomeScene(Scene):
         self.preview = pygame.Surface((DETAIL.w - 32, 196))
         self._preview_mask = draw.round_rect_surface(self.preview.get_size(), theme.RADIUS_M, (255, 255, 255, 255))
         self._preview_out = pygame.Surface(self.preview.get_size(), pygame.SRCALPHA)
-        self.search_rect = pygame.Rect(DETAIL.x, 28, DETAIL.w - 60, 40)
+        self.search_rect = pygame.Rect(DETAIL.x, 28, DETAIL.w - 112, 40)
+        self.daily_rect = pygame.Rect(GRID.right - 264, 26, 264, 44)
 
         self.play_btn = Button((DETAIL.x + 20, DETAIL.bottom - 72, DETAIL.w - 96, 52), "Play", self.play, "primary",
                                "play", size=17)
@@ -122,7 +123,8 @@ class HomeScene(Scene):
         self.mode_choice = Choice((DETAIL.x + 20, DETAIL.bottom - 128, DETAIL.w - 40, 46), "Mode", ["-"], 0,
                                   self.set_mode)
         self.gear = IconButton((WIDTH - 60, 48), "settings", self.open_settings, 20, tooltip="Settings")
-        self.ui = UI(app, [self.play_btn, self.fav_btn, self.mode_choice, self.gear])
+        self.trophy_btn = IconButton((WIDTH - 112, 48), "trophy", self.open_profile, 20, tooltip="Profile")
+        self.ui = UI(app, [self.play_btn, self.fav_btn, self.mode_choice, self.trophy_btn, self.gear])
         self.ui.keyboard = False   # arrows browse the grid; the panel has its own shortcuts
         self._layout_tabs()
         self._apply_filter(keep=None)
@@ -279,6 +281,18 @@ class HomeScene(Scene):
 
         self.app.push(SettingsOverlay(self.app))
 
+    def open_daily(self):
+        from .daily import DailyOverlay
+
+        self.app.audio.play("open")
+        self.app.push(DailyOverlay(self.app))
+
+    def open_profile(self):
+        from .profile import ProfileOverlay
+
+        self.app.audio.play("open")
+        self.app.push(ProfileOverlay(self.app))
+
     def set_tab(self, index: int):
         index %= len(TABS)
         if index == self.tab:
@@ -357,6 +371,12 @@ class HomeScene(Scene):
                     self.mode_choice.adjust(self.ui, 1)
             elif inp.key_pressed(pygame.K_o) or 6 in inp.pressed_pad:
                 self.open_settings()
+            elif inp.key_pressed(pygame.K_t) or 4 in inp.pressed_pad:
+                inp.consume()
+                self.open_daily()
+            elif inp.key_pressed(pygame.K_p):
+                inp.consume()
+                self.open_profile()
             elif inp.pressed("back"):
                 inp.consume()
                 if self.query:
@@ -378,7 +398,10 @@ class HomeScene(Scene):
                     self.set_tab(i)
                     inp.consume()
                     break
-            if self.search_rect.collidepoint(mx, my):
+            if self.daily_rect.collidepoint(mx, my):
+                inp.consume()
+                self.open_daily()
+            elif self.search_rect.collidepoint(mx, my):
                 self.searching = True
                 inp.consume()
             elif self.searching and not DETAIL.collidepoint(mx, my) and not GRID.collidepoint(mx, my):
@@ -461,6 +484,7 @@ class HomeScene(Scene):
         mark = pygame.Rect(GRID.x, 48 - 15, 30, 30)
         surf.blit(logo_mark(30), mark)
         draw_vtext(surf, "Arcadium", (mark.right + 12, 48), 19, theme.TEXT, anchor="midleft", weight=1.2)
+        self._draw_daily_pill(surf)
         # search box
         r = self.search_rect
         active = self.searching
@@ -486,6 +510,36 @@ class HomeScene(Scene):
                 draw_vtext(surf, "/", chip.center, 11, theme.TEXT_DIM, anchor="center")
             elif caret:
                 pygame.draw.line(surf, theme.ACCENT, (r.x + 40, r.centery - 9), (r.x + 40, r.centery + 9), 2)
+
+    def _draw_daily_pill(self, surf):
+        """Today's challenge at a glance; click or press T to open it."""
+        prog = self.app.progress
+        ch = prog.challenge()
+        if ch is None:
+            return
+        info = by_id(ch.game_id)
+        if info is None:
+            return
+        r = self.daily_rect
+        hover = r.collidepoint(self.input.mouse_pos) and self.input.last_device == "mouse"
+        draw.round_rect(surf, r, theme.SURFACE_3 if hover else theme.SURFACE_2, r.h // 2)
+        done = prog.played_on(ch.day)
+        current, _longest = prog.streak(ch.day)
+        icons.draw_icon(surf, "check" if done else "bolt", (r.x + 24, r.centery), 18,
+                        theme.ACCENT if done else theme.TEXT_DIM)
+        x = r.x + 44
+        draw_vtext(surf, "DAILY" + ("  ·  DONE" if done else ""), (x, r.y + 15), 9,
+                   theme.ACCENT if done else theme.TEXT_FAINT, anchor="midleft", weight=1.1)
+        right = r.right - 18
+        if current:
+            # streak: a flame with the number of days
+            label = f"{current}"
+            draw_vtext(surf, label, (right, r.centery), 15, theme.TEXT, anchor="midright", weight=1.2)
+            right -= measure(label, 15, 1.2) + 4
+            icons.draw_icon(surf, "flame", (right - 9, r.centery), 17, theme.ACCENT)
+            right -= 30
+        name, size = fit_vtext(info.card_title, 13, right - x, 10, 1.1)
+        draw_vtext(surf, name, (x, r.y + 30), size, theme.TEXT, anchor="midleft", weight=1.1)
 
     def _draw_tabs(self, surf):
         pygame.draw.line(surf, theme.LINE, (GRID.x, RULE_Y), (GRID.right, RULE_Y))
@@ -639,7 +693,7 @@ class HomeScene(Scene):
             hints = [("Click", "Select, click again to play"), ("Wheel", "Scroll")]
         else:
             hints = [("Arrows", "Browse"), ("Enter", "Play"), ("Q E", "Category"), ("M", "Mode"), ("F", "Favorite"),
-                     ("/", "Search"), ("O", "Settings")]
+                     ("T", "Daily"), ("P", "Profile")]
         keycaps(surf, hints, (GRID.x, HEIGHT - 20))
 
 

@@ -167,6 +167,10 @@ class WallWeaver(GameScene):
         self.particles.emit(self.x, PY, 1, theme.WHITE, speed=(0, 0), life=(0.3, 0.3), size=(18, 18), kind="ring")
         self.particles.sparks(self.x, PY, ACCENT, 8, direction=0 if d > 0 else 180, spread=50, power=0.7)
 
+    def _score_trophies(self):
+        if self.hard and self.score >= 250:
+            self.unlock("hard_250")
+
     def _collect(self, orb):
         orb.done = True
         self.orbs_got += 1
@@ -174,6 +178,9 @@ class WallWeaver(GameScene):
         self.best_combo = max(self.best_combo, self.combo)
         gain = 2 * self.mult
         self.score += gain
+        if self.combo >= 5:
+            self.unlock("orb_chain")
+        self._score_trophies()
         self.particles.burst(orb.x, orb.y, theme.WHITE, 12, 0.8, colors=[theme.WHITE, ACCENT, theme.AMBER])
         self.floaters.add(orb.x, orb.y - 30, f"+{gain}", theme.AMBER if self.mult > 1 else theme.WHITE, 20 + self.mult * 2)
         self.audio.play("coin", 0.7, pitch=PITCHES[(self.combo - 1) % 6])
@@ -263,6 +270,10 @@ class WallWeaver(GameScene):
                 w.passed = True
                 self.walls_passed += 1
                 self.score += 1
+                self.unlock("first_gap")
+                if self.walls_passed >= 30:
+                    self.unlock("wall_runner")
+                self._score_trophies()
                 self.audio.play("blip", 0.25, cooldown=0.05)
                 # a near squeeze through a gap earns a flourish
                 if min(abs(self.x - gl), abs(gr - self.x)) < BALL_R + 10 and w.age > 1.0:

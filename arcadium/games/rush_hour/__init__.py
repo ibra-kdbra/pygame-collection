@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _TRAFFIC = [(196, 70, 84), (70, 122, 214), (210, 214, 224), (64, 168, 150)]
 
@@ -76,6 +76,7 @@ INFO = GameInfo(
                 "lanes, squeeze past traffic for close-overtake bonuses, collect coins and hit the horn to push the "
                 "car ahead aside. Drive by day or by headlight at night.",
     category="arcade",
+    daily=True,
     entry="game:RushHour",
     controls=[("Left / Right  (A / D)", "Change lane"), ("Up / Down  (W / S)", "Gas and brake"),
               ("Space", "Honk the car ahead"), ("Click / tap road", "Steer, buttons for the rest"),
@@ -88,4 +89,10 @@ INFO = GameInfo(
     order=20,
     replaces="Car Racing 2d",
     year_style="Top-down traffic dodger",
+    achievements=[
+        Achievement("first_coin", "Pocket change", "Collect a coin."),
+        Achievement("move_it", "Move it", "Honk and push the car ahead out of your lane."),
+        Achievement("near_five", "Needle threader", "Make 5 near misses in one run."),
+        Achievement("night_1500", "Night owl", "Score 1500 in Night."),
+    ],
 )

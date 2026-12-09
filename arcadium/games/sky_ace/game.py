@@ -95,6 +95,7 @@ class SkyAce(GameScene):
         self.engine_t = 0.0
         self.warn_beep = 0.0
         self.boss: Boss | None = None
+        self.hurt_wave = -1          # last wave in which the player took a hit
         self.bspeed = 1.0 * (1.15 if self.hard else 1.0)
         self.fire_mul = 1.0 * (1.3 if self.hard else 1.0)
         rnd = random.Random(9)
@@ -218,6 +219,8 @@ class SkyAce(GameScene):
         self.wave_state = "gap"
         self.gap_t = 2.2
         self.floaters.add(FW / 2, 330, f"Wave clear  +{bonus}", theme.LIME, 20, 1.4, 40)
+        if self.hard and self.wave >= 10:
+            self.unlock("hard_ten")
         self.audio.play("win", 0.4)
 
     # ------------------------------------------------------------------ effects
@@ -263,6 +266,7 @@ class SkyAce(GameScene):
     def _hurt(self):
         if self.invuln > 0 or self.hearts <= 0:
             return
+        self.hurt_wave = self.wave
         self.streak = 0
         self.streak_t = 0.0
         if self.shield:
@@ -391,6 +395,9 @@ class SkyAce(GameScene):
         pts = e.score * m
         self.score += pts
         self.kills += 1
+        self.unlock("first_kill")
+        if m >= 5:
+            self.unlock("hot_streak")
         self.floaters.add(e.x, e.y - e.r, f"+{pts}", theme.WHITE if m == 1 else theme.AMBER, 16 if not e.big else 22,
                           0.8, 46)
 
@@ -412,6 +419,9 @@ class SkyAce(GameScene):
         e.hp = 0
         e.dying = 0.001
         self.bosses += 1
+        self.unlock("boss_down")
+        if self.hurt_wave != self.wave:
+            self.unlock("clean_kill")
         self.score += e.score * self.mult
         self.floaters.add(e.x, e.y + 60, f"+{e.score * self.mult:,}", theme.AMBER, 28, 1.8, 40)
         self._wipe_bullets(e.x, e.y, 1200, score=False)

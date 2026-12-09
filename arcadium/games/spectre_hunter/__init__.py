@@ -3,7 +3,7 @@
 import math
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 
 def thumbnail(surf, t):
@@ -70,6 +70,7 @@ INFO = GameInfo(
                 "and light the lanterns along the way. Face a boss spectre at the end of every third stage, or run the "
                 "Endless course as far as you can.",
     category="action",
+    daily='Endless',
     entry="game:SpectreHunter",
     controls=[("Arrows / A D", "Run"), ("Up / W / X / K", "Jump, climb ladders"), ("Down / S", "Climb down, drop through"),
               ("Space / J / Z / Click", "Fire, hold to charge"), ("Esc / P", "Pause")],
@@ -82,4 +83,11 @@ INFO = GameInfo(
     order=60,
     replaces="GhostBusters",
     year_style="Run-and-gun platformer",
+    achievements=[
+        Achievement("first_light", "First light", "Banish your first spectre."),
+        Achievement("piercing_light", "Piercing light", "Hit two spectres with a single charged beam."),
+        Achievement("boss_banished", "Night boss down", "Defeat a boss spectre in Story."),
+        Achievement("untouched", "Untouched", "Clear Story stage 3 or later without taking a hit."),
+        Achievement("far_run", "Far run", "Run 400 m in Endless."),
+    ],
 )

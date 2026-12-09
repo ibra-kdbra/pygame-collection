@@ -72,7 +72,7 @@ class AstroDrift(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.zen = mode == "Zen"
-        self.rnd = random.Random()
+        self.rnd = random.Random(random.getrandbits(32))
         self.lives = 3
         self.next_life = EXTRA_LIFE_EVERY
         self.wave = 0
@@ -438,6 +438,8 @@ class AstroDrift(GameScene):
         if self.zen:
             self.mult = min(5.0, round(self.mult + 0.1, 1))
             self.best_mult = max(self.best_mult, self.mult)
+            if self.mult >= 5.0:
+                self.unlock("full_multiplier")
         elif self.score >= self.next_life:
             self.next_life += EXTRA_LIFE_EVERY
             self.lives += 1
@@ -527,6 +529,8 @@ class AstroDrift(GameScene):
                 if _near(b[0], b[1], s.x, s.y, s.r + 3):
                     self.bullets.remove(b)
                     self.hits += 1
+                    if not s.big:
+                        self.unlock("small_target")
                     self._kill_saucer(s)
                     break
         # saucer bullets can split rocks, but that is not worth any score
@@ -564,6 +568,7 @@ class AstroDrift(GameScene):
         size = rk.size
         self.kills += 1
         if scored:
+            self.unlock("first_crack")
             self._add_score(ROCK_SCORE[size], rk.x, rk.y, sh.ROCK_COLORS[size])
         n = (9, 6, 4)[size]
         for _ in range(n):
@@ -612,11 +617,15 @@ class AstroDrift(GameScene):
                     bonus = 250 * min(self.wave, 8)
                     self.score += bonus
                     self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, f"Flawless +{bonus}", theme.LIME, 22, 1.8, 20)
+                    if self.wave >= 6:
+                        self.unlock("clean_sweep")
                 else:
                     self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, "Wave clear", theme.CYAN, 22, 1.8, 20)
                 if self.zen:
                     self.mult = min(5.0, round(self.mult + 0.3, 1))
                     self.best_mult = max(self.best_mult, self.mult)
+                    if self.mult >= 5.0:
+                        self.unlock("full_multiplier")
                 self.audio.play("win", 0.5)
                 self.ebullets.clear()
         elif self.wave_state == "gap":

@@ -32,14 +32,14 @@ Jump straight into a game with `arcadium --game blockfall`, list all games with
 <!-- games:start -->
 | Game | Category | What it is |
 |---|---|---|
-| **Orbit Dash** | Arcade | Thread the needle between orbiting hazards. |
+| **Orbit Dash** | Arcade | Aim, time the gap, dash through the rings. |
 | **Flip Lane** | Arcade | Swap two tethered orbs between lanes. |
 | **Hex Pulse** | Arcade | Orbit the pulse and slip through the gaps. |
 | **Rush Hour** | Arcade | Weave through traffic. Honk to clear. |
 | **Wall Weaver** | Arcade | Weave through sliding walls. |
 | **Pulse Runner** | Arcade | Every obstacle lands on the beat. |
-| **Ring Drift** | Arcade | Ride the ring, match the colours. |
-| **Spin Cycle** | Arcade | Spin, cut the lines, dodge the balls. |
+| **Ring Drift** | Arcade | Ride the ring, match the shapes. |
+| **Spin Cycle** | Arcade | Steer the spinning tip through the lines. |
 | **Brickstorm** | Arcade | Smash 20 stages of bricks and chain explosions. |
 | **Key Rush** | Arcade | Tap the tiles, play the tune. |
 | **Tile Rush** | Arcade | Hop, grab, never look back. |
@@ -84,6 +84,11 @@ The full catalogue with modes and controls is in [docs/GAMES.md](docs/GAMES.md).
 
 - **One launcher for everything.** Animated previews, categories, search, favourites,
   per-mode best scores, play time and a consistent pause / results / how-to-play flow.
+- **A daily challenge.** One game, one mode and one seed a day, the same for every
+  player, with today's best, a streak and a 14-day history. Press T in the launcher.
+- **Trophies and a profile.** Every game has its own trophies, plus collection-wide ones
+  for exploring, streaks and personal bests. Press P for play time, most-played games,
+  recent bests and the trophy case.
 - **Every input works everywhere.** Keyboard, mouse, touch and gamepads (Xbox,
   PlayStation, Switch layouts) are mapped to the same actions; the on-screen hints follow
   the device you are using.
@@ -99,7 +104,8 @@ The full catalogue with modes and controls is in [docs/GAMES.md](docs/GAMES.md).
 - **Low-poly 3D and pseudo-3D** games built on a small flat-shaded renderer, a raycaster
   and a classic road projector, all in plain Python.
 - **Level editor.** Platformers ship with an in-game editor: paint tiles, place objects,
-  undo/redo, play-test instantly and keep up to three levels per game.
+  undo/redo, play-test instantly and keep up to three levels per game. Share a level as a
+  short text code and paste a friend's code to play theirs.
 - **Accessible by default.** Reduced motion, screen-shake and particle settings, colour
   never used as the only cue, scalable fullscreen and readable text sizes.
 - **Fast.** Cached rendering keeps every screen within a few milliseconds per frame on a
@@ -113,6 +119,7 @@ The full catalogue with modes and controls is in [docs/GAMES.md](docs/GAMES.md).
 | Main action | Space / Enter | Click / tap | A |
 | Pause | Esc / P | Pause on focus loss | Start |
 | Restart | R | Results screen | Back |
+| Daily challenge / profile | T / P | Launcher header | Back / — |
 | Fullscreen / FPS / screenshot | F11 / F3 / F12 | Settings | — |
 
 Each game lists its own controls on its card and in its pause menu.
@@ -128,7 +135,7 @@ arcadium/
   games/     one package per game, discovered automatically
 tests/       headless tests: engine, launcher, editor and every game with fuzzed input
 tools/       screenshot QA, web build, docs generator, sprite sheet slicer
-docs/        authoring guide, web notes, catalogue, audit
+docs/        authoring guide, web notes, catalogue, audits
 ```
 
 ## Development
@@ -144,6 +151,8 @@ python tools/build_web.py --serve         # browser build on http://localhost:80
 New games are a single package under `arcadium/games/`; see
 [docs/AUTHORING.md](docs/AUTHORING.md) for the API, design rules and performance budget.
 The browser build is described in [docs/WEB.md](docs/WEB.md).
+How every game was playtested and scored, and what was reworked as a result, is in
+[docs/PLAYTEST.md](docs/PLAYTEST.md).
 
 ## License
 

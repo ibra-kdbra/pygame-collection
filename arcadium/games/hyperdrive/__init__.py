@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _OBS = ((70, 200, 255), (255, 90, 190), (150, 110, 255))
 _HORIZON = (170, 44, 130)
@@ -77,6 +77,7 @@ INFO = GameInfo(
                 "pillars, corridors and moving gates, graze obstacles for near-miss bonuses and grab glowing orbs "
                 "for a burst of boost. Every thirty seconds the sector changes colour and brings a new pattern.",
     category="3d",
+    daily=True,
     entry="game:Hyperdrive",
     controls=[("← → / A D", "Steer"), ("Mouse", "Move to steer"), ("Touch", "Hold left or right half"),
               ("Esc / P", "Pause")],
@@ -87,4 +88,11 @@ INFO = GameInfo(
     music="space",
     order=20,
     year_style="Endless 3D dodger",
+    achievements=[
+        Achievement("first_orb", "Charged up", "Collect a glowing orb."),
+        Achievement("close_shave", "Close shave", "Graze an obstacle for a near-miss bonus."),
+        Achievement("near_chain", "Knife edge", "Chain 5 near misses in a row."),
+        Achievement("sector_5", "Deep space", "Reach sector 5 in Normal."),
+        Achievement("insane_3", "Past the limit", "Reach sector 3 in Insane."),
+    ],
 )

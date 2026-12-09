@@ -142,7 +142,7 @@ class Minefield(GameScene):
         super().__init__(app, info, mode)
         self.cols, self.rows, self.mines = SIZES.get(mode or "Beginner", SIZES["Beginner"])
         self.backdrop = Backdrop(colors=(theme.ORANGE, theme.VIOLET, theme.CYAN), seed=9)
-        self.rng = random.Random()
+        self.rng = random.Random(random.getrandbits(32))
         self.field = Field(self.cols, self.rows, self.mines, self.rng)
         self.cell = int(min(56, (WIDTH - 64) // self.cols, (HEIGHT - 176) // self.rows))
         self.bw, self.bh = self.cols * self.cell, self.rows * self.cell
@@ -314,6 +314,8 @@ class Minefield(GameScene):
             return
         self.clicks += 1
         cells, hit = f.chord(i)
+        if cells and not hit:
+            self.unlock("chord")
         self._after_open(cells, hit, i)
 
     def _after_open(self, cells, hit: bool, origin: int) -> None:
@@ -363,6 +365,13 @@ class Minefield(GameScene):
     def _start_win(self, origin: int) -> None:
         f = self.field
         self.phase = "win"
+        self.unlock("cleared")
+        if self.mode == "Intermediate" and self.elapsed < 90:
+            self.unlock("fast_intermediate")
+        if self.mode == "Expert":
+            self.unlock("expert")
+        if self.mode in ("Intermediate", "Expert") and self.flags_placed == 0:
+            self.unlock("no_flags")
         hr, hc = divmod(origin, self.cols)
         order = [i for i in range(f.n) if f.mine[i] and f.state[i] != FLAG]
         for i in order:
@@ -483,14 +492,17 @@ class Minefield(GameScene):
         if inp.clicked(1):
             i = self.cell_at(inp.mouse_pos)
             if i is not None:
-                self.press = {"i": i, "t": 0.0, "fired": False}
+                # long-press flagging is for touch screens; a mouse has a right button for that,
+                # and a slow deliberate click must not turn into a surprise flag
+                self.press = {"i": i, "t": 0.0, "fired": False, "touch": inp.last_device == "touch"}
                 if inp.last_device == "mouse":
                     self.cursor = (i % self.cols, i // self.cols)
         if self.press is not None:
             self.press["t"] += dt
             self.face_hold = True
             p = self.press
-            if inp.mouse_down(1) and not p["fired"] and p["t"] >= LONG_PRESS and f.state[p["i"]] != OPEN:
+            if p["touch"] and inp.mouse_down(1) and not p["fired"] and p["t"] >= LONG_PRESS \
+                    and f.state[p["i"]] != OPEN:
                 p["fired"] = True
                 self.flag(p["i"])
                 self.shake.add(0.06)

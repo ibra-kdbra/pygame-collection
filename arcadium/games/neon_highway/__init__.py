@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _SKY_TOP, _SKY_MID, _SKY_HOR = (14, 6, 44), (104, 26, 118), (255, 108, 96)
 _SUN_TOP, _SUN_BOT = (255, 238, 130), (255, 64, 156)
@@ -85,19 +85,29 @@ INFO = GameInfo(
     id="neon_highway",
     title="Neon Highway",
     tagline="Race the clock through a synthwave sunset.",
-    description="Hammer the throttle down an endless neon road of curves and hills, thread through traffic and hit "
-                "each checkpoint before time runs out. Every cleared stage loops into a new palette with tighter "
-                "bends and busier lanes. Endless mode drops the clock but gives you only three crashes.",
+    description="Drive an endless neon road of curves and hills, thread through traffic and hit each checkpoint "
+                "before the clock runs out. Crashes cost seconds, bends need you to lift off, and every stage "
+                "tightens the clock. Endless drops the timer: three crashes end the run, and chains of close "
+                "passes multiply your score.",
     category="3d",
+    daily='Endless',
     entry="game:NeonHighway",
     controls=[("Up / W", "Accelerate"), ("Down / S", "Brake"), ("Left / Right", "Steer"),
-              ("Hold mouse or touch", "Drive; move sideways to steer"), ("Esc / P", "Pause")],
+              ("C", "Toggle auto-throttle"), ("Hold mouse or touch", "Drive; move sideways to steer"),
+              ("Esc / P", "Pause")],
     color=theme.PINK,
     thumbnail=thumbnail,
     modes=["Arcade", "Endless"],
-    score_label="Distance",
-    format_score=lambda v: f"{v:.1f} km",
+    score_label="Score",
+    format_mode_score=lambda v, mode: f"{v:.1f} km" if mode == "Arcade" else f"{int(v):,}",
     music="retro",
     order=20,
     year_style="Pseudo-3D arcade racer",
+    achievements=[
+        Achievement("first_gate", "Green light", "Pass your first checkpoint."),
+        Achievement("slipstream", "Slipstream", "Make 3 close passes in a row."),
+        Achievement("clean_stage", "Spotless stage", "Clear a stage in Arcade without a crash."),
+        Achievement("three_stages", "Triple crown", "Clear 3 stages in Arcade."),
+        Achievement("long_haul", "Long haul", "Drive 20 km in Endless."),
+    ],
 )

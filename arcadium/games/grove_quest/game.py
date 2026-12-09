@@ -461,6 +461,7 @@ class GroveQuest(GameScene):
         if t not in (W.BUSH, W.TALL):
             return
         room.set_tile(c, r, W.GROUND)
+        self.unlock("brush_cutter")
         x, y = (c + 0.5) * T, (r + 0.5) * T
         col = [(96, 190, 96), (150, 220, 110), (60, 130, 70)] if self.restored else [(110, 90, 160), (150, 120, 200), (70, 56, 110)]
         self.particles.emit(x, y, 12, col[0], speed=(60, 200), life=(0.3, 0.6), size=(3, 6), end_size=0.2, kind="square",
@@ -527,6 +528,8 @@ class GroveQuest(GameScene):
         self.floaters.items.clear()
         self.rings.clear()
         rd = self.room.rd
+        if rd.region == "dun":
+            self.unlock("under_the_gate")
         if announce:
             self.banner(rd.name, W.REGION_NAMES[rd.region] if first else "")
         self.persist()
@@ -594,6 +597,8 @@ class GroveQuest(GameScene):
             self.seeds = min(999, self.seeds + 50)
         if it in SECRET_ITEMS and rid is not None:
             self.secrets.add(f"{rid}:{idx}")
+            if len(self.secrets) >= 6:
+                self.unlock("sharp_eyes")
 
     def open_chest(self, c, r):
         room = self.room
@@ -979,7 +984,10 @@ class GroveQuest(GameScene):
             self.update_dash(dt)
         else:
             self.move_player(dt, ctl)
-        if ctl.attack and p.atk_cd <= 0 and p.dash <= 0:
+        # a press during the swing cooldown is kept briefly instead of dropped, so attacks chain cleanly
+        self.atk_buf = 0.15 if ctl.attack else max(0.0, getattr(self, "atk_buf", 0.0) - dt)
+        if self.atk_buf > 0 and p.atk_cd <= 0 and p.dash <= 0:
+            self.atk_buf = 0.0
             self.do_action()
             if self.state != "play":
                 return
@@ -1216,6 +1224,9 @@ class GroveQuest(GameScene):
         self.audio.play("boom", 1.0, pitch=0.5)
 
     def boss_defeated(self, boss):
+        self.unlock("grove_healed")
+        if self.deaths == 0:
+            self.unlock("unbroken")
         self.flags.add("boss")
         self.restored = True
         self.restore_fade = 1.0

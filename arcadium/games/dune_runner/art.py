@@ -258,28 +258,65 @@ def obstacle(kind: str) -> pygame.Surface:
 # --------------------------------------------------------------------------- drone
 
 
-def drone() -> pygame.Surface:
-    """A hover drone facing left (towards the player). Rotors are drawn live."""
+def drone(low: bool = False) -> pygame.Surface:
+    """A hover drone facing left (towards the player). Rotors are drawn live.
+
+    The high drone (blue, red eye) is ducked; the low skimmer (amber, toothed belly) is jumped.
+    """
     def make():
         w, h = 96, 60
         s = pygame.Surface((w * SS, h * SS), pygame.SRCALPHA)
         body = pygame.Rect(14 * SS, 24 * SS, 68 * SS, 26 * SS)
-        pygame.draw.ellipse(s, (26, 30, 62), body.inflate(4 * SS, 4 * SS))
-        s.blit(pygame.transform.smoothscale(draw.gradient_round_rect((68, 26), 13, (112, 128, 196), (44, 52, 108)),
-                                            body.size), body)
-        pygame.draw.line(s, (200, 214, 255), (30 * SS, 27 * SS), (70 * SS, 27 * SS), 2 * SS)
+        top, bot = ((214, 150, 90), (112, 62, 56)) if low else ((112, 128, 196), (44, 52, 108))
+        pygame.draw.ellipse(s, (26, 30, 62) if not low else (48, 24, 28), body.inflate(4 * SS, 4 * SS))
+        s.blit(pygame.transform.smoothscale(draw.gradient_round_rect((68, 26), 13, top, bot), body.size), body)
+        pygame.draw.line(s, (255, 226, 190) if low else (200, 214, 255), (30 * SS, 27 * SS), (70 * SS, 27 * SS), 2 * SS)
         pygame.draw.rect(s, (18, 22, 50), (40 * SS, 38 * SS, 26 * SS, 4 * SS), border_radius=2 * SS)
         pygame.draw.line(s, (60, 70, 130), (48 * SS, 24 * SS), (48 * SS, 14 * SS), 3 * SS)
-        pygame.draw.circle(s, (255, 82, 98), (22 * SS, 37 * SS), 8 * SS)
+        eye = (255, 190, 70) if low else (255, 82, 98)
+        pygame.draw.circle(s, eye, (22 * SS, 37 * SS), 8 * SS)
         pygame.draw.circle(s, (16, 10, 24), (22 * SS, 37 * SS), 5.5 * SS)
-        pygame.draw.circle(s, (255, 150, 160), (22 * SS, 37 * SS), 3 * SS)
+        pygame.draw.circle(s, (255, 235, 170) if low else (255, 150, 160), (22 * SS, 37 * SS), 3 * SS)
         pygame.draw.circle(s, (255, 255, 255), (20.6 * SS, 35.5 * SS), 1.2 * SS)
         # tail fin and thruster
-        pygame.draw.polygon(s, (70, 82, 150), [(78 * SS, 30 * SS), (92 * SS, 22 * SS), (88 * SS, 42 * SS)])
-        pygame.draw.polygon(s, (255, 178, 90), [(40 * SS, 52 * SS), (56 * SS, 52 * SS), (48 * SS, 62 * SS)])
+        pygame.draw.polygon(s, (70, 82, 150) if not low else (150, 90, 70),
+                            [(78 * SS, 30 * SS), (92 * SS, 22 * SS), (88 * SS, 42 * SS)])
+        if low:
+            # sharp teeth under the belly: this one skims the sand, so you hop it
+            for x in (28, 40, 52, 64):
+                pygame.draw.polygon(s, (60, 30, 34), [((x - 5) * SS, 48 * SS), ((x + 5) * SS, 48 * SS),
+                                                      (x * SS, 58 * SS)])
+        else:
+            pygame.draw.polygon(s, (255, 178, 90), [(40 * SS, 52 * SS), (56 * SS, 52 * SS), (48 * SS, 62 * SS)])
         return pygame.transform.smoothscale(s, (w, h))
 
-    return draw.cached(("dr_drone",), make)
+    return draw.cached(("dr_drone_low" if low else "dr_drone",), make)
+
+
+def pit(width: int) -> pygame.Surface:
+    """A dark sinkhole in the sand: a lit lip, then a trench fading to black."""
+    width = max(32, int(width) // 16 * 16)
+    depth = 84
+
+    def make():
+        s = pygame.Surface((width, depth), pygame.SRCALPHA)
+        slope = min(width * 0.2, 34)
+        for y in range(depth):
+            k = y / (depth - 1)
+            e = min(1.0, k * 1.8) ** 0.8                     # shaded sand at the rim, dark lower down
+            c = (int(176 - 154 * e), int(112 - 100 * e), int(96 - 70 * e))
+            inset = int(slope * k)
+            pygame.draw.line(s, (*c, 255), (inset, y), (width - 1 - inset, y))
+            if inset:                                        # sloping sand walls, the far one sunlit
+                pygame.draw.line(s, (214, 150, 110, 255), (0, y), (inset, y))
+                pygame.draw.line(s, (150, 92, 82, 255), (width - 1 - inset, y), (width - 1, y))
+        pygame.draw.line(s, (255, 214, 170, 200), (0, 2), (width - 1, 2), 3)         # sunlit far lip
+        pygame.draw.line(s, (255, 240, 220, 150), (6, 0), (width - 7, 0), 2)
+        for x in range(10, width - 10, 22):                                          # crumbling edge
+            pygame.draw.line(s, (20, 10, 24, 255), (x, 3), (x + 6, 12), 2)
+        return s
+
+    return draw.cached(("dr_pit", width), make)
 
 
 DRONE_W, DRONE_H = 96, 60

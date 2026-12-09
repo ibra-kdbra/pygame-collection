@@ -326,6 +326,16 @@ class Serpent(GameScene):
             self.floaters.add(x, y - 36, "Slow-mo", theme.CYAN, 20, 1.2, 30)
         self.score += pts
         self.score_pop = 1.0
+        if item.kind != SLOW:
+            self.unlock("first_fruit")
+            if item.kind == GOLD:
+                self.unlock("golden")
+            if self.streak >= 5:
+                self.unlock("streak_5")
+            if self.eaten >= 30 and self.mode_name == "Classic":
+                self.unlock("classic_30")
+            if self.eaten >= 15 and self.maze:
+                self.unlock("maze_15")
         label = f"+{pts}" + (f"  x{self.streak}" if item.kind != SLOW and self.streak > 1 else "")
         self.floaters.add(x, y - 14, label, theme.AMBER if item.kind == GOLD else theme.WHITE, 22, 0.9, 50)
         # speed milestones

@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _LANE = [theme.CYAN, theme.VIOLET, theme.PINK, theme.AMBER]
 
@@ -66,6 +66,7 @@ INFO = GameInfo(
                 "arrow keys or a tap, and every hit plays the next note of a classic tune. Miss a tile or tap an "
                 "empty lane and the music stops. Classic speeds up forever, Zen gives you 30 seconds, Rush starts fast.",
     category="arcade",
+    daily=True,
     entry="game:KeyRush",
     controls=[("D F J K  /  1 2 3 4", "Hit a lane"), ("Arrow keys", "Left, down, up, right"),
               ("Click / tap a lane", "Hit that lane"), ("Esc / P", "Pause")],
@@ -77,4 +78,11 @@ INFO = GameInfo(
     order=30,
     replaces="Piano Tiles",
     year_style="Rhythm tapper",
+    achievements=[
+        Achievement("first_note", "First note", "Hit your first tile."),
+        Achievement("classic_50", "Warmed up", "Hit 50 tiles in Classic."),
+        Achievement("classic_100", "Hundred club", "Hit 100 tiles in Classic."),
+        Achievement("rush_40", "Fast fingers", "Hit 40 tiles in Rush."),
+        Achievement("zen_clean", "Calm hands", "Finish a Zen round without a mistake."),
+    ],
 )

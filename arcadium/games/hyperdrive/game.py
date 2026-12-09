@@ -319,6 +319,10 @@ class Hyperdrive(GameScene):
         self.flash.trigger(PALETTES[self.pal_to]["accent"], 0.2)
         self.floaters.add(WIDTH / 2, HEIGHT * 0.62, "+150", theme.WHITE, 22, 1.2, 30)
         self.bonus += 150
+        if self.insane and self.sector >= 2:
+            self.unlock("insane_3")
+        elif not self.insane and self.sector >= 4:
+            self.unlock("sector_5")
 
     def _crash(self):
         self.dead = True
@@ -493,6 +497,9 @@ class Hyperdrive(GameScene):
         self.near_total += 1
         self.near_chain = self.near_chain + 1 if self.near_timer > 0 else 1
         self.near_timer = 2.5
+        self.unlock("close_shave")
+        if self.near_chain >= 5:
+            self.unlock("near_chain")
         gain = 20 + 10 * min(self.near_chain - 1, 6)
         self.bonus += gain
         self.score = int(self.dist * 0.5) + self.bonus
@@ -514,6 +521,7 @@ class Hyperdrive(GameScene):
         self.orbs_got += 1
         self.orb_chain = self.orb_chain + 1 if self.orb_timer > 0 else 1
         self.orb_timer = 2.0
+        self.unlock("first_orb")
         gain = 10
         self.bonus += gain
         self.score = int(self.dist * 0.5) + self.bonus

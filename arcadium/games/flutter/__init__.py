@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from . import art
 
 _STARS = [(0.08, 0.1, 1), (0.23, 0.28, 0), (0.41, 0.07, 0), (0.55, 0.22, 1), (0.7, 0.1, 0), (0.86, 0.3, 1),
@@ -81,16 +81,27 @@ INFO = GameInfo(
     id="flutter",
     title="Flutter",
     tagline="Flap through the lit gates.",
-    description="Tap to flutter your glowing lantern moth between pairs of lit pillars. The gates tighten as day melts "
-                "into night. Scoop up sparks and brush close to the stone for bonuses, but never touch it.",
+    description="Tap to flutter your glowing lantern moth between pairs of lit pillars. Every gate scores 10; sparks "
+                "and close brushes with the stone add small bonuses. The gaps keep tightening, later gates bob up "
+                "and down, gusts push you about, and at night the stone fades away so you read each gap by its "
+                "lit lips (sparks are worth double then). Hard starts narrower and faster.",
     category="arcade",
+    daily=True,
     entry="game:Flutter",
     controls=[("Space / Up / Click / Tap", "Flap"), ("Esc / P", "Pause")],
     color=theme.AMBER,
     thumbnail=thumbnail,
+    modes=["Normal", "Hard"],
     score_label="Score",
     music="calm",
     order=40,
     replaces="Flappy Bird",
     year_style="One-tap flyer",
+    achievements=[
+        Achievement("first_gate", "First gate", "Fly between a pair of pillars."),
+        Achievement("close_shave", "Feather touch", "Brush the stone for 3 near misses in one run."),
+        Achievement("spark_trail", "Spark trail", "Collect 10 sparks in a row without missing one."),
+        Achievement("gate_runner", "Pillar weaver", "Pass 25 gates in one run."),
+        Achievement("night_flier", "Night flier", "Pass a gate after the sky has turned to night."),
+    ],
 )

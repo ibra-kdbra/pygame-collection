@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _COLS = (theme.CYAN, theme.PINK)
 # Column pattern for the preview: which side the pair needs, and what rushes in.
@@ -88,9 +88,10 @@ INFO = GameInfo(
     tagline="Swap two tethered orbs between lanes.",
     description="A cyan orb and a pink orb ride glowing rails, joined by a tether. Tap to swap their lanes: squares "
                 "are collected only by the orb of the same colour, while striped bars hurt only the orb of the "
-                "same colour. Read each incoming gate, flip in time, and keep your combo alive as the rails "
-                "speed up.",
+                "same colour. A bar snaps the tether at once; a missed column cracks one of your links. The rails "
+                "keep speeding up and start throwing quick swap chains, so read ahead and keep your combo alive.",
     category="arcade",
+    daily=True,
     entry="game:FlipLane",
     controls=[("Space / Click / Tap", "Swap lanes (also Up / Down / Enter)"), ("Esc / P", "Pause")],
     color=theme.CYAN,
@@ -100,4 +101,10 @@ INFO = GameInfo(
     order=20,
     replaces="Connected",
     year_style="One-tap lane swapper",
+    achievements=[
+        Achievement("first_pickup", "Colour match", "Collect a square with the orb of its colour."),
+        Achievement("gate_runner", "Gate runner", "Clear 10 gates in one run."),
+        Achievement("full_multiplier", "Full multiplier", "Reach the x5 combo multiplier."),
+        Achievement("hard_150", "Hard lanes", "Score 150 in Hard."),
+    ],
 )

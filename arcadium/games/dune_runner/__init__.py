@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from . import art
 
 
@@ -48,12 +48,14 @@ INFO = GameInfo(
     id="dune_runner",
     title="Dune Runner",
     tagline="Sprint a fox across the endless dunes.",
-    description="Run, jump and duck as a scarf-wearing fox through an endless desert. Hop spires and cacti, slide under "
-                "low drones and race the sunset into a starry night. Some say typing certain words mid-run does "
-                "something strange.",
+    description="Run, jump and duck as a scarf-wearing fox through an endless desert. Hop spires and cacti, duck under "
+                "high blue drones, jump amber skimmers and race the sunset into a starry night. After a couple of "
+                "minutes the pace keeps climbing and the dunes throw drone pairs, quick double hops and sinkholes at "
+                "you. Some say typing certain words mid-run does something strange.",
     category="arcade",
+    daily=True,
     entry="game:DuneRunner",
-    controls=[("Space / Up / W", "Jump (hold for higher)"),
+    controls=[("Space / Up / W", "Jump (hold to go higher and farther)"),
               ("Down / S", "Duck, or drop fast in the air"),
               ("Tap / hold below", "Jump / duck (mouse, touch)"),
               ("Type a code", "IMMORTAL · NIGHTFALL · AUTOPILOT · TURBO"),
@@ -65,4 +67,11 @@ INFO = GameInfo(
     order=50,
     replaces="Dino",
     year_style="Endless runner",
+    achievements=[
+        Achievement("first_dodge", "Fleet foot", "Get past your first obstacle."),
+        Achievement("drone_duck", "Low flyer", "Duck under a high drone without jumping."),
+        Achievement("night_run", "Into the dark", "Stay alive until the sky turns to night."),
+        Achievement("distance_3000", "Dune marathon", "Reach a distance of 3000 in one run."),
+        Achievement("secret_word", "Sand whisperer", "Type one of the hidden words mid-run.", secret=True),
+    ],
 )

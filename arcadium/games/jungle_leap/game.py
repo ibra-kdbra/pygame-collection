@@ -378,12 +378,13 @@ class JungleLeap(GameScene):
             self.picker = SlotPicker(self.app, self.store, load_map, self._open_slot, title="Create",
                                      subtitle="Pick a slot to build a level. Everything saves automatically.",
                                      action="Edit", accent=ACCENT, colors=MINIMAP_COLORS,
-                                     entity_colors=MINIMAP_ENTITIES)
+                                     entity_colors=MINIMAP_ENTITIES, share_id=self.info.id,
+                                     share_title=self.info.title)
         else:
             self.picker = SlotPicker(self.app, self.store, load_map, self._play_slot, title="My levels",
                                      subtitle="Play the levels you built. Scores are not recorded.", action="Play",
                                      accent=ACCENT, colors=MINIMAP_COLORS, entity_colors=MINIMAP_ENTITIES,
-                                     allow_empty=False)
+                                     allow_empty=False, share_id=self.info.id, share_title=self.info.title)
 
     def _open_slot(self, slot: str, m: TileMap | None):
         m = m or blank_level()
@@ -540,6 +541,9 @@ class JungleLeap(GameScene):
     def _complete(self):
         w = self.world
         t = self.level_time
+        # only levels the player built count here; the campaign trophies are awarded below
+        if self.kind in ("test", "custom"):
+            self.unlock("home_grown")
         if self.kind == "test":
             self.state = "edit"
             self.world = None
@@ -557,6 +561,13 @@ class JungleLeap(GameScene):
                  ("Gem", "Found" if w.gem_found else "Missed"), ("Hits taken", w.hits)]
         if self.kind == "adventure" and d:
             self._remember(d.number, score, w.gem_found)
+            if w.hits == 0 and d.number >= 4:
+                self.unlock("untouched")
+            if d.number >= len(LEVELS):
+                self.unlock("temple_cleared")
+            gems = self.data.get("gems", {})
+            if all(gems.get(str(n)) for n in range(1, len(LEVELS) + 1)):
+                self.unlock("gem_collector")
             last = d.number >= len(LEVELS)
             nxt = None if last else (lambda: self._start_adventure(d.number))
             self.game_over(score, won=True, title="Temple cleared" if last else "Level complete", subtitle=d.name,

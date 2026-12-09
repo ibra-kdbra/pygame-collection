@@ -3,7 +3,7 @@
 import math
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 NUM = {1: (104, 164, 255), 2: (72, 226, 150), 3: (255, 96, 104)}
 _PERIOD = 9.0
@@ -84,8 +84,9 @@ INFO = GameInfo(
                 "them, and open everything else. Your first dig is always safe and opens an area. Click a number "
                 "whose flags match to open all its neighbours at once. Race the clock on three board sizes.",
     category="puzzle",
+    daily='Intermediate',
     entry="game:Minefield",
-    controls=[("Click / Space", "Reveal a square or chord"), ("Right-click / F / long-press", "Flag a mine"),
+    controls=[("Click / Space", "Reveal a square or chord"), ("Right-click / F / long-press on touch", "Flag a mine"),
               ("Arrows / WASD", "Move the cursor"), ("E / Tab", "Switch dig and flag mode"), ("Esc / P", "Pause")],
     color=theme.ORANGE,
     thumbnail=thumbnail,
@@ -97,4 +98,11 @@ INFO = GameInfo(
     order=30,
     replaces="MineSweeper",
     year_style="Logic and nerve",
+    achievements=[
+        Achievement("cleared", "First sweep", "Win a board of any size."),
+        Achievement("chord", "Shortcut", "Open a number's neighbours with a matching chord."),
+        Achievement("fast_intermediate", "Quick sweep", "Win an Intermediate board in under 90 seconds."),
+        Achievement("expert", "Nerves of steel", "Win an Expert board."),
+        Achievement("no_flags", "Bare hands", "Win an Intermediate or Expert board without flagging."),
+    ],
 )

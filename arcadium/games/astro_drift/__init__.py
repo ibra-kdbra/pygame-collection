@@ -6,7 +6,7 @@ import random
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _SHIP = [(19, 0), (-13, 11.5), (-7, 0), (-13, -11.5)]
 _ROCKS = []
@@ -79,8 +79,9 @@ INFO = GameInfo(
     tagline="Glide, turn and shoot rocks that split apart.",
     description="Glide an inertia ship through a wrap-around field and shoot rocks that split into smaller rocks. Beware sloppy big saucers and deadly small ones. Zen is a calm three-minute session with no saucers.",
     category="arcade",
+    daily=True,
     entry="game:AstroDrift",
-    controls=[("Arrows / WASD", "Turn and thrust"), ("Space / J", "Fire"), ("K / Shift", "Hyperspace jump"),
+    controls=[("Arrows / WASD", "Turn and thrust"), ("Space / J", "Fire"), ("K / Shift", "Hyperspace (risky: it can fail)"),
               ("Mouse / touch", "Aim at pointer, hold to thrust and fire"), ("Esc / P", "Pause")],
     color=theme.CYAN,
     thumbnail=thumbnail,
@@ -89,4 +90,10 @@ INFO = GameInfo(
     music="action",
     order=31,
     year_style="Inertia rock-shooter",
+    achievements=[
+        Achievement("first_crack", "Rock splitter", "Shoot a rock and watch it split."),
+        Achievement("small_target", "Small target", "Shoot down a small saucer in Classic."),
+        Achievement("clean_sweep", "Rock steady", "Clear wave 6 or later without losing a ship in Classic."),
+        Achievement("full_multiplier", "Zen gunner", "Reach the x5.0 multiplier in Zen."),
+    ],
 )

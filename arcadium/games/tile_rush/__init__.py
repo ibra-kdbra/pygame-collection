@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 from . import art
 
 # A short route on a 6 x 4 board; the hopper walks it and every tile it leaves drops away.
@@ -70,6 +70,7 @@ INFO = GameInfo(
     description="Hop across a grid to the glowing star tile. Every tile you leave crumbles into a pit, so never double "
                 "back. Spinning blades sweep the board and punish dawdlers. Each star rebuilds the floor.",
     category="arcade",
+    daily=True,
     entry="game:TileRush",
     controls=[("Arrows / WASD", "Hop one tile"),
               ("Click / Tap a tile", "Hop there (finds a safe path)"),
@@ -81,4 +82,10 @@ INFO = GameInfo(
     order=30,
     replaces="HyperTile Dash",
     year_style="Hopping puzzle-arcade",
+    achievements=[
+        Achievement("first_star", "First star", "Hop onto a star tile."),
+        Achievement("on_a_roll", "Star chain", "Grab 8 stars in a row with a time bonus."),
+        Achievement("blade_dancer", "Blade dancer", "Reach level 5."),
+        Achievement("score_400", "Star hoarder", "Score 400 in one run."),
+    ],
 )

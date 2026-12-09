@@ -37,6 +37,11 @@ class App:
             os.environ["SDL_AUDIODRIVER"] = "dummy"
         pygame.init()
         self.storage = storage or Storage()
+        from .games.base import discover
+
+        for info in discover():
+            for old, new in info.old_modes.items():
+                self.storage.rename_mode(info.id, old, new)
         self.settings = Settings(self.storage)
         self.screen = self._open_window()
         self.input = Input()
@@ -56,6 +61,9 @@ class App:
         from .hub.overlays import Toast
 
         self.toasts = Toast()
+        from .core.progress import Progress
+
+        self.progress = Progress(self)
         self.audio.warm("hover", "click", "back", "tick", "toggle", "open")
         self._scanlines = None
 
@@ -137,7 +145,10 @@ class App:
         return scene
 
     # ------------------------------------------------------------------ games
-    def launch(self, info, mode: str | None = None, replace: bool = False) -> None:
+    def launch(self, info, mode: str | None = None, replace: bool = False, daily=None) -> None:
+        """Start ``info`` in ``mode``. ``daily`` (a DailyChallenge) seeds the run so it matches every player's."""
+        import random
+
         from .hub.overlays import HelpOverlay
 
         self._end_game_session()
@@ -145,7 +156,10 @@ class App:
         while self.stack and self.stack[-1].overlay:
             self.stack.pop().exit()
         cls = info.load_scene()
+        random.seed(daily.seed if daily is not None else None)
+        self.progress.game_launched()
         scene = cls(self, info, mode)
+        scene.daily = daily
         if replace and self.stack and self.stack[-1] is self.current_game:
             self.replace(scene)
         else:
@@ -162,6 +176,7 @@ class App:
         if self.current_game is not None:
             self.storage.record_play(self.current_game.info.id, self.time - self._game_started_at)
             self.current_game = None
+            self.progress.session_ended()
 
     def back_to_hub(self) -> None:
         self._end_game_session()
@@ -266,7 +281,9 @@ class App:
                 surf.blit(self._fade_from, (0, 0))
         if self.settings["crt"]:
             surf.blit(self._scanline_surface(), (0, 0))
-        self.toasts.draw(surf)
+        from .hub.overlays import ResultsOverlay
+
+        self.toasts.draw(surf, corner=bool(self.stack) and isinstance(self.stack[-1], ResultsOverlay))
         if self.settings["show_fps"]:
             draw_vtext(surf, f"{self.fps:4.0f} FPS", (12, HEIGHT - 12), 12, theme.LIME, anchor="bottomleft",
                        shadow=True)

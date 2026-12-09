@@ -59,7 +59,7 @@ class Mind:
     def __init__(self, pool: tuple[str, ...], rng: random.Random | None = None):
         self.pool = pool
         self.n = len(pool)
-        self.rng = rng or random.Random()
+        self.rng = rng or random.Random(random.getrandbits(32))
         self.history: list[int] = []
         self.freq = [0.0] * self.n
         self.order1: dict[int, list[float]] = {}

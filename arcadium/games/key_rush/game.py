@@ -175,6 +175,14 @@ class KeyRush(GameScene):
         self.next_idx += 1
         self.hits += 1
         self.score = self.hits
+        self.unlock("first_note")
+        if self.mode == "Classic":
+            if self.hits >= 50:
+                self.unlock("classic_50")
+            if self.hits >= 100:
+                self.unlock("classic_100")
+        elif self.mode == "Rush" and self.hits >= 40:
+            self.unlock("rush_40")
         lane = tile.lane
         col = LANE_COLORS[lane]
         cx = FX0 + lane * LANE_W + LANE_W / 2
@@ -286,6 +294,8 @@ class KeyRush(GameScene):
                     self.state = "dead"
                     self.audio.play("win", 0.7)
                     self.flash.trigger(theme.AMBER, 0.25)
+                    if not self.mistakes:
+                        self.unlock("zen_clean")
                     self._end(True)
                     return
             pending = self._pending()

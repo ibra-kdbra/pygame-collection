@@ -574,6 +574,9 @@ class MarbleGarden(GameScene):
         self.phase = "win"
         self.phase_t = 0.0
         self.win_t = 0.0
+        self.unlock("first_exit")
+        if self.total_gems and self.marble.collected >= self.total_gems:
+            self.unlock("gem_hunter")
         self.audio.play("win", 0.7)
         for k, n in enumerate((72, 76, 79, 84)):
             self.audio.note(n, duration=0.7, wave="bell", volume=0.25 if k else 0.3)
@@ -608,6 +611,10 @@ class MarbleGarden(GameScene):
         self.save()
         total = self._total_stars()
         self.score = total
+        if stars == 3 and self.falls == 0:
+            self.unlock("steady_hands")
+        if all(self._stars(n) > 0 for n in range(NCOURSES)):
+            self.unlock("all_courses")
         nxt = i + 1 if i + 1 < NCOURSES else None
         sub = f"{self.course.name} - {stars} star{'s' if stars != 1 else ''}" + (" - new best time" if new_best else "")
         self.game_over(total, won=True, title="Course clear" if nxt is not None else "All courses clear",
@@ -648,6 +655,7 @@ class MarbleGarden(GameScene):
             total_ms = max(12000, self.ta_ms)
             score = total_ms
             self.score = score
+            self.unlock("time_attack")
             self.game_over(score, won=True, title="Time attack clear",
                            subtitle="All twelve courses in a row",
                            stats=[("Total", fmt_time(total_ms / 1000.0)), ("Courses", f"{NCOURSES}/{NCOURSES}"),

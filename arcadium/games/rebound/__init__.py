@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 SKY_TOP = (70, 156, 236)
 SKY_BOT = (186, 228, 246)
@@ -107,4 +107,11 @@ INFO = GameInfo(
     order=40,
     replaces="Bounce",
     year_style="Rubber-ball platformer with level editor",
+    achievements=[
+        Achievement("gate_open", "Gate keeper", "Collect every ring to open an exit gate in Campaign."),
+        Achievement("every_gem", "Every gem", "Clear a Campaign level after collecting every gem."),
+        Achievement("no_deaths", "Steady roll", "Clear Campaign level 4 or later without losing a life."),
+        Achievement("campaign_done", "Full circle", "Clear all ten Campaign levels."),
+        Achievement("home_grown", "Built to bounce", "Clear a level you built yourself."),
+    ],
 )

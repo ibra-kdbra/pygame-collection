@@ -58,6 +58,37 @@ def _clean(value, depth: int = 0):
     return None
 
 
+def _clean_trophies(value) -> dict:
+    out: dict = {}
+    if isinstance(value, dict):
+        for gid, book in value.items():
+            if isinstance(book, dict):
+                out[gid] = {k: v for k, v in book.items() if isinstance(v, int) and not isinstance(v, bool)}
+    return out
+
+
+def _clean_daily(value) -> dict:
+    days: dict = {}
+    longest = 0
+    if isinstance(value, dict):
+        raw = value.get("days")
+        if isinstance(raw, dict):
+            for key, day in raw.items():
+                if len(key) == 10 and key[4] == "-" and key[7] == "-" and isinstance(day, dict) \
+                        and isinstance(day.get("game"), str):
+                    best = day.get("best")
+                    runs = day.get("runs")
+                    days[key] = {
+                        "game": day["game"],
+                        "mode": day.get("mode") if isinstance(day.get("mode"), str) else None,
+                        "best": best if isinstance(best, int | float) and not isinstance(best, bool) else None,
+                        "runs": runs if isinstance(runs, int) and not isinstance(runs, bool) and runs > 0 else 0,
+                    }
+        n = value.get("longest")
+        longest = n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 0
+    return {"days": days, "longest": longest}
+
+
 class Storage:
     def __init__(self, path: Path | None = None, memory: bool = False):
         self.memory = memory
@@ -121,6 +152,8 @@ class Storage:
         if not isinstance(data.get("favorites"), list):
             data["favorites"] = []
         data["favorites"] = [f for f in data["favorites"] if isinstance(f, str)]
+        data["trophies"] = _clean_trophies(data.get("trophies"))
+        data["daily"] = _clean_daily(data.get("daily"))
         self.data = data
 
     def save(self) -> None:
@@ -144,7 +177,8 @@ class Storage:
 
     def reset(self) -> None:
         settings = self.data.get("settings", {})
-        self.data = {"version": SAVE_VERSION, "settings": settings, "games": {}, "meta": {}, "favorites": []}
+        self.data = {"version": SAVE_VERSION, "settings": settings, "games": {}, "meta": {}, "favorites": [],
+                     "trophies": {}, "daily": {"days": {}}}
         self.save()
 
     # ------------------------------------------------------------------ sections
@@ -155,6 +189,19 @@ class Storage:
     @property
     def meta(self) -> dict:
         return self.data["meta"]
+
+    def trophies(self, game_id: str) -> dict:
+        """``{achievement_id: unix_time}`` for one game (or ``"arcadium"`` for collection-wide trophies)."""
+        book = self.data["trophies"]
+        entry = book.get(game_id)
+        if not isinstance(entry, dict):
+            entry = book[game_id] = {}
+        return entry
+
+    @property
+    def daily(self) -> dict:
+        """``{"days": {"YYYY-MM-DD": {"game", "mode", "best", "runs"}}, "longest": n}``."""
+        return self.data["daily"]
 
     def game(self, game_id: str) -> dict:
         games = self.data["games"]
@@ -193,6 +240,20 @@ class Storage:
         entry["last"] = int(time.time())
         self.mark_dirty()
         return better and (old is not None or (score > 0 if higher_is_better else True))
+
+    def rename_mode(self, game_id: str, old: str | None, new: str | None) -> None:
+        """Move a best score saved under a mode's old name, unless the new name already has one."""
+        games = self.data["games"]
+        entry = games.get(game_id)
+        if not isinstance(entry, dict):
+            return
+        old_key, new_key = self._best_key(old), self._best_key(new)
+        if old_key not in entry or old_key == new_key:
+            return
+        value = entry.pop(old_key)
+        if self.best(game_id, new) is None and isinstance(value, int | float) and not isinstance(value, bool):
+            entry[new_key] = value
+        self.mark_dirty()
 
     def record_play(self, game_id: str, seconds: float) -> None:
         entry = self.game(game_id)

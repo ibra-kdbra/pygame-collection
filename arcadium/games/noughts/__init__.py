@@ -3,7 +3,7 @@
 import math
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 X_COL = theme.CYAN
 O_COL = theme.PINK
@@ -80,4 +80,11 @@ INFO = GameInfo(
     order=10,
     replaces="Tic Tac Toe",
     year_style="Classic strategy duel",
+    achievements=[
+        Achievement("round_win", "Round one", "Win a round against the CPU."),
+        Achievement("match_win", "Series winner", "Win a match against the CPU."),
+        Achievement("clean_sweep", "Flawless series", "Win a match against the CPU without losing a round."),
+        Achievement("small_board", "Corner claimed", "Win a small board in Ultimate."),
+        Achievement("ultimate_win", "Ultimate champion", "Win an Ultimate match against the CPU."),
+    ],
 )

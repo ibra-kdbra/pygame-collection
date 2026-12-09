@@ -9,7 +9,7 @@ from ..core.scene import Scene
 from ..core.tween import clamp, damp, out_back, out_cubic
 from ..gfx import draw, icons, theme
 from ..gfx.particles import Particles
-from ..gfx.text import draw_paragraph, draw_text, draw_vtext, fit_vtext, font, measure, text_width, wrap
+from ..gfx.text import draw_paragraph, draw_text, draw_vtext, ellipsize, fit_vtext, font, measure, text_width, wrap
 from ..ui import UI, Button
 from ..ui.hud import keycaps, keycaps_width
 
@@ -164,6 +164,12 @@ class ResultsOverlay(Overlay):
         self.count_t = 0.0
         self.particles = Particles(app.settings["particles"])
         self.celebrated = False
+        self.daily = getattr(game, "daily", None)
+        self.trophies = list(app.progress.this_run)
+        self.daily_best = None
+        if self.daily is not None:
+            entry = app.progress.day_entry(self.daily.key)
+            self.daily_best = entry.get("best") if entry else None
         buttons = []
         if next_action:
             buttons.append(Button((0, 0, 188, 50), next_label, lambda: self.close(next_action), "primary", "forward"))
@@ -213,12 +219,16 @@ class ResultsOverlay(Overlay):
     def draw(self, surf):
         self.draw_backdrop(surf)
         has_stats = bool(self.stats)
-        h = 372 + (78 if has_stats else 0) + (26 if self.subtitle else 0)
+        h = 372 + (78 if has_stats else 0) + (26 if self.subtitle else 0) + (34 if self.trophies else 0)
         rect = self.panel_rect(520, h)
         self.draw_panel(surf, rect)
         y = rect.y + 40
-        draw_vtext(surf, self.info.title.upper(), (rect.centerx, y), 10, theme.TEXT_FAINT, anchor="center",
-                   weight=1.05)
+        if self.daily is not None:
+            draw_vtext(surf, f"DAILY CHALLENGE  ·  {self.info.title.upper()}", (rect.centerx, y), 10, theme.ACCENT,
+                       anchor="center", weight=1.05)
+        else:
+            draw_vtext(surf, self.info.title.upper(), (rect.centerx, y), 10, theme.TEXT_FAINT, anchor="center",
+                       weight=1.05)
         y += 36
         draw_vtext(surf, self.title, (rect.centerx, y), 28, theme.TEXT, anchor="center", weight=1.25)
         y += 32
@@ -244,10 +254,24 @@ class ResultsOverlay(Overlay):
             badge.center = (box.centerx, by)
             draw.round_rect(surf, badge, theme.ACCENT, 11)
             draw_vtext(surf, "NEW BEST", badge.center, 10, theme.TEXT_DARK, anchor="center", weight=1.15)
+        elif self.daily is not None and self.daily_best is not None:
+            draw_text(surf, f"Today's best  {self.info.fmt(self.daily_best, self.mode)}", (box.centerx, by), 14,
+                      theme.TEXT_FAINT, anchor="center")
         elif self.best_value is not None:
             draw_text(surf, f"Best  {self.info.fmt(self.best_value, self.mode)}", (box.centerx, by), 14,
                       theme.TEXT_FAINT, anchor="center")
         y = box.bottom + 18
+        if self.trophies:
+            if len(self.trophies) == 1:
+                line = f"Trophy unlocked: {self.trophies[0][0]}"
+            else:
+                line = f"{len(self.trophies)} trophies unlocked: " + ", ".join(t for t, _ in self.trophies[:3])
+            line = ellipsize(line, 14, rect.w - 100)
+            w = text_width(line, 14) + 26
+            x0 = rect.centerx - w // 2
+            icons.draw_icon(surf, "trophy", (x0 + 8, y + 4), 16, theme.ACCENT)
+            draw_text(surf, line, (x0 + 26, y + 4), 14, theme.TEXT_DIM, anchor="midleft")
+            y += 34
         if has_stats:
             items = self.stats[:4]
             n = len(items)
@@ -374,18 +398,18 @@ class ConfirmOverlay(Overlay):
 
 
 class Toast:
-    """Small notification pill at the top of the screen."""
+    """Small notification pill at the top of the screen (two lines when it has a ``label``)."""
 
     def __init__(self):
         self.items: list[list] = []
 
-    def show(self, txt, color=theme.ACCENT, icon=None, duration=2.2):
+    def show(self, txt, color=theme.ACCENT, icon=None, duration=2.2, label: str | None = None):
         # Repeating a message that is still on screen just keeps it up longer.
         for it in self.items:
             if it[0] == txt:
                 it[3] = max(it[3], duration)
                 return
-        self.items.append([txt, color, icon, duration, duration, 0.0])
+        self.items.append([txt, color, icon, duration, duration, 0.0, label])
         del self.items[:-3]  # never more than three at once
 
     def update(self, dt):
@@ -394,17 +418,31 @@ class Toast:
             it[5] = damp(it[5], 1.0 if it[3] > 0.3 else 0.0, 12, dt)
         self.items = [it for it in self.items if it[3] > 0]
 
-    def draw(self, surf):
+    def draw(self, surf, corner: bool = False):
+        """Short notices drop in at the top; trophies (labelled) rise from the bottom, clear of game scores.
+
+        ``corner`` moves the trophies to the bottom-left, for screens whose buttons sit at the bottom centre.
+        """
         y = 22
-        for txt, color, icon, _left, _total, a in self.items:
-            w = text_width(txt, 14) + (60 if icon else 36)
-            rect = pygame.Rect(0, 0, w, 40)
-            rect.midtop = (WIDTH // 2, int(y - (1 - a) * 24))
+        y_low = HEIGHT - 22
+        for txt, color, icon, _left, _total, a, label in self.items:
+            h = 54 if label else 40
+            w = max(text_width(txt, 14), measure(label, 9, 1.05) if label else 0) + (64 if icon else 36)
+            rect = pygame.Rect(0, 0, w, h)
+            if label:
+                rect.midbottom = (24 + w // 2 if corner else WIDTH // 2, int(y_low + (1 - a) * 24))
+                y_low -= h + 8
+            else:
+                rect.midtop = (WIDTH // 2, int(y - (1 - a) * 24))
+                y += h + 8
             draw.shadow(surf, rect, 20, 14, (0, 6), int(110 * a))
-            draw.round_rect(surf, rect, theme.SURFACE_3, 20)
-            x = rect.x + 18
+            draw.round_rect(surf, rect, theme.SURFACE_3, h // 2)
+            x = rect.x + 20
             if icon:
-                icons.draw_icon(surf, icon, (x + 9, rect.centery), 18, color)
-                x += 26
-            draw_text(surf, txt, (x, rect.centery), 14, theme.TEXT, anchor="midleft")
-            y += 48
+                icons.draw_icon(surf, icon, (x + 9, rect.centery), 20 if label else 18, color)
+                x += 28
+            if label:
+                draw_vtext(surf, label, (x, rect.y + 17), 9, color, anchor="midleft", weight=1.1)
+                draw_text(surf, txt, (x, rect.y + 35), 15, theme.TEXT, anchor="midleft")
+            else:
+                draw_text(surf, txt, (x, rect.centery), 14, theme.TEXT, anchor="midleft")
