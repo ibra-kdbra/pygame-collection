@@ -418,8 +418,11 @@ class Toast:
             it[5] = damp(it[5], 1.0 if it[3] > 0.3 else 0.0, 12, dt)
         self.items = [it for it in self.items if it[3] > 0]
 
-    def draw(self, surf):
-        # short notices drop in at the top; trophies (labelled) rise from the bottom, clear of game scores
+    def draw(self, surf, corner: bool = False):
+        """Short notices drop in at the top; trophies (labelled) rise from the bottom, clear of game scores.
+
+        ``corner`` moves the trophies to the bottom-left, for screens whose buttons sit at the bottom centre.
+        """
         y = 22
         y_low = HEIGHT - 22
         for txt, color, icon, _left, _total, a, label in self.items:
@@ -427,7 +430,7 @@ class Toast:
             w = max(text_width(txt, 14), measure(label, 9, 1.05) if label else 0) + (64 if icon else 36)
             rect = pygame.Rect(0, 0, w, h)
             if label:
-                rect.midbottom = (WIDTH // 2, int(y_low + (1 - a) * 24))
+                rect.midbottom = (24 + w // 2 if corner else WIDTH // 2, int(y_low + (1 - a) * 24))
                 y_low -= h + 8
             else:
                 rect.midtop = (WIDTH // 2, int(y - (1 - a) * 24))

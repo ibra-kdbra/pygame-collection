@@ -14,7 +14,12 @@ from ...gfx.fx import Backdrop
 from ...gfx.text import draw_vtext, measure
 from ...ui import hud
 from ..base import GameScene
-from .rules import Board, cpu_move
+from .rules import Board, _greedy_capture_count, cpu_move
+from .smart import Planner, capture_pending, is_double_deal
+
+THINK_TAKE = 0.16          # a forced capture needs no thought
+THINK_DECLINE = (0.45, 0.65)
+THINK_LINE = (0.55, 0.85)
 
 COLORS = {1: theme.CYAN, 2: theme.AMBER}
 DOT_COLOR = (206, 212, 240)
@@ -64,11 +69,14 @@ class DotsBoxes(GameScene):
         super().__init__(app, info, mode)
         self.n = 6 if mode and mode.startswith("Large") else 4
         self.two_player = mode == "2 Players"
+        self.easy = bool(mode) and "Easy" in mode
         self.humans = {1, 2} if self.two_player else {1}
         self.names = {1: "Player 1", 2: "Player 2"} if self.two_player else {1: "You", 2: "CPU"}
         self.backdrop = Backdrop(colors=(theme.VIOLET, theme.CYAN, theme.AMBER), seed=5)
         self.rng = random.Random(random.getrandbits(32))
         self.board = Board(self.n)
+        self.planner: Planner | None = None
+        self.solver_memo: dict[int, int] = {}
         self.g = self.board.g
         self.cell = 124 if self.n == 4 else 84
         self.dot_r = 6 if self.n == 4 else 5
@@ -87,10 +95,12 @@ class DotsBoxes(GameScene):
         self.last_t = -9.0
         self.think_t = 0.0
         self.think_delay = 0.7
+        self.cpu_plan: int | None = None
         self.placed_any = False
         self.hover: int | None = None
-        # keyboard cursor on the half-step lattice: edges, dots and box centres
-        self.cx, self.cy = self.n, self.n - 1
+        # keyboard cursor: always rests on a free line (arrows jump to the nearest one in that direction)
+        self.anchor = self.n
+        self.cur = self._nearest_free(self.n, self.n)
         self.score_pop = {1: -9.0, 2: -9.0}
         self.lines_drawn = {1: 0, 2: 0}
         self.best_run = {1: 0, 2: 0}
@@ -158,14 +168,65 @@ class DotsBoxes(GameScene):
         self.layer.blit(spr, spr.get_rect(center=r.center))
 
     # ------------------------------------------------------------------ cursor / picking
+    def _nearest_free(self, x: float, y: float) -> int:
+        """Free line whose midpoint (in half-dot units) is closest to ``(x, y)``."""
+        best, best_d = -1, 1e9
+        for e, d in enumerate(self.board.drawn):
+            if not d:
+                mx, my = self.g.mid[e]
+                dist = (mx - x) ** 2 + (my - y) ** 2
+                if dist < best_d:
+                    best, best_d = e, dist
+        return best
+
+    def set_cursor(self, e: int) -> None:
+        self.cur = e
+        self.anchor = self.g.mid[e][0]
+
     def cursor_edge(self) -> int | None:
-        x, y = self.cx, self.cy
-        n = self.n
-        if (x + y) % 2 == 0:
-            return None
-        if y % 2 == 0:
-            return (y // 2) * n + (x - 1) // 2
-        return self.g.nh + ((y - 1) // 2) * (n + 1) + x // 2
+        """The line the keyboard cursor rests on (moved to a free one whenever it gets drawn)."""
+        if self.cur < 0 or self.board.drawn[self.cur]:
+            if self.board.done:
+                return None
+            mx, my = self.g.mid[self.cur] if self.cur >= 0 else (self.n, self.n)
+            self.set_cursor(self._nearest_free(mx, my))
+        return self.cur
+
+    def step_cursor(self, dx: int, dy: int) -> bool:
+        """Arrows hop between lines. Left/right walk along a row of lines; up/down go to the next row
+        (box tops, box sides, box tops...) at the column the cursor is aiming for."""
+        here = self.cursor_edge()
+        if here is None:
+            return False
+        cx, cy = self.g.mid[here]
+        free = [e for e, d in enumerate(self.board.drawn) if not d and e != here]
+        if dx:
+            row = [e for e in free if self.g.mid[e][1] == cy and (self.g.mid[e][0] - cx) * dx > 0]
+            if not row:
+                return False
+            self.set_cursor(min(row, key=lambda e: abs(self.g.mid[e][0] - cx)))
+            return True
+        rows = sorted({self.g.mid[e][1] for e in free if (self.g.mid[e][1] - cy) * dy > 0},
+                      key=lambda y: abs(y - cy))
+        if not rows:
+            return False
+        # on a tie between two lines either side of the target column, the right-hand one wins
+        pick = min((e for e in free if self.g.mid[e][1] == rows[0]),
+                   key=lambda e: (abs(self.g.mid[e][0] - self.anchor), -self.g.mid[e][0]))
+        self.cur = pick
+        return True
+
+    def cycle_cursor(self, step: int) -> bool:
+        """Tab: the next free line in reading order (top to bottom, left to right)."""
+        here = self.cursor_edge()
+        if here is None:
+            return False
+        order = sorted((e for e, d in enumerate(self.board.drawn) if not d),
+                       key=lambda e: (self.g.mid[e][1], self.g.mid[e][0]))
+        if len(order) < 2:
+            return False
+        self.set_cursor(order[(order.index(here) + step) % len(order)])
+        return True
 
     def edge_at(self, pos, touch: bool = False) -> int | None:
         """Nearest free edge to a point, if close enough to a line to be a clear choice."""
@@ -187,10 +248,8 @@ class DotsBoxes(GameScene):
                 best, best_d = e, d
         return best
 
-    def _step_cursor(self, dx: int, dy: int) -> None:
-        nx, ny = self.cx + dx, self.cy + dy
-        if 0 <= nx <= 2 * self.n and 0 <= ny <= 2 * self.n:
-            self.cx, self.cy = nx, ny
+    def _cursor_feedback(self, moved: bool) -> None:
+        if moved:
             self.audio.play("hover", 0.4, cooldown=0.03)
         else:
             self.audio.play("tick", 0.25, pitch=0.6, cooldown=0.08)
@@ -200,7 +259,12 @@ class DotsBoxes(GameScene):
         who = self.turn
         self.placed_any = True
         self.lines_drawn[who] += 1
+        declined = who not in self.humans and is_double_deal(self.board, e)
         done = self.board.play(e, who)
+        if declined:
+            # the CPU hands over the last two boxes on purpose; say so, so the move reads as a decision
+            mx, my = self.edge_mid(e)
+            self.floaters.add(mx, my - 26, "Double-deal", theme.WHITE, 18, 1.4, 30)
         self.line_events[e] = [who, self.time]
         self.last_edge, self.last_t = e, self.time
         self.audio.play("db_p1" if who == 1 else "db_p2")
@@ -218,15 +282,13 @@ class DotsBoxes(GameScene):
         else:
             self.turn = 3 - who
             self.combo = 0
-            self.think_t = 0.0
-            self.think_delay = self.rng.uniform(0.55, 0.85)
+        self.think_t = 0.0
+        self.cpu_plan = None
         if self.board.done:
             self.phase = "end"
             self.end_t = 0.0
         elif done:
             self.extra_t = self.time
-            self.think_t = 0.0
-            self.think_delay = self.rng.uniform(0.5, 0.7)
 
     def _fire_box(self, ev: list) -> None:
         b, who, _t0, _fired, idx = ev
@@ -283,9 +345,35 @@ class DotsBoxes(GameScene):
         if self.turn in self.humans:
             self._human_turn()
         else:
+            if self.cpu_plan is None and not self.line_events:
+                self._plan_cpu()
             self.think_t += dt
-            if self.think_t >= self.think_delay and not self.line_events:
-                self.play_edge(cpu_move(self.board, self.rng))
+            if self.cpu_plan is not None and self.think_t >= self.think_delay and not self.line_events:
+                self.play_edge(self.cpu_plan)
+
+    def _plan_cpu(self) -> None:
+        """Choose the CPU's line and how long it pretends to think: forced captures are quick.
+
+        The smart CPU plans in slices over several frames; its thinking time already covers them.
+        """
+        if self.easy:
+            e = cpu_move(self.board, self.rng)
+            self.think_t = 0.0
+        else:
+            if self.planner is None:
+                self.planner = Planner(self.board, self.rng, self.solver_memo)
+                self.think_t = 0.0          # the pause runs from the start of planning
+            e = self.planner.step()
+            if e is None:
+                return
+            self.planner = None
+        self.cpu_plan = e
+        if any(self.board.sides[b] == 3 for b in self.g.boxes_of[e]):
+            self.think_delay = THINK_TAKE
+        elif capture_pending(self.board):
+            self.think_delay = self.rng.uniform(*THINK_DECLINE)
+        else:
+            self.think_delay = self.rng.uniform(*THINK_LINE)
 
     def _advance_events(self) -> None:
         for e in [e for e, (_w, t0) in self.line_events.items() if self.time - t0 >= LINE_TIME]:
@@ -310,7 +398,11 @@ class DotsBoxes(GameScene):
         for name, dx, dy in (("left", -1, 0), ("right", 1, 0), ("up", 0, -1), ("down", 0, 1)):
             if inp.nav(name):
                 self.hover = None
-                self._step_cursor(dx, dy)
+                self._cursor_feedback(self.step_cursor(dx, dy))
+        if inp.key_pressed(pygame.K_TAB):
+            back = inp.key_held(pygame.K_LSHIFT) or inp.key_held(pygame.K_RSHIFT)
+            self.hover = None
+            self._cursor_feedback(self.cycle_cursor(-1 if back else 1))
         target = None
         if inp.clicked(1):
             target = self.edge_at(inp.mouse_pos, touch=inp.last_device == "touch")
@@ -468,6 +560,14 @@ class DotsBoxes(GameScene):
         if self.phase == "play" and self.turn in self.humans:
             self._draw_preview(surf, sx, sy)
 
+    def gift_count(self, e: int) -> int:
+        """Boxes the rival could take if line ``e`` is drawn now (0 when it closes a box: you go again)."""
+        sides = self.board.sides
+        boxes = self.g.boxes_of[e]
+        if any(sides[b] == 3 for b in boxes) or not any(sides[b] == 2 for b in boxes):
+            return 0
+        return _greedy_capture_count(self.g, self.board.drawn, sides, self.board.owner, e)
+
     def _draw_preview(self, surf, sx, sy):
         inp = self.input
         col = COLORS[self.turn]
@@ -475,55 +575,41 @@ class DotsBoxes(GameScene):
         if self.hover is not None and inp.last_device == "mouse":
             e = self.hover
         elif inp.last_device in ("keyboard", "gamepad"):
-            ce = self.cursor_edge()
-            e = ce if ce is not None and not self.board.drawn[ce] else None
-            self._draw_cursor_marker(surf, sx, sy, col)
+            e = self.cursor_edge()
         if e is None:
             return
-        closes = [b for b in self.g.boxes_of[e] if self.board.sides[b] == 3]
+        sides = self.board.sides
+        closes = [b for b in self.g.boxes_of[e] if sides[b] == 3]
+        # a line that gives a box its third side hands the rival that box (and maybe a whole chain)
+        gift = self.gift_count(e)
         for b in closes:
             r = self.box_rect(b, 11).move(sx, sy)
             draw.round_rect(surf, r, (*col, int(40 + 30 * self._pulse(6))), 10)
+        if gift:
+            for b in self.g.boxes_of[e]:
+                if sides[b] == 2:
+                    r = self.box_rect(b, 11).move(sx, sy)
+                    draw.outline_rect(surf, r, (*theme.RED, int(110 + 60 * self._pulse(6))), 10, 2)
         a, b = self.edge_ends(e)
         pa, pb = (a[0] + sx, a[1] + sy), (b[0] + sx, b[1] + sy)
-        glow_col = theme.WHITE if closes else col
+        glow_col = theme.WHITE if closes else (theme.RED if gift else col)
         ghost = theme.mix(theme.SURFACE_2, glow_col, 0.55 + 0.2 * self._pulse(6))
         draw.line(surf, ghost, pa, pb, self.line_w)
         draw.glow(surf, ((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2), int(self.cell * 0.45), glow_col, 0.18)
         for p in (pa, pb):
             draw.circle(surf, theme.mix(DOT_COLOR, glow_col, 0.5), p, self.dot_r + 2)
+        mx, my = (pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2
         if closes:
-            mx, my = (pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2
             draw_vtext(surf, f"+{len(closes)}", (mx, my - 22), 14, theme.WHITE, anchor="center", weight=1.1, shadow=True)
-
-    def _draw_cursor_marker(self, surf, sx, sy, col):
-        """Show where the keyboard cursor rests when it is not on a free line (dot, box, drawn line)."""
-        x, y = self.cx, self.cy
-        px = self.ox + x * self.cell / 2 + sx
-        py = self.oy + y * self.cell / 2 + sy
-        if x % 2 == 0 and y % 2 == 0:
-            draw.circle(surf, (*col, 230), (px, py), self.dot_r + 5 + 1.5 * self._pulse(5), 2)
-        elif x % 2 == 1 and y % 2 == 1:
-            b = ((y - 1) // 2) * self.n + (x - 1) // 2
-            r = self.box_rect(b, 11).move(sx, sy)
-            if not self.board.owner[b]:
-                draw.outline_rect(surf, r, (*col, int(120 + 100 * self._pulse(5))), 10, 2)
-                # faint hints of the free sides: the arrow keys pick one of them
-                ghost = theme.mix(theme.SURFACE_2, col, 0.3)
-                for e in self.g.edges_of[b]:
-                    if not self.board.drawn[e]:
-                        a, c = self.edge_ends(e)
-                        draw.line(surf, ghost, (a[0] + sx, a[1] + sy), (c[0] + sx, c[1] + sy), self.line_w)
-        else:
-            e = self.cursor_edge()
-            if e is not None and self.board.drawn[e]:
-                draw.circle(surf, (*col, 200), (px, py), 6, 2)
+        elif gift:
+            draw_vtext(surf, f"Gives {gift}", (mx, my - 28), 14, theme.mix(theme.RED, theme.WHITE, 0.55),
+                       anchor="center", weight=1.1, shadow=True)
 
     def _draw_footer(self, surf):
         y = HEIGHT - 34
         # the how-to-play panel explains the rules; only the start prompt is drawn here
         if self.phase != "play":
             return
-        if not self.placed_any and self.turn in self.humans:
-            hint = "Tap near a line" if self.input.last_device in ("mouse", "touch") else "Arrows and Space to draw"
-            self.draw_prompt(surf, hint, y)
+        if self.turn in self.humans and sum(self.lines_drawn[h] for h in self.humans) < 3:
+            lead = "Tap near a line" if self.input.last_device in ("mouse", "touch") else "Arrows and Space to draw"
+            self.draw_prompt(surf, f"{lead}. Avoid a box's third side", y)

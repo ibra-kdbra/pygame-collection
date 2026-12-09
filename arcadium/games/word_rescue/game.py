@@ -18,7 +18,10 @@ from ..base import GameScene
 from . import art, words
 
 ACCENT = theme.ORANGE
-BALLOONS = 6
+BALLOONS = 6                        # most balloons a word can have
+MAX_LIVES = 3
+# which balloon slots fly when a word allows 6, 5 or 4 wrong guesses
+SLOT_SETS = {6: (0, 1, 2, 3, 4, 5), 5: (0, 1, 2, 3, 4), 4: (0, 2, 3, 4)}
 PANEL = pygame.Rect(48, 112, 400, 576)
 NET_Y = 504                         # local y of the net rim inside the panel
 FULL_TOP = 224                      # explorer sprite top with every balloon
@@ -56,8 +59,7 @@ class WordRescue(GameScene):
 
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
-        self.mode = mode if mode in ("Mixed", "Animals", "Space", "Food") else "Mixed"
-        self.pool = words.pool(self.mode)
+        self.mode = mode if mode in words.MODES else "Mixed"
         self.used: set[str] = set()
         self.backdrop = Backdrop(colors=(ACCENT, theme.PINK, theme.VIOLET), blob_strength=0.2)
         self.bg = art.scene_background(PANEL.w, PANEL.h, NET_Y)
@@ -71,6 +73,9 @@ class WordRescue(GameScene):
         self.score = 0
         self.score_shown = 0.0
         self.words_solved = 0
+        self.lives = MAX_LIVES
+        self.streak = 0                # words solved in a row without losing a life
+        self.cap = BALLOONS            # wrong guesses this word allows
         self.perfect = 0
         self.perfect_run = 0           # consecutive words solved without a wrong letter
         self.longest = 0
@@ -113,14 +118,8 @@ class WordRescue(GameScene):
 
     # ------------------------------------------------------------------ words
     def _pick_word(self):
-        longest = min(10, 6 + self.words_solved // 2)
-        options = [(w, c) for w, c in self.pool if w not in self.used and len(w) <= longest]
-        if not options:
-            self.used.clear()
-            options = [(w, c) for w, c in self.pool if len(w) <= longest]
-        word, cat = random.choice(options)
-        self.used.add(word)
-        return word, cat
+        # difficulty comes from the word itself (rare letters, few clues), not from length
+        return words.pick(self.mode, self.words_solved, self.used, random)
 
     def _new_word(self, first=False):
         self.word, self.category = self._pick_word()
@@ -133,7 +132,8 @@ class WordRescue(GameScene):
         self.slot_delay = [0.0] * len(self.letters)
         self.state = "play"
         self.state_t = 0.0
-        self.balloons = [Balloon(i, 0.1 + 0.09 * n) for n, i in enumerate((0, 1, 2, 3, 4, 5))]
+        self.cap = words.balloons_for(self.words_solved)
+        self.balloons = [Balloon(i, 0.1 + 0.09 * n) for n, i in enumerate(SLOT_SETS[self.cap])]
         self.landed = False
         self.sag_v = 0.0
         self.sag = 0.0
@@ -149,10 +149,14 @@ class WordRescue(GameScene):
         return sum(1 for b in self.balloons if b.alive)
 
     def _value(self) -> int:
+        """Points for solving this word now: balloons kept and a clean sheet count most, length barely."""
         if self.state == "lose":
             return 0
-        base = 60 + 12 * len(self.word) + 25 * self.alive - HINT_COST * self.hints_used
-        return max(30, base) + 15 * min(self.words_solved, 10)
+        kept = round(180 * self.alive / self.cap)
+        base = 40 + 8 * len(self.word) + kept - HINT_COST * self.hints_used
+        level = int(40 * words.target_level(self.words_solved))
+        clean = 60 if self.wrong_count == 0 else 0
+        return max(30, base) + level + clean + 15 * min(self.streak, 10)
 
     def _unrevealed(self) -> list[str]:
         return sorted({c for c in self.letters if c not in self.revealed})
@@ -206,7 +210,7 @@ class WordRescue(GameScene):
         self.key_state[ch] = "bad"
         self.key_shake[ch] = 0.45
         self.wrong_count += 1
-        if self.wrong_count >= BALLOONS:
+        if self.wrong_count >= self.cap:
             self.state = "popping"        # the last balloon is bursting: no more input until the fall starts
         alive = [b for b in self.balloons if b.alive and b.pop_t < 0]
         b = random.choice(alive)
@@ -230,7 +234,7 @@ class WordRescue(GameScene):
         self.hud_pop = 0.6
         left = self.alive
         if self.state != "win":
-            self.target_top = FULL_TOP + (LAND_TOP - FULL_TOP) * (BALLOONS - left) / BALLOONS
+            self.target_top = FULL_TOP + (LAND_TOP - FULL_TOP) * (self.cap - left) / self.cap
             self.top_v -= 8              # a little jolt makes the pop feel like a loss of lift
             self.expression = "scared" if left <= 1 else "worried" if left <= 3 else "neutral"
         if left == 0:
@@ -240,7 +244,14 @@ class WordRescue(GameScene):
         self.state = "lose"
         self.state_t = 0.0
         self.expression = "scared"
+        self.lives -= 1
+        self.streak = 0
+        self.perfect_run = 0
         self.audio.play("lose", 0.5, pitch=1.2)
+        if self.lives > 0:
+            # popped above the word (the hint cost uses the same band): below it they would cross the underlines
+            self.floaters.add(KB_CENTER, 208, "Life lost", theme.RED, 18, 1.6, 0)
+            self.floaters.add(360, 100, "-1 life", theme.RED, 16, 1.6, 8)
 
     def _land(self):
         self.landed = True
@@ -261,16 +272,21 @@ class WordRescue(GameScene):
         self.score += gain
         self.hud_pop = 1.0
         self.words_solved += 1
+        self.streak += 1
         self.longest = max(self.longest, len(self.word))
         self.unlock("first_word")
         if self.words_solved >= 8:
             self.unlock("streak_8")
+        won_back = False
         if self.wrong_count == 0:
             self.perfect += 1
             self.perfect_run += 1
             self.unlock("no_misses")
             if self.perfect_run >= 3:
                 self.unlock("perfect_3")
+            if self.lives < MAX_LIVES:
+                self.lives += 1
+                won_back = True
         else:
             self.perfect_run = 0
         self.target_top = FULL_TOP - 34
@@ -278,10 +294,10 @@ class WordRescue(GameScene):
         for i in range(n):
             x, y = self._slot_center(i)
             self.particles.sparks(x, y - 10, theme.AMBER, 6, direction=270, spread=70)
-        cx, cy = KB_CENTER, 252
-        self.floaters.add(cx, cy + 62, f"+{gain}", theme.AMBER, 34, 1.3, 40)
-        if self.words_solved >= 2:
-            self.floaters.add(cx, cy + 100, f"Streak x{self.words_solved}", theme.TEXT, 16, 1.3, 30)
+        cx = KB_CENTER
+        self.floaters.add(cx, 207, f"+{gain}", theme.AMBER, 22, 1.3, 0)
+        if won_back:
+            self.floaters.add(360, 100, "+1 life", theme.GREEN, 16, 1.6, 8)
         self.particles.burst(PANEL.x + CX, PANEL.y + 190, theme.AMBER, 18, 1.2, colors=theme.VIBRANT)
         self.flash.trigger(theme.AMBER, 0.1)
         self.audio.play("win", 0.8)
@@ -292,7 +308,8 @@ class WordRescue(GameScene):
         self.missed_show = True
         stats = [("Words", self.words_solved), ("Longest", self.longest or "-"), ("Hints", self.hints_total),
                  ("Perfect", self.perfect)]
-        self.game_over(self.score, title="Soft landing", subtitle=f"The word was {self.word.upper()}", stats=stats, delay=0.6)
+        self.game_over(self.score, title="Out of lives", subtitle=f"The word was {self.word.upper()}", stats=stats,
+                       delay=0.6)
 
     def use_hint(self):
         left = self._unrevealed()
@@ -303,7 +320,8 @@ class WordRescue(GameScene):
         self.hints_used += 1
         self.hints_total += 1
         x, y = self._slot_center(self.letters.index(letter))
-        self.floaters.add(x, y + 52, f"-{HINT_COST}", theme.TEXT_DIM, 18, 0.9, 16)
+        # above the letters: below them the figure would drift across the underlines
+        self.floaters.add(x, y - 34, f"-{HINT_COST}", theme.TEXT_DIM, 18, 0.9, 16)
         self.particles.sparks(x, y, theme.AMBER, 8, direction=270, spread=80)
         self.audio.play("powerup", 0.5, pitch=1.2)
         self.hud_pop = 0.5
@@ -422,8 +440,11 @@ class WordRescue(GameScene):
                     self._land()
             else:
                 self.top_v = LAND_TOP + self.sag * 0.7
-                if self.state_t > 3.2 and self.state == "lose":
-                    self._end_run()
+                if self.state_t > (2.6 if self.lives > 0 else 3.2) and self.state == "lose":
+                    if self.lives > 0:
+                        self._new_word()
+                    else:
+                        self._end_run()
         elif self.state == "win":
             self.top_v = damp(self.top_v, self.target_top, 5, dt)
             if self.state_t > 1.5:
@@ -502,8 +523,7 @@ class WordRescue(GameScene):
             pygame.draw.aaline(surf, (240, 236, 255), (px + bxp, py + byp + 36 * sc), (px + kx, py + ky))
         if alive:
             pygame.draw.circle(surf, (255, 214, 110), (px + kx, py + ky), 4)
-        for slot in DRAW_ORDER:
-            b = self.balloons[slot]
+        for b in sorted(self.balloons, key=lambda b: DRAW_ORDER.index(b.slot)):
             if not b.alive:
                 continue
             bxp, byp = self._balloon_pos(b)
@@ -594,12 +614,11 @@ class WordRescue(GameScene):
         # balloon tally: filled = flying, outlined with a cross = popped
         r = self.mini_rect
         draw_vtext(surf, "BALLOONS", (r.x, r.y + 6), 10, theme.TEXT_FAINT, weight=1.05)
-        for i in range(BALLOONS):
+        for i, b in enumerate(sorted(self.balloons, key=lambda b: b.slot)):
             cx, cy = r.x + 12 + i * 30, r.y + 34
-            b = self.balloons[i]
             if b.alive:
-                pygame.draw.circle(surf, art.BALLOON_COLORS[i], (cx, cy), 10)
-                pygame.draw.circle(surf, theme.mix(art.BALLOON_COLORS[i], theme.WHITE, 0.6), (cx - 3, cy - 3), 3)
+                pygame.draw.circle(surf, art.BALLOON_COLORS[b.slot], (cx, cy), 10)
+                pygame.draw.circle(surf, theme.mix(art.BALLOON_COLORS[b.slot], theme.WHITE, 0.6), (cx - 3, cy - 3), 3)
             else:
                 draw.circle(surf, theme.TEXT_FAINT, (cx, cy), 10, 2)
                 icons.draw_icon(surf, "close", (cx, cy), 10, theme.TEXT_FAINT, 2.4)
@@ -658,9 +677,16 @@ class WordRescue(GameScene):
         rect = pygame.Rect(0, 0, w, 66)
         rect.center = center
         hud.stat(surf, rect, label, value, size=22)
+        return rect
 
     def _draw_hud(self, surf):
         self._chip(surf, (170, 52), "Words", str(self.words_solved))
+        lives = self._chip(surf, (360, 52), "Lives", None)
+        for i in range(MAX_LIVES):
+            on = i < self.lives
+            icons.draw_icon(surf, "heart" if on else "heart_outline", (lives.centerx + (i - 1) * 34, lives.y + 43), 22,
+                            theme.RED if on else theme.TEXT_FAINT)
+        self._chip(surf, (WIDTH - 360, 52), "Level", words.level_label(self.words_solved))
         self._chip(surf, (WIDTH - 170, 52), "This word", f"{self._value():,}")
         draw_vtext(surf, f"{int(round(self.score_shown)):,}", (WIDTH // 2, 46), 38 + int(5 * self.hud_pop), theme.TEXT,
                    anchor="center", weight=1.2, shadow=True)
@@ -668,14 +694,14 @@ class WordRescue(GameScene):
         self.draw_best(surf, (WIDTH - 32, 96), anchor="topright")
         if self.guesses == 0 and self.words_solved == 0:
             txt, icon = "Guess the hidden word", "help"
-        elif self.words_solved >= 2:
-            txt, icon = f"Streak x{self.words_solved}", "bolt"
+        elif self.streak >= 2:
+            txt, icon = f"Streak x{self.streak}", "bolt"
         else:
             txt, icon = f"Word {self.words_solved + 1}", "star"
         w = measure(txt, 14, 1.1) + 58
         rect = pygame.Rect(0, 0, w, 30)
         rect.center = (WIDTH // 2, 106)
-        hot = self.words_solved >= 2
+        hot = self.streak >= 2
         hud.tile(surf, rect)
         icons.draw_icon(surf, icon, (rect.x + 20, rect.centery), 16, theme.ACCENT if hot else theme.TEXT_DIM)
         draw_vtext(surf, txt, (rect.x + 36, rect.centery), 14, theme.TEXT, anchor="midleft", weight=1.1)

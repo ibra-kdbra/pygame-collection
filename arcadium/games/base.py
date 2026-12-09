@@ -64,6 +64,7 @@ class GameInfo:
     achievements: list = field(default_factory=list)   # [Achievement(...), ...]
     daily: bool | str = False            # daily challenge: False = not in the rotation, True = default mode,
                                          # or the mode name to play
+    old_modes: dict = field(default_factory=dict)  # renamed modes {"old name": "new name"}: saved bests move over
     package: str = ""
 
     @property

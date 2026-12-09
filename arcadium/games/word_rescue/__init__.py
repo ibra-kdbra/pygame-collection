@@ -7,6 +7,7 @@ import pygame
 from ...gfx import draw, theme
 from ...gfx.text import vtext
 from ..base import Achievement, GameInfo
+from .words import MODES
 
 _COLORS = [theme.RED, theme.ORANGE, theme.AMBER, theme.GREEN, theme.CYAN, theme.VIOLET]
 _OFFSETS = [(-0.9, 0.3), (0.0, -0.1), (0.9, 0.3), (-0.45, 1.05), (0.45, 1.05), (0.0, 0.55)]
@@ -123,9 +124,10 @@ INFO = GameInfo(
     id="word_rescue",
     title="Word Rescue",
     tagline="Guess the word before the balloons pop.",
-    description="A little explorer floats on six balloons. Guess the hidden word letter by letter: every wrong letter "
-                "pops a balloon, and with none left he drifts gently down to a safety net. Pick Animals, Space or Food, "
-                "use a hint when stuck, and keep the streak alive across longer and longer words.",
+    description="A little explorer floats on balloons. Guess the hidden word letter by letter: every wrong letter "
+                "pops one, and with none left he drifts down to the net and you lose a life. Perfect words win a life "
+                "back. Words get trickier (rarer letters, fewer clues) and balloons fewer as you go. Pick a category "
+                "or mix them all.",
     category="puzzle",
     daily=True,
     entry="game:WordRescue",
@@ -133,7 +135,7 @@ INFO = GameInfo(
               ("Tab", "Use a hint"), ("Esc", "Pause")],
     color=theme.ORANGE,
     thumbnail=thumbnail,
-    modes=["Mixed", "Animals", "Space", "Food"],
+    modes=list(MODES),
     music="calm",
     order=30,
     replaces="Hangman",

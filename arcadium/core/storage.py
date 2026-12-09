@@ -241,6 +241,20 @@ class Storage:
         self.mark_dirty()
         return better and (old is not None or (score > 0 if higher_is_better else True))
 
+    def rename_mode(self, game_id: str, old: str | None, new: str | None) -> None:
+        """Move a best score saved under a mode's old name, unless the new name already has one."""
+        games = self.data["games"]
+        entry = games.get(game_id)
+        if not isinstance(entry, dict):
+            return
+        old_key, new_key = self._best_key(old), self._best_key(new)
+        if old_key not in entry or old_key == new_key:
+            return
+        value = entry.pop(old_key)
+        if self.best(game_id, new) is None and isinstance(value, int | float) and not isinstance(value, bool):
+            entry[new_key] = value
+        self.mark_dirty()
+
     def record_play(self, game_id: str, seconds: float) -> None:
         entry = self.game(game_id)
         entry["plays"] = int(entry.get("plays", 0) or 0) + 1

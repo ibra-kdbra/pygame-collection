@@ -66,16 +66,18 @@ INFO = GameInfo(
     id="paddle_duel",
     title="Paddle Duel",
     tagline="Rally, spin and race to seven.",
-    description="A fast two-paddle rally. Where the ball meets your paddle sets its angle, a moving paddle adds "
-                "spin, and every return makes the ball quicker. Take on a CPU rival, crank it up to Hard, or "
-                "share the keyboard with a friend. First to seven points wins.",
+    description="A fast two-paddle rally. Where the ball meets your paddle sets its angle, swiping the paddle as "
+                "you hit bends the ball's flight, and every return makes it quicker. Rallies that run long shrink "
+                "both paddles, so points are won with skill. Pick an Easy, standard or Hard CPU, or share the "
+                "keyboard with a friend. First to seven points wins.",
     category="classic",
     entry="game:PaddleDuel",
     controls=[("W / S or Up / Down", "Move paddle"), ("Drag / Touch", "Slide paddle"),
               ("2 Players", "W / S vs Up / Down"), ("Esc / P", "Pause")],
     color=theme.CYAN,
     thumbnail=thumbnail,
-    modes=["Vs CPU", "Vs CPU Hard", "2 Players"],
+    modes=["Vs CPU Easy", "Vs CPU", "Vs CPU Hard", "2 Players"],
+    default_mode=1,
     score_label="Points",
     music="arcade",
     order=20,
