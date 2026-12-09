@@ -125,3 +125,88 @@ def test_present_cost_is_recorded(gpu):
         gpu.timings[k] = 0.0
     gpu.present()
     assert gpu.timings["upload"] > 0 and gpu.timings["gpu"] > 0
+
+
+# --------------------------------------------------------------------------- GPU 3D
+
+def _scene(gpu, *, layer_hi=1, sprite_hits=None, hud=True):
+    """Sky, a red box in front of a blue box (the blue one on a higher layer), a HUD bar on top."""
+    from arcadium.gfx import three
+
+    three.GPU = gpu
+    try:
+        r = three.Renderer(fog=None, ambient=1.0, diffuse=0.0)
+        cam = three.Camera((0, 0, -6))
+        r.begin(cam)
+        surf = gpu.surface
+        surf.fill((30, 120, 30, 255))                                   # the "sky" (under layer)
+        r.add(three.box(2, 2, 2, (220, 30, 30)), pos=(-0.6, 0, 0), layer=0)
+        r.add(three.box(2, 2, 2, (30, 30, 220)), pos=(0.6, 0, 4), layer=layer_hi)   # farther, higher layer
+        if sprite_hits is not None:
+            r.add_sprite((0, 2.5, 0), lambda s, x, y, ppu, d: sprite_hits.append((round(x), round(y))))
+        drawn = r.flush(surf)
+        if hud:
+            surf.fill((255, 255, 255, 255), (0, 700, 1280, 20))         # HUD drawn after the 3D
+        gpu.set(**OFF)
+        gpu.present()
+        return drawn, gpu.read_scene(), gpu.read()
+    finally:
+        three.GPU = None
+
+
+def test_gpu_3d_draws_between_the_sky_and_the_hud(gpu):
+    hits = []
+    drawn, scene, _final = _scene(gpu, sprite_hits=hits)
+    assert gpu.drew_3d and drawn > 0
+    assert scene.get_at((5, 5))[:3] == (30, 120, 30)                    # sky kept under the 3D
+    red = scene.get_at((560, 360))
+    assert red[0] > 150 and red[2] < 80                                 # the near red box
+    assert scene.get_at((640, 710))[:3] == (255, 255, 255)              # HUD over everything
+    assert hits and abs(hits[0][0] - 640) < 2                            # sprite projected and drawn
+
+
+def test_gpu_3d_keeps_higher_layers_on_top(gpu):
+    _drawn, scene, _ = _scene(gpu, layer_hi=1)
+    overlap = scene.get_at((650, 360))                                  # where the two boxes overlap
+    assert overlap[2] > 150, "the farther box on a higher layer must still draw over the nearer one"
+    _drawn, scene, _ = _scene(gpu, layer_hi=0)
+    overlap = scene.get_at((650, 360))
+    assert overlap[0] > 150, "on the same layer the depth buffer decides: the nearer red box wins"
+
+
+def test_gpu_3d_matches_the_software_projection(gpu):
+    from arcadium.gfx import three
+
+    _drawn, scene, _ = _scene(gpu, layer_hi=0, hud=False)
+    soft = pygame.Surface(SIZE)
+    soft.fill((30, 120, 30))
+    r = three.Renderer(fog=None, ambient=1.0, diffuse=0.0)
+    r.begin(three.Camera((0, 0, -6)))
+    r.add(three.box(2, 2, 2, (220, 30, 30)), pos=(-0.6, 0, 0), layer=0)
+    r.add(three.box(2, 2, 2, (30, 30, 220)), pos=(0.6, 0, 4), layer=0)
+    r.flush(soft)
+    def close(x, y):
+        a, b = scene.get_at((x, y)), soft.get_at((x, y))
+        return max(abs(a[i] - b[i]) for i in range(3)) < 40
+
+    same = sum(1 for x in range(0, 1280, 16) for y in range(0, 720, 16) if close(x, y))
+    assert same / ((1280 // 16) * (720 // 16)) > 0.97
+
+
+def test_second_flush_in_a_frame_falls_back_to_software(gpu):
+    from arcadium.gfx import three
+
+    three.GPU = gpu
+    try:
+        surf = gpu.surface
+        surf.fill((0, 0, 0, 255))
+        for _ in range(2):
+            r = three.Renderer(fog=None)
+            r.begin(three.Camera((0, 0, -6)))
+            r.add(three.box(2, 2, 2, (200, 200, 40)), pos=(0, 0, 0))
+            r.flush(surf)
+        assert gpu._3d_frame
+        assert surf.get_at((640, 360))[3] == 255        # the second one was drawn in software, opaque
+        gpu.present()
+    finally:
+        three.GPU = None

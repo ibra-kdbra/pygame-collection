@@ -563,6 +563,8 @@ class NeonHighway(GameScene):
             surf.blit(self._scaled, (ox, oy))
         else:
             pygame.transform.scale(view, surf.get_size(), surf)
+            if surf.get_flags() & pygame.SRCALPHA:      # scaling copies the view's empty alpha byte
+                surf.fill((0, 0, 0, 255), special_flags=pygame.BLEND_RGBA_MAX)
         self.draw_fx(surf)
         self._draw_hud(surf)
         self._draw_pointer_hints(surf)

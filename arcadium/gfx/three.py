@@ -28,6 +28,11 @@ import pygame
 
 Vec3 = tuple[float, float, float]
 
+# The GPU presenter while GPU effects are on (set by the app). Renderers then record what is queued
+# and the presenter draws it with OpenGL when they flush onto its frame; anywhere else (launcher
+# thumbnails, small previews) the record is replayed through the software path below.
+GPU = None
+
 _first = itemgetter(0)
 
 
@@ -438,6 +443,7 @@ class Renderer:
         self._view = IDENTITY
         self._focal = 1.0
         self.faces_drawn = 0
+        self._records = None
 
     # -- frame setup
 
@@ -449,6 +455,7 @@ class Renderer:
         self._tan_y = (self.size[1] / 2) / self._focal
         self._layers = {}
         self._shadows = []
+        self._records = [] if GPU is not None and getattr(GPU, "can_draw_3d", False) else None
 
     def to_view(self, p):
         return mat_apply(self._view, sub(p, self.camera.pos))
@@ -505,6 +512,10 @@ class Renderer:
         ``solid`` sorts the whole mesh by its centre instead of face by face, which
         keeps stacked or touching convex objects (tower floors, crates) in order.
         """
+        if self._records is not None:
+            self._records.append(("add", mesh, pos, rot, size, color, emissive, outline, layer, cull, depth_bias,
+                                  tint, solid))
+            return
         cam = self.camera
         view = self._view
         rel = (pos[0] - cam.pos[0], pos[1] - cam.pos[1], pos[2] - cam.pos[2])
@@ -589,6 +600,9 @@ class Renderer:
 
     def add_line(self, a, b, color, width=2, layer=1, fog=True):
         """3D line segment (clipped to the near plane)."""
+        if self._records is not None:
+            self._records.append(("line", a, b, color, width, layer, fog))
+            return
         va, vb = self.to_view(a), self.to_view(b)
         near = self.near
         if va[2] < near and vb[2] < near:
@@ -614,8 +628,11 @@ class Renderer:
         """Queue a custom draw callback ``draw_fn(surf, x, y, pixels_per_unit, depth)`` at a world point.
 
         Lets games draw glows, particles or billboards correctly interleaved
-        with geometry.
+        with geometry. With GPU effects on, sprites are drawn over the 3D scene, in depth order.
         """
+        if self._records is not None:
+            self._records.append(("sprite", pos, draw_fn, layer, depth_bias))
+            return
         p = self.project(pos)
         if p is None or p[2] > self.far:
             return
@@ -624,6 +641,9 @@ class Renderer:
 
     def add_shadow(self, pos, radius, alpha=80, segments=12, color=(0, 0, 0)):
         """Soft-edged blob shadow on the ground under an object (drawn after layer 0)."""
+        if self._records is not None:
+            self._records.append(("shadow", pos, radius, alpha, segments, color))
+            return
         x, y, z = pos
         pts = []
         for i in range(segments):
@@ -638,6 +658,14 @@ class Renderer:
 
     def flush(self, surf: pygame.Surface, offset=(0, 0)) -> int:
         """Sort and draw everything queued since ``begin``. Returns faces drawn."""
+        if self._records is not None:
+            records, self._records = self._records, None
+            gpu = GPU
+            if gpu is not None and surf is gpu.surface:
+                drawn = gpu.draw_3d(self, records, offset, surf)
+                if drawn is not None:
+                    return drawn
+            self._replay(records)
         ox, oy = offset
         drawn = 0
         poly = pygame.draw.polygon
@@ -666,6 +694,20 @@ class Renderer:
             self._draw_shadows(surf, ox, oy)
         self.faces_drawn = drawn
         return drawn
+
+    def _replay(self, records) -> None:
+        """Queue recorded calls through the software path (the GPU did not take them)."""
+        for rec in records:
+            kind = rec[0]
+            if kind == "add":
+                _, mesh, pos, rot, size, color, emissive, outline, layer, cull, depth_bias, tint, solid = rec
+                self.add(mesh, pos, rot, size, color, emissive, outline, layer, cull, depth_bias, tint, solid)
+            elif kind == "line":
+                self.add_line(*rec[1:])
+            elif kind == "sprite":
+                self.add_sprite(*rec[1:])
+            elif kind == "shadow":
+                self.add_shadow(*rec[1:])
 
     def _draw_shadows(self, surf, ox, oy):
         for pts, alpha, color in self._shadows:
