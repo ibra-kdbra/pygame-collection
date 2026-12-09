@@ -183,7 +183,7 @@ class Rebound(GameScene):
             title="Create" if create else "My levels",
             subtitle="Pick a slot to build a level" if create else "Play the levels you made",
             action="Edit" if create else "Play", accent=self.info.color, colors=MINIMAP_COLORS,
-            entity_colors=MINIMAP_ENTITIES, allow_empty=create)
+            entity_colors=MINIMAP_ENTITIES, allow_empty=create, share_id=self.info.id, share_title=self.info.title)
 
     def on_slot(self, slot: str, tm):
         self.slot = slot
