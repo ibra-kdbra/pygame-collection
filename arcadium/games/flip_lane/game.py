@@ -4,7 +4,8 @@ Two orbs (cyan A, pink B) are joined by a tether and always occupy opposite
 lanes. Each tap rotates the pair half a turn, swapping lanes. A coloured square
 is collected only by the orb of the same colour; a striped bar only hurts the
 orb of the same colour. Every column on the rails is generated around a
-"required side" so a safe answer always exists.
+"required side" so a safe answer always exists. A missed square cracks one of a
+few tether links; a bar that meets its own colour snaps the tether at once.
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ import pygame
 from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp
 from ...gfx import draw, theme
-from ...gfx.text import draw_text
+from ...gfx.text import draw_text, text_width
 from ...ui import hud
 from ..base import GameScene
 
@@ -31,19 +32,27 @@ SQ = 38                      # square size
 BAR_H = 40
 SPAWN_X = WIDTH + 90
 COLORS = (theme.CYAN, theme.PINK)
+LINKS = {"Easy": 3, "Hard": 2}
+HINTS = (   # first-run captions pinned to the first three columns
+    "Squares: only the orb of the same colour collects them",
+    "Tap to swap lanes so each orb meets its own colour",
+    "Striped bars hurt only the orb of the same colour",
+)
+COLOR_NAMES = ("cyan", "pink")
 PITCHES = (1.0, 1.122, 1.26, 1.498, 1.682, 2.0)   # pentatonic steps for the combo
 
 
 class Item:
-    __slots__ = ("kind", "col", "lane", "x", "w", "done")
+    __slots__ = ("kind", "col", "lane", "x", "w", "done", "cid")
 
-    def __init__(self, kind, col, lane, x, w):
+    def __init__(self, kind, col, lane, x, w, cid=0):
         self.kind = kind     # "sq" or "bar"
         self.col = col       # which orb it concerns: 0 cyan, 1 pink
         self.lane = lane     # 0 top, 1 bottom
         self.x = x
         self.w = w
         self.done = False
+        self.cid = cid       # column number, so one wrong swap costs one link, not one per square
 
 
 def _sprite(kind, col, w, h):
@@ -95,7 +104,15 @@ class FlipLane(GameScene):
         self.plan = 0                  # side the last spawned column expects
         self.items: list[Item] = []
         self.cols = 0
-        self.gap_left = 0.0
+        self.edge_x = float(SPAWN_X)   # right edge of the newest column
+        self.gap_t = 0.5               # seconds of clear rail wanted after it
+        self.chain_left = 0            # columns still to come in a quick chain
+        self.max_links = LINKS["Hard" if self.hard else "Easy"]
+        self.links = self.max_links
+        self.missed_cols = set()
+        self.crack = 0.0
+        self.taught = bool(self.data.get("taught"))
+        self.hint_cols = set()
         self.run_t = 0.0
         self.v = 260.0
         self.scroll = 0.0
@@ -109,8 +126,19 @@ class FlipLane(GameScene):
         self.dead = False
         self.orbs = [(OX, LANE_Y[0]), (OX, LANE_Y[1])]
         self.bg = draw.vgradient((WIDTH, HEIGHT), theme.mix(theme.BG, theme.VIOLET, 0.07), theme.BG)
+        self._prewarm()
         self.app.audio.warm("swap", "coin", "boom", "zap")
         self.app.audio.define("fl_miss", wave="triangle", freq=300, freq_end=150, duration=0.12, volume=0.18)
+
+    def _prewarm(self):
+        """Build every bar sprite and its glow now, so no new width causes a hitch mid-run."""
+        dummy = pygame.Surface((1, 1))
+        for col in (0, 1):
+            _sprite("sq", col, SQ, SQ)
+            draw.glow(dummy, (0, 0), int(SQ * 0.55) + 12, COLORS[col], 0.3)
+            for w in range(60, 210, 10):
+                _sprite("bar", col, w, BAR_H)
+                draw.glow(dummy, (0, 0), int(w * 0.55) + 12, COLORS[col], 0.22)
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -118,7 +146,21 @@ class FlipLane(GameScene):
         return 1 + min(4, self.combo // 5)
 
     def _difficulty(self):
+        """0..1 over the first 100 s: pattern mix and base speed."""
         return clamp(self.run_t / 100.0)
+
+    def _late(self):
+        """0..1 over the next 120 s: keeps speed and spacing tightening after the base ramp."""
+        return clamp((self.run_t - 100.0) / 120.0)
+
+    def _speed(self):
+        d, late = self._difficulty(), self._late()
+        return (340 + 380 * d + 190 * late) if self.hard else (280 + 300 * d + 150 * late)
+
+    def _chain_gap(self):
+        """Clear rail between the columns of a chain; under half a second once the run is deep."""
+        k = clamp((self.run_t - 20.0) / 230.0)
+        return (0.60 - 0.34 * k) if self.hard else (0.75 - 0.45 * k)
 
     def _lane_of(self, col, side):
         return side if col == 0 else 1 - side
@@ -132,9 +174,10 @@ class FlipLane(GameScene):
 
     # ------------------------------------------------------------------ spawning
     def _spawn_column(self):
-        d = self._difficulty()
+        d, late = self._difficulty(), self._late()
         idx = self.cols
         self.cols += 1
+        chained = self.chain_left > 0
         # first columns teach: free pickup, pickup that needs a swap, then a gate that needs a swap
         if idx == 0:
             kind, side = "harvest", self.plan
@@ -142,6 +185,11 @@ class FlipLane(GameScene):
             kind, side = "harvest", 1 - self.plan
         elif idx == 2:
             kind, side = "gate", 1 - self.plan
+        elif chained:
+            # a chain always asks for a swap, one quick swap after another
+            self.chain_left -= 1
+            side = 1 - self.plan
+            kind = random.choice(("gate", "gate", "double", "harvest"))
         else:
             flip_p = 0.6 if self.hard else 0.5
             side = 1 - self.plan if random.random() < flip_p else self.plan
@@ -149,31 +197,42 @@ class FlipLane(GameScene):
             p_harvest = 0.5 - 0.2 * d
             roll = random.random()
             kind = "double" if roll < p_double else ("harvest" if roll < p_double + p_harvest else "gate")
+            start = 20.0 if self.hard else 35.0
+            if self.run_t > start and random.random() < clamp((self.run_t - start) / 80.0) * 0.35 + 0.3 * late:
+                self.chain_left = 1 if self.run_t < 70 or random.random() < 0.5 else (2 if late < 0.5 else 3)
         self.plan = side
-        x0 = SPAWN_X
-        length = SQ
+        left = SPAWN_X
+        if not self.taught and idx < len(HINTS):
+            self.hint_cols.add(idx)
         if kind == "harvest":
-            n = 1 if idx < 3 else random.choice((1, 2, 2, 3))
+            n = 1 if idx < 3 else (random.choice((1, 1, 2)) if chained else random.choice((1, 2, 2, 3)))
             for col in (0, 1):
                 lane = self._lane_of(col, side)
                 for k in range(n):
-                    self.items.append(Item("sq", col, lane, x0 + k * 70, SQ))
+                    self.items.append(Item("sq", col, lane, left + SQ / 2 + k * 70, SQ, idx))
             length = (n - 1) * 70 + SQ
         else:
-            bw = random.randint(110, 170) + (30 if self.hard else 0)
+            # bars get shorter as the run goes on, so columns come thicker and faster
+            shrink = clamp(self.run_t / 70.0)
+            # widths come in steps of 10 so the bar sprites can be cached ahead of time
+            bw = random.randint(110 - int(45 * shrink), 170 - int(60 * shrink)) // 10 * 10 + (30 if self.hard else 0)
             length = bw
             hazards = (random.choice((0, 1)),) if kind == "gate" else (0, 1)
             for col in hazards:
                 # the bar sits in the lane where the *other* orb rides, so the right answer is safe
                 lane = 1 - self._lane_of(col, side)
-                self.items.append(Item("bar", col, lane, x0, bw))
+                self.items.append(Item("bar", col, lane, left + bw / 2, bw, idx))
             if kind == "gate":
                 col = hazards[0]
-                self.items.append(Item("sq", col, self._lane_of(col, side), x0, SQ))
-        gap_t = (1.55 - 0.85 * d) if self.hard else (2.0 - 1.0 * d)
-        if kind == "double":
-            gap_t += 0.2
-        self.gap_left = length + self.v * gap_t
+                self.items.append(Item("sq", col, self._lane_of(col, side), left + bw / 2, SQ, idx))
+        if self.chain_left > 0:
+            gap_t = self._chain_gap()
+        else:
+            gap_t = (1.55 - 0.85 * d - 0.25 * late) if self.hard else (2.0 - 1.0 * d - 0.35 * late)
+            if kind == "double":
+                gap_t += 0.2
+        self.edge_x = left + length
+        self.gap_t = gap_t
 
     # ------------------------------------------------------------------ events
     def _flip(self):
@@ -211,20 +270,39 @@ class FlipLane(GameScene):
             self.floaters.add(OX + 120, CY, f"Combo x{self.mult}", theme.AMBER, 24, 1.1, 40)
             self.flash.trigger(c, 0.1)
             self.audio.play("powerup", 0.5)
+        if self.combo % 20 == 0 and self.links < self.max_links:
+            # a long clean streak earns a cracked link back
+            self.links += 1
+            self.floaters.add(OX + 120, CY + 36, "Link mended", theme.TEXT, 18, 1.2, 36)
+            self.audio.play("pickup", 0.6, pitch=1.3)
 
     def _miss(self, it):
         it.done = True
-        if self.combo >= 3:
-            self.floaters.add(OX, LANE_Y[it.lane] - 40, "Missed", theme.TEXT_DIM, 16, 0.8)
         self.combo = 0
         self.audio.play("fl_miss", 0.8)
         self.particles.emit(OX - 30, LANE_Y[it.lane], 6, theme.TEXT_FAINT, speed=(30, 90), life=(0.3, 0.5),
                             size=(2, 3), drag=3)
+        if it.cid in self.missed_cols:
+            return
+        # one wrong swap spoils the whole column, so it costs one link
+        self.missed_cols.add(it.cid)
+        self.links -= 1
+        self.crack = 1.0
+        self.shake.add(0.25)
+        self.flash.trigger(theme.RED, 0.14)
+        self.floaters.add(OX + 160, CY, "Missed: link lost", theme.AMBER, 18, 1.0, 36)
+        if self.links <= 0:
+            self._end("The tether snapped after too many missed squares.")
 
     def _clear_gate(self, it):
         it.done = True
         self.gates += 1
         self.score += 1
+        if not self.taught and it.cid >= 2:
+            # the player has now seen the whole rule; stop captioning later runs
+            self.taught = True
+            self.data["taught"] = True
+            self.save()
         if self.gates >= 10:
             self.unlock("gate_runner")
         self._score_trophies()
@@ -234,6 +312,10 @@ class FlipLane(GameScene):
         self.audio.play("zap", 0.35, cooldown=0.05)
 
     def _die(self, i, it):
+        name = COLOR_NAMES[i]
+        self._end(f"A {name} bar caught the {name} orb.", i)
+
+    def _end(self, subtitle, i=0):
         self.dead = True
         pos = self.orbs[i]
         self.hitstop(0.09)
@@ -245,8 +327,8 @@ class FlipLane(GameScene):
         self.particles.sparks(pos[0], pos[1], theme.WHITE, 10, direction=180, spread=80)
         self.audio.play("boom")
         self.audio.play("hurt", 0.5)
-        self.game_over(stats=[("Squares", self.squares), ("Best combo", self.best_combo),
-                              ("Gates cleared", self.gates), ("Time", f"{int(self.run_t)}s")])
+        self.game_over(subtitle=subtitle, stats=[("Squares", self.squares), ("Best combo", self.best_combo),
+                                                 ("Gates cleared", self.gates), ("Time", f"{int(self.run_t)}s")])
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
@@ -258,6 +340,7 @@ class FlipLane(GameScene):
         for i in (0, 1):
             self.orb_pulse[i] = damp(self.orb_pulse[i], 0.0, 7, dt)
         self.tether_flash = damp(self.tether_flash, 0.0, 5, dt)
+        self.crack = damp(self.crack, 0.0, 3, dt)
         if self.dead:
             return
         tapped = self.input.tap() or self.input.pressed("down")
@@ -265,18 +348,19 @@ class FlipLane(GameScene):
             self.scroll += 70 * dt
             if tapped:
                 self.started = True
-                self.gap_left = 1.3 * self.v
+                self.edge_x = float(SPAWN_X)
+                self.gap_t = 0.5
                 self.audio.play("pickup", 0.5)
             return
         if tapped:
             self._flip()
         self.run_t += dt
-        d = self._difficulty()
-        self.v = (340 + 380 * d) if self.hard else (280 + 300 * d)
+        self.v = self._speed()
         move = self.v * dt
         self.scroll += move
-        self.gap_left -= move
-        if self.gap_left <= 0:
+        self.edge_x -= move
+        # spawn once the newest column has left the wanted stretch of clear rail
+        if self.edge_x + self.v * self.gap_t <= SPAWN_X:
             self._spawn_column()
         self.trail_cd -= dt
         if self.trail_cd <= 0:
@@ -345,7 +429,7 @@ class FlipLane(GameScene):
         a, b = self.orbs
         ax, ay, bx, by = a[0] + sx, a[1] + sy, b[0] + sx, b[1] + sy
         # tether: coloured gradient that jitters a little, brighter right after a swap
-        amp = 1.5 + 4.0 * self.tether_flash
+        amp = 1.5 + 4.0 * self.tether_flash + 5.0 * self.crack
         n = 10
         prev = (ax, ay)
         nxt = (bx - ax, by - ay)
@@ -357,7 +441,10 @@ class FlipLane(GameScene):
             p = (ax + nxt[0] * k + px * w, ay + nxt[1] * k + py * w)
             col = theme.mix(COLORS[0], COLORS[1], (i - 0.5) / n)
             pygame.draw.line(surf, theme.mix(theme.BG, col, 0.5), prev, p, 7)
-            pygame.draw.line(surf, theme.mix(col, theme.WHITE, 0.55 + 0.4 * self.tether_flash), prev, p, 3)
+            core = theme.mix(col, theme.WHITE, 0.55 + 0.4 * self.tether_flash)
+            # lost links redden the tether so the damage stays visible
+            core = theme.mix(core, theme.RED, min(0.7, 0.2 * (self.max_links - self.links) + 0.5 * self.crack))
+            pygame.draw.line(surf, core, prev, p, 3)
             prev = p
         # a bead runs along the tether to show it is alive
         bead = (self.time * 1.3) % 1
@@ -384,19 +471,44 @@ class FlipLane(GameScene):
             if it.x - it.w / 2 < WIDTH + 40:
                 self._draw_item(surf, it, sx, sy)
         self._draw_pair(surf, sx, sy)
+        self._draw_hints(surf)
         self.draw_fx(surf)
         self._draw_hud(surf)
+
+    def _draw_hints(self, surf):
+        """First-run captions that ride along with the first three columns."""
+        if not self.hint_cols:
+            return
+        seen = {}
+        for it in self.items:
+            if it.cid in self.hint_cols and not it.done:
+                seen.setdefault(it.cid, []).append(it.x)
+        for cid, xs in sorted(seen.items())[:1]:   # one caption at a time, so they never collide
+            msg = HINTS[cid]
+            w = text_width(msg, 14) + 32
+            # pinned between the lanes, never over the orbs or off screen
+            cx = min(max(sum(xs) / len(xs), OX + 90 + w / 2), WIDTH - 32 - w / 2)
+            tile = hud.tile(surf, pygame.Rect(0, 0, w, 32).move(round(cx - w / 2), CY - 16))
+            draw_text(surf, msg, tile.center, 14, theme.TEXT, anchor="center")
 
     def _draw_hud(self, surf):
         self.draw_score(surf, size=48)
         self.draw_best(surf, (WIDTH - 32, 32))
+        # links: filled pips are intact, hollow ones are cracked
+        lt = hud.stat(surf, pygame.Rect(32, 22, 112, 72), "Links")
+        for i in range(self.max_links):
+            cx = lt.centerx + (i - (self.max_links - 1) / 2) * 26
+            if i < self.links:
+                draw.circle(surf, theme.TEXT if self.links > 1 else theme.AMBER, (cx, lt.y + 48), 7)
+            else:
+                draw.circle(surf, theme.TEXT_FAINT, (cx, lt.y + 48), 7, 2)
         if self.combo >= 2:
             col = theme.AMBER if self.mult > 1 else theme.TEXT
-            tile = hud.stat(surf, pygame.Rect(32, 22, 120, 72), f"Combo {self.combo}", f"x{self.mult}", col, size=26)
+            tile = hud.stat(surf, pygame.Rect(156, 22, 112, 72), f"Combo {self.combo}", f"x{self.mult}", col, size=26)
+            # progress to the next multiplier sits under the tile so it never covers the value
             nxt = self.combo % 5
             for i in range(5):
-                on = i < nxt
-                draw.circle(surf, col if on else theme.SURFACE_3, (tile.x + 22 + i * 19, tile.bottom - 10), 4)
+                draw.circle(surf, col if i < nxt else theme.SURFACE_3, (tile.centerx + (i - 2) * 18, tile.bottom + 14), 4)
         if not self.started:
             # one quiet hint while waiting; the how-to-play panel has the rest
             a = 0.55 + 0.35 * math.sin(self.time * 4)

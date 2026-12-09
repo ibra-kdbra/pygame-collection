@@ -88,8 +88,8 @@ INFO = GameInfo(
     tagline="Swap two tethered orbs between lanes.",
     description="A cyan orb and a pink orb ride glowing rails, joined by a tether. Tap to swap their lanes: squares "
                 "are collected only by the orb of the same colour, while striped bars hurt only the orb of the "
-                "same colour. Read each incoming gate, flip in time, and keep your combo alive as the rails "
-                "speed up.",
+                "same colour. A bar snaps the tether at once; a missed column cracks one of your links. The rails "
+                "keep speeding up and start throwing quick swap chains, so read ahead and keep your combo alive.",
     category="arcade",
     daily=True,
     entry="game:FlipLane",

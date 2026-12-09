@@ -1,4 +1,9 @@
-"""Flutter gameplay: a lantern moth, lit pillars, drifting sparks and a day/night cycle."""
+"""Flutter gameplay: a lantern moth, lit pillars, drifting sparks and a day/night cycle.
+
+Score is gates x 10, plus small bonuses: sparks (double at night) and close calls.
+Later gates bob up and down, gusts of wind push the moth, and at night the stone
+fades away from the lantern, leaving only the lit lips to read the gap by.
+"""
 
 from __future__ import annotations
 
@@ -9,8 +14,10 @@ import pygame
 
 from ...config import HEIGHT, WIDTH
 from ...core.tween import clamp, damp, lerp
-from ...gfx import draw, theme
+from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
+from ...gfx.text import draw_text, text_width
+from ...ui import hud
 from ..base import GameScene
 from . import art
 
@@ -34,6 +41,17 @@ FAR = [(120, 88, 150), (66, 138, 170), (130, 70, 120), (16, 24, 58)]
 NEAR = [(86, 62, 118), (38, 110, 120), (84, 42, 92), (10, 16, 40)]
 GROUND = [(46, 40, 76), (24, 72, 86), (50, 28, 70), (6, 10, 26)]
 CLOUD_ALPHA = [200, 235, 190, 45]
+GATE_POINTS = 10
+NEAR_POINTS = 5
+LIP_WARM = (255, 176, 90)
+LIP_COOL = (120, 200, 255)              # moving gates glow cool so they read as different
+# tuning per mode: gap (start, fast-rate, floor), speed (start, fast-rate, cap), first gate with bobbing / wind
+TUNING = {
+    "Normal": dict(gap0=244.0, gap_fast=2.2, gap_slow=0.7, gap_min=150.0, sp0=150.0, sp_fast=2.4, sp_slow=1.0,
+                   sp_max=285.0, bob_from=14, wind_from=22, wind_a=260.0, wind_every=(6.0, 9.0)),
+    "Hard": dict(gap0=232.0, gap_fast=2.6, gap_slow=0.6, gap_min=138.0, sp0=165.0, sp_fast=3.0, sp_slow=1.2,
+                 sp_max=310.0, bob_from=8, wind_from=12, wind_a=340.0, wind_every=(4.5, 7.0)),
+}
 PHASE_NAMES = [(0.44, "Dusk"), (0.7, "Night"), (0.94, "Dawn")]
 
 
@@ -51,12 +69,16 @@ def _blend(table, phase):
 
 
 class Gate:
-    __slots__ = ("x", "gy", "gh", "passed", "margin")
+    __slots__ = ("x", "gy", "gh", "passed", "margin", "base", "amp", "omega", "phase")
 
-    def __init__(self, x, gy, gh):
+    def __init__(self, x, gy, gh, amp=0.0, omega=0.0, phase=0.0):
         self.x = x
         self.gy = gy
+        self.base = gy
         self.gh = gh
+        self.amp = amp          # how far a bobbing gate swings; 0 for a still one
+        self.omega = omega
+        self.phase = phase
         self.passed = False
         self.margin = 999.0     # closest approach so far, for the near-miss bonus
 
@@ -97,6 +119,12 @@ class Flutter(GameScene):
         self.graze_count = 0
         self.chain = 0
         self.best_chain = 0
+        self.bonus = 0
+        self.tune = TUNING["Hard" if mode == "Hard" else "Normal"]
+        self.wind_clock = random.uniform(*self.tune["wind_every"])   # counts down to the next gust
+        self.wind_state = "calm"      # calm -> warn -> gust
+        self.wind_dir = 1
+        self.wind_level = 0.0         # 0..1 strength right now
         self.phase = 0.06
         self.last_phase_name = None
         self.fall_spin = 0.0
@@ -121,18 +149,30 @@ class Flutter(GameScene):
     # ------------------------------------------------------------------ difficulty
     @property
     def gap(self) -> float:
-        return 244.0 - min(66.0, self.gate_count * 2.2)
+        """Gap height: shrinks fast for 30 gates, then keeps tightening slowly down to a floor."""
+        t, n = self.tune, self.gate_count
+        fast = min(n, 30)
+        return max(t["gap_min"], t["gap0"] - t["gap_fast"] * fast - t["gap_slow"] * max(0, n - 30))
 
     @property
     def target_speed(self) -> float:
-        return 150.0 + min(80.0, self.gate_count * 2.4)
+        t, n = self.tune, self.gate_count
+        fast = min(n, 33)
+        return min(t["sp_max"], t["sp0"] + t["sp_fast"] * fast + t["sp_slow"] * max(0, n - 33))
 
     # ------------------------------------------------------------------ world generation
     def _spawn_gates(self):
         spacing = 262.0 + min(40.0, self.gate_count)
         while self.next_x < FW + 260:
             gh = self.gap
-            margin = gh / 2 + CAP_H + 44
+            amp = omega = phase = 0.0
+            n = self.spawned
+            if n >= self.tune["bob_from"] and random.random() < clamp(0.3 + (n - self.tune["bob_from"]) * 0.02, 0, 0.7):
+                amp = random.uniform(20.0, 30.0) + min(14.0, (n - self.tune["bob_from"]) * 0.5)
+                gh += 14.0      # a bobbing gate gets a little extra room
+                omega = math.tau / random.uniform(2.6, 3.6)
+                phase = random.uniform(0, math.tau)
+            margin = gh / 2 + CAP_H + 44 + amp
             lo, hi = margin, GROUND_Y - margin
             reach = lerp(110.0, 210.0, clamp(self.gate_count / 30.0))
             if self.spawned == 0:
@@ -141,7 +181,7 @@ class Flutter(GameScene):
                 gy = clamp(self.last_gy + random.uniform(-reach, reach), lo, hi)
             if abs(gy - self.last_gy) < 40 and self.gate_count > 0:
                 gy = clamp(gy + random.choice((-1, 1)) * 70, lo, hi)
-            self.gates.append(Gate(self.next_x, gy, gh))
+            self.gates.append(Gate(self.next_x, gy, gh, amp, omega, phase))
             # a short ribbon of sparks on the way to the gate
             if self.spawned == 0 or random.random() < 0.8:
                 n = 3 if random.random() < 0.6 else 2
@@ -178,7 +218,7 @@ class Flutter(GameScene):
             self.vy = -240.0
         self.fall_spin = random.choice((-1, 1)) * 420
         self.game_over(stats=[("Gates", self.gate_count), ("Sparks", self.spark_count),
-                              ("Near misses", self.graze_count), ("Best chain", self.best_chain)])
+                              ("Near misses", self.graze_count), ("Bonus points", self.bonus)])
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
@@ -218,7 +258,8 @@ class Flutter(GameScene):
             return
         if tapped:
             self._flap()
-        self.vy = min(MAX_FALL, self.vy + GRAVITY * dt)
+        self._update_wind(dt)
+        self.vy = min(MAX_FALL, self.vy + (GRAVITY + self.wind_dir * self.tune["wind_a"] * self.wind_level) * dt)
         self.my += self.vy * dt
         if self.my < MOTH_R:               # the ceiling is soft
             self.my = MOTH_R
@@ -228,13 +269,30 @@ class Flutter(GameScene):
         dx = self.speed * dt
         for g in self.gates:
             g.x -= dx
+            if g.amp:
+                g.gy = g.base + g.amp * math.sin(g.phase + self.time * g.omega)
         for s in self.sparks:
             s[0] -= dx
         self.next_x -= dx
         self._spawn_gates()
         self._collide()
         self._ambient(dt)
-        self.score = self.gate_count + self.spark_count + self.graze_count
+        self.score = self.gate_count * GATE_POINTS + self.bonus
+
+    def _update_wind(self, dt):
+        """Gusts arrive after a one-second warning, so a push is never a surprise."""
+        if self.gate_count >= self.tune["wind_from"]:
+            self.wind_clock -= dt
+            if self.wind_clock <= 0:
+                if self.wind_state == "calm":
+                    self.wind_state, self.wind_clock = "warn", 1.0
+                    self.wind_dir = random.choice((-1, 1))
+                    self.app.audio.play("whoosh", 0.25, pitch=0.7)
+                elif self.wind_state == "warn":
+                    self.wind_state, self.wind_clock = "gust", random.uniform(1.4, 2.0)
+                else:
+                    self.wind_state, self.wind_clock = "calm", random.uniform(*self.tune["wind_every"])
+        self.wind_level = damp(self.wind_level, 1.0 if self.wind_state == "gust" else 0.0, 6, dt)
 
     def _ambient(self, dt):
         self.trail_t -= dt
@@ -289,7 +347,7 @@ class Flutter(GameScene):
     def _passed_gate(self, g: Gate):
         x, y = FX + MOTH_X, self.my
         self.app.audio.play("score", 0.4, pitch=1.0 + min(self.gate_count, 20) * 0.015)
-        self.floaters.add(x + 40, y - 50, "+1", theme.WHITE, 20, 0.8, 50)
+        self.floaters.add(x + 40, y - 50, f"+{GATE_POINTS}", theme.WHITE, 20, 0.8, 50)
         self.unlock("first_gate")
         if self.gate_count >= 25:
             self.unlock("gate_runner")
@@ -297,22 +355,25 @@ class Flutter(GameScene):
             self.unlock("night_flier")
         if 0 < g.margin < 11:
             self.graze_count += 1
+            self.bonus += NEAR_POINTS
             if self.graze_count >= 3:
                 self.unlock("close_shave")
-            self.floaters.add(x + 56, y - 78, "Close! +1", theme.AMBER, 15, 0.9, 40)
+            self.floaters.add(x + 56, y - 78, f"Close! +{NEAR_POINTS}", theme.AMBER, 15, 0.9, 40)
             self.particles.sparks(x + 8, y, theme.AMBER, 10, direction=0, spread=180)
             self.app.audio.play("zap", 0.4)
             self.flash.trigger(theme.AMBER, 0.08)
 
     def _collect_spark(self, s):
         self.spark_count += 1
+        value = 2 if self.night > 0.5 else 1     # lanterns are worth more in the dark
+        self.bonus += value
         self.chain += 1
         self.best_chain = max(self.best_chain, self.chain)
         if self.chain >= 10:
             self.unlock("spark_trail")
         x, y = FX + s[0], s[1]
         self.particles.burst(x, y, (255, 230, 150), 8, 0.6, colors=[(255, 230, 150), theme.WHITE, theme.CYAN])
-        self.floaters.add(x, y - 24, "+1", (255, 236, 170), 16, 0.7, 50)
+        self.floaters.add(x, y - 24, f"+{value}", (255, 236, 170), 16, 0.7, 50)
         self.app.audio.play("pickup", 0.55, pitch=1.0 + min(self.chain, 10) * 0.06, cooldown=0.04)
 
     # ------------------------------------------------------------------ cached backdrops
@@ -424,22 +485,39 @@ class Flutter(GameScene):
         body = art.pillar_body()
         cap_up = art.pillar_cap(False)
         cap_dn = art.pillar_cap(True)
+        night = self.night
         for g in self.gates:
             if g.x < -CAP_W or g.x > FW + CAP_W:
                 continue
             top = g.gy - g.gh / 2
             bot = g.gy + g.gh / 2
             x = FX + g.x + ox
+            # at night the stone fades with distance from the lantern; the lit lips stay bright,
+            # so the gap itself is always readable
+            fade = night * 0.85 * clamp((g.x - MOTH_X - 90) / 220.0)
+            body.set_alpha(int(255 * (1.0 - fade)))
             hb = int(top - CAP_H)
             if hb > 0:
                 surf.blit(body, (x - PW / 2, oy), (0, body.get_height() - hb, PW, hb))
             surf.blit(cap_dn, (x - CAP_W / 2, top - CAP_H + oy))
             surf.blit(body, (x - PW / 2, bot + CAP_H + oy), (0, 0, PW, GROUND_Y - bot - CAP_H + 10))
             surf.blit(cap_up, (x - CAP_W / 2, bot + oy))
-            # warm light spills from the lit lips into the gap
-            glow = 0.18 + 0.06 * math.sin(self.time * 3 + g.x * 0.02)
-            draw.glow(surf, (x, top - 2 + oy), 52, (255, 176, 90), glow)
-            draw.glow(surf, (x, bot + 2 + oy), 52, (255, 176, 90), glow)
+            # warm light spills from the lit lips into the gap; bobbing gates glow cool
+            glow = 0.18 + 0.06 * math.sin(self.time * 3 + g.x * 0.02) + 0.14 * fade
+            lip = LIP_COOL if g.amp else LIP_WARM
+            draw.glow(surf, (x, top - 2 + oy), 52, lip, glow)
+            draw.glow(surf, (x, bot + 2 + oy), 52, lip, glow)
+            if g.amp:
+                self._draw_bob_marks(surf, x, top - CAP_H + oy, bot + CAP_H + oy)
+        body.set_alpha(255)
+
+    @staticmethod
+    def _draw_bob_marks(surf, x, top_edge, bot_edge):
+        """Small up/down arrows on the stone mark a gate that bobs (shape, not just colour)."""
+        for y, up in ((top_edge - 20, True), (bot_edge + 20, False)):
+            d = -1 if up else 1
+            pts = [(x, y - 7 * d), (x - 7, y + 3 * d), (x + 7, y + 3 * d)]
+            pygame.draw.polygon(surf, LIP_COOL, pts)
 
     def _draw_sparks(self, surf, ox, oy):
         sprite = art.spark_sprite(8)
@@ -465,8 +543,32 @@ class Flutter(GameScene):
         surf.blit(img, img.get_rect(center=(round(x), round(y))))
 
     def _draw_hud(self, surf):
-        self.draw_side_panels(surf, FIELD, [("Sparks", self.spark_count), ("Near misses", self.graze_count),
-                                            ("Gates", self.gate_count)])
+        self.draw_side_panels(surf, FIELD, [("Gates", self.gate_count), ("Bonus", f"+{self.bonus}")])
         self.draw_score(surf, center=(FX + FW // 2, 78), size=56)
+        self._draw_wind(surf)
         if not self.started:
             self.draw_prompt(surf, "Tap, click or press Space", 560)
+            draw_text(surf, "Each gate scores 10. Sparks and close calls add a bonus.", (FX + FW // 2, 596), 13,
+                      theme.TEXT_DIM, anchor="center")
+
+    def _draw_wind(self, surf):
+        """Streaks and a label while the wind blows; a fainter version during the warning second."""
+        if self.wind_state == "calm" or self.dead:
+            return
+        gusting = self.wind_state == "gust"
+        up = self.wind_dir < 0
+        label = ("Updraft" if up else "Downdraft") + ("" if gusting else " soon")
+        w = text_width(label, 14) + 56
+        tile = hud.tile(surf, pygame.Rect(FX + FW // 2 - w // 2, 124, w, 30))
+        icons.draw_icon(surf, "up" if up else "down", (tile.x + 22, tile.centery), 14, theme.TEXT)
+        draw_text(surf, label, (tile.x + 38, tile.centery), 14, theme.TEXT if gusting else theme.TEXT_DIM,
+                  anchor="midleft")
+        if self.reduced_motion:
+            return
+        a = 1.0 if gusting else 0.45
+        col = theme.mix(theme.BG, (210, 226, 255), a * 0.5)
+        for k in range(9):
+            sx = FX + 30 + (k * 53) % (FW - 60)
+            span = 120 + (k % 3) * 40
+            y = (k * 131 + self.time * (-420 if up else 420)) % (FH + span) - span
+            pygame.draw.line(surf, col, (sx, y), (sx, y + span * 0.5), 1)
