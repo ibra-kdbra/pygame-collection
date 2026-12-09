@@ -72,6 +72,7 @@ class WordRescue(GameScene):
         self.score_shown = 0.0
         self.words_solved = 0
         self.perfect = 0
+        self.perfect_run = 0           # consecutive words solved without a wrong letter
         self.longest = 0
         self.hints_total = 0
         self.guesses = 0
@@ -261,8 +262,17 @@ class WordRescue(GameScene):
         self.hud_pop = 1.0
         self.words_solved += 1
         self.longest = max(self.longest, len(self.word))
+        self.unlock("first_word")
+        if self.words_solved >= 8:
+            self.unlock("streak_8")
         if self.wrong_count == 0:
             self.perfect += 1
+            self.perfect_run += 1
+            self.unlock("no_misses")
+            if self.perfect_run >= 3:
+                self.unlock("perfect_3")
+        else:
+            self.perfect_run = 0
         self.target_top = FULL_TOP - 34
         n = len(self.letters)
         for i in range(n):

@@ -178,6 +178,15 @@ class Twofold(GameScene):
         if not L.can_move(self.grid):
             self.state = "over"
             self.finish_pending = 0.9
+        top = max((m[1].value for m in mv.merges), default=0)
+        if top >= 128:
+            self.unlock("tile_128")
+        if top >= 2048 and self.mode == "4x4":
+            self.unlock("tile_2048")
+        if top >= self.goal:
+            self.unlock("goal")
+            if self.undos_left == UNDOS:
+                self.unlock("goal_no_undo")
         if any(m[1].value >= self.goal for m in mv.merges) and not self.reached:
             self.reached = True
             self.state = "won"

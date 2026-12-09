@@ -91,9 +91,9 @@ INFO = GameInfo(
     order=31,
     year_style="Inertia rock-shooter",
     achievements=[
-        Achievement("first_crack", "First crack", "Shoot a rock and watch it split."),
+        Achievement("first_crack", "Rock splitter", "Shoot a rock and watch it split."),
         Achievement("small_target", "Small target", "Shoot down a small saucer in Classic."),
-        Achievement("clean_sweep", "Clean sweep", "Clear wave 6 or later without losing a ship in Classic."),
-        Achievement("full_multiplier", "Full multiplier", "Reach the x5.0 multiplier in Zen."),
+        Achievement("clean_sweep", "Rock steady", "Clear wave 6 or later without losing a ship in Classic."),
+        Achievement("full_multiplier", "Zen gunner", "Reach the x5.0 multiplier in Zen."),
     ],
 )

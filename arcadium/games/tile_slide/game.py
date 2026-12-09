@@ -177,6 +177,7 @@ class TileSlide(GameScene):
         self.clock = 0.0
         self.clock_running = False
         self.par_moves = 0
+        self.peeked = False         # peeking during play voids the no-peek trophy
         self.missing = 1.0          # visibility of the last tile while the puzzle is complete
         self.solved_t = 0.0
         self.gap_pulse = 0.0
@@ -286,6 +287,15 @@ class TileSlide(GameScene):
         score = self._potential()
         self.score = score
         self.score_shown = float(score)
+        self.unlock("restored")
+        if self.n == 3 and self.clock < 30:
+            self.unlock("quick_3x3")
+        if self.n >= 4 and self.moves <= self.par_moves:
+            self.unlock("par_moves")
+        if self.n >= 4 and not self.peeked:
+            self.unlock("no_peek")
+        if self.n == 5:
+            self.unlock("big_picture")
         stats = [("Time", fmt_time(self.clock)), ("Moves", self.moves), ("Par moves", self.par_moves),
                  ("Par time", fmt_time(PAR_TIME[self.n]))]
         self.game_over(score, won=True, title="Picture restored", subtitle=f"{self.n} x {self.n} puzzle solved",
@@ -332,6 +342,8 @@ class TileSlide(GameScene):
         want_peek = mouse_peek or inp.key_held(pygame.K_h) or inp.held("confirm")
         self.btn_peek.press = 1.0 if want_peek else self.btn_peek.press
         self.peek = damp(self.peek, 1.0 if want_peek and self.state != "solved" else 0.0, 18, dt)
+        if want_peek and self.state == "play":
+            self.peeked = True
         if self.state == "intro":
             on_button = any(b.rect.collidepoint(inp.mouse_pos) for b in self.buttons)
             wants = inp.tap() or any(inp.pressed(a) for a in ("left", "right", "up", "down"))

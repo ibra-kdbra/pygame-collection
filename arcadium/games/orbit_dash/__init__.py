@@ -50,6 +50,6 @@ INFO = GameInfo(
         Achievement("first_contact", "First contact", "Reach the outer target once."),
         Achievement("close_call", "Close call", "Graze a hazard without hitting it."),
         Achievement("in_rhythm", "In rhythm", "Collect 10 targets in a row."),
-        Achievement("hard_nerves", "Nerves of steel", "Score 40 in Hard."),
+        Achievement("hard_nerves", "Hard orbit", "Score 40 in Hard."),
     ],
 )

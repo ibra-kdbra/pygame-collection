@@ -159,6 +159,7 @@ class CrateCourier(GameScene):
         self.won_t = 0.0
         self.walked = 0.0
         self.stars_earned = 0
+        self.hinted = False                 # a hint voids the clean-clear trophy for this attempt
         self.path_preview: list = []
         self._preview_key = None
 
@@ -324,6 +325,7 @@ class CrateCourier(GameScene):
         self.done[str(self.idx)] = {"stars": best_stars, "moves": best_moves}
         self.save()
         self.score = self.total_stars()
+        self._award_trophies(e)
         for g in self.lv.goals:
             cx, cy = self._screen(*(v + 0.5 for v in self._tile(g)))
             self.particles.burst(cx, cy, theme.GREEN, 8, 0.7, glow=False, colors=[theme.GREEN, theme.AMBER, theme.WHITE])
@@ -339,6 +341,17 @@ class CrateCourier(GameScene):
         stats = [("Moves", self.moves), ("Pushes", self.pushes), ("Par", e["par"]), ("Undos", self.undos)]
         self.game_over(self.score, won=True, title=title, subtitle=sub, stats=stats, delay=1.5,
                        next_action=(lambda: self.load_level(nxt)) if nxt is not None else None, next_label="Next level")
+
+    def _award_trophies(self, e):
+        self.unlock("first_level")
+        if all(self.is_done(j) for j in range(PER_CHAPTER)):
+            self.unlock("dock_cleared")
+        if sum(1 for v in self.done.values() if int(v.get("stars", 0)) >= 3) >= 10:
+            self.unlock("gold_10")
+        if e["chapter"] == 2 and self.undos == 0 and not self.hinted:
+            self.unlock("hub_clean")
+        if all(self.is_done(j) for j in range(len(LEVELS))):
+            self.unlock("all_cleared")
 
     @staticmethod
     def _chapter_range(i):
@@ -408,6 +421,7 @@ class CrateCourier(GameScene):
         if self.state != "play":
             return
         self.hint_on = True
+        self.hinted = True
         self.hint_msg = ""
         self.app.audio.play("toggle", 0.4)
         self._hint_refresh()

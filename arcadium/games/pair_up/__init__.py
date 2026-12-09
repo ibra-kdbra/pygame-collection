@@ -5,7 +5,7 @@ import math
 import pygame
 
 from ...gfx import draw, theme
-from ..base import GameInfo
+from ..base import Achievement, GameInfo
 
 _PAIRS = [(theme.PINK, "circle"), (theme.CYAN, "diamond"), (theme.AMBER, "triangle")]
 # (card index, flip up at, flip down at); None keeps the card face up until the loop resets
@@ -94,4 +94,10 @@ INFO = GameInfo(
     order=10,
     replaces="Memory Puzzle",
     year_style="Memory matching",
+    achievements=[
+        Achievement("cleared", "All paired", "Clear any board."),
+        Achievement("streak_5", "Sharp eye", "Match 5 pairs in a row."),
+        Achievement("quick_normal", "Quick study", "Clear a Normal board in under 60 seconds."),
+        Achievement("hard_tidy", "Photographic memory", "Clear a Hard board in 38 moves or fewer."),
+    ],
 )

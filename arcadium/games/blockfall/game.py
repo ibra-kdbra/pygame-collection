@@ -323,8 +323,12 @@ class Blockfall(GameScene):
         had_b2b = self.b2b and difficult
         self.b2b = difficult
         self.lines += n
+        self.unlock("first_line")
         if n == 4:
             self.quads += 1
+            self.unlock("quad")
+        if tspin == "full":
+            self.unlock("t_spin")
         colors = {1: theme.CYAN, 2: theme.GREEN, 3: theme.AMBER, 4: theme.PINK}
         col = theme.VIOLET if tspin else colors[n]
         sub = f"+{pts:,}"
@@ -368,12 +372,14 @@ class Blockfall(GameScene):
         self.clear_rows = []
         self.state = "play"
         if not any(any(r) for r in self.grid):
+            self.unlock("all_clear")
             bonus = 1500 * self.level
             self._award(bonus, "All clear", theme.AMBER)
             self.flash.trigger(theme.AMBER, 0.25)
             self.audio.play("win", 0.8)
             self.particles.burst(BX + BW / 2, BY + BH * 0.6, theme.AMBER, 24, 1.4)
         if not self.ultra and self.lines >= MARATHON_GOAL:
+            self.unlock("marathon_done")
             self._finish(True, "Marathon complete")
             return
         self._spawn()
