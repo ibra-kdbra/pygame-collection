@@ -31,14 +31,15 @@ def thumbnail(surf, t):
 INFO = GameInfo(
     id="orbit_dash",
     title="Orbit Dash",
-    tagline="Thread the needle between orbiting hazards.",
-    description="Dash from the hub to the glowing target on the outer ring, then snap back. Hazards circle on every "
-                "ring and some of them reverse each time you tap. Time it right, chain near misses, and keep the "
-                "streak alive as the rings speed up.",
+    tagline="Aim, time the gap, dash through the rings.",
+    description="An aim line sweeps round the hub. Tap as it lights up a target and the rider dashes out and snaps "
+                "back through the rings of hazards. Near targets are safe and pay little, far ones cross every "
+                "ring and pay more, and squeezing past a hazard earns a thread bonus once you are home. Let a "
+                "target expire too often and the run ends.",
     category="arcade",
     daily=True,
     entry="game:OrbitDash",
-    controls=[("Space / Click / Tap", "Dash to the target"), ("Esc / P", "Pause")],
+    controls=[("Space / Click / Tap", "Dash along the aim line"), ("Esc / P", "Pause")],
     color=theme.PINK,
     thumbnail=thumbnail,
     modes=["Normal", "Hard"],
@@ -47,9 +48,10 @@ INFO = GameInfo(
     replaces="Arc Dash",
     year_style="One-tap timing game",
     achievements=[
-        Achievement("first_contact", "First contact", "Reach the outer target once."),
+        Achievement("first_contact", "First contact", "Collect a target."),
         Achievement("close_call", "Close call", "Graze a hazard without hitting it."),
         Achievement("in_rhythm", "In rhythm", "Collect 10 targets in a row."),
-        Achievement("hard_nerves", "Hard orbit", "Score 40 in Hard."),
+        Achievement("needle", "Eye of the needle", "Bank a +3 thread bonus on one dash.", secret=True),
+        Achievement("hard_nerves", "Hard orbit", "Score 60 in Hard."),
     ],
 )

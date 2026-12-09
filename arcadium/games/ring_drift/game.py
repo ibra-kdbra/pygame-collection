@@ -2,7 +2,11 @@
 
 The rider circles a ring and a tap reverses its direction. The rider's colour
 (and shape) is the dot it needs next; collecting it advances the colour cycle.
-Wrong dots break the chain, sweeping arcs cost a life.
+Grabbing a wrong dot breaks the combo and lights a hazard arc on the spot, so a
+mistake makes the ring more crowded; sweeping arcs cost a life.
+
+The run keeps changing: sweepers arrive early, dots start to drift, a fourth
+shape joins the cycle, then wide and twin sweepers appear.
 """
 
 from __future__ import annotations
@@ -19,17 +23,23 @@ from ...gfx.text import draw_text, draw_vtext
 from ...ui import hud
 from ..base import GameScene
 
-CX, CY = WIDTH // 2, 376
+CX, CY = WIDTH // 2, 392
 R = 214
 BAND = 11
 RIDER_R = 13
 DOT_R = 13
 HIT = 0.125                      # angular reach for pickups (radians)
-COLORS = (theme.CYAN, theme.PINK, theme.AMBER)
-STAR = 3
+COLORS = (theme.CYAN, theme.PINK, theme.AMBER, theme.GREEN)
+STAR = 4
 STAR_COL = (255, 232, 140)
 PITCHES = (1.0, 1.122, 1.26, 1.498, 1.682, 2.0)
 TAU = math.tau
+DRIFT_AT = 30.0                  # seconds in when dots start to drift
+WIDE_AT = 75.0                   # wide sweepers
+TWIN_AT = 105.0                  # twin sweepers
+RAMP = 240.0                     # seconds over which speeds reach their top value
+MAX_MISTAKE_ARCS = 2
+HARD_GOAL = 100                  # score for the Hard trophy (mistake arcs make Hard runs shorter than they were)
 
 
 def adiff(a, b):
@@ -37,13 +47,16 @@ def adiff(a, b):
 
 
 def shape(surf, kind, x, y, r, col):
-    """Colour-blind friendly: every colour has its own shape (circle, diamond, triangle, star)."""
+    """Colour-blind friendly: every colour has its own shape (circle, diamond, triangle, square, star)."""
     if kind == 0:
         draw.circle(surf, col, (x, y), r)
     elif kind == 1:
         draw.polygon(surf, col, [(x, y - r * 1.25), (x + r * 1.05, y), (x, y + r * 1.25), (x - r * 1.05, y)])
     elif kind == 2:
         draw.polygon(surf, col, [(x, y - r * 1.2), (x + r * 1.15, y + r * 0.85), (x - r * 1.15, y + r * 0.85)])
+    elif kind == 3:
+        h = r * 0.95
+        draw.polygon(surf, col, [(x - h, y - h), (x + h, y - h), (x + h, y + h), (x - h, y + h)])
     else:
         draw.polygon(surf, col, draw.star_points((x, y), r * 1.35, r * 0.6, 5))
 
@@ -53,27 +66,29 @@ def pos_on_ring(a, radius=R):
 
 
 class Dot:
-    __slots__ = ("ang", "kind", "age", "life")
+    __slots__ = ("ang", "kind", "age", "life", "drift")
 
-    def __init__(self, ang, kind, life):
+    def __init__(self, ang, kind, life, drift=0.0):
         self.ang = ang
         self.kind = kind
         self.age = 0.0
         self.life = life
+        self.drift = drift
 
 
 class Sweeper:
     """A red arc that travels around the ring. It telegraphs before turning deadly."""
 
-    __slots__ = ("ang", "width", "speed", "age", "tele", "life")
+    __slots__ = ("ang", "width", "speed", "age", "tele", "life", "mistake")
 
-    def __init__(self, ang, width, speed, life):
+    def __init__(self, ang, width, speed, life, tele=1.4, mistake=False):
         self.ang = ang
         self.width = width
         self.speed = speed
         self.age = 0.0
-        self.tele = 1.4
+        self.tele = tele
         self.life = life
+        self.mistake = mistake      # lit by a wrong pickup rather than by the clock
 
     @property
     def armed(self):
@@ -90,6 +105,7 @@ class RingDrift(GameScene):
         self.dir = 1
         self.omega = 0.55
         self.need = 0
+        self.ncol = 3                # shapes in the cycle; a fourth joins later
         self.dots: list[Dot] = []
         self.sweepers: list[Sweeper] = []
         self.combo = 0
@@ -101,11 +117,11 @@ class RingDrift(GameScene):
         self.dot_cd = 0.0
         self.sweep_cd = 0.0
         self.collected = 0
+        self.wrong = 0
         self.stars = 0
-        self.flipped_once = False
         self.squash = 0.0
         self.mult_pop = 0.0
-        self.shift = 0.0
+        self.need_pop = 0.0
         self.history: list[tuple[float, float]] = []
         self.hist_cd = 0.0
         self.bg = self._build_bg()
@@ -136,10 +152,13 @@ class RingDrift(GameScene):
         return 1 + min(5, self.combo // 3)
 
     def _difficulty(self):
-        return clamp(self.run_t / 150.0)
+        return clamp(self.run_t / RAMP)
 
     def _speed(self):
-        return (2.0 if self.hard else 1.65) + 0.7 * self._difficulty()
+        return (1.9 if self.hard else 1.65) + 0.7 * self._difficulty()
+
+    def _fourth_at(self):
+        return 40.0 if self.hard else 55.0
 
     def _free_angle(self, margin=0.5):
         for _ in range(16):
@@ -155,14 +174,25 @@ class RingDrift(GameScene):
 
     def _spawn_dot(self, initial=False):
         kinds = [d.kind for d in self.dots]
+        nxt = (self.need + 1) % self.ncol
         if self.need not in kinds:
             kind = self.need
-        elif not initial and self.run_t > 12 and random.random() < 0.07 and STAR not in kinds:
+        elif nxt not in kinds:
+            kind = nxt                    # the one after next is always on the ring, so there is a route to plan
+        elif not initial and self.run_t > 12 and random.random() < 0.08 and STAR not in kinds:
             kind = STAR
         else:
-            kind = random.randrange(3)
+            # mostly the shapes that are wanted soon, so the ring is not a wall of wrong dots
+            kind = random.choices(range(self.ncol), [4 if i == self.need else 3 if i == nxt else 2
+                                                      for i in range(self.ncol)])[0]
         life = 11.0 - 3.0 * self._difficulty()
-        dot = Dot(self._free_angle(), kind, life)
+        drift = 0.0
+        if kind == STAR and self.run_t > 20:
+            drift = random.choice((-1, 1)) * 0.45         # a star on the move is worth the chase
+            life = 8.0
+        elif self.run_t > DRIFT_AT and random.random() < 0.4:
+            drift = random.choice((-1, 1)) * random.uniform(0.15, 0.3)
+        dot = Dot(self._free_angle(), kind, life, drift)
         if initial:
             dot.ang = self.angle + 1.0 + len(self.dots) * 1.9
         self.dots.append(dot)
@@ -171,14 +201,22 @@ class RingDrift(GameScene):
         d = self._difficulty()
         width = random.uniform(0.55, 0.85) + (0.1 if self.hard else 0)
         speed = (0.55 + 0.45 * d + (0.2 if self.hard else 0)) * random.choice((-1, 1))
+        life = random.uniform(8, 11)
         a = self.angle + random.choice((-1, 1)) * random.uniform(1.4, 2.6)
-        self.sweepers.append(Sweeper(a, width, speed, random.uniform(8, 11)))
+        roll = random.random()
+        if self.run_t >= TWIN_AT and roll < 0.25:
+            # two arcs half a turn apart: the gaps are narrower and move together
+            self.sweepers.append(Sweeper(a, width, speed, life))
+            self.sweepers.append(Sweeper(a + math.pi, width, speed, life))
+        elif self.run_t >= WIDE_AT and roll < 0.5:
+            self.sweepers.append(Sweeper(a, random.uniform(1.3, 1.6), speed * 0.6, life))
+        else:
+            self.sweepers.append(Sweeper(a, width, speed, life))
         self.audio.play("charge", 0.25, cooldown=0.3)
 
     # ------------------------------------------------------------------ events
     def _flip(self):
         self.dir = -self.dir
-        self.flipped_once = True
         self.squash = 1.0
         x, y = pos_on_ring(self.angle)
         self.audio.play("swap", 0.5, pitch=1.0 if self.dir > 0 else 0.84)
@@ -203,7 +241,8 @@ class RingDrift(GameScene):
             gain = self.mult
             col = COLORS[dot.kind]
             self.audio.play("coin", 0.7, pitch=PITCHES[(self.combo - 1) % 6])
-            self.need = (self.need + 1) % 3
+            self.need = (self.need + 1) % self.ncol
+            self.need_pop = 1.0
         self.collected += 1
         old_mult = self.mult
         self.best_combo = max(self.best_combo, self.combo)
@@ -212,9 +251,11 @@ class RingDrift(GameScene):
             self.unlock("star_catcher")
         else:
             self.unlock("first_match")
+            if dot.kind == 3:
+                self.unlock("fourth_shape")
         if self.mult >= 6:
             self.unlock("full_chain")
-        if self.hard and self.score >= 300:
+        if self.hard and self.score >= HARD_GOAL:
             self.unlock("hard_300")
         self.chain = self._chain_time()
         self.particles.burst(x, y, col, 12, 0.9, colors=[col, theme.WHITE])
@@ -225,14 +266,17 @@ class RingDrift(GameScene):
             self.floaters.add(CX, CY - 120, f"Multiplier x{self.mult}", theme.AMBER, 22, 1.1, 30)
 
     def _wrong(self, dot):
+        """A wrong shape: the combo breaks and the spot flares into a hazard arc that now patrols the ring."""
+        self.wrong += 1
         x, y = pos_on_ring(dot.ang)
-        if self.combo >= 3:
-            self.floaters.add(x * 0.9 + CX * 0.1, y * 0.9 + CY * 0.1, "Wrong shape", theme.RED, 16, 0.9)
+        self.floaters.add(x * 0.9 + CX * 0.1, y * 0.9 + CY * 0.1, "Wrong shape", theme.RED, 16, 0.9)
         self.combo = 0
         self.chain = 0.0
         self.audio.play("error", 0.6)
-        self.shake.add(0.08)
-        self.particles.burst(x, y, theme.TEXT_DIM, 6, 0.5)
+        self.shake.add(0.12)
+        self.particles.burst(x, y, theme.RED, 10, 0.7, colors=[theme.RED, theme.TEXT_DIM])
+        if sum(s.mistake for s in self.sweepers) < (1 if self.run_t < 40 else MAX_MISTAKE_ARCS):
+            self.sweepers.append(Sweeper(dot.ang, 0.55, random.choice((-1, 1)) * 0.4, 4.0, tele=1.3, mistake=True))
 
     def _hurt(self):
         self.lives -= 1
@@ -262,6 +306,7 @@ class RingDrift(GameScene):
             return
         self.squash = damp(self.squash, 0.0, 9, dt)
         self.mult_pop = damp(self.mult_pop, 0.0, 6, dt)
+        self.need_pop = damp(self.need_pop, 0.0, 7, dt)
         if self.dead:
             return
         tapped = self.input.tap() or self.input.pressed("down")
@@ -281,12 +326,20 @@ class RingDrift(GameScene):
         self.omega = damp(self.omega, self.dir * self._speed(), 14, dt)
         self.angle = (self.angle + self.omega * dt) % TAU
         self._record(dt)
+        if self.ncol == 3 and self.run_t >= self._fourth_at():
+            self.ncol = 4
+            self.floaters.add(CX, CY + 120, "A fourth shape joins the cycle", theme.WHITE, 20, 2.0, 24)
+            self.audio.play("powerup", 0.6)
+            self.flash.trigger(COLORS[3], 0.15)
         if self.combo and self.chain > 0:
             self.chain -= dt
             if self.chain <= 0:
                 self.combo = 0
                 self.floaters.add(CX, CY - 120, "Chain lost", theme.TEXT_DIM, 16, 0.9)
-        # dots
+        self._step_dots(dt)
+        self._step_sweepers(dt)
+
+    def _step_dots(self, dt):
         self.dot_cd -= dt
         want = 4 + min(3, int(self.run_t // 40))
         if len(self.dots) < want and self.dot_cd <= 0:
@@ -295,6 +348,7 @@ class RingDrift(GameScene):
         keep = []
         for d in self.dots:
             d.age += dt
+            d.ang = (d.ang + d.drift * dt) % TAU
             if d.age > d.life:
                 x, y = pos_on_ring(d.ang)
                 self.particles.burst(x, y, theme.TEXT_FAINT, 6, 0.4)
@@ -307,7 +361,6 @@ class RingDrift(GameScene):
                 continue
             keep.append(d)
         self.dots = keep
-        self._step_sweepers(dt)
 
     def _record(self, dt):
         self.hist_cd -= dt
@@ -319,11 +372,12 @@ class RingDrift(GameScene):
 
     def _step_sweepers(self, dt):
         d = self._difficulty()
-        first = 6.0 if self.hard else 10.0
-        cap = min(4, 1 + int((self.run_t - first) // 35)) if self.run_t > first else 0
+        first = 10.0 if self.hard else 14.0
+        regular = sum(not s.mistake for s in self.sweepers)
+        cap = min(6, 1 + int((self.run_t - first) // 28)) if self.run_t > first else 0
         self.sweep_cd -= dt
-        if len(self.sweepers) < cap and self.sweep_cd <= 0:
-            self.sweep_cd = max(3.5, 8.0 - 4 * d)
+        if regular < cap and self.sweep_cd <= 0:
+            self.sweep_cd = max(2.8, 7.0 - 4 * d)
             self._spawn_sweeper()
         alive = []
         for s in self.sweepers:
@@ -394,11 +448,15 @@ class RingDrift(GameScene):
                 continue
             col = STAR_COL if d.kind == STAR else COLORS[d.kind]
             wanted = d.kind == need or d.kind == STAR
-            r = DOT_R * pop * (1.1 + 0.12 * math.sin(self.time * 7) if wanted else 0.9)
-            draw.glow(surf, (x, y), 30 if wanted else 22, col, 0.45 if wanted else 0.2)
             if wanted:
-                draw.circle(surf, (*col, 120), (x, y), r + 8 + 2 * math.sin(self.time * 7), 2)
-            shape(surf, d.kind, x, y, r, col if wanted else theme.mix(col, theme.BG, 0.3))
+                # the dot to grab: big, bright, ringed and pulsing
+                r = DOT_R * pop * (1.3 + 0.1 * math.sin(self.time * 7))
+                draw.glow(surf, (x, y), 36, col, 0.55)
+                draw.circle(surf, theme.WHITE, (x, y), r + 6 + 2 * math.sin(self.time * 7), 2)
+                shape(surf, d.kind, x, y, r, col)
+            else:
+                # everything else is smaller and dull: touching it lights a hazard
+                shape(surf, d.kind, x, y, DOT_R * pop * 0.78, theme.mix(col, theme.BG, 0.55))
 
     def _draw_rider(self, surf):
         if self.dead:
@@ -435,17 +493,27 @@ class RingDrift(GameScene):
         draw_vtext(surf, f"x{self.mult}", (CX, CY - 12), size, col, anchor="center", weight=1.2)
         draw_vtext(surf, "COMBO " + str(self.combo), (CX, CY + 28), 10, theme.TEXT_FAINT, anchor="center",
                    weight=1.05)
-        # colour order: the lit shape is the one to grab now
-        for i in range(3):
-            x = CX + (i - 1) * 42
-            y = CY + 138
+
+    def _draw_need(self, surf):
+        """The shape to grab, large and under the score, with the cycle it belongs to."""
+        n = self.ncol
+        gap = 58
+        w = 142 + (n - 1) * gap
+        tile = hud.tile(surf, pygame.Rect(CX - w // 2, 92, w, 56))
+        draw_vtext(surf, "GRAB", (tile.x + 18, tile.centery), 10, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
+        x0 = tile.x + 104
+        for i in range(n):
+            x, y = x0 + i * gap, tile.centery
             on = i == self.need
             c = COLORS[i]
             if on:
-                draw.circle(surf, theme.WHITE, (x, y), 18, 2)
-            shape(surf, i, x, y, 10 if on else 7, c if on else theme.mix(c, theme.BG, 0.55))
-            if i < 2:
-                pygame.draw.polygon(surf, theme.TEXT_FAINT, [(x + 21, y - 4), (x + 27, y), (x + 21, y + 4)])
+                r = 14 + 3 * self.need_pop
+                draw.circle(surf, theme.WHITE, (x, y), r + 8, 2)
+                shape(surf, i, x, y, r, c)
+            else:
+                shape(surf, i, x, y, 8, theme.mix(c, theme.BG, 0.6))
+            if i < n - 1:
+                pygame.draw.polygon(surf, theme.TEXT_FAINT, [(x + 25, y - 4), (x + 31, y), (x + 25, y + 4)])
 
     def _draw_hud(self, surf):
         self.draw_score(surf, size=48)
@@ -455,8 +523,11 @@ class RingDrift(GameScene):
         for i in range(self.max_lives):
             icons.draw_icon(surf, "heart" if i < self.lives else "heart_outline", (56 + i * 36, 44), 24,
                             theme.RED if i < self.lives else theme.TEXT_FAINT)
+        self._draw_need(surf)
         if not self.started:
             a = 0.55 + 0.35 * math.sin(self.time * 4)
-            draw_text(surf, "Tap to reverse direction", (CX, CY - 150), 14, theme.mix(theme.BG, theme.TEXT_DIM, a),
+            draw_text(surf, "Tap to reverse direction", (CX, CY + 110), 14, theme.mix(theme.BG, theme.TEXT_DIM, a),
                       anchor="center")
-            self.draw_prompt(surf, "Tap or press Space to start", y=HEIGHT - 52)
+            draw_text(surf, "Grab the shape shown above. A wrong one lights a hazard.", (CX, CY + 132), 14,
+                      theme.mix(theme.BG, theme.TEXT_DIM, a), anchor="center")
+            self.draw_prompt(surf, "Tap or press Space to start", y=HEIGHT - 44)

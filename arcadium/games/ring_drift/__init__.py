@@ -57,11 +57,11 @@ def thumbnail(surf, t):
 INFO = GameInfo(
     id="ring_drift",
     title="Ring Drift",
-    tagline="Ride the ring, match the colours.",
-    description="Glide around a glowing ring and tap to reverse direction. Your colour shows which dot to grab "
-                "next: take the right one and the cycle moves on, touch the wrong one and your multiplier "
-                "breaks. Rotating hazards sweep the ring, so time your turns, chase golden stars and keep the "
-                "chain alive.",
+    tagline="Ride the ring, match the shapes.",
+    description="Glide around a glowing ring and tap to reverse direction. The shape shown under the score is the "
+                "dot to grab next: take it and the cycle moves on, touch a wrong one and the combo breaks and a "
+                "hazard arc lights on the spot. Sweeping arcs cost lives, dots start to drift, a fourth shape joins "
+                "the cycle and wide and twin sweepers follow. Chase golden stars and keep the chain alive.",
     category="arcade",
     daily=True,
     entry="game:RingDrift",
@@ -74,9 +74,10 @@ INFO = GameInfo(
     replaces="Qircle Rush",
     year_style="Orbital colour chaser",
     achievements=[
-        Achievement("first_match", "Colour matched", "Collect a dot that matches your colour."),
+        Achievement("first_match", "Colour matched", "Collect a dot that matches your shape."),
         Achievement("star_catcher", "Star catcher", "Collect a golden star."),
         Achievement("full_chain", "Six-fold drift", "Reach the x6 multiplier."),
-        Achievement("hard_300", "Hard drift", "Score 300 in Hard."),
+        Achievement("fourth_shape", "Square one", "Collect a square dot once the fourth shape joins."),
+        Achievement("hard_300", "Hard drift", "Score 100 in Hard."),
     ],
 )
