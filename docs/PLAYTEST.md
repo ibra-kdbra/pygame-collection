@@ -100,6 +100,87 @@ stayed under 10 ms at the 99th percentile.
 | Tile Slide | The score starts high and counts down, so it reads as points already won. | Labelled "Score if solved now". |
 | Patience | The Stock and Waste counts ran together into one label. | Split by a divider. |
 
+## Reworks
+
+Each rework came with its own tests (`tests/test_rework_<game>.py`) and was
+measured with the same kind of bots before and after. The bot figures are
+from those runs.
+
+### Flip Lane
+
+The game stopped getting harder after about 100 seconds, and a miss cost
+nothing but the combo. A bot reacting within 0.1-0.4 s survived five
+minutes on both modes without breaking a combo.
+
+- Speed, gaps and bar length keep tightening past 100 s, and quick chains of
+  two or three swaps appear from 35 s (20 s on Hard).
+- The tether has three links (two on Hard). A missed column cracks one, a
+  20-square streak mends one, and losing the last ends the run.
+- The first run teaches the colour rule with captions pinned to the first
+  three columns.
+- That bot now lasts 158-176 s on Easy and 111-144 s on Hard. A bot
+  reacting within 0.1 s still survives five minutes, so the late patterns
+  stay fair.
+
+### Flutter
+
+The score mixed gates, sparks and near misses into one number, and the gap
+stopped narrowing around gate 30: a simple tracking bot was still alive at
+five minutes with 223 gates in four of five runs.
+
+- Gates score 10 and the bonuses are labelled: sparks +1 (+2 at night),
+  near misses +5.
+- New Normal and Hard modes. Gaps and speed keep tightening after gate 30.
+- Bobbing gates (marked with arrows), wind gusts with a one-second warning,
+  and a night phase where only the lit lips of each gap stay visible.
+- The tracking bot now dies at 70-83 s with 48-58 gates. A look-ahead
+  planner still survives five minutes on Normal.
+
+### Dune Runner
+
+Jumps pressed just before landing were lost, the drone rule ("slide under")
+did not match the hitboxes, and the game had nothing new after a minute.
+
+- A jump pressed up to 0.12 s before landing fires on touchdown, with 0.08 s
+  of coyote time.
+- High blue drones are ducked and low amber skimmers are jumped, with their
+  own sprites, arrow markers and first-time captions.
+- From about 60 s: steady speed creep, tighter spacing, drone pairs, double
+  and triple hops, and from 100 s sinkholes that need a held jump.
+- A rule bot with 0.04 s timing noise used to never die after the first
+  minute; now 3 of 12 runs end between 140 and 230 s. With perfect timing
+  it still survives 400 s.
+
+### Lantern Maze
+
+A and D turned instead of strafing, turning was slow, and the maze stopped
+growing at floor 12 while the oil drain kept rising, so bot runs almost
+always ended within one floor of each other.
+
+- A/D strafe, the arrows or Q/E turn faster, and Space turns around. Mouse
+  and touch walk on hold, steer by dragging and turn at the screen edges.
+- Floor 1 always shows a crystal and teaches crystals and the portal's hum,
+  which is panned toward the portal and rises as you get closer.
+- Mazes keep growing; later floors add loops, pillared halls and dark
+  floors. Oil drain stops rising at floor 16.
+- In the bot model, a depth-first sweep now reaches floor 11 in Explorer
+  (was 7) and runs end anywhere across four or five floors instead of one.
+  The floor trophies moved up to match (10 in Explorer, 6 in Hardcore).
+
+### Neon Highway
+
+Crashes did not cost time, and the checkpoint clock was so loose that a
+crude bot crashing about ten times was still alive at five minutes with
+47-72 s to spare.
+
+- Each crash costs 3 s, rising to 5 s, and the clock tightens every stage.
+- Bends show a warning with the speed to hold, worked out from the car's
+  physics, and the first stage opens with a sharp bend to teach it.
+- Optional auto-throttle (C), and Endless scores points with a multiplier
+  for chains of close passes.
+- A checkpoint reached after the clock ran out no longer adds time.
+- The same bots now run out of time on stages 4-5 (244-335 s).
+
 ## Notes for later
 
 Findings not acted on yet, kept so they are not lost:
