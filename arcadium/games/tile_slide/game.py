@@ -586,7 +586,7 @@ class TileSlide(GameScene):
         self._chip(surf, (self.board.right - 75, 54), "Moves", str(self.moves))
         draw_vtext(surf, f"{int(round(self.score_shown)):,}", (WIDTH // 2, 46), 38, theme.TEXT, anchor="center",
                    weight=1.2, shadow=True)
-        draw_vtext(surf, "SCORE", (WIDTH // 2, 82), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
+        draw_vtext(surf, "SCORE IF SOLVED NOW", (WIDTH // 2, 82), 10, theme.TEXT_FAINT, anchor="center", weight=1.05)
         txt, icon = self._status()
         w = measure(txt, 13, 1.1) + 58
         rect = pygame.Rect(0, 0, w, 28)
