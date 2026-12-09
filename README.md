@@ -104,7 +104,8 @@ The full catalogue with modes and controls is in [docs/GAMES.md](docs/GAMES.md).
 - **Low-poly 3D and pseudo-3D** games built on a small flat-shaded renderer, a raycaster
   and a classic road projector, all in plain Python.
 - **Level editor.** Platformers ship with an in-game editor: paint tiles, place objects,
-  undo/redo, play-test instantly and keep up to three levels per game.
+  undo/redo, play-test instantly and keep up to three levels per game. Share a level as a
+  short text code and paste a friend's code to play theirs.
 - **Accessible by default.** Reduced motion, screen-shake and particle settings, colour
   never used as the only cue, scalable fullscreen and readable text sizes.
 - **Fast.** Cached rendering keeps every screen within a few milliseconds per frame on a

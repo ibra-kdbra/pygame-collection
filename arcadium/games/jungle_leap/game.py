@@ -378,12 +378,13 @@ class JungleLeap(GameScene):
             self.picker = SlotPicker(self.app, self.store, load_map, self._open_slot, title="Create",
                                      subtitle="Pick a slot to build a level. Everything saves automatically.",
                                      action="Edit", accent=ACCENT, colors=MINIMAP_COLORS,
-                                     entity_colors=MINIMAP_ENTITIES)
+                                     entity_colors=MINIMAP_ENTITIES, share_id=self.info.id,
+                                     share_title=self.info.title)
         else:
             self.picker = SlotPicker(self.app, self.store, load_map, self._play_slot, title="My levels",
                                      subtitle="Play the levels you built. Scores are not recorded.", action="Play",
                                      accent=ACCENT, colors=MINIMAP_COLORS, entity_colors=MINIMAP_ENTITIES,
-                                     allow_empty=False)
+                                     allow_empty=False, share_id=self.info.id, share_title=self.info.title)
 
     def _open_slot(self, slot: str, m: TileMap | None):
         m = m or blank_level()

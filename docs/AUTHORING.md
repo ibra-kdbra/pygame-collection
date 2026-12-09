@@ -374,3 +374,8 @@ self.editor = TileEditor(self.app, tilemap, palette, title="Slot 1", accent=INFO
   `on_pause_request(self) -> bool` on the scene and return True after switching back.
   In normal play return False so the standard pause menu opens.
 * Test runs never submit scores (`game_over(..., submit=False)` or just return to the editor).
+* Pass `share_id=INFO.id, share_title=INFO.title` to `SlotPicker` to let players share
+  levels: C copies the selected slot as a code like `ARC1-rebound-eNrt...` (zlib,
+  base64url and a CRC-32, see `arcadium/core/sharecode.py`) and V pastes one into a free
+  slot. A pasted code is only data: it goes through the same `load_fn` as a saved level,
+  so keep that function strict.
