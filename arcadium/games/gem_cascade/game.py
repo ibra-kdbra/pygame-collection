@@ -81,7 +81,7 @@ class GemCascade(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.mode = mode if mode in MODES else "Timed"
-        self.rng = random.Random()
+        self.rng = random.Random(random.getrandbits(32))
         self.backdrop = Backdrop(colors=(theme.VIOLET, theme.CYAN, theme.PINK), blob_strength=0.2, seed=5)
         self.grid = B.random_board(self.rng, Piece)
         self.phase = "intro"          # intro | idle | swap | back | clear | fall | shuffle | end

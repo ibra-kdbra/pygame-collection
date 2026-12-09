@@ -72,7 +72,7 @@ class FourUp(GameScene):
         self.two_player = self.cfg is None
         self.names = ["Player 1", "Player 2"] if self.two_player else ["You", "CPU"]
         self.backdrop = Backdrop(colors=(theme.BLUE, theme.PINK, theme.AMBER), blob_strength=0.2, seed=13)
-        self.rng = random.Random()
+        self.rng = random.Random(random.getrandbits(32))
         self.tt: dict = {}
         self.plate = art.build_plate(L.W, L.H, CELL, RADIUS, PAD)
         for p in (0, 1):

@@ -61,6 +61,7 @@ INFO = GameInfo(
                 "the light shrinks. Learn the potions, outsmart eight creatures and two bosses, and escape alive. "
                 "Daily mode shares one dungeon per day.",
     category="action",
+    daily='Daily',
     entry="game:LanternDepths",
     controls=[("Arrows / WASD", "Move and attack"), ("Q E Z C", "Diagonals"), ("Space", "Wait a turn"),
               ("G", "Pick up"), ("I / 1-8", "Pack / use item"), ("M", "Map"), ("Tap", "Walk or attack"),

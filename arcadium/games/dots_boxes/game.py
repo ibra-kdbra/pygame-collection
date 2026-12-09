@@ -67,7 +67,7 @@ class DotsBoxes(GameScene):
         self.humans = {1, 2} if self.two_player else {1}
         self.names = {1: "Player 1", 2: "Player 2"} if self.two_player else {1: "You", 2: "CPU"}
         self.backdrop = Backdrop(colors=(theme.VIOLET, theme.CYAN, theme.AMBER), seed=5)
-        self.rng = random.Random()
+        self.rng = random.Random(random.getrandbits(32))
         self.board = Board(self.n)
         self.g = self.board.g
         self.cell = 124 if self.n == 4 else 84

@@ -79,6 +79,7 @@ INFO = GameInfo(
     tagline="Glide, turn and shoot rocks that split apart.",
     description="Glide an inertia ship through a wrap-around field and shoot rocks that split into smaller rocks. Beware sloppy big saucers and deadly small ones. Zen is a calm three-minute session with no saucers.",
     category="arcade",
+    daily=True,
     entry="game:AstroDrift",
     controls=[("Arrows / WASD", "Turn and thrust"), ("Space / J", "Fire"), ("K / Shift", "Hyperspace jump"),
               ("Mouse / touch", "Aim at pointer, hold to thrust and fire"), ("Esc / P", "Pause")],

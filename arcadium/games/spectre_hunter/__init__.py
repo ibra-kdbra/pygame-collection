@@ -70,6 +70,7 @@ INFO = GameInfo(
                 "and light the lanterns along the way. Face a boss spectre at the end of every third stage, or run the "
                 "Endless course as far as you can.",
     category="action",
+    daily='Endless',
     entry="game:SpectreHunter",
     controls=[("Arrows / A D", "Run"), ("Up / W / X / K", "Jump, climb ladders"), ("Down / S", "Climb down, drop through"),
               ("Space / J / Z / Click", "Fire, hold to charge"), ("Esc / P", "Pause")],

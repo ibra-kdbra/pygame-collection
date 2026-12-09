@@ -99,6 +99,7 @@ INFO = GameInfo(
                 "pickup when it gets hectic. Classic walls kill, Wrap lets you slip through the edges, and Maze "
                 "throws shifting obstacle layouts in your way.",
     category="classic",
+    daily=True,
     entry="game:Serpent",
     controls=[("Arrows / WASD", "Steer"), ("Click / Tap", "Turn toward point"), ("Swipe", "Turn that way"),
               ("Esc / P", "Pause")],

@@ -110,6 +110,7 @@ INFO = GameInfo(
                 "wipes a whole colour. Cascades pile up multipliers, and the board reshuffles itself when you run "
                 "out of moves. Race the clock, count your swaps, or relax in Zen.",
     category="puzzle",
+    daily='Moves',
     entry="game:GemCascade",
     controls=[("Drag / Swipe", "Swap with a neighbour"), ("Click / Tap", "Pick a gem, then a neighbour"),
               ("Arrows / WASD", "Move cursor (or swap when picked)"), ("Enter / Space", "Pick up / put down a gem"),

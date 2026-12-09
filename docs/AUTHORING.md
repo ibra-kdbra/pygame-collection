@@ -44,8 +44,48 @@ INFO = GameInfo(
     replaces="Arc Dash",              # legacy title it replaces (docs only), or None
     year_style="One-tap timing game", # short genre note shown in the launcher
     short_title="",                   # optional shorter name if the title is too long for a card
+    daily=False,                      # daily challenge: False = not in the rotation,
+                                      #   True = default mode, "Endless" = that mode
+    achievements=[                    # 3-5 trophies, see "Trophies" below
+        Achievement("first_orbit", "Liftoff", "Pass your first gate."),
+        Achievement("score_50", "Steady hands", "Score 50 in Normal."),
+        Achievement("no_dash", "Coasting", "Score 10 without dashing.", secret=True),
+    ],
 )
 ```
+
+`Achievement` comes from `..base` too.
+
+### Trophies
+
+Award one from the scene with `self.unlock("first_orbit")`. It is safe to call
+every frame (only the first call counts), the toast and sound are handled for
+you, and `self.unlocked(id)` tells you whether the player already has it.
+
+- Mix them: one a new player earns in the first minute, one or two that need
+  skill, one that rewards mastery or an unusual way to play. `secret=True`
+  hides the description until it is earned.
+- Title: sentence case, no full stop, at most 26 characters. Description: one
+  sentence ending in a full stop, at most 72 characters, saying exactly what
+  to do ("Clear 10 lines in one run.", not "Get good.").
+- Unlock at the moment it happens, not on the results screen, and never for
+  something the player cannot see. Every id used in code must be declared in
+  `INFO` (a test checks this).
+
+### Daily challenge
+
+Games with `daily` set join the daily rotation: once a day every player gets
+the same game, mode and seed. The framework seeds the global `random` module
+before your scene is built, so a daily run is reproducible as long as the
+game's randomness comes from `random`:
+
+- Use `random.random()`, `random.choice(...)` and friends, or a private
+  generator made with `random.Random(random.getrandbits(32))`.
+- Never `random.Random()` with no argument, `time.time()` or `id(...)` as a
+  seed; those ignore the daily seed (a test fails on `random.Random()`).
+- Join only if a run is a fair, self-contained contest: endless, scored, and
+  over in a few minutes. Level-based games, versus modes and pure two-player
+  games stay out.
 
 ## 2. The scene (`game.py`)
 
@@ -85,6 +125,8 @@ Provided by `GameScene` (see `arcadium/games/base.py`):
 | `self.hitstop(0.05)` / `self.frozen` | freeze-frame on big impacts |
 | `self.game_over(score=None, won=False, title=None, subtitle="", stats=[(label, value)], next_action=None, next_label="Next")` | ends the run, saves the best score, shows the results screen. Use `next_action` for "Next level". |
 | `self.best` | best score for this mode (or `None`) |
+| `self.unlock(id)` / `self.unlocked(id)` | award one of this game's trophies / check whether it is earned |
+| `self.daily` | the `DailyChallenge` this run plays, or `None` |
 | `self.data` | per-game JSON dict persisted automatically (unlocked levels, options). Call `self.save()` after changing it. JSON types only. |
 | `self.restart()` / `self.quit_to_menu()` | flow |
 | `pause_actions(self)` | override to add up to two pause-menu entries: `[("Level select", "grid", fn)]` |
@@ -223,7 +265,7 @@ from ...config import WIDTH, HEIGHT, CENTER        # logical canvas is 1280x720
 **Code**
 - Frame-rate independent: every speed is per second and multiplied by `dt`.
 - No per-frame allocation of big surfaces; no `pygame.font.Font(...)` in loops; cache shapes.
-- Use `random`, never anything time-seeded that breaks tests. No threads, no files, no network.
+- Use `random` (see "Daily challenge"), never anything time-seeded. No threads, no files, no network.
 - Keep code original. The legacy folders may be read **only to understand the game concept**;
   never copy code, names, text or assets from them.
 - Short docstrings and comments in plain English. Comments explain *why*, not *what*.

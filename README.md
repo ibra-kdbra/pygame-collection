@@ -84,6 +84,11 @@ The full catalogue with modes and controls is in [docs/GAMES.md](docs/GAMES.md).
 
 - **One launcher for everything.** Animated previews, categories, search, favourites,
   per-mode best scores, play time and a consistent pause / results / how-to-play flow.
+- **A daily challenge.** One game, one mode and one seed a day, the same for every
+  player, with today's best, a streak and a 14-day history. Press T in the launcher.
+- **Trophies and a profile.** Every game has its own trophies, plus collection-wide ones
+  for exploring, streaks and personal bests. Press P for play time, most-played games,
+  recent bests and the trophy case.
 - **Every input works everywhere.** Keyboard, mouse, touch and gamepads (Xbox,
   PlayStation, Switch layouts) are mapped to the same actions; the on-screen hints follow
   the device you are using.
@@ -113,6 +118,7 @@ The full catalogue with modes and controls is in [docs/GAMES.md](docs/GAMES.md).
 | Main action | Space / Enter | Click / tap | A |
 | Pause | Esc / P | Pause on focus loss | Start |
 | Restart | R | Results screen | Back |
+| Daily challenge / profile | T / P | Launcher header | Back / — |
 | Fullscreen / FPS / screenshot | F11 / F3 / F12 | Settings | — |
 
 Each game lists its own controls on its card and in its pause menu.

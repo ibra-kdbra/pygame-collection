@@ -52,7 +52,7 @@ class _Music:
         self.name = name
         self.channel = channel
         self.audio = audio
-        self.gen = music.stream(name, audio.rate, seed=random.randrange(1 << 30))
+        self.gen = music.stream(name, audio.rate, seed=random.Random().randrange(1 << 30))
         self.ready: deque = deque()
         self.started = False
         self.level = 0.0

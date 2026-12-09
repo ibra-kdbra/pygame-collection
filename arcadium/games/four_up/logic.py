@@ -190,7 +190,7 @@ class Search:
         self.pos, self.mask, self.moves = board.pos, board.mask, board.moves
         self.max_depth = max_depth
         self.tt = tt if tt is not None else {}
-        self.rng = rng or random.Random()
+        self.rng = rng or random.Random(random.getrandbits(32))
         self.nodes = 0
         self.depth = 1
         self.reached = 0

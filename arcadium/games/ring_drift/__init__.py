@@ -63,6 +63,7 @@ INFO = GameInfo(
                 "breaks. Rotating hazards sweep the ring, so time your turns, chase golden stars and keep the "
                 "chain alive.",
     category="arcade",
+    daily=True,
     entry="game:RingDrift",
     controls=[("Space / Click / Tap", "Reverse direction (also Up / Down)"), ("Esc / P", "Pause")],
     color=theme.VIOLET,

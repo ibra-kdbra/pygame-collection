@@ -110,6 +110,7 @@ INFO = GameInfo(
     tagline="Twin-stick shooter on a grid that bends.",
     description="Move and aim separately in a glowing arena whose grid ripples with every blast. Chasers, pinwheels, splitters, snakes and gravity wells arrive behind spawn rings. Collect geoms for a multiplier and save a smart bomb.",
     category="arcade",
+    daily=True,
     entry="game:NeonArena",
     controls=[("WASD / left stick", "Move"), ("Mouse or arrow keys", "Aim and fire"), ("Space / right click", "Smart bomb"),
               ("Touch: two thumbs", "Left stick moves, right stick aims"), ("Esc / P", "Pause")],

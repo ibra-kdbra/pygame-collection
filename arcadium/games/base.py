@@ -24,6 +24,20 @@ from ..gfx.particles import FloatingText, Particles
 from ..gfx.text import draw_paragraph, draw_text, draw_vtext, fit_vtext
 
 
+@dataclass(frozen=True)
+class Achievement:
+    """A trophy a game can award with ``self.unlock(id)``.
+
+    Titles are short and sentence case; the description says exactly what to do.
+    ``secret`` trophies show as "Hidden" until earned.
+    """
+
+    id: str
+    title: str
+    description: str
+    secret: bool = False
+
+
 @dataclass
 class GameInfo:
     id: str
@@ -47,6 +61,9 @@ class GameInfo:
     replaces: str | None = None          # legacy game this title replaces (docs only)
     year_style: str = ""                 # genre/era note shown in the launcher
     short_title: str = ""                # optional shorter name for small launcher cards
+    achievements: list = field(default_factory=list)   # [Achievement(...), ...]
+    daily: bool | str = False            # daily challenge: False = not in the rotation, True = default mode,
+                                         # or the mode name to play
     package: str = ""
 
     @property
@@ -57,6 +74,19 @@ class GameInfo:
         mod_name, _, cls_name = self.entry.partition(":")
         module = importlib.import_module(f"{self.package}.{mod_name}")
         return getattr(module, cls_name)
+
+    def achievement(self, ach_id: str) -> Achievement | None:
+        for a in self.achievements:
+            if a.id == ach_id:
+                return a
+        return None
+
+    @property
+    def daily_mode(self) -> str | None:
+        """The mode the daily challenge plays (None for a game without modes)."""
+        if isinstance(self.daily, str):
+            return self.daily
+        return self.modes[self.default_mode] if self.modes else None
 
     def ranks_higher(self, mode: str | None = None) -> bool:
         """Whether a bigger score is better in ``mode``."""
@@ -135,6 +165,7 @@ class GameScene(Scene):
         self._results_delay = 0.0
         self.play_time = 0.0
         self._freeze = 0.0
+        self.daily = None          # the DailyChallenge when this run is today's challenge (set by the app)
 
     # ------------------------------------------------------------------ persistence
     @property
@@ -144,6 +175,13 @@ class GameScene(Scene):
 
     def save(self) -> None:
         self.app.storage.mark_dirty()
+
+    def unlock(self, ach_id: str) -> bool:
+        """Award one of this game's trophies. Safe to call every frame; returns True the first time."""
+        return self.app.progress.unlock(self.info, ach_id)
+
+    def unlocked(self, ach_id: str) -> bool:
+        return self.app.progress.has(self.info.id, ach_id)
 
     @property
     def best(self):
@@ -165,6 +203,7 @@ class GameScene(Scene):
         new_best = False
         if submit:
             new_best = self.app.storage.submit(self.info.id, score, self.mode, self.info.ranks_higher(self.mode))
+        self.app.progress.run_finished(self, score, new_best, submitted=submit)
         self._results = dict(score=score, won=won, title=title or ("Victory" if won else "Game over"),
                              subtitle=subtitle, stats=stats or [], new_best=new_best,
                              best=self.app.storage.best(self.info.id, self.mode), next_action=next_action,
@@ -172,7 +211,7 @@ class GameScene(Scene):
         self._results_delay = delay
 
     def restart(self) -> None:
-        self.app.launch(self.info, self.mode, replace=True)
+        self.app.launch(self.info, self.mode, replace=True, daily=self.daily)
 
     def quit_to_menu(self) -> None:
         self.app.back_to_hub()

@@ -52,6 +52,7 @@ INFO = GameInfo(
                 "low drones and race the sunset into a starry night. Some say typing certain words mid-run does "
                 "something strange.",
     category="arcade",
+    daily=True,
     entry="game:DuneRunner",
     controls=[("Space / Up / W", "Jump (hold for higher)"),
               ("Down / S", "Duck, or drop fast in the air"),

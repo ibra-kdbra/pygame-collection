@@ -56,7 +56,7 @@ class HandDuel(GameScene):
         self.elements = mode == "Elements"
         self.pool = gestures(mode)
         self.wheel_order = WHEEL["Elements" if self.elements else "Classic"]
-        self.rng = random.Random()
+        self.rng = random.Random(random.getrandbits(32))
         self.mind = Mind(self.pool, self.rng)
         self.backdrop = Backdrop(colors=(theme.PINK, theme.CYAN, theme.VIOLET), seed=2)
         self.points = {"you": 0, "cpu": 0}

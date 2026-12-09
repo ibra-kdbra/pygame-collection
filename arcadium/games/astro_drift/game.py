@@ -72,7 +72,7 @@ class AstroDrift(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.zen = mode == "Zen"
-        self.rnd = random.Random()
+        self.rnd = random.Random(random.getrandbits(32))
         self.lives = 3
         self.next_life = EXTRA_LIFE_EVERY
         self.wave = 0

@@ -42,11 +42,11 @@ def tile(surf, rect, alpha: int = 228, color=theme.SURFACE) -> pygame.Rect:
     return rect
 
 
-def stat(surf, rect, label: str, value=None, color=theme.TEXT, size: float = 22) -> pygame.Rect:
-    """A tile with a small caps label over a value (centred)."""
+def stat(surf, rect, label: str, value=None, color=theme.TEXT, size: float = 22, fill=None) -> pygame.Rect:
+    """A tile with a small caps label over a value (centred). ``fill`` gives an opaque tile colour."""
     from ..gfx.text import fit_vtext
 
-    rect = tile(surf, rect)
+    rect = tile(surf, rect) if fill is None else tile(surf, rect, 255, fill)
     draw_vtext(surf, str(label).upper(), (rect.centerx, rect.y + 18), 10, theme.TEXT_FAINT, anchor="center",
                weight=1.05)
     if value is not None:

@@ -53,7 +53,7 @@ class Blockfall(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.ultra = mode == "Ultra"
-        self.rng = random.Random()
+        self.rng = random.Random(random.getrandbits(32))
         self.bag = L.Bag(self.rng)
         self.grid = L.new_grid()
         self.piece: L.Piece | None = None

@@ -54,6 +54,7 @@ INFO = GameInfo(
                 "the higher your multiplier climbs, but bouncing balls will punish the tip, so pick your moment "
                 "to turn.",
     category="arcade",
+    daily=True,
     entry="game:SpinCycle",
     controls=[("Space / Click / Tap", "Reverse spin (also Up / Down)"), ("Esc / P", "Pause")],
     color=theme.LIME,

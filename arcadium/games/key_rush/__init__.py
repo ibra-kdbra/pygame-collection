@@ -66,6 +66,7 @@ INFO = GameInfo(
                 "arrow keys or a tap, and every hit plays the next note of a classic tune. Miss a tile or tap an "
                 "empty lane and the music stops. Classic speeds up forever, Zen gives you 30 seconds, Rush starts fast.",
     category="arcade",
+    daily=True,
     entry="game:KeyRush",
     controls=[("D F J K  /  1 2 3 4", "Hit a lane"), ("Arrow keys", "Left, down, up, right"),
               ("Click / tap a lane", "Hit that lane"), ("Esc / P", "Pause")],

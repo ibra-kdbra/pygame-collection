@@ -36,6 +36,7 @@ INFO = GameInfo(
                 "ring and some of them reverse each time you tap. Time it right, chain near misses, and keep the "
                 "streak alive as the rings speed up.",
     category="arcade",
+    daily=True,
     entry="game:OrbitDash",
     controls=[("Space / Click / Tap", "Dash to the target"), ("Esc / P", "Pause")],
     color=theme.PINK,

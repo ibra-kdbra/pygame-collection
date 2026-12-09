@@ -105,6 +105,7 @@ INFO = GameInfo(
                 "to push the whole line, or use the arrow keys. Peek at the finished artwork when you are lost, "
                 "switch on tile numbers if you like, and beat the par moves and par time for a high score.",
     category="puzzle",
+    daily='4x4',
     entry="game:TileSlide",
     controls=[("Click / Tap", "Slide a tile (and its line)"), ("Arrows / WASD", "Move a tile into the gap"),
               ("H / Space (hold)", "Peek at the picture"), ("N", "Toggle tile numbers"), ("T", "Change picture"),

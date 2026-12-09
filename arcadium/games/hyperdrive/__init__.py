@@ -77,6 +77,7 @@ INFO = GameInfo(
                 "pillars, corridors and moving gates, graze obstacles for near-miss bonuses and grab glowing orbs "
                 "for a burst of boost. Every thirty seconds the sector changes colour and brings a new pattern.",
     category="3d",
+    daily=True,
     entry="game:Hyperdrive",
     controls=[("← → / A D", "Steer"), ("Mouse", "Move to steer"), ("Touch", "Hold left or right half"),
               ("Esc / P", "Pause")],

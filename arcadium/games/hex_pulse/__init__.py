@@ -67,6 +67,7 @@ INFO = GameInfo(
     description="You are a tiny triangle circling a beating hexagon. Walls close in, each with a gap or two: spin left "
                 "or right to slip through. Survive as the world speeds up and the patterns get meaner.",
     category="arcade",
+    daily=True,
     entry="game:HexPulse",
     controls=[("Left / Right  ·  A / D", "Rotate around the hexagon"),
               ("Hold left / right side", "Mouse or touch steering"),

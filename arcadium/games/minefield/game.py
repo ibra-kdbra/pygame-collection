@@ -142,7 +142,7 @@ class Minefield(GameScene):
         super().__init__(app, info, mode)
         self.cols, self.rows, self.mines = SIZES.get(mode or "Beginner", SIZES["Beginner"])
         self.backdrop = Backdrop(colors=(theme.ORANGE, theme.VIOLET, theme.CYAN), seed=9)
-        self.rng = random.Random()
+        self.rng = random.Random(random.getrandbits(32))
         self.field = Field(self.cols, self.rows, self.mines, self.rng)
         self.cell = int(min(56, (WIDTH - 64) // self.cols, (HEIGHT - 176) // self.rows))
         self.bw, self.bh = self.cols * self.cell, self.rows * self.cell
