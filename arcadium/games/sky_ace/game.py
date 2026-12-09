@@ -427,6 +427,7 @@ class SkyAce(GameScene):
         self._wipe_bullets(e.x, e.y, 1200, score=False)
         self.audio.play("boom", 1.0)
         self.shake.add(0.8)
+        self.shockwave(e.x, e.y, 1.4)
         self.hitstop(0.12)
         self.flash.trigger(theme.WHITE, 0.35)
 
@@ -645,6 +646,7 @@ class SkyAce(GameScene):
         self._explode(e.x, e.y, 2.4, theme.AMBER)
         self._explode(e.x, e.y, 1.8, theme.RED)
         self.shake.add(0.9)
+        self.shockwave(e.x, e.y, 2.0)
         self.flash.trigger(theme.WHITE, 0.35, 3.0)
         self.audio.play("boom", 1.0)
         self.audio.play("win", 0.5)

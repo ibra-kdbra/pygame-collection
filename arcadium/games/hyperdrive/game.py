@@ -329,6 +329,7 @@ class Hyperdrive(GameScene):
         px, py = self._screen(self.x, 0.8, 0.0) or (WIDTH / 2, HEIGHT * 0.7)
         self.hitstop(0.09)
         self.shake.add(0.85)
+        self.shockwave(px, py, 1.5)
         self.flash.trigger(WHITE, 0.4)
         self.audio.play("explode")
         self.audio.play("boom", 0.8)

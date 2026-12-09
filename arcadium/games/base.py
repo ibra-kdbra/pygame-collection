@@ -65,6 +65,7 @@ class GameInfo:
     daily: bool | str = False            # daily challenge: False = not in the rotation, True = default mode,
                                          # or the mode name to play
     old_modes: dict = field(default_factory=dict)  # renamed modes {"old name": "new name"}: saved bests move over
+    post_fx: dict = field(default_factory=dict)    # GPU effect settings over the category's, see gfx/gpu.py
     package: str = ""
 
     @property
@@ -191,6 +192,13 @@ class GameScene(Scene):
     @property
     def reduced_motion(self) -> bool:
         return bool(self.app.settings["reduced_motion"])
+
+    def shockwave(self, x: float, y: float, strength: float = 1.0) -> None:
+        """A ripple through the picture from (x, y), when GPU effects are on (otherwise nothing)."""
+        gpu = getattr(self.app, "gpu", None)
+        if gpu is not None and not self.reduced_motion:
+            ox, oy = self.shake.offset
+            gpu.shockwave(x + ox, y + oy, strength)
 
     # ------------------------------------------------------------------ flow
     def game_over(self, score=None, *, won: bool = False, title: str | None = None, subtitle: str = "",

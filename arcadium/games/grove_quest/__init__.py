@@ -63,6 +63,7 @@ INFO = GameInfo(
                 "Cut brush, solve crystal and plate puzzles, win a sling, bomb seeds, a dash cloak and a key ring, "
                 "then face the Blightroot. Defeat it and the colour returns. Progress is saved.",
     category="action",
+    post_fx={'bloom': 0.3, 'threshold': 0.85, 'white': 0.05, 'saturation': 1.05},
     entry="game:GroveQuest",
     controls=[("WASD / Arrows", "Move"), ("Space / J", "Attack, talk, open"), ("K / X", "Use selected item"),
               ("Q / E", "Cycle items"), ("Tab / M", "Map"), ("Drag left, buttons right", "Mouse and touch"),

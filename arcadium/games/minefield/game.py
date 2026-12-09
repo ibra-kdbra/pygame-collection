@@ -361,6 +361,8 @@ class Minefield(GameScene):
                             end_size=1.6, kind="ring", drag=0)
         self.audio.play("explode", 0.7 if big else 0.4, pitch=self.rng.choice((0.85, 1.0, 1.15)), cooldown=0.0 if big else 0.05)
         self.shake.add(0.05 if not big else 0.0)
+        if big:
+            self.shockwave(r.centerx, r.centery, 1.6)
 
     def _start_win(self, origin: int) -> None:
         f = self.field

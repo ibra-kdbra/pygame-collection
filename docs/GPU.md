@@ -1,93 +1,115 @@
-# GPU effects (experimental)
+# GPU effects
 
-Arcadium draws everything in software with pygame. This page records a
-feasibility test of an optional GPU stage: games keep drawing exactly as they
-do now, and the finished frame is shown through OpenGL shaders instead of
-`pygame.display.flip()`.
+Arcadium draws everything in software with pygame. With GPU effects on, the
+finished frame is shown through OpenGL shaders instead of
+`pygame.display.flip()`:
 
-It is off by default. Nothing changes for players unless they ask for it.
+- **Bloom**: bright colour glows. Saturated colour glows more than white or
+  grey, so neon shapes shine while interface text stays crisp.
+- **Colour grading**: exposure, contrast, saturation and tint per game.
+- **Shockwaves**: ripples through the picture at big moments, such as a ship
+  exploding, a smart bomb or a boss falling.
+- **Chromatic split**: screen shake briefly separates the colour channels.
+- **CRT**: a curved screen with scanlines and an RGB mask. With GPU effects
+  on, it replaces the plain "Retro scanlines" overlay.
+- **Vignette**: drawn by the GPU, so the shared backgrounds skip their own.
 
-## Trying it
+Effects ease between scenes, so moving from the launcher into a game blends
+from one look to the next.
+
+## Turning it on
 
 | Where | How |
 |---|---|
-| Browser | Add `?gpu=1` to the page address. Add `&stats=1` to print frame rates to the browser console. |
-| Desktop | `pip install -e ".[gpu]"`, then run with `ARCADIUM_GPU=1` (and `ARCADIUM_STATS=1` for frame rates). |
+| Settings | Display → **GPU effects**. On desktop it switches at once; in the browser the page reloads. |
+| Browser address | `?gpu=1` forces it on, `?gpu=0` forces it off, for that visit. |
+| Desktop | `pip install -e ".[gpu]"` (adds zengl). `ARCADIUM_GPU=1` or `0` overrides the setting. |
 
-`?game=<id>` (and `&mode=<name>`) opens a game directly, for example
-`?game=neon_highway&mode=Arcade&gpu=1`.
+It is off by default. If OpenGL cannot start, the app stays in software and
+says why.
 
-If OpenGL cannot start, the app prints the error and falls back to the
-software path.
+"Reduced motion" turns off shockwaves and the chromatic split.
+
+`?stats=1` (or `ARCADIUM_STATS=1`) prints the frame rate and the GPU costs
+every few seconds. `?game=<id>&mode=<name>` opens a game directly.
+
+## For game authors
+
+A game picks its look with `post_fx` in its `GameInfo`, over its category's
+defaults (`CATEGORY_FX` in `arcadium/gfx/gpu.py`):
+
+```python
+post_fx={"bloom": 0.9, "spread": 1.3, "threshold": 0.5},
+```
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `bloom` | glow strength | 0.6 |
+| `threshold` | brightness where glow starts (0-1) | 0.6 |
+| `white` | how much white or grey glows, compared with saturated colour | 0.2 |
+| `spread` | how far the glow reaches (0.6 tight to 1.5 wide) | 1.1 |
+| `vignette` | darker corners | 0.25 |
+| `crt` | curve, scanlines and mask (0-1) | 0 |
+| `exposure`, `contrast`, `saturation` | colour grading | 1.0 |
+| `tint` | colour multiplier, `(r, g, b)` | `(1, 1, 1)` |
+| `aberration` | constant chromatic split in pixels at the edge | 0 |
+
+Scenes with bright skies or white cards need a high `threshold` (about 0.9)
+and a low `white`, or the whole picture glows. Jungle Leap, Dune Runner and
+Patience do this.
+
+For big moments, call `self.shockwave(x, y, strength)` with screen
+coordinates. It does nothing when GPU effects are off or motion is reduced.
+Screen shake needs no extra code: the app turns it into a chromatic jolt.
 
 ## How it works
 
 `arcadium/gfx/gpu.py` holds `GLPresenter`. Each frame it:
 
-1. uploads the 1280x720 frame surface to a texture, as raw bytes with no
-   conversion (the shader swaps the channel order);
-2. runs a bright pass at a quarter of the size, then a horizontal and a
-   vertical blur;
-3. composites the frame, the bloom, a vignette and an optional CRT curve and
-   scanlines into the final image.
+1. uploads the 1280x720 frame as raw bytes (the shader swaps the channel order);
+2. builds the bloom with a dual-filter blur:
+   - a bright pass at half size;
+   - three downsamples to 1/16;
+   - three upsamples that blend the wider glow back in;
+3. composites the frame, the bloom, the shockwaves, the chromatic split, the
+   grading, the CRT and the vignette;
+4. scales the result into the window with letterboxing.
 
-It uses [zengl](https://github.com/szabolcsdombi/zengl), which runs on desktop
-OpenGL 3.3 and on WebGL2 in the browser. pygbag serves zengl 2.7 for its
-browser Python, the same major version as on desktop, so the same shaders
-run in both. Only the GLSL header differs (`330 core` against `300 es`).
+On desktop the window can be resized and made fullscreen. Mouse positions are
+mapped back onto the 1280x720 frame.
 
-In the browser, pygbag gives a page either a 2D canvas or a WebGL one, and it
-cannot switch after start-up. That is why the choice is made in the URL,
-before the window opens.
+It uses [zengl](https://github.com/szabolcsdombi/zengl): desktop OpenGL 3.3
+and WebGL2 in the browser. pygbag serves zengl 2.7 for its browser Python,
+so the same shaders run on both. Only the GLSL header differs.
+
+In the browser, pygbag gives a page either a 2D canvas or a WebGL one and
+cannot switch after start-up, which is why turning it on reloads the page.
 
 ## Measurements
 
-Measured on a 4-core cloud container with **no graphics card**: OpenGL and
-WebGL are emulated on the CPU (Mesa llvmpipe, Chromium SwiftShader). The GPU
-numbers below are therefore pessimistic; on real hardware the shader passes
-cost a fraction of a millisecond.
+These numbers come from a 4-core cloud container with **no graphics card**.
+OpenGL and WebGL were emulated on the CPU (Mesa llvmpipe, Chromium
+SwiftShader), so GPU numbers here are pessimistic.
 
-**Cost inside Python, per frame**
+| | Result |
+|---|---|
+| Cost inside Python per frame | upload 0.5-0.7 ms, shaders 0.2 ms |
+| Browser launcher, software | 40 fps (Python busy 23.5 ms per frame) |
+| Browser launcher, GPU | 21 fps; same with the bloom passes off |
+| Desktop window, Neon Highway with bloom | 51-58 fps with OpenGL emulated on the CPU |
 
-| | Desktop | Browser |
-|---|---|---|
-| Upload the frame | 0.5-2 ms | 0.7 ms |
-| Issue the shader passes | (GPU) | 0.2 ms |
-| Flip | (GPU) | 0.02 ms |
+In the browser, Python waits about 20 ms per frame for the emulated WebGL. On
+real hardware that wait should mostly vanish, but this still needs confirming
+on real devices with `?gpu=1&stats=1`.
 
-**Frame rate in the browser (headless Chromium, launcher)**
+The software path is mostly limited by drawing the interface and game
+content: shadows, panels and backgrounds take most of each frame.
 
-| Mode | fps | Python busy per frame |
-|---|---:|---:|
-| Software (today) | 40 | 23.5 ms |
-| GPU, bloom on | 21 | 28.5 ms |
-| GPU, frame only (no bloom passes) | 22 | — |
+## Tests
 
-Bloom on and off give the same frame rate, so the shaders are not the limit
-here. In GPU mode Python is idle for about 20 ms of each frame, waiting for the
-browser's emulated WebGL, which also competes with it for the CPU. On a
-machine with a real GPU that wait should mostly disappear. This still has to
-be confirmed on real devices.
-
-**Desktop window (virtual display, OpenGL emulated on the CPU)**
-
-Neon Highway ran at 51-58 fps with bloom, with OpenGL itself emulated.
-
-**The bigger finding.** Even in software mode, the launcher spends about
-23 ms per frame in Python in the browser. Its glows, shadows, blurs and
-vignettes are drawn on the CPU. Moving those effects into shaders is where a
-GPU stage would make the browser build faster, not only nicer.
-
-## Next steps
-
-1. Confirm frame rates on real devices (desktop and phone browsers) with
-   `?gpu=1&stats=1` against `?stats=1`.
-2. Tune bloom per game. White interface text glows too much at the current
-   threshold, and the glow radius is small (one blur at quarter size; a mip
-   chain would spread it further).
-3. Move CPU effects that are drawn every frame (vignettes, glows, backdrop
-   blurs) into the GPU stage when it is on.
-4. Port `arcadium/gfx/three.py` to the GPU for the 3D games.
-
-`tests/test_gpu.py` checks colours, orientation, bloom and the CRT curve with
-a headless OpenGL context, and skips where none is available.
+- `tests/test_gpu.py` renders through a headless OpenGL context. It checks
+  colours and orientation, that bloom favours colour over white, the CRT curve,
+  shockwaves, the chromatic split, preset easing and letterboxing. It skips
+  where no headless OpenGL is available.
+- `tests/test_gpu_wiring.py` checks the presets, game hooks, mouse mapping and
+  setting without OpenGL.

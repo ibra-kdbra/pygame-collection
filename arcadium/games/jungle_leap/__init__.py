@@ -58,6 +58,7 @@ INFO = GameInfo(
                 "the idol portal with your three hearts. Then build your own levels in Create and play them in "
                 "My Levels.",
     category="action",
+    post_fx={'bloom': 0.25, 'threshold': 0.92, 'white': 0.05, 'vignette': 0.15},
     entry="game:JungleLeap",
     controls=[("Left / Right  or  A / D", "Run"), ("Space / Up / W", "Jump (hold for height)"),
               ("Up / Down at vines", "Climb"), ("Down + Jump", "Drop through planks"),

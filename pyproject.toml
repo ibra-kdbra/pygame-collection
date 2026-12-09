@@ -22,7 +22,7 @@ dependencies = ["pygame-ce>=2.5.0", "numpy>=1.24"]
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6"]
 web = ["pygbag>=0.9.2"]
-gpu = ["zengl>=2.7"]                   # experimental GPU effects (ARCADIUM_GPU=1)
+gpu = ["zengl>=2.7"]                   # GPU effects (Settings > Display, or ARCADIUM_GPU=1)
 
 [project.gui-scripts]
 arcadium = "arcadium.__main__:main"

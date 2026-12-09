@@ -129,6 +129,7 @@ INFO = GameInfo(
                 "back. Words get trickier (rarer letters, fewer clues) and balloons fewer as you go. Pick a category "
                 "or mix them all.",
     category="puzzle",
+    post_fx={'bloom': 0.3, 'threshold': 0.88, 'white': 0.05},
     daily=True,
     entry="game:WordRescue",
     controls=[("A-Z", "Guess a letter"), ("Click / Tap", "Press an on-screen key"), ("Arrows + Enter", "Move and pick a key"),
