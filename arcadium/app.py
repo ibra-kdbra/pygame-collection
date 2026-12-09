@@ -37,6 +37,11 @@ class App:
             os.environ["SDL_AUDIODRIVER"] = "dummy"
         pygame.init()
         self.storage = storage or Storage()
+        from .games.base import discover
+
+        for info in discover():
+            for old, new in info.old_modes.items():
+                self.storage.rename_mode(info.id, old, new)
         self.settings = Settings(self.storage)
         self.screen = self._open_window()
         self.input = Input()
@@ -276,7 +281,9 @@ class App:
                 surf.blit(self._fade_from, (0, 0))
         if self.settings["crt"]:
             surf.blit(self._scanline_surface(), (0, 0))
-        self.toasts.draw(surf)
+        from .hub.overlays import ResultsOverlay
+
+        self.toasts.draw(surf, corner=bool(self.stack) and isinstance(self.stack[-1], ResultsOverlay))
         if self.settings["show_fps"]:
             draw_vtext(surf, f"{self.fps:4.0f} FPS", (12, HEIGHT - 12), 12, theme.LIME, anchor="bottomleft",
                        shadow=True)
