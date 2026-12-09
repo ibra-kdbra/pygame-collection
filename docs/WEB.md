@@ -42,6 +42,16 @@ deployment → Source: GitHub Actions**. The game is then served at
 
 `arcadium.config.IS_WEB` is the single switch for these differences.
 
+## Page options
+
+The page address takes a few options:
+
+| Option | Effect |
+|---|---|
+| `?game=blockfall` | opens that game directly (`&mode=Marathon` picks a mode) |
+| `?gpu=1` | experimental GPU effects through WebGL, see [GPU.md](GPU.md) |
+| `?stats=1` | prints the frame rate to the browser console every few seconds |
+
 ## Performance
 
 WebAssembly Python runs roughly two to three times slower than desktop
