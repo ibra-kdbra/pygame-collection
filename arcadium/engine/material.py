@@ -1,0 +1,66 @@
+"""Physically based materials (the glTF 2.0 metallic-roughness model).
+
+A material is a set of factors, each optionally multiplied by a texture:
+
+* ``base_color`` (sRGB 0-255, alpha 0-1) times ``base_color_tex`` (sRGB);
+* ``metallic`` and ``roughness`` times ``metal_rough_tex`` (blue = metal, green = rough);
+* ``normal_tex`` (tangent space, green up) scaled by ``normal_scale``;
+* ``occlusion_tex`` (red) mixed in by ``occlusion_strength``;
+* ``emissive`` (sRGB) times ``emissive_strength`` times ``emissive_tex``: light the
+  surface gives off itself, which blooms above 1.
+
+``alpha_mode`` is ``"opaque"``, ``"mask"`` (cut out below ``alpha_cutoff``) or
+``"blend"`` (see-through, drawn after everything solid).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+ALPHA_MODES = ("opaque", "mask", "blend")
+
+
+def srgb_to_linear(c: float) -> float:
+    c = c / 255.0
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+@dataclass
+class Material:
+    name: str = ""
+    base_color: tuple = (255, 255, 255)
+    alpha: float = 1.0
+    metallic: float = 0.0
+    roughness: float = 0.6
+    emissive: tuple = (0, 0, 0)
+    emissive_strength: float = 1.0
+    normal_scale: float = 1.0
+    occlusion_strength: float = 1.0
+    alpha_mode: str = "opaque"
+    alpha_cutoff: float = 0.5
+    double_sided: bool = False
+    uv_scale: tuple = (1.0, 1.0)
+    base_color_tex: object = None
+    metal_rough_tex: object = None
+    normal_tex: object = None
+    occlusion_tex: object = None
+    emissive_tex: object = None
+    extras: dict = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.alpha_mode not in ALPHA_MODES:
+            raise ValueError(f"alpha_mode must be one of {ALPHA_MODES}, not {self.alpha_mode!r}")
+
+    @property
+    def base_linear(self) -> tuple[float, float, float, float]:
+        r, g, b = (srgb_to_linear(c) for c in self.base_color[:3])
+        return (r, g, b, float(self.alpha))
+
+    @property
+    def emissive_linear(self) -> tuple[float, float, float]:
+        k = float(self.emissive_strength)
+        return tuple(srgb_to_linear(c) * k for c in self.emissive[:3])
+
+    @property
+    def transparent(self) -> bool:
+        return self.alpha_mode == "blend"
