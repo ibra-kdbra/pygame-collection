@@ -92,4 +92,18 @@ Progress is recorded below as each phase lands.
   - `engine/gltf.py` loads `.gltf` and `.glb` models (meshes, materials, textures, node hierarchies) and refuses files that reach outside their folder. `engine/hdr.py` reads and writes Radiance `.hdr` images.
 
   Not yet: skinned animation, shadows from point lights, screen-space reflections. Tests: `tests/test_engine_3d.py`, `tests/test_engine_assets.py`.
+- **E4 done**:
+  - `engine/host.py` is the bridge. The app now opens the engine window by default on desktop (`--classic` or `ARCADIUM_ENGINE=0` for the old window; it is also used when OpenGL 4.3 is missing). Engine scenes (`EngineScene.draw_gpu`) draw at full resolution; classic scenes still draw on a 1280x720 surface, which is uploaded each frame, upscaled with a sharp bicubic filter, letterboxed, and given its game's glow and vignette preset through the engine's post chain with colours kept exact. Classic overlays blend over engine scenes, so every game, menu and dialog keeps working while screens move over one at a time. Mouse positions arrive in each scene's own units, and fades, snapshots and screenshots work in both.
+  - `engine/assets.py` finds and caches textures, HDR skies and glTF models in `arcadium/assets` and a user folder, and refuses names that leave them. Sources and licences go in `arcadium/assets/CREDITS.md`.
+  - `engine/blur.py`: fast wide blurs (dual-filter Kawase) for backdrops and glass.
+- **E5, first part: the new launcher** (`arcadium/shell/`):
+  - The selected game's art fills the background, blurred and cross-faded, with drifting motes of light.
+  - A hero area shows the category, title, tagline, best score, plays, play time and trophies, with Play, mode, favourite and help, beside a large live preview of the game.
+  - Rows of cards slide on springs: Jump back in, Favorites, then each category.
+  - The top bar has today's challenge, trophies, search and settings.
+  - Keyboard, mouse and gamepad all work, and the layout adapts from 4:3 to 21:9.
+  - `shell/kit.py` holds the interface kit: tokens, springs, an icon atlas, glass panels, pill and round buttons, chips, focus rings and key hints.
+  - Settings, daily challenge, trophies, help and the in-game menus are still the classic screens, shown over the launcher; they move to the engine next.
+
+  Tests: `tests/test_engine_host.py`, `tests/test_shell.py`.
 
