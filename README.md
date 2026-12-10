@@ -34,6 +34,10 @@ Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.
 
+Checking a build on real hardware: [docs/LOCAL_TESTING.md](docs/LOCAL_TESTING.md)
+has the test plan, the engine demos (`tools/demos/`) and an automatic tour of
+every game (`tools/engine_tour.py`).
+
 ## What's inside
 
 ![Every game in the collection](docs/media/games.jpg)

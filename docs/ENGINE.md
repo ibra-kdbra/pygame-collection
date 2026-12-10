@@ -106,4 +106,5 @@ Progress is recorded below as each phase lands.
   - Settings, daily challenge, trophies, help and the in-game menus are still the classic screens, shown over the launcher; they move to the engine next.
 
   Tests: `tests/test_engine_host.py`, `tests/test_shell.py`.
+- **Testing on real hardware**: [LOCAL_TESTING.md](LOCAL_TESTING.md) is the test plan for Windows and Linux desktops. `tools/demos/lit_room.py` and `tools/demos/pbr_scene.py` show the 2D and 3D kits in a window, and `tools/engine_tour.py` plays every game for a few seconds and writes a report with frame rates, screenshots and any crashes. Reference pictures are in `docs/media/engine/`.
 
