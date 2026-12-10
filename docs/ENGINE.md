@@ -85,3 +85,11 @@ Progress is recorded below as each phase lands.
   - `engine/procedural.py` makes tileable noise, bricks and stone tiles; `textures.normal_map_from_height()` turns heights into normal maps.
 
   Tests: `tests/test_engine_2d.py`.
+- **E3 done** (the core 3D kit):
+  - `engine/math3d.py`: matrices, quaternions, cameras and frustum culling. `engine/mesh.py`: vertex data with tangents, built-in shapes (plane, box, sphere, cylinder, torus) and GPU meshes. `engine/material.py`: the glTF metallic-roughness material.
+  - `engine/environment.py`: skies for image-based lighting. A physically based atmosphere (Rayleigh and Mie scattering) colours noon, dusk and sunset by itself and gives the sun its colour; HDR photos work too, with their sun found automatically. Reflections are pre-filtered with GGX importance sampling, diffuse light is stored as spherical harmonics, and the split-sum BRDF table is built on the GPU.
+  - `engine/renderer3d.py`: forward PBR (Cook-Torrance GGX) for the sun and up to 64 point and spot lights, cascaded sun shadows (texel-snapped so they never shimmer, soft PCF edges), screen-space ambient occlusion from a depth pre-pass, height fog with sun glow, the sky with its sun disc, instancing, alpha cut-outs, see-through surfaces sorted back to front, and frustum culling.
+  - `engine/gltf.py` loads `.gltf` and `.glb` models (meshes, materials, textures, node hierarchies) and refuses files that reach outside their folder. `engine/hdr.py` reads and writes Radiance `.hdr` images.
+
+  Not yet: skinned animation, shadows from point lights, screen-space reflections. Tests: `tests/test_engine_3d.py`, `tests/test_engine_assets.py`.
+
