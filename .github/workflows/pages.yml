@@ -1,10 +1,14 @@
 name: Web build
 
 # The browser version is frozen: Arcadium now targets desktop (see docs/ENGINE.md).
-# The site stays online as it was at the `web-classic` tag. To rebuild it, run
-# this workflow by hand on that tag; nothing else deploys.
+# The site stays online as it is. Nothing deploys automatically; running this
+# workflow by hand rebuilds the frozen commit below (or another one you enter).
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit to build (default is the frozen web version)
+        default: c0b07084bb4ded97307860b232d5fa7625e0b10b
 
 permissions:
   contents: read
@@ -20,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
@@ -55,7 +60,7 @@ jobs:
 
   deploy:
     needs: build
-    if: github.ref == 'refs/tags/web-classic'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       pages: write
