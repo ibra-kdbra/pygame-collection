@@ -77,3 +77,11 @@ Progress is recorded below as each phase lands.
   - `transform()` for resolution-independent layouts and `clip()` for scrolling areas.
 
   Text uses signed-distance atlases of Arcadium's own typeface (`engine/text.py`, built by `tools/build_sdf_fonts.py` with kerning), so it stays sharp from 12 px to full-screen titles and takes outlines and shadows.
+- **E2 done**, part 2:
+  - `engine/textures.py` loads images from files, pygame surfaces or arrays. Colour images are sRGB textures with mipmaps and anisotropic filtering, and transparent edges take their neighbours' colour, so scaled sprites never get dark fringes.
+  - `engine/atlas.py` packs sprites and animation sheets into one texture with padded edges; `canvas.sprite()` draws them turned about any anchor and mirrored.
+  - `engine/particles.py` runs particles on the GPU with compute shaders: bursts are spawned, moved (gravity, drag towards the wind, curl-noise turbulence) and drawn from one buffer, in five shapes (glow, dot, spark, shard, smoke). 1,500 particles cost about 0.4 ms a frame even on a software renderer.
+  - `engine/lights2d.py` lights 2D scenes: albedo, normal and occluder layers drawn with the canvas, an ambient pass, then point and spot lights with normal mapping and soft shadows traced through a jump-flood distance field. `view="side"` lights the faces of terrain; `view="top"` lights the tops of walls while they still cast shadows.
+  - `engine/procedural.py` makes tileable noise, bricks and stone tiles; `textures.normal_map_from_height()` turns heights into normal maps.
+
+  Tests: `tests/test_engine_2d.py`.
