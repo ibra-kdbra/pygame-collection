@@ -69,3 +69,82 @@ def test_resizing_rebuilds_the_targets(win):
     frame.resize(SIZE)
     assert frame.color.size == SIZE
     frame.release()
+
+
+# --------------------------------------------------------------------------- 2D canvas
+
+@pytest.fixture(scope="module")
+def canvas(win):
+    from arcadium.engine.canvas import Canvas
+
+    cv = Canvas(win.ctx)
+    yield cv
+    cv.release()
+
+
+def _ui(win, canvas, draw):
+    """Draw on the final image (sRGB) over a black background and read it back."""
+    win.screen.use()
+    win.screen.clear(0.0, 0.0, 0.0, 1.0)
+    canvas.begin(win.screen, SIZE, linear=False)
+    draw(canvas)
+    canvas.end()
+    data = win.read()
+    return lambda x, y: tuple(data[(y * SIZE[0] + x) * 3:(y * SIZE[0] + x) * 3 + 3])
+
+
+def test_rect_colours_are_exact_and_edges_antialiased(win, canvas):
+    px = _ui(win, canvas, lambda c: c.rect(100.5, 100, 200, 100, (255, 122, 84)))
+    assert px(200, 150) == (255, 122, 84)
+    assert px(50, 50) == (0, 0, 0)
+    edge = px(100, 150)                           # the half-covered column
+    assert 90 < edge[0] < 170
+
+
+def test_rounded_corners_and_borders(win, canvas):
+    px = _ui(win, canvas, lambda c: c.rect(100, 100, 200, 100, (0, 0, 0, 0), radius=40, border=4,
+                                           border_color=(255, 255, 255)))
+    assert px(101, 101) == (0, 0, 0)              # cut-off corner
+    assert px(200, 101)[0] > 240                  # top border
+    assert px(200, 150) == (0, 0, 0)              # transparent fill
+
+
+def test_text_lands_where_measured(win, canvas):
+    from arcadium.engine.text import font_data
+
+    size = 40
+    width = font_data("bold").measure("Arcadium", size)
+    px = _ui(win, canvas, lambda c: c.text("Arcadium", 50, 200, size, (255, 255, 255), weight="bold"))
+    lit = [x for x in range(0, 640) if any(px(x, y)[0] > 128 for y in range(170, 202))]
+    assert lit and abs(lit[0] - 50) <= 4 and abs(lit[-1] - (50 + width)) <= 6
+    assert all(px(x, 215)[0] == 0 for x in range(0, 640, 3))      # nothing below the baseline here
+
+
+def test_transform_scales_layouts(win, canvas):
+    def draw(c):
+        with c.transform(offset=(10, 10), scale=2.0):
+            c.rect(10, 10, 50, 20, (0, 255, 0))      # lands at 30..130 x 30..70
+    px = _ui(win, canvas, draw)
+    assert px(80, 50) == (0, 255, 0) and px(25, 50) == (0, 0, 0) and px(135, 50) == (0, 0, 0)
+
+
+def test_clip_limits_drawing(win, canvas):
+    def draw(c):
+        with c.clip(0, 0, 200, 360):
+            c.rect(0, 0, 640, 360, (0, 0, 255))
+    px = _ui(win, canvas, draw)
+    assert px(100, 100) == (0, 0, 255) and px(300, 100) == (0, 0, 0)
+
+
+def test_linear_canvas_glows_through_the_frame(win, canvas):
+    frame = Frame(win.ctx, SIZE)
+    frame.post["vignette"] = 0.0
+    frame.begin()
+    canvas.begin(frame.scene_fbo, SIZE, linear=True)
+    canvas.circle(320, 180, 20, (60, 200, 255), intensity=12.0)
+    canvas.end()
+    frame.end(win.screen)
+    data = win.read()
+    at = lambda x, y: tuple(data[(y * SIZE[0] + x) * 3:(y * SIZE[0] + x) * 3 + 3])  # noqa: E731
+    assert sum(at(320, 180)) > 600 and sum(at(320 + 34, 180)) > 40
+    frame.release()
