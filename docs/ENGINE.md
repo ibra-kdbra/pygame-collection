@@ -10,7 +10,7 @@ at a time, in phases, and reviewed before the next begins.
 | Topic | Decision |
 |---|---|
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
-| Web | The browser version stays online as it is (tag `web-classic`) and is no longer updated. |
+| Web | The browser version stays online as it is (commit c0b0708) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
 | Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter and Word Rescue, then the rest. |
 
@@ -68,4 +68,4 @@ Progress is recorded below as each phase lands.
 
 ## Progress
 
-- Web build frozen at `web-classic`.
+- Web build frozen at commit c0b0708; the Pages workflow only runs by hand.
