@@ -30,6 +30,9 @@ arcadium = "arcadium.__main__:main"
 [tool.setuptools.packages.find]
 include = ["arcadium*"]
 
+[tool.setuptools.package-data]
+"arcadium.engine" = ["data/fonts/*.png", "data/fonts/*.json"]
+
 [tool.ruff]
 line-length = 110
 target-version = "py310"
