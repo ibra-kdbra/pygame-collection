@@ -20,12 +20,19 @@ desktops; see [docs/ENGINE.md](docs/ENGINE.md) for the roadmap.
 ```bash
 git clone https://github.com/ibra-kdbra/pygame-collection.git
 cd pygame-collection
-pip install -e .            # installs pygame-ce and numpy
+pip install -e .            # installs pygame-ce, numpy and moderngl
 arcadium                    # or: python -m arcadium   /   python main.py
 ```
 
+On a computer with OpenGL 4.3 or newer (any graphics card or integrated GPU from
+roughly 2013 on), Arcadium opens in its own engine: the new launcher at your
+screen's full resolution, with every game running inside it. Without OpenGL 4.3
+it falls back to the classic 1280x720 window, and `--classic` (or
+`ARCADIUM_ENGINE=0`) chooses that window on purpose.
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
-`arcadium --list`, start muted with `--no-audio`.
+`arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
+F12 saves a screenshot at full resolution.
 
 ## What's inside
 
