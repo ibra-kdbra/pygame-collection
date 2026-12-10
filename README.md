@@ -11,7 +11,9 @@ Written in Python with pygame-ce. Runs on Windows, macOS and Linux, and in the b
 
 ## Play
 
-**In the browser:** <https://ibra-kdbra.github.io/pygame-collection/> (built from `main` on every push).
+**In the browser:** <https://ibra-kdbra.github.io/pygame-collection/>. This is the classic version,
+frozen at the `web-classic` tag. Arcadium is moving to its own OpenGL engine for Windows and Linux
+desktops; see [docs/ENGINE.md](docs/ENGINE.md) for the roadmap.
 
 **On your computer** (Python 3.10 or newer):
 
