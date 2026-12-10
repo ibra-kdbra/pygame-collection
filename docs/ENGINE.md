@@ -70,3 +70,10 @@ Progress is recorded below as each phase lands.
 
 - Web build frozen at commit c0b0708; the Pages workflow only runs by hand.
 - **E1 done**: `arcadium/engine/` opens an OpenGL 4.3 core window at native resolution (or a headless context for tests) and renders into an HDR, 4x MSAA frame. The post chain adds bloom from light brighter than white (5 levels, firefly-safe), ACES tone mapping, grading, a vignette, sRGB output and dither. Tests: `tests/test_engine_gl.py`.
+- **E2, part 1**: `engine/canvas.py` draws batched 2D on the GPU:
+  - signed-distance shapes (rounded rects with borders, gradients, soft shadows, circles, rings, round-capped lines, glows), images, and text;
+  - one instanced draw per texture;
+  - colours exact on the final image, or linear light with intensity in the HDR scene;
+  - `transform()` for resolution-independent layouts and `clip()` for scrolling areas.
+
+  Text uses signed-distance atlases of Arcadium's own typeface (`engine/text.py`, built by `tools/build_sdf_fonts.py` with kerning), so it stays sharp from 12 px to full-screen titles and takes outlines and shadows.
