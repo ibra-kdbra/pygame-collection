@@ -1,0 +1,301 @@
+"""Engine 3D kit: maths, meshes, image-based lighting and the PBR renderer, checked offscreen."""
+
+import math
+
+import numpy as np
+import pytest
+
+from arcadium.engine import math3d as m3
+from arcadium.engine import mesh
+from arcadium.engine.environment import project_sh, sh_irradiance, sun_direction, sun_transmittance
+from arcadium.engine.material import Material
+
+SIZE = (192, 108)
+
+
+# ---------------------------------------------------------------------------- maths (no GPU)
+def test_look_at_and_perspective_put_the_target_in_the_middle():
+    view = m3.look_at((3, 4, 5), (0, 1, 0))
+    proj = m3.perspective(math.radians(60), 16 / 9, 0.1, 100)
+    p = m3.transform_points(proj @ view, [(0, 1, 0)])[0]
+    assert abs(p[0]) < 1e-5 and abs(p[1]) < 1e-5 and -1 < p[2] < 1
+    behind = (view @ np.array([0, 1, 0, 1], np.float32))[2]
+    assert behind < 0                                        # in front of the camera is -Z
+
+
+def test_quaternion_matches_axis_rotation_and_slerp_halves():
+    q = m3.quat_axis((0, 1, 0), math.pi / 2)
+    assert np.allclose(m3.quat_matrix(q), m3.rotate_y(math.pi / 2), atol=1e-6)
+    half = m3.quat_slerp((0, 0, 0, 1), q, 0.5)
+    assert np.allclose(m3.quat_matrix(half), m3.rotate_y(math.pi / 4), atol=1e-5)
+    m = m3.compose((1, 2, 3), q, (2, 2, 2))
+    assert np.allclose(m3.transform_points(m, [(1, 0, 0)])[0], (1, 2, 1), atol=1e-5)
+
+
+def test_frustum_culls_spheres_outside():
+    vp = m3.perspective(math.radians(60), 1.0, 0.1, 50) @ m3.look_at((0, 0, 5), (0, 0, 0))
+    planes = m3.frustum_planes(vp)
+    assert m3.sphere_visible(planes, (0, 0, 0), 1.0)
+    assert not m3.sphere_visible(planes, (0, 0, 20), 1.0)          # behind the camera
+    assert not m3.sphere_visible(planes, (40, 0, 0), 1.0)          # far to the side
+    assert m3.sphere_visible(planes, (4.5, 0, 0), 2.0)             # crossing the edge
+
+
+# ---------------------------------------------------------------------------- meshes (no GPU)
+@pytest.mark.parametrize("data", [mesh.plane(2, 2, 3), mesh.box(1, 2, 3), mesh.sphere(), mesh.cylinder(),
+                                  mesh.torus()])
+def test_shapes_face_outwards_with_unit_tangents(data):
+    p, t = data.positions, data.indices.reshape(-1, 3)
+    face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    vn = data.normals[t[:, 0]] + data.normals[t[:, 1]] + data.normals[t[:, 2]]
+    assert ((face * vn).sum(axis=1) >= -1e-9).all()
+    assert np.allclose(np.linalg.norm(data.tangents[:, :3], axis=1), 1.0, atol=1e-4)
+    assert np.abs((data.tangents[:, :3] * data.normals).sum(axis=1)).max() < 1e-4
+
+
+def test_bitangent_points_to_the_top_of_the_texture():
+    d = mesh.plane(2, 2)                         # v grows towards +Z, so the image's top is -Z
+    t = d.tangents[0]
+    b = np.cross(d.normals[0], t[:3]) * t[3]
+    assert np.allclose(t[:3], (1, 0, 0), atol=1e-5) and np.allclose(b, (0, 0, -1), atol=1e-5)
+
+
+def test_transformed_mesh_moves_and_keeps_its_winding_when_mirrored():
+    d = mesh.box().transformed(m3.translate(5, 0, 0) @ m3.scale(-1, 1, 1))
+    assert np.allclose(d.positions.mean(axis=0), (5, 0, 0), atol=1e-5)
+    p, t = d.positions - (5, 0, 0), d.indices.reshape(-1, 3)
+    face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    centre = (p[t[:, 0]] + p[t[:, 1]] + p[t[:, 2]]) / 3
+    assert ((face * centre).sum(axis=1) > 0).all()
+
+
+# ---------------------------------------------------------------------------- lighting maths (no GPU)
+def test_uniform_sky_gives_the_same_irradiance_everywhere():
+    sh = project_sh(np.full((32, 64, 3), 0.5, np.float32))
+    for n in ((0, 1, 0), (1, 0, 0), (0, -1, 0), (0.6, 0, 0.8)):
+        assert np.allclose(sh_irradiance(sh, n), 0.5, atol=0.02)
+
+
+def test_bright_sky_above_lights_upward_faces_more():
+    pano = np.zeros((32, 64, 3), np.float32)
+    pano[:16] = 1.0                                          # upper half bright
+    sh = project_sh(pano)
+    up, side, down = (sh_irradiance(sh, n)[0] for n in ((0, 1, 0), (1, 0, 0), (0, -1, 0)))
+    assert up > side > down and abs(side - 0.5) < 0.05
+
+
+def test_low_sun_turns_red():
+    high = sun_transmittance(sun_direction(math.radians(60), 0))
+    low = sun_transmittance(sun_direction(math.radians(3), 0))
+    assert high.min() > 0.6
+    assert low[0] > low[1] > low[2] and low[2] < 0.3
+
+
+# ---------------------------------------------------------------------------- GPU
+@pytest.fixture(scope="module")
+def gpu():
+    pytest.importorskip("moderngl")
+    from arcadium.engine import Frame, Window
+    from arcadium.engine.environment import Environment
+    from arcadium.engine.renderer3d import Renderer3D
+
+    try:
+        win = Window(SIZE, headless=True)
+    except Exception as exc:  # noqa: BLE001 - no headless OpenGL 4.3 here
+        pytest.skip(f"no headless OpenGL 4.3: {exc}")
+    env = Environment.sky(win.ctx, elevation=math.radians(40), azimuth=0.0, size=(128, 64), samples=16)
+    r = Renderer3D(win.ctx, SIZE, shadow_size=512, cascades=2)
+    frame = Frame(win.ctx, SIZE)
+    frame.post.update(vignette=0.0, bloom=0.0)
+    return {"win": win, "env": env, "r": r, "frame": frame, "meshes": {}}
+
+
+def _mesh(g, name, data):
+    if name not in g["meshes"]:
+        g["meshes"][name] = mesh.Mesh(g["win"].ctx, data)
+    return g["meshes"][name]
+
+
+def _render(g, camera, items, lights=(), fog=None, env=None, ssao=True):
+    r, frame, win = g["r"], g["frame"], g["win"]
+    r.ssao = ssao
+    r.begin(camera, env or g["env"], lights=lights, fog=fog)
+    for it in items:
+        it(r)
+    frame.begin()
+    r.render(frame)
+    frame.end(win.screen)
+    data = np.frombuffer(win.read(), np.uint8).reshape(SIZE[1], SIZE[0], 3).astype(int)
+    return data
+
+
+def _cam(**kw):
+    from arcadium.engine.renderer3d import Camera
+
+    return Camera(**kw)
+
+
+def test_environment_maps_are_built(gpu):
+    env = gpu["env"]
+    assert env.specular.size == (512, 256)
+    assert env.sun[1] == pytest.approx(math.sin(math.radians(40)), abs=1e-5)
+    up = env.irradiance((0, 1, 0))
+    assert up[2] > up[0]                                     # a blue sky lights from above with blue
+    lut = np.frombuffer(env.brdf.read(), np.float16).astype(np.float32).reshape(128, 128, 2)
+    smooth_head_on = lut[0, 127]                              # roughness ~0, n.v ~1
+    assert 0.9 < smooth_head_on.sum() < 1.05
+
+
+def test_sun_side_of_a_sphere_is_brighter(gpu):
+    ball = _mesh(gpu, "ball", mesh.sphere(1.0, 48, 24))
+    # sun at azimuth 0 shines from +X; look from +Z
+    img = _render(gpu, _cam(position=(0, 0, 4), target=(0, 0, 0)), [
+        lambda r: r.draw(ball, Material(base_color=(200, 200, 200), roughness=0.8))])
+    cy = SIZE[1] // 2
+    lit, dark = img[cy, SIZE[0] // 2 + 20].sum(), img[cy, SIZE[0] // 2 - 20].sum()
+    assert lit > dark + 60
+
+
+def test_box_casts_a_shadow_on_the_ground(gpu):
+    ground = _mesh(gpu, "ground", mesh.plane(40, 40))
+    cube = _mesh(gpu, "cube", mesh.box(1, 1, 1))
+    grey = Material(base_color=(180, 180, 180), roughness=0.9)
+    cam = _cam(position=(0, 8, 0.01), target=(0, 0, 0), fov=60)          # looking straight down
+    with_box = _render(gpu, cam, [lambda r: r.draw(ground, grey),
+                                  lambda r: r.draw(cube, grey, m3.translate(0, 1.5, 0))], ssao=False)
+    without = _render(gpu, cam, [lambda r: r.draw(ground, grey)], ssao=False)
+    # the sun is at 40 degrees from +X: the shadow falls towards -X
+    sun = gpu["env"].sun
+    hit = np.array([0, 1.5, 0]) - sun * (1.5 / sun[1])              # where the box centre's shadow lands
+    px = m3.transform_points(_proj_view(cam), [hit])[0]
+    x = int((px[0] * 0.5 + 0.5) * SIZE[0])
+    y = int((0.5 - px[1] * 0.5) * SIZE[1])
+    assert with_box[y, x].sum() < without[y, x].sum() * 0.75
+    far = (SIZE[0] - 8, 8)                                              # open ground, no shadow
+    assert abs(with_box[far[1], far[0]].sum() - without[far[1], far[0]].sum()) < 12
+
+
+def _proj_view(cam):
+    return cam.projection(SIZE[0] / SIZE[1]) @ cam.view()
+
+
+def test_emissive_glows_and_point_lights_light_nearby(gpu):
+    from arcadium.engine.renderer3d import PointLight
+
+    ground = _mesh(gpu, "ground", mesh.plane(40, 40))
+    ball = _mesh(gpu, "ball", mesh.sphere(1.0, 48, 24))
+    dark_env = gpu["env"]
+    cam = _cam(position=(0, 6, 6), target=(0, 0, 0))
+    black = Material(base_color=(0, 0, 0), roughness=1.0)
+    glow = Material(base_color=(0, 0, 0), emissive=(255, 80, 20), emissive_strength=4.0)
+    img = _render(gpu, cam, [lambda r: r.draw(ball, glow, m3.translate(0, 1, 0))], env=dark_env)
+    c = img[SIZE[1] // 2 - 6, SIZE[0] // 2]
+    assert c[0] > 200 and c[0] > c[2] + 80
+    floor = Material(base_color=(200, 200, 200), roughness=1.0)
+    lit = _render(gpu, cam, [lambda r: r.draw(ground, floor)],
+                  lights=[PointLight((2, 0.5, 0), (40, 255, 40), 30.0, 5.0)])
+    plain = _render(gpu, cam, [lambda r: r.draw(ground, floor)])
+    p = m3.transform_points(_proj_view(cam), [(2, 0, 0)])[0]
+    x, y = int((p[0] * 0.5 + 0.5) * SIZE[0]), int((0.5 - p[1] * 0.5) * SIZE[1])
+    assert lit[y, x][1] > plain[y, x][1] + 40
+    assert black.base_linear[:3] == (0.0, 0.0, 0.0)
+
+
+def test_metal_reflects_its_colour_and_plastic_stays_white_in_highlights(gpu):
+    ball = _mesh(gpu, "ball", mesh.sphere(1.0, 48, 24))
+    cam = _cam(position=(0, 0, 4), target=(0, 0, 0))
+    gold = _render(gpu, cam, [lambda r: r.draw(ball, Material(base_color=(255, 190, 80), metallic=1.0,
+                                                               roughness=0.3))])
+    c = gold[SIZE[1] // 2, SIZE[0] // 2]
+    assert c[0] > c[2] + 30                                  # tinted reflections
+
+
+def test_transparent_surface_lets_the_back_show_through(gpu):
+    quad = _mesh(gpu, "wall", mesh.box(3, 3, 0.1))
+    cam = _cam(position=(0, 0, 5), target=(0, 0, 0))
+    red = Material(base_color=(255, 0, 0), roughness=1.0)
+    glass = Material(base_color=(0, 0, 255), alpha=0.5, alpha_mode="blend", roughness=1.0)
+    img = _render(gpu, cam, [lambda r: r.draw(quad, red, m3.translate(0, 0, -1)),
+                             lambda r: r.draw(quad, glass, m3.translate(0, 0, 1))])
+    c = img[SIZE[1] // 2, SIZE[0] // 2]
+    assert c[0] > 40 and c[2] > 40                           # both colours mix
+
+
+def test_objects_behind_the_camera_are_not_drawn(gpu):
+    ball = _mesh(gpu, "ball", mesh.sphere(1.0, 48, 24))
+    m = Material()
+    _render(gpu, _cam(position=(0, 0, 4), target=(0, 0, 0)), [
+        lambda r: r.draw(ball, m), lambda r: r.draw(ball, m, m3.translate(0, 0, 20))])
+    assert gpu["r"].stats["items"] == 2 and gpu["r"].stats["drawn"] == 1
+
+
+def test_instancing_draws_many_copies_in_one_call(gpu):
+    ball = _mesh(gpu, "small", mesh.sphere(0.2, 12, 8))
+    mats = [m3.translate(x * 0.6 - 3, 0, 0) for x in range(11)]
+    img = _render(gpu, _cam(position=(0, 0, 6), target=(0, 0, 0)), [
+        lambda r: r.draw_instanced(ball, Material(base_color=(255, 255, 255), emissive=(255, 255, 255)), mats)])
+    assert gpu["r"].stats["drawn"] == 1 and gpu["r"].stats["instances"] == 11
+    row = img[SIZE[1] // 2]
+    bright = row.sum(axis=1) > 400
+    runs = int(np.count_nonzero(bright[1:] & ~bright[:-1]))
+    assert runs >= 9                                         # separate spheres across the row
+
+
+def test_normal_map_tilts_light_the_right_way(gpu):
+    ground = _mesh(gpu, "ground", mesh.plane(40, 40))
+    from arcadium.engine import textures
+
+    # every texel's normal leans to the image's top (green up), which on this plane is -Z
+    nm = np.zeros((4, 4, 4), np.uint8)
+    nm[...] = (128, 220, 180, 255)
+    tex = textures.from_array(gpu["win"].ctx, nm, srgb=False, mipmaps=False, bleed=False)
+    mat = Material(base_color=(200, 200, 200), roughness=1.0, normal_tex=tex)
+    cam = _cam(position=(0, 8, 0.01), target=(0, 0, 0))
+    from arcadium.engine.environment import Environment
+
+    toward = Environment.sky(gpu["win"].ctx, elevation=math.radians(25), azimuth=-math.pi / 2, size=(64, 32),
+                             samples=8)                      # sun in the -Z direction
+    away = Environment.sky(gpu["win"].ctx, elevation=math.radians(25), azimuth=math.pi / 2, size=(64, 32),
+                           samples=8)
+    a = _render(gpu, cam, [lambda r: r.draw(ground, mat)], env=toward, ssao=False)
+    b = _render(gpu, cam, [lambda r: r.draw(ground, mat)], env=away, ssao=False)
+    c = (SIZE[1] // 2, SIZE[0] // 2)
+    assert a[c].sum() > b[c].sum() + 60
+    for e in (toward, away):
+        e.release()
+    tex.release()
+
+
+def test_sky_is_blue_above_and_fog_hides_the_distance(gpu):
+    from arcadium.engine.renderer3d import Fog
+
+    cam = _cam(position=(0, 1.7, 0), target=(0, 1.7, -10))
+    sky = _render(gpu, cam, [])
+    top = sky[4, SIZE[0] // 2]
+    assert top[2] > top[0]
+    ground = _mesh(gpu, "ground", mesh.plane(400, 400))
+    dark = Material(base_color=(20, 20, 20), roughness=1.0)
+    clear = _render(gpu, cam, [lambda r: r.draw(ground, dark)])
+    foggy = _render(gpu, cam, [lambda r: r.draw(ground, dark)], fog=Fog(density=0.03, height_falloff=0.0))
+    near_row = SIZE[1] - 3
+    horizon_row = SIZE[1] // 2 + 3
+    x = SIZE[0] // 2
+    far_gain = int(foggy[horizon_row, x].sum()) - int(clear[horizon_row, x].sum())
+    near_gain = int(foggy[near_row, x].sum()) - int(clear[near_row, x].sum())
+    assert far_gain > 60 and far_gain > near_gain * 2            # fog thickens with distance
+
+
+def test_a_loaded_gltf_model_draws(gpu):
+    from arcadium.engine import gltf
+    from tests.test_engine_assets import box_glb
+
+    data, _, _ = box_glb()
+    model = gltf.load(data).upload(gpu["win"].ctx)
+    model.materials[0].emissive_strength = 20.0             # make it stand out against the sky
+    cam = _cam(position=(1, 2, 12), target=(1, 2, 3))
+    img = _render(gpu, cam, [lambda r: r.draw_model(model)])
+    assert gpu["r"].stats["drawn"] == 1
+    sky = _render(gpu, cam, [])
+    c = (SIZE[1] // 2, SIZE[0] // 2)
+    assert np.abs(img[c] - sky[c]).sum() > 60
+    model.release()

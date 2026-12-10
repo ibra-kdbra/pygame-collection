@@ -29,8 +29,9 @@ from .gfx.text import draw_vtext  # noqa: E402
 
 class App:
     def __init__(self, headless: bool = False, audio: bool = True, storage: Storage | None = None,
-                 strict: bool | None = None):
+                 strict: bool | None = None, engine: bool | None = None):
         self.headless = headless
+        self._engine_choice = engine
         self.strict = headless if strict is None else strict
         if headless:
             os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -44,6 +45,7 @@ class App:
                 self.storage.rename_mode(info.id, old, new)
         self.settings = Settings(self.storage)
         self.gpu = None                  # GLPresenter when GPU effects are on (experimental)
+        self.engine = None               # EngineHost when the new engine draws the window
         self._gpu_stats = [time.perf_counter(), 0]
         self._busy = 0.0                 # seconds spent in frame() since the last stats line
         self.screen = self._open_window()
@@ -124,10 +126,43 @@ class App:
         self._gpu_slow = any(k in renderer for k in ("swiftshader", "llvmpipe", "softpipe", "software"))
         return True
 
+    def _engine_wanted(self) -> bool:
+        """The new engine window: the desktop default. ``engine=False``, ``--classic`` or ARCADIUM_ENGINE=0 opt out."""
+        if IS_WEB:
+            return False
+        if self._engine_choice is not None:
+            return bool(self._engine_choice)
+        if self.headless:
+            return False
+        return os.environ.get("ARCADIUM_ENGINE", "1") != "0"
+
+    def _open_engine(self) -> bool:
+        """Open the engine window. False when OpenGL 4.3 or moderngl is missing (the classic window is used)."""
+        try:
+            from .engine.host import EngineHost
+
+            if not self.headless:
+                try:
+                    pygame.display.set_icon(_make_icon())
+                except pygame.error:
+                    pass
+            self.engine = EngineHost(SIZE, headless=self.headless, title=TITLE, size=None)
+        except Exception:  # noqa: BLE001 - no OpenGL 4.3, no moderngl, driver trouble: classic window
+            if self.strict and self._engine_choice:
+                raise
+            traceback.print_exc()
+            self.engine = None
+            return False
+        print(f"Engine on: {self.engine.info.get('GL_RENDERER')} / {self.engine.info.get('GL_VERSION')}")
+        return True
+
     def _open_window(self) -> pygame.Surface:
         pygame.display.set_caption(TITLE)
         self._stats_on = self._flag("stats")
         self._fx_key = None
+        if self.engine is not None or (self._engine_wanted() and self._open_engine()):
+            self._map_input()
+            return self.engine.surface
         if self._gpu_wanted() and self._open_gpu():
             self._map_input()
             return self.gpu.surface
@@ -154,16 +189,28 @@ class App:
         """
         from .gfx import fx, three
 
-        fx.GPU["vignette"] = self.gpu is not None
+        fx.GPU["vignette"] = self.gpu is not None or self.engine is not None
         three.GPU = self.gpu
         inp = getattr(self, "input", None)
         if inp is not None:
-            inp.map_pos = self.gpu.to_frame if self.gpu is not None else None
+            if self.engine is not None:
+                inp.map_pos = self._engine_pos
+            else:
+                inp.map_pos = self.gpu.to_frame if self.gpu is not None else None
+
+    def _engine_pos(self, pos):
+        """Window position in the top scene's units: UI pixels for engine scenes, the 1280x720 frame otherwise."""
+        top = self.top
+        if top is not None and getattr(top, "native", False):
+            return self.engine.to_ui(pos)
+        return self.engine.to_frame(pos)
 
     def set_gpu(self, on: bool) -> bool:
         """Switch GPU effects. Desktop switches at once; the browser reloads the page (it cannot switch)."""
         on = bool(on)
         self.settings["gpu"] = on
+        if self.engine is not None:
+            return True                  # the engine always draws on the GPU
         if IS_WEB:
             self.storage.flush()
             _reload_without("gpu")
@@ -230,10 +277,15 @@ class App:
 
     def snapshot(self) -> pygame.Surface:
         """A copy of the last frame as players saw it before effects (with GPU 3D composed in)."""
+        if self.engine is not None:
+            return self.engine.snapshot()
         scene = self.gpu.read_scene() if self.gpu is not None else None
         return scene if scene is not None else self.screen.copy()
 
     def _begin_fade(self, duration: float = 0.35) -> None:
+        if self.engine is not None and self.stack:
+            self.engine.begin_fade(0.18 if self.settings["reduced_motion"] else duration)
+            return
         if self.headless or not self.stack:
             return
         self._fade_from = self.snapshot()
@@ -399,6 +451,9 @@ class App:
         start = len(self.stack) - 1
         while start > 0 and self.stack[start].overlay and not self.stack[start].covers_below:
             start -= 1
+        if self.engine is not None:
+            self._draw_engine(self.stack[start:])
+            return
         for scene in self.stack[start:]:
             try:
                 scene.draw(surf)
@@ -429,6 +484,38 @@ class App:
         if self._stats_on:
             self._report_stats()
 
+    def _draw_engine(self, scenes) -> None:
+        """Engine window: scenes bottom to top, classic extras on the classic layer, then present."""
+        host = self.engine
+        game = self.current_game if self.current_game in self.stack else None
+        key = game.info.id if game else "hub"
+        if key != self._fx_key:
+            from .engine.host import legacy_post
+            from .gfx.gpu import preset_for
+
+            host.post = legacy_post(preset_for(game.info if game else None))
+            self._fx_key = key
+        from .hub.overlays import ResultsOverlay
+
+        def extras(surf):
+            self.toasts.draw(surf, corner=bool(self.stack) and isinstance(self.stack[-1], ResultsOverlay))
+            if self.settings["show_fps"]:
+                draw_vtext(surf, f"{self.fps:4.0f} FPS", (12, HEIGHT - 12), 12, theme.LIME, anchor="bottomleft",
+                           shadow=True)
+
+        try:
+            host.compose(scenes, extras if (self.toasts.items or self.settings["show_fps"]) else None)
+        except Exception:
+            top = scenes[-1] if scenes else None
+            if top is None:
+                raise
+            self._recover(top)
+            return
+        host.update(self._dt)
+        host.present()
+        if self._stats_on:
+            self._report_stats()
+
     def _report_stats(self) -> None:
         """Print the frame rate (and GPU costs) every few seconds, for measuring builds."""
         st = self._gpu_stats
@@ -440,8 +527,9 @@ class App:
         scene = type(self.top).__name__ if self.top else "-"
         line = f"[stats] {scene} fps {n / span:5.1f} | busy {self._busy / n * 1000:5.1f} ms"
         self._busy = 0.0
-        if self.gpu is not None:
-            tm = self.gpu.timings
+        timed = self.gpu or self.engine
+        if timed is not None:
+            tm = timed.timings
             line += (f" | upload {tm['upload'] / n * 1000:5.2f} ms | gpu {tm['gpu'] / n * 1000:5.2f} ms"
                      f" | flip {tm['flip'] / n * 1000:5.2f} ms")
             for k in tm:
@@ -472,7 +560,12 @@ class App:
             folder = self.storage.path.parent / "screenshots"
             folder.mkdir(parents=True, exist_ok=True)
             name = folder / time.strftime("arcadium-%Y%m%d-%H%M%S.png")
-            pygame.image.save(self.gpu.read() if self.gpu is not None else self.screen, str(name))
+            if self.engine is not None:
+                img = self.engine.read()
+                shot = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
+            else:
+                shot = self.gpu.read() if self.gpu is not None else self.screen
+            pygame.image.save(shot, str(name))
             self.toasts.show("Screenshot saved", theme.GREEN, "check")
         except (OSError, pygame.error):
             self.toasts.show("Could not save screenshot", theme.RED, "info")
@@ -565,6 +658,7 @@ def build(argv: list[str] | None = None) -> App:
     parser.add_argument("--no-audio", action="store_true", help="disable sound")
     parser.add_argument("--skip-intro", action="store_true", help="skip the animated intro")
     parser.add_argument("--list", action="store_true", help="print the game ids and exit")
+    parser.add_argument("--classic", action="store_true", help="use the classic 1280x720 window instead of the engine")
     args = parser.parse_args(argv if argv is not None else (_web_args() if IS_WEB else sys.argv[1:]))
 
     from .games.base import by_id, discover
@@ -574,13 +668,18 @@ def build(argv: list[str] | None = None) -> App:
             print(f"{g.id:20} {g.category:8} {g.title}")
         raise SystemExit(0)
 
-    app = App(audio=not args.no_audio)
+    app = App(audio=not args.no_audio, engine=False if args.classic else None)
     from .hub.home import HomeScene
     from .hub.settings import apply_display
     from .hub.splash import SplashScene
 
     apply_display(app)
-    home = HomeScene(app)
+    if app.engine is not None:
+        from .shell.home import ShellHome
+
+        home = ShellHome(app)
+    else:
+        home = HomeScene(app)
     app.push(home, fade=False)
     if args.game:
         info = by_id(args.game)

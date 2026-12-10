@@ -17,7 +17,7 @@ classifiers = [
     "Operating System :: OS Independent",
     "Topic :: Games/Entertainment",
 ]
-dependencies = ["pygame-ce>=2.5.0", "numpy>=1.24"]
+dependencies = ["pygame-ce>=2.5.0", "numpy>=1.24", "moderngl>=5.10"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.6"]
@@ -29,6 +29,10 @@ arcadium = "arcadium.__main__:main"
 
 [tool.setuptools.packages.find]
 include = ["arcadium*"]
+
+[tool.setuptools.package-data]
+"arcadium.engine" = ["data/fonts/*.png", "data/fonts/*.json"]
+"arcadium.assets" = ["*.md", "**/*.png", "**/*.jpg", "**/*.hdr", "**/*.glb", "**/*.gltf", "**/*.bin"]
 
 [tool.ruff]
 line-length = 110
