@@ -69,3 +69,4 @@ Progress is recorded below as each phase lands.
 ## Progress
 
 - Web build frozen at commit c0b0708; the Pages workflow only runs by hand.
+- **E1 done**: `arcadium/engine/` opens an OpenGL 4.3 core window at native resolution (or a headless context for tests) and renders into an HDR, 4x MSAA frame. The post chain adds bloom from light brighter than white (5 levels, firefly-safe), ACES tone mapping, grading, a vignette, sRGB output and dither. Tests: `tests/test_engine_gl.py`.
