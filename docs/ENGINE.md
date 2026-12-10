@@ -1,0 +1,71 @@
+# Arcadium Engine: roadmap
+
+Arcadium is moving from software-drawn pygame graphics to its own Python game
+engine on modern OpenGL, aimed at desktop. The goal is a collection where every
+game looks current, plays smoothly and feels polished. Each game is remade one
+at a time, in phases, and reviewed before the next begins.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
+| Web | The browser version stays online as it is (tag `web-classic`) and is no longer updated. |
+| Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter and Word Rescue, then the rest. |
+
+## Why a new engine
+
+The current look is held back by four things:
+
+- **Resolution.** Everything draws at 1280x720 and is scaled to the screen, so
+  it looks soft on 1440p and 4K displays.
+- **Flat colour.** No textures, normal maps, real lighting or reflections.
+- **Software 2D.** pygame draws on the CPU, so lit sprites, soft shadows,
+  scalable text and large particle counts are slow or impossible.
+- **Simple 3D.** Flat-shaded polygons, and some "3D" games are faked in 2D.
+
+## Architecture
+
+pygame-ce stays only as the platform layer: window, input, audio and font
+rasterising. All drawing moves to OpenGL 4.3 core through moderngl.
+
+| Part | What it provides |
+|---|---|
+| Context | OpenGL 4.3 core window at native resolution, high-DPI aware, vsync, resizable, fullscreen. |
+| Frame | HDR render targets, MSAA, filmic tone mapping, bloom from real HDR light, colour grading, vignette, anti-aliasing. |
+| 2D | Instanced sprite batches over texture atlases, signed-distance shapes (rounded rects, circles, rings, lines) with exact anti-aliasing and soft shadows, normal-mapped 2D lighting, GPU particles (compute). |
+| Text | Signed-distance-field fonts: crisp at every size, with outlines, shadows and glows. |
+| 3D | Physically based materials (colour, normal, roughness, metal, occlusion), image-based lighting from HDR skies, cascaded shadow maps, ambient occlusion, glTF models, instancing, fog and atmosphere. |
+| Assets | One loader and cache for textures, HDR skies, models and fonts; procedural texture tools. |
+| UI | A GPU interface kit: glass panels, smooth motion, resolution-independent layout. |
+| Bridge | Games not yet remade keep running: their pygame frame is shown inside the engine, so nothing breaks during the move. |
+
+## How each game is remade
+
+Each game goes through the same five phases, with a review after each:
+
+1. **Direction**: a mood board and a target screenshot to approve.
+2. **Rebuild**: the game on the engine, with new art and assets.
+3. **Feel**: controls, animation, sound and juice.
+4. **Interface**: HUD, menus and results in the new UI kit.
+5. **Playtest**: measured play, fixes and a final review.
+
+The game's rules, modes, saves and trophies carry over unless the review
+changes them.
+
+## Engine phases
+
+| Phase | Content |
+|---|---|
+| E1 | Context and frame: window, HDR targets, tone mapping, bloom, anti-aliasing, headless rendering for tests. |
+| E2 | 2D kit: shapes, sprites, text, particles, 2D lights. |
+| E3 | 3D kit: meshes, materials, lights, shadows, environment, glTF. |
+| E4 | Assets and the bridge for games not yet remade. |
+| E5 | The new launcher and shared UI. |
+
+Progress is recorded below as each phase lands.
+
+## Progress
+
+- Web build frozen at `web-classic`.
