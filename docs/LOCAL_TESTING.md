@@ -1,0 +1,256 @@
+# Local testing guide: the engine build on real hardware
+
+This guide is for checking Arcadium on a real Windows or Linux desktop with a
+real graphics card. Development happens on a machine with no GPU and no
+display, where everything is tested offscreen with a software OpenGL renderer
+(Mesa llvmpipe). What only a real computer can show:
+
+- whether the window, fullscreen, high-DPI scaling and vsync behave;
+- how the launcher and games look and feel at full speed;
+- frame rates on real GPUs;
+- gamepads, audio, and the driver differences between vendors.
+
+**This pass is for running, playing and reporting, not for changing code.**
+Record findings in the report format at the end; fixes are made in the main
+development line so every change stays in one place. Anything committed from
+this machine must be authored as `ibra-kdbra <git-repo-develop@outlook.com>`,
+with no co-author or tool attribution lines in commits, comments or issues.
+
+## 1. What is being tested
+
+The branch `main` (same content as `arcadium`) contains:
+
+| Area | What it is | Where |
+|---|---|---|
+| Engine window and frame | OpenGL 4.3 window at native resolution, HDR frame, bloom, filmic tone mapping | `arcadium/engine/window.py`, `frame.py` |
+| 2D kit | GPU shapes and text, textures, sprite atlases, GPU particles, lit 2D scenes with soft shadows | `engine/canvas.py`, `text.py`, `textures.py`, `atlas.py`, `particles.py`, `lights2d.py` |
+| 3D kit | PBR renderer, sky lighting, cascaded shadows, ambient occlusion, fog, glTF and HDR loading | `engine/renderer3d.py`, `environment.py`, `mesh.py`, `material.py`, `gltf.py`, `hdr.py` |
+| Bridge | Runs all 44 existing games inside the engine window (1280x720 picture, bicubic upscale, glow presets) | `engine/host.py`, `arcadium/app.py` |
+| New launcher | Full-resolution home screen with backdrop, hero, live preview and card rows | `arcadium/shell/home.py`, `shell/kit.py` |
+| Demos and tools | Windowed engine demos and an automatic tour of every game | `tools/demos/`, `tools/engine_tour.py` |
+
+The full plan is in [ENGINE.md](ENGINE.md). Reference pictures of how things
+should look are in [docs/media/engine/](media/engine/):
+
+| Picture | Shows |
+|---|---|
+| `launcher.jpg`, `launcher_hyperdrive.jpg` | the launcher at 1920x1080 with two different games selected |
+| `launcher_4x3.jpg`, `launcher_ultrawide.jpg` | the same at 1440x1080 and 2560x1080 |
+| `lit_room.jpg` | `tools/demos/lit_room.py` |
+| `pbr_scene.jpg` | `tools/demos/pbr_scene.py` |
+| `text_and_shapes.jpg` | GPU text and interface shapes |
+| `skies.jpg` | the generated sky at noon, evening and sunset |
+
+### Known gaps (expected, not bugs)
+
+- Settings, daily challenge, trophies, help, the pause menu, results and toasts
+  are still the classic 1280x720 screens, shown over the new launcher.
+- Card art in the launcher is the old code-drawn thumbnails, rendered larger.
+- Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
+  they have black bars.
+- The 3D games (Hyperdrive, Neon Highway, Dune Runner, Spectre Hunter, Lantern
+  Maze and the others in the 3D row) use their software renderer inside the
+  engine window. The classic GPU 3D path and the classic CRT, shockwave and
+  colour-split effects are not used in the engine window.
+- The browser version is frozen at commit c0b0708 and is not part of this test.
+
+### Where bugs are most likely
+
+| Risk | Why | Where it shows |
+|---|---|---|
+| The OpenGL 4.3 context fails to open | Old or generic drivers (for example Windows' basic display driver, or remote desktop) | Console prints a traceback, then the classic window opens instead |
+| 3D shaders fail to compile | The 3D renderer reads per-object data from a storage buffer in the vertex shader; a few drivers do not allow that | `pbr_scene.py` fails to start; the launcher and games are not affected |
+| Fullscreen toggle | F11 on an OpenGL window behaves differently per platform | Black screen, wrong size, or no change |
+| High-DPI scaling (Windows at 125-200%) | The window asks for real pixels | Blurry picture, or mouse clicks landing off target |
+| Mouse mapping after resizing or in fullscreen | Positions are mapped from window pixels to scene units | Hover and clicks miss in the launcher or in mouse-aimed games |
+| Colours | Classic games should look exactly as before, just sharper | Washed-out, too dark or oversaturated games |
+| Frame pacing | The classic 1280x720 picture is uploaded every frame | Stutter, or a frame rate below the monitor's refresh rate |
+
+## 2. Set-up
+
+Requirements: Python 3.10 or newer, a GPU driver with OpenGL 4.3 or newer
+(any GPU from about 2013 on, with current drivers).
+
+```bash
+git clone https://github.com/ibra-kdbra/pygame-collection.git
+cd pygame-collection
+git checkout main
+python -m venv .venv
+```
+
+Activate the environment (`.venv\Scripts\activate` on Windows,
+`source .venv/bin/activate` on Linux), then:
+
+```bash
+pip install -e . pytest
+```
+
+Check the driver from Python (prints the GPU and OpenGL version):
+
+```bash
+python -c "import moderngl; c = moderngl.create_standalone_context(require=430); print(c.info['GL_RENDERER'], '|', c.info['GL_VERSION'])"
+```
+
+Use a fresh save folder so tests start from zero and your own progress is left
+alone. Set `ARCADIUM_SAVE_DIR` to an empty folder. On Windows (PowerShell):
+
+```powershell
+$env:ARCADIUM_SAVE_DIR = "$PWD\test-save"
+```
+
+On Linux:
+
+```bash
+export ARCADIUM_SAVE_DIR="$PWD/test-save"
+```
+
+## 3. Commands
+
+| What | Command |
+|---|---|
+| Run Arcadium (engine window, the default) | `arcadium` or `python -m arcadium` |
+| Run the classic window, to compare | `arcadium --classic` |
+| Open one game directly | `arcadium --game neon_highway` (ids: `arcadium --list`) |
+| Print frame rate and timings every 4 s | set `ARCADIUM_STATS=1`, then run `arcadium` |
+| 2D engine demo | `python tools/demos/lit_room.py` |
+| 3D engine demo | `python tools/demos/pbr_scene.py` |
+| Automatic tour of all games | `python tools/engine_tour.py` (see 4.4) |
+| Automated tests | `python -m pytest -q -p no:cacheprovider` (about 15 minutes) |
+
+In the app: F11 fullscreen, F12 screenshot (saved in the `screenshots` folder
+inside the save folder), F3 frame-rate counter. In the demos: F3 stats overlay,
+F11 fullscreen, F12 screenshot into the current folder, Esc quits.
+
+## 4. Test plan
+
+Give every result a test id (A1, B4, ...) so findings can be matched up.
+
+### 4.1 Window and start-up (A)
+
+- **A1** `arcadium` prints `Engine on: <your GPU> / <OpenGL version>` in the console and opens a 16:9 window filling most of the screen, with the Arcadium icon.
+- **A2** The intro plays, then the new launcher appears. It looks like `docs/media/engine/launcher.jpg`: sharp text, no jagged edges, no banding in the background gradients.
+- **A3** Resize the window by dragging its edge. The launcher reflows smoothly; nothing stretches or goes black.
+- **A4** F11 enters and leaves fullscreen. Do it in the launcher and inside a game. The picture stays correct and the mouse still lines up.
+- **A5** On Windows at 125%, 150% or 200% display scaling, the picture is sharp, not blurry, and clicks land where the pointer is.
+- **A6** With two monitors, move the window between them (if their scaling differs, check A5 on both).
+- **A7** No tearing while cards slide (vsync is on).
+- **A8** Inside a game, switching to another app pauses the game. Coming back shows the pause menu.
+- **A9** Closing the window (and Esc then Quit in the launcher) exits cleanly, and progress is kept on the next start.
+- **A10** `arcadium --classic` opens the classic 1280x720 window, which works as before.
+
+### 4.2 Launcher (B)
+
+- **B1** The background shows the selected game's art, blurred, and changes with a soft cross-fade as the selection moves. Faint motes of light drift through it.
+- **B2** Keyboard:
+  - arrows move between cards and rows; Q and E (or Tab) jump rows;
+  - Up from the first row reaches the hero buttons (Play, mode, favourite, help), then the top bar;
+  - Enter plays; Esc steps back and then asks to quit.
+- **B3** Mouse:
+  - hovering highlights cards and buttons;
+  - clicking a card selects it, and clicking it again plays;
+  - the wheel over the rows changes row;
+  - every top-bar button responds.
+- **B4** Gamepad:
+  - d-pad or stick moves; A plays; B goes back;
+  - LB and RB jump rows; X changes mode; Y favourites.
+- **B5** Search: press `/`, type `block`. A results row appears. Backspace edits, Esc closes. Enter plays the focused result.
+- **B6** F favourites a game: a heart shows on its card and a Favorites row appears. M changes mode (the hero's mode pill updates). H opens How to play.
+- **B7** The top bar's Daily, trophies, search and settings buttons open their screens, which close back to the launcher. These are the classic screens, drawn over the launcher.
+- **B8** After playing a game and returning, a "Jump back in" row lists it first, and its best score, plays and time played are updated in the hero.
+- **B9** The live preview animates smoothly. The clock shows the right time.
+- **B10** At other window shapes (very wide, or nearly square) nothing overlaps or runs off screen. Compare with `launcher_4x3.jpg` and `launcher_ultrawide.jpg`.
+
+### 4.3 Games inside the engine window (C)
+
+- **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue (the next remakes);
+  - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap, Lantern Maze.
+- **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
+- **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
+- **C4** The pause menu, results screen, trophy toasts and How to play all appear correctly over games.
+- **C5** Sound and music play, and switch between launcher and games.
+- **C6** On a screen that is not 16:9, games are letterboxed (bars), not stretched.
+
+### 4.4 Automatic tour (T)
+
+```bash
+python tools/engine_tour.py --seconds 10
+```
+
+It plays every game for 10 seconds with random keys and clicks, then writes
+`tour-<date>-<time>/report.md` with:
+
+- frame rate and worst frame time per game;
+- a screenshot per game;
+- the full traceback for any crash (in `*_traceback.txt`).
+
+Run it once in the engine window, then once with `--classic` to compare.
+Attach both reports.
+
+Baseline from the development machine (software renderer, no GPU, 2.5 s per
+game): all 44 games and the launcher ran with no crashes, at 13-27 FPS. That
+rate is limited by the software renderer; on a real GPU every game should hold
+the monitor's refresh rate. Report any game that does not.
+
+### 4.5 Engine demos (D)
+
+- **D1** `python tools/demos/lit_room.py`. Compare with `lit_room.jpg`. The lantern follows the mouse and its shadows move with it, soft and without flicker. Space bursts sparks. V switches side and top-down light, L the lantern, S shadows. Note the frame rate from the overlay at the default size and in fullscreen.
+- **D2** `python tools/demos/pbr_scene.py`. Compare with `pbr_scene.jpg`.
+  - Drag to orbit: shadows stay still and do not shimmer or crawl as the camera moves.
+  - Keys 1-4 change the time of day, and the light colour and shadows follow.
+  - O, H and G toggle ambient occlusion, shadows and fog.
+  - Note the frame rate with everything on.
+- **D3** If either demo fails to start, attach the full console output.
+
+### 4.6 Automated tests (U)
+
+- **U1** `python -m pytest -q -p no:cacheprovider` passes. On a real GPU the engine tests run against the real driver rather than the software renderer, so failures here are especially useful.
+
+## 5. Reporting
+
+Send back one report in this shape:
+
+````markdown
+# Local test report
+
+## System
+- OS and version:
+- CPU / RAM:
+- GPU and driver version:
+- OpenGL renderer and version (from section 2):
+- Monitor(s): resolution, refresh rate, scaling
+- Python and pygame-ce versions:
+
+## Results
+| Test | Result (pass / fail / partial / not run) | Note |
+|---|---|---|
+| A1 | | |
+| ... | | |
+
+## Frame rates
+| Where | Window size | FPS | Notes (stutter, worst frame) |
+|---|---|---|---|
+| Launcher | | | |
+| lit_room demo | | | |
+| pbr_scene demo | | | |
+| Heaviest game in the tour | | | |
+
+## Issues
+### ISSUE-1: short title
+- Test id:
+- Steps to reproduce:
+- Expected:
+- Actual:
+- Screenshot(s) / video:
+- Console output (full traceback if any):
+- Always or sometimes:
+
+## Tour reports
+(attach report.md from the engine and classic tours)
+
+## Impressions
+What looks or feels wrong, dated or unpolished, even if it is not a bug.
+````
+
+Screenshots (F12 in the app, F12 in the demos, and the tour's pictures) are the
+most useful evidence. Please include the console output whenever something fails.
