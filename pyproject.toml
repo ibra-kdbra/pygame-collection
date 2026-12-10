@@ -32,6 +32,7 @@ include = ["arcadium*"]
 
 [tool.setuptools.package-data]
 "arcadium.engine" = ["data/fonts/*.png", "data/fonts/*.json"]
+"arcadium.assets" = ["*.md", "**/*.png", "**/*.jpg", "**/*.hdr", "**/*.glb", "**/*.gltf", "**/*.bin"]
 
 [tool.ruff]
 line-length = 110

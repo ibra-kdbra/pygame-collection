@@ -1,0 +1,14 @@
+# Asset credits
+
+Every file in this folder that was not made for Arcadium is listed here with
+where it came from and its licence. Only two kinds of asset are allowed:
+
+- **CC0 / public domain** (for example Poly Haven, ambientCG, Kenney), credited
+  below even though CC0 does not require it;
+- **our own work**, made in code (see `arcadium/engine/procedural.py`) or by hand.
+
+Nothing that needs a paid licence is used.
+
+| File | Source | Author | Licence |
+|---|---|---|---|
+| (none yet) | | | |

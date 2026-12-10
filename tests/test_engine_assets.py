@@ -345,3 +345,35 @@ def test_hdr_known_pixel():
 def test_hdr_bad_data(data):
     with pytest.raises(ValueError):
         hdr.load_hdr(data)
+
+
+# ---------------------------------------------------------------------------- asset manager
+def test_asset_manager_finds_caches_and_refuses_escapes(tmp_path):
+    from arcadium.engine.assets import Assets
+
+    (tmp_path / "textures").mkdir()
+    surf = pygame.Surface((4, 4))
+    surf.fill((10, 200, 30))
+    pygame.image.save(surf, str(tmp_path / "textures" / "green.png"))
+    (tmp_path.parent / "outside.png").write_bytes(b"x")
+    assets = Assets(None, roots=[tmp_path])
+    assert assets.path("textures/green.png") == (tmp_path / "textures" / "green.png").resolve()
+    assert assets.exists("textures/green.png") and not assets.exists("textures/missing.png")
+    for bad in ("../outside.png", "/etc/passwd", "C:/x.png", "textures/../../outside.png"):
+        with pytest.raises(ValueError):
+            assets.path(bad)
+    with pytest.raises(FileNotFoundError):
+        assets.path("nope.png")
+
+
+def test_asset_manager_loads_a_texture_once(tmp_path, win):
+    from arcadium.engine.assets import Assets
+
+    surf = pygame.Surface((4, 4))
+    surf.fill((10, 200, 30))
+    pygame.image.save(surf, str(tmp_path / "green.png"))
+    assets = Assets(win.ctx, roots=[tmp_path])
+    a = assets.texture("green.png")
+    assert a is assets.texture("green.png") and a.size == (4, 4) and a.linear
+    assert assets.texture("green.png", srgb=False) is not a
+    assets.release()

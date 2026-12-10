@@ -114,6 +114,7 @@ uniform vec3 tint;
 uniform float vignette;
 uniform vec2 size;
 uniform float frame_no;
+uniform int tonemap;         // 1: filmic (ACES), 0: none (finished pictures keep their exact colours)
 in vec2 v_uv;
 out vec4 out_color;
 
@@ -143,7 +144,7 @@ float hash(vec2 p) {
 
 void main() {
     vec3 hdr = texture(scene, v_uv).rgb + texture(bloom, v_uv).rgb * bloom_strength;
-    vec3 c = aces(hdr * exposure);
+    vec3 c = tonemap == 1 ? aces(hdr * exposure) : clamp(hdr * exposure, 0.0, 1.0);
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(vec3(l), c, saturation) * tint;
     c = clamp((c - 0.18) * contrast + 0.18, 0.0, 1.0);
@@ -166,6 +167,7 @@ DEFAULT_POST = {
     "saturation": 1.0,
     "tint": (1.0, 1.0, 1.0),
     "vignette": 0.25,
+    "tonemap": "aces",    # "aces" for lit scenes, "none" for pictures that are already final
 }
 LEVELS = 5            # bloom levels: 1/2 .. 1/32
 
@@ -301,6 +303,7 @@ class Frame:
         c["vignette"].value = float(p["vignette"])
         c["size"].value = (float(self.size[0]), float(self.size[1]))
         c["frame_no"].value = float(self.frame_no % 4096)
+        c["tonemap"].value = 0 if p.get("tonemap", "aces") == "none" else 1
         self._quad(c)
         self.frame_no += 1
 
