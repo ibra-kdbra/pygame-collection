@@ -1,10 +1,9 @@
 name: Web build
 
-# Every push builds the browser bundle so a broken web build shows up before
-# merging; only main is published to GitHub Pages.
+# The browser version is frozen: Arcadium now targets desktop (see docs/ENGINE.md).
+# The site stays online as it was at the `web-classic` tag. To rebuild it, run
+# this workflow by hand on that tag; nothing else deploys.
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -12,7 +11,7 @@ permissions:
 
 concurrency:
   group: web-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -56,7 +55,7 @@ jobs:
 
   deploy:
     needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/tags/web-classic'
     runs-on: ubuntu-latest
     permissions:
       pages: write
