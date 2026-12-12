@@ -54,7 +54,7 @@ should look are in [docs/media/engine/](media/engine/):
   Maze and the others in the 3D row) use their software renderer inside the
   engine window. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
-- The browser version is frozen at commit c0b0708 and is not part of this test.
+- The browser version is frozen at commit bcb1a42 and is not part of this test.
 
 ### Where bugs are most likely
 

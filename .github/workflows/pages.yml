@@ -8,7 +8,7 @@ on:
     inputs:
       ref:
         description: Commit to build (default is the frozen web version)
-        default: c0b07084bb4ded97307860b232d5fa7625e0b10b
+        default: bcb1a427ad539ec6c4907e7d6923d7419dbde11d
 
 permissions:
   contents: read

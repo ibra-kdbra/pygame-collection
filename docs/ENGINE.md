@@ -10,7 +10,7 @@ at a time, in phases, and reviewed before the next begins.
 | Topic | Decision |
 |---|---|
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
-| Web | The browser version stays online as it is (commit c0b0708) and is no longer updated. |
+| Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
 | Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter and Word Rescue, then the rest. |
 
@@ -68,7 +68,7 @@ Progress is recorded below as each phase lands.
 
 ## Progress
 
-- Web build frozen at commit c0b0708; the Pages workflow only runs by hand.
+- Web build frozen at commit bcb1a42; the Pages workflow only runs by hand.
 - **E1 done**: `arcadium/engine/` opens an OpenGL 4.3 core window at native resolution (or a headless context for tests) and renders into an HDR, 4x MSAA frame. The post chain adds bloom from light brighter than white (5 levels, firefly-safe), ACES tone mapping, grading, a vignette, sRGB output and dither. Tests: `tests/test_engine_gl.py`.
 - **E2, part 1**: `engine/canvas.py` draws batched 2D on the GPU:
   - signed-distance shapes (rounded rects with borders, gradients, soft shadows, circles, rings, round-capped lines, glows), images, and text;
