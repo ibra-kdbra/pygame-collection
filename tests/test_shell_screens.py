@@ -279,3 +279,15 @@ def test_mouse_clicks_menu_buttons(app):
     pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=pos, button=1))
     settle(app, 15)
     assert app.top is game
+
+
+def test_settings_switches_follow_the_function_keys(app):
+    from arcadium.hub.routes import settings_screen
+
+    app.push(settings_screen(app))
+    settle(app)
+    fps = next(w for w in app.top.form.widgets if getattr(w, "label", "") == "Show FPS")
+    before = fps.value
+    key(pygame.K_F3)
+    app.step(2)
+    assert fps.value is (not before) and app.settings["show_fps"] is fps.value

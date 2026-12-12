@@ -87,6 +87,13 @@ class SettingsSheet(Sheet):
         self.app.storage.save()
         super().close(then)
 
+    def update(self, dt):
+        # F11 and F3 work while the panel is open: keep their switches in step
+        for w in self.form.widgets:
+            if isinstance(w, Switch) and w.label in ("Fullscreen", "Show FPS"):
+                w.value = bool(self.app.settings["fullscreen" if w.label == "Fullscreen" else "show_fps"])
+        super().update(dt)
+
     def panel_size(self, W, H):
         return (self.W, self.H)
 
