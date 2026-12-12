@@ -38,6 +38,8 @@ def fmt_date(ts: int) -> str:
 
 
 class ProfileOverlay(Overlay):
+    role = "profile"
+
     def __init__(self, app, tab: int = 0):
         super().__init__(app)
         self.tab = tab

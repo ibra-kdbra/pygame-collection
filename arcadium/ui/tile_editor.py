@@ -225,7 +225,7 @@ class TileEditor:
         self.app.audio.play("pop")
 
     def confirm_clear(self):
-        from ..hub.overlays import ConfirmOverlay
+        from ..hub.routes import confirm_screen
 
         def do_clear():
             self.undo_stack.append(self._snapshot())
@@ -237,7 +237,7 @@ class TileEditor:
             m.invalidate()
             self._changed()
 
-        self.app.push(ConfirmOverlay(self.app, "Clear the level?", "Every tile and object is removed. You can undo this.",
+        self.app.push(confirm_screen(self.app, "Clear the level?", "Every tile and object is removed. You can undo this.",
                                      do_clear, "Clear", danger=True))
 
     def test(self):
@@ -835,7 +835,7 @@ class SlotPicker:
         name = self.names[i]
         if not self._maps.get(name):
             return
-        from ..hub.overlays import ConfirmOverlay
+        from ..hub.routes import confirm_screen
 
         def do_delete():
             self.store.pop(name, None)
@@ -843,7 +843,7 @@ class SlotPicker:
             self.refresh()
             self.app.toasts.show(f"Slot {i + 1} cleared", theme.AMBER, "check")
 
-        self.app.push(ConfirmOverlay(self.app, f"Delete slot {i + 1}?", "This level is erased for good.", do_delete,
+        self.app.push(confirm_screen(self.app, f"Delete slot {i + 1}?", "This level is erased for good.", do_delete,
                                      "Delete", danger=True))
 
     # ------------------------------------------------------------------ share codes

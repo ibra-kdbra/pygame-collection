@@ -254,10 +254,10 @@ class GameScene(Scene):
         if self._results is not None:
             self._results_delay -= dt
             if self._results_delay <= 0:
-                from ..hub.overlays import ResultsOverlay
+                from ..hub.routes import results_screen
 
                 results, self._results = self._results, None
-                self.app.push(ResultsOverlay(self.app, self, **results))
+                self.app.push(results_screen(self.app, self, **results))
 
     def draw_fx(self, surf: pygame.Surface, offset=(0, 0)) -> None:
         """Particles, floating text and flash. Call at the end of ``draw``."""

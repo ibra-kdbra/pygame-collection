@@ -31,6 +31,8 @@ def time_to_midnight() -> str:
 
 
 class DailyOverlay(Overlay):
+    role = "daily"
+
     def __init__(self, app):
         super().__init__(app)
         self.ch = app.progress.challenge()
