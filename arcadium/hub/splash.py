@@ -20,6 +20,7 @@ MARK = 76
 
 class SplashScene(Scene):
     music = "menu"
+    role = "intro"
 
     def __init__(self, app):
         super().__init__(app)

@@ -122,10 +122,10 @@ def test_snapshot_and_classic_overlays_work(app):
 
 def test_a_real_game_runs_in_the_engine_window(app):
     from arcadium.games.base import by_id
-    from arcadium.hub.overlays import HelpOverlay
+    from arcadium.hub.routes import role
 
     app.launch(by_id("serpent"), None)
-    while isinstance(app.top, HelpOverlay):
+    while role(app.top) == "help":
         app.pop()
     app.step(20)
     img = app.engine.read()

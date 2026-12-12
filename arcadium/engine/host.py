@@ -141,6 +141,19 @@ class Gfx:
         self.canvas.begin(self.screen, self.size, linear=False, scale=self.ui_scale)
         return self.canvas
 
+    @property
+    def icons(self):
+        """The shared interface icon atlas (``shell.kit.Icons``)."""
+        return self.host.shared("icons")
+
+    @property
+    def blur(self):
+        """The shared GPU blur (``engine.blur.Blur``)."""
+        return self.host.shared("blur")
+
+    def to_ui(self, x: float, y: float) -> tuple[float, float]:
+        return (x / self.ui_scale, y / self.ui_scale)
+
 
 class EngineHost:
     """Owns the engine window and draws the app's scene stack into it each frame."""
@@ -179,6 +192,25 @@ class EngineHost:
         self._fade = 0.0
         self._fade_dur = 0.35
         self.last_legacy_bottom = False
+        self.crt = False                # retro scanlines over classic games
+        self._shared: dict[str, object] = {}
+
+    def shared(self, name: str):
+        """Interface resources made once and shared by every engine scene."""
+        obj = self._shared.get(name)
+        if obj is None:
+            if name == "icons":
+                from ..shell.kit import Icons
+
+                obj = Icons(self.ctx)
+            elif name == "blur":
+                from .blur import Blur
+
+                obj = Blur(self.ctx)
+            else:
+                raise KeyError(name)
+            self._shared[name] = obj
+        return obj
 
     # ------------------------------------------------------------------ geometry
     @property
@@ -206,8 +238,12 @@ class EngineHost:
         return f
 
     # ------------------------------------------------------------------ drawing
-    def compose(self, scenes, after_legacy=None) -> None:
-        """Draw ``scenes`` bottom to top; ``after_legacy(surface)`` adds classic extras (toasts, FPS)."""
+    def compose(self, scenes, after_legacy=None, on_top=None) -> None:
+        """Draw ``scenes`` bottom to top.
+
+        ``after_legacy(surface)`` adds classic extras on the classic layer; ``on_top(gfx)`` draws
+        last, above everything and the cross-fade (notifications, the frame-rate counter).
+        """
         ctx = self.ctx
         screen = self.window.screen
         screen.use()
@@ -244,6 +280,10 @@ class EngineHost:
             self._flush_legacy(legacy_bottom)
         self.last_legacy_bottom = legacy_bottom
         self._draw_fade()
+        if on_top is not None:
+            self.window.screen.use()
+            ctx.viewport = (0, 0, w, h)
+            on_top(self.gfx)
 
     def _upload(self) -> None:
         t0 = time.perf_counter()
@@ -274,6 +314,8 @@ class EngineHost:
             prog["display"].value = 0
             self.legacy_vao.render(mode=ctx.TRIANGLE_STRIP, vertices=4)
             frame.end(self.window.screen)
+            if self.crt:
+                self._scanlines(x, y, w, h)
         else:
             self.window.screen.use()
             ctx.viewport = (0, 0, *win)
@@ -282,6 +324,15 @@ class EngineHost:
             prog["display"].value = 1
             self.legacy_vao.render(mode=ctx.TRIANGLE_STRIP, vertices=4)
         self.timings["gpu"] += time.perf_counter() - t0
+
+    def _scanlines(self, x, y, w, h) -> None:
+        """Dark lines every third classic pixel, like the classic window's retro option."""
+        c = self.canvas
+        c.begin(self.window.screen, self.window_size)
+        k = h / self.legacy_size[1]
+        for row in range(0, self.legacy_size[1], 3):
+            c.rect(x, y + row * k, w, max(1.0, k), (0, 0, 0, 46))
+        c.end()
 
     # ------------------------------------------------------------------ fades and pictures
     def begin_fade(self, duration: float = 0.35) -> None:
@@ -337,6 +388,9 @@ class EngineHost:
         self.timings["flip"] += time.perf_counter() - t0
 
     def release(self) -> None:
+        for obj in self._shared.values():
+            obj.release()
+        self._shared.clear()
         for f in self._frames.values():
             f.release()
         self.canvas.release()

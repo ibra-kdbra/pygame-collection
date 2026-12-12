@@ -76,6 +76,7 @@ class Overlay(Scene):
 
 
 class PauseOverlay(Overlay):
+    role = "pause"
     WIDTH = 360
     TOP = 112        # first button, from the top of the panel
 
@@ -147,6 +148,8 @@ class PauseOverlay(Overlay):
 
 
 class ResultsOverlay(Overlay):
+    role = "results"
+
     def __init__(self, app, game, score, won=False, title="Game over", subtitle="", stats=None, new_best=False,
                  best=None, next_action=None, next_label="Next"):
         super().__init__(app)
@@ -298,6 +301,8 @@ class ResultsOverlay(Overlay):
 class HelpOverlay(Overlay):
     """How to play. Shown automatically the first time a game is opened."""
 
+    role = "help"
+
     def __init__(self, app, info, blur=True, start_prompt=False):
         self.blur = blur
         super().__init__(app)
@@ -365,6 +370,8 @@ class HelpOverlay(Overlay):
 
 
 class ConfirmOverlay(Overlay):
+    role = "confirm"
+
     def __init__(self, app, title, message, on_yes, yes_label="Confirm", danger=True):
         super().__init__(app)
         self.title = title

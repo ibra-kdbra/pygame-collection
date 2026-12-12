@@ -66,9 +66,11 @@ def alpha(color, a: float) -> tuple:
 class Icons:
     """Arcadium's line icons rendered once at high resolution into an atlas, drawn in any colour."""
 
-    NAMES = ("play", "heart", "heart_outline", "search", "settings", "trophy", "flame", "help", "close", "bolt",
-             "star", "timer", "joystick", "gamepad", "keyboard", "mouse", "user", "back", "forward", "sparkle",
-             "power", "cube", "puzzle", "sword", "grid", "check", "lock", "info", "list", "home", "dice")
+    NAMES = ("back", "bolt", "bomb", "brush", "bulb", "check", "close", "copy", "cube", "dice", "eraser", "eye", "fill",
+             "flag", "flame", "forward", "fullscreen", "gamepad", "grid", "heart", "heart_outline", "help", "home",
+             "info", "joystick", "keyboard", "list", "lock", "minus", "mouse", "move", "music", "mute", "paste",
+             "pause", "play", "plus", "power", "puzzle", "redo", "restart", "search", "settings", "shuffle", "sparkle",
+             "star", "sword", "timer", "touch", "trash", "trophy", "undo", "user", "volume", "zoom_in")
     SIZE = 96
 
     def __init__(self, ctx):

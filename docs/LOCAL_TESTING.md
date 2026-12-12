@@ -27,6 +27,7 @@ The branch `main` (same content as `arcadium`) contains:
 | 3D kit | PBR renderer, sky lighting, cascaded shadows, ambient occlusion, fog, glTF and HDR loading | `engine/renderer3d.py`, `environment.py`, `mesh.py`, `material.py`, `gltf.py`, `hdr.py` |
 | Bridge | Runs all 44 existing games inside the engine window (1280x720 picture, bicubic upscale, glow presets) | `engine/host.py`, `arcadium/app.py` |
 | New launcher | Full-resolution home screen with backdrop, hero, live preview and card rows | `arcadium/shell/home.py`, `shell/kit.py` |
+| Engine screens | Intro, pause, results, how to play, confirm, settings, daily challenge, profile and trophies, notifications | `arcadium/shell/screens.py`, `menus.py`, `intro.py`, `sheet.py`, `widgets.py`, `arcadium/hub/routes.py` |
 | Demos and tools | Windowed engine demos and an automatic tour of every game | `tools/demos/`, `tools/engine_tour.py` |
 
 The full plan is in [ENGINE.md](ENGINE.md). Reference pictures of how things
@@ -40,11 +41,12 @@ should look are in [docs/media/engine/](media/engine/):
 | `pbr_scene.jpg` | `tools/demos/pbr_scene.py` |
 | `text_and_shapes.jpg` | GPU text and interface shapes |
 | `skies.jpg` | the generated sky at noon, evening and sunset |
+| `screen_*.jpg` | the engine screens: intro, pause, results, how to play, confirm, settings, daily challenge, profile and trophies |
 
 ### Known gaps (expected, not bugs)
 
-- Settings, daily challenge, trophies, help, the pause menu, results and toasts
-  are still the classic 1280x720 screens, shown over the new launcher.
+- A few game-specific screens are still classic and appear over games as before:
+  the level editors (Rebound, Jungle Leap) and their share-code dialog.
 - Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
@@ -155,10 +157,42 @@ Give every result a test id (A1, B4, ...) so findings can be matched up.
   - LB and RB jump rows; X changes mode; Y favourites.
 - **B5** Search: press `/`, type `block`. A results row appears. Backspace edits, Esc closes. Enter plays the focused result.
 - **B6** F favourites a game: a heart shows on its card and a Favorites row appears. M changes mode (the hero's mode pill updates). H opens How to play.
-- **B7** The top bar's Daily, trophies, search and settings buttons open their screens, which close back to the launcher. These are the classic screens, drawn over the launcher.
+- **B7** The top bar's Daily, trophies, search and settings buttons open their screens, which close back to the launcher (see 4.3a for the screens themselves).
 - **B8** After playing a game and returning, a "Jump back in" row lists it first, and its best score, plays and time played are updated in the hero.
 - **B9** The live preview animates smoothly. The clock shows the right time.
 - **B10** At other window shapes (very wide, or nearly square) nothing overlaps or runs off screen. Compare with `launcher_4x3.jpg` and `launcher_ultrawide.jpg`.
+
+### 4.3a Engine screens (S)
+
+Compare each with its `docs/media/engine/screen_*.jpg`.
+
+- **S1** Intro: the mark grows in with a warm glow, the wordmark rises letter by letter, "Press any key" pulses. Any key skips it after half a second.
+- **S2** Pause (Esc or P in a game):
+  - the game blurs behind the panel;
+  - Resume, Restart, How to play, Settings and Quit to menu all work;
+  - games that add their own entries (for example a level select) show them too;
+  - Esc or P again resumes.
+- **S3** Results (finish a run):
+  - the score counts up;
+  - a new best shows a "New best" badge with confetti;
+  - trophies earned in the run are listed, along with the game's stats;
+  - R retries and Esc returns to the launcher; the buttons work with mouse and keys.
+- **S4** How to play: opens automatically the first time a game is launched (with a fresh save folder). Space or Enter starts; from the launcher it opens with H.
+- **S5** Confirm dialogs (quit from the launcher, reset progress, level editor deletes): Cancel is focused first; Left/Right then Enter, or a click, confirms.
+- **S6** Settings:
+  - **Sliders:** drag them with the mouse, or adjust with Left/Right when focused. Master, Music and Effects change the sound at once.
+  - **Switches:** they flip with Enter or a click. Fullscreen matches F11, Show FPS matches F3, and Retro scanlines draws lines over classic games.
+  - **Reset progress** asks to confirm first.
+  - The panel shows the name of the GPU drawing the picture.
+- **S7** Daily challenge:
+  - today's date, a live preview of the game, today's best, the streaks, and dots for the last 14 days;
+  - Play challenge starts it, and the result counts for today.
+- **S8** Profile:
+  - Overview shows the stat tiles, Most played and Recent bests;
+  - Trophies lists every game's trophies and scrolls smoothly with the arrows, d-pad or mouse wheel;
+  - Q and E switch tabs, as does clicking a tab.
+- **S9** Notifications: trophy pills rise at the bottom (bottom-left on the results screen), and short notices drop in at the top. Both are crisp at full resolution.
+- **S10** All of the above at a different window size, in fullscreen, and at 125-200% display scaling: sharp text, nothing cut off, clicks land on target.
 
 ### 4.3 Games inside the engine window (C)
 
@@ -167,7 +201,7 @@ Give every result a test id (A1, B4, ...) so findings can be matched up.
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap, Lantern Maze.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
-- **C4** The pause menu, results screen, trophy toasts and How to play all appear correctly over games.
+- **C4** The pause menu, results screen, notifications and How to play appear over every game (spot-check while playing; S2 to S4 cover them in detail).
 - **C5** Sound and music play, and switch between launcher and games.
 - **C6** On a screen that is not 16:9, games are letterboxed (bars), not stretched.
 

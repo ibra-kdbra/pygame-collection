@@ -335,7 +335,7 @@ class App:
         """Start ``info`` in ``mode``. ``daily`` (a DailyChallenge) seeds the run so it matches every player's."""
         import random
 
-        from .hub.overlays import HelpOverlay
+        from .hub.routes import help_screen
 
         self._end_game_session()
         # drop every scene above the game (results / pause overlays) before swapping
@@ -356,7 +356,7 @@ class App:
         if not entry.get("seen_help") and not self.headless:
             entry["seen_help"] = True
             self.storage.mark_dirty()
-            self.push(HelpOverlay(self, info, blur=False, start_prompt=True))
+            self.push(help_screen(self, info, blur=False, start_prompt=True))
 
     def _end_game_session(self) -> None:
         if self.current_game is not None:
@@ -393,11 +393,11 @@ class App:
             self.top.handle(e)
 
     def auto_pause(self) -> None:
-        from .hub.overlays import PauseOverlay
+        from .hub.routes import pause_screen
 
         top = self.top
         if top is not None and top.pausable and not getattr(top, "over", False):
-            self.push(PauseOverlay(self, top))
+            self.push(pause_screen(self, top))
 
     def frame(self, dt: float) -> None:
         self.time += dt
@@ -470,9 +470,9 @@ class App:
                 surf.blit(self._fade_from, (0, 0))
         if self.settings["crt"] and self.gpu is None:
             surf.blit(self._scanline_surface(), (0, 0))
-        from .hub.overlays import ResultsOverlay
+        from .hub.routes import role
 
-        self.toasts.draw(surf, corner=bool(self.stack) and isinstance(self.stack[-1], ResultsOverlay))
+        self.toasts.draw(surf, corner=role(self.top) == "results")
         if self.settings["show_fps"]:
             draw_vtext(surf, f"{self.fps:4.0f} FPS", (12, HEIGHT - 12), 12, theme.LIME, anchor="bottomleft",
                        shadow=True)
@@ -495,16 +495,18 @@ class App:
 
             host.post = legacy_post(preset_for(game.info if game else None))
             self._fx_key = key
-        from .hub.overlays import ResultsOverlay
+        from .hub.routes import role
+        from .shell.intro import draw_fps, draw_toasts
 
-        def extras(surf):
-            self.toasts.draw(surf, corner=bool(self.stack) and isinstance(self.stack[-1], ResultsOverlay))
+        host.crt = bool(self.settings["crt"])
+
+        def on_top(gfx):
+            draw_toasts(gfx, self.toasts, corner=role(self.top) == "results")
             if self.settings["show_fps"]:
-                draw_vtext(surf, f"{self.fps:4.0f} FPS", (12, HEIGHT - 12), 12, theme.LIME, anchor="bottomleft",
-                           shadow=True)
+                draw_fps(gfx, self.fps)
 
         try:
-            host.compose(scenes, extras if (self.toasts.items or self.settings["show_fps"]) else None)
+            host.compose(scenes, on_top=on_top)
         except Exception:
             top = scenes[-1] if scenes else None
             if top is None:
@@ -671,7 +673,7 @@ def build(argv: list[str] | None = None) -> App:
     app = App(audio=not args.no_audio, engine=False if args.classic else None)
     from .hub.home import HomeScene
     from .hub.settings import apply_display
-    from .hub.splash import SplashScene
+    from .hub.routes import intro_screen
 
     apply_display(app)
     if app.engine is not None:
@@ -690,7 +692,7 @@ def build(argv: list[str] | None = None) -> App:
             home.select(info.id)
             app.launch(info, mode)
     elif not args.skip_intro:
-        app.push(SplashScene(app), fade=False)
+        app.push(intro_screen(app), fade=False)
     return app
 
 

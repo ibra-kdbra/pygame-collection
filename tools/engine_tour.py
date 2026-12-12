@@ -51,7 +51,7 @@ def main(argv=None) -> int:
     from arcadium.app import App
     from arcadium.config import MAX_DT
     from arcadium.games.base import by_id, discover
-    from arcadium.hub.overlays import HelpOverlay
+    from arcadium.hub.routes import role
 
     rng = random.Random(args.seed)
     if args.headless:
@@ -125,7 +125,7 @@ def main(argv=None) -> int:
         try:
             mode = info.modes[info.default_mode] if info.modes else None
             app.launch(info, mode)
-            while isinstance(app.top, HelpOverlay):
+            while role(app.top) == "help":
                 app.pop()
             fps, worst = run_for(args.seconds, poke=True)
             picture = shot(f"{i:02d}_{info.id}")

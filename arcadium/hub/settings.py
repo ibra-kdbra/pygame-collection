@@ -14,6 +14,8 @@ W, H = 860, 650
 
 
 class SettingsOverlay(Overlay):
+    role = "settings"
+
     def __init__(self, app):
         super().__init__(app)
         s = app.settings

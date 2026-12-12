@@ -15,7 +15,8 @@ import pygame
 from ..core import sharecode
 from ..gfx import draw, icons, theme
 from ..gfx.text import draw_text, draw_vtext, text_width
-from ..hub.overlays import ConfirmOverlay, Overlay
+from ..hub.overlays import Overlay
+from ..hub.routes import confirm_screen
 from .hud import keycaps, keycaps_width
 from .widgets import UI, Button
 
@@ -148,7 +149,7 @@ class ShareOverlay(Overlay):
                 self.on_import(slot, level)
 
         if self.replaces:
-            self.close(lambda: self.app.push(ConfirmOverlay(
+            self.close(lambda: self.app.push(confirm_screen(
                 self.app, f"Replace slot {slot + 1}?", "The level saved there is erased for good.", save,
                 "Replace", danger=True)))
         else:

@@ -160,29 +160,29 @@ class ShellHome(EngineScene):
         self._build_rows(keep=g.id)
 
     def open_help(self) -> None:
-        from ..hub.overlays import HelpOverlay
+        from ..hub.routes import help_screen
 
         if self.current is not None:
             self.app.audio.play("open")
-            self.app.push(HelpOverlay(self.app, self.current))
+            self.app.push(help_screen(self.app, self.current))
 
     def open_settings(self) -> None:
-        from ..hub.settings import SettingsOverlay
+        from ..hub.routes import settings_screen
 
         self.app.audio.play("open")
-        self.app.push(SettingsOverlay(self.app))
+        self.app.push(settings_screen(self.app))
 
     def open_daily(self) -> None:
-        from ..hub.daily import DailyOverlay
+        from ..hub.routes import daily_screen
 
         self.app.audio.play("open")
-        self.app.push(DailyOverlay(self.app))
+        self.app.push(daily_screen(self.app))
 
     def open_profile(self) -> None:
-        from ..hub.profile import ProfileOverlay
+        from ..hub.routes import profile_screen
 
         self.app.audio.play("open")
-        self.app.push(ProfileOverlay(self.app))
+        self.app.push(profile_screen(self.app))
 
     def start_search(self) -> None:
         self.searching = True
@@ -197,12 +197,12 @@ class ShellHome(EngineScene):
         self._build_rows(keep=keep)
 
     def _confirm_quit(self) -> None:
-        from ..hub.overlays import ConfirmOverlay
+        from ..hub.routes import confirm_screen
 
         def quit_app():
             self.app.running = False
 
-        self.app.push(ConfirmOverlay(self.app, "Quit Arcadium?", "Your progress is saved automatically.", quit_app,
+        self.app.push(confirm_screen(self.app, "Quit Arcadium?", "Your progress is saved automatically.", quit_app,
                                      "Quit"))
 
     def activate(self, name: str) -> None:
@@ -422,13 +422,12 @@ class ShellHome(EngineScene):
 
     # ------------------------------------------------------------------ GPU resources
     def _setup_gpu(self, gfx) -> None:
-        from ..engine.blur import Blur
         from ..engine.particles import Particles
         from ..engine.textures import Texture
 
         ctx = gfx.ctx
-        self.icons = kit.Icons(ctx)
-        self.blur = Blur(ctx)
+        self.icons = gfx.icons
+        self.blur = gfx.blur
         self.motes = Particles(ctx, 2048)
         self.preview = ctx.texture(PREVIEW, 4)
         self.preview.filter = (ctx.LINEAR, ctx.LINEAR)
@@ -773,8 +772,6 @@ class ShellHome(EngineScene):
         for tex in self._covers.values():
             tex.release()
         self._covers.clear()
-        self.icons.release()
-        self.blur.release()
         self.motes.release()
         self.preview.release()
         for t, f in self.backs:

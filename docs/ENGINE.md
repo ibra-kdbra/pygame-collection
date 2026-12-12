@@ -103,8 +103,20 @@ Progress is recorded below as each phase lands.
   - The top bar has today's challenge, trophies, search and settings.
   - Keyboard, mouse and gamepad all work, and the layout adapts from 4:3 to 21:9.
   - `shell/kit.py` holds the interface kit: tokens, springs, an icon atlas, glass panels, pill and round buttons, chips, focus rings and key hints.
-  - Settings, daily challenge, trophies, help and the in-game menus are still the classic screens, shown over the launcher; they move to the engine next.
+  - The first version showed the classic settings, daily, trophies, help and in-game menus over the launcher (replaced in the second part below).
 
   Tests: `tests/test_engine_host.py`, `tests/test_shell.py`.
 - **Testing on real hardware**: [LOCAL_TESTING.md](LOCAL_TESTING.md) is the test plan for Windows and Linux desktops. `tools/demos/lit_room.py` and `tools/demos/pbr_scene.py` show the 2D and 3D kits in a window, and `tools/engine_tour.py` plays every game for a few seconds and writes a report with frame rates, screenshots and any crashes. Reference pictures are in `docs/media/engine/`.
+- **E5, second part: every shared screen in the engine** (`arcadium/shell/`):
+  - **The sheet base** (`sheet.py`): engine overlays blur and dim the picture beneath and slide their panel into place. Once open they keep the blurred picture, so a paused game is no longer redrawn.
+  - **Widgets** (`widgets.py`): buttons, switches and sliders in a form. Focus moves by geometry, so arrows and the d-pad go where you expect, and the mouse can hover, click and drag.
+  - **The screens:**
+    - pause, results (score count-up, new-best confetti, trophies of the run), how to play and confirm (`screens.py`);
+    - settings, the daily challenge (live preview, streaks, the last 14 days) and the profile with the trophy cabinet (`menus.py`);
+    - the intro, notifications and the FPS counter (`intro.py`).
+  - **Routing** (`hub/routes.py`): every screen opens through one function that picks the engine version in the engine window and the classic version otherwise. Both versions carry the same `role` for code that checks what is on top.
+  - **Retro scanlines** now also work over classic games in the engine window.
+  - **Still classic:** the level editors and the share-code dialog, which belong to their games.
+
+  Tests: `tests/test_shell_screens.py`. Reference pictures: `docs/media/engine/screen_*.jpg`.
 

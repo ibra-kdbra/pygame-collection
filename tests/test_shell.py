@@ -122,11 +122,11 @@ def test_drawing_registers_clickable_cards_and_a_click_selects(shell):
 
 def test_classic_overlays_open_over_the_new_launcher(shell):
     app, home = shell
-    from arcadium.hub.settings import SettingsOverlay
+    from arcadium.hub.routes import role
 
     home.open_settings()
     app.step(3)
-    assert isinstance(app.top, SettingsOverlay)
+    assert role(app.top) == "settings"
     app.pop()
     app.step(2)
     assert app.top is home
