@@ -19,6 +19,7 @@ from ...engine.renderer3d import Camera, Fog, PointLight, Renderer3D, SpotLight
 from ...gfx.particles import COLOR, END, KIND, LIFE, MAX, SIZE, VX, VY, X, Y
 from ...shell import kit
 from .art import TRUCK
+from .effects3d import Effects
 from .render import PLAYER_Z
 from .world3d import (AMBER, CYAN, PINK, TRAFFIC_PAINT, Library, M, Stage, lateral, lin, look_for, poses)
 
@@ -58,8 +59,56 @@ class HighwayView:
         self.last_t = None
         self.ui_size = (1920.0, 1080.0)
         self.view_proj = None
+        self.fx3d = Effects(ctx, self.lib, seed=self.stage.seed)
+        self.last_speed = None
+        self.acc = 0.0                       # the car's acceleration, smoothed (share of top speed a second)
+        self.fov_kick = 0.0                  # a moment's change of field of view (degrees): passes, crashes
+        self.roll_kick = 0.0                 # a moment's tilt of the camera (radians): crashes
+        self.body = [0.0, 0.0, 0.0, 0.0]     # the car's pitch, pitch rate, roll and roll rate on its springs
+        self.traffic: dict = {}              # id(car) -> [last speed, seconds of brake light left]
+        self.streak_boost = 0.0              # speed lines shown regardless of speed (a new stage)
         for k in self.stage.chunk_range(0, 400 / M):
             self.stage.chunk(k)
+
+    @property
+    def rain(self) -> float:
+        """How hard it rains on this stage (0: dry)."""
+        return self.stage.look.rain
+
+    # ------------------------------------------------------------------ moments
+    def fx(self, kind: str, **kw) -> None:
+        """A moment in the game worth showing: ``crash``, ``pass``, ``checkpoint`` or ``stage``."""
+        g = self.game
+        front = g.pos + PLAYER_Z
+        p, h, ph = self.world(front)
+        fwd = _forward(h, ph)
+        car = p + _right(h) * float(lateral(g.px))
+        floor = float(p[1])
+        calm = 0.4 if g.reduced_motion else 1.0
+        if kind == "crash":
+            other = kw.get("car")
+            if other is not None:
+                ahead = g._rel(other.z, front) > 0
+                side = 1.0 if other.x > g.px else -1.0
+                at = car + (fwd * 2.2 if ahead else _right(h) * side * 0.9) + np.array([0.0, 0.5, 0.0])
+            else:
+                side = 1.0 if g.px > 0 else -1.0
+                at = car + _right(h) * side * 1.0 + np.array([0.0, 0.5, 0.0])
+            self.fx3d.crash(at, fwd, floor, kw.get("speed", 0.5))
+            self.fov_kick -= 6.0 * calm
+            self.roll_kick += 0.07 * calm * (1 if int(g.time * 1000) % 2 else -1)
+        elif kind == "pass":
+            if kw.get("close"):
+                other = kw["car"]
+                side = 1.0 if other.x > g.px else -1.0
+                self.fx3d.scrape(car + _right(h) * side * 0.95 + np.array([0.0, 0.45, 0.0]) - fwd * 1.5, fwd, floor)
+                self.fov_kick += 2.5 * calm
+        elif kind == "checkpoint":
+            self.fx3d.confetti(car + fwd * 4.0 + np.array([0.0, 7.2, 0.0]), fwd, 9.0, floor)
+            self.fov_kick += 3.5 * calm
+        elif kind == "stage":
+            self.streak_boost = 1.0
+            self.fov_kick += 4.0 * calm
 
     # ------------------------------------------------------------------ stages
     def _environment(self, st: Stage) -> Environment:
@@ -98,6 +147,7 @@ class HighwayView:
             self.prev.release()
             if self.prev_env is not None and self.prev_env is not self.env:
                 self.prev_env.release()
+        self.fx3d.streak_d -= self.stage.length              # speed lines are measured along the stage
         self.prev, self.prev_env = self.stage, self.env
         self.stage, self.env = self.next, self.next_env
         self.next = self.next_env = None
@@ -131,6 +181,7 @@ class HighwayView:
         front = g.pos + PLAYER_Z
         if self.next is not None and front >= self.stage.length + 600 / M:
             self.commit()                                   # safety net: the game normally commits on time
+        self._motion(dt)
         frame = gfx.frame(4)
         post = dict(DEFAULT_POST)
         post.update(bloom=0.085, threshold=1.0, vignette=0.38, contrast=1.04)
@@ -141,13 +192,16 @@ class HighwayView:
         r = self.r
         r.cascades = 2 if look.shadows else 0
         lights = self._lights(front, draw_far)
-        r.begin(cam, self.env, lights=lights,
+        lights.extend(self.fx3d.lights(self.origin))
+        r.begin(cam, self.env, lights=lights[:64],
                 fog=Fog(density=look.density, height_falloff=0.03, color=look.fog, sun_scatter=0.6, max_opacity=0.95),
                 time=g.time)
         self._world(front, draw_far)
         self._cars(front, draw_far)
+        view = cam.view()
+        self._world_fx(front, dt, view)
         aspect = gfx.size[0] / max(1, gfx.size[1])
-        self.view_proj = cam.projection(aspect) @ cam.view()
+        self.view_proj = cam.projection(aspect) @ view
         self._track_car_on_screen(gfx)
         frame.begin()
         r.render(frame)
@@ -160,7 +214,8 @@ class HighwayView:
         p, h, ph = self.world(front)
         self.origin = p + _right(h) * float(lateral(g.px))
         self.cam_lat += (float(lateral(g.px)) * 0.85 - self.cam_lat) * min(1.0, dt * 9)
-        back = 6.4 + 0.5 * sp
+        # the camera lags as the car accelerates and closes in as it brakes
+        back = 6.4 + 0.5 * sp + max(-0.6, min(0.5, self.acc * 2.5))
         cp, ch, _ = self.world(front - back / M)
         eye = cp + _right(ch) * self.cam_lat + np.array([0.0, 2.0 + 0.12 * sp, 0.0])
         tp, th, _ = self.world(front + (9.0 + 5.0 * sp) / M)
@@ -170,16 +225,46 @@ class HighwayView:
         reduced = g.reduced_motion
         want_roll = 0.0 if reduced else max(-0.05, min(0.05, curve * sp * 0.012))
         self.roll += (want_roll - self.roll) * min(1.0, dt * 3)
+        self.fov_kick *= math.exp(-dt * 3.5)
+        self.roll_kick *= math.exp(-dt * 5.0)
         ox, oy = g.shake.offset
         right = _right(ch)
         jolt = right * ox * 0.012 + np.array([0.0, -oy * 0.012, 0.0])
         bounce = 0.0 if reduced else g.bounce * 0.004
-        eye = eye + jolt + np.array([0.0, bounce, 0.0])
+        # a fine shiver near top speed
+        k = 0.0 if reduced else max(0.0, sp - 0.8) * 5.0
+        hum = np.array([math.sin(g.time * 53.0) * 0.6, math.sin(g.time * 71.0 + 1.3), 0.0]) * 0.012 * k
+        eye = eye + jolt + np.array([0.0, bounce, 0.0]) + hum
         target = target + jolt * 0.5
-        up = np.array([0.0, 1.0, 0.0]) * math.cos(self.roll) + right * math.sin(self.roll)
+        roll = self.roll + self.roll_kick
+        up = np.array([0.0, 1.0, 0.0]) * math.cos(roll) + right * math.sin(roll)
         self.fov += (56.0 + 13.0 * sp - self.fov) * min(1.0, dt * 4)
+        fov = self.fov + self.fov_kick
         return Camera(position=tuple(eye - self.origin), target=tuple(target - self.origin), up=tuple(up),
-                      fov=self.fov, near=0.2, far=1800.0)
+                      fov=fov, near=0.2, far=1800.0)
+
+    def _motion(self, dt: float) -> None:
+        """The car's acceleration and its body on the springs: squats as it speeds up, dives as it brakes,
+        leans out of bends."""
+        g = self.game
+        if dt <= 0:
+            return
+        last = g.speed if self.last_speed is None else self.last_speed
+        self.last_speed = g.speed
+        a = (g.speed - last) / dt / 12000.0
+        self.acc += (a - self.acc) * min(1.0, dt * 6)
+        sp = g.speed / 12000.0
+        seg = int((g.pos + PLAYER_Z) // 200) % g.track.n
+        calm = 0.0 if g.reduced_motion else 1.0
+        want_pitch = max(-0.045, min(0.03, self.acc * 0.12)) * calm
+        want_roll = (g.steer * 0.03 + g.track.curve[seg] * sp * sp * 0.006) * calm
+        body = self.body
+        for i, want in ((0, want_pitch), (2, want_roll)):
+            # a stiff spring, a little under-damped: the body settles with one small rebound
+            body[i + 1] += ((want - body[i]) * 160.0 - body[i + 1] * 16.0) * dt
+            body[i] += body[i + 1] * dt
+        self.streak_boost = max(0.0, self.streak_boost - dt * 1.2)
+        self.fx3d.update(dt)
 
     def _lights(self, front: float, draw_far: float) -> list:
         g, look = self.game, self.stage.look
@@ -258,7 +343,14 @@ class HighwayView:
         sedan, sport = lib.sedan, lib.sport
         bodies, body_tints, cabins, wheels, tails, heads = [], [], [], [], [], []
         cabs, cab_tints, trailers, chassis, markers, big_wheels = [], [], [], [], [], []
+        blink_on = (g.time * 1.6) % 1.0 < 0.5
+        blinkers, braking = [], []
         for c in g.cars:
+            state = self.traffic.setdefault(id(c), [c.speed, 0.0])
+            if c.speed < state[0] - 1.0:
+                state[1] = 0.8                                   # it slowed down: brake lights for a moment
+            state[0] = c.speed
+            state[1] = max(0.0, state[1] - 1 / 60)
             rel = g._rel(c.z, front) * M
             if rel < -25.0 or rel > draw_far:
                 continue
@@ -275,7 +367,10 @@ class HighwayView:
                     for sx in (-1, 1):
                         big_wheels.append(m @ m3.translate(sx * 1.02, 0.48, zz) @ m3.rotate_z(math.pi / 2)
                                           @ m3.scale(1.4, 1.2, 1.4))
-                tails.append(m @ m3.translate(0, 1.0, 6.32) @ m3.scale(2.2, 1.4, 1))
+                (braking if state[1] > 0 else tails).append(m @ m3.translate(0, 1.0, 6.32) @ m3.scale(2.2, 1.4, 1))
+                if blink_on and (c.signal > 0 or c.x != c.target):
+                    side = 1 if c.target > c.x else -1
+                    blinkers.append(m @ m3.translate(side * 1.2, 1.0, 6.34) @ m3.scale(0.2, 0.2, 0.05))
                 for k in range(5):
                     for sx in (-1, 1):
                         markers.append(m @ m3.translate(sx * 1.25, 0.9, -3.0 + k * 2.1) @ m3.scale(0.08))
@@ -284,8 +379,10 @@ class HighwayView:
             body_tints.append(lin(TRAFFIC_PAINT[c.kind % len(TRAFFIC_PAINT)]))
             cabins.append(m)
             wheels.extend(m @ w for w in sedan.wheels)
-            tails.append(m @ sedan.tail)
+            (braking if state[1] > 0 else tails).append(m @ sedan.tail)
             heads.extend(m @ hd for hd in sedan.heads)
+            if blink_on and (c.signal > 0 or c.x != c.target):
+                blinkers.extend(m @ b for b in sedan.blinkers[1 if c.target > c.x else -1])
         if bodies:
             r.draw_instanced(sedan.body, lib.paint, bodies, body_tints)
             r.draw_instanced(sedan.cabin, lib.glass, cabins)
@@ -298,13 +395,16 @@ class HighwayView:
         # the player's car
         blink = g.invuln > 0 and int(g.time * 14) % 2 == 0
         if not blink:
-            p, h, ph = self.world(front)
-            bounce = 0.0 if g.reduced_motion else g.bounce * 0.01
-            m = poses(p, h, ph, float(lateral(g.px)), bounce, yaw=g.steer * 0.08)[0] @ m3.rotate_z(g.steer * 0.035)
+            m = self.player_matrix(front)
             m[:3, 3] -= self.origin
-            r.draw(sport.body, lib.player_paint, m)
-            r.draw(sport.cabin, lib.glass, m)
-            wheels.extend(m @ w for w in sport.wheels)
+            body = m @ m3.rotate_x(self.body[0]) @ m3.rotate_z(self.body[2])
+            r.draw(sport.body, lib.player_paint, body)
+            r.draw(sport.cabin, lib.glass, body)
+            steer = m3.rotate_y(-g.steer * 0.32)
+            for k, w in enumerate(sport.wheels):                     # the front wheels turn with the steering
+                front_wheel = k % 2 == 0
+                wheels.append(m @ (m3.translate(*w[:3, 3]) @ steer @ m3.rotate_z(math.pi / 2) if front_wheel else w))
+            m = body
             heads.extend(m @ hd for hd in sport.heads)
             r.draw(lib.bar, lib.brake if g.braking else lib.tail, m @ sport.tail)
             r.draw(lib.skirt, lib.underglow, m @ m3.translate(0, 0.12, 0))
@@ -312,8 +412,68 @@ class HighwayView:
             r.draw_instanced(lib.wheel, lib.tyre, wheels)
         if tails:
             r.draw_instanced(lib.bar, lib.tail, tails)
+        if braking:
+            r.draw_instanced(lib.bar, lib.brake, braking)
         if heads:
             r.draw_instanced(lib.lamp, lib.head, heads)
+        if blinkers:
+            r.draw_instanced(lib.lamp, lib.neon, blinkers, [lin(AMBER, 1.6)] * len(blinkers))
+
+    def player_matrix(self, front: float) -> np.ndarray:
+        """The player's car in world space (before the springs): on the road, turned a little into its steering."""
+        g = self.game
+        p, h, ph = self.world(front)
+        bounce = 0.0 if g.reduced_motion else g.bounce * 0.01
+        return poses(p, h, ph, float(lateral(g.px)), bounce, yaw=g.steer * 0.08)[0]
+
+    def _world_fx(self, front: float, dt: float, view) -> None:
+        """Smoke, dust, spray, rain and speed lines for this frame, then every effect drawn."""
+        g, fx = self.game, self.fx3d
+        sp = g.speed / 12000.0
+        p, h, ph = self.world(front)
+        fwd = _forward(h, ph)
+        floor = float(p[1])
+        m = self.player_matrix(front)
+        wheels = [m[:3, :3] @ w + m[:3, 3] for w in self.lib.sport.rear_wheels]
+        drift = fwd * (g.speed * M) * 0.8                   # smoke and spray ride the car's slipstream for a moment
+        if g.state == "drive" and g.squeal > 0.35:
+            for w in wheels:
+                fx.puffs(w, 45 * g.squeal, (1.0, 1.0, 1.05, 1.0), dt, size=(0.45, 0.8), grow=1.6, back=drift)
+        if g.offroad:
+            for w in wheels:
+                fx.puffs(w, 30, (0.42, 0.36, 0.46, 0.9), dt, spread=0.6, rise=0.9, size=(0.4, 0.8), back=drift)
+        look = self.stage.look
+        if look.wet > 0 and sp > 0.3:
+            for w in wheels:
+                fx.puffs(w + np.array([0.0, 0.1, 0.0]), 70 * sp * look.wet, (0.8, 0.85, 0.95, 0.35), dt, spread=0.5,
+                         rise=0.5, life=(0.25, 0.45), size=(0.25, 0.45), grow=2.0, back=drift)
+        fx.rain(self.origin, fwd, _right(h), floor, look.rain, dt)
+        cam_right, cam_up, cam_back = view[0, :3], view[1, :3], view[2, :3]
+        rain_dir = np.array([0.6, -11.0, 0.0]) - fwd * (g.speed * M)
+        cam_pos = self.origin + np.asarray(self.r.camera.position)
+        fx.draw(self.r, self.origin, cam_right, cam_up, cam_back, rain_dir, sp, cam_pos)
+        # lines of light streaming past near top speed
+        k = max(self.streak_boost, (sp - 0.75) / 0.25)
+        fx.streaks(front, sp)
+        if k > 0.02 and not g.reduced_motion:
+            ps, hs, phs = self.world_many(fx.streak_d)
+            length = 2.0 + 16.0 * k
+            mats = poses(ps, hs, phs, fx.streak_lat, fx.streak_up, size=(0.03, 0.03, length))
+            mats[:, :3, 3] -= self.origin
+            tint = lin((190, 225, 255), 0.16 * min(1.0, k))
+            self.r.draw_instanced(self.lib.cube, self.lib.neon, mats, [tint] * len(mats))
+
+    def world_many(self, d):
+        """``world`` for an array of distances (all in the current stage or the one after it)."""
+        st = self.stage
+        d = np.asarray(d, np.float64)
+        if self.next is not None and (d >= st.length).any():
+            p, h, ph = st.path.sample(d)
+            beyond = d >= st.length
+            p2, h2, ph2 = self.next.path.sample(d[beyond] - st.length)
+            p[beyond], h[beyond], ph[beyond] = p2, h2, ph2
+            return p, h, ph
+        return st.path.sample(d)
 
     def _track_car_on_screen(self, gfx) -> None:
         """Keep the game's ``car_screen`` (1280 x 720 frame) on the car, for the effects it places there."""

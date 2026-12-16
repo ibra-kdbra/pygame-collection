@@ -230,6 +230,17 @@ Launch it with `arcadium --game neon_highway`. Reference pictures:
 - **N7** Controls: keyboard, gamepad, auto-throttle (C) and mouse or touch. For the pointer, hold to drive and move sideways to steer; holding near the top brakes.
 - **N8** Pause, results, restart and quit work as in other games. Restart a few times in a row: memory use (Task Manager or `top`) should not keep growing.
 - **N9** `arcadium --classic --game neon_highway` still shows the classic pseudo-3D version and plays as before.
+- **N10** Sound (with speakers or headphones; it has not been heard yet):
+  - the engine rises smoothly with speed, with no clicks or stepped jumps, and is softer when you lift off;
+  - wind grows towards top speed;
+  - tyres squeal when braking hard or taking a sharp bend fast;
+  - rain sounds on Neon Downtown;
+  - passes whoosh from the correct side;
+  - every continuous sound stops when you pause and comes back when you resume.
+- **N11** Camera and car: the camera hangs back on acceleration and closes in when braking, and kicks out a little on close passes and checkpoints. The car squats, dives and leans. Turn on Reduced motion in Settings: the kicks and shiver become milder or stop.
+- **N12** Traffic shows amber indicators before changing lanes, and brake lights when it slows.
+- **N13** Effects: sparks on a crash and on close passes, light raining from checkpoint gantries, tyre smoke, dust off road, spray and rain on the wet stages, and speed lines near top speed. Check that none of them blocks the view of the car, and note the frame rate in heavy rain (Neon Downtown).
+- **N14** With a gamepad: rumble on crashes (strong), off road (low) and close passes (light).
 
 ### 4.4 Automatic tour (T)
 

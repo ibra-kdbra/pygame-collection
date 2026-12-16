@@ -137,4 +137,14 @@ Progress is recorded below as each phase lands.
   - App fix: restarting a game now replaces the finished run instead of leaving it underneath.
 
   Tests: `tests/test_neon_highway_3d.py`. Screenshots of the four stages: `python tools/neon_highway_shots.py`.
+- **Neon Highway, phase 3 (Feel)** ([remakes/neon-highway.md](remakes/neon-highway.md#phase-3-feel)):
+  - a continuous engine, wind, tyres and rain;
+  - camera and suspension motion;
+  - traffic indicators and brake lights;
+  - 3D sparks, smoke, dust, spray, rain and speed lines (`games/neon_highway/effects3d.py`);
+  - gamepad rumble.
+
+  Shared additions:
+  - looping sounds (`Audio.loop`, `Audio.warm_loop`), on six channels kept for them, which fade out by themselves when a scene stops asking for them (paused or closed);
+  - gamepad rumble (`Input.rumble`).
 

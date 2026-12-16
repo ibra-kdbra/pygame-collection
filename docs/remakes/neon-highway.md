@@ -1,8 +1,8 @@
 # Neon Highway remake
 
-**Phase 1 (Direction): approved. Phase 2 (Rebuild): done, for review** (see
-[Rebuild](#phase-2-rebuild) at the end). Next is phase 3 (Feel). See
-[ENGINE.md](../ENGINE.md) for how every remake runs.
+**Phases 1 (Direction) and 2 (Rebuild): approved. Phase 3 (Feel): done, for
+review** (see [Feel](#phase-3-feel) at the end). Next is phase 4 (Interface).
+See [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: Neon Downtown, rendered by the engine](media/neon-highway-target.jpg)
 
@@ -241,3 +241,84 @@ python tools/neon_highway_shots.py
 The second command drives all four stages in the engine window and saves a
 screenshot of each (1920x1080 by default) plus the sheet at the top of this
 section.
+
+## Phase 3: Feel
+
+![Rain and speed lines, hard braking, a crash, and the sparks after it](media/neon-highway-feel.jpg)
+
+### Sound
+
+- **Engine:** a continuous note. Six engine layers, made in code as seamless
+  loops, are crossfaded by speed; the engine is louder on the throttle and
+  softer when coasting. It replaces the short repeated blips.
+- **Wind** rises with speed.
+- **Tyres** squeal when you brake hard from speed or take a bend near the
+  limit of the steering.
+- **Rain** sounds on the wet stages.
+- **Passes:** the whoosh is louder the closer the pass and higher the faster
+  you are closing.
+- **Both windows:** the classic window gets the new sound too.
+- **Pausing:** the continuous sounds stop by themselves when the game is paused
+  or closed.
+
+### Camera
+
+- **Speed:** it hangs back as you accelerate and closes in as you brake.
+- **Kicks:** it widens for a moment on close passes, checkpoints and new
+  stages. On a crash it tightens and tilts.
+- **Top speed:** a fine shiver.
+- **Reduced motion:** with it on, the kicks are milder and the shiver and the
+  speed lines are off.
+
+### The car
+
+- **Springs:** the body squats under the throttle, dives under the brakes and
+  leans out of bends, settling with one small rebound.
+- **Front wheels:** they turn with the steering.
+- **Brake light:** it glows brighter while braking.
+
+### Traffic
+
+- **Indicators:** cars show them for 0.8 s before they change lanes, so a lane
+  change never comes out of nowhere. This is a rule change and applies in both
+  windows.
+- **Brake lights:** they come on when a car slows behind a slower one.
+- **Fixed:** a pass in the moment after time ran out (or after the third crash)
+  could still add half a second and extend the chain. It no longer does. This
+  also made one balance test fail at random.
+
+### Effects in the 3D world
+
+| Moment | Effect |
+|---|---|
+| Crash | Sparks that bounce off the road, a flash of light, smoke |
+| Close pass | A few sparks off the side nearest the other car |
+| Checkpoint | Light rains down from the gantry |
+| Hard braking, or a bend at the limit | Tyre smoke |
+| Off road | Dust |
+| Wet road at speed | Spray behind the wheels |
+| Neon Downtown, Harbour Fog | Rain (heavy downtown, a drizzle at the harbour) with splashes on the road |
+| Near top speed, and at a new stage | Lines of light streaming past |
+
+Each effect is a fixed pool of particles drawn as one instanced mesh. The 2D
+sparks of the classic window are switched off in the engine window.
+
+### Gamepad rumble
+
+- **Crash:** a strong rumble.
+- **Off road:** a steady low rumble.
+- **Close pass and checkpoint:** a light tap.
+
+### Fairness
+
+The classic and engine windows draw exactly the same random numbers, so a
+daily challenge plays the same in both. A test checks this.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The loops are tested
+  for seams and for stopping when paused, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check.
