@@ -352,3 +352,12 @@ def test_wet_floor_mirrors_what_stands_on_it(gpu):
     assert wet[y, x][0] > plain[y, x][0] + 25 and wet[y, x][0] > wet[y, x][2]
     assert gpu["r"].stats.get("reflected")
     dark.release()
+
+
+def test_a_tilted_mirror_plane_reflects_along_its_normal(gpu):
+    from arcadium.engine.renderer3d import _plane
+
+    n, d = _plane(0.5)
+    assert np.allclose(n, (0, 1, 0)) and d == -0.5
+    n, d = _plane((0.0, 2.0, 0.0, -1.0))                    # normalised: the plane y = 0.5
+    assert np.allclose(n, (0, 1, 0)) and d == pytest.approx(-0.5)

@@ -123,4 +123,18 @@ Progress is recorded below as each phase lands.
   - planar reflections (`Material.planar_reflection`, `Renderer3D.reflection_plane`) for wet roads and polished floors;
   - night skies (`Environment.night`), with stars drawn per pixel by the sky pass;
   - lofted meshes (`mesh.loft`) for car bodies and hulls.
+- **Neon Highway, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/neon-highway.md](remakes/neon-highway.md#phase-2-rebuild)). The classic window keeps the pseudo-3D version, and both share the game logic.
+  - `games/neon_highway/world3d.py` turns the track generator's segments into a 3D road. It also lays out the roadside, gantries, city and skyline per stage, and builds the cars and materials.
+  - `games/neon_highway/view3d.py` draws it with the chase camera, lights, traffic and the native HUD.
+  - Engine changes:
+    - the mirror plane for reflections can tilt, to follow hills;
+    - instance tints colour emissive light too;
+    - the renderer skips repeated material changes;
+    - engine scenes can share resources made by their own factory (`EngineHost.shared(name, factory)`);
+    - the app takes a window size (`App(window_size=...)`);
+    - fixed: in 3D scenes without sun shadows, ambient occlusion built up from frame to frame when the interface left blending on, so the picture grew brighter the longer it ran;
+    - fixed: a highlight too bright for the 16-bit frame (a light right against a mirror-wet road) is dropped instead of spreading through the bloom as black or white blocks.
+  - App fix: restarting a game now replaces the finished run instead of leaving it underneath.
+
+  Tests: `tests/test_neon_highway_3d.py`. Screenshots of the four stages: `python tools/neon_highway_shots.py`.
 

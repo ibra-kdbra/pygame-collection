@@ -195,11 +195,13 @@ class EngineHost:
         self.crt = False                # retro scanlines over classic games
         self._shared: dict[str, object] = {}
 
-    def shared(self, name: str):
-        """Interface resources made once and shared by every engine scene."""
+    def shared(self, name: str, factory=None):
+        """Resources made once and shared by every engine scene: the interface's, or ``factory(ctx)``'s."""
         obj = self._shared.get(name)
         if obj is None:
-            if name == "icons":
+            if factory is not None:
+                obj = factory(self.ctx)
+            elif name == "icons":
                 from ..shell.kit import Icons
 
                 obj = Icons(self.ctx)

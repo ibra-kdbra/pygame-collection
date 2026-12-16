@@ -38,11 +38,14 @@ float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
 vec3 karis(vec3 c) { return c / (1.0 + luma(c)); }     // tames single-pixel fireflies
 
+// out-of-range values (a stray NaN or infinity from the scene) are dropped before they spread
+vec3 safe(vec3 c) { return (any(isnan(c)) || any(isinf(c))) ? vec3(0.0) : min(c, vec3(30000.0)); }
+
 void main() {
-    vec3 a = texture(src, v_uv + texel * vec2(-1.0, -1.0)).rgb;
-    vec3 b = texture(src, v_uv + texel * vec2(1.0, -1.0)).rgb;
-    vec3 c = texture(src, v_uv + texel * vec2(-1.0, 1.0)).rgb;
-    vec3 d = texture(src, v_uv + texel * vec2(1.0, 1.0)).rgb;
+    vec3 a = safe(texture(src, v_uv + texel * vec2(-1.0, -1.0)).rgb);
+    vec3 b = safe(texture(src, v_uv + texel * vec2(1.0, -1.0)).rgb);
+    vec3 c = safe(texture(src, v_uv + texel * vec2(-1.0, 1.0)).rgb);
+    vec3 d = safe(texture(src, v_uv + texel * vec2(1.0, 1.0)).rgb);
     vec3 wa = karis(a), wb = karis(b), wc = karis(c), wd = karis(d);
     float sw = 1.0 / (1.0 + luma(a)) + 1.0 / (1.0 + luma(b)) + 1.0 / (1.0 + luma(c)) + 1.0 / (1.0 + luma(d));
     vec3 col = (wa + wb + wc + wd) / max(sw, 1e-4);
@@ -143,7 +146,9 @@ float hash(vec2 p) {
 }
 
 void main() {
-    vec3 hdr = texture(scene, v_uv).rgb + texture(bloom, v_uv).rgb * bloom_strength;
+    vec3 hdr = texture(scene, v_uv).rgb;
+    hdr = (any(isnan(hdr)) || any(isinf(hdr))) ? vec3(0.0) : hdr;       // never let one bad pixel through
+    hdr += texture(bloom, v_uv).rgb * bloom_strength;
     vec3 c = tonemap == 1 ? aces(hdr * exposure) : clamp(hdr * exposure, 0.0, 1.0);
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(vec3(l), c, saturation) * tint;

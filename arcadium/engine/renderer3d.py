@@ -276,8 +276,12 @@ void main() {
     vec3 diff_ibl = sh_eval(n) * diffuse * (1.0 - fr);
     float spec_occ = clamp(pow(ndv + ao, exp2(-16.0 * a - 1.0)) - 1.0 + ao, 0.0, 1.0);
     color += (diff_ibl * ao + spec_ibl * spec_occ) * sun_color.w;
-    color += emissive_factor * texture(emissive_tex, uv).rgb;
+    color += emissive_factor * texture(emissive_tex, uv).rgb * v_tint.rgb;     // tints colour the glow too
     color = apply_fog(color, v_world, 1e9);
+    // a light right against a mirror-smooth surface can exceed what a 16-bit target holds; one bad
+    // pixel would otherwise smear across the frame through the bloom
+    if (any(isnan(color)) || any(isinf(color))) color = vec3(0.0);
+    color = min(color, vec3(30000.0));
     float alpha = mode == 2 ? base_c.a : 1.0;
     out_color = vec4(color * alpha, alpha);
 }
@@ -516,6 +520,15 @@ def _gl(tex, default):
     return getattr(tex, "gl", tex)
 
 
+def _plane(p) -> tuple[np.ndarray, float]:
+    """A mirror plane as (unit normal, d) with n.p + d = 0, from a height or an (nx, ny, nz, d) tuple."""
+    if np.ndim(p) == 0:
+        return np.array([0.0, 1.0, 0.0]), -float(p)
+    a = np.asarray(p, np.float64)
+    k = float(np.linalg.norm(a[:3])) or 1.0
+    return a[:3] / k, float(a[3]) / k
+
+
 def _lin(c) -> tuple[float, float, float]:
     return tuple(srgb_to_linear(v) for v in c[:3])
 
@@ -534,10 +547,11 @@ class Renderer3D:
         self.ssao_radius = 0.5
         self.ssao_strength = 1.4
         self.time = 0.0
-        self.reflection_plane = None     # height of a mirror plane (y up), or None
+        self.reflection_plane = None     # mirror plane: a height (y up), a plane (nx, ny, nz, d) with n.p + d = 0, or None
         self.reflection_scale = 0.5      # reflection resolution as a share of the frame
         self._refl = None
         self._mirror_on = False          # the reflection texture holds this frame's mirror image
+        self._bound = None               # (program, material, mirror) whose uniforms are set
         self._cull = "back"
 
         self.main = ctx.program(vertex_shader=GEOMETRY_VS, fragment_shader=MAIN_FS)
@@ -627,7 +641,10 @@ class Renderer3D:
         self.draw_instanced(mesh, material, m[None], None if tint is None else [tint])
 
     def draw_instanced(self, mesh, material: Material, matrices, tints=None) -> None:
-        """Queue many copies of a mesh in one draw (N x 4 x 4 matrices, optional N x 4 linear tints)."""
+        """Queue many copies of a mesh in one draw (N x 4 x 4 matrices, optional N x 4 linear tints).
+
+        A tint multiplies the base colour and the emissive light, so one glowing material can take many colours.
+        """
         mats = np.asarray(matrices, np.float32).reshape(-1, 4, 4)
         n = len(mats)
         if not n:
@@ -673,6 +690,8 @@ class Renderer3D:
         self._upload(view, proj, view_proj, cascades)
         self._cascades = cascades
         self.stats = {"items": len(self.items), "instances": self.count, "drawn": 0, "shadow_drawn": 0}
+        self.items.sort(key=lambda it: (id(it.material), id(it.mesh)))
+        self._bound = None
         visible = [it for it in self.items if m3.sphere_visible(planes, it.center, it.radius)]
         cam_pos = np.asarray(cam.position, np.float32)
         opaque = [it for it in visible if not it.material.transparent]
@@ -684,6 +703,9 @@ class Renderer3D:
 
         ctx.enable(ctx.DEPTH_TEST)
         ctx.depth_func = "<"
+        # blending left on by whatever drew last (an interface canvas, say) would add each pass onto the
+        # previous frame's targets
+        ctx.disable(ctx.BLEND)
         # 1. shadows
         if cascades:
             self._shadow_pass(cascades)
@@ -703,6 +725,7 @@ class Renderer3D:
         ctx.enable(ctx.DEPTH_TEST)
         ctx.disable(ctx.BLEND)
         ctx.depth_mask = True
+        self._bound = None
         self._bind_shared()
         _set(self.main, "clip_on", 0)
         if mirrors:
@@ -748,7 +771,6 @@ class Renderer3D:
     def _reflection_pass(self, view, proj, cascades) -> None:
         """Draw everything above the reflection plane, mirrored, into the reflection texture."""
         ctx = self.ctx
-        h = float(self.reflection_plane)
         w, hh = self.size
         rs = (max(1, int(w * self.reflection_scale)), max(1, int(hh * self.reflection_scale)))
         if self._refl is None or self._refl[0].size != rs:
@@ -762,11 +784,15 @@ class Renderer3D:
             tex.filter = (ctx.LINEAR_MIPMAP_LINEAR, ctx.LINEAR)
             self._refl = (tex, depth, fbo, levels)
         tex, _depth, fbo, _levels = self._refl
-        mirror = m3.translate(0, h, 0) @ m3.scale(1, -1, 1) @ m3.translate(0, -h, 0)
+        n, d = _plane(self.reflection_plane)
+        mirror = np.identity(4)
+        mirror[:3, :3] -= 2.0 * np.outer(n, n)
+        mirror[:3, 3] = -2.0 * d * n
         view_r = (view @ mirror).astype(np.float32)
         vp_r = proj @ view_r
-        cx, cy, cz = self.camera.position
-        self.frame_ubo_refl.write(self._pack_frame(view_r, proj, vp_r, cascades, (cx, 2 * h - cy, cz), False,
+        cam = np.asarray(self.camera.position, np.float64)
+        cam_r = cam - 2.0 * (float(n @ cam) + d) * n
+        self.frame_ubo_refl.write(self._pack_frame(view_r, proj, vp_r, cascades, tuple(cam_r), False,
                                                    (rs[0], rs[1])))
         planes = m3.frustum_planes(vp_r)
         fbo.use()
@@ -778,8 +804,9 @@ class Renderer3D:
         self.frame_ubo_refl.bind_to_uniform_block(0)
         self.white.use(8)
         _set(self.main, "clip_on", 1)
-        _set(self.main, "clip_plane", (0.0, 1.0, 0.0, -h + 0.01))
+        _set(self.main, "clip_plane", (float(n[0]), float(n[1]), float(n[2]), d + 0.01))
         self._cull = "front"                      # mirroring turns every triangle inside out
+        self._bound = None
         for it in self.items:
             m = it.material
             if m.transparent or m.planar_reflection > 0 or not m3.sphere_visible(planes, it.center, it.radius):
@@ -807,6 +834,10 @@ class Renderer3D:
             self._refl = None
 
     def _material_uniforms(self, prog, mat: Material) -> None:
+        key = (id(prog), id(mat), self._mirror_on)
+        if key == self._bound:              # items are sorted by material: neighbours share it
+            return
+        self._bound = key
         mode = {"opaque": 0.0, "mask": 1.0, "blend": 2.0}[mat.alpha_mode]
         _set(prog, "base_factor", mat.base_linear)
         _set(prog, "mflags", (float(mat.alpha_cutoff), mode, 1.0 if mat.double_sided else 0.0, 0.0))
@@ -842,6 +873,7 @@ class Renderer3D:
         ctx.disable(ctx.CULL_FACE | ctx.BLEND)
         ctx.polygon_offset = (2.0, 4.0)
         self.instance_ssbo.bind_to_storage_buffer(2)
+        self._bound = None
         s = self.shadow_size
         casters = [it for it in self.items if it.material.alpha_mode != "blend" or it.material.alpha >= 0.5]
         for i, (vp, _, planes, _) in enumerate(cascades):
@@ -862,6 +894,7 @@ class Renderer3D:
         ctx.viewport = (0, 0, *self.size)
         self.pre_fbo.clear(0.5, 0.5, 1.0, 1.0, depth=1.0)
         ctx.enable(ctx.DEPTH_TEST)
+        ctx.disable(ctx.BLEND)
         self.frame_ubo.bind_to_uniform_block(0)
         self.instance_ssbo.bind_to_storage_buffer(2)
         for it in opaque:

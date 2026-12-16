@@ -1,8 +1,8 @@
-# Neon Highway remake: direction
+# Neon Highway remake
 
-**Phase 1 of 5 (Direction), for approval.** The next phase (Rebuild) starts once
-this direction is approved. See [ENGINE.md](../ENGINE.md) for how every remake
-runs.
+**Phase 1 (Direction): approved. Phase 2 (Rebuild): done, for review** (see
+[Rebuild](#phase-2-rebuild) at the end). Next is phase 3 (Feel). See
+[ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: Neon Downtown, rendered by the engine](media/neon-highway-target.jpg)
 
@@ -132,3 +132,112 @@ resolution, shadow quality and ambient occlusion.
 - **Matches the target:** all four stages look like their mood-board frames.
 - **Fast enough:** 60 fps in the local tests (`docs/LOCAL_TESTING.md`) on the test machine.
 - **Same balance:** the current game's balance tests still pass against the new game logic.
+
+## Phase 2: Rebuild
+
+![The four stages, played in the engine window](media/neon-highway-rebuild.jpg)
+
+The game now runs on the engine in the engine window: a 3D road built from the
+track generator, the city around it, real lights and the new HUD. The classic
+window (`arcadium --classic`) keeps the pseudo-3D version. Both windows run the
+same game logic, so the clock, checkpoints, bends, crashes, scoring, trophies
+and saves are shared.
+
+### How the track becomes a road
+
+The track generator is unchanged: each stage is still a list of segments with a
+curve and a height. `arcadium/games/neon_highway/world3d.py` turns that list
+into a centre line in metres:
+
+| Game value | In the 3D world |
+|---|---|
+| One segment (200 units) | 1.44 m of road, so top speed is 86 m/s, the 310 km/h on the speedometer |
+| Curve | A turn of 0.0024 rad per unit per segment: the sharpest bends have a 100 m radius |
+| Height | 1.5 mm per unit: the steepest climbs are about 15 % |
+| Sideways position (road units) | 6 m per unit on the road (lanes 3.96 m wide); 3.6 m per unit beyond the edge lines, so the barriers stay close |
+
+Each stage starts where the last one ended, so the road runs on without a seam.
+The road surface is meshed in 138 m pieces as the car nears them, and
+everything along it (streetlights, palms, cones, billboards, chevron signs,
+gantries, towers, the far skyline) is laid out once per stage and drawn as
+instances. The next stage is prepared a little each frame after the final
+checkpoint.
+
+### What changed in the game logic
+
+- **Crashes match the models.** In the engine window two cars touch when their
+  3D bodies do. The classic sprites had a much shorter contact zone along the
+  road, which in 3D let you drive halfway into a car's boot. A sedan now counts
+  from 4.2 m between centres and a truck from 8.4 m. The classic window keeps
+  its numbers, so its balance is exactly as before.
+- **Traffic keeps its distance.** A car that catches up with a slower one in
+  its lane now slows down behind it instead of driving through it. This is in
+  both windows.
+- **Restart replaces the run.** Restarting used to leave the old run underneath
+  the new one (an app bug, for every game). It is now replaced and its memory
+  freed.
+
+The balance tests (`tests/test_rework_neon_highway.py`) pass unchanged.
+
+### Stages
+
+| Stage | Look |
+|---|---|
+| 1 · Sunset Strip | Low sun straight down the road at the start, haze, dry road, sun shadows |
+| 2 · Neon Downtown | Night, streetlights, lit towers, the road mirror-wet |
+| 3 · Harbour Fog | Thick teal fog, wet road; traffic appears late |
+| 4 · Dawn Run | Pale low sun, damp road, streetlights nearly out |
+
+Stage 5 starts the cycle again. The classic window keeps its five palettes.
+
+### Interface
+
+Drawn at the screen's resolution in the launcher's style:
+
+- stage card with the stage's name and checkpoint progress;
+- the clock (Arcade), or the score with three hearts (Endless);
+- distance, the chain pill and the best score;
+- the speed arc, with an amber mark at the speed the next bend can be taken at;
+- banners for checkpoints and stages;
+- the bend hint, plus chevrons at the screen's edge when you are too fast;
+- prompts for starting, braking and pointer steering.
+
+Floating text, sparks and flashes from the game logic are drawn natively.
+
+### Performance
+
+- **CPU work:** on the development machine, one frame of the game costs at most
+  about 8 ms of Python, not counting the GPU's own time. That figure comes from
+  a profiler, which slows Python down, so the real cost is lower. It leaves room
+  for 60 fps on a desktop GPU.
+- **Draws:** about 60 to 80 per frame. Traffic, props and the city are
+  instanced, and the renderer now skips material changes between items that
+  share one.
+- **Not yet measured on real hardware.** The development machine has no GPU,
+  and its software renderer takes 180-300 ms a frame at 1280x720, so the
+  60 fps target still has to be checked on a real GPU. LOCAL_TESTING.md has the
+  steps.
+
+### Left for later phases
+
+- **Feel:** speed streaks, rain on Downtown, crash sparks in 3D, camera motion
+  polish, engine and whoosh sound tied to speed.
+- **Interface:** layout and motion of the HUD, and pause entries for camera
+  options.
+- **Playtest:** frame rate on real GPUs, the Harbour Fog clock (the direction
+  suggested a kinder clock there; it is unchanged for now), and the
+  lengths and widths used for contact.
+
+### How to review
+
+```bash
+arcadium --game neon_highway
+```
+
+```bash
+python tools/neon_highway_shots.py
+```
+
+The second command drives all four stages in the engine window and saves a
+screenshot of each (1920x1080 by default) plus the sheet at the top of this
+section.

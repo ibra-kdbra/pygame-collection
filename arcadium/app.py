@@ -29,9 +29,10 @@ from .gfx.text import draw_vtext  # noqa: E402
 
 class App:
     def __init__(self, headless: bool = False, audio: bool = True, storage: Storage | None = None,
-                 strict: bool | None = None, engine: bool | None = None):
+                 strict: bool | None = None, engine: bool | None = None, window_size: tuple | None = None):
         self.headless = headless
         self._engine_choice = engine
+        self._window_size = window_size          # engine window size (default: fits the screen; 1280x720 headless)
         self.strict = headless if strict is None else strict
         if headless:
             os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -146,7 +147,7 @@ class App:
                     pygame.display.set_icon(_make_icon())
                 except pygame.error:
                     pass
-            self.engine = EngineHost(SIZE, headless=self.headless, title=TITLE, size=None)
+            self.engine = EngineHost(SIZE, headless=self.headless, title=TITLE, size=self._window_size)
         except Exception:  # noqa: BLE001 - no OpenGL 4.3, no moderngl, driver trouble: classic window
             if self.strict and self._engine_choice:
                 raise
@@ -337,6 +338,7 @@ class App:
 
         from .hub.routes import help_screen
 
+        running = self.current_game
         self._end_game_session()
         # drop every scene above the game (results / pause overlays) before swapping
         while self.stack and self.stack[-1].overlay:
@@ -346,8 +348,8 @@ class App:
         self.progress.game_launched()
         scene = cls(self, info, mode)
         scene.daily = daily
-        if replace and self.stack and self.stack[-1] is self.current_game:
-            self.replace(scene)
+        if replace and self.stack and running is not None and self.stack[-1] is running:
+            self.replace(scene)                 # a restart: the finished run leaves the stack
         else:
             self.push(scene)
         self.current_game = scene
