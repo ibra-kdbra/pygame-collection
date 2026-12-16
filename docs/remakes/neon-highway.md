@@ -1,8 +1,9 @@
 # Neon Highway remake
 
-**Phases 1 to 3 (Direction, Rebuild, Feel): approved. Phase 4 (Interface):
-done, for review** (see [Interface](#phase-4-interface) at the end). Next is
-phase 5 (Playtest). See [ENGINE.md](../ENGINE.md) for how every remake runs.
+**All five phases are done.** Phases 1 to 4 (Direction, Rebuild, Feel,
+Interface) are approved; phase 5 (Playtest) is ready for final review (see
+[Playtest](#phase-5-playtest) at the end). See [ENGINE.md](../ENGINE.md) for how
+every remake runs.
 
 ![Target frame: Neon Downtown, rendered by the engine](media/neon-highway-target.jpg)
 
@@ -363,3 +364,104 @@ moves rather than switching on and off.
 
 - How the HUD reads at your screen's size and in fullscreen.
 - How the motion feels at full frame rate.
+
+## Phase 5: Playtest
+
+### How it was measured
+
+`tools/neon_highway_playtest.py` runs the real game logic with bot drivers at
+three levels of skill:
+
+| Driver | Sees | Reacts in | Bends |
+|---|---|---|---|
+| Expert | 220 m | 0.12 s | Slows exactly to each bend's safe speed |
+| Average | 120 m | 0.3 s | Brakes a little late |
+| Novice | 70 m | 0.55 s | Often keeps the throttle down |
+
+Each driver plays Arcade and Endless many times, under the classic window's
+rules for contact and under the engine window's. The full tables are in
+[neon-highway-playtest.md](neon-highway-playtest.md); everything below comes
+from them. The bots are not people, so the numbers compare versions and rule
+sets, not exact difficulty.
+
+### What it found, and what changed
+
+1. **Traffic cut into the player's car.** Most crashes in the first runs (19
+   of 27) were traffic changing into the player's lane. Before changing lanes,
+   cars checked other traffic but not the player.
+   - **Change (both windows):** a car no longer starts a lane change into the
+     player's lane while the player is alongside, or close enough behind to
+     arrive before the move is over (2.3 s, counting the indicator).
+   - **Result:** crashes fell from 0.30 to 0.12 per km.
+2. **The engine window was harder.** Real-size cars fill more of the road than
+   the classic sprites, so the bots cleared about one stage under the engine
+   rules against three under the classic rules, and drove 13 % slower on
+   average.
+   - **Change (engine window only):**
+     - traffic is spaced 1.3 times further apart;
+     - contact forgives 0.8 m of overlap along the road and 0.12 m sideways
+       (about 30 cm of bumper at each end, which is hard to see at speed).
+   - **Result:** the two windows now play alike. In Endless, the expert and
+     average bots drive within 5 % of the same distance in both, and Arcade
+     clear rates are within one stage. The novice still does a little worse in
+     the engine window.
+3. **Harbour Fog's clock.** The direction suggested a kinder clock because the
+   fog hides traffic until late.
+   - **Measured:** with sight cut to what the fog shows (70 m against 120 m),
+     the average bot drove 16 % less far with barely more crashes (0.11
+     against 0.10 per km). Bend warnings do not depend on the fog.
+   - **Decision:** the clock is unchanged. Stage 3 is also where the clock
+     starts to tighten, and the margins there are still healthy: a median of
+     17 s to spare at checkpoints for the average bot.
+4. **Arcade is a real challenge.** The average bot usually runs out of time on
+   stage 2 or 3, the expert on stage 3 or 4. This is the balance the game
+   already had, so it is kept. Human playtesting can still adjust it.
+
+### Fixed in the final review
+
+An independent review of the new code found these, now fixed and covered by
+tests:
+- **Cars jumped at a stage change.** Every car ahead of the player moved
+  forward at the moment the stage changed. This was in both windows: cars that
+  had already wrapped onto the old stage's start were shifted by the old
+  stage's length. They now keep their place.
+- **A half-built stage could be lost.** If a run ended while the next stage
+  was being prepared, its meshes, textures and sky were never freed.
+- **The 3D effects' texture and mesh** were not freed at the end of a run.
+- **The previous stage's road** now goes as soon as it is out of sight,
+  instead of at the next stage change.
+- **Rain splashes** froze in place when a wet stage gave way to a dry one.
+- **A missing next stage** at a stage change is now built on the spot instead
+  of being skipped silently.
+
+### Frame cost
+
+On the development machine, without a profiler:
+
+| Work per frame | Time |
+|---|---|
+| Road, roadside and city | 2–3 ms |
+| Cars | 1–2 ms |
+| Effects | 1–2 ms |
+| HUD | 1.5 ms |
+| Game logic | 0.15 ms |
+| The renderer's own Python (estimated from a profile) | 3–5 ms |
+
+That is about 10 ms of CPU a frame, which leaves room for 60 fps on a desktop
+GPU.
+- **Culling:** the renderer now tests every object against the view in one
+  NumPy operation per pass instead of one call per object. That saved about
+  4 ms (profiled) on Dawn Run.
+- **Track map:** it is drawn with 64 strokes.
+
+The development machine has no GPU. Its software renderer takes 40–140 ms a
+frame, so the 60 fps target still has to be confirmed on real hardware.
+
+### Status against the Rebuild criteria
+
+| Criterion | Status |
+|---|---|
+| Both modes playable end to end on the engine: start, checkpoints, crashes, results, trophies, saves | Done; covered by tests |
+| All four stages look like their mood-board frames | Done; see the Rebuild sheet |
+| Same balance: the old balance tests pass | Done; they pass unchanged |
+| 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, sections 4.3b and D4 |

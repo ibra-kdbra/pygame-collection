@@ -36,6 +36,8 @@ LANE_X = (-0.66, 0.0, 0.66)
 CAR_HIT_W = 0.26                    # half the combined width of two cars in road units
 CAR_HIT_LEN = 230.0                 # half the combined length of two cars in world units (the classic sprites)
 FOLLOW_GAP = 1600.0                 # traffic slows behind a slower car in its lane closer than this
+ENGINE_SPACING = 1.3                # traffic spacing in the engine window, where cars are drawn at their real
+                                    # size and fill more of the road (measured with tools/neon_highway_playtest.py)
 MAX_HITS = 3
 HOT = (255, 90, 120)
 
@@ -155,6 +157,7 @@ class NeonHighway(GameScene):
         self.ptr_mode = None
         self.ptr_x = WIDTH / 2
         self._scaled = None
+        self.spacing_scale = ENGINE_SPACING if host is not None else 1.0
         self.cars = [Car() for _ in range(14)]
         self._place_cars()
         self.car_screen = (WIDTH // 2, int(2 * (HORIZON + FOV_DEPTH / PLAYER_Z * CAM_H * HY)) - 36)
@@ -195,7 +198,7 @@ class NeonHighway(GameScene):
         base = 12500 - 900 * (self.stage - 1)
         if self.endless:
             base -= min(5200, self.km * 120)
-        return max(4600.0, base)
+        return max(4600.0, base) * self.spacing_scale
 
     def _place_cars(self) -> None:
         z = self.pos + PLAYER_Z + 7000
@@ -234,7 +237,7 @@ class NeonHighway(GameScene):
                 c.change_t = random.uniform(5, 12)
                 lane = random.choice(LANE_X)
                 if lane != c.x and all(o is c or abs(o.x - lane) > 0.3 or abs(self._rel(o.z, c.z)) > 1400
-                                       for o in self.cars):
+                                       for o in self.cars) and self._clear_of_player(c, lane, front):
                     c.target = lane
                     c.signal = SIGNAL_TIME          # indicate first, then move over
             if c.x != c.target:
@@ -251,6 +254,15 @@ class NeonHighway(GameScene):
                 self._on_pass(c)
             elif c.passed and rel > 600:
                 c.passed = False
+
+    def _clear_of_player(self, c: Car, lane: float, front: float) -> bool:
+        """Traffic never cuts into the player's lane while the player is alongside or closing in on it."""
+        if abs(self.px - lane) > 0.45:
+            return True
+        rel = self._rel(front, c.z)                         # where the player is, seen from the car
+        closing = max(0.0, self.speed - c.speed)
+        # the indicator and the move across take about 2.3 s; keep that much of the player's approach clear
+        return not (-(1400 + closing * (SIGNAL_TIME + 1.5)) < rel < 1400)
 
     def _on_pass(self, c: Car) -> None:
         self.passed += 1
@@ -512,11 +524,16 @@ class NeonHighway(GameScene):
             self.view.commit()
         else:
             self.r.commit()
+        # traffic keeps its place relative to the car: cars ahead have already wrapped onto the old stage's
+        # start, so shifting every car by the old length would make them jump
+        front = self.pos + PLAYER_Z
+        rels = [self._rel(c.z, front) for c in self.cars]
         self.stage += 1
         self.track, self._next_track, self._prep = self._next_track, None, None
         self.pos -= old
-        for c in self.cars:
-            c.z = (c.z - old) % self.track.length
+        front = self.pos + PLAYER_Z
+        for c, rel in zip(self.cars, rels, strict=True):
+            c.z = (front + rel) % self.track.length
         self.gate_i = 0
         self.stage_hits = 0
         self.banner = (f"Stage {self.stage}", self.stage_name(), theme.PINK, 2.4)

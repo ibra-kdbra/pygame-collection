@@ -126,7 +126,7 @@ class Effects:
         self.smoke = Pool(260, gravity=-0.6, drag=2.6)
         self.drops = Pool(520)
         self.splash = Pool(160)
-        disc = soft_disc(ctx)
+        disc = self._disc_tex = soft_disc(ctx)
         self.smoke_mat = Material("smoke", base_color=(255, 255, 255), base_color_tex=disc, alpha=0.45,
                                   alpha_mode="blend", roughness=1.0, double_sided=True)
         self.glow = Material("fx_glow", base_color=(0, 0, 0), emissive=(255, 255, 255), emissive_strength=6.0)
@@ -188,6 +188,7 @@ class Effects:
         """Keep drops falling in a box around ``centre``; each one that lands may splash."""
         if amount <= 0:
             self.drops.clear()
+            self.splash.update(dt)                         # splashes from a wet stage still fade out
             return
         rng = self.rng
         want = int(self.drops.size * amount)
@@ -289,3 +290,10 @@ class Effects:
         for pool in (self.sparks, self.smoke, self.drops, self.splash):
             pool.clear()
         self.flashes.clear()
+
+    def release(self) -> None:
+        """Free the GPU objects made for this run's effects."""
+        self.clear()
+        self.disc.release()
+        tex = self._disc_tex
+        getattr(tex, "gl", tex).release()
