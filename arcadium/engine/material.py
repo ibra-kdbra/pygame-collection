@@ -11,6 +11,9 @@ A material is a set of factors, each optionally multiplied by a texture:
 
 ``alpha_mode`` is ``"opaque"``, ``"mask"`` (cut out below ``alpha_cutoff``) or
 ``"blend"`` (see-through, drawn after everything solid).
+
+``planar_reflection`` (0-1) makes a flat surface mirror the scene above it, when the
+renderer has a reflection plane at its height: wet roads, polished floors, water.
 """
 
 from __future__ import annotations
@@ -40,6 +43,7 @@ class Material:
     alpha_cutoff: float = 0.5
     double_sided: bool = False
     uv_scale: tuple = (1.0, 1.0)
+    planar_reflection: float = 0.0
     base_color_tex: object = None
     metal_rough_tex: object = None
     normal_tex: object = None

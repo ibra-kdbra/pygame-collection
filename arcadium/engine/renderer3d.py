@@ -146,6 +146,11 @@ uniform sampler2D brdf_lut;
 uniform sampler2D env_spec;
 uniform sampler2DShadow shadow_map;
 uniform sampler2D ssao_tex;
+uniform sampler2D refl_tex;
+uniform float refl_strength;  // how much of the planar reflection this surface shows
+uniform float refl_lod;       // mip levels of the reflection, for blurring by roughness
+uniform int clip_on;          // reflection pass: drop everything below the mirror
+uniform vec4 clip_plane;
 uniform vec4 base_factor;
 uniform vec3 emissive_factor;
 uniform vec4 mparams;      // metallic, roughness, normal scale, occlusion strength
@@ -206,6 +211,7 @@ float shadow_at(vec3 world, vec3 ng, float depth) {
 }
 
 void main() {
+    if (clip_on == 1 && dot(vec4(v_world, 1.0), clip_plane) < 0.0) discard;
     vec2 uv = v_uv * uv_scale;
     vec4 base_c = texture(base_tex, uv) * base_factor * v_tint;
     int mode = int(mflags.y + 0.5);
@@ -259,7 +265,14 @@ void main() {
     vec3 fr = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - ndv, 5.0);
     vec2 ab = texture(brdf_lut, vec2(ndv, rough)).rg;
     vec3 r = reflect(-v, n);
-    vec3 spec_ibl = textureLod(env_spec, env_uv(r), rough * env.x).rgb * (fr * ab.x + ab.y);
+    vec3 env_r = textureLod(env_spec, env_uv(r), rough * env.x).rgb;
+    if (refl_strength > 0.0) {
+        // the mirrored scene, seen at this pixel; the normal map ripples it, roughness blurs it
+        vec2 suv = gl_FragCoord.xy * viewport.zw + (n.xz - ng.xz) * 0.06;
+        vec3 mirror = textureLod(refl_tex, suv, rough * refl_lod).rgb / max(sun_color.w, 1e-3);
+        env_r = mix(env_r, mirror, refl_strength);
+    }
+    vec3 spec_ibl = env_r * (fr * ab.x + ab.y);
     vec3 diff_ibl = sh_eval(n) * diffuse * (1.0 - fr);
     float spec_occ = clamp(pow(ndv + ao, exp2(-16.0 * a - 1.0)) - 1.0 + ao, 0.0, 1.0);
     color += (diff_ibl * ao + spec_ibl * spec_occ) * sun_color.w;
@@ -498,6 +511,11 @@ class Renderer3D:
         self.ssao_radius = 0.5
         self.ssao_strength = 1.4
         self.time = 0.0
+        self.reflection_plane = None     # height of a mirror plane (y up), or None
+        self.reflection_scale = 0.5      # reflection resolution as a share of the frame
+        self._refl = None
+        self._mirror_on = False          # the reflection texture holds this frame's mirror image
+        self._cull = "back"
 
         self.main = ctx.program(vertex_shader=GEOMETRY_VS, fragment_shader=MAIN_FS)
         self.prepass = ctx.program(vertex_shader=GEOMETRY_VS, fragment_shader=PREPASS_FS)
@@ -507,11 +525,12 @@ class Renderer3D:
         self.sky_prog = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=SKY_FS)
         self._quad = {p: ctx.vertex_array(p, []) for p in (self.ssao_prog, self.blur_prog, self.sky_prog)}
         for prog, names in ((self.main, ("base_tex", "mr_tex", "normal_tex", "occ_tex", "emissive_tex", "brdf_lut",
-                                         "env_spec", "shadow_map", "ssao_tex")),
+                                         "env_spec", "shadow_map", "ssao_tex", "refl_tex")),
                             (self.prepass, ("base_tex",)), (self.depth, ("base_tex",))):
             for unit, name in enumerate(names):
                 _set(prog, name, unit)
         self.frame_ubo = ctx.buffer(reserve=FRAME_FLOATS * 4)
+        self.frame_ubo_refl = ctx.buffer(reserve=FRAME_FLOATS * 4)
         self.light_ubo = ctx.buffer(reserve=MAX_LIGHTS * 64)
         self.instance_capacity = 1024
         self.instance_ssbo = ctx.buffer(reserve=self.instance_capacity * INSTANCE_FLOATS * 4)
@@ -629,6 +648,7 @@ class Renderer3D:
         planes = m3.frustum_planes(view_proj)
         cascades = self._fit_cascades(view, aspect) if self.cascades else []
         self._upload(view, proj, view_proj, cascades)
+        self._cascades = cascades
         self.stats = {"items": len(self.items), "instances": self.count, "drawn": 0, "shadow_drawn": 0}
         visible = [it for it in self.items if m3.sphere_visible(planes, it.center, it.radius)]
         cam_pos = np.asarray(cam.position, np.float32)
@@ -647,7 +667,13 @@ class Renderer3D:
         # 2. pre-pass + ambient occlusion
         if self.ssao:
             self._ssao_pass(opaque)
-        # 3. solid surfaces into the HDR frame
+        # 3. the scene mirrored in the reflection plane, for wet roads and polished floors
+        mirrors = self.reflection_plane is not None and any(it.material.planar_reflection > 0 for it in opaque)
+        self._mirror_on = False
+        if mirrors:
+            self._reflection_pass(view, proj, cascades)
+            self._mirror_on = True
+        # 4. solid surfaces into the HDR frame
         fbo = frame.scene_fbo
         fbo.use()
         ctx.viewport = (0, 0, w, h)
@@ -655,9 +681,14 @@ class Renderer3D:
         ctx.disable(ctx.BLEND)
         ctx.depth_mask = True
         self._bind_shared()
+        _set(self.main, "clip_on", 0)
+        if mirrors:
+            self._refl[0].use(10)
+            _set(self.main, "refl_tex", 10)
+            _set(self.main, "refl_lod", float(self._refl[3]))
         for it in opaque:
             self._draw_item(self.main, it, textures=True)
-        # 4. sky behind everything
+        # 5. sky behind everything
         ctx.depth_func = "<="
         ctx.disable(ctx.CULL_FACE)
         self.env.background.use(9)
@@ -666,7 +697,7 @@ class Renderer3D:
         self.frame_ubo.bind_to_uniform_block(0)
         self._quad[self.sky_prog].render(vertices=3)
         ctx.depth_func = "<"
-        # 5. see-through surfaces, back to front
+        # 6. see-through surfaces, back to front
         if clear:
             ctx.enable(ctx.BLEND)
             ctx.blend_func = ctx.ONE, ctx.ONE_MINUS_SRC_ALPHA
@@ -678,6 +709,7 @@ class Renderer3D:
             ctx.disable(ctx.BLEND)
         ctx.disable(ctx.CULL_FACE)
         ctx.disable(ctx.DEPTH_TEST)
+        self._mirror_on = False
 
     # ------------------------------------------------------------------ passes
     def _bind_shared(self) -> None:
@@ -688,6 +720,66 @@ class Renderer3D:
         self.env.specular.use(6)
         self.shadow_tex.use(7)
         (self.ao_tex if self.ssao else self.white).use(8)
+
+    def _reflection_pass(self, view, proj, cascades) -> None:
+        """Draw everything above the reflection plane, mirrored, into the reflection texture."""
+        ctx = self.ctx
+        h = float(self.reflection_plane)
+        w, hh = self.size
+        rs = (max(1, int(w * self.reflection_scale)), max(1, int(hh * self.reflection_scale)))
+        if self._refl is None or self._refl[0].size != rs:
+            self._release_reflection()
+            tex = ctx.texture(rs, 4, dtype="f2")
+            tex.repeat_x = tex.repeat_y = False
+            depth = ctx.depth_renderbuffer(rs)
+            fbo = ctx.framebuffer(color_attachments=[tex], depth_attachment=depth)
+            levels = max(1, int(math.log2(max(rs))) - 2)
+            tex.build_mipmaps(0, levels)
+            tex.filter = (ctx.LINEAR_MIPMAP_LINEAR, ctx.LINEAR)
+            self._refl = (tex, depth, fbo, levels)
+        tex, _depth, fbo, _levels = self._refl
+        mirror = m3.translate(0, h, 0) @ m3.scale(1, -1, 1) @ m3.translate(0, -h, 0)
+        view_r = (view @ mirror).astype(np.float32)
+        vp_r = proj @ view_r
+        cx, cy, cz = self.camera.position
+        self.frame_ubo_refl.write(self._pack_frame(view_r, proj, vp_r, cascades, (cx, 2 * h - cy, cz), False,
+                                                   (rs[0], rs[1])))
+        planes = m3.frustum_planes(vp_r)
+        fbo.use()
+        ctx.viewport = (0, 0, *rs)
+        fbo.clear(0.0, 0.0, 0.0, 1.0, depth=1.0)
+        ctx.enable(ctx.DEPTH_TEST)
+        ctx.disable(ctx.BLEND)
+        self._bind_shared()
+        self.frame_ubo_refl.bind_to_uniform_block(0)
+        self.white.use(8)
+        _set(self.main, "clip_on", 1)
+        _set(self.main, "clip_plane", (0.0, 1.0, 0.0, -h + 0.01))
+        self._cull = "front"                      # mirroring turns every triangle inside out
+        for it in self.items:
+            m = it.material
+            if m.transparent or m.planar_reflection > 0 or not m3.sphere_visible(planes, it.center, it.radius):
+                continue
+            self._draw_item(self.main, it, textures=True, count=False)
+        self._cull = "back"
+        ctx.depth_func = "<="
+        ctx.disable(ctx.CULL_FACE)
+        self.env.background.use(9)
+        self.sky_prog["sky_tex"].value = 9
+        _set(self.sky_prog, "sun_size", math.cos(math.radians(0.9)))
+        self._quad[self.sky_prog].render(vertices=3)
+        ctx.depth_func = "<"
+        tex.build_mipmaps(0, self._refl[3])
+        _set(self.main, "clip_on", 0)
+        self.stats["reflected"] = True
+
+    def _release_reflection(self) -> None:
+        if self._refl is not None:
+            tex, depth, fbo, _levels = self._refl
+            fbo.release()
+            depth.release()
+            tex.release()
+            self._refl = None
 
     def _material_uniforms(self, prog, mat: Material) -> None:
         mode = {"opaque": 0.0, "mask": 1.0, "blend": 2.0}[mat.alpha_mode]
@@ -703,18 +795,19 @@ class Renderer3D:
             _gl(mat.normal_tex, self.flat).use(2)
             _gl(mat.occlusion_tex, self.white).use(3)
             _gl(mat.emissive_tex, self.white).use(4)
+            _set(prog, "refl_strength", float(mat.planar_reflection) if self._mirror_on else 0.0)
 
-    def _draw_item(self, prog, it: _Item, textures: bool) -> None:
+    def _draw_item(self, prog, it: _Item, textures: bool, count: bool = True) -> None:
         ctx = self.ctx
         if it.material.double_sided:
             ctx.disable(ctx.CULL_FACE)
         else:
             ctx.enable(ctx.CULL_FACE)
-            ctx.cull_face = "back"
+            ctx.cull_face = self._cull
         self._material_uniforms(prog, it.material)
         prog["base"].value = it.base
         it.mesh.vao(prog).render(instances=it.count)
-        if prog is self.main:
+        if prog is self.main and count:
             self.stats["drawn"] += 1
 
     def _shadow_pass(self, cascades) -> None:
@@ -815,6 +908,11 @@ class Renderer3D:
         return out
 
     def _upload(self, view, proj, view_proj, cascades) -> None:
+        self.frame_ubo.write(self._pack_frame(view, proj, view_proj, cascades, self.camera.position, self.ssao,
+                                              self.size))
+        self._upload_lights_and_instances()
+
+    def _pack_frame(self, view, proj, view_proj, cascades, cam_pos, ssao, size) -> bytes:
         env = self.env
         data = np.zeros(FRAME_FLOATS, np.float32)
         put = _Packer(data)
@@ -822,7 +920,7 @@ class Renderer3D:
         put.mat(proj)
         put.mat(view_proj)
         put.mat(np.linalg.inv(view_proj))
-        put.vec((*self.camera.position, self.time))
+        put.vec((*cam_pos, self.time))
         put.vec((*env.sun, 1.0 if cascades else 0.0))
         put.vec((*env.sun_color, env.intensity))
         fog = self.fog
@@ -853,12 +951,15 @@ class Renderer3D:
                 tile.append(0.0)
         put.vec([c[1] for c in cascades] + [0.0] * (4 - len(cascades)))
         put.vec((1.0 / (self.shadow_size * 2), self.normal_bias, float(len(cascades)), self.shadow_softness))
-        w, h = self.size
+        w, h = size
         put.vec((w, h, 1.0 / w, 1.0 / h))
-        put.vec((float(getattr(env, "SPEC_LEVELS", 6) - 1), env.rotation, 1.0 if self.ssao else 0.0, 1.0 if env.sun_disc else 0.0))
+        put.vec((float(getattr(env, "SPEC_LEVELS", 6) - 1), env.rotation, 1.0 if ssao else 0.0,
+                 1.0 if env.sun_disc else 0.0))
         put.vec((len(self.lights), 0.0, 0.0, 0.0))
         put.vec(tile)
-        self.frame_ubo.write(data.tobytes())
+        return data.tobytes()
+
+    def _upload_lights_and_instances(self) -> None:
         if self.lights:
             ld = np.zeros(MAX_LIGHTS * 16, np.float32)
             for i, lt in enumerate(self.lights):
@@ -886,10 +987,11 @@ class Renderer3D:
 
     def release(self) -> None:
         self._release_targets()
+        self._release_reflection()
         for v in self._quad.values():
             v.release()
         for obj in (self.main, self.prepass, self.depth, self.ssao_prog, self.blur_prog, self.sky_prog,
-                    self.frame_ubo, self.light_ubo, self.instance_ssbo, self.white, self.flat, self.black,
+                    self.frame_ubo, self.frame_ubo_refl, self.light_ubo, self.instance_ssbo, self.white, self.flat, self.black,
                     self.shadow_fbo, self.shadow_tex):
             obj.release()
 

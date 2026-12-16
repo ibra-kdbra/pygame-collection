@@ -299,3 +299,56 @@ def test_a_loaded_gltf_model_draws(gpu):
     c = (SIZE[1] // 2, SIZE[0] // 2)
     assert np.abs(img[c] - sky[c]).sum() > 60
     model.release()
+
+
+# ---------------------------------------------------------------------------- night, lofts, mirrors
+def test_loft_makes_a_closed_outward_body():
+    ring = lambda z, s: [(-s, -s, z), (-s, s, z), (s, s, z), (s, -s, z)]   # noqa: E731
+    data = mesh.loft([ring(0, 1), ring(-1, 0.8), ring(-2, 0.5)])
+    p, t = data.positions, data.indices.reshape(-1, 3)
+    face = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+    centre = np.array([0, 0, -1], np.float32)
+    mid = (p[t[:, 0]] + p[t[:, 1]] + p[t[:, 2]]) / 3
+    assert ((face * (mid - centre)).sum(axis=1) > 0).all()
+    assert np.allclose(np.linalg.norm(data.tangents[:, :3], axis=1), 1.0, atol=1e-4)
+    with pytest.raises(ValueError):
+        mesh.loft([ring(0, 1), [(0, 0, 0), (1, 0, 0), (0, 1, 0)]])
+
+
+def test_night_sky_is_dark_with_a_glowing_horizon_and_a_cool_moon(gpu):
+    from arcadium.engine.environment import Environment
+
+    env = Environment.night(gpu["win"].ctx, size=(128, 64), samples=8)
+    w, h = env.panorama.size
+    img = np.frombuffer(env.panorama.read(), np.float16).astype(np.float32).reshape(h, w, 4)[..., :3]
+    zenith = np.median(img[2:6].reshape(-1, 3), axis=0)              # the sky between the stars
+    horizon = np.median(img[h // 2 - 2], axis=0)
+    assert zenith.max() < 0.02 and horizon.sum() > zenith.sum() * 3
+    assert env.sun[1] > 0.3 and env.sun_color[2] > env.sun_color[0] and max(env.sun_color) < 0.5
+    env.release()
+
+
+def test_wet_floor_mirrors_what_stands_on_it(gpu):
+    from arcadium.engine.environment import Environment
+
+    ground = _mesh(gpu, "ground", mesh.plane(40, 40))
+    pillar = _mesh(gpu, "pillar", mesh.box(1.0, 3.0, 1.0))
+    dark = Environment.night(gpu["win"].ctx, size=(64, 32), samples=8)
+    glow = Material(base_color=(0, 0, 0), emissive=(255, 40, 40), emissive_strength=3.0)
+    cam = _cam(position=(0, 1.0, 8), target=(0, 0.2, 0), fov=55)
+
+    def shot(reflective):
+        floor = Material(base_color=(20, 20, 24), roughness=0.08, metallic=0.0, planar_reflection=1.0 if reflective
+                         else 0.0)
+        gpu["r"].reflection_plane = 0.0
+        return _render(gpu, cam, [lambda r: r.draw(ground, floor),
+                                  lambda r: r.draw(pillar, glow, m3.translate(0, 1.5, 0))], env=dark, ssao=False)
+
+    plain, wet = shot(False), shot(True)
+    gpu["r"].reflection_plane = None
+    # the pillar's mirror image lies just below where it meets the floor
+    base = m3.transform_points(_proj_view(cam), [(0, -0.6, 0.6)])[0]
+    x, y = int((base[0] * 0.5 + 0.5) * SIZE[0]), int((0.5 - base[1] * 0.5) * SIZE[1])
+    assert wet[y, x][0] > plain[y, x][0] + 25 and wet[y, x][0] > wet[y, x][2]
+    assert gpu["r"].stats.get("reflected")
+    dark.release()

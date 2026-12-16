@@ -150,6 +150,49 @@ void main() {
 }
 """
 
+NIGHT_CS = VERSION + "layout (local_size_x = 8, local_size_y = 8) in;\n" + COMMON + """
+layout (rgba16f, binding = 0) writeonly uniform image2D dst;
+uniform ivec2 size;
+uniform vec3 zenith;          // linear sky colours
+uniform vec3 horizon;
+uniform vec3 glow;            // light from the city along the horizon
+uniform vec3 ground;
+uniform vec3 moon;            // direction towards the moon
+uniform float stars;          // star brightness (0 = none)
+
+float hash(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    if (px.x >= size.x || px.y >= size.y) return;
+    vec2 uv = (vec2(px) + 0.5) / vec2(size);
+    vec3 d = uv_to_dir(uv);
+    vec3 c;
+    if (d.y >= 0.0) {
+        float t = pow(1.0 - d.y, 4.0);
+        c = mix(zenith, horizon, t);
+        // the city's glow: strongest at the horizon, patchy around it
+        float patches = 0.65 + 0.35 * sin(uv.x * 37.0) * sin(uv.x * 11.0 + 1.3);
+        c += glow * exp(-d.y * 9.0) * patches;
+        // stars: a few bright points per cell, fading into the haze
+        vec2 cell = floor(uv * vec2(size) / 2.0);
+        float h = hash(cell);
+        if (h > 0.985) {
+            float tw = hash(cell + 7.1);
+            c += vec3(0.8, 0.85, 1.0) * stars * (0.3 + 2.7 * tw * tw) * smoothstep(0.02, 0.35, d.y);
+        }
+        c += vec3(0.6, 0.7, 1.0) * 0.06 * pow(max(dot(d, moon), 0.0), 40.0);    // haze around the moon
+    } else {
+        c = mix(ground, horizon * 0.4 + glow * 0.3, exp(d.y * 30.0));
+    }
+    imageStore(dst, px, vec4(c, 1.0));
+}
+"""
+
 PREFILTER_CS = VERSION + "layout (local_size_x = 8, local_size_y = 8) in;\n" + COMMON + """
 layout (rgba16f, binding = 0) writeonly uniform image2D dst;
 uniform sampler2D src;
@@ -371,6 +414,40 @@ class Environment:
         env = cls(ctx, tex, sun=sun, sun_color=sun_color, samples=samples)
         env.haze = haze
         return env
+
+    @classmethod
+    def night(cls, ctx, *, zenith=(6, 8, 22), horizon=(40, 26, 70), glow=(150, 60, 130), ground=(8, 8, 12),
+              moon_elevation: float = math.radians(38), moon_azimuth: float = math.radians(-60),
+              moon_color=(170, 190, 255), moon_intensity: float = 0.35, stars: float = 1.0, brightness: float = 1.0,
+              size=(1024, 512), samples: int = 96) -> Environment:
+        """A night sky: a dark gradient, the glow of a city along the horizon, stars and a moon.
+
+        The moon is the main light: a dim, cool directional light that still casts shadows.
+        Colours are sRGB; ``brightness`` scales the whole sky.
+        """
+        moon = sun_direction(moon_elevation, moon_azimuth)
+        w, h = size
+        tex = _float_texture(ctx, size)
+        cs = ctx.compute_shader(NIGHT_CS)
+        k = 0.25 * float(brightness)
+
+        def lin(c, scale=k):
+            return tuple(_srgb_lin(v) * scale for v in c)
+
+        cs["size"].value = (w, h)
+        cs["zenith"].value = lin(zenith)
+        cs["horizon"].value = lin(horizon)
+        cs["glow"].value = lin(glow)
+        cs["ground"].value = lin(ground)
+        cs["moon"].value = tuple(float(v) for v in moon)
+        cs["stars"].value = float(stars) * 0.5
+        tex.bind_to_image(0, read=False, write=True, level=0, format=GL_RGBA16F)
+        cs.run((w + 7) // 8, (h + 7) // 8)
+        ctx.memory_barrier()
+        cs.release()
+        tex.build_mipmaps()
+        color = tuple(_srgb_lin(c) * moon_intensity for c in moon_color)
+        return cls(ctx, tex, sun=moon, sun_color=color, samples=samples)
 
     @classmethod
     def from_hdr(cls, ctx, image, *, sun=None, sun_intensity: float | None = None, intensity: float = 1.0,
