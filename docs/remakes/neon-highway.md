@@ -1,8 +1,8 @@
 # Neon Highway remake
 
-**Phases 1 (Direction) and 2 (Rebuild): approved. Phase 3 (Feel): done, for
-review** (see [Feel](#phase-3-feel) at the end). Next is phase 4 (Interface).
-See [ENGINE.md](../ENGINE.md) for how every remake runs.
+**Phases 1 to 3 (Direction, Rebuild, Feel): approved. Phase 4 (Interface):
+done, for review** (see [Interface](#phase-4-interface) at the end). Next is
+phase 5 (Playtest). See [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: Neon Downtown, rendered by the engine](media/neon-highway-target.jpg)
 
@@ -322,3 +322,44 @@ daily challenge plays the same in both. A test checks this.
 - **Frame rate:** not yet measured on a real GPU.
 
 LOCAL_TESTING.md lists what to check.
+
+## Phase 4: Interface
+
+![The HUD: start, a chain of close passes, a checkpoint, a new stage, Endless after a crash, and time up](media/neon-highway-interface.jpg)
+
+The HUD now lives in `arcadium/games/neon_highway/hud3d.py`. Every part of it
+moves rather than switching on and off.
+
+| Part | What it shows and how it moves |
+|---|---|
+| Stage card (top left) | Stage number and name, and a bar per section, sized to its length. The bar fills smoothly as you near the checkpoint; a completed section flashes white. |
+| Track map (under the card) | The whole stage drawn small: the road done so far in pink, checkpoints (amber for the finish, filled once passed) and the car as a glowing dot. |
+| Clock (top centre, Arcade) | Pops and turns cyan when time arrives, with a "+18 s" chip that rises into it. Shakes and turns red with a "−4 s" chip on a crash. Below 10 s it pulses red and bumps on every second. |
+| Score and hearts (top centre, Endless) | The score counts up. A lost heart bursts before it goes hollow. |
+| Distance, best and chain (top right) | The chain pill bounces as the chain grows, and a line inside it drains as the chain's time runs out. Close passes and auto-throttle appear as notes that slide in below it and fade. |
+| Speed (bottom right) | The arc fills smoothly, the top segments flare near top speed, and the amber mark shows the speed the next bend holds. |
+| Banners | Checkpoint banners slide in. A new stage gets its own banner with the stage's name, large. |
+| Bend hint | Fades in and out instead of popping, with chevrons at the screen's edge when too fast. |
+| Start | A panel with the mode (and "Daily challenge"), the stage, the goal in one line and the controls, above a pulsing "Hold Up or W to drive". It fades as you set off. |
+| End | "Time up" or "Wrecked" settles into place with a line under it, before the results. |
+
+### Around the HUD
+
+- **Pause:** a second entry, Camera near or far, beside Auto-throttle. Far is
+  further back and higher, and the choice is remembered. It is only in the
+  engine window.
+- **Trophy notices** rise in the bottom-left corner over this game, so they
+  never cover the car.
+- **Results** name the stage reached ("3 · Harbour Fog").
+- **Launcher:** the card, the backdrop and the live preview show cover art
+  rendered by the engine from the game itself, drifting slowly with lines of
+  light streaming past, instead of the old drawing.
+  `python tools/neon_highway_shots.py --cover` remakes it, and it is credited
+  in `arcadium/assets/CREDITS.md`. The classic window's launcher uses it too.
+- **Fix:** the headlight was placed at the back of the car and shone through
+  it, which put a bright spot on the rear window. It is now at the front.
+
+### Not verified here
+
+- How the HUD reads at your screen's size and in fullscreen.
+- How the motion feels at full frame rate.

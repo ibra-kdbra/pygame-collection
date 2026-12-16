@@ -241,6 +241,16 @@ Launch it with `arcadium --game neon_highway`. Reference pictures:
 - **N12** Traffic shows amber indicators before changing lanes, and brake lights when it slows.
 - **N13** Effects: sparks on a crash and on close passes, light raining from checkpoint gantries, tyre smoke, dust off road, spray and rain on the wet stages, and speed lines near top speed. Check that none of them blocks the view of the car, and note the frame rate in heavy rain (Neon Downtown).
 - **N14** With a gamepad: rumble on crashes (strong), off road (low) and close passes (light).
+- **N15** HUD (compare with `docs/remakes/media/neon-highway-interface.jpg`):
+  - the start panel and its fade;
+  - the section bar and the track map following the car;
+  - the clock's "+N s" and "−N s" chips;
+  - the chain pill bouncing and draining, and notes sliding in below it;
+  - the stage banner, and the end title.
+  - Check that it is sharp and nothing overlaps at your screen's size, in fullscreen, at 21:9 and at 4:3.
+- **N16** Pause: "Camera: near/far" switches the chase camera, and the choice is still set after restarting the game.
+- **N17** Trophy notices appear in the bottom-left corner during the race, not over the car.
+- **N18** Launcher: Neon Highway's card, backdrop and preview show the new rendered cover, drifting slowly with light streaks, in both `arcadium` and `arcadium --classic`.
 
 ### 4.4 Automatic tour (T)
 

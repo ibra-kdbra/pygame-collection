@@ -147,4 +147,12 @@ Progress is recorded below as each phase lands.
   Shared additions:
   - looping sounds (`Audio.loop`, `Audio.warm_loop`), on six channels kept for them, which fade out by themselves when a scene stops asking for them (paused or closed);
   - gamepad rumble (`Input.rumble`).
+- **Neon Highway, phase 4 (Interface)** ([remakes/neon-highway.md](remakes/neon-highway.md#phase-4-interface)):
+  - an animated HUD with a track map (`games/neon_highway/hud3d.py`);
+  - start and end panels;
+  - a near or far camera in the pause menu;
+  - the stage name in the results;
+  - engine-rendered cover art for the launcher (`arcadium/assets/covers/neon_highway.jpg`).
+
+  Shared: a scene can set `toast_corner = True` to keep trophy notices in the bottom-left corner.
 
