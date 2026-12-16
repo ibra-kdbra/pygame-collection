@@ -146,8 +146,9 @@ def curtain_texture(ctx, colour, w: int = 256, h: int = 128, seed: int = 2):
     rng = np.random.default_rng(seed)
     x = np.arange(w) / w
     folds = 0.6 + 0.4 * np.sin(x * math.tau * 3 + rng.uniform(0, 6)) * np.sin(x * math.tau * 7 + rng.uniform(0, 6))
+    sides = np.clip(np.minimum(x, 1 - x) / 0.22, 0, 1) ** 1.5           # the curtain thins out at either end
     y = 1 - (np.arange(h) + 0.5) / h
-    a = (y[:, None] ** 2.2) * folds[None, :]
+    a = (y[:, None] ** 2.2) * (folds * sides)[None, :]
     rgba = np.zeros((h, w, 4), np.uint8)
     rgba[..., :3] = colour
     rgba[..., 3] = (np.clip(a, 0, 1) * 255).astype(np.uint8)
@@ -186,39 +187,55 @@ def ridge_mesh(seed: int, width: float = 1400.0, depth: float = 90.0, height: fl
     return mesh.MeshData(np.array(pos), None, np.array(uv), np.array(idx, np.uint32))
 
 
+# The ship's hull matches the game's hit box (0.58 m either side, 0.8 m front and back; the slim nose runs a
+# little further). The wings reach the near-miss line, 0.9 m beyond the hull: a wing over a block is a near
+# miss, the hull touching it is a crash.
+HULL_HALF_W = 0.58
+WING_REACH = 1.45
+
+
 def ship_rings():
     """Cross-sections of the ship's hull from nose (-z) to tail (+z): a flat arrowhead."""
     rings = []
-    for z, w, top, bot in ((-2.1, 0.03, 0.02, 0.0), (-1.6, 0.22, 0.12, 0.05), (-0.8, 0.42, 0.26, 0.1),
-                           (0.0, 0.55, 0.36, 0.12), (0.7, 0.6, 0.3, 0.12), (1.15, 0.5, 0.22, 0.1)):
+    for z, w, top, bot in ((-1.45, 0.03, 0.02, 0.0), (-1.1, 0.2, 0.11, 0.05), (-0.55, 0.4, 0.24, 0.1),
+                           (0.0, 0.53, 0.33, 0.12), (0.5, 0.58, 0.28, 0.12), (0.85, 0.5, 0.2, 0.1)):
         half = [(0.0, -bot), (w * 0.7, -bot), (w, 0.0), (w * 0.6, top * 0.85), (0.0, top)]
         left = [(-x, y) for x, y in reversed(half[1:-1])]
         rings.append([(x, y, z) for x, y in half + left])
     return rings
 
 
+def wing_data() -> mesh.MeshData:
+    """The swept wings and the two tail fins, as one mesh."""
+    box = mesh.box
+    wing = box(1.0, 0.05, 1.0)
+    parts = []
+    span = WING_REACH - 0.35                                  # from the hull's side to the tip
+    for sx in (-1, 1):
+        m = m3.translate(sx * (0.35 + span / 2 * 0.86), -0.02, 0.38) @ m3.rotate_y(-sx * 0.55) \
+            @ m3.scale(span, 1.0, 0.55)
+        parts.append(wing.transformed(m))
+        parts.append(box(0.05, 0.42, 0.45).transformed(m3.translate(sx * 0.36, 0.28, 0.62)
+                                                       @ m3.rotate_z(-sx * 0.25)))
+    return mesh.merge(parts)
+
+
 class ShipModel:
     """The player's ship: hull, swept wings, fins, a glass canopy and two glowing engines."""
 
     def __init__(self, ctx):
-        box = mesh.box
         self.hull = mesh.Mesh(ctx, mesh.loft(ship_rings()))
-        canopy = [[(x * 0.34, y * 0.6 + 0.16, z * 0.8 - 0.1) for x, y, z in ring] for ring in ship_rings()[1:5]]
+        canopy = [[(x * 0.34, y * 0.6 + 0.15, z * 0.8 - 0.08) for x, y, z in ring] for ring in ship_rings()[1:5]]
         self.canopy = mesh.Mesh(ctx, mesh.loft(canopy))
-        self.spine = m3.translate(0.0, 0.33, 0.55) @ m3.scale(0.05, 0.04, 1.1)          # a light down the back
-        wing = box(1.0, 0.06, 1.0)
-        parts = []
-        for sx in (-1, 1):
-            m = m3.translate(sx * 1.05, -0.02, 0.45) @ m3.rotate_y(-sx * 0.62) @ m3.scale(1.7, 1.0, 0.7)
-            parts.append(wing.transformed(m))
-            parts.append(box(0.06, 0.5, 0.55).transformed(m3.translate(sx * 0.42, 0.32, 0.85)
-                                                          @ m3.rotate_z(-sx * 0.25)))
-        self.wings = mesh.Mesh(ctx, mesh.merge(parts))
-        self.engines = [m3.translate(sx * 0.3, 0.05, 1.18) @ m3.rotate_x(math.pi / 2) @ m3.scale(0.16, 0.12, 0.16)
+        self.spine = m3.translate(0.0, 0.3, 0.4) @ m3.scale(0.05, 0.04, 0.8)            # a light down the back
+        self.wings = mesh.Mesh(ctx, wing_data())
+        span = WING_REACH - 0.35
+        self.engines = [m3.translate(sx * 0.26, 0.05, 0.88) @ m3.rotate_x(math.pi / 2) @ m3.scale(0.14, 0.1, 0.14)
                         for sx in (-1, 1)]
-        # lights along the swept wings' trailing tips
-        self.tips = [m3.translate(sx * 1.72, 0.02, 0.95) @ m3.rotate_y(-sx * 0.62) @ m3.scale(0.5, 0.05, 0.07)
-                     for sx in (-1, 1)]
+        # lights along the swept wings' trailing tips, at the near-miss line
+        tip_z = 0.38 + math.sin(0.55) * span / 2
+        self.tips = [m3.translate(sx * (WING_REACH - 0.2), 0.02, tip_z) @ m3.rotate_y(-sx * 0.55)
+                     @ m3.scale(0.4, 0.05, 0.06) for sx in (-1, 1)]
 
 
 class Art:

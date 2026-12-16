@@ -1,8 +1,9 @@
-# Hyperdrive remake: direction
+# Hyperdrive remake
 
-**Phase 1 of 5 (Direction), for approval.** The next phase (Rebuild) starts once
-this direction is approved. See [ENGINE.md](../ENGINE.md) for how every remake
-runs, and [neon-highway.md](neon-highway.md) for the first remake done this way.
+**Phase 2 of 5 (Rebuild), for review.** Phase 1 (Direction) is approved; the
+Rebuild is described in [Phase 2](#phase-2-rebuild) at the end. See
+[ENGINE.md](../ENGINE.md) for how every remake runs, and
+[neon-highway.md](neon-highway.md) for the first remake done this way.
 
 ![Target frame: Neon Dusk, rendered by the engine](media/hyperdrive-target.jpg)
 
@@ -138,3 +139,132 @@ more headroom.
   every game still pass, and new tests pin the pattern sizes, speeds and
   scoring.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![The five sectors and a crash, played in the engine window](media/hyperdrive-rebuild.jpg)
+
+The game now runs on the engine in the engine window: the five sector worlds, the
+new ship, hazards drawn as dark glass outlined in light, and the new HUD. The
+classic window (`arcadium --classic`) keeps the software 3D version. Both windows
+run the same game logic, so the patterns, speeds, crashes, near misses, scoring,
+trophies, saves and daily challenges are shared.
+
+### How the game becomes a 3D scene
+
+The game already works in metres: every hazard has a position across the track,
+a distance along the run, and a size. `arcadium/games/hyperdrive/view3d.py`
+draws each one from those numbers, every frame:
+
+| Game value | In the 3D world |
+|---|---|
+| A hazard's position, half-widths and height | A block of exactly that size, at its distance ahead of the ship |
+| The ship's hit box: 0.58 m either side, 0.8 m front and back | The hull: 0.58 m either side and 0.85 m to the tail. Only the slim nose runs further ahead |
+| The near-miss zone, 0.9 m beyond the hull | The wing tips, 1.44 m from the centre: a wing over a block is a near miss |
+| Moving gates | The walls slide with the game's gate positions |
+| Gaps in walls | Slim columns of light at the corners of each wall's inner end, and lights low in the gap that light its floor |
+| The classic window's fog line, 100 m ahead | Hazards and orbs rise out of the grid between 105 m and 89 m ahead, so nothing pops in |
+
+The floor follows the ship, snapped to its 4 m grid, so the lines stay fixed in
+the world and stream past. Faint lines on the floor mark the edges of the lane,
+as the rails do in the classic window. Monoliths and crystals stream past at the
+ship's speed. The sun, mountains, rings and flares hang in the sky.
+
+### Sector changes
+
+The game blends each sector's colours over 2.5 seconds. In the engine window:
+
+- the grid, fog, grade and hazard colours follow that blend;
+- the sky and the scenery swap halfway through, under a bright flash: the jump
+  to the next world;
+- the next sector's sky is prepared 10 seconds before it is needed, so the swap
+  never waits for it.
+
+### What changed in the game logic
+
+No rule or number changed. Three things in `game.py` now depend on the window:
+
+- **Effects:** floating text and the 2D sparks are placed with the engine's
+  camera, so they land on the ship and the orbs.
+- **Pointer:** mouse and touch steering read the engine window's width.
+- **Scenery:** the classic scenery is not built in the engine window.
+
+New tests (`tests/test_hyperdrive_3d.py`) pin:
+
+- the speed ramp and the spacing between rows, in both modes;
+- the size of every pattern, and the moving gates' gap;
+- the scoring: near misses and their chain, orbs and boost, and the sector bonus;
+- the ship's model against its hit box;
+- the same random numbers in both windows, so a daily challenge plays the same
+  in each.
+
+### Camera
+
+The camera follows the approved direction rather than the classic one:
+
+| | Classic window | Engine window |
+|---|---|---|
+| Behind the ship | 7.2 m | 6 m |
+| Above the floor | 2.75 m | 2.25 m |
+| Field of view (vertical) | 64° widening to 82° | 56° widening to about 70° |
+
+Both look slightly towards the middle of the lane, roll a little with the ship
+(not with Reduced motion), widen with speed and boost, and shake on a crash.
+
+### Interface
+
+Drawn at the screen's resolution in the launcher's style, as in the target
+frame:
+
+- **Top left:** a sector card with the world's name, its pattern and the time to
+  the next sector.
+- **Top centre:** the score and the best score.
+- **Top right:** near misses, the chain pill while a chain lasts, and orbs.
+- **Bottom right:** the speed in km/h and the boost meter.
+- **Moments:** the new sector's banner, the start prompt below the ship and the
+  first tip.
+
+Trophy notices appear in the bottom-left corner. Floating text and sparks from
+the game logic are drawn natively.
+
+### Performance
+
+- **CPU work:** the view and the HUD take about 2 ms of Python a frame on the
+  development machine. The scene is about 20 draws, with at most a few hundred
+  instances.
+- **Not yet measured on real hardware.** The development machine has no GPU, and
+  its software renderer takes about 200 ms a frame at 1920x1080. The 60 fps
+  target has to be checked on a real GPU; LOCAL_TESTING.md has the steps.
+
+### Left for later phases
+
+- **Feel:**
+  - speed lines and a boost surge;
+  - sparks on near misses in 3D;
+  - the crash in 3D (the shards are glowing pieces for now);
+  - an engine note and whooshes tied to speed;
+  - camera kicks and gamepad rumble.
+- **Interface:**
+  - motion in the HUD;
+  - a start panel;
+  - input hints for each device;
+  - the launcher's cover art.
+- **Playtest:**
+  - bots in both windows (the autopilot in the screenshot tool is a start);
+  - the slim nose, which runs 0.65 m past the hit box: two or three frames
+    inside a block at launch speed, one at cruise speed;
+  - the frame rate on real GPUs.
+
+### How to review
+
+```bash
+arcadium --game hyperdrive
+```
+
+```bash
+python tools/hyperdrive_shots.py
+```
+
+The second command flies all five sectors in the engine window with an autopilot
+and saves a screenshot of each, a crash and the sheet at the top of this section
+(1920x1080 by default).

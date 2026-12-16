@@ -152,7 +152,10 @@ class Hyperdrive(GameScene):
         self.m_shard = T.box(0.3, 0.12, 0.38, (235, 238, 250))
         self.r3d = T.Renderer(ambient=0.5, diffuse=0.6, light=(-0.3, -1.0, 0.6), fog=(theme.BG, 32, SPAWN + 5), near=0.3)
         self.cam = T.Camera((0, 2.7, -7.2), fov=64)
-        self.scenery = Scenery()
+        host = getattr(app, "engine", None)
+        self.scenery = Scenery() if host is None else None
+        self.view = None                                    # the engine window's 3D world (view3d)
+        self.view_size = (WIDTH, HEIGHT)                    # pointer coordinates: the classic frame or UI pixels
         rnd = random.Random(3)
         self.streaks = [[rnd.uniform(-17, 17), rnd.uniform(0.3, 7.5), rnd.uniform(-6, 95)] for _ in range(30)]
 
@@ -164,6 +167,17 @@ class Hyperdrive(GameScene):
                           release=0.3, volume=0.2, duty=0.25, arp=((0.1, 1.25), (0.2, 1.5), (0.3, 2.0), (0.42, 1.5)))
         draw.glow_surface(170, WHITE, 0.9)
         self.audio.warm("hd_boost", "hd_near", "hd_sector", "pickup", "explode", "boom", "whoosh", "zap", "charge")
+        if host is not None:
+            from .view3d import HyperView
+
+            self.native = True
+            self.toast_corner = True            # trophy notices bottom-left, clear of the score and near misses
+            self.view = HyperView(host, self)
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
 
     # ------------------------------------------------------------------ difficulty
     def _cruise(self) -> float:
@@ -357,6 +371,9 @@ class Hyperdrive(GameScene):
         draw.glow(surf, (x, y), lv, pal[key], strength)
 
     def _screen(self, x, y, z):
+        """Where a point of the world (z ahead of the ship) is on the 1280 x 720 frame, for 2D effects."""
+        if self.view is not None:
+            return self.view.project(x, y, z)
         p = self.r3d.project((x, y, z))
         return None if p is None else (p[0], p[1])
 
@@ -419,11 +436,13 @@ class Hyperdrive(GameScene):
             side = 0.0
             if inp.mouse_down(1):
                 mx = inp.mouse_pos[0]
-                side = -1.0 if mx < WIDTH / 2 - 40 else 1.0 if mx > WIDTH / 2 + 40 else 0.0
+                vw = self.view_size[0]
+                dead = 40 * vw / WIDTH
+                side = -1.0 if mx < vw / 2 - dead else 1.0 if mx > vw / 2 + dead else 0.0
             target_v = side * MAXV
             rate = 9.0
         else:
-            tx = clamp((inp.mouse_pos[0] / WIDTH - 0.5) * 2.0 * 1.15, -1.0, 1.0) * LANE
+            tx = clamp((inp.mouse_pos[0] / self.view_size[0] - 0.5) * 2.0 * 1.15, -1.0, 1.0) * LANE
             target_v = clamp((tx - self.x) * 9.0, -MAXV * 1.5, MAXV * 1.5)
             rate = 14.0
         self.vx = damp(self.vx, target_v, rate, dt)
@@ -653,6 +672,11 @@ class Hyperdrive(GameScene):
                             max(1, int(10 * (1 - k))))
         self.draw_fx(surf)
         self._draw_hud(surf)
+
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the 3D world and its HUD (``view3d``)."""
+        self.view_size = gfx.ui_size
+        self.view.draw(gfx)
 
     def _draw_ship(self, r, pal):
         x = self.x
