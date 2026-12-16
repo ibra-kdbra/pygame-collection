@@ -28,7 +28,8 @@ The branch `main` (same content as `arcadium`) contains:
 | Bridge | Runs all 44 existing games inside the engine window (1280x720 picture, bicubic upscale, glow presets) | `engine/host.py`, `arcadium/app.py` |
 | New launcher | Full-resolution home screen with backdrop, hero, live preview and card rows | `arcadium/shell/home.py`, `shell/kit.py` |
 | Engine screens | Intro, pause, results, how to play, confirm, settings, daily challenge, profile and trophies, notifications | `arcadium/shell/screens.py`, `menus.py`, `intro.py`, `sheet.py`, `widgets.py`, `arcadium/hub/routes.py` |
-| Demos and tools | Windowed engine demos and an automatic tour of every game | `tools/demos/`, `tools/engine_tour.py` |
+| Neon Highway remake (phase 2) | The first game rebuilt on the engine: a 3D road from the track generator, a city per stage, real lights, the new HUD | `arcadium/games/neon_highway/world3d.py`, `view3d.py` |
+| Demos and tools | Windowed engine demos, an automatic tour of every game, Neon Highway stage screenshots | `tools/demos/`, `tools/engine_tour.py`, `tools/neon_highway_shots.py` |
 
 The full plan is in [ENGINE.md](ENGINE.md). Reference pictures of how things
 should look are in [docs/media/engine/](media/engine/):
@@ -50,9 +51,9 @@ should look are in [docs/media/engine/](media/engine/):
 - Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- The 3D games (Hyperdrive, Neon Highway, Dune Runner, Spectre Hunter, Lantern
-  Maze and the others in the 3D row) use their software renderer inside the
-  engine window. The classic GPU 3D path and the classic CRT, shockwave and
+- The 3D games other than Neon Highway (Hyperdrive, Dune Runner, Spectre Hunter,
+  Lantern Maze and the others in the 3D row) use their software renderer inside
+  the engine window. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -67,6 +68,7 @@ should look are in [docs/media/engine/](media/engine/):
 | Mouse mapping after resizing or in fullscreen | Positions are mapped from window pixels to scene units | Hover and clicks miss in the launcher or in mouse-aimed games |
 | Colours | Classic games should look exactly as before, just sharper | Washed-out, too dark or oversaturated games |
 | Frame pacing | The classic 1280x720 picture is uploaded every frame | Stutter, or a frame rate below the monitor's refresh rate |
+| Neon Highway frame rate | Up to about 50 lights per pixel, a mirror pass for wet roads, ambient occlusion and shadows at sunset and dawn | Frame rate below the refresh rate, most likely in Downtown and Harbour, or a hitch when a stage is prepared |
 
 ## 2. Set-up
 
@@ -205,6 +207,30 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 - **C5** Sound and music play, and switch between launcher and games.
 - **C6** On a screen that is not 16:9, games are letterboxed (bars), not stretched.
 
+### 4.3b Neon Highway on the engine (N)
+
+Launch it with `arcadium --game neon_highway`. Reference pictures:
+`docs/remakes/media/neon-highway-rebuild.jpg` (the four stages) and
+`neon-highway-target.jpg` (the target from the Direction phase).
+
+- **N1** Frame rate. Turn on Show FPS (F3) and drive a full stage in Arcade.
+  - Note the frame rate at the default window size, in fullscreen at 1080p, and at your screen's native resolution if it is larger.
+  - Note any stutter, especially just after the last checkpoint of a stage (the next stage is prepared then) and when crossing into the next stage.
+- **N2** Stages: reach stage 4 (or run `python tools/neon_highway_shots.py`, which drives all four).
+  - Sunset Strip has a low sun ahead and dry asphalt, Neon Downtown is a wet night city, Harbour Fog is foggy and teal, and Dawn Run is pale morning.
+  - The road continues without a gap or jump from one stage into the next.
+- **N3** Wet roads (Downtown, Harbour): the city, lamps and tail lights reflect in the road. Over hills the reflections may drift; note how much.
+- **N4** Crashes: drive into the back or side of a car. The crash should happen when the cars visibly touch, not before or after. Check trucks too. Near misses in the next lane must not count.
+- **N5** Traffic: cars no longer drive through each other; a faster car slows behind a slower one.
+- **N6** HUD (compare with the reference pictures):
+  - the stage card and checkpoint bar, the clock (or score and hearts in Endless), distance, best and the chain pill;
+  - the speed arc and the amber mark for the next bend;
+  - "Lift off to …"/"Slow to …" hints with chevrons at the screen's edge when too fast.
+  - Everything should be sharp at any window size.
+- **N7** Controls: keyboard, gamepad, auto-throttle (C) and mouse or touch. For the pointer, hold to drive and move sideways to steer; holding near the top brakes.
+- **N8** Pause, results, restart and quit work as in other games. Restart a few times in a row: memory use (Task Manager or `top`) should not keep growing.
+- **N9** `arcadium --classic --game neon_highway` still shows the classic pseudo-3D version and plays as before.
+
 ### 4.4 Automatic tour (T)
 
 ```bash
@@ -235,7 +261,8 @@ the monitor's refresh rate. Report any game that does not.
   - O, H and G toggle ambient occlusion, shadows and fog.
   - Note the frame rate with everything on.
 - **D3** `python tools/demos/neon_highway_target.py`: the Neon Highway target scene (wet road, neon city, traffic). Compare with `docs/remakes/media/neon-highway-target.jpg`. Check that reflections in the road stay put as you change lanes (Left/Right), and note the frame rate at 1080p and fullscreen. Also try `--look sunset`, `--look harbour` and `--look dawn`.
-- **D4** If any demo fails to start, attach the full console output.
+- **D4** `python tools/neon_highway_shots.py`: drives the four Neon Highway stages and saves a screenshot of each plus a sheet in `neon-highway-shots/`. Attach the sheet and the frame rates it prints.
+- **D5** If any demo fails to start, attach the full console output.
 
 ### 4.6 Automated tests (U)
 

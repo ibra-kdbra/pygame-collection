@@ -34,6 +34,8 @@ BEND_LOOK = 80                      # segments ahead that are checked for bends
 PAR_SCORE_PER_KM = 100              # Endless points per kilometre before the chain multiplier
 LANE_X = (-0.66, 0.0, 0.66)
 CAR_HIT_W = 0.26                    # half the combined width of two cars in road units
+CAR_HIT_LEN = 230.0                 # half the combined length of two cars in world units (the classic sprites)
+FOLLOW_GAP = 1600.0                 # traffic slows behind a slower car in its lane closer than this
 MAX_HITS = 3
 HOT = (255, 90, 120)
 
@@ -107,12 +109,16 @@ class NeonHighway(GameScene):
             self.audio.define(name, **params)
         self.audio.warm("win", "powerup", "hit", "whoosh", "bell", "tick", "zap", "nh_rumble", "nh_crash",
                         "nh_eng0", "nh_eng3", "nh_eng7")
-        self.r = Renderer()
+        host = getattr(app, "engine", None)
+        self.r = None if host is not None else Renderer()   # the classic window's pseudo-3D road
+        self.view = None                                    # the engine window's 3D world (view3d)
+        self.view_size = (WIDTH, HEIGHT)                    # pointer coordinates: the classic frame or UI pixels
         self.stage = 1
         self.track = Track(1, random.Random(random.getrandbits(32)))
         self._next_track = None
         self._prep = None
-        self.r.set_palette(self.track.palette)
+        if self.r is not None:
+            self.r.set_palette(self.track.palette)
         self.pos = 0.0
         self.speed = 0.0
         self.px = 0.0
@@ -154,6 +160,31 @@ class NeonHighway(GameScene):
         self.cars = [Car() for _ in range(14)]
         self._place_cars()
         self.car_screen = (WIDTH // 2, int(2 * (HORIZON + FOV_DEPTH / PLAYER_Z * CAM_H * HY)) - 36)
+        if host is not None:
+            from .view3d import HighwayView
+            from .world3d import hit_box
+
+            self.native = True
+            self._hit_box = hit_box
+            self.view = HighwayView(host, self)
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def stage_name(self) -> str:
+        if self.view is not None:
+            from .world3d import look_for
+
+            return look_for(self.stage).name
+        return self.track.palette.name
+
+    def _hit(self, c: Car) -> tuple[float, float]:
+        """How close (along the road, sideways) a car can come before it touches the player."""
+        if self.view is not None:
+            return self._hit_box(c.kind)
+        return CAR_HIT_LEN, CAR_HIT_W
 
     # ------------------------------------------------------------------ traffic
     @property
@@ -187,6 +218,10 @@ class NeonHighway(GameScene):
         L = self.track.length
         furthest = max(self._rel(c.z, front) for c in self.cars)
         for c in self.cars:
+            # keep a gap to a slower car ahead in the same lane instead of driving through it
+            for o in self.cars:
+                if o is not c and o.speed < c.speed and abs(o.x - c.x) < 0.3 and 0 < self._rel(o.z, c.z) < FOLLOW_GAP:
+                    c.speed = o.speed
             c.z = (c.z + c.speed * dt) % L
             rel = self._rel(c.z, front)
             # occasional lane change when the target lane is clear
@@ -252,11 +287,12 @@ class NeonHighway(GameScene):
         self.ptr_mode = None
         if self._ptr_active:
             mx, my = inp.mouse_pos
+            vw, vh = self.view_size
             self.ptr_x = mx
             # the pointer picks a lane position and the car steers towards it
-            wanted = clamp((mx - WIDTH / 2) / (WIDTH * 0.3), -1.25, 1.25)
+            wanted = clamp((mx - vw / 2) / (vw * 0.3), -1.25, 1.25)
             target = clamp((wanted - self.px) * 3.0, -1, 1)
-            if my < HEIGHT * 0.24:
+            if my < vh * 0.24:
                 brake = True
                 self.ptr_mode = "brake"
             else:
@@ -425,7 +461,10 @@ class NeonHighway(GameScene):
     def _prepare_next(self) -> None:
         """Build the next stage ahead of time; its assets are made a piece per frame."""
         self._next_track = Track(self.stage + 1, random.Random(random.getrandbits(32)))
-        self._prep = self.r.prepare(self._next_track.palette)
+        if self.view is not None:
+            self._prep = self.view.prepare(self._next_track, self.stage + 1)
+        else:
+            self._prep = self.r.prepare(self._next_track.palette)
 
     def _next_stage(self) -> None:
         old = self.track.length
@@ -434,7 +473,10 @@ class NeonHighway(GameScene):
         if self._prep is not None:   # finish whatever is left (normally nothing)
             for _ in self._prep:
                 pass
-        self.r.commit()
+        if self.view is not None:
+            self.view.commit()
+        else:
+            self.r.commit()
         self.stage += 1
         self.track, self._next_track, self._prep = self._next_track, None, None
         self.pos -= old
@@ -442,7 +484,7 @@ class NeonHighway(GameScene):
             c.z = (c.z - old) % self.track.length
         self.gate_i = 0
         self.stage_hits = 0
-        self.banner = (f"Stage {self.stage}", self.track.palette.name, theme.PINK, 2.4)
+        self.banner = (f"Stage {self.stage}", self.stage_name(), theme.PINK, 2.4)
         self.audio.play("powerup", 0.8)
         self.flash.trigger((255, 255, 255), 0.3, decay=6.0)
 
@@ -451,7 +493,8 @@ class NeonHighway(GameScene):
             return
         for c in self.cars:
             rel = self._rel(c.z, front)
-            if -230 < rel < 230 and abs(c.x - self.px) < CAR_HIT_W:
+            reach, width = self._hit(c)
+            if -reach < rel < reach and abs(c.x - self.px) < width:
                 self._crash(c)
                 return
         # solid roadside props
@@ -547,6 +590,11 @@ class NeonHighway(GameScene):
                                 angle=(180, 360), life=(0.2, 0.4), size=(2, 4), drag=3)
 
     # ------------------------------------------------------------------ drawing
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the 3D world and its HUD (``view3d``)."""
+        self.view_size = gfx.ui_size
+        self.view.draw(gfx)
+
     def draw(self, surf):
         sp = self.speed / MAX_SPEED
         bounce = 0.0 if self.reduced_motion else self.bounce + (
@@ -641,10 +689,11 @@ class NeonHighway(GameScene):
         if self.state == "crashed":
             hud.banner(surf, "Wrecked", (WIDTH // 2, HEIGHT // 2 - 40), 36, color=theme.RED)
 
-    def _draw_bend_warning(self, surf, pulse: float) -> None:
-        """Chevrons pointing into the bend plus the speed that holds it; wordier on the first bends of a run."""
+    def bend_hint(self):
+        """(direction, text, too fast, teaching) for the bend ahead, or None: the speed that holds it,
+        wordier on the first bends of a run."""
         if not self.bend or self.state != "drive" or not self.started:
-            return
+            return None
         d, safe = self.bend
         too_fast = self.speed / MAX_SPEED > safe + 0.04
         kmh = int(safe * KMH / 5) * 5
@@ -653,6 +702,14 @@ class NeonHighway(GameScene):
             text = f"Lift off to {kmh}" if teach else f"Slow to {kmh}"
         else:
             text = f"Hold {kmh}"
+        return d, text, too_fast, teach
+
+    def _draw_bend_warning(self, surf, pulse: float) -> None:
+        """Chevrons pointing into the bend plus the speed that holds it."""
+        hint = self.bend_hint()
+        if hint is None:
+            return
+        d, text, too_fast, teach = hint
         w = 250 if teach and too_fast else 210
         r = pygame.Rect(WIDTH // 2 - w // 2, 282, w, 44)
         hud.tile(surf, r)

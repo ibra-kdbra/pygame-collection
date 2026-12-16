@@ -5,7 +5,8 @@
 A night drive into a neon downtown, drawn by the engine: a wet road that mirrors
 the city, streetlights, barriers with neon trim, towers with lit windows, traffic
 and the player's car with its underglow, plus the planned HUD. Everything is made
-in code: no downloaded assets.
+in code: no downloaded assets. The cars and materials are the game's own
+(``arcadium/games/neon_highway/world3d.py``).
 
 Keys: Up/Down change speed, Left/Right change lane, H hides the HUD.
 ``--look`` picks a stage mood: downtown (default), sunset, harbour or dawn.
@@ -19,11 +20,12 @@ import numpy as np
 import pygame
 from common import Demo, run
 
-from arcadium.engine import Frame, mesh, procedural, textures
+from arcadium.engine import Frame, mesh
 from arcadium.engine import math3d as m3
 from arcadium.engine.environment import Environment
 from arcadium.engine.material import Material
 from arcadium.engine.renderer3d import Camera, Fog, PointLight, Renderer3D, SpotLight
+from arcadium.games.neon_highway.world3d import SEDAN, SPORT, asphalt, cabin_params, car_rings, facade, sign_texture
 
 LANE = 3.6
 HALF = LANE * 1.5 + 1.2            # three lanes plus a shoulder each side
@@ -85,39 +87,6 @@ def road_mesh(width: float, z0: float, z1: float, step: float = 2.0, offset: flo
 
 
 # ---------------------------------------------------------------------------- cars
-def car_rings(params, top: bool):
-    """Cross-sections of a car body (``top`` False) or its glass cabin (True)."""
-    rings = []
-    for z, w, hb, hs, wc, hr in params:
-        if not top:
-            half = [(0.0, hb), (w * 0.9, hb), (w, hb + 0.12), (w, hs), (w * 0.95, hs + 0.05), (wc, hs + 0.08),
-                    (wc * 0.5, hs + 0.1), (0.0, hs + 0.1)]
-        else:
-            base = hs + 0.06
-            half = [(0.0, base), (wc * 0.98, base), (wc, base + 0.02), (wc * 0.8, hr), (0.0, hr)]
-        right = half
-        left = [(-px, py) for px, py in reversed(half[1:-1])]
-        ring = right + left
-        rings.append([(px, py, z) for px, py in ring])
-    return rings
-
-
-SPORT = [  # z, half width, bottom, shoulder, cabin half width, roof
-    (-2.30, 0.72, 0.22, 0.44, 0.50, 0.50), (-2.05, 0.88, 0.20, 0.56, 0.62, 0.62), (-1.45, 0.95, 0.19, 0.64, 0.70, 0.70),
-    (-0.85, 0.97, 0.19, 0.68, 0.72, 0.80), (-0.25, 0.99, 0.19, 0.70, 0.70, 1.13), (0.55, 1.00, 0.19, 0.72, 0.68, 1.12),
-    (1.25, 1.00, 0.19, 0.75, 0.74, 0.92), (1.85, 0.99, 0.20, 0.79, 0.84, 0.84), (2.28, 0.94, 0.22, 0.77, 0.84, 0.79),
-]
-SEDAN = [
-    (-2.20, 0.78, 0.25, 0.58, 0.60, 0.62), (-1.90, 0.88, 0.24, 0.70, 0.70, 0.74), (-1.10, 0.90, 0.24, 0.76, 0.76, 0.82),
-    (-0.55, 0.90, 0.24, 0.78, 0.78, 1.32), (0.75, 0.90, 0.24, 0.80, 0.78, 1.34), (1.35, 0.90, 0.24, 0.82, 0.80, 1.00),
-    (2.20, 0.86, 0.26, 0.82, 0.80, 0.86),
-]
-
-
-def cabin_params(params):
-    return [p for p in params if p[5] > p[3] + 0.15]
-
-
 class Car:
     def __init__(self, ctx, params, paint, tail_w=1.7, glow=None):
         self.body = mesh.Mesh(ctx, mesh.loft(car_rings(params, False)))
@@ -142,69 +111,6 @@ def draw_car(r, car: Car, lib, m):
         r.draw(lib["lamp"], lib["head"], m @ m3.translate(sx * 0.62, car.tail_y - 0.12, car.front_z - 0.01))
     if car.glow is not None:
         r.draw(lib["skirt"], car.glow, m @ m3.translate(0, 0.12, 0))
-
-
-# ---------------------------------------------------------------------------- materials
-def asphalt(ctx):
-    n = 512
-    grain = procedural.fbm(n, n, cells=48, octaves=3, seed=11)
-    wear = procedural.fbm(n, n, cells=6, octaves=4, seed=5)
-    dry = np.clip((procedural.fbm(n, n, cells=2, octaves=3, seed=21) - 0.58) * 2.5, 0.0, 1.0)
-    wet = 1.0 - dry
-    shade = (30 + 14 * grain + 8 * wear) * (1 - 0.25 * wet)
-    albedo = np.stack([shade, shade, shade * 1.04, np.full_like(shade, 255)], axis=-1).astype(np.uint8)
-    rough = np.clip(0.3 + 0.2 * grain, 0, 1) * dry + (0.07 + 0.06 * grain) * wet
-    mr = np.zeros((n, n, 4), np.uint8)
-    mr[..., 0] = 255
-    mr[..., 1] = (rough * 255).astype(np.uint8)
-    mr[..., 3] = 255
-    height = grain * (0.25 + 0.75 * dry)
-    normal = textures.normal_map_from_height(height, 0.6)
-    return Material("asphalt", base_color_tex=textures.from_array(ctx, albedo, repeat=True),
-                    metal_rough_tex=textures.from_array(ctx, mr, srgb=False, repeat=True),
-                    normal_tex=textures.from_array(ctx, normal, srgb=False, repeat=True),
-                    roughness=1.0, planar_reflection=1.0)
-
-
-def facade(ctx, seed: int, palette, wall=(18, 20, 28), glass=(34, 40, 56), busy=0.35, strength=1.4,
-           metallic=0.4, rough=0.3):
-    """Towers at night: rows of windows by floor, some floors lit like offices, some scattered, most dark."""
-    rng = np.random.default_rng(seed)
-    cells, px = 8, 32
-    n = cells * px
-    base = np.zeros((n, n, 4), np.uint8)
-    base[..., :3] = wall
-    base[..., 3] = 255
-    glow = np.zeros((n, n, 4), np.uint8)
-    glow[..., 3] = 255
-    for j in range(cells):
-        state = rng.random()
-        colour = np.array(palette[rng.integers(len(palette))], np.float32)
-        for i in range(cells):
-            y0, x0 = j * px + 9, i * px + 5
-            y1, x1 = y0 + px - 15, x0 + px - 10
-            base[y0:y1, x0:x1, :3] = glass
-            lit = state < busy * 0.35 or (state < busy and rng.random() < 0.35)
-            if lit:
-                glow[y0:y1, x0:x1, :3] = (colour * rng.uniform(0.6, 1.0)).astype(np.uint8)
-    return Material(f"facade{seed}", base_color_tex=textures.from_array(ctx, base, repeat=True),
-                    emissive_tex=textures.from_array(ctx, glow, repeat=True), emissive=(255, 255, 255),
-                    emissive_strength=strength, metallic=metallic, roughness=rough)
-
-
-def sign_texture(ctx, lines, accent):
-    from arcadium.gfx.text import vtext
-
-    surf = pygame.Surface((1024, 256))
-    surf.fill((6, 8, 14))
-    pygame.draw.rect(surf, accent, surf.get_rect(), 10, border_radius=24)
-    y = 30
-    for text, size in lines:
-        img = vtext(text, size, (255, 255, 255), 1.3)
-        surf.blit(img, ((1024 - img.get_width()) // 2, y))
-        y += img.get_height() + 16
-    rgba = np.frombuffer(pygame.image.tobytes(surf, "RGBA"), np.uint8).reshape(256, 1024, 4)
-    return textures.from_array(ctx, rgba)
 
 
 # ---------------------------------------------------------------------------- the scene
@@ -248,7 +154,7 @@ class Target(Demo):
     def _library(self, ctx):
         lib = {}
         lib["road"] = mesh.Mesh(ctx, road_mesh(HALF * 2, 30.0, -ROAD_LEN))
-        lib["asphalt"] = asphalt(ctx)
+        lib["asphalt"] = asphalt(ctx, 1.0)
         lib["dash"] = mesh.Mesh(ctx, mesh.box(0.16, 0.02, 3.0))
         lib["edge"] = mesh.Mesh(ctx, mesh.box(0.18, 0.02, 4.0))
         lib["paint"] = Material(base_color=(230, 232, 240), roughness=0.35, emissive=(255, 255, 255),
