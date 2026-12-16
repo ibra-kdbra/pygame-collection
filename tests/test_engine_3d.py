@@ -361,3 +361,19 @@ def test_a_tilted_mirror_plane_reflects_along_its_normal(gpu):
     assert np.allclose(n, (0, 1, 0)) and d == -0.5
     n, d = _plane((0.0, 2.0, 0.0, -1.0))                    # normalised: the plane y = 0.5
     assert np.allclose(n, (0, 1, 0)) and d == pytest.approx(-0.5)
+
+
+def test_a_material_can_stay_clear_of_the_fog(gpu):
+    """Horizon props (a sun, mountains) can ignore the fog that hides everything else at that distance."""
+    from arcadium.engine.renderer3d import Fog
+
+    card = _mesh(gpu, "far_card", mesh.box(60.0, 60.0, 1.0))
+    cam = _cam(position=(0, 0, 10), target=(0, 0, 0), fov=40)
+    fog = Fog(density=0.05, height_falloff=0.0, color=(10, 10, 10))
+    shots = []
+    for amount in (1.0, 0.0):
+        sun = Material(base_color=(0, 0, 0), emissive=(255, 200, 80), emissive_strength=2.0, fog=amount)
+        img = _render(gpu, cam, [lambda r, m=sun: r.draw(card, m, m3.translate(0, 0, -300))], fog=fog, ssao=False)
+        shots.append(img[SIZE[1] // 2, SIZE[0] // 2])
+    fogged, clear = shots
+    assert clear[0] > fogged[0] + 80 and clear[0] > 150

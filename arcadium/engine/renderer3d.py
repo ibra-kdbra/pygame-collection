@@ -148,6 +148,7 @@ uniform sampler2DShadow shadow_map;
 uniform sampler2D ssao_tex;
 uniform sampler2D refl_tex;
 uniform float refl_strength;  // how much of the planar reflection this surface shows
+uniform float fog_amount;     // 1: fogged like everything else, 0: untouched (a sun or moon far away)
 uniform float refl_lod;       // mip levels of the reflection, for blurring by roughness
 uniform int clip_on;          // reflection pass: drop everything below the mirror
 uniform vec4 clip_plane;
@@ -277,7 +278,7 @@ void main() {
     float spec_occ = clamp(pow(ndv + ao, exp2(-16.0 * a - 1.0)) - 1.0 + ao, 0.0, 1.0);
     color += (diff_ibl * ao + spec_ibl * spec_occ) * sun_color.w;
     color += emissive_factor * texture(emissive_tex, uv).rgb * v_tint.rgb;     // tints colour the glow too
-    color = apply_fog(color, v_world, 1e9);
+    color = mix(color, apply_fog(color, v_world, 1e9), fog_amount);
     // a light right against a mirror-smooth surface can exceed what a 16-bit target holds; one bad
     // pixel would otherwise smear across the frame through the bloom
     if (any(isnan(color)) || any(isinf(color))) color = vec3(0.0);
@@ -866,6 +867,7 @@ class Renderer3D:
             _gl(mat.occlusion_tex, self.white).use(3)
             _gl(mat.emissive_tex, self.white).use(4)
             _set(prog, "refl_strength", float(mat.planar_reflection) if self._mirror_on else 0.0)
+            _set(prog, "fog_amount", float(mat.fog))
 
     def _draw_item(self, prog, it: _Item, textures: bool, count: bool = True) -> None:
         ctx = self.ctx

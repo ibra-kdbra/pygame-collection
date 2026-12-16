@@ -44,6 +44,7 @@ class Material:
     double_sided: bool = False
     uv_scale: tuple = (1.0, 1.0)
     planar_reflection: float = 0.0
+    fog: float = 1.0                     # how much the scene's fog hides it (0: sky props that stay crisp)
     base_color_tex: object = None
     metal_rough_tex: object = None
     normal_tex: object = None
