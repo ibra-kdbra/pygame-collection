@@ -155,4 +155,11 @@ Progress is recorded below as each phase lands.
   - engine-rendered cover art for the launcher (`arcadium/assets/covers/neon_highway.jpg`).
 
   Shared: a scene can set `toast_corner = True` to keep trophy notices in the bottom-left corner.
+- **Neon Highway, phase 5 (Playtest)** ([remakes/neon-highway.md](remakes/neon-highway.md#phase-5-playtest)):
+  - **Bots:** bot drivers measured both windows (`tools/neon_highway_playtest.py`).
+  - **Fairness:** traffic no longer cuts into the player's lane, and the engine window's spacing and contact were tuned to play like the classic one.
+  - **Review fixes:** the stage-change and resource problems found in review are fixed.
+  - **Renderer:** frustum culling is vectorised.
+
+  **Neon Highway is the first game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 

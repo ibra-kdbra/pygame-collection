@@ -66,6 +66,7 @@ class HighwayView:
         self.body = [0.0, 0.0, 0.0, 0.0]     # the car's pitch, pitch rate, roll and roll rate on its springs
         self.traffic: dict = {}              # id(car) -> [last speed, seconds of brake light left]
         self.streak_boost = 0.0              # speed lines shown regardless of speed (a new stage)
+        self._building = None                # [stage, sky] of a next stage still being prepared
         self.hud = Hud(self)
         self.show_hud = True                 # off for clean pictures (the launcher's cover art)
         for k in self.stage.chunk_range(0, 400 / M):
@@ -131,20 +132,23 @@ class HighwayView:
     def prepare(self, track, number: int):
         """Lay out the next stage while the current one finishes (a generator, one step a frame)."""
         st = Stage(self.ctx, self.lib, track, number, self.stage.path.end)
+        self._building = [st, None]                       # freed by release() if the run ends half-way
         yield
         for _ in st.build():
             yield
-        env = self._environment(st)
+        self._building[1] = self._environment(st)
         yield
         for k in st.chunk_range(0, 300 / M):
             st.chunk(k)
             yield
-        self.next, self.next_env = st, env
+        self.next, self.next_env = self._building
+        self._building = None
 
     def commit(self) -> None:
         """The car has crossed into the prepared stage."""
-        if self.next is None:
-            return
+        if self.next is None:                             # not prepared yet (never expected): build it now
+            for _ in self.prepare(self.game._next_track, self.game.stage + 1):
+                pass
         if self.prev is not None:
             self.prev.release()
             if self.prev_env is not None and self.prev_env is not self.env:
@@ -310,6 +314,8 @@ class HighwayView:
             r.reflection_plane = (float(n[0]), float(n[1]), float(n[2]), -float(n @ q))
         else:
             r.reflection_plane = None
+        if self.prev is not None and front >= 600 / M and self.prev.chunks:
+            self.prev.drop_chunks(())                     # the last stage is out of sight: give its road back
         for st, local, lo, hi in self.spans(front):
             mats = st.mats
             a, b = max(lo, local - BEHIND / M), min(hi, local + draw_far / M)
@@ -496,10 +502,12 @@ class HighwayView:
         return (w / 2 + (x - CLASSIC[0] / 2) * 1.5, y * 1.5)
 
     def release(self) -> None:
-        """Free this run's stages and skies (the shared library and renderer stay for the next run)."""
-        for st in (self.prev, self.stage, self.next):
-            if st is not None:
-                st.release()
-        for env in {id(e): e for e in (self.prev_env, self.env, self.next_env) if e is not None}.values():
+        """Free this run's stages, skies and effects (the shared library and renderer stay for the next run)."""
+        half = self._building or [None, None]
+        for st in {id(s): s for s in (self.prev, self.stage, self.next, half[0]) if s is not None}.values():
+            st.release()
+        envs = (self.prev_env, self.env, self.next_env, half[1])
+        for env in {id(e): e for e in envs if e is not None}.values():
             env.release()
-        self.prev = self.next = self.prev_env = self.next_env = None
+        self.fx3d.release()
+        self.prev = self.next = self.prev_env = self.next_env = self._building = None

@@ -30,6 +30,13 @@ screen's full resolution, with every game running inside it. Without OpenGL 4.3
 it falls back to the classic 1280x720 window, and `--classic` (or
 `ARCADIUM_ENGINE=0`) chooses that window on purpose.
 
+Games are being remade for the engine one at a time. **Neon Highway** is the
+first: a 3D night drive through four stages (Sunset Strip, Neon Downtown,
+Harbour Fog and Dawn Run), with wet roads that mirror the city, rain, real
+lights and traffic, a new HUD and a continuous engine sound. Try it with
+`arcadium --game neon_highway`. How it was made, phase by phase:
+[docs/remakes/neon-highway.md](docs/remakes/neon-highway.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

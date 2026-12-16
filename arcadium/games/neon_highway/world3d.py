@@ -48,10 +48,13 @@ SEDAN_HALF = (0.90, 2.20)
 TRUCK_HALF = (1.23, 6.35)
 
 
+CONTACT_GIVE = (0.8, 0.12)          # metres of overlap forgiven, along the road and sideways (playtested)
+
+
 def hit_box(kind: int) -> tuple[float, float]:
     """How close a car of ``kind`` and the player can be before they touch: (along the road, sideways)."""
     w, ln = TRUCK_HALF if kind == TRUCK else SEDAN_HALF
-    return ((ln + PLAYER_HALF[1] - 0.25) / M, (w + PLAYER_HALF[0] - 0.06) / LAT)
+    return ((ln + PLAYER_HALF[1] - CONTACT_GIVE[0]) / M, (w + PLAYER_HALF[0] - CONTACT_GIVE[1]) / LAT)
 
 
 def lateral(px):

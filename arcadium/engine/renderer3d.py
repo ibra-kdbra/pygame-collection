@@ -692,7 +692,10 @@ class Renderer3D:
         self.stats = {"items": len(self.items), "instances": self.count, "drawn": 0, "shadow_drawn": 0}
         self.items.sort(key=lambda it: (id(it.material), id(it.mesh)))
         self._bound = None
-        visible = [it for it in self.items if m3.sphere_visible(planes, it.center, it.radius)]
+        # every item's bounding sphere in two arrays, so each pass culls them all in one go
+        self._centers = np.array([it.center for it in self.items], np.float32).reshape(-1, 3)
+        self._radii = np.array([it.radius for it in self.items], np.float32)
+        visible = self._visible_items(planes)
         cam_pos = np.asarray(cam.position, np.float32)
         opaque = [it for it in visible if not it.material.transparent]
         clear = [it for it in visible if it.material.transparent]
@@ -807,9 +810,10 @@ class Renderer3D:
         _set(self.main, "clip_plane", (float(n[0]), float(n[1]), float(n[2]), d + 0.01))
         self._cull = "front"                      # mirroring turns every triangle inside out
         self._bound = None
-        for it in self.items:
+        seen = self._visible_items(planes, mask=True)
+        for i, it in enumerate(self.items):
             m = it.material
-            if m.transparent or m.planar_reflection > 0 or not m3.sphere_visible(planes, it.center, it.radius):
+            if m.transparent or m.planar_reflection > 0 or not seen[i]:
                 continue
             self._draw_item(self.main, it, textures=True, count=False)
         self._cull = "back"
@@ -824,6 +828,16 @@ class Renderer3D:
         tex.build_mipmaps(0, self._refl[3])
         _set(self.main, "clip_on", 0)
         self.stats["reflected"] = True
+
+    def _visible_items(self, planes, mask: bool = False):
+        """The items whose bounding spheres touch the frustum ``planes`` (or a mask over ``self.items``)."""
+        if not len(self.items):
+            return np.zeros(0, bool) if mask else []
+        d = self._centers @ planes[:, :3].T + planes[:, 3]
+        seen = (d >= -self._radii[:, None]).all(axis=1)
+        if mask:
+            return seen
+        return [it for it, ok in zip(self.items, seen, strict=True) if ok]
 
     def _release_reflection(self) -> None:
         if self._refl is not None:
@@ -875,12 +889,13 @@ class Renderer3D:
         self.instance_ssbo.bind_to_storage_buffer(2)
         self._bound = None
         s = self.shadow_size
-        casters = [it for it in self.items if it.material.alpha_mode != "blend" or it.material.alpha >= 0.5]
+        casts = [it.material.alpha_mode != "blend" or it.material.alpha >= 0.5 for it in self.items]
         for i, (vp, _, planes, _) in enumerate(cascades):
             ctx.viewport = ((i % 2) * s, (i // 2) * s, s, s)
             self.depth["light_vp"].write(m3.gl(vp))
-            for it in casters:
-                if not m3.sphere_visible(planes, it.center, it.radius):
+            seen = self._visible_items(planes, mask=True)
+            for it, cast, ok in zip(self.items, casts, seen, strict=True):
+                if not (cast and ok):
                     continue
                 self._material_uniforms(self.depth, it.material)
                 self.depth["base"].value = it.base

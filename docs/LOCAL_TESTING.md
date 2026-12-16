@@ -251,6 +251,8 @@ Launch it with `arcadium --game neon_highway`. Reference pictures:
 - **N16** Pause: "Camera: near/far" switches the chase camera, and the choice is still set after restarting the game.
 - **N17** Trophy notices appear in the bottom-left corner during the race, not over the car.
 - **N18** Launcher: Neon Highway's card, backdrop and preview show the new rendered cover, drifting slowly with light streaks, in both `arcadium` and `arcadium --classic`.
+- **N19** Fairness: a car should never change lanes into you while you are beside it or closing in on it. Note any crash that felt unfair, with the stage and what happened.
+- **N20** Difficulty: play Arcade three times and note how far you get each time. The bots reach stage 2 or 3 at "average" and 3 or 4 at "expert".
 
 ### 4.4 Automatic tour (T)
 
@@ -284,6 +286,7 @@ the monitor's refresh rate. Report any game that does not.
 - **D3** `python tools/demos/neon_highway_target.py`: the Neon Highway target scene (wet road, neon city, traffic). Compare with `docs/remakes/media/neon-highway-target.jpg`. Check that reflections in the road stay put as you change lanes (Left/Right), and note the frame rate at 1080p and fullscreen. Also try `--look sunset`, `--look harbour` and `--look dawn`.
 - **D4** `python tools/neon_highway_shots.py`: drives the four Neon Highway stages and saves a screenshot of each plus a sheet in `neon-highway-shots/`. Attach the sheet and the frame rates it prints.
 - **D5** If any demo fails to start, attach the full console output.
+- **D6** `python tools/neon_highway_playtest.py --runs 12 --out playtest.md`: bot drivers play Neon Highway's logic (no window; a few minutes). Attach the report. It is a cross-check of the numbers in `docs/remakes/neon-highway-playtest.md` on another machine; they should be close, not identical.
 
 ### 4.6 Automated tests (U)
 

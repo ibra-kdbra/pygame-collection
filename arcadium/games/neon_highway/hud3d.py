@@ -205,7 +205,7 @@ class Hud:
         got = self._maps.get(id(st))
         if got is None:
             path = st.path
-            step = max(1, path.n // 160)
+            step = max(1, path.n // 64)                   # 64 strokes draw the shape well enough
             pts = path.pos[: path.n + 1: step][:, [0, 2]]
             lo, hi = pts.min(axis=0), pts.max(axis=0)
             got = (pts, lo, hi, step)

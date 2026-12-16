@@ -54,9 +54,9 @@ def test_lanes_and_the_verge_fit_between_the_barriers():
 def test_cars_touch_when_their_models_do():
     car_len, car_w = w3.hit_box(0)
     truck_len, truck_w = w3.hit_box(TRUCK)
-    assert car_len * w3.M == pytest.approx(w3.SEDAN_HALF[1] + w3.PLAYER_HALF[1] - 0.25)
+    assert car_len * w3.M == pytest.approx(w3.SEDAN_HALF[1] + w3.PLAYER_HALF[1] - w3.CONTACT_GIVE[0])
     assert truck_len > car_len * 1.8 and truck_w > car_w
-    assert car_w * w3.LAT == pytest.approx(w3.SEDAN_HALF[0] + w3.PLAYER_HALF[0] - 0.06)
+    assert car_w * w3.LAT == pytest.approx(w3.SEDAN_HALF[0] + w3.PLAYER_HALF[0] - w3.CONTACT_GIVE[1])
     # lanes stay passable: a car in the next lane is well clear
     assert car_w < 0.66 and truck_w < 0.66
 
@@ -418,7 +418,8 @@ def test_both_windows_draw_the_same_random_numbers(engine_app, app):
         g.started = True
         for _ in range(150):
             g.update(1 / 60)
-        snaps.append(([(round(c.z), c.x, c.kind, c.target) for c in g.cars], random.random()))
+        # the windows space traffic differently (real-size cars), but every random number is drawn the same way
+        snaps.append(([(c.x, c.kind, c.target) for c in g.cars], random.random()))
     assert snaps[0] == snaps[1]
 
 
@@ -512,3 +513,72 @@ def test_launcher_art_is_the_rendered_cover(app, monkeypatch):
     b = pygame.surfarray.array3d(drawn).astype(int)
     assert np.abs(a - b).mean() > 10
     pkg._covers.clear()
+
+
+def test_traffic_never_cuts_into_the_players_lane_alongside(app):
+    app.launch(by_id("neon_highway"), "Arcade")
+    app.step(2)
+    g = app.current_game
+    g.started = True
+    for i, c in enumerate(g.cars):
+        c.z, c.x, c.target, c.change_t = g.pos + 90000 + i * 30000, -0.66, -0.66, 99.0
+    car = g.cars[0]
+    g.px, g.speed = 0.66, nh.MAX_SPEED * 0.8
+    car.x = car.target = 0.0
+    car.speed = nh.MAX_SPEED * 0.3
+    front = g.pos + nh.PLAYER_Z
+    for ahead in (60.0, 25.0, 0.0, -6.0):         # metres the car is ahead: the player closing in, then alongside
+        car.z = front + ahead / w3.M
+        assert not g._clear_of_player(car, 0.66, front)
+        assert g._clear_of_player(car, -0.66, front)   # the other side is fine
+    car.z = front - 60.0 / w3.M                      # well behind the player: it may move over
+    assert g._clear_of_player(car, 0.66, front)
+
+
+# ---------------------------------------------------------------- playtest and review fixes
+def test_traffic_keeps_its_place_when_the_stage_changes(app):
+    app.launch(by_id("neon_highway"), "Arcade")
+    app.step(2)
+    g = app.current_game
+    g.started = True
+    g.pos = g.track.length - 300
+    front = g.pos + nh.PLAYER_Z
+    for i, c in enumerate(g.cars):                   # some just behind, some ahead past the finish (wrapped)
+        c.z = (front + (i - 4) * 3000) % g.track.length
+    before = [g._rel(c.z, front) for c in g.cars]
+    g.gate_i = len(g.track.gates) - 1
+    g._prepare_next()
+    g.pos = g.track.length + 5
+    g._next_stage()
+    after = [g._rel(c.z, g.pos + nh.PLAYER_Z) for c in g.cars]
+    assert g.stage == 2
+    # only the player moved (305 units), so every car is exactly that much nearer
+    assert np.allclose(np.array(after), np.array(before) - 305, atol=1e-6)
+
+
+def test_ending_a_run_mid_preparation_frees_the_half_built_stage(engine_app):
+    g = _engine_game(engine_app)
+    view = g.view
+    g.gate_i = len(g.track.gates) - 1
+    g._prepare_next()
+    for _ in range(8):                                # part of the way through building the next stage
+        next(g._prep)
+    half = view._building[0]
+    for _ in range(40):
+        try:
+            next(g._prep)
+        except StopIteration:
+            break
+        if half.chunks:
+            break
+    view.release()
+    assert view._building is None and not half.chunks
+
+
+def test_splashes_fade_after_the_rain_stops(engine_app):
+    g = _engine_game(engine_app)
+    fx = g.view.fx3d
+    fx.splash.spawn(np.zeros((5, 3)), (0, 0, 0), 0.3, 0.03, (1, 1, 1, 1), grow=0.75)
+    for _ in range(30):
+        fx.rain(np.zeros(3), np.array([0, 0, -1.0]), np.array([1.0, 0, 0]), 0.0, 0.0, 1 / 60)
+    assert not len(fx.splash.alive)
