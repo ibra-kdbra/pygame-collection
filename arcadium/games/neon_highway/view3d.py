@@ -16,12 +16,11 @@ from ...engine import math3d as m3
 from ...engine.environment import Environment
 from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import Camera, Fog, PointLight, Renderer3D, SpotLight
-from ...gfx.particles import COLOR, END, KIND, LIFE, MAX, SIZE, VX, VY, X, Y
-from ...shell import kit
 from .art import TRUCK
 from .effects3d import Effects
+from .hud3d import Hud
 from .render import PLAYER_Z
-from .world3d import (AMBER, CYAN, PINK, TRAFFIC_PAINT, Library, M, Stage, lateral, lin, look_for, poses)
+from .world3d import (AMBER, PINK, TRAFFIC_PAINT, Library, M, Stage, lateral, lin, poses)
 
 BEHIND = 45.0                 # metres of road kept behind the car
 HOT = (255, 90, 120)
@@ -67,6 +66,8 @@ class HighwayView:
         self.body = [0.0, 0.0, 0.0, 0.0]     # the car's pitch, pitch rate, roll and roll rate on its springs
         self.traffic: dict = {}              # id(car) -> [last speed, seconds of brake light left]
         self.streak_boost = 0.0              # speed lines shown regardless of speed (a new stage)
+        self.hud = Hud(self)
+        self.show_hud = True                 # off for clean pictures (the launcher's cover art)
         for k in self.stage.chunk_range(0, 400 / M):
             self.stage.chunk(k)
 
@@ -109,6 +110,7 @@ class HighwayView:
         elif kind == "stage":
             self.streak_boost = 1.0
             self.fov_kick += 4.0 * calm
+        self.hud.event(kind, **kw)
 
     # ------------------------------------------------------------------ stages
     def _environment(self, st: Stage) -> Environment:
@@ -206,7 +208,8 @@ class HighwayView:
         frame.begin()
         r.render(frame)
         frame.end(gfx.screen)
-        self._hud(gfx)
+        if self.show_hud:
+            self.hud.draw(gfx, dt)
 
     def _camera(self, front: float, dt: float) -> Camera:
         g = self.game
@@ -215,9 +218,10 @@ class HighwayView:
         self.origin = p + _right(h) * float(lateral(g.px))
         self.cam_lat += (float(lateral(g.px)) * 0.85 - self.cam_lat) * min(1.0, dt * 9)
         # the camera lags as the car accelerates and closes in as it brakes
-        back = 6.4 + 0.5 * sp + max(-0.6, min(0.5, self.acc * 2.5))
+        far = getattr(g, "camera_far", False)
+        back = 6.4 + 0.5 * sp + max(-0.6, min(0.5, self.acc * 2.5)) + (2.4 if far else 0.0)
         cp, ch, _ = self.world(front - back / M)
-        eye = cp + _right(ch) * self.cam_lat + np.array([0.0, 2.0 + 0.12 * sp, 0.0])
+        eye = cp + _right(ch) * self.cam_lat + np.array([0.0, 2.0 + 0.12 * sp + (0.8 if far else 0.0), 0.0])
         tp, th, _ = self.world(front + (9.0 + 5.0 * sp) / M)
         target = tp + _right(th) * float(lateral(g.px)) * 0.9 + np.array([0.0, 0.85, 0.0])
         seg = int(front // 200) % g.track.n
@@ -289,7 +293,7 @@ class HighwayView:
         if g.braking:
             lights.append(PointLight(tuple(car - fwd * 2.8 + np.array([0.0, 0.6, 0.0]) - self.origin),
                                      (255, 30, 60), 10.0, 7.0))
-        lights.append(SpotLight(tuple(car + fwd * -2.2 + np.array([0.0, 0.6, 0.0]) - self.origin),
+        lights.append(SpotLight(tuple(car + fwd * 2.45 + np.array([0.0, 0.55, 0.0]) - self.origin),  # headlights
                                 tuple(fwd + np.array([0.0, -0.12, 0.0])), (230, 240, 255), 900.0, 70.0,
                                 math.radians(24), 0.5))
         return lights
@@ -490,185 +494,6 @@ class HighwayView:
         """A position in the game's 1280 x 720 frame, in UI pixels."""
         w = self.ui_size[0]
         return (w / 2 + (x - CLASSIC[0] / 2) * 1.5, y * 1.5)
-
-    def _hud(self, gfx) -> None:
-        g = self.game
-        c = gfx.begin_ui()
-        W, H = self.ui_size
-        t = g.time
-        pulse = 0.5 + 0.5 * math.sin(t * 10)
-        self._effects(c)
-        self._stage_card(c)
-        self._clock(c, gfx, W, pulse)
-        self._score(c, W)
-        self._speed(c, W, H)
-        self._banners(c, W, H, pulse)
-        self._prompts(c, gfx, W, H)
-        if g.flash.alpha >= 2:
-            c.rect(0, 0, W, H, (*g.flash.color, int(g.flash.alpha * 0.8)))
-        c.end()
-
-    def _effects(self, c) -> None:
-        g = self.game
-        for p in g.particles.items:
-            k = p[LIFE] / p[MAX]
-            size = (p[END] + (p[SIZE] - p[END]) * k) * 1.5
-            if size < 0.8:
-                continue
-            x, y = self.to_ui(p[X], p[Y])
-            col = p[COLOR]
-            if p[KIND] == "spark":
-                ln = math.hypot(p[VX], p[VY]) or 1.0
-                tail = (min(1.0, ln / 300) * 14 * k + 2) * 1.5
-                c.line(x, y, x - p[VX] / ln * tail, y - p[VY] / ln * tail, max(1.5, size), (*col[:3], int(255 * k)))
-            else:
-                c.circle(x, y, size, (*col[:3], int(255 * min(1.0, k * 1.6))))
-        for x, y, txt, col, size, life, max_life, _ in g.floaters.items:
-            k = life / max_life
-            ux, uy = self.to_ui(x, y)
-            a = int(255 * min(1.0, k * 2.5))
-            c.text(txt, ux, uy, size * 1.6, (*col[:3], a), weight="bold", align="center", anchor="middle",
-                   shadow=(0, 3, 10, (0, 0, 0, int(a * 0.5))))
-
-    def _stage_card(self, c) -> None:
-        g = self.game
-        n = len(g.track.gates)
-        look = look_for(g.stage)
-        x, y, w, h = 48, 40, 400, 112
-        kit.glass(c, x, y, w, h)
-        c.text(f"STAGE {g.stage}", x + 28, y + 40, 19, PINK, weight="semibold", tracking=0.12)
-        c.text(f"{min(g.gate_i + 1, n)} / {n}", x + w - 28, y + 40, 19, kit.DIM, weight="semibold", align="right")
-        c.text(look.name, x + 28, y + 78, 30, kit.TEXT, weight="bold")
-        prev_g = g.track.gates[g.gate_i - 1] if 0 < g.gate_i <= n else 0
-        nxt_g = g.track.gates[min(g.gate_i, n - 1)] if g.gate_i < n else g.track.n
-        f = ((g.pos + PLAYER_Z) / 200 - prev_g) / max(1, nxt_g - prev_g)
-        f = max(0.0, min(1.0, f))
-        c.rect(x + 28, y + 92, w - 56, 6, (255, 255, 255, 40), radius=3)
-        if f > 0.01:
-            c.rect(x + 28, y + 92, (w - 56) * f, 6, PINK, radius=3)
-
-    def _clock(self, c, gfx, W: float, pulse: float) -> None:
-        g = self.game
-        if g.endless:
-            c.text("SCORE", W / 2, 66, 19, kit.DIM, weight="semibold", align="center", tracking=0.14)
-            c.text(f"{int(g.points):,}", W / 2, 140, 72, kit.TEXT, weight="bold", align="center",
-                   shadow=(0, 6, 18, (0, 0, 0, 140)))
-            for i in range(3):
-                alive = i >= g.hits
-                gfx.icons.draw(c, "heart" if alive else "heart_outline", W / 2 - 40 + i * 40, 176, 28,
-                               PINK if alive else kit.FAINT)
-            return
-        low = g.time_left < 10 and g.started
-        col = kit.mix(kit.TEXT, (255, 80, 90), pulse) if low else kit.TEXT
-        value = f"{g.time_left:.1f}" if g.time_left < 10 else f"{int(math.ceil(g.time_left))}"
-        c.text("TIME", W / 2, 66, 19, kit.DIM, weight="semibold", align="center", tracking=0.14)
-        c.text(value, W / 2, 146, 84, col, weight="bold", align="center", shadow=(0, 6, 18, (0, 0, 0, 140)))
-        if g.banner and str(g.banner[1]).startswith("+"):
-            a = int(255 * max(0.0, min(1.0, g.banner[3] / 0.4)))
-            c.text(f"{g.banner[1]} at the checkpoint", W / 2, 190, 24, (*CYAN, a), weight="semibold", align="center")
-
-    def _score(self, c, W: float) -> None:
-        g = self.game
-        right = W - 56
-        c.text("DISTANCE", right, 66, 19, kit.DIM, weight="semibold", align="right", tracking=0.14)
-        c.text(f"{g.km:.1f} km", right, 118, 46, kit.TEXT, weight="bold", align="right",
-               shadow=(0, 4, 12, (0, 0, 0, 140)))
-        y = 138
-        combo = g.pass_combo
-        if combo >= (1 if g.endless else 2) and g.state == "drive":
-            label = f"×{combo} CHAIN"
-            if g.endless:
-                label += f"   score ×{1.0 + 0.25 * min(combo, 8):.2f}"
-            tw = c.measure(label, 22, "bold")
-            c.rect(right - tw - 44, y, tw + 44, 44, (*PINK, 230), radius=22)
-            c.text(label, right - tw / 2 - 22, y + 22, 22, (20, 8, 20), weight="bold", align="center", anchor="middle")
-            y += 56
-        best = g.best
-        if best is not None:
-            c.text(f"Best  {g.info.fmt(best, g.mode)}", right, y + 28, 19, kit.DIM, align="right")
-
-    def _speed(self, c, W: float, H: float) -> None:
-        g = self.game
-        sp = g.speed / 12000.0
-        cx, cy, rad = W - 210, H - 170, 124
-        lit = int(round(sp * 36))
-        for i in range(36):
-            ang = math.radians(150 + i * 240 / 35)
-            x0, y0 = cx + math.cos(ang) * rad, cy + math.sin(ang) * rad
-            x1, y1 = cx + math.cos(ang) * (rad - 18), cy + math.sin(ang) * (rad - 18)
-            col = ((255, 60, 170) if i > 28 else (140, 230, 255)) if i < lit else (255, 255, 255, 46)
-            c.line(x0, y0, x1, y1, 5, col)
-        if g.bend and g.state == "drive":
-            ang = math.radians(150 + g.bend[1] * 240)
-            c.line(cx + math.cos(ang) * (rad + 8), cy + math.sin(ang) * (rad + 8), cx + math.cos(ang) * (rad - 26),
-                   cy + math.sin(ang) * (rad - 26), 5, AMBER)
-        c.text(f"{int(sp * 310)}", cx, cy + 18, 72, kit.TEXT, weight="bold", align="center")
-        c.text("KM/H", cx, cy + 56, 19, kit.DIM, weight="semibold", align="center", tracking=0.12)
-        if g.auto:
-            kit.chip(c, cx - 52, cy + 84, "AUTO", CYAN, size=17)
-
-    def _banners(self, c, W: float, H: float, pulse: float) -> None:
-        g = self.game
-        if g.banner:
-            title, sub, col, left_t = g.banner
-            a = max(0.0, min(1.0, left_t / 0.4))
-            tw = max(c.measure(title, 54, "bold"), c.measure(str(sub), 24, "semibold")) + 96
-            kit.glass(c, W / 2 - tw / 2, 252, tw, 124, fill=(22, 24, 33, int(168 * a)),
-                      border=(255, 255, 255, int(30 * a)), shadow=0.6 * a)
-            c.text(title, W / 2, 314, 54, (*kit.TEXT, int(255 * a)), weight="bold", align="center")
-            c.text(str(sub), W / 2, 352, 24, (*col[:3], int(255 * a)), weight="semibold", align="center")
-        hint = g.bend_hint()
-        if hint is not None:
-            d, text, too_fast, _teach = hint
-            col = AMBER if too_fast else kit.DIM
-            tw = c.measure(text, 24, "bold") + 120
-            y = 408 if not g.banner else 450
-            kit.glass(c, W / 2 - tw / 2, y, tw, 56, radius=28)
-            c.text(text, W / 2 - d * 22, y + 28, 24, kit.TEXT if too_fast else kit.DIM, weight="bold",
-                   align="center", anchor="middle")
-            a = int(150 + 105 * pulse) if too_fast else 170
-            gx = W / 2 + d * (tw / 2 - 40)
-            for k in range(3):
-                kit.chevron(c, gx + (k - 1) * 13, y + 28, 22, d, (*col[:3], a), 3.6)
-            if too_fast:                                    # and an arrow at the screen's edge
-                ex = W - 110 if d > 0 else 110
-                for k in range(3):
-                    kit.chevron(c, ex + d * (k - 1) * 26, H / 2, 64, d, (*AMBER, int((120 + 100 * pulse) * (0.5 + k * 0.25))),
-                                7.0)
-        if g.offroad:
-            self._pill(c, "Off road", W / 2, H - 170, AMBER, 0.66 + 0.34 * pulse)
-        if g.state in ("timeup", "crashed"):
-            text = "Time up" if g.state == "timeup" else "Wrecked"
-            c.text(text, W / 2, H / 2 - 20, 104, (255, 80, 90), weight="bold", align="center",
-                   shadow=(0, 8, 30, (0, 0, 0, 170)))
-
-    def _pill(self, c, text, x, y, color, a=1.0, size=24) -> None:
-        tw = c.measure(text, size, "bold") + 56
-        c.rect(x - tw / 2, y - 26, tw, 52, (22, 24, 33, int(200 * a)), radius=26, border=1.2,
-               border_color=(*color[:3], int(160 * a)))
-        c.text(text, x, y, size, (*color[:3], int(255 * a)), weight="bold", align="center", anchor="middle")
-
-    def _prompts(self, c, gfx, W: float, H: float) -> None:
-        g = self.game
-        pointer = g.input.last_device in ("mouse", "touch")
-        if not g.started:
-            a = 0.72 + 0.28 * (0.5 + 0.5 * math.sin(g.time * 3.2))
-            self._pill(c, "Hold to drive" if pointer else "Hold Up or W to drive", W / 2, H / 2 + 110, kit.TEXT, a, 26)
-            hints = [("Mouse", "Steer")] if pointer else [("← →", "Steer"), ("↓", "Brake"), ("C", "Auto-throttle")]
-            widths = [max(c.measure(k, 16, "semibold") + 18, 30) + 36 + c.measure(label, 18) for k, label in hints]
-            x = W / 2 - sum(widths) / 2
-            for (k, label), w in zip(hints, widths, strict=True):
-                kit.keycap(c, x, H / 2 + 168, k, label)
-                x += w
-        if not pointer or g.state != "drive":
-            return
-        if g.ptr_mode == "brake":
-            self._pill(c, "Braking", W / 2, H * 0.24 + 40, kit.TEXT, 0.9, 20)
-        if g._ptr_active:
-            x = max(40.0, min(W - 40.0, g.ptr_x))
-            c.line(x, H - 225, x, H - 30, 3, (255, 255, 255, 120))
-            gfx.icons.draw(c, "back", W / 2 - 330, H - 105, 32, (*kit.TEXT, 130))
-            gfx.icons.draw(c, "forward", W / 2 + 330, H - 105, 32, (*kit.TEXT, 130))
 
     def release(self) -> None:
         """Free this run's stages and skies (the shared library and renderer stay for the next run)."""

@@ -3,6 +3,7 @@
     python tools/neon_highway_shots.py                    # 1920x1080, into ./neon-highway-shots
     python tools/neon_highway_shots.py --size 2560x1440 --seconds 6 --out shots
     python tools/neon_highway_shots.py --headless         # offscreen (for checking the tool)
+    python tools/neon_highway_shots.py --cover            # remake the launcher's cover art (no HUD)
 
 The game is the real one: a small driver holds the throttle and changes lanes to
 pass traffic, so the frames show the game as it plays. Uses a fresh save folder
@@ -27,6 +28,8 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="neon-highway-shots", help="folder for the screenshots")
     p.add_argument("--mode", default="Arcade", choices=("Arcade", "Endless"))
     p.add_argument("--stages", type=int, default=4, help="how many stages to drive (1-4)")
+    p.add_argument("--cover", action="store_true",
+                   help="render the launcher's cover art (Neon Downtown, no HUD) into arcadium/assets/covers")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
@@ -79,6 +82,8 @@ def main(argv=None) -> int:
             keys.add(pygame.K_LEFT)
         hold(keys)
 
+    if args.cover:
+        return _cover(app, g, drive, hold)
     shots = []
     for stage in range(1, max(1, min(4, args.stages)) + 1):
         if stage > 1:                                  # jump to the final checkpoint and over the line
@@ -110,6 +115,35 @@ def main(argv=None) -> int:
         sheet.blit(pygame.transform.smoothscale(s, (w // 2, h // 2)), ((i % 2) * w // 2, (i // 2) * h // 2))
     pygame.image.save(sheet, str(out / "stages.png"))
     print(f"sheet: {out / 'stages.png'}")
+    return 0
+
+
+def _cover(app, g, drive, hold) -> int:
+    """Neon Downtown after a few seconds of driving, without the HUD, as the launcher's cover."""
+    import pygame
+
+    from arcadium.engine.assets import PACKAGE_ROOT
+
+    g.pos = g.track.length - 3000
+    g.gate_i = len(g.track.gates) - 1
+    g._checkpoint()
+    for _ in g._prep:
+        pass
+    g.pos = g.track.length + 5
+    g.view.show_hud = False
+    for _ in range(150):
+        drive()
+        g.time_left = 60.0
+        app.step(1)
+    hold(set())
+    app.toasts.items.clear()
+    app.step(1)
+    img = app.engine.read()
+    surf = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
+    out = PACKAGE_ROOT / "covers" / "neon_highway.jpg"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    pygame.image.save(pygame.transform.smoothscale(surf, (1280, 720)), str(out))
+    print(f"cover: {out}")
     return 0
 
 

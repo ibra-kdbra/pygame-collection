@@ -420,3 +420,95 @@ def test_both_windows_draw_the_same_random_numbers(engine_app, app):
             g.update(1 / 60)
         snaps.append(([(round(c.z), c.x, c.kind, c.target) for c in g.cars], random.random()))
     assert snaps[0] == snaps[1]
+
+
+# ---------------------------------------------------------------- interface
+def test_hud_turns_moments_into_clock_chips_notes_and_hearts(engine_app):
+    g = _engine_game(engine_app)
+    hud = g.view.hud
+    g.started = True
+    for c in g.cars:
+        c.z = g.pos + 90000
+    engine_app.step(2)
+    assert hud.start_a < 0.9                                    # the start panel is fading out
+    g.pos = g.track.gates[0] * SEG - nh.PLAYER_Z - 30
+    g.speed = nh.MAX_SPEED * 0.5
+    engine_app.step(2)
+    assert any(text.startswith("+") and col == w3.CYAN for text, col, _ in hud.chips)
+    front = g.pos + nh.PLAYER_Z
+    car = g.cars[0]
+    car.kind, car.x, car.z = 0, g.px, front + 3.0 / w3.M
+    g._collide(front)
+    assert any(text.startswith("−") for text, _, _ in hud.chips)
+    assert not g.floaters.items                                # messages go to the HUD, not floating text
+    car.z, car.passed = g.pos + nh.PLAYER_Z - 10, False
+    g.invuln, g.px, car.x = 0.0, 0.0, 0.3
+    g.speed = nh.MAX_SPEED * 0.6
+    g._on_pass(car)
+    assert any(text.startswith("Close pass") for text, _, _ in hud.notes)
+    engine_app.step(3)
+
+
+def test_endless_hud_breaks_a_heart_on_a_crash(engine_app):
+    g = _engine_game(engine_app, "Endless")
+    g.started = True
+    front = g.pos + nh.PLAYER_Z
+    for c in g.cars:
+        c.z = g.pos + 90000
+    car = g.cars[0]
+    car.kind, car.x, car.z = 0, g.px, front + 3.0 / w3.M
+    g._collide(front)
+    assert g.hits == 1 and 0 in g.view.hud.broken
+    engine_app.step(3)
+
+
+def test_classic_window_keeps_its_floating_text(app):
+    app.launch(by_id("neon_highway"), "Arcade")
+    app.step(2)
+    g = app.current_game
+    g.started = True
+    g._toggle_auto()
+    assert g.floaters.items and g.view is None
+
+
+def test_pause_offers_a_far_camera_that_is_remembered(engine_app):
+    g = _engine_game(engine_app)
+    labels = [label for label, _, _ in g.pause_actions()]
+    assert labels[0].startswith("Auto-throttle") and labels[1] == "Camera: near"
+    g.started = True
+    engine_app.step(2)
+    near = np.array(g.view.r.camera.position)
+    g.pause_actions()[1][2]()
+    engine_app.step(30)
+    far = np.array(g.view.r.camera.position)
+    assert g.camera_far and g.data["camera_far"] is True
+    assert np.linalg.norm(far) > np.linalg.norm(near) + 1.5          # further from the car (the origin)
+    g2 = _engine_game(engine_app)
+    assert g2.camera_far
+
+
+def test_classic_pause_has_no_camera_entry(app):
+    app.launch(by_id("neon_highway"), "Arcade")
+    app.step(2)
+    assert len(app.current_game.pause_actions()) == 1
+
+
+def test_trophy_notices_move_to_the_corner_over_the_engine_game(engine_app):
+    g = _engine_game(engine_app)
+    assert g.toast_corner
+
+
+def test_launcher_art_is_the_rendered_cover(app, monkeypatch):
+    import arcadium.games.neon_highway as pkg
+    from arcadium.hub.home import render_thumbnail
+
+    assert pkg.COVER.exists()
+    info = by_id("neon_highway")
+    art = render_thumbnail(info, (320, 180), 1.0)
+    pkg._covers.clear()
+    monkeypatch.setattr(pkg, "COVER", pkg.COVER.with_name("missing.jpg"))
+    drawn = render_thumbnail(info, (320, 180), 1.0)              # without the file it falls back to the drawing
+    a = pygame.surfarray.array3d(art).astype(int)
+    b = pygame.surfarray.array3d(drawn).astype(int)
+    assert np.abs(a - b).mean() > 10
+    pkg._covers.clear()

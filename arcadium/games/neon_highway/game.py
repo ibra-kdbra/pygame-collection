@@ -163,6 +163,8 @@ class NeonHighway(GameScene):
             from .world3d import hit_box
 
             self.native = True
+            self.toast_corner = True            # trophy notices bottom-left, clear of the car
+            self.camera_far = bool(self.data.get("camera_far", False))
             self._hit_box = hit_box
             self.view = HighwayView(host, self)
             # sparks, smoke and dust happen in the 3D world instead; the calls stay so the run's random
@@ -278,7 +280,7 @@ class NeonHighway(GameScene):
                 txt += f"  +{int(pts)}"
             if self.pass_combo >= 2:
                 txt += f"  x{self.pass_combo}"
-            self.floaters.add(self.car_screen[0] + side * 150, self.car_screen[1] - 90, txt, theme.AMBER, 18, 1.0, 50)
+            self._note("pass", txt, theme.AMBER, self.car_screen[0] + side * 150, self.car_screen[1] - 90, 18, 1.0, 50)
             self.audio.play("zap", 0.5, pitch=1.0 + 0.1 * min(self.pass_combo, 6))
             self.particles.sparks(self.car_screen[0] + side * 80, self.car_screen[1] - 20, theme.AMBER, 4,
                                   direction=270 + side * 30, spread=40)
@@ -319,12 +321,29 @@ class NeonHighway(GameScene):
         self.auto = not self.auto
         self.data["auto"] = self.auto
         self.save()
-        self.floaters.add(WIDTH // 2, HEIGHT // 2 + 20, "Auto-throttle on" if self.auto else "Auto-throttle off",
-                          theme.TEXT, 18, 1.0, 30)
+        self._note("auto", "Auto-throttle on" if self.auto else "Auto-throttle off", theme.TEXT, WIDTH // 2,
+                   HEIGHT // 2 + 20, 18, 1.0, 30)
+        self.audio.play("toggle", 0.7)
+
+    def _toggle_camera(self) -> None:
+        """The engine window's chase camera: close behind the car, or further back and higher."""
+        self.camera_far = not self.camera_far
+        self.data["camera_far"] = self.camera_far
+        self.save()
         self.audio.play("toggle", 0.7)
 
     def pause_actions(self) -> list:
-        return [(f"Auto-throttle: {'on' if self.auto else 'off'}", "bolt", self._toggle_auto)]
+        actions = [(f"Auto-throttle: {'on' if self.auto else 'off'}", "bolt", self._toggle_auto)]
+        if self.view is not None:
+            actions.append((f"Camera: {'far' if self.camera_far else 'near'}", "eye", self._toggle_camera))
+        return actions
+
+    def _note(self, kind: str, text: str, color, x, y, size, life, rise) -> None:
+        """A short message: floating text in the classic window, the HUD's notes in the engine window."""
+        if self.view is not None:
+            self.view.hud.note(kind, text, color)
+        else:
+            self.floaters.add(x, y, text, color, size, life, rise)
 
     def _scan_bend(self, seg: int) -> None:
         """Look down the road for a bend that full throttle cannot hold, and note a safe speed for it."""
@@ -471,7 +490,7 @@ class NeonHighway(GameScene):
         # the banner already shows the bonus, so no floating copy of it
         self.flash.trigger((120, 230, 255), 0.2)
         self.input.rumble(0.15, 0.3, 120)
-        self._fx("checkpoint", final=final)
+        self._fx("checkpoint", final=final, bonus=0.0 if self.endless else bonus)
         self.particles.burst(WIDTH // 2, 260, theme.CYAN, 20, 1.2, colors=[theme.CYAN, theme.WHITE, theme.PINK])
 
     def _prepare_next(self) -> None:
@@ -545,14 +564,14 @@ class NeonHighway(GameScene):
         self.shake.add(0.3 + 0.2 * sp)
         self.hitstop(0.07)
         self.input.rumble(0.8, 1.0, 320)
-        self._fx("crash", car=car, prop=prop, speed=sp)
+        self._fx("crash", car=car, prop=prop, speed=sp, cost=cost)
         self.flash.trigger((255, 90, 90), 0.25)
         self.particles.burst(cx, cy - 30, HOT, 16, 1.1, colors=[HOT, theme.AMBER, theme.WHITE])
         self.particles.sparks(cx, cy - 10, theme.AMBER, 10, direction=270, spread=120)
         self.audio.play("nh_crash", 1.0)
         self.audio.play("hit", 0.6)
         self.shockwave(cx, cy - 30, 1.0)
-        self.floaters.add(cx, cy - 170, "Crash" + (f"  -{cost:.0f}s" if cost else ""), HOT, 28, 0.9, 50)
+        self._note("crash", "Crash" + (f"  -{cost:.0f}s" if cost else ""), HOT, cx, cy - 170, 28, 0.9, 50)
         if self.endless and self.hits >= MAX_HITS:
             self.state = "crashed"
             self.state_t = 0.0
@@ -573,7 +592,7 @@ class NeonHighway(GameScene):
             stats = [("Distance", f"{self.km:.1f} km"), ("Best chain", f"x{self.best_chain}"), ("Top speed", top),
                      ("Cars passed", self.passed)]
         else:
-            stats = [("Stage", self.stage), ("Checkpoints", self.checkpoints), ("Top speed", top),
+            stats = [("Stage", f"{self.stage} · {self.stage_name()}"), ("Checkpoints", self.checkpoints), ("Top speed", top),
                      ("Cars passed", self.passed)]
         self.game_over(self.score, title="Crashed out" if self.state == "crashed" else "Time up",
                        subtitle="Three crashes ended the run." if self.state == "crashed" else "The clock beat you.",

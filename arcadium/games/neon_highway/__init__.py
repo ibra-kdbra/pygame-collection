@@ -1,6 +1,7 @@
 """Neon Highway: a pseudo-3D synthwave racer against the clock."""
 
 import math
+from pathlib import Path
 
 import pygame
 
@@ -11,7 +12,53 @@ _SKY_TOP, _SKY_MID, _SKY_HOR = (14, 6, 44), (104, 26, 118), (255, 108, 96)
 _SUN_TOP, _SUN_BOT = (255, 238, 130), (255, 64, 156)
 
 
+COVER = Path(__file__).resolve().parents[2] / "assets" / "covers" / "neon_highway.jpg"
+_covers: dict = {}
+
+
+def _cover(size):
+    """The cover art, rendered by the engine from the game itself (``tools/neon_highway_shots.py --cover``),
+    scaled once per size to cover it with room to pan; None when it is missing."""
+    got = _covers.get(size)
+    if got is None:
+        if not COVER.exists():
+            return None
+        try:
+            img = _covers.get("image")
+            if img is None:
+                img = _covers["image"] = pygame.image.load(str(COVER))
+            w, h = size
+            k = max(w / img.get_width(), h / img.get_height()) * 1.08
+            got = pygame.transform.smoothscale(img, (int(img.get_width() * k) + 1, int(img.get_height() * k) + 1))
+        except (pygame.error, OSError):
+            return None
+        _covers[size] = got
+    return got
+
+
 def thumbnail(surf, t):
+    """The cover art drifting slowly, with lines of light streaming past; the drawn road if it is missing."""
+    w, h = surf.get_size()
+    art = _cover((w, h))
+    if art is None:
+        return _drawn(surf, t)
+    room_x, room_y = art.get_width() - w, art.get_height() - h
+    ox = room_x * (0.5 + 0.5 * math.sin(t * 0.18))
+    oy = room_y * (0.5 + 0.3 * math.cos(t * 0.13))
+    surf.blit(art, (-int(ox), -int(oy)))
+    # speed lines from the vanishing point, a little above the middle
+    vx, vy = w * 0.5, h * 0.44
+    for i in range(14):
+        a = i * 2.39996 + 0.4
+        k = (t * 0.9 + i * 0.137) % 1.0
+        r0, r1 = (0.15 + k * 0.9) * w, (0.15 + k * 0.9 + 0.05 + 0.12 * k) * w
+        dx, dy = math.cos(a), math.sin(a) * 0.55
+        shade = int(60 + 140 * k)
+        pygame.draw.line(surf, (shade, shade, min(255, shade + 40)), (vx + dx * r0, vy + dy * r0),
+                         (vx + dx * r1, vy + dy * r1), max(1, int(h * 0.004)))
+
+
+def _drawn(surf, t):
     """Road streaming into a striped sun; stripes, posts and a car move with time."""
     w, h = surf.get_size()
     hz = int(h * 0.44)
