@@ -80,6 +80,7 @@ class Look:
     kerb: tuple                 # rumble kerb colours
     post: dict = field(default_factory=dict)
     boards: tuple = ()          # billboard lines
+    rain: float = 0.0           # 1: steady rain, 0: dry
 
 
 LOOKS = (
@@ -88,10 +89,10 @@ LOOKS = (
          ((("SUNSET", 100), ("STRIP", 70)), (("ARCADIUM", 110),), (("NEON", 96), ("HIGHWAY", 64)))),
     Look("downtown", "Neon Downtown", "night", (52, 24, 78), 0.011, 1.0, 280.0, 1.0, False,
          ((255, 60, 170), (236, 238, 255)), dict(exposure=1.35, saturation=1.12, tint=(1.0, 0.97, 1.04)),
-         ((("NEON", 96), ("DOWNTOWN", 64)), (("ARCADIUM", 110),), (("OPEN", 100), ("ALL NIGHT", 64)))),
+         ((("NEON", 96), ("DOWNTOWN", 64)), (("ARCADIUM", 110),), (("OPEN", 100), ("ALL NIGHT", 64))), rain=1.0),
     Look("harbour", "Harbour Fog", "fog", (24, 60, 78), 0.03, 0.8, 320.0, 1.0, False,
          ((60, 232, 222), (240, 255, 255)), dict(exposure=1.45, saturation=1.0, tint=(0.95, 1.02, 1.05)),
-         ((("HARBOUR", 100), ("LINE", 70)), (("ARCADIUM", 110),), (("PIER 9", 110),))),
+         ((("HARBOUR", 100), ("LINE", 70)), (("ARCADIUM", 110),), (("PIER 9", 110),)), rain=0.4),
     Look("dawn", "Dawn Run", "dawn", (176, 150, 176), 0.005, 0.2, 40.0, 0.5, True,
          ((255, 174, 62), (255, 255, 255)), dict(exposure=0.95, saturation=1.08, tint=(1.0, 0.98, 1.02)),
          ((("DAWN", 110), ("RUN", 80)), (("ARCADIUM", 110),), (("GOOD", 96), ("MORNING", 70)))),
@@ -327,6 +328,11 @@ class CarModel:
                        for sx in (-1, 1) for zz in (front + 0.75, tail - 0.7)]
         self.tail = m3.translate(0, tail_y, tail + 0.02) @ m3.scale(tail_w * width, 1, 1)
         self.heads = [m3.translate(sx * 0.62 * width, tail_y - 0.12, front - 0.01) for sx in (-1, 1)]
+        # indicators at the four corners, by side (-1 left, 1 right)
+        self.blinkers = {sx: [m3.translate(sx * 0.8 * width, tail_y, tail + 0.03) @ m3.scale(0.4, 1.4, 1.0),
+                              m3.translate(sx * 0.74 * width, tail_y - 0.12, front - 0.02) @ m3.scale(0.4, 1.4, 1.0)]
+                         for sx in (-1, 1)}
+        self.rear_wheels = [np.array([sx * wx, 0.12, tail - 0.7]) for sx in (-1, 1)]
         self.tail_pos = np.array([0.0, tail_y, tail + 0.4])
         self.front_pos = np.array([0.0, tail_y - 0.1, front - 0.3])
 
@@ -506,7 +512,7 @@ class Library:
         self.tyre = Material("tyre", base_color=(16, 16, 18), roughness=0.8)
         self.bar = mesh.Mesh(ctx, box(1.0, 0.07, 0.05))
         self.tail = Material("tail", base_color=(0, 0, 0), emissive=(255, 30, 60), emissive_strength=9.0)
-        self.brake = Material("brake", base_color=(0, 0, 0), emissive=(255, 30, 60), emissive_strength=22.0)
+        self.brake = Material("brake", base_color=(0, 0, 0), emissive=(255, 30, 60), emissive_strength=16.0)
         self.lamp = mesh.Mesh(ctx, box(0.32, 0.07, 0.04))
         self.head = Material("head", base_color=(0, 0, 0), emissive=(230, 240, 255), emissive_strength=12.0)
         self.skirt = mesh.Mesh(ctx, box(1.7, 0.03, 4.2))

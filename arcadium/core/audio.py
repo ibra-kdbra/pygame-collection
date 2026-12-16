@@ -31,6 +31,8 @@ SOUND_CACHE = 360            # rendered sounds kept (pitched copies included)
 WARM_BUDGET = 0.006          # seconds per frame spent pre-rendering sounds
 MUSIC_BUDGET = 0.004         # seconds per frame spent rendering music once a little is ready
 MUSIC_AHEAD = 2              # finished chunks (about a bar each) kept ready behind the queued one
+LOOP_CHANNELS = 6            # channels kept for looping sounds (engines, wind, rain)
+LOOP_FADE_MS = 160           # a loop nobody refreshed this frame fades out over this long
 
 # Legacy wave names used by ``note()`` callers -> instrument in the music module.
 _NOTE_INSTRUMENT = {"pluck": ("pluck", {"bright": 0.55, "ring": 1.2}), "bell": ("mallet", {"kind": "glass", "decay": 1.2}),
@@ -117,6 +119,9 @@ class Audio:
         self._music_name: str | None = None
         self._music_channels: list = []
         self._silence = None
+        self._loop_channels: list = []
+        self._loop_sounds: dict = {}        # key -> Sound
+        self._loops: dict = {}              # key -> [channel, touched this frame]
         self.time = 0.0
         if enabled:
             self._init_mixer()
@@ -136,8 +141,9 @@ class Audio:
             self.rate, fmt, self.channels = init
             self._float = fmt in (32784, 33056)  # 32-bit float output
             pygame.mixer.set_num_channels(32)
-            pygame.mixer.set_reserved(2)
+            pygame.mixer.set_reserved(2 + LOOP_CHANNELS)
             self._music_channels = [pygame.mixer.Channel(0), pygame.mixer.Channel(1)]
+            self._loop_channels = [pygame.mixer.Channel(2 + i) for i in range(LOOP_CHANNELS)]
             self.enabled = True
             import numpy as np
 
@@ -319,6 +325,59 @@ class Audio:
         if self.enabled:
             for i in range(len(self._music_channels), pygame.mixer.get_num_channels()):
                 pygame.mixer.Channel(i).stop()
+        self._loops.clear()
+
+    # ------------------------------------------------------------------ loops
+    def warm_loop(self, key: str, make) -> None:
+        """Render a looping sound now: ``make(rate)`` returns a float stereo array in -1..1 with no seam."""
+        if self.enabled and key not in self._loop_sounds:
+            try:
+                self._loop_sounds[key] = self.make_sound(make(self.rate))
+            except Exception:  # a broken loop only silences itself
+                self._loop_sounds[key] = None
+
+    def loop(self, key: str, make, volume: float, pan: float = 0.0) -> None:
+        """Keep a looping sound playing at ``volume`` for as long as this is called every frame.
+
+        A loop that is not called for a frame (its scene paused or closed) fades out by itself.
+        """
+        if not self.enabled:
+            return
+        slot = self._loops.get(key)
+        if slot is None:
+            if volume <= 0.001:
+                return
+            self.warm_loop(key, make)
+            snd = self._loop_sounds.get(key)
+            busy = {id(v[0]) for v in self._loops.values()}
+            free = [ch for ch in self._loop_channels if id(ch) not in busy]
+            if snd is None or not free:
+                return
+            ch = free[0]
+            ch.play(snd, loops=-1)
+            slot = self._loops[key] = [ch, True]
+        ch = slot[0]
+        slot[1] = True
+        v = max(0.0, min(1.0, volume * self.sfx_volume))
+        pan = max(-1.0, min(1.0, pan))
+        try:
+            ch.set_volume(v * min(1.0, 1 - pan), v * min(1.0, 1 + pan))
+        except pygame.error:
+            pass
+
+    def loops_playing(self) -> list[str]:
+        return list(self._loops)
+
+    def _update_loops(self) -> None:
+        for key, slot in list(self._loops.items()):
+            if slot[1]:
+                slot[1] = False
+                continue
+            try:
+                slot[0].fadeout(LOOP_FADE_MS)
+            except pygame.error:
+                pass
+            del self._loops[key]
 
     # ------------------------------------------------------------------ music
     def play_music(self, name: str | None) -> None:
@@ -352,6 +411,7 @@ class Audio:
         self.time += dt
         if not self.enabled:
             return
+        self._update_loops()
         try:
             self._fading = [m for m in self._fading if m.update(dt)]
             if self._music is not None:

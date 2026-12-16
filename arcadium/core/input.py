@@ -106,6 +106,16 @@ class Input:
     def has_gamepad(self) -> bool:
         return bool(self._controllers)
 
+    def rumble(self, low: float, high: float, ms: int) -> None:
+        """Shake the gamepads (``low``: the heavy motor, ``high``: the light one, 0..1) for ``ms`` milliseconds."""
+        if self.last_device != "gamepad":
+            return
+        for pad in list(self._controllers.values()):
+            try:
+                pad.rumble(max(0.0, min(1.0, low)), max(0.0, min(1.0, high)), int(ms))
+            except Exception:  # noqa: S112 - not every pad can rumble
+                continue
+
     # ------------------------------------------------------------------ frame
     def begin_frame(self) -> None:
         self.pressed_keys.clear()

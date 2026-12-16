@@ -39,18 +39,15 @@ FOLLOW_GAP = 1600.0                 # traffic slows behind a slower car in its l
 MAX_HITS = 3
 HOT = (255, 90, 120)
 
-SFX = {f"nh_eng{i}": dict(wave="saw", freq=58 + i * 16, duration=0.24, attack=0.03, decay=0.06, sustain=0.8,
-                          release=0.09, volume=0.16, lowpass=0.12 + i * 0.03) for i in range(8)}
-SFX.update({
+SFX = {
     "nh_rumble": dict(wave="noise", freq=260, freq_end=120, duration=0.12, attack=0.004, decay=0.05, sustain=0.5,
                       release=0.04, volume=0.4, lowpass=0.2),
-    "nh_skid": dict(wave="noise", freq=2600, freq_end=1700, duration=0.2, attack=0.01, decay=0.08, sustain=0.5,
-                    release=0.08, volume=0.13, lowpass=0.5),
     "nh_crash": dict(wave="noise", freq=420, freq_end=50, duration=0.45, attack=0.002, decay=0.2, sustain=0.2,
                      release=0.2, volume=0.55, lowpass=0.3),
     "nh_tick": dict(wave="square", freq=1500, duration=0.05, attack=0.001, decay=0.03, sustain=0.0, release=0.02,
                     volume=0.14, duty=0.4),
-})
+}
+SIGNAL_TIME = 0.8                   # traffic shows its indicator this long before changing lanes
 
 
 def crash_cost(stage: int) -> float:
@@ -91,7 +88,7 @@ def chain_multiplier(chain: int) -> float:
 class Car:
     """One piece of traffic. ``z`` is the absolute position along the stage."""
 
-    __slots__ = ("z", "x", "speed", "kind", "target", "change_t", "passed")
+    __slots__ = ("z", "x", "speed", "kind", "target", "change_t", "passed", "signal")
 
     def __init__(self):
         self.z = self.x = self.speed = 0.0
@@ -99,6 +96,7 @@ class Car:
         self.target = 0.0
         self.change_t = 0.0
         self.passed = False
+        self.signal = 0.0               # seconds of indicator left before a lane change starts
 
 
 class NeonHighway(GameScene):
@@ -107,8 +105,9 @@ class NeonHighway(GameScene):
         self.endless = mode == "Endless"
         for name, params in SFX.items():
             self.audio.define(name, **params)
-        self.audio.warm("win", "powerup", "hit", "whoosh", "bell", "tick", "zap", "nh_rumble", "nh_crash",
-                        "nh_eng0", "nh_eng3", "nh_eng7")
+        self.audio.warm("win", "powerup", "hit", "whoosh", "bell", "tick", "zap", "nh_rumble", "nh_crash")
+        for key, make in self._loop_sounds().items():
+            self.audio.warm_loop(key, make)
         host = getattr(app, "engine", None)
         self.r = None if host is not None else Renderer()   # the classic window's pseudo-3D road
         self.view = None                                    # the engine window's 3D world (view3d)
@@ -140,9 +139,8 @@ class NeonHighway(GameScene):
         self.invuln = 0.0
         self.bounce = 0.0
         self.low_tick = 0
-        self.eng_t = 0.0
+        self.squeal = 0.0               # how hard the tyres are working (0..1): braking hard or at the bend's limit
         self.rumble_t = 0.0
-        self.skid_t = 0.0
         self.offroad = False
         self.banner = None              # (title, sub, colour, time_left)
         self.pass_combo = 0
@@ -167,6 +165,9 @@ class NeonHighway(GameScene):
             self.native = True
             self._hit_box = hit_box
             self.view = HighwayView(host, self)
+            # sparks, smoke and dust happen in the 3D world instead; the calls stay so the run's random
+            # numbers are drawn exactly as in the classic window (daily challenges match in both)
+            self.particles.limit = 0
 
     def exit(self) -> None:
         super().exit()
@@ -205,6 +206,7 @@ class NeonHighway(GameScene):
         c.x = random.choice(LANE_X)
         c.target = c.x
         c.change_t = random.uniform(4, 10)
+        c.signal = 0.0
         c.kind = TRUCK if random.random() < 0.14 else random.randrange(7)
         top = min(0.6, 0.4 + 0.015 * self.stage)
         c.speed = MAX_SPEED * (random.uniform(0.16, 0.24) if c.kind == TRUCK else random.uniform(0.2, top))
@@ -232,9 +234,13 @@ class NeonHighway(GameScene):
                 if lane != c.x and all(o is c or abs(o.x - lane) > 0.3 or abs(self._rel(o.z, c.z)) > 1400
                                        for o in self.cars):
                     c.target = lane
+                    c.signal = SIGNAL_TIME          # indicate first, then move over
             if c.x != c.target:
-                step = 0.45 * dt
-                c.x += max(-step, min(step, c.target - c.x))
+                if c.signal > 0:
+                    c.signal -= dt
+                else:
+                    step = 0.45 * dt
+                    c.x += max(-step, min(step, c.target - c.x))
             if rel < -2600:
                 furthest += self.spacing * random.uniform(0.8, 1.3)
                 self._spawn(c, front + max(furthest, 24000))
@@ -248,8 +254,16 @@ class NeonHighway(GameScene):
         self.passed += 1
         gap = abs(c.x - self.px)
         side = 1 if c.x > self.px else -1
-        self.audio.play("whoosh", 0.35, pitch=random.uniform(0.9, 1.2), pan=side * 0.6, cooldown=0.12)
-        if gap < 0.56 and self.speed > MAX_SPEED * 0.35:
+        # the closer and faster the pass, the louder and higher the whoosh
+        closing = clamp((self.speed - c.speed) / MAX_SPEED)
+        near = clamp(1.0 - gap / 1.2)
+        self.audio.play("whoosh", 0.2 + 0.3 * near + 0.25 * closing,
+                        pitch=0.85 + 0.45 * closing + random.uniform(-0.05, 0.05), pan=side * 0.7, cooldown=0.12)
+        # once time is up or the car is wrecked, passes no longer earn time or chain
+        close = gap < 0.56 and self.speed > MAX_SPEED * 0.35 and self.state == "drive"
+        self._fx("pass", car=c, close=close)
+        if close:
+            self.input.rumble(0.0, 0.35, 70)
             self.pass_combo = self.pass_combo + 1 if self.combo_t > 0 else 1
             self.best_chain = max(self.best_chain, self.pass_combo)
             self.combo_t = 3.5
@@ -419,7 +433,7 @@ class NeonHighway(GameScene):
         if self.state == "drive":
             self._collide(front)
         self._update_cars(dt, front)
-        self._effects(dt, sp, off)
+        self._effects(dt, sp, off, throttle)
         if self._prep is not None:
             try:
                 next(self._prep)
@@ -456,6 +470,8 @@ class NeonHighway(GameScene):
         self.audio.play("bell", 0.6)
         # the banner already shows the bonus, so no floating copy of it
         self.flash.trigger((120, 230, 255), 0.2)
+        self.input.rumble(0.15, 0.3, 120)
+        self._fx("checkpoint", final=final)
         self.particles.burst(WIDTH // 2, 260, theme.CYAN, 20, 1.2, colors=[theme.CYAN, theme.WHITE, theme.PINK])
 
     def _prepare_next(self) -> None:
@@ -487,6 +503,7 @@ class NeonHighway(GameScene):
         self.banner = (f"Stage {self.stage}", self.stage_name(), theme.PINK, 2.4)
         self.audio.play("powerup", 0.8)
         self.flash.trigger((255, 255, 255), 0.3, decay=6.0)
+        self._fx("stage")
 
     def _collide(self, front: float) -> None:
         if self.invuln > 0:
@@ -527,6 +544,8 @@ class NeonHighway(GameScene):
             self.px = clamp(self.px * 0.8, -1.2, 1.2) if abs(self.px) > 1.3 else self.px
         self.shake.add(0.3 + 0.2 * sp)
         self.hitstop(0.07)
+        self.input.rumble(0.8, 1.0, 320)
+        self._fx("crash", car=car, prop=prop, speed=sp)
         self.flash.trigger((255, 90, 90), 0.25)
         self.particles.burst(cx, cy - 30, HOT, 16, 1.1, colors=[HOT, theme.AMBER, theme.WHITE])
         self.particles.sparks(cx, cy - 10, theme.AMBER, 10, direction=270, spread=120)
@@ -560,13 +579,52 @@ class NeonHighway(GameScene):
                        subtitle="Three crashes ended the run." if self.state == "crashed" else "The clock beat you.",
                        stats=stats)
 
-    def _effects(self, dt: float, sp: float, off: bool) -> None:
+    @staticmethod
+    def _loop_sounds() -> dict:
+        from . import sound
+
+        loops = {f"nh_engine{i}": (lambda rate, hz=hz, i=i: sound.engine_layer(rate, hz, seed=i))
+                 for i, hz in enumerate(sound.ENGINE_HZ)}
+        loops.update(nh_wind=sound.wind, nh_tyres=sound.tyres, nh_rain=sound.rain)
+        return loops
+
+    def _sounds(self, dt: float, sp: float, throttle: bool) -> None:
+        """The continuous sounds: engine layers crossfaded by speed, wind, tyres and (in the rain) rain."""
+        from . import sound
+
+        loops = self._loop_sounds()
+        level = (0.5 + 0.4 * sp) if throttle and self.started else (0.32 + 0.25 * sp)
+        if self.state != "drive":
+            level *= 0.7
+        for i, w in sound.engine_mix(sp):
+            key = f"nh_engine{i}"
+            self.audio.loop(key, loops[key], level * w)
+        self.audio.loop("nh_wind", loops["nh_wind"], 0.4 * sp * sp)
+        self.audio.loop("nh_tyres", loops["nh_tyres"], 0.55 * self.squeal)
+        rain = self.view.rain if self.view is not None else 0.0
+        if rain > 0:
+            self.audio.loop("nh_rain", loops["nh_rain"], 0.28 * rain)
+
+    def _grip(self, sp: float) -> float:
+        """How hard the tyres work: braking from speed, or a bend pushing near the edge of the steering."""
+        if self.offroad or self.speed < 300:
+            return 0.0
+        brake = clamp((sp - 0.35) * 1.6) if self.braking else 0.0
+        seg = int((self.pos + PLAYER_Z) // SEG) % self.track.n
+        push = 2 * sp * sp * abs(self.track.curve[seg]) * CENTRIFUGAL
+        hold = STEER_RATE * (0.1 + 0.9 * sp)
+        corner = clamp((push / hold - 0.55) * 2.2)
+        return max(brake, corner)
+
+    def _fx(self, kind: str, **kw) -> None:
+        """Tell the 3D view about a moment worth showing (crash, pass, checkpoint, new stage)."""
+        if self.view is not None:
+            self.view.fx(kind, **kw)
+
+    def _effects(self, dt: float, sp: float, off: bool, throttle: bool = False) -> None:
         """Engine note, rumble, skids, dust and the bumpy ride."""
-        self.eng_t -= dt
-        if self.eng_t <= 0:
-            lvl = min(7, int(sp * 8.5)) if self.started else 0
-            self.eng_t = 0.12 - 0.05 * sp
-            self.audio.play(f"nh_eng{lvl}", 0.35 + 0.65 * sp + (0.0 if self.started else -0.1))
+        self.squeal = damp(self.squeal, self._grip(sp), 10, dt)
+        self._sounds(dt, sp, throttle)
         cx, cy = self.car_screen
         if self.offroad:
             self.rumble_t -= dt
@@ -574,6 +632,7 @@ class NeonHighway(GameScene):
             if self.rumble_t <= 0:
                 self.rumble_t = 0.09
                 self.audio.play("nh_rumble", 0.7, pitch=random.uniform(0.9, 1.1))
+                self.input.rumble(0.35, 0.12, 110)
             if random.random() < 0.6:
                 col = random.choice(((120, 96, 150), (90, 70, 120), (160, 120, 170)))
                 self.particles.emit(cx + random.choice((-60, 60)), cy - 4, 1, col, speed=(40, 160), angle=(200, 340),
@@ -582,10 +641,6 @@ class NeonHighway(GameScene):
         elif self.speed > MAX_SPEED * 0.3 and abs(self.steer) > 0.6 and abs(self.px) > 0.55:
             self.bounce = random.uniform(-1, 1)
         if self.braking and self.speed > MAX_SPEED * 0.4:
-            self.skid_t -= dt
-            if self.skid_t <= 0:
-                self.skid_t = 0.18
-                self.audio.play("nh_skid", 0.8)
             self.particles.emit(cx + random.choice((-62, 62)), cy - 2, 1, (200, 200, 220), speed=(10, 60),
                                 angle=(180, 360), life=(0.2, 0.4), size=(2, 4), drag=3)
 

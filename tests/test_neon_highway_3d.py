@@ -1,5 +1,6 @@
 """Neon Highway on the engine: the track as a 3D road, the city around it, and the game played in the engine window."""
 
+import datetime
 import math
 import random
 
@@ -277,14 +278,145 @@ def test_a_still_view_stays_equally_bright_frame_after_frame():
     g.pos = g.track.length + 5
     app.step(1)
     assert not g.view.stage.look.shadows
+    g.view.fx3d.rain = lambda *a, **k: None            # random rain would blur the comparison
     for c in g.cars:
         c.z = g.pos + 90000
     means = []
-    for i in range(50):
+    for i in range(120):
         g.speed = 0.0
         g.flash.alpha = 0.0
+        g.banner = None
         app.step(1)
-        if i in (4, 49):
+        if i in (60, 119):                              # after the camera and the car's springs have settled
             means.append(app.engine.read().mean())
     app.running = False
     assert abs(means[1] - means[0]) < 2.0
+
+
+# ---------------------------------------------------------------- feel: sound, traffic, effects
+def _mixer(app):
+    """A working mixer for the app (headless apps run silent); SDL's dummy driver is enough."""
+    from arcadium.core.audio import Audio
+
+    audio = Audio(app.settings, enabled=True)
+    if not audio.enabled:
+        pytest.skip("no mixer")
+    app.audio = audio
+    return audio
+
+
+def test_loops_keep_playing_only_while_refreshed(app):
+    audio = _mixer(app)
+
+    def make(rate):
+        return np.zeros((rate // 4, 2), np.float32)
+
+    audio.loop("test_hum", make, 0.5)
+    assert "test_hum" in audio.loops_playing()
+    audio.update(1 / 60)                      # refreshed this frame: still playing
+    audio.loop("test_hum", make, 0.5)
+    audio.update(1 / 60)
+    assert "test_hum" in audio.loops_playing()
+    audio.update(1 / 60)                      # nobody asked for it this frame (a paused scene): it fades out
+    assert "test_hum" not in audio.loops_playing()
+
+
+def test_engine_layers_crossfade_with_speed():
+    from arcadium.games.neon_highway import sound
+
+    last = -1
+    for sp in np.linspace(0, 1, 21):
+        (a, wa), (b, wb) = sound.engine_mix(sp)
+        assert b == a + 1 and wa * wa + wb * wb == pytest.approx(1.0)
+        heavy = a if wa >= wb else b
+        assert heavy >= last                   # the dominant layer only climbs as the car speeds up
+        last = heavy
+    assert sound.engine_mix(0.0)[0] == (0, 1.0) and sound.engine_mix(1.0)[1][0] == len(sound.ENGINE_HZ) - 1
+    loop = sound.engine_layer(44100, sound.ENGINE_HZ[2])
+    # it loops without a click: the jump from the last sample to the first is an ordinary step
+    assert abs(loop[0, 0] - loop[-1, 0]) < 4 * np.abs(np.diff(loop[:, 0])).mean()
+
+
+def test_driving_runs_the_engine_wind_and_tyre_loops(app):
+    _mixer(app)
+    app.launch(by_id("neon_highway"), "Arcade")
+    app.step(2)
+    g = app.current_game
+    g.started = True
+    for c in g.cars:
+        c.z = g.pos + 90000
+    g.speed = nh.MAX_SPEED * 0.9
+    app.step(2)
+    playing = app.audio.loops_playing()
+    assert any(k.startswith("nh_engine") for k in playing) and "nh_wind" in playing
+    app.auto_pause()                            # paused: the game stops asking for its loops, so they fade
+    app.step(3)
+    assert not any(k.startswith("nh_") for k in app.audio.loops_playing())
+    app.audio.stop_all()
+
+
+def test_traffic_signals_before_it_changes_lanes(app):
+    app.launch(by_id("neon_highway"), "Arcade")
+    app.step(2)
+    g = app.current_game
+    for i, c in enumerate(g.cars):
+        c.z, c.x, c.target, c.change_t = g.pos + 90000 + i * 30000, -0.66, -0.66, 99.0
+    car = g.cars[0]
+    car.x = car.target = 0.66
+    car.z, car.speed = g.pos + 40000, nh.MAX_SPEED * 0.3
+    car.change_t = 0.0
+    while True:                                 # wait for it to pick a free lane
+        g._update_cars(1 / 60, g.pos + nh.PLAYER_Z)
+        if car.target != car.x:
+            break
+        car.change_t = 0.0
+    assert car.signal == pytest.approx(nh.SIGNAL_TIME, abs=0.02)            # this frame already counted
+    start = car.x
+    for _ in range(int(nh.SIGNAL_TIME * 60) - 2):
+        g._update_cars(1 / 60, g.pos + nh.PLAYER_Z)
+    assert car.x == start                       # still indicating
+    for _ in range(30):
+        g._update_cars(1 / 60, g.pos + nh.PLAYER_Z)
+    assert car.x != start                       # now moving over
+
+
+def test_crash_sparks_and_rain_live_in_the_3d_world(engine_app):
+    g = _engine_game(engine_app)
+    fx = g.view.fx3d
+    assert g.particles.limit == 0               # the 2D sparks are replaced by 3D ones
+    g.started = True
+    front = g.pos + nh.PLAYER_Z
+    for c in g.cars:
+        c.z = g.pos + 90000
+    car = g.cars[0]
+    car.kind, car.x, car.z = 0, g.px, front + 3.0 / w3.M
+    g.speed = nh.MAX_SPEED * 0.7
+    g._collide(front)
+    assert len(fx.sparks.alive) > 20 and fx.flashes
+    engine_app.step(3)
+    assert len(g.particles.items) == 0
+    assert g.view.rain == 0.0 and not len(fx.drops.alive)          # Sunset Strip is dry
+    g.pos = g.track.length - 3000
+    g.gate_i = len(g.track.gates) - 1
+    g._checkpoint()
+    for _ in g._prep:
+        pass
+    g.pos = g.track.length + 5
+    engine_app.step(6)
+    assert g.view.rain == 1.0 and len(fx.drops.alive) > 100        # it rains downtown
+
+
+def test_both_windows_draw_the_same_random_numbers(engine_app, app):
+    """A daily challenge must play the same in the classic and the engine window."""
+    from arcadium.core.progress import DailyChallenge
+
+    day = DailyChallenge(datetime.date(2031, 3, 4), "neon_highway", "Endless", 7)
+    snaps = []
+    for a in (app, engine_app):
+        a.launch(by_id("neon_highway"), "Endless", daily=day)
+        g = a.current_game
+        g.started = True
+        for _ in range(150):
+            g.update(1 / 60)
+        snaps.append(([(round(c.z), c.x, c.kind, c.target) for c in g.cars], random.random()))
+    assert snaps[0] == snaps[1]
