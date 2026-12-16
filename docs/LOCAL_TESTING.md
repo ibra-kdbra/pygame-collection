@@ -287,6 +287,7 @@ the monitor's refresh rate. Report any game that does not.
 - **D4** `python tools/neon_highway_shots.py`: drives the four Neon Highway stages and saves a screenshot of each plus a sheet in `neon-highway-shots/`. Attach the sheet and the frame rates it prints.
 - **D5** If any demo fails to start, attach the full console output.
 - **D6** `python tools/neon_highway_playtest.py --runs 12 --out playtest.md`: bot drivers play Neon Highway's logic (no window; a few minutes). Attach the report. It is a cross-check of the numbers in `docs/remakes/neon-highway-playtest.md` on another machine; they should be close, not identical.
+- **D7** `python tools/demos/hyperdrive_target.py`: the Hyperdrive target scene (Neon Dusk). Compare with `docs/remakes/media/hyperdrive-target.jpg`, steer with Left/Right and note the frame rate at 1080p. Also try `--look emerald`, `--look solar`, `--look ice` and `--look abyss`.
 
 ### 4.6 Automated tests (U)
 

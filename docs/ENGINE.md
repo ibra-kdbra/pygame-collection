@@ -162,4 +162,8 @@ Progress is recorded below as each phase lands.
   - **Renderer:** frustum culling is vectorised.
 
   **Neon Highway is the first game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Hyperdrive, phase 1 (Direction)**: [remakes/hyperdrive.md](remakes/hyperdrive.md).
+  - A target frame and a mood board rendered by the engine (`tools/demos/hyperdrive_target.py`, `tools/demos/hyperdrive_moodboard.py`).
+  - Art for five sector worlds, the ship and the hazards, made in code (`games/hyperdrive/art3d.py`).
+  - New in the engine: materials can ignore the fog (`Material.fog`), for horizon props such as a sun.
 
