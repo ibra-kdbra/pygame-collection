@@ -119,4 +119,8 @@ Progress is recorded below as each phase lands.
   - **Still classic:** the level editors and the share-code dialog, which belong to their games.
 
   Tests: `tests/test_shell_screens.py`. Reference pictures: `docs/media/engine/screen_*.jpg`.
+- **Neon Highway, phase 1 (Direction)**: [remakes/neon-highway.md](remakes/neon-highway.md), with a target frame and a mood board rendered by the engine (`tools/demos/neon_highway_target.py`, `tools/demos/neon_highway_moodboard.py`). New engine features for it:
+  - planar reflections (`Material.planar_reflection`, `Renderer3D.reflection_plane`) for wet roads and polished floors;
+  - night skies (`Environment.night`), with stars drawn per pixel by the sky pass;
+  - lofted meshes (`mesh.loft`) for car bodies and hulls.
 

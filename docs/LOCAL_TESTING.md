@@ -234,7 +234,8 @@ the monitor's refresh rate. Report any game that does not.
   - Keys 1-4 change the time of day, and the light colour and shadows follow.
   - O, H and G toggle ambient occlusion, shadows and fog.
   - Note the frame rate with everything on.
-- **D3** If either demo fails to start, attach the full console output.
+- **D3** `python tools/demos/neon_highway_target.py`: the Neon Highway target scene (wet road, neon city, traffic). Compare with `docs/remakes/media/neon-highway-target.jpg`. Check that reflections in the road stay put as you change lanes (Left/Right), and note the frame rate at 1080p and fullscreen. Also try `--look sunset`, `--look harbour` and `--look dawn`.
+- **D4** If any demo fails to start, attach the full console output.
 
 ### 4.6 Automated tests (U)
 

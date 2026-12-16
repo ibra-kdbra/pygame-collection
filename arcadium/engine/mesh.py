@@ -251,6 +251,50 @@ def torus(radius: float = 0.5, tube: float = 0.18, segments: int = 64, sides: in
     return MeshData(np.array(pos), np.array(nor), np.array(uv), np.array(idx, np.uint32))
 
 
+def loft(rings, caps: bool = True, u_repeat: float = 1.0) -> MeshData:
+    """A smooth closed body through cross-section rings (each an N x 3 array, all the same N, in order).
+
+    Consecutive rings are joined with quads; ``caps`` closes both ends. Rings should run
+    counter-clockwise when seen from the end the loft heads towards. Used for car bodies, hulls,
+    tubes and anything shaped by sections.
+    """
+    rings = [np.asarray(r, F32).reshape(-1, 3) for r in rings]
+    n = len(rings[0])
+    if any(len(r) != n for r in rings) or len(rings) < 2 or n < 3:
+        raise ValueError("loft needs at least two rings of the same length (3 points or more)")
+    pos = np.concatenate([np.concatenate([r, r[:1]]) for r in rings])       # seam column for the UVs
+    m = n + 1
+    uv = []
+    for j, r in enumerate(rings):
+        closed = np.concatenate([r, r[:1]])
+        seg = np.linalg.norm(np.diff(closed, axis=0), axis=1)
+        u = np.concatenate([[0.0], np.cumsum(seg)]) / max(float(seg.sum()), 1e-9) * u_repeat
+        v = np.full(m, j / (len(rings) - 1))
+        uv.append(np.stack([u, v], axis=1))
+    idx = []
+    for j in range(len(rings) - 1):
+        for i in range(n):
+            a = j * m + i
+            b, c, d = a + 1, a + m, a + m + 1
+            idx += [a, b, c, b, d, c]
+    body = MeshData(pos, None, np.concatenate(uv), np.array(idx, np.uint32))
+    parts = [body]
+    if caps:
+        for ring, flip in ((rings[0], True), (rings[-1], False)):
+            centre = ring.mean(axis=0)
+            cp = np.concatenate([centre[None], ring])
+            ci = []
+            for i in range(n):
+                a, b = 1 + i, 1 + (i + 1) % n
+                ci += [0, b, a] if flip else [0, a, b]
+            cap = MeshData(cp, None, np.zeros((n + 1, 2), F32), np.array(ci, np.uint32))
+            # flat caps: one normal for the whole face
+            fn = cap.normals[0] if len(cap.normals) else np.zeros(3, F32)
+            cap = MeshData(cp, np.tile(fn, (n + 1, 1)), cap.uvs, cap.indices)
+            parts.append(cap)
+    return merge(parts)
+
+
 # ---------------------------------------------------------------------------- GPU
 class Mesh:
     """A mesh uploaded to the GPU. Vertex arrays are made per shader program on first use."""

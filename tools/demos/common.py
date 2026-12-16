@@ -58,6 +58,7 @@ def parse_args(argv=None):
     p.add_argument("--frames", type=int, default=120, help="frames to render with --headless")
     p.add_argument("--out", default="demo.png", help="picture to save with --headless")
     p.add_argument("--no-vsync", action="store_true", help="draw as fast as possible (measuring)")
+    p.add_argument("--look", default=None, help="a demo's variant, where it has several")
     return p.parse_args(argv)
 
 
@@ -75,6 +76,7 @@ def run(demo_cls, argv=None) -> None:
     else:
         size = (1920, 1080) if args.headless else _initial_size()
     demo = demo_cls()
+    demo.args = args
     win = Window(size, title=demo.title, headless=args.headless, vsync=not args.no_vsync)
     demo.window, demo.ctx = win, win.ctx
     demo.size = win.size

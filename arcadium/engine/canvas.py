@@ -394,6 +394,7 @@ class Canvas:
         c1, c2 = _rgba(color), _rgba(outline_color)
         if shadow is not None:
             dx, dy, blur, scol = shadow
+            blur = min(blur, fd.spread * k * 0.7)     # a glyph's distance field only reaches its spread
             sc = _rgba(scol)
             for g, pen in fd.layout(text, size, tracking):
                 cx = x + pen + (g.left + g.w / 2) * k + dx
