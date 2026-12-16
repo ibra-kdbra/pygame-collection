@@ -268,7 +268,7 @@ void main() {
     vec3 env_r = textureLod(env_spec, env_uv(r), rough * env.x).rgb;
     if (refl_strength > 0.0) {
         // the mirrored scene, seen at this pixel; the normal map ripples it, roughness blurs it
-        vec2 suv = gl_FragCoord.xy * viewport.zw + (n.xz - ng.xz) * 0.06;
+        vec2 suv = gl_FragCoord.xy * viewport.zw + (n.xz - ng.xz) * 0.035;
         vec3 mirror = textureLod(refl_tex, suv, rough * refl_lod).rgb / max(sun_color.w, 1e-3);
         env_r = mix(env_r, mirror, refl_strength);
     }
@@ -407,11 +407,34 @@ SKY_FS = VERSION + FRAME_BLOCK + COMMON + """
 in vec2 v_uv;
 uniform sampler2D sky_tex;
 uniform float sun_size;      // cosine of the disc's angular radius
+uniform float stars;         // star brightness for night skies (0 = none)
 out vec4 out_color;
+
+float star_hash(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+// Stars drawn per pixel, so they stay pin-sharp at any resolution.
+vec3 starfield(vec3 dir) {
+    vec2 sc = vec2(atan(dir.z, dir.x), asin(clamp(dir.y, -1.0, 1.0))) * 180.0;
+    vec2 cell = floor(sc);
+    float h = star_hash(cell);
+    if (h < 0.985) return vec3(0.0);
+    vec2 centre = vec2(star_hash(cell + 3.1), star_hash(cell + 7.7)) * 0.6 + 0.2;
+    float px = max(fwidth(sc.x), 1e-4);
+    float d = length(fract(sc) - centre) / px;
+    float b = star_hash(cell + 1.7);
+    vec3 tint = mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.9, 0.78), star_hash(cell + 5.3));
+    return tint * (0.4 + 2.2 * b * b) * exp(-d * d * 1.6) * smoothstep(0.03, 0.3, dir.y);
+}
+
 void main() {
     vec4 p = inv_view_proj * vec4(v_uv * 2.0 - 1.0, 1.0, 1.0);
     vec3 dir = normalize(p.xyz / p.w - camera.xyz);
     vec3 c = textureLod(sky_tex, env_uv(dir), 0.0).rgb * sun_color.w;
+    if (stars > 0.0) c += starfield(dir) * stars;
     if (env.w > 0.5) {
         float cd = dot(dir, sun_dir.xyz);
         float edge = 1.0 - sun_size;
@@ -694,6 +717,7 @@ class Renderer3D:
         self.env.background.use(9)
         self.sky_prog["sky_tex"].value = 9
         _set(self.sky_prog, "sun_size", math.cos(math.radians(0.9)))
+        _set(self.sky_prog, "stars", float(getattr(self.env, "stars", 0.0)))
         self.frame_ubo.bind_to_uniform_block(0)
         self._quad[self.sky_prog].render(vertices=3)
         ctx.depth_func = "<"
@@ -767,6 +791,7 @@ class Renderer3D:
         self.env.background.use(9)
         self.sky_prog["sky_tex"].value = 9
         _set(self.sky_prog, "sun_size", math.cos(math.radians(0.9)))
+        _set(self.sky_prog, "stars", float(getattr(self.env, "stars", 0.0)))
         self._quad[self.sky_prog].render(vertices=3)
         ctx.depth_func = "<"
         tex.build_mipmaps(0, self._refl[3])

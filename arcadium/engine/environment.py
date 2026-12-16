@@ -178,13 +178,8 @@ void main() {
         // the city's glow: strongest at the horizon, patchy around it
         float patches = 0.65 + 0.35 * sin(uv.x * 37.0) * sin(uv.x * 11.0 + 1.3);
         c += glow * exp(-d.y * 9.0) * patches;
-        // stars: a few bright points per cell, fading into the haze
-        vec2 cell = floor(uv * vec2(size) / 2.0);
-        float h = hash(cell);
-        if (h > 0.985) {
-            float tw = hash(cell + 7.1);
-            c += vec3(0.8, 0.85, 1.0) * stars * (0.3 + 2.7 * tw * tw) * smoothstep(0.02, 0.35, d.y);
-        }
+        // starlight as a faint glow (the renderer draws the stars themselves, sharp, per pixel)
+        c += vec3(0.6, 0.7, 1.0) * stars * 0.004 * smoothstep(0.0, 0.6, d.y);
         c += vec3(0.6, 0.7, 1.0) * 0.06 * pow(max(dot(d, moon), 0.0), 40.0);    // haze around the moon
     } else {
         c = mix(ground, horizon * 0.4 + glow * 0.3, exp(d.y * 30.0));
@@ -382,6 +377,7 @@ class Environment:
         self.intensity = float(intensity)
         self.rotation = float(rotation)
         self.sun_disc = True
+        self.stars = 0.0                # star brightness drawn by the renderer's sky (night skies)
         self.brdf = brdf_lut(ctx)
         self.specular = self._prefilter(samples)
         self.sh = self._irradiance()
@@ -447,7 +443,9 @@ class Environment:
         cs.release()
         tex.build_mipmaps()
         color = tuple(_srgb_lin(c) * moon_intensity for c in moon_color)
-        return cls(ctx, tex, sun=moon, sun_color=color, samples=samples)
+        env = cls(ctx, tex, sun=moon, sun_color=color, samples=samples)
+        env.stars = float(stars) * 0.5 * float(brightness)
+        return env
 
     @classmethod
     def from_hdr(cls, ctx, image, *, sun=None, sun_intensity: float | None = None, intensity: float = 1.0,
