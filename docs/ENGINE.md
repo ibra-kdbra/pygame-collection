@@ -166,4 +166,10 @@ Progress is recorded below as each phase lands.
   - A target frame and a mood board rendered by the engine (`tools/demos/hyperdrive_target.py`, `tools/demos/hyperdrive_moodboard.py`).
   - Art for five sector worlds, the ship and the hazards, made in code (`games/hyperdrive/art3d.py`).
   - New in the engine: materials can ignore the fog (`Material.fog`), for horizon props such as a sun.
+- **Hyperdrive, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/hyperdrive.md](remakes/hyperdrive.md#phase-2-rebuild)). The classic window keeps the software 3D version, and both share the game logic.
+  - `games/hyperdrive/view3d.py` draws the game's hazards, orbs and ship at the sizes the game tests, the five sector worlds with a jump between them, and the native HUD.
+  - The ship's hull matches the hit box and its wings reach the near-miss line (`games/hyperdrive/art3d.py`).
+  - No rule changed; new tests pin the speeds, patterns and scoring.
+
+  Tests: `tests/test_hyperdrive_3d.py`. Screenshots of the five sectors: `python tools/hyperdrive_shots.py`.
 

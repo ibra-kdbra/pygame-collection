@@ -28,8 +28,9 @@ The branch `main` (same content as `arcadium`) contains:
 | Bridge | Runs all 44 existing games inside the engine window (1280x720 picture, bicubic upscale, glow presets) | `engine/host.py`, `arcadium/app.py` |
 | New launcher | Full-resolution home screen with backdrop, hero, live preview and card rows | `arcadium/shell/home.py`, `shell/kit.py` |
 | Engine screens | Intro, pause, results, how to play, confirm, settings, daily challenge, profile and trophies, notifications | `arcadium/shell/screens.py`, `menus.py`, `intro.py`, `sheet.py`, `widgets.py`, `arcadium/hub/routes.py` |
-| Neon Highway remake (phase 2) | The first game rebuilt on the engine: a 3D road from the track generator, a city per stage, real lights, the new HUD | `arcadium/games/neon_highway/world3d.py`, `view3d.py` |
-| Demos and tools | Windowed engine demos, an automatic tour of every game, Neon Highway stage screenshots | `tools/demos/`, `tools/engine_tour.py`, `tools/neon_highway_shots.py` |
+| Neon Highway remake | The first game remade on the engine: a 3D road from the track generator, a city per stage, real lights, the new HUD | `arcadium/games/neon_highway/` |
+| Hyperdrive remake (phase 2) | Five sector worlds over a glowing grid, hazards at their exact sizes, the new ship and HUD | `arcadium/games/hyperdrive/art3d.py`, `view3d.py` |
+| Demos and tools | Windowed engine demos, an automatic tour of every game, Neon Highway and Hyperdrive screenshots | `tools/demos/`, `tools/engine_tour.py`, `tools/neon_highway_shots.py`, `tools/hyperdrive_shots.py` |
 
 The full plan is in [ENGINE.md](ENGINE.md). Reference pictures of how things
 should look are in [docs/media/engine/](media/engine/):
@@ -51,9 +52,9 @@ should look are in [docs/media/engine/](media/engine/):
 - Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- The 3D games other than Neon Highway (Hyperdrive, Dune Runner, Spectre Hunter,
-  Lantern Maze and the others in the 3D row) use their software renderer inside
-  the engine window. The classic GPU 3D path and the classic CRT, shockwave and
+- The 3D games other than Neon Highway and Hyperdrive (Dune Runner, Spectre
+  Hunter, Lantern Maze and the others in the 3D row) use their software renderer
+  inside the engine window. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -69,6 +70,7 @@ should look are in [docs/media/engine/](media/engine/):
 | Colours | Classic games should look exactly as before, just sharper | Washed-out, too dark or oversaturated games |
 | Frame pacing | The classic 1280x720 picture is uploaded every frame | Stutter, or a frame rate below the monitor's refresh rate |
 | Neon Highway frame rate | Up to about 50 lights per pixel, a mirror pass for wet roads, ambient occlusion and shadows at sunset and dawn | Frame rate below the refresh rate, most likely in Downtown and Harbour, or a hitch when a stage is prepared |
+| Hyperdrive sector change | The next sector's sky is built 10 seconds before the change; the mirror floor is drawn twice | A hitch about 20 seconds into each sector, or a lower frame rate on the mirror floors (Neon Dusk, Emerald Void, Ice Storm, Violet Abyss) |
 
 ## 2. Set-up
 
@@ -254,6 +256,27 @@ Launch it with `arcadium --game neon_highway`. Reference pictures:
 - **N19** Fairness: a car should never change lanes into you while you are beside it or closing in on it. Note any crash that felt unfair, with the stage and what happened.
 - **N20** Difficulty: play Arcade three times and note how far you get each time. The bots reach stage 2 or 3 at "average" and 3 or 4 at "expert".
 
+### 4.3c Hyperdrive on the engine (H)
+
+Launch it with `arcadium --game hyperdrive`. Reference pictures:
+`docs/remakes/media/hyperdrive-rebuild.jpg` (the five sectors and a crash) and
+`hyperdrive-target.jpg` (the target from the Direction phase).
+
+- **H1** Frame rate. Turn on Show FPS (F3) and fly through at least three sectors.
+  - Note the frame rate at the default window size, in fullscreen at 1080p, and at your screen's native resolution if it is larger.
+  - Note any stutter, especially about 20 seconds into a sector (the next sky is prepared then) and at each sector change.
+- **H2** Sectors: reach sector 5 (or run `python tools/hyperdrive_shots.py`, which flies all five).
+  - Neon Dusk has a striped sun and grid mountains, Emerald Void black monoliths outlined in green, Solar Flare a molten floor under a huge sun, Ice Storm crystal spires under aurora curtains, and Violet Abyss rings of light in a violet sky.
+  - At each change a bright flash covers the swap; the HUD stays readable through it.
+- **H3** Crashes: fly into the side and the front of blocks, pyramids, pillars and walls. The crash should happen when the hull visibly touches, not before or after. A wing passing over a block should count as a near miss ("Close +20"), not a crash.
+- **H4** Moving gates (sector 5): the walls slide smoothly and the pylons of light stay on the gap's edges.
+- **H5** Hazards rise out of the grid in the distance; nothing should pop in suddenly.
+- **H6** HUD (compare with the reference pictures): the sector card and its bar, the score and best, near misses with the chain pill and orbs, the speed and boost meter, the sector banner, and "Steer to launch" below the ship. Everything should be sharp at any window size, at 21:9 and at 4:3.
+- **H7** Controls: keyboard, gamepad, mouse (the ship follows the pointer across the whole window, also after resizing and in fullscreen) and touch (hold the left or right half).
+- **H8** Pause, results, restart and quit work as in other games. Restart a few times in a row: memory use should not keep growing.
+- **H9** `arcadium --classic --game hyperdrive` still shows the classic version and plays as before.
+- **H10** Reduced motion (Settings): the camera no longer rolls with the ship.
+
 ### 4.4 Automatic tour (T)
 
 ```bash
@@ -288,6 +311,7 @@ the monitor's refresh rate. Report any game that does not.
 - **D5** If any demo fails to start, attach the full console output.
 - **D6** `python tools/neon_highway_playtest.py --runs 12 --out playtest.md`: bot drivers play Neon Highway's logic (no window; a few minutes). Attach the report. It is a cross-check of the numbers in `docs/remakes/neon-highway-playtest.md` on another machine; they should be close, not identical.
 - **D7** `python tools/demos/hyperdrive_target.py`: the Hyperdrive target scene (Neon Dusk). Compare with `docs/remakes/media/hyperdrive-target.jpg`, steer with Left/Right and note the frame rate at 1080p. Also try `--look emerald`, `--look solar`, `--look ice` and `--look abyss`.
+- **D8** `python tools/hyperdrive_shots.py`: flies the five Hyperdrive sectors with an autopilot and saves a screenshot of each, a crash and a sheet in `hyperdrive-shots/`. Attach the sheet and the frame rates it prints.
 
 ### 4.6 Automated tests (U)
 
@@ -320,6 +344,8 @@ Send back one report in this shape:
 | Launcher | | | |
 | lit_room demo | | | |
 | pbr_scene demo | | | |
+| Neon Highway (Neon Downtown) | | | |
+| Hyperdrive (sectors 1 and 4) | | | |
 | Heaviest game in the tour | | | |
 
 ## Issues
