@@ -1,7 +1,7 @@
 # Hyperdrive remake
 
-**Phase 2 of 5 (Rebuild), for review.** Phase 1 (Direction) is approved; the
-Rebuild is described in [Phase 2](#phase-2-rebuild) at the end. See
+**Phase 3 of 5 (Feel), for review.** Phases 1 and 2 (Direction, Rebuild) are
+approved; Feel is described in [Phase 3](#phase-3-feel) at the end. See
 [ENGINE.md](../ENGINE.md) for how every remake runs, and
 [neon-highway.md](neon-highway.md) for the first remake done this way.
 
@@ -268,3 +268,90 @@ python tools/hyperdrive_shots.py
 The second command flies all five sectors in the engine window with an autopilot
 and saves a screenshot of each, a crash and the sheet at the top of this section
 (1920x1080 by default).
+
+## Phase 3: Feel
+
+![A near miss, a boost, top speed, a sector jump, a gap and a crash](media/hyperdrive-feel.jpg)
+
+### Sound
+
+Both windows get the new sound.
+
+- **The drive:** a continuous synth note in six layers, made in code as seamless
+  loops and crossfaded by speed, so the note climbs as the run gets faster. It
+  idles on the start screen and dies away with the wreck. It replaces silence:
+  until now the ship made no sound of its own.
+- **Air** rushes past louder towards top speed.
+- **Boost:** a shimmering chord with a rush of air for as long as it lasts.
+- **Walls:** a whoosh through every gap, louder and higher the faster you go.
+- **Near misses:** louder and higher the closer the scrape.
+- **Sector jump:** a swell that peaks as the worlds swap.
+- **Pausing:** the continuous sounds stop by themselves when the game is paused
+  or closed.
+
+### Camera
+
+- **Sideways:** it trails the ship a little, so steering is felt.
+- **Boost:** it drops back and down, and the field of view widens.
+- **Kicks:** it widens for a moment at the launch, on near misses (more for a
+  closer one), through walls and when a boost starts, and swells through each
+  sector jump.
+- **Top speed:** a fine shiver.
+- **Crash:** it stops where the ship crashed and lifts a little, while the
+  wreck flies on. It used to carry on into the block.
+- **Reduced motion:** the kicks are milder, and the roll, the shiver and the
+  warp lines are off.
+
+### The ship
+
+- **Flinch:** it rolls away from a block it scrapes past, settling with one
+  small rebound.
+- **Boost:** it lifts its nose and its exhaust stretches.
+- **Top speed:** it trembles.
+
+### Effects in the 3D world
+
+| Moment | Effect |
+|---|---|
+| Near miss | Sparks flick off the wing tip and are swept back with the block, with a flash of light |
+| Through a wall | The pylons at the gap flare as the ship passes |
+| Orb | A burst of its light |
+| A boost starts | A ring of light spreads across the grid from under the ship |
+| Near top speed, under boost, and in a sector jump | Lines of light stream past at the sides and overhead |
+| Crash | Sparks bounce along the grid, and the shock ring stays where it happened |
+
+Sparks belong to the world: once thrown, they are carried back as the world
+streams past. The 2D sparks of the classic window are switched off in the engine
+window; floating text stays until the Interface phase.
+
+### Gamepad rumble
+
+- **Crash:** a strong rumble.
+- **A boost starts, and a sector jump:** a medium one.
+- **Near miss:** a light tap, stronger the closer the scrape.
+- **Orb and launch:** a light tap.
+
+### Shared with other games
+
+- `core/loopsynth.py` builds seamless loops (engines, wind, hums) and
+  crossfades their layers by speed.
+- `engine/fx3d.py` holds the 3D particle pool and the matrices to draw it
+  instanced.
+
+Both were in Neon Highway; Neon Highway now uses the shared copies.
+
+### Fairness
+
+No rule or number changed. Sound, rumble and effects use their own random
+numbers, so a daily challenge still plays the same in both windows. A test
+checks this, with near misses and their effects along the way.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The loops are tested
+  for seams and for stopping when paused, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/hyperdrive_shots.py --feel`
+stages each moment above and saves the sheet at the top of this section.

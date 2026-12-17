@@ -291,3 +291,122 @@ def test_both_windows_draw_the_same_random_numbers(engine_app, app):
                 g._near_miss(g.obs[0], 1)
         snaps.append(([(o.kind, round(o.x, 6), round(o.d, 6)) for o in g.obs], g.sector, random.random()))
     assert snaps[0] == snaps[1] and snaps[0][1] == 2
+
+
+# ---------------------------------------------------------------- feel: sound, effects, camera, rumble
+def _mixer(app):
+    """A working mixer for the app (headless apps run silent); SDL's dummy driver is enough."""
+    from arcadium.core.audio import Audio
+
+    audio = Audio(app.settings, enabled=True)
+    if not audio.enabled:
+        pytest.skip("no mixer")
+    app.audio = audio
+    return audio
+
+
+def test_the_drive_note_loops_cleanly_and_climbs_with_speed():
+    from arcadium.games.hyperdrive import sound
+
+    last = -1
+    for sp in np.linspace(0, 1, 21):
+        (a, wa), (b, wb) = sound.drive_mix(sp)
+        assert b == a + 1 and wa * wa + wb * wb == pytest.approx(1.0)
+        heavy = a if wa >= wb else b
+        assert heavy >= last                       # the dominant layer only climbs as the ship speeds up
+        last = heavy
+    assert sound.drive_mix(1.0)[1][0] == len(sound.DRIVE_HZ) - 1
+    for key, make in sound.loops().items():
+        loop = make(44100)
+        assert loop.shape[1] == 2 and 0.3 < np.abs(loop).max() <= 0.6, key
+        # no click where it repeats: the jump from the last sample to the first is an ordinary step
+        assert abs(loop[0, 0] - loop[-1, 0]) < 4 * np.abs(np.diff(loop[:, 0])).mean(), key
+
+
+def test_flying_plays_the_drive_air_and_boost_and_pausing_stops_them(app):
+    _mixer(app)
+    g = _classic(app)
+    app.step(2)
+    assert any(k.startswith("hd_drive") for k in app.audio.loops_playing())   # idling on the start screen
+    g._crash = lambda: None
+    g._begin()
+    g.run_time, g.boost = 150.0, 2.0
+    app.step(40)
+    playing = app.audio.loops_playing()
+    assert {"hd_air", "hd_surge"} <= set(playing) and any(k.startswith("hd_drive") for k in playing)
+    app.auto_pause()                                # paused: the game stops asking for its loops, so they fade
+    app.step(3)
+    assert not any(k.startswith("hd_") for k in app.audio.loops_playing())
+    app.audio.stop_all()
+
+
+def test_near_misses_and_wall_gaps_are_heard_and_felt(app, monkeypatch):
+    g = _classic(app)
+    played, rumbles = [], []
+    monkeypatch.setattr(g.audio, "play", lambda name, volume=1.0, **kw: played.append((name, volume)))
+    monkeypatch.setattr(g.input, "rumble", lambda low, high, ms: rumbles.append((low, high, ms)))
+    g._begin()
+    g.v = 40.0
+    # a corridor wall straight ahead with the ship in its gap, a hair from the left-hand bar
+    g.obs.clear()
+    g._wall(g.dist + 3.0, g.x + 2.4 - hd.SHIP_HX - 0.1, 4.8, 2.0, 0)
+    for _ in range(20):
+        g.update(1 / 60)
+    whooshes = [v for n, v in played if n == "whoosh"]
+    near = [v for n, v in played if n == "hd_near"]
+    assert len(whooshes) == 1                      # one whoosh for the wall, though it is two bars
+    assert len(near) == 1 and near[0] > 0.9        # a very close pass is loud
+    assert any(high >= 0.5 for _low, high, _ms in rumbles)
+    rumbles.clear()
+    g.obs.append(hd.Obs("cube", g.x, g.dist + 1.5, 0.9, 0.85, 1.7, 0, 99))
+    g.update(1 / 60)
+    assert g.dead and rumbles[-1] == (0.8, 1.0, 320)
+
+
+def test_effects_live_in_the_3d_world(engine_app):
+    g = _engine_game(engine_app)
+    v, fx = g.view, g.view.fx3d
+    assert g.particles.limit == 0                  # the 2D sparks are replaced by 3D ones
+    g._begin()
+    engine_app.step(2)
+    g._near_miss(hd.Obs("cube", g.x + 2.0, g.dist, 0.9, 0.85, 1.7, 1, 50), 1, 0.1)
+    assert len(fx.sparks.alive) >= 8 and fx.flashes and v.fov_kick > 1.0
+    engine_app.step(4)
+    assert v.tilt[0] > 0.01                        # the ship flinches away from the block on its right
+    g._collect([g.x, g.dist + 0.5, 0.0, False])
+    assert fx.rings and g.orb_chain == 1           # the first orb starts a boost: a ring opens across the grid
+    engine_app.step(40)
+    assert not fx.rings and len(g.particles.items) == 0
+    g.obs.append(hd.Obs("cube", g.x, g.dist + 1.5, 0.9, 0.85, 1.7, 0, 99))
+    engine_app.step(1)
+    assert g.dead and len(fx.sparks.alive) > 40 and v.crash_at is not None
+    engine_app.step(20)
+    moved = g.dist - v.crash_at[0]
+    back = v.camera().position[2] - 6.0 - 0.7 * g.boost_k
+    assert moved > 1.0 and back == pytest.approx(moved)     # the camera stays where the ship crashed
+
+
+def test_speed_brings_warp_lines_and_reduced_motion_calms_the_camera(engine_app):
+    g = _engine_game(engine_app)
+    v = g.view
+    g._begin()
+    g.v, g.boost_k = 20.0, 0.0
+    assert v.warp() == 0.0
+    g.v = 70.0
+    assert v.warp() == pytest.approx(1.0)
+    g.v, g.boost_k, g.bank = 20.0, 1.0, 1.0
+    assert v.warp() == pytest.approx(0.9)
+    up = v.camera().up
+    assert up[0] > 0.03                            # it rolls with the ship
+    g.near_total = 0
+    v.fov_kick = 0.0
+    g._near_miss(hd.Obs("cube", g.x + 2.0, g.dist, 0.9, 0.85, 1.7, 1, 51), 1, 0.0)
+    full = v.fov_kick
+    engine_app.settings["reduced_motion"] = True
+    try:
+        assert v.warp() == 0.0 and abs(v.camera().up[0]) < 1e-9
+        v.fov_kick = 0.0
+        g._near_miss(hd.Obs("cube", g.x + 2.0, g.dist, 0.9, 0.85, 1.7, 1, 52), 1, 0.0)
+        assert 0 < v.fov_kick < full * 0.5
+    finally:
+        engine_app.settings["reduced_motion"] = False

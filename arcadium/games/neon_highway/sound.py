@@ -12,30 +12,13 @@ import math
 
 import numpy as np
 
+from ...core.loopsynth import crossfade
+from ...core.loopsynth import finish as _finish
+from ...core.loopsynth import noise_band as _noise_band
+from ...core.loopsynth import spectrum as _spectrum
+
 ENGINE_HZ = (38.0, 52.0, 70.0, 95.0, 128.0, 172.0)      # firing frequency of each layer, idle to top speed
 LOOP_SECONDS = 0.8
-
-
-def _spectrum(n: int):
-    return np.zeros(n // 2 + 1, np.complex128)
-
-
-def _finish(spec, n: int, peak: float, width: int, seed: int) -> np.ndarray:
-    """Turn a spectrum into a stereo loop: the right channel is the same sound slightly delayed (width)."""
-    x = np.fft.irfft(spec, n)
-    x *= peak / max(1e-9, float(np.abs(x).max()))
-    right = np.roll(x, width)
-    return np.stack([x, right], axis=1).astype(np.float32)
-
-
-def _noise_band(spec, n: int, rate: int, lo: float, hi: float, level: float, rng, tilt: float = 1.0) -> None:
-    """Add noise between ``lo`` and ``hi`` Hz (falling off with frequency by ``tilt``)."""
-    f = np.fft.rfftfreq(n, 1 / rate)
-    band = (f > lo) & (f < hi)
-    edge = np.clip(np.minimum((f - lo) / (lo * 0.5 + 1), (hi - f) / (hi * 0.3 + 1)), 0, 1)
-    amp = level * edge * band / np.maximum(f / lo, 1.0) ** tilt
-    phase = rng.uniform(0, math.tau, len(f))
-    spec += amp * rng.rayleigh(1.0, len(f)) * np.exp(1j * phase)
 
 
 def engine_layer(rate: int, hz: float, seed: int = 0) -> np.ndarray:
@@ -94,7 +77,4 @@ def rain(rate: int, seed: int = 13) -> np.ndarray:
 
 def engine_mix(sp: float) -> list[tuple[int, float]]:
     """The two engine layers to play at speed ``sp`` (0..1) and their weights (equal-power crossfade)."""
-    pos = max(0.0, min(1.0, sp)) ** 0.8 * (len(ENGINE_HZ) - 1)
-    a = min(int(pos), len(ENGINE_HZ) - 2)
-    t = pos - a
-    return [(a, math.cos(t * math.pi / 2)), (a + 1, math.sin(t * math.pi / 2))]
+    return crossfade(max(0.0, min(1.0, sp)) ** 0.8, len(ENGINE_HZ))

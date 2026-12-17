@@ -276,6 +276,16 @@ Launch it with `arcadium --game hyperdrive`. Reference pictures:
 - **H8** Pause, results, restart and quit work as in other games. Restart a few times in a row: memory use should not keep growing.
 - **H9** `arcadium --classic --game hyperdrive` still shows the classic version and plays as before.
 - **H10** Reduced motion (Settings): the camera no longer rolls with the ship.
+- **H11** Sound (with speakers or headphones; it has not been heard yet):
+  - the drive's note climbs smoothly with speed, with no clicks or stepped jumps, and idles on the start screen;
+  - air grows towards top speed, and a boost adds a bright shimmer for as long as it lasts;
+  - each wall's gap whooshes, and near misses are louder the closer the scrape;
+  - a swell rises into each sector change;
+  - every continuous sound stops when you pause and comes back when you resume.
+- **H12** Camera: it trails the ship sideways a little, drops back under boost, kicks on near misses, walls and boosts, swells through each sector change and shivers near top speed. After a crash it stops and lifts while the wreck flies on. With Reduced motion the kicks are milder and the roll, shiver and warp lines are off.
+- **H13** The ship flinches away from a block it scrapes past and lifts its nose under boost.
+- **H14** Effects (compare with `docs/remakes/media/hyperdrive-feel.jpg`): sparks off the wing tip on near misses, the gap's pylons flaring as you pass, a burst on each orb, a ring across the grid when a boost starts, warp lines at top speed, and sparks bouncing along the grid after a crash. Check that none of them hides a hazard, and note the frame rate under boost at top speed.
+- **H15** With a gamepad: rumble on crashes (strong), boosts and sector changes (medium) and near misses (light).
 
 ### 4.4 Automatic tour (T)
 
@@ -311,7 +321,7 @@ the monitor's refresh rate. Report any game that does not.
 - **D5** If any demo fails to start, attach the full console output.
 - **D6** `python tools/neon_highway_playtest.py --runs 12 --out playtest.md`: bot drivers play Neon Highway's logic (no window; a few minutes). Attach the report. It is a cross-check of the numbers in `docs/remakes/neon-highway-playtest.md` on another machine; they should be close, not identical.
 - **D7** `python tools/demos/hyperdrive_target.py`: the Hyperdrive target scene (Neon Dusk). Compare with `docs/remakes/media/hyperdrive-target.jpg`, steer with Left/Right and note the frame rate at 1080p. Also try `--look emerald`, `--look solar`, `--look ice` and `--look abyss`.
-- **D8** `python tools/hyperdrive_shots.py`: flies the five Hyperdrive sectors with an autopilot and saves a screenshot of each, a crash and a sheet in `hyperdrive-shots/`. Attach the sheet and the frame rates it prints.
+- **D8** `python tools/hyperdrive_shots.py`: flies the five Hyperdrive sectors with an autopilot and saves a screenshot of each, a crash and a sheet in `hyperdrive-shots/`. Attach the sheet and the frame rates it prints. With `--feel` it stages the Feel phase's moments instead and saves `feel.png`.
 
 ### 4.6 Automated tests (U)
 
