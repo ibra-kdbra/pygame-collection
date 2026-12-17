@@ -165,14 +165,25 @@ class Hyperdrive(GameScene):
                           sustain=0.1, release=0.1, volume=0.3, lowpass=0.3)
         self.audio.define("hd_sector", wave="square", freq=330, duration=0.7, attack=0.004, decay=0.15, sustain=0.5,
                           release=0.3, volume=0.2, duty=0.25, arp=((0.1, 1.25), (0.2, 1.5), (0.3, 2.0), (0.42, 1.5)))
+        self.audio.define("hd_warp", wave="noise", freq=260, freq_end=2600, duration=1.5, attack=1.05, decay=0.15,
+                          sustain=0.5, release=0.3, volume=0.3, lowpass=0.45)
         draw.glow_surface(170, WHITE, 0.9)
-        self.audio.warm("hd_boost", "hd_near", "hd_sector", "pickup", "explode", "boom", "whoosh", "zap", "charge")
+        self.audio.warm("hd_boost", "hd_near", "hd_sector", "hd_warp", "pickup", "explode", "boom", "whoosh", "zap",
+                        "charge")
+        from . import sound
+
+        self._loops = sound.loops()                         # the drive, the air and the boost, played continuously
+        for key, make in self._loops.items():
+            self.audio.warm_loop(key, make)
+        self.last_pass_grp = -1
         if host is not None:
             from .view3d import HyperView
 
             self.native = True
             self.toast_corner = True            # trophy notices bottom-left, clear of the score and near misses
             self.view = HyperView(host, self)
+            # sparks and bursts happen in the 3D world instead (the 2D particles never draw the game's numbers)
+            self.particles.limit = 0
 
     def exit(self) -> None:
         super().exit()
@@ -321,6 +332,8 @@ class Hyperdrive(GameScene):
         self.last_end = self.dist + 40.0
         self.audio.play("charge", 0.5)
         self.flash.trigger(self.pal["accent"], 0.15)
+        self.input.rumble(0.2, 0.3, 140)
+        self._fx("launch")
 
     def _new_sector(self):
         self.sector += 1
@@ -330,7 +343,10 @@ class Hyperdrive(GameScene):
         self.banner = 3.2
         self.force = SECTOR_NEW.get(self.sector) if not self.insane else None
         self.audio.play("hd_sector", 0.9)
+        self.audio.play("hd_warp", 0.8)                     # a swell that peaks as the worlds swap
+        self.input.rumble(0.3, 0.2, 260)
         self.flash.trigger(PALETTES[self.pal_to]["accent"], 0.2)
+        self._fx("sector")
         self.floaters.add(WIDTH / 2, HEIGHT * 0.62, "+150", theme.WHITE, 22, 1.2, 30)
         self.bonus += 150
         if self.insane and self.sector >= 2:
@@ -347,6 +363,8 @@ class Hyperdrive(GameScene):
         self.flash.trigger(WHITE, 0.4)
         self.audio.play("explode")
         self.audio.play("boom", 0.8)
+        self.input.rumble(0.8, 1.0, 320)
+        self._fx("crash")
         self.particles.burst(px, py, WHITE, 26, 1.3, glow=False,
                              colors=[WHITE, self.pal["accent"], self.pal["orb"], theme.RED])
         self.particles.emit(px, py, 14, self.pal["orb"], speed=(210, 590), life=(0.15, 0.4), size=(1.5, 3),
@@ -361,6 +379,35 @@ class Hyperdrive(GameScene):
                                 random.uniform(-9, 9), 0.0, random.choice(cols)])
         self.game_over(stats=[("Distance", f"{int(self.dist)} m"), ("Orbs", self.orbs_got),
                               ("Near misses", self.near_total), ("Sector", self.sector + 1)], delay=1.7)
+
+    def _fx(self, kind: str, **kw) -> None:
+        """Tell the 3D view about a moment worth showing (launch, near miss, wall, orb, sector, crash)."""
+        if self.view is not None:
+            self.view.fx(kind, **kw)
+
+    def _sounds(self) -> None:
+        """The continuous sounds: the drive's layers crossfaded by speed, rushing air, and the boost."""
+        from . import sound
+
+        sp = clamp((self.v - 10.0) / 70.0)
+        if self.dead:
+            level = 0.45 * clamp(self.v / 13.0)              # it dies away with the wreck
+        elif self.started:
+            level = 0.3 + 0.3 * sp + 0.1 * self.boost_k
+        else:
+            level = 0.22                                     # idling on the start screen
+        pan = clamp(self.x / LANE, -1.0, 1.0) * 0.25
+        for i, w in sound.drive_mix(sp):
+            key = f"hd_drive{i}"
+            self.audio.loop(key, self._loops[key], level * w, pan)
+        self.audio.loop("hd_air", self._loops["hd_air"], 0.38 * sp ** 1.5 + 0.12 * self.boost_k)
+        self.audio.loop("hd_surge", self._loops["hd_surge"], 0.35 * self.boost_k)
+
+    def _pass_wall(self, o) -> None:
+        """Through a wall's gap: a whoosh that is louder and higher the faster the ship goes."""
+        k = round(clamp(self.v / 60.0) * 10) / 10            # in steps, so each pitch is made once and reused
+        self.audio.play("whoosh", 0.25 + 0.35 * k, pitch=0.9 + 0.3 * k)
+        self._fx("wall")
 
     def _glow(self, surf, x, y, radius, key, strength):
         """Additive glow at a quantised radius, using the palette that is currently dominant."""
@@ -417,6 +464,7 @@ class Hyperdrive(GameScene):
         self._update_world(dt, step)
         self._update_shards(dt)
         self._update_camera(dt)
+        self._sounds()
 
     def _steer(self, dt):
         inp = self.input
@@ -498,7 +546,10 @@ class Hyperdrive(GameScene):
                 gap = dx - o.hx - SHIP_HX
                 if 0 < gap < NEAR_GAP and o.grp != self.last_near_grp:
                     self.last_near_grp = o.grp
-                    self._near_miss(o, 1 if o.x > sx else -1)
+                    self._near_miss(o, 1 if o.x > sx else -1, gap)
+                if o.kind == "bar" and o.grp != self.last_pass_grp:
+                    self.last_pass_grp = o.grp
+                    self._pass_wall(o)
         self.obs = [o for o in self.obs if o.d - dist > -14]
         # orbs
         keep = []
@@ -513,7 +564,8 @@ class Hyperdrive(GameScene):
                 keep.append(orb)
         self.orbs = keep
 
-    def _near_miss(self, o, side):
+    def _near_miss(self, o, side, gap=None):
+        close = 0.5 if gap is None else clamp(1.0 - gap / NEAR_GAP)     # 1: a hair's breadth from the block
         self.near_total += 1
         self.near_chain = self.near_chain + 1 if self.near_timer > 0 else 1
         self.near_timer = 2.5
@@ -523,9 +575,12 @@ class Hyperdrive(GameScene):
         gain = 20 + 10 * min(self.near_chain - 1, 6)
         self.bonus += gain
         self.score = int(self.dist * 0.5) + self.bonus
-        self.audio.play("hd_near", 0.9, pitch=1.0 + 0.06 * min(self.near_chain, 8), pan=side * 0.5)
+        self.audio.play("hd_near", 0.7 + 0.3 * close,
+                        pitch=1.0 + 0.06 * min(self.near_chain, 8) + 0.1 * round(close * 4) / 4, pan=side * 0.5)
         self.audio.play("zap", 0.3, pitch=1.3)
         self.shake.add(0.06)
+        self.input.rumble(0.0, 0.3 + 0.3 * close, 70)
+        self._fx("near", side=side, close=close, colour=self.pal["obs"][o.ci % 3])
         p = self._screen(self.x + side * 0.9, 0.8, 0.0)
         if p:
             self.floaters.add(p[0] + side * 60, p[1] - 60, f"Close +{gain}", theme.AMBER, 18, 0.9, 40)
@@ -547,8 +602,12 @@ class Hyperdrive(GameScene):
         self.score = int(self.dist * 0.5) + self.bonus
         self.boost = 1.3
         self.audio.play("pickup", 0.8, pitch=1.0 + 0.07 * min(self.orb_chain - 1, 7))
-        if self.orb_chain == 1:
+        if self.orb_chain == 1:                                 # a boost starts
             self.audio.play("hd_boost", 0.7)
+            self.input.rumble(0.25, 0.45, 160)
+        else:
+            self.input.rumble(0.1, 0.25, 60)
+        self._fx("orb", x=orb[0], z=orb[1] - self.dist, y=0.95 + 0.18 * math.sin(orb[2]), boost=self.orb_chain == 1)
         p = self._screen(orb[0], 0.9, orb[1] - self.dist)
         if p:
             self.floaters.add(p[0], p[1] - 24, f"+{gain}", self.pal["orb"], 20, 0.8, 50)

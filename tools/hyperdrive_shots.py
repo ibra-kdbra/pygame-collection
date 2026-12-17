@@ -3,10 +3,13 @@
     python tools/hyperdrive_shots.py                      # 1920x1080, into ./hyperdrive-shots
     python tools/hyperdrive_shots.py --size 2560x1440 --seconds 6 --out shots
     python tools/hyperdrive_shots.py --headless           # offscreen (for checking the tool)
+    python tools/hyperdrive_shots.py --feel               # the Feel phase's moments instead of the five sectors
 
 The game is the real one: a small autopilot steers for the gaps and the orbs, so
-the frames show the game as it plays. The last shot is a crash. Uses a fresh save
-folder inside OUT, so your own progress is never touched.
+the frames show the game as it plays. The last shot is a crash. ``--feel`` stages
+the moments the effects are for (a near miss, a boost, top speed, a sector jump, a
+gap and a crash) and saves them as a second sheet. Uses a fresh save folder inside
+OUT, so your own progress is never touched.
 """
 
 from __future__ import annotations
@@ -50,6 +53,7 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="hyperdrive-shots", help="folder for the screenshots")
     p.add_argument("--mode", default="Normal", choices=("Normal", "Insane"))
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
     out = Path(args.out).resolve()
@@ -105,6 +109,9 @@ def main(argv=None) -> int:
     save("start")
     hold({pygame.K_RIGHT})                                  # steering launches the run
     app.step(3)
+    if args.feel:
+        hold(set())
+        return _feel(app, g, save, out)
     shots = []
     for n in range(5):
         if n:                                               # skip to just before the next sector
@@ -129,6 +136,71 @@ def main(argv=None) -> int:
         sheet.blit(pygame.transform.smoothscale(s, (w // 2, h // 2)), ((i % 2) * w // 2, (i // 2) * h // 2))
     pygame.image.save(sheet, str(out / "sectors.png"))
     print(f"sheet: {out / 'sectors.png'}")
+    return 0
+
+
+def _feel(app, g, save, out) -> int:
+    """Stage each moment the Feel phase added and save it: a near miss, a boost, top speed, a jump, a gap, a crash."""
+    import pygame
+
+    from arcadium.games.hyperdrive.game import SECTOR_TIME, SHIP_HX, Obs
+
+    crash = g._crash
+    g._crash = lambda: None                                 # staged moments only: nothing ends the run early
+
+    def sector(n: int, into: float = 8.0) -> None:
+        g.sector, g.pal_from, g.pal_to, g.pal_mix = n, n, n, 1.0
+        g.run_time = SECTOR_TIME * n + into
+        g.obs.clear()
+        g.orbs.clear()
+        app.step(20)
+        g.obs.clear()
+        g.orbs.clear()
+
+    shots = []
+
+    def shot(name: str) -> None:
+        surf, path = save(f"feel-{name}")
+        shots.append(surf)
+        print(f"{name}: saved {path}")
+
+    sector(1)                                               # a near miss in Emerald Void: sparks off the wing tip
+    g.obs.append(Obs("bar", g.x + SHIP_HX + 0.2 + 3.0, g.dist + 12.0, 3.0, 0.8, 2.0, 1, 900))
+    while g.near_total == 0:
+        app.step(1)
+    app.step(5)
+    shot("near-miss")
+    sector(0)                                               # the first orb starts a boost: a ring across the grid
+    g.orbs.append([g.x, g.dist + 1.0, 0.0, False])
+    app.step(9)
+    shot("boost")
+    sector(3, 20.0)                                         # top speed under boost in Ice Storm: warp lines
+    g.boost = 3.0
+    for _ in range(50):
+        g.v = 72.0
+        app.step(1)
+    shot("top-speed")
+    sector(1, 21.0)                                         # the jump from Emerald Void into Solar Flare
+    g.run_time = SECTOR_TIME * 2 - 0.02
+    app.step(int(60 * 1.15))
+    shot("jump")
+    sector(4)                                               # through a gap in Violet Abyss: the pylons flare
+    g._wall(g.dist + 9.0, g.x, 4.4, 2.2, 0)
+    for _ in range(200):
+        app.step(1)
+        if any(o.d - g.dist < -0.6 for o in g.obs):
+            break
+    shot("gap")
+    g._crash = crash                                        # and a crash: the camera stops, the wreck flies on
+    g.obs.append(Obs("cube", g.x, g.dist + g.v * 0.05 + 1.5, 0.9, 0.85, 1.7, 0, -1))
+    app.step(26)
+    shot("crash")
+    w, h = shots[0].get_size()
+    sheet = pygame.Surface((w, h // 2 * 3))
+    for i, s in enumerate(shots):
+        sheet.blit(pygame.transform.smoothscale(s, (w // 2, h // 2)), ((i % 2) * w // 2, (i // 2) * h // 2))
+    pygame.image.save(sheet, str(out / "feel.png"))
+    print(f"sheet: {out / 'feel.png'}")
     return 0
 
 

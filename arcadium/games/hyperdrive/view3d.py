@@ -21,6 +21,7 @@ from ...engine.renderer3d import Camera, Fog, PointLight, Renderer3D
 from ...gfx.particles import COLOR, END, KIND, LIFE, MAX, SIZE, VX, VY, X, Y
 from ...shell import kit
 from .art3d import Art, lin, sector_for
+from .effects3d import Effects
 
 CLASSIC = (1280, 720)
 SIGHT = 105.0                 # hazards rise out of the grid this far ahead (the classic window's fog line)
@@ -54,7 +55,63 @@ class HyperView:
         self.sky_props: dict = {}
         self.view_proj = None
         self.show_hud = True
+        self.fx3d = Effects(seed=11)
+        self.last_t = None
+        self.last_dist = game.dist
+        self.cam_x = game.x * 0.6           # the camera trails the ship sideways
+        self.fov_kick = 0.0                 # a moment's change of field of view (degrees): passes, boosts, crashes
+        self.roll_kick = 0.0                # a moment's tilt of the camera (radians): crashes
+        self.tilt = [0.0, 0.0]              # the ship's flinch away from a block it scraped past: angle, rate
+        self.crash_at = None                # (distance, time) of the crash: the camera stops there
         self._environment(0)
+
+    # ------------------------------------------------------------------ moments
+    def fx(self, kind: str, **kw) -> None:
+        """A moment in the game worth showing: ``launch``, ``near``, ``wall``, ``orb``, ``sector`` or ``crash``."""
+        g = self.game
+        calm = 0.4 if g.reduced_motion else 1.0
+        pal = g.pal
+        if kind == "launch":
+            self.fov_kick += 5.0 * calm
+        elif kind == "near":
+            side, close = kw["side"], kw["close"]
+            self.fx3d.near(g.x, side, kw["colour"], close)
+            self.fov_kick += (1.5 + 2.0 * close) * calm
+            self.tilt[1] += side * (0.6 + 0.8 * close) * calm       # the wing on the block's side lifts away
+        elif kind == "wall":
+            self.fov_kick += 1.2 * calm
+        elif kind == "orb":
+            self.fx3d.orb((kw["x"], kw["y"], -kw["z"]), pal["orb"])
+            if kw.get("boost"):
+                self.fx3d.boost(g.x, pal["accent"])
+                self.fov_kick += 4.0 * calm
+        elif kind == "crash":
+            self.crash_at = (g.dist, g.time)
+            self.fx3d.crash(g.x, (pal["accent"], (255, 255, 255), pal["orb"], (255, 90, 90)), g.v)
+            self.fov_kick -= 6.0 * calm
+            self.roll_kick += 0.07 * calm * (1.0 if g.bank >= 0 else -1.0)
+
+    def _motion(self) -> None:
+        """Advance the camera, the ship's flinch and the effects by the game's time since the last frame."""
+        g = self.game
+        dt = 1 / 60 if self.last_t is None else max(0.0, min(0.1, g.time - self.last_t))
+        self.last_t = g.time
+        step = max(0.0, g.dist - self.last_dist)
+        self.last_dist = g.dist
+        self.cam_x += (g.x * 0.6 - self.cam_x) * min(1.0, dt * 7.0)
+        self.fov_kick *= math.exp(-dt * 3.5)
+        self.roll_kick *= math.exp(-dt * 5.0)
+        t = self.tilt                                       # a stiff spring that settles with one small rebound
+        t[1] += (-t[0] * 140.0 - t[1] * 11.0) * dt
+        t[0] += t[1] * dt
+        self.fx3d.update(dt, step)
+
+    def warp(self) -> float:
+        """How strongly lines of light stream past (0..1): near top speed, under boost and in a jump."""
+        g = self.game
+        if g.reduced_motion:
+            return 0.0
+        return max(max(0.0, min(1.0, (g.v - 40.0) / 30.0)), 0.9 * g.boost_k, self.jump())
 
     # ------------------------------------------------------------------ sectors
     def _environment(self, i: int) -> Environment:
@@ -131,6 +188,7 @@ class HyperView:
         a, b = sector_for(g.pal_from), sector_for(g.pal_to)
         mix = g.pal_mix
         jump = self.jump()
+        self._motion()
         frame = gfx.frame(4)
         post = dict(DEFAULT_POST)
         post.update(bloom=0.1, threshold=1.0, vignette=0.36, contrast=1.05)
@@ -154,6 +212,7 @@ class HyperView:
         self._scenery(r, s, mats, g.dist)
         self._hazards(r, pal, mats)
         self._extras(r, pal)
+        self.fx3d.draw(r, art, pal["accent"], self.warp())
         if not g.dead:
             self._ship(r, pal)
         aspect = gfx.size[0] / max(1, gfx.size[1])
@@ -162,18 +221,28 @@ class HyperView:
         r.render(frame)
         frame.end(gfx.screen)
         if self.show_hud:
-            self._hud(gfx, s, pal, jump)
+            self._hud(gfx, pal, jump)
 
     def camera(self) -> Camera:
-        """A chase camera 6 m behind and 2.25 m above the ship that rolls with it and widens with speed."""
+        """A chase camera 6 m behind and 2.25 m above the ship. It trails the ship sideways, rolls with it, drops
+        back under boost, widens with speed and with each kick, and shivers near top speed."""
         g = self.game
+        reduced = g.reduced_motion
         hum = 0.0 if g.dead else math.sin(g.time * 31) * 0.012 * g.boost_k
         ox, oy = g.shake.offset
         jx, jy = ox * 0.01, -oy * 0.01
-        roll = 0.0 if g.reduced_motion else 0.04 * g.bank
-        eye = (g.x * 0.6 + jx, 2.25 + hum + jy, 6.0)
-        target = (g.x * 0.45 + jx * 0.5, 1.0, -14.0)
+        k = 0.0 if reduced else max(0.0, min(1.0, (g.v - 45.0) / 30.0))
+        jx += math.sin(g.time * 53.0) * 0.007 * k
+        jy += math.sin(g.time * 71.0 + 1.3) * 0.012 * k
+        roll = (0.0 if reduced else 0.04 * g.bank) + self.roll_kick
+        back, rise = 0.0, 0.0
+        if self.crash_at is not None:                     # it stops where the ship crashed, and lifts a little,
+            back = g.dist - self.crash_at[0]              # while the wreck carries on ahead
+            rise = 0.9 * _smooth((g.time - self.crash_at[1]) / 1.2)
+        eye = (self.cam_x + jx, 2.25 - 0.15 * g.boost_k + hum + jy + rise, 6.0 + 0.7 * g.boost_k + back)
+        target = (g.x * 0.45 + jx * 0.5, 1.0, -14.0 + back)
         fov = 56.0 + (g.fov - 64.0) * 0.8                 # the game's field of view, from its speed and boost
+        fov += self.fov_kick + 9.0 * self.jump() * (0.4 if reduced else 1.0)
         return Camera(position=eye, target=target, up=(math.sin(roll), math.cos(roll), 0.0), fov=fov, near=0.2,
                       far=2200.0)
 
@@ -207,8 +276,12 @@ class HyperView:
                     lights.append(PointLight((edge + side * 1.5, 0.6, -ahead), pal["rail"], 5.0, 7.0))
                     posts += 1
         if g.shock and g.shock < 0.5:
-            lights.append(PointLight((g.x, 1.0, 0.0), (255, 255, 255), 80.0 * (1 - g.shock / 0.5), 16.0))
-        return lights
+            lights.append(PointLight((g.x, 1.0, self._wreck_z()), (255, 255, 255), 80.0 * (1 - g.shock / 0.5), 16.0))
+        return lights + self.fx3d.lights()
+
+    def _wreck_z(self) -> float:
+        """Where the ship crashed, relative to where it would be now (the world kept moving after it)."""
+        return 0.0 if self.crash_at is None else self.game.dist - self.crash_at[0]
 
     def _scenery(self, r, s, mats, dist: float) -> None:
         """The sector's horizon: the sun, mountains, rings and flares hang with the sky; monoliths and
@@ -264,11 +337,12 @@ class HyperView:
             ms.append(m)
             tints.append(lin(pal["obs"][o.ci % 3], k))
             if o.kind == "bar":
+                flare = 1.0 + 1.5 * max(0.0, 1.0 - abs(ahead + 1.0) / 5.0)   # the gap lights up as the ship passes
                 for edge in (o.x - o.hx, o.x + o.hx):
                     if abs(edge) < 9.5:                          # the end at the gap, not at the far wall
                         for dz in (-o.hz, o.hz):                 # a slim column at each corner of that end
                             posts.append(m3.translate(edge, (h + 0.6) / 2, z + dz) @ m3.scale(0.14, h + 0.6, 0.14))
-                            post_tints.append(lin(rail, 1.1 * k))
+                            post_tints.append(lin(rail, 1.1 * k * flare))
         for (key, _ci), (ms, tints) in groups.items():
             r.draw_instanced(art.cube if key == "cube" else art.pyramid, mats["block"], ms, tints)
         if posts:
@@ -308,14 +382,17 @@ class HyperView:
             r.draw_instanced(art.cube, art.glow, ms, tints)
         if g.shock and g.shock < 0.7:
             k = g.shock / 0.7
-            r.draw(art.torus, art.glow, m3.translate(g.x, 0.6, 0.0) @ m3.scale(0.5 + 14 * k ** 0.6),
+            r.draw(art.torus, art.glow, m3.translate(g.x, 0.6, self._wreck_z()) @ m3.scale(0.5 + 14 * k ** 0.6),
                    tint=lin((255, 255, 255), 2.0 * (1 - k)))
 
     def ship_matrix(self) -> np.ndarray:
-        """The ship hovering over the grid, banked and turned into its steering as in the classic window."""
+        """The ship hovering over the grid, banked and turned into its steering as in the classic window. It
+        flinches away from blocks it scrapes past, lifts its nose under boost and trembles near top speed."""
         g = self.game
-        y = 0.55 + 0.05 * math.sin(g.time * 3.1)
-        return m3.translate(g.x, y, 0.0) @ m3.rotate_y(-g.bank * 0.08) @ m3.rotate_z(-g.bank * 0.48)
+        k = 0.0 if g.reduced_motion else max(0.0, min(1.0, (g.v - 45.0) / 30.0))
+        y = 0.55 + 0.05 * math.sin(g.time * 3.1) + 0.012 * k * math.sin(g.time * 47.0)
+        return (m3.translate(g.x, y, 0.0) @ m3.rotate_y(-g.bank * 0.08) @ m3.rotate_z(-g.bank * 0.48 + self.tilt[0])
+                @ m3.rotate_x(0.05 * g.boost_k))
 
     def _ship(self, r, pal) -> None:
         g, art = self.game, self.art
@@ -345,7 +422,7 @@ class HyperView:
         w = self.ui_size[0]
         return (w / 2 + (x - CLASSIC[0] / 2) * 1.5, y * 1.5)
 
-    def _hud(self, gfx, s, pal, jump: float) -> None:
+    def _hud(self, gfx, pal, jump: float) -> None:
         from .game import SECTOR_NAMES, SECTOR_TIME
 
         g = self.game
@@ -361,7 +438,7 @@ class HyperView:
         kit.glass(c, 48, 40, 420, 112)
         c.text(f"SECTOR {g.sector + 1}", 76, 80, 19, accent, weight="semibold", tracking=0.12)
         c.text(pattern.upper(), 448 - 28, 80, 16, kit.DIM, weight="semibold", align="right", tracking=0.08)
-        c.text(s.name, 76, 118, 30, kit.TEXT, weight="bold")
+        c.text(sector_for(g.pal_to).name, 76, 118, 30, kit.TEXT, weight="bold")      # where the run is headed
         prog = max(0.0, min(1.0, (g.run_time - SECTOR_TIME * g.sector) / SECTOR_TIME)) if g.started else 0.0
         c.rect(76, 132, 364, 6, (255, 255, 255, 40), radius=3)
         if prog > 0.01:
@@ -452,3 +529,4 @@ class HyperView:
         for env in self.envs.values():
             env.release()
         self.envs.clear()
+        self.fx3d.clear()

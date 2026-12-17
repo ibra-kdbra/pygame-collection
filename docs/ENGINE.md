@@ -172,4 +172,12 @@ Progress is recorded below as each phase lands.
   - No rule changed; new tests pin the speeds, patterns and scoring.
 
   Tests: `tests/test_hyperdrive_3d.py`. Screenshots of the five sectors: `python tools/hyperdrive_shots.py`.
+- **Hyperdrive, phase 3 (Feel)** ([remakes/hyperdrive.md](remakes/hyperdrive.md#phase-3-feel)):
+  - a continuous drive note, air and a boost surge (`games/hyperdrive/sound.py`), whooshes through walls, and near misses that sound closer the closer they are;
+  - camera lag, kicks, a boost pull-back and a camera that stops at a crash;
+  - the ship's flinch on near misses;
+  - 3D sparks, boost rings, flaring gaps and warp lines (`games/hyperdrive/effects3d.py`);
+  - gamepad rumble.
+
+  Shared: seamless loops and their crossfade (`core/loopsynth.py`) and the 3D particle pool (`engine/fx3d.py`), moved out of Neon Highway, which now uses them.
 
