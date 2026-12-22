@@ -9,6 +9,8 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame  # noqa: E402
 
+from .conftest import close_engine  # noqa: E402
+
 
 def key(k, text=""):
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=k, mod=0, unicode=text, scancode=0))
@@ -29,7 +31,7 @@ def shell():
     app.push(home, fade=False)
     app.step(2)
     yield app, home
-    app.engine.release()
+    close_engine(app)
 
 
 def test_rows_follow_categories_then_favourites_and_recent_games(shell):

@@ -13,6 +13,8 @@ from arcadium.games.dune_runner import art3d
 from arcadium.games.dune_runner import game as dr
 from arcadium.games.dune_runner.hud3d import time_of_day
 
+from .conftest import close_engine
+
 
 def _classic(app):
     app.launch(by_id("dune_runner"), None)
@@ -54,13 +56,13 @@ def engine_app():
 
     random.seed(99)
     try:
-        a = App(headless=True, audio=False, engine=True, storage=Storage(memory=True))
+        a = App(headless=True, audio=False, engine=True, window_size=(640, 360), storage=Storage(memory=True))
     except Exception as e:  # noqa: BLE001
         pytest.skip(f"no engine: {e}")
     if a.engine is None:
         pytest.skip("no OpenGL 4.3")
     yield a
-    a.running = False
+    close_engine(a)
 
 
 def _engine_game(app):

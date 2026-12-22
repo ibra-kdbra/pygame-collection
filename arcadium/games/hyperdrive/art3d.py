@@ -304,3 +304,14 @@ class Art:
                                    fog=0.3)
         self._sectors[s.key] = got
         return got
+
+    def release(self) -> None:
+        """Free every mesh and texture (when the window closes)."""
+        meshes = [m for owner in (self, self.ship) for value in vars(owner).values()
+                  for m in (value if isinstance(value, (list, tuple)) else [value]) if isinstance(m, mesh.Mesh)]
+        mats = [m for look in self._sectors.values() for value in look.values()
+                for m in (value if isinstance(value, list) else [value])]
+        textures = [self.edges, self.grid, *(t for m in mats for t in (m.base_color_tex, m.emissive_tex) if t is not None)]
+        for obj in {id(o): o for o in (*meshes, *(getattr(t, "gl", t) for t in textures))}.values():
+            obj.release()
+        self._sectors.clear()
