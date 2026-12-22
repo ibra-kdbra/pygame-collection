@@ -64,8 +64,8 @@ class Target(Demo):
         self.key = key
         self.line_up = key in ("cast", "bosses")
         self.frame = Frame(ctx, self.size)
-        self.r = Renderer3D(ctx, self.size, shadow_size=2048, cascades=2)
-        self.r.shadow_distance = 62.0
+        self.r = Renderer3D(ctx, self.size, shadow_size=2048, cascades=1)
+        self.r.shadow_near, self.r.shadow_distance = 24.0, 62.0    # from just before the play line to the far wall
         self.surf = Surfaces(ctx)
         self.cast = Cast(ctx, self.surf)
         self.hud = True

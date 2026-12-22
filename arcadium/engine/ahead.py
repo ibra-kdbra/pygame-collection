@@ -1,0 +1,117 @@
+"""Things made ahead of time, one after another, on a background thread.
+
+A game asks for what it will need soon (the next stage while the results show, every stage's textures while the
+menu is up) and takes it when it needs it. Nothing made here may use OpenGL: meshes and ``textures.Later`` upload
+themselves when first drawn. A thing asked for by name is made once, whoever wants it.
+"""
+
+from __future__ import annotations
+
+import threading
+
+WAITING, MAKING, DONE = "waiting", "making", "done"
+
+
+class _Item:
+    __slots__ = ("make", "state", "value", "error", "event")
+
+    def __init__(self, make):
+        self.make = make
+        self.state = WAITING
+        self.value = self.error = None
+        self.event = threading.Event()
+
+
+class Ahead:
+    """``ask`` for things by name, ``get`` them later: straight away if they are done, else as soon as they are.
+
+    With ``threaded=False`` nothing happens until ``get``, which then makes the thing itself: the same results in the
+    same order every time, for tests and screenshots.
+    """
+
+    def __init__(self, threaded: bool = True):
+        self.threaded = threaded
+        self._items: dict = {}
+        self._queue: list = []
+        self._lock = threading.Lock()
+        self._worker = None
+
+    def ask(self, name, make) -> None:
+        """Queue ``make()`` under ``name``, unless it has been asked for already."""
+        with self._lock:
+            if name in self._items:
+                return
+            self._items[name] = _Item(make)
+            self._queue.append(name)
+            if self.threaded and self._worker is None:
+                self._worker = threading.Thread(target=self._work, name="arcadium-ahead", daemon=True)
+                self._worker.start()
+
+    def ready(self, name) -> bool:
+        """Whether ``get(name)`` would return without a wait (always, when nothing is threaded)."""
+        if not self.threaded:
+            return True
+        item = self._items.get(name)
+        return item is not None and item.state == DONE
+
+    def get(self, name, make=None):
+        """The thing called ``name``: made here and now if its turn hasn't come, waited for if it is being made."""
+        with self._lock:
+            item = self._items.get(name)
+            if item is None:
+                if make is None:
+                    raise KeyError(name)
+                item = self._items[name] = _Item(make)
+            mine = item.state == WAITING
+            if mine:
+                item.state = MAKING
+        if mine:
+            self._make(item)
+        else:
+            item.event.wait()
+        if item.error is not None:
+            raise item.error
+        return item.value
+
+    def drop(self, name):
+        """Forget a thing and return it (None if it was never made), so the owner can release it."""
+        with self._lock:
+            item = self._items.pop(name, None)
+        if item is None or item.state == WAITING:
+            return None
+        item.event.wait()
+        return item.value
+
+    def release(self) -> None:
+        """Stop after the thing being made, and release everything that was."""
+        with self._lock:
+            self._queue.clear()
+            names = list(self._items)
+        for name in names:
+            thing = self.drop(name)
+            if hasattr(thing, "release"):
+                thing.release()
+
+    @staticmethod
+    def _make(item) -> None:
+        try:
+            item.value = item.make()
+        except Exception as e:  # noqa: BLE001 - handed to whoever asks for it
+            item.error = e
+        item.make = None
+        item.state = DONE
+        item.event.set()
+
+    def _work(self) -> None:
+        while True:
+            with self._lock:
+                item = None
+                while self._queue and item is None:
+                    item = self._items.get(self._queue.pop(0))
+                    if item is not None and item.state != WAITING:
+                        item = None
+                if item is None:
+                    self._worker = None
+                    return
+                item.state = MAKING
+            self._make(item)

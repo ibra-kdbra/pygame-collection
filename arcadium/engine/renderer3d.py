@@ -31,6 +31,7 @@ from .material import Material, srgb_to_linear
 
 VERSION = "#version 430\n"
 MAX_LIGHTS = 64
+MODES = {"opaque": 0.0, "mask": 1.0, "blend": 2.0, "add": 3.0}
 MAX_CASCADES = 4
 INSTANCE_FLOATS = 20            # mat4 model + vec4 tint
 
@@ -130,7 +131,14 @@ void main() {
 }
 """
 
-MAIN_FS = VERSION + FRAME_BLOCK + COMMON + """
+DISSOLVE = """
+// fades a solid thing out by leaving out more and more of its pixels, in an even, fine-grained pattern
+bool dissolved(float alpha) {
+    return alpha < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) >= alpha;
+}
+"""
+
+MAIN_FS = VERSION + FRAME_BLOCK + COMMON + DISSOLVE + """
 layout (std140, binding = 1) uniform LightData { vec4 lights[256]; };
 in vec3 v_world;
 in vec3 v_normal;
@@ -221,6 +229,7 @@ void main() {
     vec4 base_c = texture(base_tex, uv) * base_factor * v_tint;
     int mode = int(mflags.y + 0.5);
     if (mode == 1 && base_c.a < mflags.x) discard;
+    if (mode < 2 && dissolved(v_tint.a)) discard;
     if (mflags.w > 0.5 && base_c.a < 0.02) discard;      // where it has faded away it hides nothing
     vec3 ng = normalize(v_normal);
     if (mflags.z > 0.5 && !gl_FrontFacing) ng = -ng;
@@ -301,7 +310,7 @@ void main() {
 }
 """
 
-DEPTH_FS = VERSION + """
+DEPTH_FS = VERSION + DISSOLVE + """
 in vec2 v_uv;
 in vec4 v_tint;
 uniform sampler2D base_tex;
@@ -310,6 +319,7 @@ uniform vec4 mflags;
 uniform vec2 uv_scale;
 void main() {
     if (int(mflags.y + 0.5) == 1 && texture(base_tex, v_uv * uv_scale).a * base_factor.a * v_tint.a < mflags.x) discard;
+    if (int(mflags.y + 0.5) < 2 && dissolved(v_tint.a)) discard;
 }
 """
 
@@ -327,7 +337,7 @@ void main() {
 }
 """
 
-PREPASS_FS = VERSION + FRAME_BLOCK + """
+PREPASS_FS = VERSION + FRAME_BLOCK + DISSOLVE + """
 in vec3 v_normal;
 in vec2 v_uv;
 in vec4 v_tint;
@@ -338,6 +348,7 @@ uniform vec2 uv_scale;
 out vec4 out_normal;
 void main() {
     if (int(mflags.y + 0.5) == 1 && texture(base_tex, v_uv * uv_scale).a * base_factor.a * v_tint.a < mflags.x) discard;
+    if (int(mflags.y + 0.5) < 2 && dissolved(v_tint.a)) discard;
     vec3 n = normalize(mat3(view) * normalize(v_normal));
     if (mflags.z > 0.5 && !gl_FrontFacing) n = -n;
     out_normal = vec4(n * 0.5 + 0.5, 1.0);
@@ -570,6 +581,7 @@ class Renderer3D:
         self.shadow_size = int(shadow_size)
         self.cascades = max(0, min(MAX_CASCADES, int(cascades)))
         self.ssao = ssao
+        self.shadow_near = 0.0           # nothing nearer than this needs a shadow (a side view's empty foreground)
         self.shadow_distance = 120.0
         self.shadow_softness = 1.0
         self.normal_bias = 1.2
@@ -580,7 +592,8 @@ class Renderer3D:
         self.reflection_scale = 0.5      # reflection resolution as a share of the frame
         self._refl = None
         self._mirror_on = False          # the reflection texture holds this frame's mirror image
-        self._bound = None               # (program, material, mirror) whose uniforms are set
+        self._values: dict = {}          # what each program's material uniforms were last set to
+        self._forget()
         self._cull = "back"
 
         self.main = ctx.program(vertex_shader=GEOMETRY_VS, fragment_shader=MAIN_FS)
@@ -667,12 +680,22 @@ class Renderer3D:
     def draw(self, mesh, material: Material, matrix=None, tint=(1.0, 1.0, 1.0, 1.0)) -> None:
         """Queue one mesh with a 4x4 world matrix (default: at the origin)."""
         m = m3.identity() if matrix is None else np.asarray(matrix, np.float32)
-        self.draw_instanced(mesh, material, m[None], None if tint is None else [tint])
+        row = np.empty((1, INSTANCE_FLOATS), np.float32)
+        row[0, :16] = m.T.ravel()                                      # column-major for GLSL
+        row[0, 16:] = 1.0 if tint is None else tint
+        turn = m[:3, :3]
+        # by plain sums: most scenes queue a hundred or more of these every frame
+        (a, b, c), (d, e, f), (g, h, i) = turn.tolist()
+        size = math.sqrt(max(a * a + d * d + g * g, b * b + e * e + h * h, c * c + f * f + i * i))
+        self.items.append(_Item(mesh, material, self.count, 1, turn @ mesh.center + m[:3, 3], float(mesh.radius * size)))
+        self.rows.append(row)
+        self.count += 1
 
     def draw_instanced(self, mesh, material: Material, matrices, tints=None) -> None:
         """Queue many copies of a mesh in one draw (N x 4 x 4 matrices, optional N x 4 linear tints).
 
         A tint multiplies the base colour and the emissive light, so one glowing material can take many colours.
+        Its alpha fades each copy: see-through materials by their opacity, solid ones by dissolving.
         """
         mats = np.asarray(matrices, np.float32).reshape(-1, 4, 4)
         n = len(mats)
@@ -686,10 +709,10 @@ class Renderer3D:
         if n == 1:
             center, radius = centers[0], float(mesh.radius * scales[0])
         else:
-            lo = (centers - (mesh.radius * scales)[:, None]).min(axis=0)
-            hi = (centers + (mesh.radius * scales)[:, None]).max(axis=0)
+            reach = (mesh.radius * scales)[:, None]
+            lo, hi = (centers - reach).min(axis=0), (centers + reach).max(axis=0)
             center = (lo + hi) * 0.5
-            radius = float(np.linalg.norm(hi - lo) * 0.5)
+            radius = math.dist(lo, hi) * 0.5
         self.items.append(_Item(mesh, material, self.count, n, center, radius))
         self.rows.append(rows)
         self.count += n
@@ -720,7 +743,7 @@ class Renderer3D:
         self._cascades = cascades
         self.stats = {"items": len(self.items), "instances": self.count, "drawn": 0, "shadow_drawn": 0}
         self.items.sort(key=lambda it: (id(it.material), id(it.mesh)))
-        self._bound = None
+        self._forget()
         # every item's bounding sphere in two arrays, so each pass culls them all in one go
         self._centers = np.array([it.center for it in self.items], np.float32).reshape(-1, 3)
         self._radii = np.array([it.radius for it in self.items], np.float32)
@@ -757,7 +780,7 @@ class Renderer3D:
         ctx.enable(ctx.DEPTH_TEST)
         ctx.disable(ctx.BLEND)
         _write(fbo, colour=True, depth=True)
-        self._bound = None
+        self._forget()
         self._bind_shared()
         _set(self.main, "clip_on", 0)
         if mirrors:
@@ -773,6 +796,7 @@ class Renderer3D:
         self.frame_ubo.bind_to_uniform_block(0)
         self._quad[self.sky_prog].render(vertices=3)
         ctx.depth_func = "<"
+        self._forget()
         # 6. see-through surfaces, back to front
         if clear:
             ctx.enable(ctx.BLEND)
@@ -864,7 +888,7 @@ class Renderer3D:
         _set(self.main, "clip_on", 1)
         _set(self.main, "clip_plane", (float(n[0]), float(n[1]), float(n[2]), d + 0.01))
         self._cull = "front"                      # mirroring turns every triangle inside out
-        self._bound = None
+        self._forget()
         seen = self._visible_items(planes, mask=True)
         for i, it in enumerate(self.items):
             m = it.material
@@ -899,36 +923,63 @@ class Renderer3D:
             tex.release()
             self._refl = None
 
+    def _forget(self) -> None:
+        """A new pass: other code has changed the textures and the state since the last material was set."""
+        self._bound = None               # (program, material, mirror) whose uniforms are set
+        self._units = [None] * 5         # the texture in each of a material's units
+        self._face = None                # which side is being left out
+
+    def _texture(self, unit: int, tex, default) -> None:
+        tex = _gl(tex, default)
+        if self._units[unit] is not tex:
+            self._units[unit] = tex
+            tex.use(unit)
+
     def _material_uniforms(self, prog, mat: Material) -> None:
-        key = (id(prog), id(mat), self._mirror_on)
+        mode = MODES[mat.alpha_mode]
+        # the shadow and depth passes look at a material's picture only to cut holes in it: solid ones are all alike
+        plain = prog is not self.main and mode != 1.0
+        key = (id(prog), mode, mat.double_sided) if plain else (id(prog), id(mat), self._mirror_on)
         if key == self._bound:              # items are sorted by material: neighbours share it
             return
         self._bound = key
-        mode = {"opaque": 0.0, "mask": 1.0, "blend": 2.0, "add": 3.0}[mat.alpha_mode]
-        _set(prog, "base_factor", mat.base_linear)
-        _set(prog, "mflags", (float(mat.alpha_cutoff), mode, 1.0 if mat.double_sided else 0.0,
-                             1.0 if mat.single_layer and mat.alpha_mode == "blend" else 0.0))
-        _set(prog, "uv_scale", (float(mat.uv_scale[0]), float(mat.uv_scale[1])))
-        _gl(mat.base_color_tex, self.white).use(0)
+        last = self._values.setdefault(id(prog), {})
+
+        def put(name, value):
+            # materials share most of their numbers, and a program keeps what it was given
+            if last.get(name) != value:
+                last[name] = value
+                _set(prog, name, value)
+
+        put("base_factor", mat.base_linear)
+        put("mflags", (float(mat.alpha_cutoff), mode, 1.0 if mat.double_sided else 0.0,
+                       1.0 if mat.single_layer and mat.alpha_mode == "blend" else 0.0))
+        if plain:
+            return
+        put("uv_scale", (float(mat.uv_scale[0]), float(mat.uv_scale[1])))
+        self._texture(0, mat.base_color_tex, self.white)
         if prog is self.main:
-            _set(prog, "emissive_factor", mat.emissive_linear)
-            _set(prog, "mparams", (float(mat.metallic), float(mat.roughness), float(mat.normal_scale),
-                               float(mat.occlusion_strength)))
-            _gl(mat.metal_rough_tex, self.white).use(1)
-            _gl(mat.normal_tex, self.flat).use(2)
-            _gl(mat.occlusion_tex, self.white).use(3)
-            _gl(mat.emissive_tex, self.white).use(4)
-            _set(prog, "refl_strength", float(mat.planar_reflection) if self._mirror_on else 0.0)
-            _set(prog, "fog_amount", float(mat.fog))
-            _set(prog, "rim", (*mat.rim_linear, float(mat.rim_power)))
+            put("emissive_factor", mat.emissive_linear)
+            put("mparams", (float(mat.metallic), float(mat.roughness), float(mat.normal_scale),
+                            float(mat.occlusion_strength)))
+            self._texture(1, mat.metal_rough_tex, self.white)
+            self._texture(2, mat.normal_tex, self.flat)
+            self._texture(3, mat.occlusion_tex, self.white)
+            self._texture(4, mat.emissive_tex, self.white)
+            put("refl_strength", float(mat.planar_reflection) if self._mirror_on else 0.0)
+            put("fog_amount", float(mat.fog))
+            put("rim", (*mat.rim_linear, float(mat.rim_power)))
 
     def _draw_item(self, prog, it: _Item, textures: bool, count: bool = True) -> None:
         ctx = self.ctx
-        if it.material.double_sided:
-            ctx.disable(ctx.CULL_FACE)
-        else:
-            ctx.enable(ctx.CULL_FACE)
-            ctx.cull_face = self._cull
+        face = "neither" if it.material.double_sided else self._cull
+        if face != self._face:
+            self._face = face
+            if face == "neither":
+                ctx.disable(ctx.CULL_FACE)
+            else:
+                ctx.enable(ctx.CULL_FACE)
+                ctx.cull_face = face
         self._material_uniforms(prog, it.material)
         prog["base"].value = it.base
         it.mesh.vao(prog).render(instances=it.count)
@@ -942,7 +993,7 @@ class Renderer3D:
         ctx.disable(ctx.CULL_FACE | ctx.BLEND)
         ctx.polygon_offset = (2.0, 4.0)
         self.instance_ssbo.bind_to_storage_buffer(2)
-        self._bound = None
+        self._forget()
         s = self.shadow_size
         casts = [m.casts_shadow and (not m.transparent or (m.alpha_mode == "blend" and m.alpha >= 0.5))
                  for m in (it.material for it in self.items)]
@@ -968,6 +1019,7 @@ class Renderer3D:
         ctx.disable(ctx.BLEND)
         self.frame_ubo.bind_to_uniform_block(0)
         self.instance_ssbo.bind_to_storage_buffer(2)
+        self._forget()
         for it in opaque:
             self._draw_item(self.prepass, it, textures=False)
         ctx.disable(ctx.DEPTH_TEST | ctx.CULL_FACE)
@@ -998,7 +1050,7 @@ class Renderer3D:
     # ------------------------------------------------------------------ data
     def _fit_cascades(self, view, aspect):
         cam = self.camera
-        near, far = cam.near, min(cam.far, self.shadow_distance)
+        near, far = max(cam.near, self.shadow_near), min(cam.far, self.shadow_distance)
         n = self.cascades
         lam = 0.75
         splits = []

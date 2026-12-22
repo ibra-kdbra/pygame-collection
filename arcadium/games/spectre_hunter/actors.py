@@ -700,6 +700,7 @@ class Poltergeist(Enemy):
         self.phased = False
         self.side = random.choice((-1, 1))
         self.rate = 1.0 + 0.1 * (g.diff - 1)
+        self.thing = 0                       # what it holds up, and then throws: a book, a bottle or a candlestick
 
     def on_hit(self, g, dirx):
         self.vx += dirx * 120
@@ -737,6 +738,7 @@ class Poltergeist(Enemy):
         if self.state == "float":
             if self.cd <= 0 and los and not self.phased and abs(self.x - p.cx) < 520 and not p.dead:
                 self.state, self.st = "wind", 0.0
+                self.thing = random.randint(0, 2)
                 g.audio.play("sh_warn", 0.4, pitch=0.7, cooldown=0.2)
         elif self.state == "wind":
             self.st += dt
@@ -757,7 +759,7 @@ class Poltergeist(Enemy):
         tf = clamp(dist / 360, 0.5, 1.2)
         vx = (tx - sx) / tf
         vy = (ty - sy) / tf - 0.5 * 800 * tf
-        g.eshots.append(EShot(sx, sy, vx, vy, "object", random.randint(0, 2)))
+        g.eshots.append(EShot(sx, sy, vx, vy, "object", self.thing))
         g.audio.play("whoosh", 0.4, pitch=1.1, cooldown=0.1)
 
     def draw(self, g, surf, off):
@@ -773,7 +775,7 @@ class Poltergeist(Enemy):
         g.glow(self.x, self.y, 80, (170, 120, 255), 0.35 if self.phased else 0.7)
         if self.state == "wind":
             g.glow(self.x + self.face * 6, self.y - 38, 50, (255, 230, 150), 0.9)
-            draw_object(surf, self.x + self.face * 6 + off[0], self.y - 40 + off[1] + math.sin(self.t * 12) * 2, self.t * 4, 1)
+            draw_object(surf, self.x + self.face * 6 + off[0], self.y - 40 + off[1] + math.sin(self.t * 12) * 2, self.t * 4, self.thing)
 
 
 def draw_object(surf, x, y, ang, variant):

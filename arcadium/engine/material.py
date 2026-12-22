@@ -26,10 +26,12 @@ renderer has a reflection plane at its height: wet roads, polished floors, water
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 ALPHA_MODES = ("opaque", "mask", "blend", "add")
 
 
+@lru_cache(maxsize=4096)                 # asked for the same few colours every frame
 def srgb_to_linear(c: float) -> float:
     c = c / 255.0
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4

@@ -1,6 +1,7 @@
 # Spectre Hunter remake
 
-**Phase 1 (Direction) is ready for review.** This is the fourth remake on the
+**Phase 1 (Direction) is approved; phase 2 (Rebuild) is ready for review** (see
+[Rebuild](#phase-2-rebuild) at the end). This is the fourth remake on the
 Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md) and [Dune Runner](dune-runner.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -207,3 +208,139 @@ engine's limit is 64 lights. No real GPU has run it yet.
   game still pass, and new tests pin positions and sizes.
 - **No stalls:** stages load ahead, and Endless grows without a hitch.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![The stage select, the six stages, both bosses and an Endless run, played in the engine window](media/spectre-hunter-rebuild.jpg)
+
+The game now runs on the engine in the engine window, from the stage select to the
+last frame of a run:
+
+- the six stages from the Direction phase, on their real maps;
+- the hunter, the four spectres and both bosses, posed by what they are doing;
+- every shot, beam, orb and lantern as a light that falls on what is near it;
+- Endless, on ground that is built as you run;
+- a first version of the HUD, the stage select and the touch buttons.
+
+The classic window (`arcadium --classic`) keeps the flat layers. Both windows run
+the same game logic, so stages, scores, best times, trophies, saves and daily
+challenges are shared.
+
+### How the game becomes a 3D scene
+
+The game works in the pixels of its tile map, 40 to a tile.
+`arcadium/games/spectre_hunter/view3d.py` reads them as metres, one tile to the
+metre, with everything the rules test on the play line z = 0.
+
+| Game value | In the 3D world |
+|---|---|
+| The camera's corner | The same 32 x 18 m of the stage, to a hundredth of a pixel. Wider and taller screens see more, never less |
+| The hunter's pose, aim, charge and oil | The figure in that pose, the blaster on the aim line, its glass and the belt lamp as bright as they are full |
+| A spectre's hit box | The figure, centred on it and filling it to within 3 px at every moment of its animation |
+| A bolt or a beam | Drawn just in front of the blaster's barrel, exactly over its place on the play line |
+| An orb | A ball of the size that hurts |
+| A crumbling floor | Loose slabs that shake and sink before they go, then fade back in just before they hold you again |
+
+One figure changed from the Direction pictures. The bat is an eighth bigger, turned a
+little more towards you, and has feet: with its wings folded it was up to 6 px smaller
+than the box that hurts, so it could hit you without touching you.
+
+### What warns you
+
+- **A shade about to charge** raises its arms under a mark, and dashes run along the
+  ground as far as the charge will reach, stopping at a wall or a ledge.
+- **A poltergeist** holds up what it will throw, in a glow of its own.
+- **The Pale Regent's pillars** show first as threads from above with a footprint that
+  fills. The pillar is then as wide as it hurts for as long as it hurts, and thins
+  away after.
+- **A boss about to dash** lights the floor it will cross, with arrows pointing the way.
+- **A sealed arena** hangs a curtain of light in the boss's colour on every tile that
+  blocks the way.
+
+### Loading
+
+- **Stages are made ahead of time**, on a background thread:
+  - the open stages while the stage select is up, the one under the cursor first;
+  - the next stage behind the results.
+- **They go to the graphics card a little at a time**, about 4 ms a frame, so the menu
+  stays smooth.
+- **If you are quicker**, the stage's name shows on the dark for a moment, and nothing
+  moves until the stage is there.
+- **On the development machine**, all six stages were ready 4 seconds after the select
+  opened, and starting one straight away took 2 seconds. The textures now paint in
+  about half the time they did.
+- **Endless** builds its ground twelve metres at a time, well past the edge of the
+  screen, and lets go of what is behind. A piece takes about 4 ms (9 at worst), one a
+  frame at most.
+
+### What changed in the game logic
+
+No rule or number changed. In `game.py`, these depend on the window:
+
+- **Pointer:** aiming, the stage cards and the on-screen buttons read the engine
+  window's own coordinates.
+- **Waiting:** nothing moves while a stage is still being made.
+
+One thing changed in both windows:
+
+- **The poltergeist's throw:** it now chooses what to throw when it picks it up, not
+  when it lets go. Before, it always held up a bottle, whatever it then threw.
+
+New tests:
+
+- **`tests/test_spectre_hunter_3d.py`:**
+  - the classic frame mapped onto the play line, and aiming back through it, on four
+    screen shapes;
+  - everyone drawn over their hit box through their whole animation, orbs at the size that hurts, and pillars as
+    wide as they hurt for as long as they hurt;
+  - loose slabs and the arena's seal on the tiles they belong to;
+  - the ground of a long Endless run, built a piece at a time from a sliding map,
+    matching the same course built in one go;
+  - a stage select and buttons that work with the mouse and touch;
+  - nothing moving until the stage is ready;
+  - the same seed and keys playing the same game in both windows, and the same daily
+    challenge.
+- **`tests/test_engine_3d.py`:** the new engine features below.
+
+### Engine work
+
+- **`engine/ahead.py`:** things made ahead of time on a background thread, and taken
+  when they are needed.
+- **Late uploads:** a `Mesh`, and a texture made with `textures.Later`, goes to the
+  graphics card when it is first drawn, so both can be made on another thread.
+- **Fading solid things:** a tint's alpha dissolves an opaque body, and its shadow with
+  it. The hunter's blink after a hit, the slabs and the bosses' vanishing use it.
+- **`Renderer3D.shadow_near`:** shadows can start at a distance, so a side view doesn't
+  spend a shadow map on the empty space in front of it.
+- **Less work a frame:** uniforms, textures and culling are only sent when they change.
+  This helps every engine game.
+- **Faster shapes and noise** in `mesh.py` and `procedural.py`, with the same results.
+
+### Performance
+
+- **CPU work:** the busiest moment tried, the Duchess with seven more spectres and
+  sixteen shots, takes 10 to 12 ms of Python a frame on the development machine, HUD
+  included. It was 14 to 16 ms before this phase's changes to the engine. A walk down
+  the street takes a little less.
+- **Draws:** up to about 180 things in view, drawn again into the shadow map and the
+  mirrored floor.
+- **Not yet measured on real hardware.** The development machine has no GPU, so the
+  60 fps target still has to be checked on a real one; LOCAL_TESTING.md has the steps.
+  Python takes more of each frame here than in the first three remakes, so the
+  Playtest phase will look at it again.
+
+### Left for later phases
+
+- **Feel:**
+  - 3D sparks, dust, smoke and splinters (the classic bursts for now, drawn over the
+    picture);
+  - spectres that burst or fade as they die;
+  - sound for each place, the blaster and the spectres;
+  - camera kicks and gamepad rumble.
+- **Interface:** the full HUD with motion, the stage menu with pictures of the places,
+  start and end panels, results and the launcher's cover.
+- **Playtest:**
+  - bots measuring how each stage plays;
+  - Endless, which reaches full difficulty in about a minute, and kills that score
+    nothing;
+  - the ladders of the built maps, whose every rung counts as a ladder's top.

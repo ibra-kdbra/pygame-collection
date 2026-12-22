@@ -69,6 +69,55 @@ def test_transformed_mesh_moves_and_keeps_its_winding_when_mirrored():
     assert ((face * centre).sum(axis=1) > 0).all()
 
 
+def test_moving_a_mesh_is_the_same_whichever_way_it_is_worked_out():
+    d = mesh.torus(0.5, 0.2, 12, 8)
+    moved = d.transformed(m3.translate(3, -2, 1))
+    turned = d.transformed(m3.translate(3, -2, 1) @ m3.rotate_y(1e-9))           # too small to matter, not a plain move
+    assert np.allclose(moved.positions, turned.positions, atol=1e-6)
+    assert np.allclose(moved.normals, turned.normals, atol=1e-6) and np.array_equal(moved.indices, turned.indices)
+    assert moved.positions is not d.positions and np.allclose(d.positions.mean(axis=0), 0, atol=0.05)
+
+
+def test_things_are_made_once_ahead_of_time():
+    import threading
+
+    from arcadium.engine.ahead import Ahead
+
+    made, gate = [], threading.Event()
+
+    def make(name, wait=False):
+        def go():
+            if wait:
+                gate.wait(20)
+            made.append(name)
+            return name.upper()
+        return go
+
+    ahead = Ahead()
+    ahead.ask("a", make("a", wait=True))
+    ahead.ask("b", make("b"))
+    ahead.ask("a", make("again"))                                  # asked for twice, made once
+    assert not ahead.ready("a") and not ahead.ready("b") and not ahead.ready("never asked for")
+    assert ahead.get("c", make("c")) == "C" and made == ["c"]        # its turn hadn't come: made here and now
+    gate.set()
+    assert ahead.get("b") == "B" and ahead.get("a") == "A"
+    assert sorted(made) == ["a", "b", "c"] and ahead.ready("a")
+
+    def broken():
+        raise RuntimeError("out of paint")
+
+    ahead.ask("d", broken)
+    with pytest.raises(RuntimeError, match="out of paint"):          # told to whoever wants it
+        ahead.get("d")
+    assert ahead.drop("a") == "A" and not ahead.ready("a")
+    with pytest.raises(KeyError):
+        ahead.get("a")
+
+    calm = Ahead(threaded=False)                                   # tests and screenshots: nothing until it is needed
+    calm.ask("e", make("e"))
+    assert "e" not in made and calm.ready("e") and calm.get("e") == "E"
+
+
 # ---------------------------------------------------------------------------- lighting maths (no GPU)
 def test_uniform_sky_gives_the_same_irradiance_everywhere():
     sh = project_sh(np.full((32, 64, 3), 0.5, np.float32))
@@ -171,6 +220,16 @@ def test_box_casts_a_shadow_on_the_ground(gpu):
     x = int((px[0] * 0.5 + 0.5) * SIZE[0])
     y = int((0.5 - px[1] * 0.5) * SIZE[1])
     assert with_box[y, x].sum() < without[y, x].sum() * 0.75
+    # told that nothing stands close to the camera, it spends the whole map on what does
+    r = gpu["r"]
+    try:
+        r.shadow_near, r.shadow_distance = 5.0, 10.0
+        near = _render(gpu, cam, [lambda r: r.draw(ground, grey),
+                                  lambda r: r.draw(cube, grey, m3.translate(0, 1.5, 0))], ssao=False)
+        assert near[y, x].sum() < without[y, x].sum() * 0.75
+        assert r._cascades[0][3] < 0.05                              # metres a texel, on a 512 map
+    finally:
+        r.shadow_near, r.shadow_distance = 0.0, 120.0
     far = (SIZE[0] - 8, 8)                                              # open ground, no shadow
     assert abs(with_box[far[1], far[0]].sum() - without[far[1], far[0]].sum()) < 12
 
@@ -501,3 +560,76 @@ def test_fog_can_begin_beyond_the_play_space(gpu):
                       [SIZE[1] // 2, SIZE[0] // 2, 0] for start in (0.0, 40.0)] for z in (-20, -110))
         assert near[1] > near[0] + 30                                        # clear up to the start
         assert far[1] > far[0] and far[1] < near[1] - 60                     # and still swallowed beyond it
+
+
+def test_a_solid_thing_fades_by_dissolving(gpu):
+    """A tint's alpha leaves out that share of a solid thing's pixels, and of its shadow's; at 1 it is whole."""
+    wall = _mesh(gpu, "wall", mesh.box(3, 3, 0.1))
+    cam = _cam(position=(0, 0, 5), target=(0, 0, 0), fov=30)
+    lit = Material(base_color=(0, 0, 0), roughness=1.0, emissive=(255, 0, 0))
+    back = Material(base_color=(0, 0, 0), roughness=1.0, emissive=(0, 0, 255))
+    shown = []
+    for alpha in (1.0, 0.75, 0.3, 0.0):
+        img = _render(gpu, cam, [lambda r: r.draw(wall, back, m3.translate(0, 0, -2)),
+                                 lambda r, a=alpha: r.draw(wall, lit, tint=(1.0, 1.0, 1.0, a))], ssao=False)
+        mid = img[20:-20, 70:-70]
+        shown.append((mid[..., 0] > mid[..., 2]).mean())
+    assert shown == [1.0, pytest.approx(0.75, abs=0.06), pytest.approx(0.3, abs=0.06), 0.0]
+
+
+def test_meshes_and_textures_go_to_the_gpu_when_first_drawn(gpu):
+    from arcadium.engine import textures
+
+    ctx = gpu["win"].ctx
+    paint = np.zeros((8, 8, 4), np.uint8)
+    paint[..., 1] = paint[..., 3] = 255
+    later = textures.Later(ctx, paint, name="green")
+    wall = mesh.Mesh(ctx, mesh.box(3, 3, 0.1))
+    never = mesh.Mesh(ctx, mesh.box())
+    assert not later.uploaded and not wall.uploaded and wall.radius > 0
+    cam = _cam(position=(0, 0, 5), target=(0, 0, 0), fov=30)
+    mat = Material(base_color=(255, 255, 255), base_color_tex=later, roughness=1.0)
+    img = _render(gpu, cam, [lambda r: r.draw(wall, mat)])
+    r, g, b = img[SIZE[1] // 2, SIZE[0] // 2]
+    assert g > r + 20 and g > b + 20 and later.uploaded and wall.uploaded
+    for thing in (later, wall, never):                             # never drawn: nothing to give back
+        thing.release()
+
+
+def test_a_material_is_never_left_with_the_last_ones_look(gpu):
+    """Uniforms and textures are only sent when they change: every order of materials must look the same."""
+    from arcadium.engine import textures
+
+    ctx = gpu["win"].ctx
+    paint = np.full((4, 4, 4), 255, np.uint8)
+    paint[..., 0] = 0
+    cyan = textures.from_array(ctx, paint, name="cyan")
+    ball = _mesh(gpu, "ball", mesh.sphere(1.0, 48, 24))
+    cam = _cam(position=(0, 0, 12), target=(0, 0, 0), fov=40)
+    looks = [Material(base_color=(200, 40, 40), roughness=0.3), Material(base_color_tex=cyan, roughness=0.9),
+             Material(base_color=(10, 10, 10), emissive=(40, 200, 40), double_sided=True),
+             Material(base_color=(200, 200, 200), metallic=1.0, roughness=0.2, uv_scale=(3.0, 2.0)),
+             Material(base_color=(90, 90, 200), alpha=0.5, alpha_mode="blend", rim=(255, 255, 0), rim_strength=1.0)]
+    at = [m3.translate(-5 + 2.5 * i, 0, 0) for i in range(5)]
+    alone = sum(_render(gpu, cam, [lambda r, i=i: r.draw(ball, looks[i], at[i])], ssao=False)
+                * _column(i) for i in range(5))
+    for order in ((0, 1, 2, 3, 4), (4, 2, 0, 3, 1), (3, 4, 1, 0, 2)):
+        fresh = [Material(**{k: getattr(m, k) for k in m.__dataclass_fields__}) for m in looks]
+        img = _render(gpu, cam, [lambda r, i=i, f=fresh: r.draw(ball, f[i], at[i]) for i in order], ssao=False)
+        inside = np.abs(img - alone)[:, :, :].max(axis=2)
+        assert (inside > 24).mean() < 0.01, order
+    cyan.release()
+
+
+def _column(i):
+    """A mask over the fifth of the picture that ball ``i`` stands in."""
+    w = SIZE[0]
+    p = m3.transform_points(_proj_view(_cam(position=(0, 0, 12), target=(0, 0, 0), fov=40)), [(-5 + 2.5 * i, 0, 0)])[0]
+    x, half = (p[0] * 0.5 + 0.5) * w, 1.25 / 2.5 * w * (2.5 / (2 * 12 * math.tan(math.radians(20)) * SIZE[0] / SIZE[1]))
+    cols = np.arange(w)
+    mask = (cols >= round(x - half)) & (cols < round(x + half))
+    if i == 0:
+        mask |= cols < round(x)
+    if i == 4:
+        mask |= cols >= round(x)
+    return mask[None, :, None]

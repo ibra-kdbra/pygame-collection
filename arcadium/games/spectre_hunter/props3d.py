@@ -80,6 +80,22 @@ def gate_bars() -> Build:
     return b
 
 
+def seal() -> Build:
+    """One tile of the light that seals a boss's arena: strands from its foot to its top, a turning ring and the rune
+    inside it. Stacked, they hang as one curtain from floor to ceiling; it takes its colour from the boss."""
+    b = Build()
+    for x, z, w in ((-0.34, 0.5, 0.03), (0.0, 0.2, 0.042), (0.34, 0.5, 0.03), (-0.17, -0.9, 0.024), (0.17, -0.9, 0.024)):
+        b.tube("seal", [(0.0, w, w), (0.5, w * 1.5, w * 1.5), (1.0, w, w)], x, 0, z, 6)
+    face = m3.rotate_x(math.pi / 2)
+    b.add("rune", mesh.torus(0.27, 0.022, 28, 6).transformed(face), m3.translate(0, 0.5, 0.9))
+    for k in range(3):
+        a = math.pi / 2 + k * math.tau / 3
+        p, q = (0.25 * math.cos(a), 0.5 + 0.25 * math.sin(a)), (0.25 * math.cos(a + math.tau / 3),
+                                                              0.5 + 0.25 * math.sin(a + math.tau / 3))
+        b.rod("rune", (*p, 0.9), (*q, 0.9), 0.016, sides=5)
+    return b
+
+
 def portal() -> mesh.MeshData:
     """The light standing in an open gate."""
     return fan([(x, y + 0.1) for x, y in arch_points(1.7, 3.0, 2.0, 14, 0.7)], -0.12)

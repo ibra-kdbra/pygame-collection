@@ -243,6 +243,17 @@ Progress is recorded below as each phase lands.
     - round lofts from a list of radii (`mesh.ring`, `mesh.tube`).
 
   Tests: `tests/test_spectre_hunter_art.py`, and the engine features in `tests/test_engine_3d.py`.
+- **Spectre Hunter, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/spectre-hunter.md](remakes/spectre-hunter.md#phase-2-rebuild)). The classic window keeps its flat layers, and both share the game logic.
+  - `games/spectre_hunter/view3d.py` reads the game's tile map at 40 px to the metre: everyone and everything that hurts is drawn where the game tests it. `games/spectre_hunter/hud3d.py` is the HUD, the stage select and the touch buttons.
+  - `stage3d.py` builds a stage's ground in pieces, and an Endless course twelve metres at a time.
+  - New in the engine:
+    - things made ahead of time on a background thread (`engine/ahead.py`), with meshes and textures (`textures.Later`) that go to the GPU when they are first drawn;
+    - a tint's alpha dissolves solid things and their shadows (`Renderer3D.draw`, `draw_instanced`);
+    - shadows that start at a distance (`Renderer3D.shadow_near`);
+    - uniforms, textures and culling are only sent when they change;
+    - faster shapes and noise, with the same results.
+
+  Tests: `tests/test_spectre_hunter_3d.py`, and the engine features in `tests/test_engine_3d.py`. Screenshots of the stages: `python tools/spectre_hunter_shots.py`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

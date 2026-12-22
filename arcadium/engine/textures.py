@@ -134,6 +134,39 @@ def from_array(ctx, rgba: np.ndarray, *, srgb: bool = True, mipmaps: bool = True
     return Texture(tex, linear=srgb, mipmaps=mipmaps, name=name)
 
 
+class Later:
+    """A texture whose picture is ready but not on the GPU yet: it goes up the first time something draws with it.
+
+    Takes ``from_array``'s arguments. Making one uses no OpenGL, so textures can be painted ahead of time on
+    another thread, and materials can hold them straight away.
+    """
+
+    def __init__(self, ctx, rgba: np.ndarray, **kw):
+        self.ctx = ctx
+        self.name = kw.get("name", "")
+        self._waiting = (rgba, kw)
+        self._texture: Texture | None = None
+
+    @property
+    def uploaded(self) -> bool:
+        return self._waiting is None
+
+    def upload(self) -> None:
+        """Send it to the GPU now, if it isn't there yet."""
+        if self._texture is None:
+            rgba, kw = self._waiting
+            self._texture, self._waiting = from_array(self.ctx, rgba, **kw), None
+
+    @property
+    def gl(self):
+        self.upload()
+        return self._texture.gl
+
+    def release(self) -> None:
+        if self._texture is not None:
+            self._texture.release()
+
+
 def from_surface(ctx, surface, **kw) -> Texture:
     """Upload a pygame surface (the bridge uses this for legacy frames)."""
     return from_array(ctx, surface_to_rgba(surface), **kw)

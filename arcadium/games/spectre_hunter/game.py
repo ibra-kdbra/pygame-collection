@@ -88,6 +88,16 @@ class SpectreHunter(GameScene):
         self.diff = 1.0
         self.speed = 1.0
         self._define_sounds()
+        self.view = None                    # the engine window's 3D stages (view3d)
+        self.view_size = (WIDTH, HEIGHT)    # pointer coordinates: the classic frame or UI pixels
+        host = getattr(app, "engine", None)
+        if host is not None:
+            from .view3d import SpectreView
+
+            self.native = True
+            self.toast_corner = True        # trophy notices bottom-left, clear of the hearts and the score
+            self.view_size = host.gfx.ui_size
+            self.view = SpectreView(host, self)
         if self.endless:
             self.start_endless()
         else:
@@ -97,6 +107,18 @@ class SpectreHunter(GameScene):
             else:
                 self.cursor = min(self.unlocked, len(L.STAGES)) - 1
                 self.music = self.info.music
+                if self.view is not None:
+                    self.view.browse(self.cursor, self.unlocked)
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the stage in 3D and its HUD, or the stage select (``view3d``)."""
+        self.view_size = gfx.ui_size
+        self.view.draw(gfx)
 
     # ------------------------------------------------------------------ save data
     @property
@@ -131,16 +153,17 @@ class SpectreHunter(GameScene):
         t = e.type
         if t in (pygame.FINGERDOWN, pygame.FINGERMOTION):
             self._saw_finger = True
-            self.pointers[("f", e.finger_id)] = Input.finger_pos(e)
+            w, h = self.view_size
+            self.pointers[("f", e.finger_id)] = Input.finger_pos(e) if self.view is None else (e.x * w, e.y * h)
         elif t == pygame.FINGERUP:
             self.pointers.pop(("f", e.finger_id), None)
         elif t == pygame.MOUSEBUTTONDOWN and e.button == 1:
             if getattr(e, "touch", False) and self._saw_finger:
                 return
-            self.pointers["m"] = e.pos
+            self.pointers["m"] = self.input.mouse_pos
         elif t == pygame.MOUSEMOTION and "m" in self.pointers:
             if not (getattr(e, "touch", False) and self._saw_finger):
-                self.pointers["m"] = e.pos
+                self.pointers["m"] = self.input.mouse_pos
         elif t == pygame.MOUSEBUTTONUP and e.button == 1:
             self.pointers.pop("m", None)
         elif t == pygame.WINDOWFOCUSLOST:
@@ -156,13 +179,17 @@ class SpectreHunter(GameScene):
             return True
         return False
 
-    @staticmethod
-    def _btn_at(pos):
+    def _btn_at(self, pos):
         x, y = pos
+        buttons, slack = BUTTONS, 10
+        if self.view is not None:
+            from .hud3d import buttons as placed
+
+            buttons, slack = placed(self.view_size), 15
         best, bd = None, 1e9
-        for name, (cx, cy, r, _) in BUTTONS.items():
+        for name, (cx, cy, r, _) in buttons.items():
             d = math.hypot(x - cx, y - cy)
-            if d <= r + 10 and d < bd:
+            if d <= r + slack and d < bd:
                 best, bd = name, d
         return best
 
@@ -196,7 +223,10 @@ class SpectreHunter(GameScene):
         c.fire_held = inp.held("action") or "fire" in bh or self.area_fire
         if self.area_fire and self.player is not None:
             sx, sy = self.player.shoulder_world()
-            wx, wy = self.area_pos[0] + self.cam.x, self.area_pos[1] + self.cam.y
+            if self.view is not None:
+                wx, wy = self.view.pick(self.area_pos)
+            else:
+                wx, wy = self.area_pos[0] + self.cam.x, self.area_pos[1] + self.cam.y
             if math.hypot(wx - sx, wy - sy) > 36:
                 c.aim = math.atan2(wy - sy, wx - sx)
         return c
@@ -207,7 +237,7 @@ class SpectreHunter(GameScene):
         self.theme = theme_name
         m.meta["theme"] = theme_name
         m.set_drawer(art.draw_tile, chunk_px=480)
-        self.scenery = art.Scenery(theme_name)
+        self.scenery = art.Scenery(theme_name) if self.view is None else None
         self.enemies: list = []
         self.bolts: list = []
         self.beams: list = []
@@ -297,10 +327,13 @@ class SpectreHunter(GameScene):
         self.focus_y = floor_y - 120
         self.cam_floor = self.cam.x
         self._prerender()
+        if self.view is not None:
+            self.view.enter()
 
     def _prerender(self):
-        """Bake every tile chunk now so scrolling never hitches."""
-        self.m.prewarm()
+        """Bake every tile chunk now so scrolling never hitches (the engine window builds its own terrain)."""
+        if self.view is None:
+            self.m.prewarm()
 
     def _make_lights(self):
         th = art.THEMES[self.theme]
@@ -360,6 +393,8 @@ class SpectreHunter(GameScene):
         self.cam.snap(self.player.cx, self.player.feet - 120)
         self.focus_y = self.player.feet - 120
         self.max_cam_x = self.cam.x
+        if self.view is not None:
+            self.view.enter()
 
     def _place(self, rows, col0):
         m = self.m
@@ -753,6 +788,8 @@ class SpectreHunter(GameScene):
         if self.state == "select":
             self._update_select(dt)
             return
+        if self.view is not None and not self.view.loaded:
+            return                          # the stage is still being made: nothing moves until it shows
         self._pointer_frame()
         self.banner_t += dt
         self.fade = max(0.0, self.fade - dt * 2.2)
@@ -1025,6 +1062,10 @@ class SpectreHunter(GameScene):
 
     # ------------------------------------------------------------------ stage select
     def _card_rect(self, i):
+        if self.view is not None:
+            from .hud3d import press_rect
+
+            return press_rect(i, self.view_size)
         col, row = i % 3, i // 3
         w, h, gap = 372, 238, 24
         x0 = (WIDTH - (3 * w + 2 * gap)) // 2

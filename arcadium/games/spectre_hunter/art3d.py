@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
@@ -127,6 +128,17 @@ def environment(ctx, look: Look, size=(1024, 512), samples: int = 64):
 
 
 # ---------------------------------------------------------------------------- building
+@lru_cache(maxsize=512)
+def _tube(profile: tuple, sides: int, caps: bool = True, turn: float = 0.0) -> mesh.MeshData:
+    """The same few tubes come up again and again (every spike, every rung): made once, then moved into place."""
+    return mesh.tube(profile, sides, caps, turn)
+
+
+@lru_cache(maxsize=64)
+def _ball(r: float, seg: int) -> mesh.MeshData:
+    return mesh.sphere(r, seg, max(6, seg // 2))
+
+
 class Build:
     """Collects boxes, roofs, tubes and other pieces by material name, then merges each into one mesh."""
 
@@ -155,10 +167,10 @@ class Build:
         self.add(mat, box, m3.translate(*((a + b) / 2)) @ m3.rotate_z(math.atan2(-v[0], v[1])))
 
     def tube(self, mat: str, profile, x=0.0, y=0.0, z=0.0, sides: int = 8, turn: float = 0.0, caps=True) -> None:
-        self.add(mat, mesh.tube(profile, sides, caps, turn), m3.translate(x, y, z))
+        self.add(mat, _tube(tuple(profile), sides, caps, turn), m3.translate(x, y, z))
 
     def ball(self, mat: str, r: float, x, y, z, seg: int = 12) -> None:
-        self.add(mat, mesh.sphere(r, seg, max(6, seg // 2)), m3.translate(x, y, z))
+        self.add(mat, _ball(r, seg), m3.translate(x, y, z))
 
     def rod(self, mat: str, a, b, r: float, r1: float | None = None, sides: int = 6) -> None:
         """A round bar between two points (tapering to ``r1``)."""
@@ -166,7 +178,7 @@ class Build:
         v = b - a
         n = float(np.linalg.norm(v))
         r1 = r if r1 is None else r1
-        self.add(mat, mesh.tube([(0, r, r), (n, r1, r1)], sides), m3.translate(*a) @ aim_y(v / max(n, 1e-9)))
+        self.add(mat, _tube(((0, r, r), (n, r1, r1)), sides), m3.translate(*a) @ aim_y(v / max(n, 1e-9)))
 
     def roof(self, mat: str, gable: str, x0, x1, y, z0, z1, h: float, along_x: bool, over: float = 0.3) -> None:
         """A pitched roof on a box from (x0, z0) to (x1, z1) at height ``y``: its ridge runs along x or towards
@@ -204,13 +216,21 @@ class Build:
 
 def aim_y(d) -> np.ndarray:
     """A turn that points the +y axis along the unit vector ``d``."""
-    d = np.asarray(d, float)
-    helper = np.array([0.0, 0.0, 1.0]) if abs(d[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
-    x = np.cross(d, helper)
-    x /= np.linalg.norm(x)
-    m = np.eye(4, dtype=np.float32)
-    m[:3, 0], m[:3, 1], m[:3, 2] = x, d, np.cross(x, d)
-    return m
+    return lay((0.0, 0.0, 0.0), d)
+
+
+def lay(a, d) -> np.ndarray:
+    """The matrix that stands the +y axis along the unit vector ``d`` at the point ``a``. (Plain arithmetic: every
+    limb and ribbon of every figure goes through it each frame.)"""
+    x, y, z = float(d[0]), float(d[1]), float(d[2])
+    if abs(z) < 0.9:                                        # d x (0, 0, 1)
+        n = math.hypot(x, y)
+        p, q, r = y / n, -x / n, 0.0
+    else:                                                   # d x (1, 0, 0)
+        n = math.hypot(y, z)
+        p, q, r = 0.0, z / n, -y / n
+    return np.array([[p, x, q * z - r * y, a[0]], [q, y, r * x - p * z, a[1]], [r, z, p * y - q * x, a[2]],
+                     [0.0, 0.0, 0.0, 1.0]], np.float32)
 
 
 # ---------------------------------------------------------------------------- terrain from the tile map
