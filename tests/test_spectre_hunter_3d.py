@@ -14,7 +14,7 @@ import pytest
 
 from arcadium.games.base import by_id
 from arcadium.games.spectre_hunter import actors as A
-from arcadium.games.spectre_hunter import art3d, cast3d, hud3d, stage3d
+from arcadium.games.spectre_hunter import art3d, cast3d, hud3d, menu3d, stage3d
 from arcadium.games.spectre_hunter import game as sh
 from arcadium.games.spectre_hunter import levels as L
 from arcadium.games.spectre_hunter.surfaces3d import Surfaces
@@ -56,7 +56,7 @@ def test_every_screen_shape_shows_at_least_the_classic_frame(size):
 
 @pytest.mark.parametrize("size", SHAPES)
 def test_cards_and_buttons_fit_every_screen(size):
-    cards = [pygame.Rect(hud3d.press_rect(i, size)) for i in range(6)]
+    cards = [pygame.Rect(menu3d.press_rect(i, size)) for i in range(6)]
     screen = pygame.Rect(0, 0, *map(int, size))
     assert all(screen.contains(c) for c in cards) and all(c.collidelist(cards[i + 1:]) < 0 for i, c in enumerate(cards))
     spots = hud3d.buttons(size)
@@ -264,12 +264,12 @@ def test_the_mouse_picks_a_card_and_presses_the_buttons_it_sees(staged):
         pos = (round(x * k), round(y * k))
         pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN if down else pygame.MOUSEBUTTONUP, pos=pos, button=1, touch=False))
 
-    x, y, w, h = hud3d.card_rect(4, g.view_size)
+    x, y, w, h = menu3d.card_rect(4, g.view_size)
     press(x + w / 2, y + h / 2)
     app.step(1)
     assert g.state == "select"                                    # locked
     press(0, 0, False)
-    x, y, w, h = hud3d.card_rect(1, g.view_size)
+    x, y, w, h = menu3d.card_rect(1, g.view_size)
     press(x + w / 2, y + h / 2)
     app.step(1)
     assert g.state == "play" and g.stage_idx == 1
@@ -1073,3 +1073,302 @@ def test_a_boss_fight_is_the_same_in_both_windows(app, engine_app):
         return out, random.random()
 
     assert run(app) == run(engine_app)
+
+
+# ---------------------------------------------------------------- interface: the menu, the HUD, the ends, the cover
+@pytest.mark.parametrize("size", SHAPES)
+def test_the_stage_menu_fits_every_screen(size):
+    screen = pygame.Rect(0, 0, *map(int, size))
+    cards = [menu3d.press_rect(i, size) for i in range(len(L.STAGES))]
+    panel, play = menu3d.as_rect(menu3d.panel_rect(size)), menu3d.as_rect(menu3d.play_rect(size))
+    assert screen.contains(panel) and panel.contains(play) and panel.collidelist(cards) < 0
+    assert panel.bottom < size[1] - 60                                    # room for the key hints under it
+
+
+def test_every_place_has_its_picture_and_every_stage_its_map():
+    for i, spec in enumerate(L.STAGES):
+        w, h = pygame.image.load(menu3d.FOLDER / f"{spec['theme']}.jpg").get_size()
+        assert w == 2 * h >= 1280
+        surf, marks = menu3d.chart(i)
+        kinds = [what for what, _u, _v in marks]
+        assert surf.get_size() == menu3d.MAP_SIZE and pygame.surfarray.array3d(surf).std() > 8
+        assert kinds.count("start") == kinds.count("exit") == 1 and kinds.count("lantern") >= 2
+        assert ("boss" in kinds) == bool(spec["boss"]) and all(0 < u < 1 and 0 < v < 1 for _w, u, v in marks)
+
+
+def test_a_picture_fills_its_card_without_stretching():
+    class Picture:
+        size = (1280, 640)
+
+    for w, h, zoom in ((570, 284, 1.0), (1920, 1080, 1.0), (300, 284, 1.1), (900, 200, 1.0)):
+        u0, v0, u1, v1 = menu3d.cover(Picture, 0, 0, w, h, zoom, (0.7, 0.2))
+        assert 0 <= u0 < u1 <= 1 + 1e-9 and 0 <= v0 < v1 <= 1 + 1e-9
+        assert (u1 - u0) * 1280 / w == pytest.approx((v1 - v0) * 640 / h)
+
+
+def test_the_chosen_place_stands_behind_the_menu(staged):
+    app, look = staged
+    app.storage.game_data("spectre_hunter")["unlocked"] = 3
+    app.launch(by_id("spectre_hunter"), "Story")
+    g = app.current_game
+    v, menu = g.view, g.view.menu
+    g.cursor = 1
+    for _ in range(3):
+        g.time += 0.1
+        calls = look(g)
+    assert v.dressed == 1 and len(calls) > 40 and menu.live == 1.0
+    g.cursor = 5                                                          # not open yet: only its picture, darkened
+    for _ in range(12):
+        g.time += 0.1
+        look(g)
+    assert menu.shown == 5 and menu.live == 0.0 and v.dressed == 1
+    x, y, w, h = menu3d.card_rect(5, g.view_size)
+    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(round((x + 40) / 3), round((y + 40) / 3)), button=1, touch=False))
+    app.step(1)
+    assert g.state == "select" and menu.refused[0] == 5 and menu.refused[1] < 0.2      # it shakes its head
+    g.cursor = 2
+    px, py = menu.play_rect().center
+    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=(0, 0), button=1, touch=False))
+    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(round(px / 3), round(py / 3)), button=1, touch=False))
+    app.step(1)
+    assert g.state == "play" and g.stage_idx == 2                          # the Play button starts the chosen one
+
+
+def _hud(app, look, stage=0, mode="Story"):
+    """A stage with nobody about, the HUD drawn once."""
+    g = _play(app, stage, mode)
+    g.enemies = [e for e in g.enemies if e.kind == "boss"]
+    g.view.hud.tips_done.update(hud3d.TIPS)
+    look(g)
+    return g, g.view.hud
+
+
+def test_hearts_break_and_mend_and_the_last_one_warns(staged):
+    app, look = staged
+    g, hud = _hud(app, look)
+    p = g.player
+    assert hud.hp == sh.MAX_HP and not hud.broke
+    p.inv = 0.0
+    g.hurt_player(1, p.cx + 10, "wisp")
+    look(g)
+    assert set(hud.broke) == {4} and hud.hurt_t < 0.1
+    for _ in range(70):                                                    # every frame of it, past its end
+        g.time += 1 / 60
+        look(g)
+    assert not hud.broke
+    p.hp += 1
+    look(g)
+    assert set(hud.mended) == {4}
+    beats = {round(hud.beat(), 2) for hud.t in np.linspace(0, 1, 30)}
+    assert len(beats) > 8 and min(beats) >= 0 and max(beats) <= 1
+    g.view.fresh()                                                         # another stage: nothing left over
+    assert not hud.mended and hud.hp is None
+
+
+def test_motes_fly_to_where_they_count(staged):
+    app, look = staged
+    for mode in ("Story", "Endless"):
+        g, hud = _hud(app, look, mode=mode)
+        p = g.player
+        for k in range(3):
+            g.collect_mote(A.Mote(p.cx + 9 * k, p.cy))
+        look(g)
+        assert g.motes_got == 3 and len(hud.flying) == 3
+        for _ in range(8):
+            g.time += 0.1
+            look(g)
+        assert not hud.flying and hud.oil.value > 0.03
+    app.settings["reduced_motion"] = True
+    g.collect_mote(A.Mote(p.cx, p.cy))
+    assert not hud.flying and hud.beat() == 0.5
+
+
+def test_a_lantern_lights_on_the_line_and_the_score_counts_up(staged):
+    app, look = staged
+    g, hud = _hud(app, look)
+    g.lanterns[1]["lit"] = True
+    g.score = 500
+    look(g)
+    assert set(hud.lit) == {1} and 0 <= hud.score.value < 500
+    for _ in range(20):
+        g.time += 0.1
+        look(g)
+    assert hud.score.value == pytest.approx(500, abs=1)
+
+
+def test_a_boss_is_announced_and_its_bar_trails_the_damage(staged):
+    app, look = staged
+    g, hud = _hud(app, look, 2)
+    assert hud.boss_t == 0 and hud.banner is None
+    g._seal_arena()
+    look(g)
+    assert hud.banner[0] == "The Mourning Duchess" and not g.floaters.items
+    g.time += 0.1
+    look(g)
+    boss = g.boss
+    boss.inv = 0.0
+    boss.hurt(g, 10, 1)
+    look(g)
+    assert hud.boss_lag == 1.0 > hud.boss_hp.target == pytest.approx(28 / 38)
+    for _ in range(20):
+        g.time += 0.1
+        look(g)
+    assert hud.boss_lag == pytest.approx(28 / 38, abs=0.01) == pytest.approx(hud.boss_hp.value, abs=0.02)
+    boss.hp, boss.dying, boss.dead = 0, 3.0, True
+    g.on_boss_dead(boss)
+    look(g)
+    assert hud.banner[0] == "The gate opens" and not any(f[2] == "The gate opens" for f in g.floaters.items)
+    g.view.fresh()
+    boss.engaged = False                                                   # it waits again: a full bar next time
+    look(g)
+    assert hud.boss_hp.value == 1.0 and hud.boss_t == 0.0
+
+
+def test_hints_teach_each_thing_twice_and_show_the_device_in_use(staged):
+    app, look = staged
+    data = app.storage.game_data("spectre_hunter")
+    for run in range(3):
+        g = _play(app, 0)
+        hud, p = g.view.hud, g.player
+        g.enemies = [A.Wisp(g, p.cx + 300, p.cy - 90)]
+        look(g)
+        assert (hud.tip is not None and hud.tip[0] == "shoot") == (run < 2)
+        assert data["tips"] == {"shoot": min(2, run + 1)}
+    data["tips"] = "nonsense"                                              # a damaged save starts again
+    g = _play(app, 0)
+    g.enemies = [A.Wisp(g, g.player.cx + 300, g.player.cy - 90)]
+    look(g)
+    assert data["tips"] == {"shoot": 1}
+    assert [hud3d.tip_key("shoot", d) for d in ("keyboard", "gamepad", "touch", "mouse")] == ["Space", "A", "Fire", "Click"]
+    assert hud3d.tip_key("light", "keyboard") == ""
+    for device, prompt in (("keyboard", "Press any key to start"), ("gamepad", "Press any button to start"),
+                           ("touch", "Tap anywhere to start"), ("mouse", "Click to start")):
+        assert hud3d.control_hints(device)[1] == prompt
+
+
+def test_endless_marks_each_hundred_metres_and_a_new_best(staged):
+    app, look = staged
+    app.storage.submit("spectre_hunter", 150, "Endless", True)
+    g, hud = _hud(app, look, mode="Endless")
+    assert hud.best_at_start == 150 and not hud.beat_best
+    g.max_x = g.start_x + 120 * sh.T
+    g.score = 120
+    look(g)
+    assert hud.mile == 1 and not hud.beat_best
+    g.score = 160
+    look(g)
+    assert hud.beat_best and hud.best_t < 0.1
+
+
+def test_what_puts_the_lantern_out_gives_the_end_its_title(app):
+    def hurt(stage, act):
+        g = _classic(app, stage)
+        g.player.inv, g.ended_by = 0.0, ""
+        act(g, g.player)
+        return g.ended_by
+
+    def meet(cls):
+        def act(g, p):
+            e = cls(g, p.cx, p.cy)
+            e.active = True
+            e.update = lambda *_: None                                    # it stays on the hunter
+            g.enemies = [e]
+            g._update_actors(1e-4)
+        return act
+
+    def shot(kind):
+        def act(g, p):
+            g.eshots = [A.EShot(p.cx, p.cy, 0.0, 0.0, kind, 0)]
+            g._update_shots(1e-4)
+        return act
+
+    def fall(g, p):
+        p.b.y = g.m.height + 100
+        g._player_bounds(1e-4)
+
+    def spikes(g, p):
+        c, r = next((c, r) for r in range(g.m.rows) for c in range(g.m.cols) if g.m.kind_at(c, r) == "hazard")
+        p.teleport(c * sh.T + 20, (r + 1) * sh.T)
+        g._hazards()
+
+    for by, stage, act in (("wisp", 0, meet(A.Wisp)), ("bat", 0, meet(A.Bat)), ("poltergeist", 0, meet(A.Poltergeist)),
+                           ("object", 0, shot("object")), ("orb", 0, shot("orb")), ("fall", 0, fall), ("spikes", 4, spikes)):
+        assert hurt(stage, act) == by
+        assert all(sh.ENDINGS[by])
+    g = _classic(app, 0)
+    assert g.ending() == ("Swallowed by the night", "")
+    for by, (title, _tip) in sh.ENDINGS.items():
+        g.ended_by = by
+        assert g.ending()[0] == title and len(title) < 24
+
+
+def test_an_endless_run_ends_with_what_did_it_and_a_press_moves_on(staged):
+    app, look = staged
+    g, hud = _hud(app, look, mode="Endless")
+    g.player.hp, g.player.inv = 1, 0.0
+    g.hurt_player(1, g.player.cx + 10, "bat")
+    look(g)
+    assert g._results["title"] == "Caught by a bat" and "dives" in g._results["subtitle"]
+    app.step(4)
+    _tap(pygame.K_SPACE)
+    app.step(2)
+    assert app.top is g                                                   # too soon: the fall is still showing
+    _tap(pygame.K_SPACE, False)
+    hud.end_t = 1.0
+    app.step(1)
+    _tap(pygame.K_SPACE)
+    app.step(3)
+    assert app.top is not g and app.top.role == "results"
+
+
+def test_the_gate_adds_the_stage_up(staged):
+    app, look = staged
+    data = app.storage.game_data("spectre_hunter")
+    data["stage_best"] = [900, 0, 0, 0, 0, 0]
+    g, hud = _hud(app, look)
+    g.motes_got, g.kills, g.shots_hit, g.player.shots, g.stage_time = 40, 10, 8, 10, 100.0
+    g._finish_stage()
+    look(g)
+    assert dict(hud.tally) == {"Motes": 400, "Spectres": 250, "Time": 160, "Untouched": 500, "Aim": 240, "Cleared": 500}
+    assert sum(points for _name, points in hud.tally) == g.score == data["stage_best"][0] == 2050
+    assert hud.beaten and g._results["title"] == "Stage 1 clear" and g.result_label == "All stages"
+    assert g._results["subtitle"] == "Lamplit streets: 2,050 points, your best yet"
+    for t in (0.5, 1.0, 2.0, 3.5):
+        hud.end_t = t
+        look(g)
+    app.step(int(60 * 4.4))
+    assert app.top.role == "results"
+
+
+def test_the_pause_menu_leads_back_to_the_stages(app):
+    g = _classic(app, 1)
+    (label, _icon, go), = g.pause_actions()
+    assert label == "Choose a stage"
+    go()
+    app.step(1)
+    assert app.current_game is not g and app.current_game.state == "select"
+    app.launch(by_id("spectre_hunter"), "Endless")
+    assert app.current_game.pause_actions() == []
+
+
+def test_floating_words_the_hud_replaces_stay_in_the_classic_window(app):
+    g = _classic(app, 2)
+    g._seal_arena()
+    g.on_boss_dead(g.boss)
+    assert {"The Mourning Duchess", "The gate opens"} <= {f[2] for f in g.floaters.items}
+
+
+def test_launcher_art_is_the_rendered_cover(app, monkeypatch):
+    import arcadium.games.spectre_hunter as pkg
+    from arcadium.gfx import covers
+    from arcadium.hub.home import render_thumbnail
+
+    assert pkg.COVER.exists()
+    info = by_id("spectre_hunter")
+    art = render_thumbnail(info, (320, 180), 1.0)
+    covers.CACHE.clear()
+    monkeypatch.setattr(pkg, "COVER", pkg.COVER.with_name("missing.jpg"))
+    drawn = render_thumbnail(info, (320, 180), 1.0)                       # without the file, the drawing
+    a, b = (pygame.surfarray.array3d(s).astype(int) for s in (art, drawn))
+    assert np.abs(a - b).mean() > 10
+    covers.CACHE.clear()

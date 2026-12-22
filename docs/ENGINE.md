@@ -261,6 +261,18 @@ Progress is recorded below as each phase lands.
   - the camera is knocked by beams, hits and hard landings and eases in for endings, and a gamepad rumbles.
 
   Tests: `tests/test_spectre_hunter_3d.py`. Screenshots of the moments: `python tools/spectre_hunter_shots.py --feel`.
+- **Spectre Hunter, phase 4 (Interface)** ([remakes/spectre-hunter.md](remakes/spectre-hunter.md#phase-4-interface)):
+  - a stage menu (`games/spectre_hunter/menu3d.py`): a picture of each place, the chosen one live behind the cards, its map, your best and who waits there;
+  - an animated HUD (`games/spectre_hunter/hud3d.py`):
+    - hearts break and mend, and the last one beats;
+    - motes fly to where they count;
+    - lanterns light on the line to the gate;
+    - a boss is announced, and its bar trails the damage;
+    - hints show their key for the device in use;
+  - a start panel, an end title named for what put the lantern out with a tip against it, and the stage's points adding up at the gate;
+  - engine-rendered cover art for the launcher and pictures of the places (`arcadium/assets/covers/spectre_hunter.jpg`, `arcadium/assets/places/spectre_hunter/`).
+
+  Tests: `tests/test_spectre_hunter_3d.py`. Screenshots of the moments: `python tools/spectre_hunter_shots.py --interface`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

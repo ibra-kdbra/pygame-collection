@@ -2,11 +2,23 @@
 
 import math
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ..base import Achievement, GameInfo
+
+COVER = covers.path("spectre_hunter")
 
 
 def thumbnail(surf, t):
+    """The cover art drifting slowly; the drawing below if it is missing
+    (``tools/spectre_hunter_shots.py --cover`` renders it)."""
+    art = covers.scaled(COVER, surf.get_size())
+    if art is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art, t)
+
+
+def _drawn(surf, t):
+    """Hand-drawn preview: the hunter running through a moonlit town, a wisp ahead."""
     w, h = surf.get_size()
     surf.blit(draw.vgradient((w, h), (12, 14, 42), (92, 54, 110)), (0, 0))
     unit = h / 112.0

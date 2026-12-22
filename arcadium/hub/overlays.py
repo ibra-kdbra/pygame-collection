@@ -242,7 +242,7 @@ class ResultsOverlay(Overlay):
         # the score
         box = pygame.Rect(rect.x + 28, y + 6, rect.w - 56, 126)
         draw.round_rect(surf, box, theme.SURFACE_2, theme.RADIUS_M)
-        draw_text(surf, self.info.score_label, (box.centerx, box.y + 24), 14, theme.TEXT_DIM, anchor="center")
+        draw_text(surf, getattr(self.game, "result_label", "") or self.info.score_label, (box.centerx, box.y + 24), 14, theme.TEXT_DIM, anchor="center")
         if isinstance(self.score, int | float):
             shown = self.shown_score if isinstance(self.score, float) else int(round(self.shown_score))
             label = self.info.fmt(shown if self.count_t < 1.2 else self.score, self.mode)

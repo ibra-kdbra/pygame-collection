@@ -5,11 +5,17 @@
     python tools/spectre_hunter_shots.py --headless           # offscreen (for checking the tool)
     python tools/spectre_hunter_shots.py --only duchess,regent  # just these; the sheet uses what is already in OUT
     python tools/spectre_hunter_shots.py --feel               # the Feel phase's moments instead (feel.png)
+    python tools/spectre_hunter_shots.py --interface          # the menu's and the HUD's moments (interface.png)
+    python tools/spectre_hunter_shots.py --places             # remake the stage select's pictures of the places
+    python tools/spectre_hunter_shots.py --cover              # remake the launcher's cover art
 
 The game is the real one, with the hunter moved to each place: the stage select, the six stages with their spectres,
 both bosses at work, a floor crumbling away and an Endless run. In a window it plays two seconds at each and prints
 the frame rate. ``--feel`` stages the moments the effects are for: a hard landing, the beam, spectres going out, a
-charge, a bottle and a book breaking, a slab giving way, a lantern catching, the fall, and a boss's worst. Uses a fresh save folder inside OUT, so your own progress is never touched.
+charge, a bottle and a book breaking, a slab giving way, a lantern catching, the fall, and a boss's worst.
+``--interface`` stages the stage select, the start panel, hints, hearts lost, both bosses' bars, the fall, the gate and
+the results. ``--places`` and ``--cover`` render without the HUD and write into ``arcadium/assets`` (use a size of
+2560x1440 for them). Uses a fresh save folder inside OUT, so your own progress is never touched.
 """
 
 from __future__ import annotations
@@ -23,6 +29,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 FEEL = ("landing", "beam", "banished", "charge", "smashed", "cave_in", "lantern", "fallen", "strike", "awakened", "banishing", "gate")
+INTERFACE = ("menu", "menu_locked", "start", "start_pad", "hint", "last_heart", "lit", "rising", "wounded", "down", "tally",
+             "results", "radiant_run", "swallowed")
+# each place's picture: the stage, the hunter's column, the middle of the picture from there, who is about, how near
+PLACES = {"town": (0, 24, (3.6, 2.1), [("Wisp", 7.6, 3.2)], 0.62),
+          "graveyard": (1, 28, (3.4, 2.1), [("Bat", 6.6, 4.4), ("Bat", 5.0, 5.4)], 0.62),
+          "manor": (2, 17, (3.6, 2.3), [("Poltergeist", 7.4, 2.9)], 0.64),
+          "roofs": (3, 9, (1.4, 2.9), [("Bat", 5.6, 4.2)], 0.72),
+          "vaults": (4, 12, (3.4, 1.9), [("Shade", 7.4, 0.0)], 0.58),
+          "finale": (5, 14, (3.6, 2.4), [("Wisp", 6.0, 2.6), ("Wisp", 8.4, 4.4)], 0.68)}
 NAMES = ("select", "streets", "graves", "manor", "roofs", "vaults", "reckoning", "duchess", "regent", "endless")
 
 
@@ -32,9 +47,13 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="spectre-hunter-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
+    p.add_argument("--interface", action="store_true", help="stage the menu's and the HUD's moments (interface.png)")
+    p.add_argument("--places", action="store_true", help="render the stage select's pictures into arcadium/assets/places")
+    p.add_argument("--cover", action="store_true", help="render the launcher's cover art into arcadium/assets/covers")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     args = p.parse_args(argv)
-    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "stages.png")
+    names, sheet = ((FEEL, "feel.png") if args.feel else (INTERFACE, "interface.png") if args.interface else
+                    (tuple(PLACES), "places.png") if args.places else (("cover",), None) if args.cover else (NAMES, "stages.png"))
     size = tuple(int(v) for v in args.size.lower().split("x"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
@@ -63,16 +82,35 @@ def main(argv=None) -> int:
     stage = Stager(app, by_id("spectre_hunter"), args.headless)
     for name in only:
         t0 = time.perf_counter()
-        getattr(stage, name)()
+        stage.place(name) if args.places else getattr(stage, name)()
         note = stage.rate()
         img = app.engine.read()
-        pygame.image.save(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), str(out / f"{name}.png"))
+        shot = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
+        pygame.image.save(shot, str(out / f"{name}.png"))
         print(f"{name}: {note}saved {out / f'{name}.png'} ({time.perf_counter() - t0:.0f} s)", flush=True)
+        if args.places or args.cover:
+            print(f"  into {_keep(pygame, shot, name)}", flush=True)
     done = [out / f"{n}.png" for n in names]
-    if all(f.exists() for f in done):
+    if sheet and all(f.exists() for f in done):
         _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
         print(f"sheet: {out / sheet}")
     return 0
+
+
+def _keep(pygame, shot, name: str) -> Path:
+    """Save a picture of a place (2:1, for its card) or the cover (16:9) where the game looks for it."""
+    from arcadium.games.spectre_hunter.menu3d import FOLDER
+    from arcadium.gfx import covers
+
+    w, h = shot.get_size()
+    if name == "cover":
+        file, size = covers.path("spectre_hunter"), (1280, 720)
+    else:
+        file, size = FOLDER / f"{name}.jpg", (1280, 640)
+        shot = shot.subsurface((0, (h - w // 2) // 2, w, w // 2))
+    file.parent.mkdir(parents=True, exist_ok=True)
+    pygame.image.save(pygame.transform.smoothscale(shot, size), str(file))
+    return file
 
 
 class Stager:
@@ -91,7 +129,15 @@ class Stager:
         """Play on (without drawing, when there is no window to draw to)."""
         view = self.g.view
         if self.headless:
-            view.draw = lambda _gfx: view._motion(view._tick())            # the effects and springs go on
+            def on(_gfx) -> None:                           # the effects, the springs and the HUD go on
+                dt = view._tick()
+                if self.g.state == "select":
+                    view.menu.update(dt)
+                else:
+                    view._motion(dt)
+                    view.hud.update(dt)
+
+            view.draw = on
             self.app.step(frames)
             del view.draw
             return
@@ -381,6 +427,193 @@ class Stager:
         self.until(lambda: g.over)
         self.run(8)
         self.finish(12)
+
+
+    # ------------------------------------------------------------------ the Interface phase's moments
+    def key(self, k) -> None:
+        import pygame
+
+        for kind in (pygame.KEYDOWN, pygame.KEYUP):
+            pygame.event.post(pygame.event.Event(kind, key=k, mod=0, unicode="", scancode=0))
+
+    def menu(self) -> None:
+        self.open("Story")
+        self.g.cursor = 2
+        self.run(90)
+        self.app.step(2)
+
+    def menu_locked(self) -> None:
+        self.menu()
+        self.g.cursor = 5
+        self.run(60)
+        self.app.step(2)
+
+    def _begin(self, i: int) -> None:
+        self.open("Story")
+        self.g.begin_stage(i)
+        while not self.g.view.loaded:
+            self.app.step(1)
+            time.sleep(0.005)
+        self.run(50)
+
+    def start(self) -> None:
+        self._begin(0)
+        self.finish()
+
+    def start_pad(self) -> None:
+        self._begin(2)
+        self.g.input.last_device = "gamepad"
+        self.finish()
+        self.g.input.last_device = "keyboard"
+
+    def hint(self) -> None:
+        from arcadium.games.spectre_hunter import actors as A
+
+        self.app.storage.game_data("spectre_hunter").pop("tips", None)
+        self.stage(0, 46)
+        g, p = self.g, self.g.player
+        g.enemies.append(A.Wisp(g, p.cx + 480, p.feet - 90))
+        self.until(lambda: g.view.hud.tip and g.view.hud.tip[1] > 0.6)
+        self.finish()
+
+    def last_heart(self) -> None:
+        self.stage(1, 11)
+        g, p = self.g, self.g.player
+        g.view.hud.tips_done.update(("shoot", "climb", "light", "slab"))
+        p.hp = 2
+        self.run(30)
+        p.inv = 0.0
+        g.hurt_player(1, p.cx + 30)
+        self.run(8)
+        self.finish(8)
+
+    def lit(self) -> None:
+        self.stage(3)
+        g, p = self.g, self.g.player
+        g.view.hud.tips_done.update(("light", "climb"))
+        ln = g.lanterns[0]
+        p.hp = 3
+        p.teleport(ln["x"] - 60, ln["y"])
+        self.settle()
+        self.run(30)
+        for k in range(5):
+            from arcadium.games.spectre_hunter import actors as A
+
+            g.motes.append(A.Mote(ln["x"] - 20 + 22 * k, ln["y"] - 50 - 12 * k))
+        p.teleport(ln["x"] - 24, ln["y"])
+        self.run(8)
+        self.finish(6)
+
+    def rising(self) -> None:
+        self.stage(2)
+        g, p = self.g, self.g.player
+        p.teleport(g.arena[0] + 8 * 40, g.arena[2])
+        self.settle()
+        self.until(lambda: g.boss.engaged)
+        p.inv = 9.0
+        self.run(40)
+        p.inv = 0.0
+        self.finish()
+
+    def wounded(self) -> None:
+        self._boss(5, "ring", 60)
+        g = self.g
+        g.view.hud.banner = None
+        g.boss.inv = 0.0
+        g.boss.hurt(g, 12, 1)
+        self.run(5)
+        self.finish(3)
+
+    def down(self) -> None:
+        self.stage(4, 12)
+        g, p = self.g, self.g.player
+        g.lanterns[0]["lit"] = True
+        self.run(60)
+        p.hp, p.inv = 1, 0.0
+        g.hurt_player(1, p.cx + 30, "shade")
+        self.run(54)
+        self.finish(3)
+
+    def _through(self, i: int) -> None:
+        self.stage(i)
+        g, p = self.g, self.g.player
+        g.motes_got, g.kills, g.shots_hit, p.shots, g.stage_time = 46, 17, 24, 29, 96.0
+        g.data["stage_best"][i] = 1200
+        p.teleport(g.exit_pos[0] - 70, g.exit_pos[1])
+        self.settle()
+        self.run(30)
+        p.teleport(g.exit_pos[0] - 26, g.exit_pos[1])
+        self.until(lambda: g.over)
+
+    def tally(self) -> None:
+        self._through(0)
+        self.run(150)
+        self.finish()
+
+    def results(self) -> None:
+        self._through(0)
+        self.run(240)
+        self.g._results_delay = 0.0
+        while self.app.top is self.g:                       # drawn for real: the results stand on the last frame
+            self.app.step(1)
+        self.app.step(12)
+        self.app.top.count_t, self.app.top.shown_score = 1.6, self.app.top.score
+        self.finish(20)
+
+    def radiant_run(self) -> None:
+        from arcadium.games.spectre_hunter import actors as A
+
+        self.app.storage.submit("spectre_hunter", 60, "Endless", True)
+        self.endless()
+        g, p = self.g, self.g.player
+        g.view.hud.best_at_start = 60
+        g.view.hud.tips_done.update(("shoot", "light", "climb", "shade", "slab", "oil"))
+        g.view.hud.tip = None
+        g.oil = 99.0
+        for k in range(6):
+            g.motes.append(A.Mote(p.cx + 8 * k, p.cy - 6 * k))
+        self.run(9)
+        self.finish(5)
+
+    def swallowed(self) -> None:
+        self.endless()
+        g, p = self.g, self.g.player
+        p.hp, p.inv = 1, 0.0
+        g.hurt_player(1, p.cx + 30, "bat")
+        self.run(60)
+        self.finish(3)
+
+    # ------------------------------------------------------------------ pictures of the places, and the cover
+    def _picture(self, i: int, x: float, look, folk=(), near: float = 0.72, settle: int = 90) -> None:
+        """Stage ``i`` with the hunter at column ``x``, seen from nearer (``look`` is the middle of the picture from
+        there, in metres), with spectres (kind, across, up) about."""
+        from arcadium.games.spectre_hunter import actors as A
+
+        self.stage(i, x)
+        g, p, v = self.g, self.g.player, self.g.view
+        self.run(settle)
+        for kind, dx, dy in folk:
+            e = getattr(A, kind)(g, p.cx + dx * 40, p.feet - dy * 40)
+            e.face, e.active = -1, True
+            g.enemies.append(e)
+        g.enemies = [e for e in g.enemies if e.kind != "boss"]
+        px, py = v.world(p.cx, p.feet)
+        v.show_hud, v.shot = False, (px + look[0], py + look[1], near)
+        p.inv = 0.0
+        self.finish(3)
+
+    def place(self, theme: str) -> None:
+        self._picture(*PLACES[theme])
+
+    def cover(self) -> None:
+        self._picture(3, 9, (2.5, 3.2), [("Wisp", 5.8, 2.8), ("Shade", 9.3, 2.0), ("Bat", 4.4, 5.6)], near=0.5)
+        g, p = self.g, self.g.player
+        p.aim, p.aim_t, p.kick = -0.42, 0.5, 1.0
+        for e in g.enemies:
+            if e.kind == "shade":
+                e.state, e.st, e.dir, e.face = "wind", 0.2, -1, -1
+        g.add_bolt(p.cx + 60, p.feet - 62, -0.42)
+        self.finish(3)
 
 
 def _sheet(pygame, shots, path, cols: int = 2) -> None:
