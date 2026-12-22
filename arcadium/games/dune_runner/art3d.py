@@ -17,6 +17,7 @@ import numpy as np
 from ...engine import mesh, procedural, textures
 from ...engine import math3d as m3
 from ...engine.material import Material, srgb_to_linear
+from ...engine.mesh import ring, tube
 from . import art as art2d
 
 M = 100.0                      # classic pixels per metre
@@ -169,20 +170,6 @@ class Skies(list):
 
 
 # ---------------------------------------------------------------------------- meshes
-def ring(rx: float, rz: float, y: float, sides: int, turn: float = 0.0, wobble=None):
-    """A ring of ``sides`` points round the y axis at height ``y`` (``wobble``: a radius factor per point)."""
-    pts = []
-    for i, a in enumerate(np.linspace(0, math.tau, sides, endpoint=False)):
-        k = 1.0 if wobble is None else wobble[i]
-        pts.append((rx * k * math.cos(a + turn), y, -rz * k * math.sin(a + turn)))
-    return pts
-
-
-def tube(profile, sides: int = 8, caps: bool = True, turn: float = 0.0) -> mesh.MeshData:
-    """A tube along +y through ``profile``: (y, radius across, radius in depth) from bottom to top."""
-    return mesh.loft([ring(rx, rz, y, sides, turn) for y, rx, rz in profile], caps=caps)
-
-
 ALONG_X = m3.rotate_z(-math.pi / 2)        # turns a tube built along +y to run along +x (its rx becomes height)
 DOWN = m3.rotate_z(math.pi)                # turns a tube built along +y to hang down (a leg from its hip)
 

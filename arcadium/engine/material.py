@@ -9,8 +9,15 @@ A material is a set of factors, each optionally multiplied by a texture:
 * ``emissive`` (sRGB) times ``emissive_strength`` times ``emissive_tex``: light the
   surface gives off itself, which blooms above 1.
 
-``alpha_mode`` is ``"opaque"``, ``"mask"`` (cut out below ``alpha_cutoff``) or
-``"blend"`` (see-through, drawn after everything solid).
+``alpha_mode`` is ``"opaque"``, ``"mask"`` (cut out below ``alpha_cutoff``),
+``"blend"`` (see-through, drawn after everything solid) or ``"add"`` (light added
+on top of what is behind it: beams, shafts of moonlight, flames; never a shadow).
+
+``rim`` (sRGB) times ``rim_strength`` is a glow along the silhouette, hugging it
+tighter the higher ``rim_power``: moonlight round a figure, or a ghost's edge. A
+blended surface also turns solid towards its rim. ``casts_shadow`` off suits ghosts and
+thin veils, whose own shadow would streak them; ``single_layer`` keeps a see-through
+body's folds and far side from showing through its near side.
 
 ``planar_reflection`` (0-1) makes a flat surface mirror the scene above it, when the
 renderer has a reflection plane at its height: wet roads, polished floors, water.
@@ -20,7 +27,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-ALPHA_MODES = ("opaque", "mask", "blend")
+ALPHA_MODES = ("opaque", "mask", "blend", "add")
 
 
 def srgb_to_linear(c: float) -> float:
@@ -44,7 +51,12 @@ class Material:
     double_sided: bool = False
     uv_scale: tuple = (1.0, 1.0)
     planar_reflection: float = 0.0
+    casts_shadow: bool = True            # False: light passes through it (ghosts)
+    single_layer: bool = False           # see-through, but its own far side never shows through its near side
     fog: float = 1.0                     # how much the scene's fog hides it (0: sky props that stay crisp)
+    rim: tuple = (0, 0, 0)
+    rim_strength: float = 0.0            # 0: no rim
+    rim_power: float = 3.0
     base_color_tex: object = None
     metal_rough_tex: object = None
     normal_tex: object = None
@@ -67,5 +79,10 @@ class Material:
         return tuple(srgb_to_linear(c) * k for c in self.emissive[:3])
 
     @property
+    def rim_linear(self) -> tuple[float, float, float]:
+        k = float(self.rim_strength)
+        return tuple(srgb_to_linear(c) * k for c in self.rim[:3])
+
+    @property
     def transparent(self) -> bool:
-        return self.alpha_mode == "blend"
+        return self.alpha_mode in ("blend", "add")

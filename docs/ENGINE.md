@@ -230,4 +230,17 @@ Progress is recorded below as each phase lands.
   - **Engine window:** the rocks and drones stand out from the sand at dusk and at night.
 
   **Dune Runner is the third game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Spectre Hunter, phase 1 (Direction)**: [remakes/spectre-hunter.md](remakes/spectre-hunter.md).
+  - A target frame, all six stages on their real maps, the cast, both bosses and a mood board, rendered by the engine (`tools/demos/spectre_hunter_target.py`, `tools/demos/spectre_hunter_moodboard.py`).
+  - Art made in code, in `games/spectre_hunter/`: figures posed in code (`cast3d.py`), terrain built from the tile maps (`art3d.py`), six backdrops (`backdrops3d.py`), set dressing (`props3d.py`), seamless surfaces (`surfaces3d.py`) and a stage's light and sky (`stage3d.py`).
+  - Three broken ladders and three beds of floating spikes in the maps are mended, in both windows.
+  - New engine features for it:
+    - an edge glow for see-through bodies (`Material.rim`, `rim_strength`, `rim_power`);
+    - see-through bodies drawn as one surface (`Material.single_layer`);
+    - added light (`alpha_mode="add"`) and materials that cast no shadow (`Material.casts_shadow`);
+    - shade baked into a mesh (`MeshData.shaded`);
+    - fog that starts at a distance (`Fog.start`);
+    - round lofts from a list of radii (`mesh.ring`, `mesh.tube`).
+
+  Tests: `tests/test_spectre_hunter_art.py`, and the engine features in `tests/test_engine_3d.py`.
 

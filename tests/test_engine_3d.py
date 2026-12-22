@@ -410,3 +410,94 @@ def test_two_environments_blend_smoothly(gpu):
     assert np.abs(shot(a) - pa).max() <= 1
     a.release()
     b.release()
+
+
+def test_shade_baked_into_vertices_darkens_the_light_but_not_the_glow(gpu):
+    base = mesh.box(3, 3, 0.1)
+    assert np.allclose(np.abs(base.tangents[:, 3]), 1.0)
+    faded = base.shaded(lambda p: np.where(p[:, 1] > 0, 1.0, 0.1))
+    assert np.allclose(np.abs(faded.tangents[:, 3]), np.where(base.positions[:, 1] > 0, 1.0, 0.1))
+    assert (np.sign(faded.tangents[:, 3]) == np.sign(base.tangents[:, 3])).all()       # normal maps keep their way up
+    twice = mesh.merge([faded, base]).transformed(m3.rotate_z(math.pi)).shaded(0.5)
+    assert np.allclose(np.abs(twice.tangents[:24, 3]), np.abs(faded.tangents[:, 3]) * 0.5)
+    wall = _mesh(gpu, "faded", faded)
+    cam = _cam(position=(0, 0, 5), target=(0, 0, 0))
+    img = _render(gpu, cam, [lambda r: r.draw(wall, Material(base_color=(200, 200, 200), roughness=1.0))])
+    x = SIZE[0] // 2
+    assert img[int(SIZE[1] * 0.3), x].sum() > img[int(SIZE[1] * 0.7), x].sum() * 1.5
+    glow = Material(base_color=(0, 0, 0), roughness=1.0, emissive=(120, 120, 120))
+    img = _render(gpu, cam, [lambda r: r.draw(wall, glow)])
+    assert abs(int(img[int(SIZE[1] * 0.3), x, 1]) - int(img[int(SIZE[1] * 0.7), x, 1])) < 12
+
+
+def test_rim_glows_round_the_silhouette_and_closes_a_ghost(gpu):
+    ball = _mesh(gpu, "ball", mesh.sphere(1.0, 48, 24))
+    back = _mesh(gpu, "wall", mesh.box(3, 3, 0.1))
+    cam = _cam(position=(0, 0, 5), target=(0, 0, 0), fov=30)
+    red = Material(base_color=(0, 0, 0), emissive=(255, 0, 0), roughness=1.0)
+    kw = {"base_color": (0, 0, 0), "alpha": 0.1, "alpha_mode": "blend", "roughness": 1.0}
+    items = lambda mat: [lambda r: r.draw(back, red, m3.translate(0, 0, -2)), lambda r: r.draw(ball, mat)]  # noqa: E731
+    plain = _render(gpu, cam, items(Material(**kw)))
+    ghost = _render(gpu, cam, items(Material(**kw, rim=(0, 40, 255), rim_strength=1.0, rim_power=2.0)))
+    p = m3.transform_points(_proj_view(cam), [(0.97, 0, 0)])[0]
+    y, mid, edge = SIZE[1] // 2, SIZE[0] // 2, int((p[0] * 0.5 + 0.5) * SIZE[0])
+    assert ghost[y, edge, 2] > plain[y, edge, 2] + 50            # blue along the edge
+    assert ghost[y, edge, 0] < plain[y, edge, 0] - 15            # and the wall behind no longer shows there
+    assert abs(ghost[y, mid] - plain[y, mid]).max() < 12         # but the middle is as clear as before
+
+
+def test_a_single_layer_ghost_hides_its_own_far_side_and_casts_no_shadow(gpu):
+    # two overlapping sheets in one mesh, the far one drawn last
+    near = mesh.box(1.0, 3.0, 0.05).transformed(m3.translate(0, 0, 1))
+    pair = _mesh(gpu, "two_sheets", mesh.merge([near, mesh.box(3.0, 1.0, 0.05).transformed(m3.translate(0, 0, -1))]))
+    cam = _cam(position=(0, 0, 6), target=(0, 0, 0))
+    kw = {"base_color": (0, 0, 0), "emissive": (0, 90, 0), "alpha": 0.5, "alpha_mode": "blend", "roughness": 1.0}
+    c = SIZE[1] // 2, SIZE[0] // 2
+    both, one, alone = (_render(gpu, cam, [lambda r, m=m, g=g: r.draw(g, m)])[c] for m, g in (
+        (Material(**kw), pair), (Material(**kw, single_layer=True), pair), (Material(**kw), _mesh(gpu, "near_sheet", near))))
+    assert np.abs(both - alone).max() > 8 and np.abs(one - alone).max() <= 2
+    # and what is drawn after it still lands on it
+    dot = _mesh(gpu, "dot", mesh.box(0.4, 0.4, 0.05).transformed(m3.translate(0, 0, 2)))
+    img = _render(gpu, cam, [lambda r: r.draw(pair, Material(**kw, single_layer=True)),
+                             lambda r: r.draw(dot, Material(base_color=(0, 0, 0), emissive=(200, 0, 0), alpha_mode="add"))])
+    assert img[c][0] > one[0] + 60
+    # no shadow
+    floor, cube = _mesh(gpu, "big_floor", mesh.plane(20, 20)), _mesh(gpu, "cube1", mesh.box(1, 1, 1))
+    cam = _cam(position=(0, 6, 8), target=(0, 0, 0))
+    grey, clear = Material(base_color=(180, 180, 180), roughness=1.0), []
+    for casts in (True, False):
+        img = _render(gpu, cam, [lambda r: r.draw(floor, grey), lambda r, k=casts: r.draw(
+            cube, Material(base_color=(180, 180, 180), casts_shadow=k), m3.translate(0, 1.2, 0))])
+        clear.append(img)
+    assert (clear[1].astype(int) - clear[0].astype(int)).max() > 25
+
+
+def test_added_light_brightens_what_is_behind_and_dims_in_the_fog(gpu):
+    from arcadium.engine.renderer3d import Fog
+
+    wall = _mesh(gpu, "wall", mesh.box(3, 3, 0.1))
+    cam = _cam(position=(0, 0, 5), target=(0, 0, 0))
+    red = Material(base_color=(0, 0, 0), emissive=(150, 0, 0), roughness=1.0)
+    beam = Material(base_color=(0, 0, 0), emissive=(0, 0, 150), alpha=0.8, alpha_mode="add", roughness=1.0)
+    items = [lambda r: r.draw(wall, red, m3.translate(0, 0, -1)), lambda r: r.draw(wall, beam, m3.translate(0, 0, 1))]
+    alone = _render(gpu, cam, items[:1])[SIZE[1] // 2, SIZE[0] // 2]
+    lit = _render(gpu, cam, items)[SIZE[1] // 2, SIZE[0] // 2]
+    assert abs(lit[0] - alone[0]) < 20 and lit[2] > alone[2] + 60           # the red stays, the blue joins it
+    fog = Fog(density=0.4, height_falloff=0.0, color=(0, 90, 0))
+    dim = _render(gpu, cam, items, fog=fog)[SIZE[1] // 2, SIZE[0] // 2]
+    behind = _render(gpu, cam, items[:1], fog=fog)[SIZE[1] // 2, SIZE[0] // 2]
+    assert abs(dim[1] - behind[1]) < 12 and dim[2] < lit[2]                 # no fog of its own on top
+
+
+def test_fog_can_begin_beyond_the_play_space(gpu):
+    from arcadium.engine.renderer3d import Fog
+
+    card = _mesh(gpu, "far_card", mesh.box(60.0, 60.0, 1.0))
+    cam = _cam(position=(0, 5, 10), target=(0, 5, 0), fov=40)
+    glow = Material(base_color=(0, 0, 0), emissive=(255, 200, 80), emissive_strength=1.0)
+    for falloff in (0.0, 0.1):
+        near, far = ([_render(gpu, cam, [lambda r, z=z: r.draw(card, glow, m3.translate(0, 5, z))], ssao=False,
+                              fog=Fog(density=0.06, height_falloff=falloff, color=(0, 0, 0), start=start))
+                      [SIZE[1] // 2, SIZE[0] // 2, 0] for start in (0.0, 40.0)] for z in (-20, -110))
+        assert near[1] > near[0] + 30                                        # clear up to the start
+        assert far[1] > far[0] and far[1] < near[1] - 60                     # and still swallowed beyond it

@@ -51,7 +51,7 @@ layout (std140, binding = 0) uniform FrameData {
     vec4 shadow;          // atlas texel (uv), normal bias, cascade count, softness
     vec4 viewport;        // w, h, 1/w, 1/h
     vec4 env;             // reflection levels - 1, sky rotation, ssao on, sun disc on
-    vec4 counts;          // lights
+    vec4 counts;          // lights, metres of clear air before the fog begins
     vec4 cascade_texel;   // world size of a shadow texel per cascade
 };
 """
@@ -84,12 +84,13 @@ vec3 apply_fog(vec3 c, vec3 p, float far_dist) {
     float density = fog_color.w;
     if (density <= 0.0) return c;
     vec3 rd = p - camera.xyz;
-    float dist = min(length(rd), far_dist);
+    float start = counts.y;
+    float dist = max(min(length(rd), far_dist) - start, 0.0);
     rd = normalize(rd);
     float falloff = fog_params.x;
     float amount;
     if (falloff > 0.0) {
-        float h0 = camera.y - fog_params.y;
+        float h0 = camera.y + rd.y * start - fog_params.y;
         float k = falloff * rd.y;
         float path = abs(k) > 1e-4 ? (1.0 - exp(-k * dist)) / k : dist;
         amount = density * exp(-falloff * h0) * path;
@@ -157,7 +158,8 @@ uniform vec4 clip_plane;
 uniform vec4 base_factor;
 uniform vec3 emissive_factor;
 uniform vec4 mparams;      // metallic, roughness, normal scale, occlusion strength
-uniform vec4 mflags;         // alpha cutoff, alpha mode, double sided, -
+uniform vec4 mflags;         // alpha cutoff, alpha mode (2 blend, 3 add), double sided, single layer
+uniform vec4 rim;            // a glow along the silhouette: linear colour, how tightly it hugs the edge
 uniform vec2 uv_scale;
 out vec4 out_color;
 
@@ -219,6 +221,7 @@ void main() {
     vec4 base_c = texture(base_tex, uv) * base_factor * v_tint;
     int mode = int(mflags.y + 0.5);
     if (mode == 1 && base_c.a < mflags.x) discard;
+    if (mflags.w > 0.5 && base_c.a < 0.02) discard;      // where it has faded away it hides nothing
     vec3 ng = normalize(v_normal);
     if (mflags.z > 0.5 && !gl_FrontFacing) ng = -ng;
     vec3 n = ng;
@@ -280,14 +283,21 @@ void main() {
     vec3 diff_ibl = sh_eval(n) * diffuse * (1.0 - fr);
     float spec_occ = clamp(pow(ndv + ao, exp2(-16.0 * a - 1.0)) - 1.0 + ao, 0.0, 1.0);
     color += (diff_ibl * ao + spec_ibl * spec_occ) * sun_color.w;
+    color *= abs(v_tangent.w);               // shade baked into the vertices (MeshData.shaded)
     color += emissive_factor * texture(emissive_tex, uv).rgb * v_tint.rgb;     // tints colour the glow too
-    color = mix(color, apply_fog(color, v_world, 1e9), fog_amount);
+    float edge = rim.w > 0.0 ? pow(1.0 - clamp(dot(n, v), 0.0, 1.0), rim.w) : 0.0;
+    color += rim.rgb * v_tint.rgb * edge;
+    vec3 fogged = apply_fog(color, v_world, 1e9);
+    if (mode == 3) fogged -= apply_fog(vec3(0.0), v_world, 1e9);     // added light dims with distance, no more
+    color = mix(color, fogged, fog_amount);
     // a light right against a mirror-smooth surface can exceed what a 16-bit target holds; one bad
     // pixel would otherwise smear across the frame through the bloom
     if (any(isnan(color)) || any(isinf(color))) color = vec3(0.0);
     color = min(color, vec3(30000.0));
-    float alpha = mode == 2 ? base_c.a : 1.0;
-    out_color = vec4(color * alpha, alpha);
+    float alpha = mode >= 2 ? base_c.a : 1.0;
+    // a see-through body turns solid towards its glowing edge, as a soap bubble or a ghost does
+    if (mode == 2 && edge > 0.0) alpha = min(alpha * mix(1.0, 1.0 / max(base_factor.a, 0.05), edge), 1.0);
+    out_color = vec4(color * alpha, mode == 3 ? 0.0 : alpha);        // 3 (add): light on top of what is behind
 }
 """
 
@@ -508,6 +518,7 @@ class Fog:
     color: tuple | None = None
     sun_scatter: float = 1.0
     max_opacity: float = 1.0
+    start: float = 0.0               # metres of clear air in front of the camera (a side view's play space)
 
 
 @dataclass
@@ -539,6 +550,16 @@ def _plane(p) -> tuple[np.ndarray, float]:
 
 def _lin(c) -> tuple[float, float, float]:
     return tuple(srgb_to_linear(v) for v in c[:3])
+
+
+def _write(fbo, colour: bool, depth: bool) -> None:
+    """What drawing into ``fbo`` changes. (The masks belong to the framebuffer, and only a fresh ``use()`` is sure to
+    apply them.)"""
+    viewport = fbo.viewport
+    fbo.color_mask = (colour,) * 4
+    fbo.depth_mask = depth
+    fbo.use()
+    fbo.viewport = viewport
 
 
 class Renderer3D:
@@ -735,7 +756,7 @@ class Renderer3D:
         ctx.viewport = (0, 0, w, h)
         ctx.enable(ctx.DEPTH_TEST)
         ctx.disable(ctx.BLEND)
-        ctx.depth_mask = True
+        _write(fbo, colour=True, depth=True)
         self._bound = None
         self._bind_shared()
         _set(self.main, "clip_on", 0)
@@ -756,11 +777,20 @@ class Renderer3D:
         if clear:
             ctx.enable(ctx.BLEND)
             ctx.blend_func = ctx.ONE, ctx.ONE_MINUS_SRC_ALPHA
-            ctx.depth_mask = False
+            _write(fbo, colour=True, depth=False)
             self._bind_shared()
             for it in clear:
-                self._draw_item(self.main, it, textures=True)
-            ctx.depth_mask = True
+                if it.material.single_layer:
+                    # its depth alone first, so only the nearest surface of the body is painted
+                    _write(fbo, colour=False, depth=True)
+                    self._draw_item(self.main, it, textures=True)
+                    _write(fbo, colour=True, depth=False)
+                    ctx.depth_func = "<="
+                    self._draw_item(self.main, it, textures=True)
+                    ctx.depth_func = "<"
+                else:
+                    self._draw_item(self.main, it, textures=True)
+            _write(fbo, colour=True, depth=True)
             ctx.disable(ctx.BLEND)
         ctx.disable(ctx.CULL_FACE)
         ctx.disable(ctx.DEPTH_TEST)
@@ -874,9 +904,10 @@ class Renderer3D:
         if key == self._bound:              # items are sorted by material: neighbours share it
             return
         self._bound = key
-        mode = {"opaque": 0.0, "mask": 1.0, "blend": 2.0}[mat.alpha_mode]
+        mode = {"opaque": 0.0, "mask": 1.0, "blend": 2.0, "add": 3.0}[mat.alpha_mode]
         _set(prog, "base_factor", mat.base_linear)
-        _set(prog, "mflags", (float(mat.alpha_cutoff), mode, 1.0 if mat.double_sided else 0.0, 0.0))
+        _set(prog, "mflags", (float(mat.alpha_cutoff), mode, 1.0 if mat.double_sided else 0.0,
+                             1.0 if mat.single_layer and mat.alpha_mode == "blend" else 0.0))
         _set(prog, "uv_scale", (float(mat.uv_scale[0]), float(mat.uv_scale[1])))
         _gl(mat.base_color_tex, self.white).use(0)
         if prog is self.main:
@@ -889,6 +920,7 @@ class Renderer3D:
             _gl(mat.emissive_tex, self.white).use(4)
             _set(prog, "refl_strength", float(mat.planar_reflection) if self._mirror_on else 0.0)
             _set(prog, "fog_amount", float(mat.fog))
+            _set(prog, "rim", (*mat.rim_linear, float(mat.rim_power)))
 
     def _draw_item(self, prog, it: _Item, textures: bool, count: bool = True) -> None:
         ctx = self.ctx
@@ -912,7 +944,8 @@ class Renderer3D:
         self.instance_ssbo.bind_to_storage_buffer(2)
         self._bound = None
         s = self.shadow_size
-        casts = [it.material.alpha_mode != "blend" or it.material.alpha >= 0.5 for it in self.items]
+        casts = [m.casts_shadow and (not m.transparent or (m.alpha_mode == "blend" and m.alpha >= 0.5))
+                 for m in (it.material for it in self.items)]
         for i, (vp, _, planes, _) in enumerate(cascades):
             ctx.viewport = ((i % 2) * s, (i // 2) * s, s, s)
             self.depth["light_vp"].write(m3.gl(vp))
@@ -1051,7 +1084,7 @@ class Renderer3D:
         put.vec((w, h, 1.0 / w, 1.0 / h))
         put.vec((float(getattr(env, "SPEC_LEVELS", 6) - 1), env.rotation, 1.0 if ssao else 0.0,
                  1.0 if env.sun_disc else 0.0))
-        put.vec((len(self.lights), 0.0, 0.0, 0.0))
+        put.vec((len(self.lights), 0.0 if fog is None else fog.start, 0.0, 0.0))
         put.vec(tile)
         return data.tobytes()
 
