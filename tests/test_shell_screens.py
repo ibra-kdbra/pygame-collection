@@ -11,6 +11,8 @@ import pygame  # noqa: E402
 
 from arcadium.hub.routes import role  # noqa: E402
 
+from .conftest import close_engine  # noqa: E402
+
 
 def key(k, text=""):
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=k, mod=0, unicode=text, scancode=0))
@@ -31,7 +33,7 @@ def app():
     a.input.last_device = "keyboard"
     a.step(2)
     yield a
-    a.engine.release()
+    close_engine(a)
 
 
 def play(app, game_id="serpent", help_seen=True):

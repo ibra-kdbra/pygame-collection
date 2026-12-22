@@ -254,6 +254,13 @@ Progress is recorded below as each phase lands.
     - faster shapes and noise, with the same results.
 
   Tests: `tests/test_spectre_hunter_3d.py`, and the engine features in `tests/test_engine_3d.py`. Screenshots of the stages: `python tools/spectre_hunter_shots.py`.
+- **Spectre Hunter, phase 3 (Feel)** ([remakes/spectre-hunter.md](remakes/spectre-hunter.md#phase-3-feel)):
+  - sound made in code (`games/spectre_hunter/sound.py`): an air for each of the six places, the blaster's hum as it charges, wisps, poltergeists and bosses heard where they are, and footfalls by surface;
+  - 3D effects (`games/spectre_hunter/effects3d.py`): sparks, embers, smoke, dust, chips, torn pages, rings and flashes that light the scene, and what drifts in the air of each place;
+  - banished spectres are seen out, each in its own way; the hunter turns, blends between poses, squashes and stretches;
+  - the camera is knocked by beams, hits and hard landings and eases in for endings, and a gamepad rumbles.
+
+  Tests: `tests/test_spectre_hunter_3d.py`. Screenshots of the moments: `python tools/spectre_hunter_shots.py --feel`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

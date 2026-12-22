@@ -13,6 +13,8 @@ import pygame  # noqa: E402
 from arcadium.core.scene import Scene  # noqa: E402
 from arcadium.engine.host import EngineScene, fit, legacy_post  # noqa: E402
 
+from .conftest import close_engine  # noqa: E402
+
 
 @pytest.fixture()
 def app():
@@ -26,7 +28,7 @@ def app():
     a.engine.post = {"bloom": 0.0, "vignette": 0.0}
     a._fx_key = "hub"                          # keep the neutral preset while no game runs
     yield a
-    a.engine.release()
+    close_engine(a)
 
 
 class Paint(Scene):

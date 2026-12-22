@@ -14,6 +14,8 @@ from arcadium.games.base import by_id
 from arcadium.games.hyperdrive import art3d
 from arcadium.games.hyperdrive import game as hd
 
+from .conftest import close_engine
+
 
 def _classic(app, mode="Normal"):
     app.launch(by_id("hyperdrive"), mode)
@@ -121,13 +123,13 @@ def engine_app():
 
     random.seed(99)
     try:
-        a = App(headless=True, audio=False, engine=True, storage=Storage(memory=True))
+        a = App(headless=True, audio=False, engine=True, window_size=(640, 360), storage=Storage(memory=True))
     except Exception as e:  # noqa: BLE001
         pytest.skip(f"no engine: {e}")
     if a.engine is None:
         pytest.skip("no OpenGL 4.3")
     yield a
-    a.running = False
+    close_engine(a)
 
 
 def _engine_game(app, mode="Normal"):

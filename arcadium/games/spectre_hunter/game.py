@@ -37,6 +37,15 @@ BUTTONS = {
 }
 BUTTON_LABELS = {"jump": "Jump", "fire": "Fire", "up": "Climb", "down": "Down"}
 
+# what a gamepad feels of each moment (see ``SpectreHunter.fx``): the heavy motor, the light one, for how many ms
+RUMBLE = {
+    "shoot": (0.0, 0.14, 40), "ready": (0.0, 0.25, 70), "beam": (0.45, 0.6, 170), "land": (0.4, 0.15, 80),
+    "banish": (0.0, 0.2, 55), "hurt": (0.7, 0.5, 220), "fallen": (1.0, 0.6, 450), "rekindle": (0.1, 0.3, 200),
+    "radiant": (0.2, 0.5, 250), "heart": (0.0, 0.3, 100), "lantern": (0.15, 0.3, 180), "cave_in": (0.25, 0.0, 120),
+    "slam": (0.2, 0.0, 90), "seal": (0.6, 0.3, 350), "awaken": (0.8, 0.5, 400), "rush": (0.5, 0.2, 300),
+    "strike": (0.35, 0.1, 120), "crack": (0.3, 0.4, 90), "finale": (1.0, 1.0, 700), "won": (0.3, 0.5, 350),
+}
+
 
 def fmt_time(sec: float) -> str:
     sec = int(sec)
@@ -87,6 +96,9 @@ class SpectreHunter(GameScene):
         self.boss = None
         self.diff = 1.0
         self.speed = 1.0
+        self.beat = 0                       # footfalls (or rungs) so far
+        self._ear = random.Random(19)       # when a far-off sound is heard: never the game's own random numbers
+        self._far_t = 6.0
         self._define_sounds()
         self.view = None                    # the engine window's 3D stages (view3d)
         self.view_size = (WIDTH, HEIGHT)    # pointer coordinates: the classic frame or UI pixels
@@ -98,6 +110,7 @@ class SpectreHunter(GameScene):
             self.toast_corner = True        # trophy notices bottom-left, clear of the hearts and the score
             self.view_size = host.gfx.ui_size
             self.view = SpectreView(host, self)
+            self.particles.limit = 0        # the view has its own effects, in 3D
         if self.endless:
             self.start_endless()
         else:
@@ -146,7 +159,76 @@ class SpectreHunter(GameScene):
                  arp=((0.04, 1.5),))
         a.define("sh_crumble", wave="noise", freq=300, freq_end=80, duration=0.35, lowpass=0.12, volume=0.35)
         a.define("sh_beam", wave="saw", freq=340, freq_end=1700, duration=0.3, volume=0.22, decay=0.16, vibrato=0.8)
-        a.warm("sh_bolt", "sh_mote", "sh_dissolve", "jump", "land", "hit", "hurt")
+        from . import sound
+
+        self.snd = sound
+        for name, spec in sound.SHOTS.items():
+            a.define(name, **spec)
+        a.warm("sh_bolt", "sh_mote", "sh_dissolve", "jump", "land", "hit", "hurt", "sh_ping", "sh_snuff", "sh_full")
+        self._loops = sound.loops()
+        for key in ("sh_hum0", "sh_hum1", "sh_hum2", "sh_wisp", "sh_moan"):
+            a.warm_loop(key, self._loops[key])
+
+    # ------------------------------------------------------------------ what each moment sounds, looks and feels like
+    def fx(self, kind: str, x: float = 0.0, y: float = 0.0, *, force: float = 1.0, **kw) -> None:
+        """A moment worth showing at (x, y): the 3D view makes something of it, and a gamepad shakes. It changes
+        nothing in the game and never touches its random numbers."""
+        low, high, ms = RUMBLE.get(kind, (0.0, 0.0, 0))
+        if ms and max(low, high) * force >= 0.1:
+            self.input.rumble(low * force, high * force, ms)
+        if self.view is not None:
+            self.view.fx(kind, x, y, force=force, **kw)
+
+    def hear(self, name: str, x: float, volume: float, pitch: float = 1.0, cooldown: float = 0.0) -> None:
+        """Play a sound from where it happens: to its side, and fainter from off the screen."""
+        d = (x - self.view_cx) / (WIDTH / 2)
+        near = clamp(1.7 - abs(d), 0.0, 1.0)
+        if near > 0.03:
+            self.audio.play(name, volume * near, pitch=pitch, pan=clamp(d, -1.0, 1.0) * 0.6, cooldown=cooldown)
+
+    def _sounds(self, dt: float) -> None:
+        """The continuous sounds: the place's own, the blaster's hum as it charges, the nearest wisp and poltergeist,
+        and a boss. Now and then, something far off."""
+        a, snd, p = self.audio, self.snd, self.player
+        bed = f"sh_air_{self.theme}"
+        a.loop(bed, self._loops[bed], snd.BED_LEVEL[self.theme])
+        if p.charge > 0.02 and not p.dead:
+            for i, w in snd.hum_mix(p.charge):
+                a.loop(f"sh_hum{i}", self._loops[f"sh_hum{i}"], (0.07 + 0.17 * p.charge) * w)
+        for key, kind, level in (("sh_wisp", "wisp", 0.2), ("sh_moan", "poltergeist", 0.2)):
+            xs = [(e.cx - self.view_cx) / (WIDTH / 2) for e in self.enemies if e.kind == kind and not e.dead]
+            if xs:
+                d = min(xs, key=abs)
+                a.loop(key, self._loops[key], level * clamp(1.5 - abs(d)), clamp(d, -1.0, 1.0) * 0.6)
+        b = self.boss
+        if b is not None and b.engaged and not b.dead:
+            key = f"sh_{b.kind_name}"
+            d = clamp((b.x - self.view_cx) / (WIDTH / 2), -1.0, 1.0)
+            level = (0.16 + 0.05 * b.phase) * (0.35 + 0.65 * clamp(b.fade))
+            a.loop(key, self._loops[key], level * (1.0 + 0.6 * bool(b.dying)), d * 0.5)
+        self._far_t -= dt
+        if self._far_t <= 0:
+            name, volume, least, most = snd.FAR[self.theme]
+            self._far_t = self._ear.uniform(least, most)
+            a.play(name, volume, pitch=self._ear.uniform(0.92, 1.1), pan=self._ear.uniform(-0.8, 0.8))
+
+    def _footfalls(self) -> None:
+        """A step each time a foot comes down (two to a stride), on what the place is paved with; a creak each rung."""
+        p = self.player
+        kind = p.pose()[0]
+        beat = int(p.anim * 0.3) if kind == "climb" else int(p.anim / 4)
+        if beat == self.beat:
+            return
+        self.beat = beat
+        if kind == "climb":
+            self.audio.play("sh_rung", 0.2, pitch=1.0 if beat % 2 else 0.9)
+        elif kind == "run":
+            k = min(1.0, abs(p.b.vx) / A.RUN)
+            c, r = self.m.cell_at(p.cx, p.feet + 4)
+            wood = self.m.kind_at(c, r) == "platform"
+            name = "sh_rung" if wood else self.snd.STEPS[self.theme]
+            self.audio.play(name, 0.1 + 0.14 * k, pitch=1.0 if beat % 2 else 0.92)
+            self.fx("step", p.cx + 6 * p.facing, p.feet, force=k, way=p.facing)
 
     # ------------------------------------------------------------------ pointer input
     def handle(self, e):
@@ -282,6 +364,11 @@ class SpectreHunter(GameScene):
         self.particles.clear()
         self.floaters.items.clear()
         self.cam = Camera2D((WIDTH, HEIGHT), (m.width, m.height), rate=6.5)
+        bed = f"sh_air_{theme_name}"
+        self.audio.warm_loop(bed, self._loops[bed])
+        self._far_t = 5.0
+        if self.view is not None:
+            self.view.fresh()
 
     def begin_stage(self, i: int):
         self.stage_idx = i
@@ -313,6 +400,7 @@ class SpectreHunter(GameScene):
             self.arena = (x0, min(x0 + WIDTH, m.width), (gate["r"] + 1) * T)
             self.boss = A.Boss(self, boss["c"] * T + T / 2, boss["r"] * T, spec["boss"], self.arena)
             self.enemies.append(self.boss)
+            self.audio.warm_loop(f"sh_{spec['boss']}", self._loops[f"sh_{spec['boss']}"])
         self.exit_open = self.boss is None
         self.player = A.Player(sx, floor_y)
         self.checkpoint = (sx, floor_y)
@@ -534,6 +622,7 @@ class SpectreHunter(GameScene):
     def add_bolt(self, x, y, ang):
         r = self.radiant > 0
         self.bolts.append(A.Bolt(x, y, ang, 1, 1 if r else 0, r))
+        self.fx("shoot", x, y, aim=ang, big=r)
 
     def add_beam(self, x, y, ang):
         m = self.m
@@ -552,6 +641,7 @@ class SpectreHunter(GameScene):
         self.shake.add(0.15)
         self.flash.trigger((200, 240, 255), 0.12)
         self.particles.burst(x, y, (210, 245, 255), 9, 0.7)
+        self.fx("beam", x, y, end=beam.end, aim=ang)
         self._beam_damage(beam)
 
     def _beam_damage(self, beam):
@@ -577,7 +667,11 @@ class SpectreHunter(GameScene):
     def _break_shot(self, s, color=(190, 150, 255)):
         s.dead = True
         self.particles.burst(s.x, s.y, color, 8, 0.6)
-        self.audio.play("pop", 0.3, pitch=1.3, cooldown=0.03)
+        if s.kind == "orb":
+            self.hear("pop", s.x, 0.3, 1.3, 0.03)
+        else:
+            self.hear(self.snd.BREAKS[s.variant % 3], s.x, 0.45, 1.0, 0.03)
+        self.fx("broken", s.x, s.y, thing=None if s.kind == "orb" else s.variant)
 
     def on_kill(self, e):
         self.kills += 1
@@ -587,6 +681,10 @@ class SpectreHunter(GameScene):
         if big:
             self.shake.add(0.15)
         self.audio.play("sh_dissolve", 0.5, pitch=random.uniform(0.9, 1.15), cooldown=0.04)
+        if e.kind in self.snd.GOES:
+            name, volume = self.snd.GOES[e.kind]
+            self.hear(name, e.cx, volume, 1.0 + 0.05 * (self.kills % 3))
+        self.fx("banish", e.cx, e.cy, who=e)
         cols = {"wisp": [(120, 220, 255), (240, 255, 255)], "shade": [(255, 120, 90), (110, 80, 170)],
                 "poltergeist": [(190, 150, 255), (240, 225, 255)], "bat": [(255, 100, 140), (90, 60, 130)]}.get(
             e.kind, [(255, 255, 255)])
@@ -599,6 +697,9 @@ class SpectreHunter(GameScene):
     def boss_dying(self, boss):
         for s in self.eshots:
             s.dead = True
+            self.fx("broken", s.x, s.y, thing=None)
+        self.fx("awaken", boss.x, boss.y, col=boss.spec["col"])
+        self.audio.play("sh_toll", 0.5, pitch=0.9)
         self.hitstop(0.18)
         self.audio.play("sh_roar", 0.7, pitch=0.7)
         self.flash.trigger((255, 255, 255), 0.35)
@@ -620,6 +721,7 @@ class SpectreHunter(GameScene):
                                      math.sin(a) * random.uniform(60, 360) - 140))
         self.particles.burst(boss.x, boss.y, boss.spec["col"], 34, 1.8, colors=[boss.spec["col"], (255, 255, 255)])
         self.floaters.add(boss.x, boss.y - 100, "The gate opens", theme.WHITE, 24, 2.2, 30)
+        self.fx("finale", boss.x, boss.y, col=boss.spec["col"])
 
     def collect_mote(self, mote):
         self.motes_got += 1
@@ -627,6 +729,7 @@ class SpectreHunter(GameScene):
         self.chain = 0.55
         self.audio.play("sh_mote", 0.55, pitch=1.0 + min(self.chain_n, 10) * 0.05, cooldown=0.025)
         self.particles.emit(mote.x, mote.y, 3, (255, 224, 140), speed=(30, 90), life=(0.2, 0.4), size=(1.5, 3), glow=True)
+        self.fx("mote", mote.x, mote.y)
         if self.radiant <= 0:
             self.oil += OIL_PER_MOTE
             if self.oil >= 100:
@@ -636,6 +739,7 @@ class SpectreHunter(GameScene):
                 self.flash.trigger((255, 230, 160), 0.18)
                 self.floaters.add(self.player.cx, self.player.cy - 50, "Radiant", theme.AMBER, 20, 1.2)
                 self.particles.burst(self.player.cx, self.player.cy, (255, 220, 140), 14, 0.9)
+                self.fx("radiant", self.player.cx, self.player.cy)
 
     def hurt_player(self, dmg, src_x):
         p = self.player
@@ -651,6 +755,8 @@ class SpectreHunter(GameScene):
         self.particles.burst(p.cx, p.cy, (255, 120, 140), 9, 0.7)
         if p.hp <= 0:
             self.kill_player()
+        else:
+            self.fx("hurt", p.cx, p.cy, way=1 if p.b.vx > 0 else -1)
         return True
 
     def kill_player(self):
@@ -663,6 +769,7 @@ class SpectreHunter(GameScene):
         self.flash.trigger((255, 40, 60), 0.4)
         self.audio.play("lose", 0.5)
         self.particles.burst(p.cx, p.cy, (255, 220, 200), 24, 1.2, colors=[(255, 220, 200), (110, 170, 220), (255, 170, 72)])
+        self.fx("fallen", p.cx, p.cy)
         self.deaths += 1
         if self.endless:
             self._finish_endless()
@@ -700,6 +807,8 @@ class SpectreHunter(GameScene):
             b.strikes.clear()
             self.enemies = [e for e in self.enemies if not (e.kind == "wisp" and e.active and e.x > self.arena[0])]
         self.floaters.add(x, fy - 90, "Back at the lantern", theme.AMBER, 16, 1.4)
+        self.audio.play("sh_kindle", 0.45)
+        self.fx("rekindle", x, fy)
 
     def _unseal(self):
         for c, r in self.seal_cells:
@@ -717,6 +826,8 @@ class SpectreHunter(GameScene):
         self.arena_sealed = True
         self.boss.engaged = True
         self.audio.play("sh_roar", 0.7, pitch=0.8)
+        self.audio.play("sh_toll", 0.6)
+        self.fx("seal", self.boss.x, self.boss.y, col=self.boss.spec["col"])
         self.shake.add(0.4)
         self.flash.trigger(self.boss.spec["col"], 0.2)
         self.floaters.add(self.boss.x, self.boss.y - 120, self.boss.spec["name"], theme.WHITE, 22, 2.0, 20)
@@ -757,6 +868,7 @@ class SpectreHunter(GameScene):
         self.flash.trigger((255, 240, 200), 0.3)
         self.particles.burst(p.cx, p.cy, (255, 224, 140), 28, 1.4, colors=[(255, 224, 140), (255, 255, 255), (120, 220, 255)])
         self.hitstop(0.1)
+        self.fx("won", p.cx, p.cy)
         stats = [("Time", fmt_time(self.stage_time)), ("Motes", self.motes_got), ("Hits taken", self.hits_taken),
                  ("Accuracy", f"{int(acc * 100)}%")]
         sub = f"{self.spec['name']}  -  stage score {stage_score:,}"
@@ -794,6 +906,7 @@ class SpectreHunter(GameScene):
         self.banner_t += dt
         self.fade = max(0.0, self.fade - dt * 2.2)
         self.chain = max(0.0, self.chain - dt)
+        self._sounds(dt)                    # held through a hitstop and behind the results' first moments, not cut
         if self.over:
             return
         if self.frozen:
@@ -816,6 +929,7 @@ class SpectreHunter(GameScene):
         if p.dead or not self.started:
             c = A.Controls()
         p.update(self, dt, c)
+        self._footfalls()
         self._player_bounds(dt)
         if self.endless:
             self.max_x = max(self.max_x, p.cx)
@@ -857,6 +971,7 @@ class SpectreHunter(GameScene):
                 p.inv = 1.6
                 self.audio.play("error", 0.4)
                 self.floaters.add(x, fy - 80, "Oops", theme.TEXT_DIM, 14, 0.8)
+                self.fx("rekindle", x, fy)
 
     def _camera(self, dt):
         p = self.player
@@ -898,6 +1013,7 @@ class SpectreHunter(GameScene):
                 self.particles.emit(c * T + T / 2, r * T + T / 2, 10, (140, 130, 120), speed=(30, 140), angle=(60, 120),
                                     life=(0.3, 0.7), size=(2, 5), gravity=700, drag=1.2, kind="square")
                 self.audio.play("sh_crumble", 0.35, cooldown=0.05)
+                self.fx("cave_in", c * T + T / 2, r * T + T / 2)
         for key in list(self.gone):
             self.gone[key] -= dt
             if self.gone[key] <= 0:
@@ -954,7 +1070,8 @@ class SpectreHunter(GameScene):
             if m.kind_at(*m.cell_at(b.x, b.y)) == "solid":
                 b.life = -1
                 self.particles.sparks(b.x, b.y, (255, 224, 150), 6, direction=180 if b.vx > 0 else 0, spread=70)
-                self.audio.play("tick", 0.25, pitch=1.4, cooldown=0.04)
+                self.hear("sh_ping", b.x, 0.32, 1.0 + 0.06 * (self.player.shots % 3), 0.04)
+                self.fx("ping", b.x, b.y, vx=b.vx, vy=b.vy)
                 continue
             self.particles.trail(b.x, b.y, (255, 214, 120), 3.5 if b.big else 2.8, 0.18)
             for e in self.enemies:
@@ -974,6 +1091,7 @@ class SpectreHunter(GameScene):
                         b.life = -1
                         self.particles.sparks(b.x, b.y, (255, 255, 255), 5, direction=180 if b.vx > 0 else 0)
                         self.audio.play("tick", 0.3, pitch=0.7, cooldown=0.05)
+                        self.fx("ping", b.x, b.y, vx=b.vx, vy=b.vy)
                         break
             if b.life > 0:
                 for s in self.eshots:
@@ -1021,6 +1139,7 @@ class SpectreHunter(GameScene):
                         x, fy = p.safe
                         p.teleport(x, fy)
                         p.inv = 1.6
+                        self.fx("rekindle", x, fy)
                 break
 
     def _pickups(self, dt):
@@ -1041,6 +1160,7 @@ class SpectreHunter(GameScene):
                     self.floaters.add(h.x, h.y - 20, "+5", theme.AMBER, 16, 0.8)
                 self.audio.play("powerup", 0.5, pitch=1.2)
                 self.particles.burst(h.x, h.y, (255, 120, 150), 10, 0.8)
+                self.fx("heart", h.x, h.y)
         self.hearts = [h for h in self.hearts if not h.dead]
         for ln in self.lanterns:
             if not ln["lit"] and not p.dead and abs(ln["x"] - p.cx) < 30 and abs(ln["y"] - p.feet) < 70:
@@ -1050,6 +1170,8 @@ class SpectreHunter(GameScene):
                 p.hp = min(MAX_HP, p.hp + heal)
                 self.audio.play("bell", 0.6)
                 self.particles.burst(ln["x"], ln["y"] - 40, (255, 200, 110), 14, 0.9)
+                self.audio.play("sh_kindle", 0.4)
+                self.fx("lantern", ln["x"], ln["y"] - 38)
                 self.floaters.add(ln["x"], ln["y"] - 100, "Lantern lit" if self.endless else "Checkpoint", theme.AMBER, 16, 1.2)
         del pr
 

@@ -362,6 +362,13 @@ the monitor's refresh rate. Report any game that does not.
   - **Fair hits:** note any hit you took from something that did not seem to touch you, and any shot that went through a spectre.
   - **Bosses:** the dash lane, the pillars' threads and the shades' dashes should give you time to move.
   - **Endless:** run for two minutes. Note any hitch as the ground is built, and the lowest frame rate.
+- **D17** Spectre Hunter's feel: run `python tools/spectre_hunter_shots.py --feel` and attach `feel.png`. Then play `arcadium --game spectre_hunter` with sound on:
+  - **Sound:** each place should have its own air, and the blaster's hum should rise as it charges. Wisps, poltergeists and shades should be heard from the side they are on, louder as they near. Listen for clicks where a loop repeats, and say if anything is too loud or grates after a while.
+  - **Footfalls:** they should keep time with the feet, and change between stone, grass, carpet, slate and wood.
+  - **Control:** the hunter should turn, land and shoot the moment you ask. Say if anything feels late.
+  - **Gamepad:** if you have one, check the rumble of a bolt, the beam, a landing, a hit and a boss's end. Say if the bolts' tick is too much when firing fast.
+  - **Reduced motion:** with it on, the camera should never be knocked, and should not ease in at an ending.
+  - **Frame rate:** note it during a boss fight, against the figure from D16.
 
 ### 4.6 Automated tests (U)
 

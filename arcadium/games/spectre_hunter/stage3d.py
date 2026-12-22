@@ -41,10 +41,10 @@ def half_view(aspect: float) -> tuple[float, float]:
     return half_h * aspect, half_h
 
 
-def camera(aspect: float, cx: float, cy: float) -> Camera:
-    """A level side view centred on (cx, cy)."""
+def camera(aspect: float, cx: float, cy: float, dist: float = CAM_DIST) -> Camera:
+    """A level side view centred on (cx, cy); from nearer than the usual ``dist`` everything is larger."""
     fov = math.degrees(2 * math.atan(half_view(aspect)[1] / CAM_DIST))
-    return Camera(position=(cx, cy, CAM_DIST), target=(cx, cy, 0.0), fov=fov, near=1.0, far=900.0)
+    return Camera(position=(cx, cy, dist), target=(cx, cy, 0.0), fov=fov, near=1.0, far=900.0)
 
 
 def eye(m, cam_x: float, cam_y: float, aspect: float, base: float = 0.0) -> tuple[float, float]:

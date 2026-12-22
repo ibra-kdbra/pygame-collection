@@ -156,6 +156,7 @@ class Player:
         self.safe_t = 0.0
         self.shots = 0
         self.land_t = 0.0
+        self.fall = 0.0          # how fast it was falling when it last moved
 
     # geometry ---------------------------------------------------------------------------
     @property
@@ -250,7 +251,11 @@ class Player:
             self.jumping = False
             if not was_ground and not self.on_ladder:
                 self.land_t = 0.12
+                hard = clamp((self.fall - 260) / 640)             # 0 for a hop, 1 for a fall from the rooftops
                 g.audio.play("land", 0.35, cooldown=0.08)
+                if hard > 0.3:
+                    g.audio.play("sh_thud", 0.5 * hard, cooldown=0.08)
+                g.fx("land", self.cx, self.feet, force=hard)
                 g.particles.emit(self.cx, self.feet, 5, (150, 160, 190), speed=(30, 90), angle=(200, 340), life=(0.2, 0.4),
                                  size=(1.5, 3), drag=3)
             self.safe_t += dt
@@ -315,12 +320,14 @@ class Player:
             self.jumping = True
             b.on_ground = False
             g.audio.play("jump", 0.45, pitch=1.1, cooldown=0.05)
+            g.fx("leap", self.cx, self.feet)
             g.particles.emit(self.cx, self.feet, 6, (170, 180, 210), speed=(30, 100), angle=(190, 350), life=(0.2, 0.45),
                              size=(1.5, 3.5), drag=3)
         if self.jumping and not c.jump_held and b.vy < -260:
             b.vy = -260
         b.vy = min(b.vy + GRAV * dt, 940)
         b.drop_through = bool(c.down) and self.lock <= 0
+        self.fall = b.vy
         m.move(b, b.vx * dt, b.vy * dt)
         if b.hit_ceiling:
             b.vy = max(b.vy, 0)
@@ -398,7 +405,8 @@ class Player:
                 self.charge = clamp((self.hold - 0.14) / (ct - 0.14))
                 if self.charge >= 1.0 and not self.ready_ping:
                     self.ready_ping = True
-                    g.audio.play("blip", 0.5, pitch=1.9)
+                    g.audio.play("sh_full", 0.5)
+                    g.fx("ready", *self.muzzle(self.aim))
                     g.particles.burst(*self.muzzle(self.aim), (210, 250, 255), 10, 0.5)
                 elif self.charge > 0.1 and random.random() < dt * 30:
                     # motes spiral into the muzzle while charging
@@ -527,6 +535,7 @@ class Enemy:
         self.flash = 0.1
         g.audio.play("hit", 0.35, pitch=random.uniform(1.0, 1.3), cooldown=0.03)
         g.particles.sparks(self.x, self.y, (255, 240, 190), 7, direction=0 if dirx > 0 else 180, spread=70)
+        g.fx("hit", self.cx, self.cy, who=self, way=dirx)
         if self.hp <= 0:
             self.dead = True
             g.on_kill(self)
@@ -629,14 +638,15 @@ class Shade(Enemy):
             if abs(dx) < 380 and abs(dy) < 64 and g.m.line_of_sight((self.cx, self.cy), (p.cx, p.cy)) and not p.dead:
                 self.state, self.st = "wind", 0.0
                 self.face = sign(dx)
-                g.audio.play("sh_warn", 0.45, cooldown=0.2)
+                g.hear("sh_warn", self.cx, 0.45, 1.0, 0.2)
+                g.hear("sh_growl", self.cx, 0.5)
         elif self.state == "wind":
             b.vx = 0
             self.face = sign(dx) if self.st < 0.3 else self.face
             if self.st > 0.7:
                 self.state, self.st = "charge", 0.0
                 self.dir = self.face
-                g.audio.play("whoosh", 0.4, pitch=0.8)
+                g.hear("whoosh", self.cx, 0.4, 0.8)
         elif self.state == "charge":
             b.vx = self.dir * 430 * self.speed
             if self.st > 0.85 or b.hit_left or b.hit_right or (b.on_ground and self._ledge(g, self.dir)):
@@ -644,6 +654,8 @@ class Shade(Enemy):
                 b.vx = 0
                 if b.hit_left or b.hit_right:
                     g.shake.add(0.12)
+                    g.hear("sh_slam", self.cx, 0.5)
+                    g.fx("slam", self.cx, self.cy, way=self.dir)
             elif random.random() < dt * 40:
                 g.particles.emit(self.cx - self.dir * 10, self.cy + 12, 1, (110, 80, 170), speed=(10, 30), life=(0.2, 0.35),
                                  size=(3, 5), drag=2, glow=True)
@@ -739,7 +751,7 @@ class Poltergeist(Enemy):
             if self.cd <= 0 and los and not self.phased and abs(self.x - p.cx) < 520 and not p.dead:
                 self.state, self.st = "wind", 0.0
                 self.thing = random.randint(0, 2)
-                g.audio.play("sh_warn", 0.4, pitch=0.7, cooldown=0.2)
+                g.hear("sh_warn", self.x, 0.4, 0.7, 0.2)
         elif self.state == "wind":
             self.st += dt
             if self.st > 0.65:
@@ -760,7 +772,7 @@ class Poltergeist(Enemy):
         vx = (tx - sx) / tf
         vy = (ty - sy) / tf - 0.5 * 800 * tf
         g.eshots.append(EShot(sx, sy, vx, vy, "object", self.thing))
-        g.audio.play("whoosh", 0.4, pitch=1.1, cooldown=0.1)
+        g.hear("whoosh", self.x, 0.4, 1.1, 0.1)
 
     def draw(self, g, surf, off):
         fr = art.polter_frames()
@@ -863,7 +875,8 @@ class Bat(Enemy):
         p = g.player
         self.state, self.st = "dive", 0.0
         self.tx, self.ty = p.cx, p.cy - 6
-        g.audio.play("whoosh", 0.25, pitch=1.9, cooldown=0.15)
+        g.hear("sh_flap", self.x, 0.4, 1.0, 0.15)
+        g.hear("sh_squeak", self.x, 0.2, 1.25, 0.3)
 
     def draw(self, g, surf, off):
         fr = art.bat_frames()
@@ -930,6 +943,7 @@ class Boss(Enemy):
         g.audio.play("hit", 0.4, pitch=random.uniform(0.8, 1.0), cooldown=0.03)
         g.particles.sparks(self.x + random.uniform(-20, 20), self.y - 10, (255, 230, 200), 6, direction=0 if dirx > 0 else 180)
         g.shake.add(0.05 * dmg)
+        g.fx("hit", self.x, self.y - 10, who=self, way=dirx)
         frac = self.hp / self.max_hp
         phase = 0 if frac > 0.66 else 1 if frac > 0.33 else 2
         if self.hp <= 0:
@@ -944,7 +958,9 @@ class Boss(Enemy):
             self.cd = 1.4
             for s in g.eshots:
                 s.dead = True
+                g.fx("broken", s.x, s.y, thing=None)
             self.strikes.clear()
+            g.fx("awaken", self.x, self.y, col=self.spec["col"])
             g.audio.play("boom", 0.6, pitch=1.4)
             g.shake.add(0.5)
             g.flash.trigger(self.spec["col"], 0.35)
@@ -962,7 +978,9 @@ class Boss(Enemy):
             self.dying += dt
             self.y += math.sin(self.t * 40) * 1.2
             if int(self.dying * 9) != int((self.dying - dt) * 9):
-                g.particles.burst(self.x + random.uniform(-50, 50), self.y + random.uniform(-70, 60), self.spec["col"], 14, 1.0)
+                x, y = self.x + random.uniform(-50, 50), self.y + random.uniform(-70, 60)
+                g.particles.burst(x, y, self.spec["col"], 14, 1.0)
+                g.fx("crack", x, y, col=self.spec["col"])
                 g.audio.play("explode", 0.3, pitch=random.uniform(0.8, 1.4), cooldown=0.05)
                 g.shake.add(0.15)
             if self.dying > 2.2:
@@ -1001,6 +1019,7 @@ class Boss(Enemy):
             self.state = "vanish"
             self.side = -1 if p.cx > self.cx0 else 1      # appear on the far side from the player
             g.audio.play("whoosh", 0.5, pitch=0.6)
+            g.fx("vanish", self.x, self.y, col=self.spec["col"])
         elif name == "rain":
             n = 5 if self.phase == 0 else 7
             span = 100 if self.phase == 0 else 90
@@ -1010,6 +1029,7 @@ class Boss(Enemy):
             g.audio.play("sh_warn", 0.6, pitch=0.5)
         elif name in ("fan", "ring", "summon"):
             g.audio.play("sh_warn", 0.5, pitch=0.8, cooldown=0.1)
+            g.audio.play("sh_gather", 0.4, pitch={"fan": 1.15, "ring": 0.95, "summon": 0.75}[name])
 
     def _run_attack(self, g, dt, speed):
         self.st += dt
@@ -1026,6 +1046,7 @@ class Boss(Enemy):
                     a = base + (k - (n - 1) / 2) * 0.24
                     g.eshots.append(EShot(self.x, self.y + 10, math.cos(a) * 270 * speed, math.sin(a) * 270 * speed))
                 g.audio.play("sh_orb", 0.45, pitch=random.uniform(0.8, 1.0))
+                g.fx("volley", self.x, self.y + 10, col=col)
                 self.volley += 1
             if self.st > wind + 0.5 * (1 if self.phase == 0 else 2) + 0.2:
                 self._end()
@@ -1039,6 +1060,7 @@ class Boss(Enemy):
                     a = off + k * math.tau / n
                     g.eshots.append(EShot(self.x, self.y + 10, math.cos(a) * 190, math.sin(a) * 190))
                 g.audio.play("sh_orb", 0.5, pitch=0.7)
+                g.fx("volley", self.x, self.y + 10, col=col)
                 self.volley += 1
             if self.st > wind + 0.55 * rings + 0.3:
                 self._end()
@@ -1052,6 +1074,7 @@ class Boss(Enemy):
                     w.active = True
                     g.enemies.append(w)
                     g.particles.burst(wx, w.y, (140, 220, 255), 14, 0.8)
+                    g.fx("summon", wx, w.y)
                 g.audio.play("powerup", 0.4, pitch=0.7)
             if self.st > 1.3:
                 self._end()
@@ -1062,6 +1085,7 @@ class Boss(Enemy):
                 self.x = x0 + 90 if self.side < 0 else x1 - 90
                 self.y = floor_y - self.hh - 4
                 self.face = 1 if self.side < 0 else -1
+                g.fx("vanish", self.x, self.y, col=col)
         elif st == "reappear":
             self.fade = min(1.0, self.st / 0.35)
             # the lane is lit while the Regent/Duchess gathers speed
@@ -1070,6 +1094,7 @@ class Boss(Enemy):
                 self.vel_x = (1 if self.side < 0 else -1) * 700 * speed
                 g.audio.play("sh_roar", 0.55)
                 g.shake.add(0.3)
+                g.fx("rush", self.x, floor_y, way=1 if self.side < 0 else -1)
         elif st == "dashing":
             self.x += self.vel_x * dt
             if random.random() < dt * 60:
@@ -1078,6 +1103,7 @@ class Boss(Enemy):
                 self.x = clamp(self.x, x0 + 50, x1 - 50)
                 self.state, self.st = "recover", 0.0
                 g.shake.add(0.25)
+                g.fx("slam", self.x, self.y, way=1 if self.side < 0 else -1)
         elif st == "recover":
             self.y += (self.home_y - self.y) * min(1.0, dt * 2.5)
             if self.st > 0.7:
@@ -1090,6 +1116,8 @@ class Boss(Enemy):
                     if not s[2]:
                         s[2] = True
                         g.audio.play("zap", 0.35, pitch=0.6, cooldown=0.04)
+                        g.audio.play("sh_pillar", 0.45, cooldown=0.08)
+                        g.fx("strike", s[0], floor_y)
                         g.shake.add(0.07)
         if st not in ("dashing", "vanish", "reappear", "recover"):
             self.fade = 1.0

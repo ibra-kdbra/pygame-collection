@@ -19,6 +19,16 @@ def app():
     a.running = False
 
 
+def close_engine(app) -> None:
+    """Done with an app in the engine window: hand back its OpenGL context and all that was made in it. Left to itself,
+    each one stays in memory until the tests end, 100 MB or more at a time."""
+    app.running = False
+    if app.engine is not None:
+        ctx = app.engine.window.ctx
+        app.engine.release()
+        ctx.release()
+
+
 def post_random_input(rng: random.Random, keys=None):
     """Inject a plausible mix of player input for fuzzing a scene."""
     keys = keys or [pygame.K_SPACE, pygame.K_UP, pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT, pygame.K_z,

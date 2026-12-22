@@ -220,6 +220,18 @@ def halo_array(n: int = 128) -> np.ndarray:
     return img
 
 
+def puff_array(n: int = 128, seed: int = 8) -> np.ndarray:
+    """A puff of smoke: a soft ball with billows eaten into it."""
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32)
+    r = np.hypot(x - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2)
+    billow = procedural.fbm(n, n, cells=4, octaves=4, seed=seed)
+    a = np.clip((1.0 - r) * 1.7 - 0.75 * (1.0 - billow) - 0.1, 0.0, 1.0) * np.clip((1.0 - r) * 5.0, 0.0, 1.0)
+    img = np.empty((n, n, 4), np.uint8)
+    img[..., :3] = (np.clip(0.62 + 0.55 * billow, 0.0, 1.0) * 255).astype(np.uint8)[..., None]
+    img[..., 3] = (np.clip(a * 1.35, 0.0, 1.0) * 255).astype(np.uint8)
+    return img
+
+
 def streak_array(n: int = 64) -> np.ndarray:
     """A bar of light: bright down its middle, soft to both sides (across u), the same all along (v)."""
     x = np.abs(np.arange(n) + 0.5 - n / 2) / (n / 2)
@@ -258,7 +270,7 @@ def hem_array(n: int = 256, seed: int = 4) -> np.ndarray:
     return img
 
 
-CARDS = {"mist": mist_array, "shaft": shaft_array, "halo": halo_array, "streak": streak_array, "moon": moon_array,
+CARDS = {"mist": mist_array, "shaft": shaft_array, "halo": halo_array, "puff": puff_array, "streak": streak_array, "moon": moon_array,
          "hem": hem_array}
 
 
@@ -283,7 +295,7 @@ class Surfaces:
             return self._pairs[name]
 
     def card(self, name: str):
-        """A soft picture: mist, shaft, halo, streak, moon or hem."""
+        """A soft picture: mist, shaft, halo, puff, streak, moon or hem."""
         with self._lock:
             if name not in self._cards:
                 self._cards[name] = textures.Later(self.ctx, CARDS[name](), bleed=False, repeat=name in ("moon", "hem"),
