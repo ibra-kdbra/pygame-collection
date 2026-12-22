@@ -23,8 +23,9 @@ from ...engine import mesh
 from ...engine.environment import EnvironmentBlend
 from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import Camera, Fog, PointLight, Renderer3D
-from .art3d import (DUNE_PERIOD, LOOKS, PIT_MARGIN, Art, Skies, light_at, lin, look_at, pit_data, sky_bodies,
-                    strip_data)
+from .art3d import (DUNE_PERIOD, LOOKS, PIT_MARGIN, STRIP_HALF, Art, Skies, light_at, lin, look_at, pit_data,
+                    sky_bodies, strip_data)
+from .effects3d import Effects
 from .game import FOX_X, GROUND_Y
 from .hud3d import Hud
 
@@ -73,6 +74,21 @@ class DuneView:
         self.dt = 1 / 60
         self.last_t = None
         self.hud = Hud(self)
+        # feel: effects, and the springs and states that move the fox and the camera
+        self.fx3d = Effects(seed=17)
+        self.rng = np.random.default_rng(23)            # effects only: never the game's random numbers
+        self.last_dist = game.dist / M
+        self.step_beat = 0
+        self.lift = 0.0                     # the camera rising a little with the fox's jumps
+        self.dip = [0.0, 0.0]               # the camera's dip on a hard landing: offset, speed (a spring)
+        self.squash = [0.0, 0.0]            # the fox squashing as it lands (+) and stretching as it springs (-)
+        self.last_kind = "run"
+        self.last_local = None              # the fox's parts as last drawn, for blending into a new pose
+        self.blend_from = None
+        self.blend_t = 1.0
+        self.crash_at = None                # (time, distance) of the crash
+        self.tumble = None                  # the fox knocked flying: position, speeds, angle (see _tumble)
+        self.fall = 0.0                     # how far below the game's slump the fox has dropped into a sinkhole
 
     # ------------------------------------------------------------------ the game's frame in metres
     @property
@@ -86,12 +102,20 @@ class DuneView:
         return (px - FOX_X) / M, (GROUND_Y - py) / M
 
     def camera(self) -> Camera:
-        """Side on and level: 12.8 m of run across the screen, the fox a fifth of the way in."""
+        """Side on and level: 12.8 m of run across the screen, the fox a fifth of the way in. It rises a little
+        with a jump and dips on a hard landing; after a crash it moves in on the fox (and looks down into a
+        sinkhole), unless Reduced motion is on."""
         g = self.game
         ox, oy = g.shake.offset
         fov = math.degrees(2 * math.atan(VIEW_W / 2 / CAM_DIST / self.aspect))
-        eye = (CAM_X - ox / M, CAM_Y + oy / M, CAM_DIST)
-        return Camera(position=eye, target=(eye[0], eye[1], 0.0), fov=fov, near=0.3, far=4000.0)
+        x, y, z, look = CAM_X - ox / M, CAM_Y + oy / M + self.lift + self.dip[0], CAM_DIST, 0.0
+        if self.crash_at is not None and not g.reduced_motion:
+            k = _smooth((g.time - self.crash_at[0]) / 0.9)
+            x += (self.fox_x() + 2.2 - CAM_X) * k            # towards the fox, wherever it was knocked to
+            z -= 1.8 * k
+            y -= (0.45 if g.pit_death else 0.25) * k
+            look = (0.5 if g.pit_death else 0.15) * k
+        return Camera(position=(x, y, z), target=(x, y - look, 0.0), fov=fov, near=0.3, far=4000.0)
 
     def project(self, px: float, py: float):
         """Where a point of the game's frame (on the run line) shows, in UI pixels; None behind the camera."""
@@ -129,6 +153,7 @@ class DuneView:
         dt = 1 / 60 if self.last_t is None else max(0.0, min(0.1, g.time - self.last_t))
         self.last_t, self.dt = g.time, dt
         art, r = self.art, self.r
+        self._motion(dt)
         a, b, f, light = self.day()
         self._sky(a, b, f, light)
         art.tint(a, b, f)
@@ -149,6 +174,7 @@ class DuneView:
         self._horizon(r, cam, light)
         self._obstacles(r)
         self._fox(r, a, b, f)
+        self.fx3d.draw(r, art, art.sand.base_color, self.wind())
         frame.begin()
         r.render(frame)
         frame.end(gfx.screen)
@@ -294,6 +320,142 @@ class DuneView:
         bob = math.sin(o.phase) * 4
         return (o.x + ox + w / 2 - FOX_X) / M, (GROUND_Y - (o.y + oy + h / 2 + bob)) / M
 
+    # ------------------------------------------------------------------ feel
+    def speed_k(self) -> float:
+        return max(0.0, min(1.0, (self.game.speed - 150.0) / 990.0))
+
+    def wind(self) -> float:
+        """How strongly the wind's streaks race past (0..1): near top speed; none with Reduced motion."""
+        g = self.game
+        if g.reduced_motion or g.dead:
+            return 0.0
+        return max(0.0, min(1.0, (g.speed - 650.0) / 450.0))
+
+    def fx(self, kind: str, **kw) -> None:
+        """A moment in the game worth showing: ``jump``, ``land``, ``duck``, ``clear``, ``milestone`` or
+        ``crash``."""
+        g = self.game
+        calm = 0.3 if g.reduced_motion else 1.0
+        sp = self.speed_k()
+        if kind == "jump":
+            self.fx3d.take_off(sp)
+            self.squash = [-0.6, 0.0]
+        elif kind == "land":
+            impact = kw.get("impact", 0.5)
+            self.fx3d.land(impact)
+            self.squash = [0.5 + 0.7 * impact, 0.0]
+            self.dip[1] -= 0.5 * impact * calm
+        elif kind == "duck":
+            self.fx3d.duck(sp)
+        elif kind == "crash":
+            self.crash_at = (g.time, self.dist)
+            what = kw.get("what", "")
+            if what != "pit":
+                y = (GROUND_Y - g.fy) / M
+                hit_low = what == "drone_low" or not what.startswith("drone")
+                back = 0.6 if g.reduced_motion else 2.2 + 1.2 * sp
+                self.tumble = dict(x=0.0, y=y, vx=-back, vy=3.6 + (1.0 if hit_low else 0.3), ang=0.0,
+                                   spin=7.0 + 3.0 * sp, bounces=0)
+                self.fx3d.crash(what, self.art.rock.base_color, self.art.cactus.base_color, sp)
+
+    def _motion(self, dt: float) -> None:
+        """Advance the effects, the springs and a crash by the game's time since the last frame."""
+        g = self.game
+        d = self.dist
+        step = max(0.0, d - self.last_dist)
+        self.last_dist = d
+        self.fx3d.update(dt, step, self.wind())
+        sp = self.speed_k()
+        alive = g.started and not g.dead
+        beat = int(g.run_clock / (2.0 if g.ducking else 3.0))
+        if beat != self.step_beat:
+            self.step_beat = beat
+            if alive and g.on_ground and not g.ducking:
+                self.fx3d.footfall(sp)
+        if alive and g.on_ground and g.ducking:
+            self.fx3d.slide(dt, sp)
+        for o in g.obstacles:
+            if o.kind == "drone_low":
+                x, _y = self.drone_at(o)
+                if -9.0 < x < 14.0:
+                    self.fx3d.wash(x, dt)
+        holes = [(a - d, b - d) for a, b, _w, _k in self._holes()]
+        for a, b in holes:
+            if a < 0.0 < b and not g.on_ground and alive and self.rng.random() < dt * 18:
+                rz = min(STRIP_HALF - 0.45, 1.6 + (b - a) * 0.3)
+                self.fx3d.crumble(self.rng.uniform(-0.3, 0.3), float(self.rng.choice((-1.0, 1.0))) * rz * 0.95)
+        if g.dead and g.pit_death and self.crash_at is not None:
+            since = g.time - self.crash_at[0]
+            self.fall = min(0.9, 1.6 * max(0.0, since - 0.15) ** 1.5)
+            if since < 1.4:
+                for a, b in holes:
+                    if a < 0.5 and b > -0.5:
+                        self.fx3d.cascade(a + 0.2, b - 0.2, dt)
+        # springs: the squash settles with a bounce, the camera's dip with less of one
+        s = self.squash
+        s[1] += (-s[0] * 420.0 - s[1] * 17.0) * dt
+        s[0] += s[1] * dt
+        c = self.dip
+        c[1] += (-c[0] * 160.0 - c[1] * 15.0) * dt
+        c[0] += c[1] * dt
+        follow = 0.0 if g.reduced_motion else 0.16 * max(0.0, (GROUND_Y - g.fy) / M)
+        self.lift += (follow - self.lift) * min(1.0, dt * 6.0)
+        self._tumble(dt)
+        self.blend_t += dt
+
+    def _tumble(self, dt: float) -> None:
+        """The fox knocked flying by what it hit: back over its tail, bouncing twice on the sand and coming to
+        rest feet up. Its place is kept against the ground, which coasts on to a stop."""
+        t = self.tumble
+        if t is None:
+            return
+        t["vy"] -= 22.0 * dt
+        t["y"] += t["vy"] * dt
+        t["x"] += t["vx"] * dt
+        t["ang"] += t["spin"] * dt
+        if t["bounces"] >= 2:
+            t["vx"] *= math.exp(-dt * 5.0)
+            rest = round((t["ang"] - math.pi) / math.tau) * math.tau + math.pi
+            t["ang"] += (rest - t["ang"]) * min(1.0, dt * 7.0)
+            t["spin"] = 0.0
+
+    def fox_x(self) -> float:
+        """Where the fox is across the screen's run (metres from its running spot): knocked back by a crash and
+        carried on by the coasting ground, or where it always is. With Reduced motion the camera stays put, so
+        the fox keeps the classic window's spot and only a small knock-back, and never leaves the screen."""
+        t = self.tumble
+        if t is None:
+            return 0.0
+        if self.game.reduced_motion:
+            return t["x"]
+        return t["x"] - (self.dist - self.crash_at[1])
+
+    def _tumble_matrix(self, parts) -> np.ndarray:
+        """Where the tumbling fox is now, resting on the sand when it reaches it (bouncing if it is falling)."""
+        t = self.tumble
+        pivot = 0.5
+
+        def place(y):
+            return (m3.translate(self.fox_x(), y + pivot, 0.0) @ m3.rotate_z(t["ang"])
+                    @ m3.translate(0.0, -pivot, 0.0))
+
+        m = place(t["y"])
+        low = self.art.fox.lowest([(p, mat, m @ pm) for p, mat, pm in parts])
+        if low < 0.0:
+            t["y"] -= low
+            if t["vy"] < -0.8 and t["bounces"] < 2:          # a real impact: bounce, lose speed and spin
+                t["vy"] = -t["vy"] * 0.3
+                t["vx"] *= 0.55
+                t["spin"] *= 0.45
+                t["bounces"] += 1
+                if t["bounces"] == 1:
+                    self.fx3d.land(0.6)
+            elif t["vy"] < 0.0:                              # resting on the sand
+                t["vy"] = 0.0
+                t["bounces"] = 2
+            m = place(t["y"])
+        return m
+
     def fox_pose(self) -> tuple[str, float, float]:
         """The fox's pose from the game: run, jump or duck; its stride; its vertical speed in m/s (up is +)."""
         g = self.game
@@ -306,13 +468,31 @@ class DuneView:
         return kind, g.run_clock / 6.0, -g.vy / M
 
     def _fox(self, r, a, b, f) -> None:
+        """The fox in its pose, blending into each new one over a tenth of a second, squashing as it lands;
+        knocked flying by a crash, or dropping into a sinkhole."""
         g, art = self.game, self.art
         kind, stride, vy = self.fox_pose()
         y = (GROUND_Y - g.fy) / M
+        if g.dead and g.pit_death:
+            kind, vy = "jump", -6.0                          # nose down, legs out, into the dark
+            y -= self.fall
+        elif self.tumble is not None:
+            kind, vy = "jump", 0.0
         glow = max(_mix(a.scarf_glow, b.scarf_glow, f), g.night)
-        speed = max(0.0, min(1.0, (g.speed - 150.0) / 990.0))
-        at = m3.translate(0.0, y, 0.0)
-        for part, mat, m in art.fox.pose(kind, stride, vy, speed, glow):
+        parts = art.fox.pose(kind, stride, vy, self.speed_k(), glow)
+        local = [m for _p, _mat, m in parts]
+        if kind != self.last_kind:
+            self.blend_from, self.blend_t = self.last_local, 0.0
+            self.last_kind = kind
+        k = _smooth(self.blend_t / 0.12)
+        if self.blend_from is not None and k < 1.0 and len(self.blend_from) == len(local):
+            local = [p + (q - p) * k for p, q in zip(self.blend_from, local, strict=True)]
+        self.last_local = local
+        sq = max(-1.0, min(1.0, self.squash[0]))
+        squash = m3.scale(1.0 + 0.07 * sq, 1.0 - 0.13 * sq, 1.0)
+        posed = [(p, mat, squash @ m) for (p, mat, _m), m in zip(parts, local, strict=True)]
+        at = self._tumble_matrix(posed) if self.tumble is not None else m3.translate(0.0, y, 0.0)
+        for part, mat, m in posed:
             r.draw(part, mat, at @ m)
 
     def _lights(self, a, b, f) -> list:
@@ -329,7 +509,7 @@ class DuneView:
                 if -8.0 < x < 12.0:
                     eye = (255, 190, 70) if o.kind == "drone_low" else (255, 70, 90)
                     lights.append(PointLight((x - 0.36, y, 0.1), eye, 0.3, 1.0))
-        return lights
+        return lights + self.fx3d.lights()
 
     def release(self) -> None:
         """Free this run's strip and sinkholes (the shared art, skies and renderer stay for the next run)."""
@@ -341,4 +521,5 @@ class DuneView:
                 m.release()
         self.pits.clear()
         self.placed.clear()
+        self.fx3d.clear()
 

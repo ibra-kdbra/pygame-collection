@@ -213,7 +213,15 @@ class FoxModel:
     def __init__(self, ctx=None):
         """With ``ctx`` the parts are GPU meshes; without, plain MeshData (for measuring poses)."""
         self.ctx = ctx
-        mk = (lambda data: mesh.Mesh(ctx, data)) if ctx is not None else (lambda data: data)   # noqa: E731
+        self.corners: dict = {}         # id(part) -> its bounding box's eight corners (for resting on the sand)
+
+        def mk(data):
+            lo, hi = data.positions.min(axis=0), data.positions.max(axis=0)
+            part = mesh.Mesh(ctx, data) if ctx is not None else data
+            self.corners[id(part)] = np.array([[x, y, z, 1.0] for x in (lo[0], hi[0]) for y in (lo[1], hi[1])
+                                               for z in (lo[2], hi[2])])
+            return part
+
         # torso along +x, a teardrop from the rump (-0.23) to the chest (0.18); rx is its height, rz its depth
         self.torso = mk(tube([(-0.23, 0.05, 0.045), (-0.2, 0.095, 0.08), (-0.1, 0.112, 0.092), (0.03, 0.122, 0.098),
                               (0.13, 0.11, 0.088), (0.18, 0.06, 0.05)], 10).transformed(ALONG_X))
@@ -322,6 +330,13 @@ class FoxModel:
                 rise *= 0.6                                  # each piece a little flatter than the last
         size = m3.scale(FOX_SIZE)
         return [(mesh_, mat, size @ m) for mesh_, mat, m in out]
+
+    def lowest(self, parts) -> float:
+        """The lowest point of a posed fox (``parts`` as ``pose`` gives them, with any matrix in front)."""
+        low = 1e9
+        for part, _mat, m in parts:
+            low = min(low, float((np.asarray(m) @ self.corners[id(part)].T)[1].min()))
+        return low
 
     def release(self) -> None:
         if self.ctx is not None:
@@ -733,6 +748,12 @@ class Art:
         self.socket = Material("eye_socket", base_color=(14, 10, 22), roughness=0.2, metallic=0.3)
         self.pupil = Material("pupil", base_color=(8, 6, 14), roughness=0.1)
         self.glow = Material("glow", base_color=(0, 0, 0), emissive=(255, 255, 255), emissive_strength=5.0)
+        # effects: a unit cube for grains, chips and streaks, and soft cards of dust (the halo, lit like sand)
+        self.cube = mk(mesh.box(1.0, 1.0, 1.0))
+        self.grain_mat = Material("grain", base_color=(255, 255, 255), roughness=0.95)
+        # (see-through effects stay under alpha 0.5, so they cast no shadows; their tints' alpha makes up for it)
+        self.streak_mat = Material("wind", base_color=(255, 255, 255), alpha=0.45, roughness=1.0, alpha_mode="blend",
+                                   double_sided=True)
         # the moon: a far, unfogged disc (shaded only by its own glow and a few darker seas); the sun, the same
         # sphere glowing hot; and a soft halo card that faces the camera behind either
         self.moon = mk(mesh.sphere(1.0, 32, 16))
@@ -745,6 +766,8 @@ class Art:
         self._textures += (halo_tex,)
         self.halo_mat = Material("halo", base_color=(0, 0, 0, 1.0), base_color_tex=halo_tex, emissive=(255, 255, 255),
                                  emissive_strength=1.0, alpha_mode="blend", fog=0.0, double_sided=True)
+        self.dust_mat = Material("dust", base_color=(255, 255, 255), alpha=0.45, base_color_tex=halo_tex,
+                                 roughness=1.0, alpha_mode="blend", double_sided=True)
         self.rotor_mat = Material("rotor", base_color=(210, 220, 255), roughness=0.4, alpha=0.55, alpha_mode="blend")
 
     def drone(self, kind: str, t: float, hover: bool = True) -> list:
@@ -783,7 +806,7 @@ class Art:
     def release(self) -> None:
         self.fox.release()
         for m in (*self.obstacles.values(), self.flower, self.terrain, self.strip, *self.mesas, self.rock_pebble,
-                  self.moon, self.halo):
+                  self.moon, self.halo, self.cube):
             m.release()
         for d in self.drones.values():
             for m in d.values():

@@ -3,10 +3,13 @@
     python tools/dune_runner_shots.py                      # 1920x1080, into ./dune-runner-shots
     python tools/dune_runner_shots.py --size 2560x1440 --out shots
     python tools/dune_runner_shots.py --headless           # offscreen (for checking the tool)
+    python tools/dune_runner_shots.py --feel               # the Feel phase's moments instead (feel.png)
 
 The game is the real one, with its own autopilot (the Autopilot secret word) doing the jumping and ducking,
 so the frames show the game as it plays: dawn, midday, dusk and night, a drone being ducked, a sinkhole being
-cleared, and a crash. Uses a fresh save folder inside OUT, so your own progress is never touched.
+cleared, and a crash. ``--feel`` stages the moments the effects are for (dust at speed, a take-off, a landing,
+a slide under a drone, a skimmer's wash, a sinkhole's rim crumbling, a tumble and a fall) and saves them as a
+second sheet. Uses a fresh save folder inside OUT, so your own progress is never touched.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ def main(argv=None) -> int:
     p.add_argument("--size", default="1920x1080", help="window size, WxH")
     p.add_argument("--out", default="dune-runner-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
     out = Path(args.out).resolve()
@@ -72,6 +76,8 @@ def main(argv=None) -> int:
         return False
 
     app.step(20)
+    if args.feel:
+        return _feel(app, g, save, until, out)
     shots = [save("start")[0]]
     g.cheats["autopilot"] = True                         # set directly: no banner, the run just plays itself
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, mod=0, unicode=" ", scancode=0))
@@ -119,6 +125,75 @@ def main(argv=None) -> int:
     print(f"crash: saved {path}")
     _sheet(pygame, shots, out / "day.png")
     print(f"sheet: {out / 'day.png'}")
+    return 0
+
+
+def _feel(app, g, save, until, out) -> int:
+    """Stage each moment the effects are for, on the real game, and save a sheet of them."""
+    import pygame
+
+    from arcadium.games.dune_runner.game import FOX_X, GROUND_Y, JUMP_V, Obstacle
+
+    shots = []
+
+    def shot(name: str) -> None:
+        surf, path = save(f"feel-{name}")
+        shots.append(surf)
+        print(f"{name}: saved {path}")
+
+    def tap(key, frames: int = 1) -> None:
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=key, mod=0, unicode="", scancode=0))
+        app.step(frames)
+        pygame.event.post(pygame.event.Event(pygame.KEYUP, key=key, mod=0, unicode="", scancode=0))
+
+    def clear(phase: float, speed: float = 900.0) -> None:
+        g.obstacles, g.plan, g.cooldown = [], [("spire_s", None)], 1e9
+        g.phase, g.phase_offset, g.speed = phase, 0.0, speed
+
+    tap(pygame.K_SPACE)
+    g.t = 200.0                                          # top speed
+    clear(0.3, 1100.0)
+    app.step(50)
+    shot("speed")                                        # dust at every footfall, wind streaks
+    tap(pygame.K_SPACE, 4)
+    shot("take-off")
+    until(lambda: g.on_ground, 120)
+    app.step(2)
+    shot("landing")
+    clear(0.42)
+    g.obstacles = [Obstacle("drone_mid", FOX_X + 330)]
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_DOWN, mod=0, unicode="", scancode=0))
+    app.step(14)
+    shot("slide")
+    until(lambda: not g.obstacles or g.obstacles[0].x < FOX_X - 160, 120)    # ducked under it
+    pygame.event.post(pygame.event.Event(pygame.KEYUP, key=pygame.K_DOWN, mod=0, unicode="", scancode=0))
+    app.step(20)
+    clear(0.47)
+    g.cheats["autopilot"] = True                         # it hops the skimmer itself
+    g.obstacles = [Obstacle("drone_low", FOX_X + 900)]
+    until(lambda: g.obstacles and g.obstacles[0].x < FOX_X + 420, 200)
+    shot("skimmer")
+    app.step(40)
+    g.cheats["autopilot"] = False
+    clear(0.28)
+    g.cheats["immortal"] = True                          # it lands back on the far side, not in the hole
+    g.obstacles = [Obstacle("pit", FOX_X + 260, 320)]
+    until(lambda: g.obstacles and g.obstacles[0].x < FOX_X + 140, 200)
+    g.on_ground, g.vy, g.fy = False, JUMP_V * 0.6, GROUND_Y - 80   # in the air over it
+    app.step(8)
+    shot("sinkhole")
+    app.step(60)
+    g.cheats["immortal"] = False
+    g.shield = 0.0
+    clear(0.55)
+    g.obstacles = [Obstacle("spire_t", FOX_X + 60)]
+    until(lambda: g.dead, 120)
+    app.step(14)
+    shot("tumble")
+    app.step(50)
+    shot("knocked-out")
+    _sheet(pygame, shots, out / "feel.png")
+    print(f"sheet: {out / 'feel.png'}")
     return 0
 
 

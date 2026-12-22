@@ -206,4 +206,10 @@ Progress is recorded below as each phase lands.
   - New in the engine: `EnvironmentBlend` (`engine/environment.py`) cross-fades two environments every frame (skies, reflections, diffuse light and stars), and its light can be moved on its own path.
 
   Tests: `tests/test_dune_runner_3d.py`, and the blend in `tests/test_engine_3d.py`. Screenshots of a day: `python tools/dune_runner_shots.py`.
+- **Dune Runner, phase 3 (Feel)** ([remakes/dune-runner.md](remakes/dune-runner.md#phase-3-feel)):
+  - sound made in code (`games/dune_runner/sound.py`): wind by speed, a desert breeze by day and crickets by night, each drone's rotor, footfalls, a slide, a landing thump and sand pouring into a sinkhole;
+  - the fox blends between poses, squashes and stretches, tumbles on a crash and drops into a sinkhole; the camera rises with jumps, dips on landings and moves in on a crash;
+  - 3D sand, grains, chips, sparks and wind streaks (`games/dune_runner/effects3d.py`), and gamepad rumble.
+
+  Tests: `tests/test_dune_runner_3d.py`. Screenshots of the moments: `python tools/dune_runner_shots.py --feel`.
 

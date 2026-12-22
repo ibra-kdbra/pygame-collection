@@ -337,6 +337,10 @@ the monitor's refresh rate. Report any game that does not.
 - **D9** `python tools/hyperdrive_playtest.py --runs 8 --out playtest.md`: bot pilots fly Hyperdrive's logic (no window; a few minutes). Attach the report. It is a cross-check of `docs/remakes/hyperdrive-playtest.md` on another machine; the numbers should be close, not identical.
 - **D10** `python tools/demos/dune_runner_target.py`: the Dune Runner target scene (dusk). Compare with `docs/remakes/media/dune-runner-target.jpg`. Jump with Space, change speed with Left/Right and note the frame rate at 1080p. Also try `--look dawn`, `--look day`, `--look night` and `--look cast` (every obstacle at its size, with a sinkhole). Check that no thin lines show where the flat run strip meets the dunes, at any time of day.
 - **D11** `python tools/dune_runner_shots.py`: runs Dune Runner in the engine window with its autopilot and saves the start, the four times of day, a drone ducked, a sinkhole cleared, a crash and a sheet in `dune-runner-shots/`. Attach the sheet and the frame rates it prints. Then play `arcadium --game dune_runner` for a full day (about two minutes): check that the sky and the light change smoothly, with no jumps, and that the sun and moon rise and set behind the dunes.
+- **D12** Dune Runner's feel: run `python tools/dune_runner_shots.py --feel` and attach `feel.png`. Then play `arcadium --game dune_runner` with sound on, for a full day:
+  - **Sound:** the wind should rise with speed, and the breeze should give way to crickets at night. A drone's buzz should grow and pan across as it passes. Footfalls should keep time with the stride. Listen for clicks where a loop repeats.
+  - **Gamepad:** if you have one, check the rumble on landing, ducking and crashing.
+  - **Reduced motion:** with it on, the camera should not move in on a crash.
 
 ### 4.6 Automated tests (U)
 
