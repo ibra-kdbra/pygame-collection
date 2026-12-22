@@ -201,7 +201,7 @@ class DuneView:
             r.draw(meshes["floor"], art.pit_floor, at)
         pebbles = self._pebbles(d)
         if pebbles:
-            r.draw_instanced(art.rock_pebble, art.rock, pebbles)
+            r.draw_instanced(art.rock_pebble, art.pebble, pebbles)
 
     def _holes(self) -> list:
         """The sinkholes in play, in metres of the world: (left, right, width in px, key).

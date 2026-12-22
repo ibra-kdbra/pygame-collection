@@ -346,6 +346,11 @@ the monitor's refresh rate. Report any game that does not.
   - **HUD:** the distance should pop at each hundred, and the time of day's banner should slide in as dusk and night arrive.
   - **End:** the end title should settle before the results, and the launcher's card should show the new cover.
   - **Touch screen:** if you have one, check that taps ripple and the zone labels are readable.
+- **D14** Dune Runner's playtest: run `python tools/dune_runner_playtest.py --out dune-playtest.md` (about a minute on four cores) and attach the report. It is a cross-check of `docs/remakes/dune-runner-playtest.md`; "Impossible situations" and "Unavoidable" must be 0. Then play `arcadium --game dune_runner` past two minutes:
+  - **Fair hits:** note any crash where the fox did not seem to touch anything.
+  - **Night:** say if any rock, drone or sinkhole is hard to see.
+  - **Difficulty:** say when the run stops getting harder, and what usually ends it.
+  - **Frame rate:** note it at 1080p, by day and by night.
 
 ### 4.6 Automated tests (U)
 

@@ -224,4 +224,10 @@ Progress is recorded below as each phase lands.
   - engine-rendered cover art for the launcher (`arcadium/assets/covers/dune_runner.jpg`).
 
   Tests: `tests/test_dune_runner_3d.py`. Screenshots of the moments: `python tools/dune_runner_shots.py --interface`.
+- **Dune Runner, phase 5 (Playtest)** ([remakes/dune-runner.md](remakes/dune-runner.md#phase-5-playtest)):
+  - **Measured:** `tools/dune_runner_playtest.py` (report in `remakes/dune-runner-playtest.md`) follows every state the fox could be in along whole runs. No impossible situation in 1,836 obstacles; none of the bots' 22 crashes was unavoidable.
+  - **Changes in both windows:** daily challenges are the same for everyone, hit boxes follow each point of rock, the run opens more gently, and landing over a sinkhole falls in.
+  - **Engine window:** the rocks and drones stand out from the sand at dusk and at night.
+
+  **Dune Runner is the third game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 

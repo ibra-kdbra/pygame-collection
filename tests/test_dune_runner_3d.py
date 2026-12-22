@@ -588,3 +588,148 @@ def test_launcher_art_is_the_rendered_cover(app, monkeypatch):
     b = pygame.surfarray.array3d(drawn).astype(int)
     assert np.abs(a - b).mean() > 10
     covers.CACHE.clear()
+
+
+# ---------------------------------------------------------------- playtest: fairness, the daily course, readability
+def _playtest_tool():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("dune_runner_playtest",
+                                                  Path(__file__).parents[1] / "tools" / "dune_runner_playtest.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    return tool
+
+
+def test_reach_follows_every_choice_and_knows_what_is_impossible():
+    pt = _playtest_tool()
+
+    def through(make, speed=600.0, frames=200):
+        reach = pt.Reach(dr)
+        obstacles = make()
+        for _ in range(frames):
+            for o in obstacles:
+                o.x -= speed * pt.DT
+            if reach.step(*pt.boxes(obstacles)) == 0:
+                return False
+        return True
+
+    assert through(lambda: [dr.Obstacle("cactus_a", 700)])                       # jump it
+    assert through(lambda: [dr.Obstacle("drone_mid", 700)])                      # duck it
+    assert not through(lambda: [dr.Obstacle("cactus_a", dr.FOX_X + 40)])         # on top of it: too late
+    assert through(lambda: [dr.Obstacle("pit", 700, 240)])
+    assert not through(lambda: [dr.Obstacle("pit", 700, 900)])                   # wider than any jump
+    assert through(lambda: [dr.Obstacle("cactus_a", 700), dr.Obstacle("drone_mid", 690)])      # over them both
+    wall = dr.Obstacle("cactus_a", 700)
+    pillar = type("Wall", (), dict(kind="wall", x=700.0, w=40,
+                                   rects=lambda o: [pygame.Rect(int(o.x), dr.GROUND_Y - 160, 40, 160)]))
+    assert not through(lambda: [wall, pillar()])                                 # taller than the highest jump
+
+
+def test_generated_runs_are_passable():
+    pt = _playtest_tool()
+    for job in ((3, 45.0, False), (4, 45.0, True)):
+        got = pt.passable_run(job)
+        assert got["ok"], got
+        assert sum(got["met"].values()) > 12
+
+
+def test_a_daily_course_is_the_same_whoever_runs_it():
+    pt = _playtest_tool()
+    for day in (0, 1, 2):
+        first = pt.daily_run(("expert", 0.0, 60, day, 75.0))
+        assert len(first) > 30
+        for job in (("novice", 3.0, 60), ("average", 1.0, 144), ("average", 0.0, 30)):
+            other = pt.daily_run((*job, day, 75.0))
+            n = min(len(first), len(other))
+            assert abs(len(first) - len(other)) <= 1 and first[:n] == other[:n]
+
+
+def test_the_course_is_decided_on_its_own_clock_not_the_frames(app):
+    """Kinds, places and widths come out the same at any frame rate, thresholds included."""
+    def course(seed, fps):
+        g = _classic(app)
+        g.course_seed, g.cheats["immortal"], g.started = seed, True, True
+        g._read_input = lambda: (False, False, False)
+        g.cooldown = 570.0
+        g._advance(570.0)
+        got, spawn = [], g._spawn
+
+        def spawned():
+            assert abs(g.course_t - g.t) < 0.1           # due when the run gets there
+            spawn()
+            o = g.obstacles[-1]
+            got.append((o.kind, o.w, round(o.phase, 9)))
+
+        g._spawn = spawned
+        while g.t < 45.0:
+            g.update(1 / fps)
+        return got
+
+    for seed in (5000015, 7, 8, 9, 10):                  # the first one used to part ways at its eighth obstacle
+        want = course(seed, 60)
+        for fps in (30, 144):
+            got = course(seed, fps)
+            n = min(len(want), len(got))
+            assert n > 18 and got[:n] == want[:n]
+
+
+def test_the_run_opens_with_low_rocks_and_the_course_keeps_its_own_random_numbers(app):
+    g = _classic(app)
+    g.t = 5.0
+    state = random.getstate()
+    seen = set()
+    for _ in range(60):
+        g._spawn()
+        seen.add(g.obstacles[-1].kind)
+    assert seen <= {"spire_s", "cactus_s"}
+    assert random.getstate() == state
+
+
+def test_hit_boxes_leave_out_the_air_between_and_beside_the_rocks():
+    for kind, parts in dr.SHAPES.items():
+        o = dr.Obstacle(kind, 500.0)
+        whole = o.rect().inflate(2, 2)
+        assert all(whole.contains(r) for r in o.rects()), kind                   # never more than before
+        assert min(low for _a, _b, low, _top in parts) == 0
+    pair = dr.Obstacle("spire_2", 500.0)
+    over_the_short_one = pygame.Rect(500, dr.GROUND_Y - 58, 30, 12)
+    assert over_the_short_one.colliderect(pair.rect()) and not pair.hits(over_the_short_one)
+    assert pair.hits(pygame.Rect(500 + 62, dr.GROUND_Y - 58, 10, 12))            # the tall one's tip still counts
+
+
+def test_ducking_never_catches_what_is_already_behind(app):
+    g = _classic(app)
+    g.on_ground, g.fy = True, dr.GROUND_Y
+    stand = g._fox_rect()
+    g.ducking = True
+    duck = g._fox_rect()
+    assert duck.left == stand.left and duck.right > stand.right and duck.height < stand.height
+
+
+def test_landing_over_a_sinkhole_falls_in_but_its_edge_still_forgives(app):
+    def cross(width, plan):
+        g = _classic(app)
+        g.started, g.cooldown, g.t = True, 1e9, 30.0
+        g.speed = g.target_speed
+        g.obstacles = [dr.Obstacle("pit", dr.FOX_X + 60, width)]
+        for _ in range(300):
+            x = g.obstacles[0].x if g.obstacles else -9e9
+            g._read_input = lambda jump=plan(x): (jump, True, False)
+            g.update(1 / 60)
+            if g.dead or not g.obstacles:
+                return not g.dead
+        raise AssertionError("still over it")
+
+    assert not cross(2000, lambda x: True)                              # mashing jump no longer skips across
+    assert cross(240, lambda x: x < dr.FOX_X + 12)                      # one jump from before the edge
+    assert cross(240, lambda x: dr.FOX_X - 45 < x < dr.FOX_X - 14)      # or from a step past it: the grace
+
+
+@pytest.mark.parametrize("phase", [0.5, 0.75])
+def test_every_obstacle_stands_out_at_dusk_and_at_night(phase, engine_app):
+    pt = _playtest_tool()
+    seen = pt.contrast(phase, engine_app)
+    assert set(seen) == set(pt.KINDS)
+    assert min(seen.values()) >= 15, seen

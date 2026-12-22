@@ -76,7 +76,7 @@ def test_low_drones_are_jumped_and_high_drones_are_ducked(app):
     start(g)
     mid, low = dr.Obstacle("drone_mid", dr.FOX_X - 40), dr.Obstacle("drone_low", dr.FOX_X - 40)
     stand = pygame.Rect(dr.FOX_X - dr.STAND_W // 2, dr.GROUND_Y - dr.STAND_H, dr.STAND_W, dr.STAND_H)
-    duck = pygame.Rect(dr.FOX_X - dr.DUCK_W // 2, dr.GROUND_Y - dr.DUCK_H, dr.DUCK_W, dr.DUCK_H)
+    duck = pygame.Rect(dr.FOX_X - dr.STAND_W // 2, dr.GROUND_Y - dr.DUCK_H, dr.DUCK_W, dr.DUCK_H)
     for phase in (0.0, 1.57, 3.14, 4.71):          # at every point of the bob
         mid.phase = low.phase = phase
         assert mid.rect().colliderect(stand) and not mid.rect().colliderect(duck)
@@ -154,7 +154,7 @@ def test_coyote_time_forgives_a_jump_just_after_the_edge(app):
 def test_second_axis_appears_late_not_early(app):
     def kinds(t, n=150):
         g = make(app, seed=9)
-        g.t = t
+        g.t = g.course_t = t
         g.plan.clear()
         seen = []
         for _ in range(n):
@@ -169,12 +169,12 @@ def test_second_axis_appears_late_not_early(app):
     assert late.count("pit") >= 5
     # patterns carry explicit tight edge gaps only in the late game
     g = make(app)
-    g.t = 40
+    g.t = g.course_t = 40
     g.plan.clear()
     for _ in range(100):
         g._refill_plan()
     assert all(edge is None for _, edge in g.plan)
-    g.t = 200
+    g.t = g.course_t = 200
     g.plan.clear()
     for _ in range(100):
         g._refill_plan()
@@ -188,17 +188,17 @@ def test_speed_keeps_creeping_after_the_old_plateau(app):
         g.t = t
         speeds.append(g.target_speed)
     assert speeds[1] < speeds[2] < speeds[3] <= 1200
-    g.t = 100
+    g.course_t = 100
     assert g._late() < 0.3
-    g.t = 300
+    g.course_t = 300
     assert g._late() == 1.0
 
 
 def test_planned_pairs_leave_room_to_land_and_rejump(app):
     """Time between one obstacle clearing the fox and the next arriving is at least half a second (hops)."""
     g = make(app)
-    g.t = 160
-    g.speed = 900.0
+    g.t = g.course_t = 160
+    g.speed = g.course_v = 900.0
     for a, b in (("cactus_a", "cactus_a"), ("drone_mid", "drone_low"), ("drone_low", "drone_mid"), ("pit", "spire_s")):
         first = dr.Obstacle(a, 0, 300)
         d = g._delay_dist(first, b, 0.55)
