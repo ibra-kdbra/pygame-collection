@@ -64,6 +64,15 @@ def _blend(table, phase):
     return tuple(int(a[j] + (b[j] - a[j]) * f) for j in range(3))
 
 
+TIMES = ("Dawn", "Midday", "Dusk", "Night")      # the sky's keyframes, in order (phase 0, .25, .5, .75)
+END_TITLES = {"pit": "Swallowed", "drone_mid": "Zapped", "drone_low": "Zapped"}   # else "Wiped out"
+
+
+def time_name(phase: float) -> str:
+    """The time of day nearest the sky's phase: Dawn, Midday, Dusk or Night."""
+    return TIMES[int((phase % 1.0) * 4 + 0.5) % 4]
+
+
 HINTS = {
     "drone_mid": "Duck under blue drones (hold Down)",
     "drone_low": "Jump over amber skimmers",
@@ -131,6 +140,8 @@ class DuneRunner(GameScene):
         self.pit_t = 0.0              # time spent over a sinkhole while still on the ground
         self.pit_death = False
         self.hint_msg = ""
+        self.hint_kind = ""            # what the hint is about (the engine window shows its key)
+        self.crash_kind = ""           # what ended the run
         self.hint_left = 0.0
         self.hinted: set[str] = set()
         self.dodged = 0
@@ -306,9 +317,11 @@ class DuneRunner(GameScene):
         if on and name in ("immortal", "autopilot"):
             self.cheated = True
         state = "" if name == "nightfall" else (" on" if on else " off")
-        self.floaters.add(WIDTH / 2, 170, f"{label}{state}", color, 26, 1.9, 24)
-        self.floaters.add(WIDTH / 2, 206, blurb if on or name == "nightfall" else "Back to normal", theme.TEXT_DIM, 14,
-                          1.9, 24)
+        if self.view is None:                         # the engine window's HUD shows a banner instead
+            self.floaters.add(WIDTH / 2, 170, f"{label}{state}", color, 26, 1.9, 24)
+            self.floaters.add(WIDTH / 2, 206, blurb if on or name == "nightfall" else "Back to normal",
+                              theme.TEXT_DIM, 14, 1.9, 24)
+        self._fx("code", name=name, on=on)
         self.flash.trigger(color, 0.25)
         self.app.audio.play("powerup" if on else "toggle", 0.7)
         if name == "immortal":
@@ -437,6 +450,7 @@ class DuneRunner(GameScene):
 
     def _crash(self, o: Obstacle):
         self.dead = True
+        self.crash_kind = o.kind
         self.pit_death = o.kind == "pit"
         if self.pit_death:
             self.app.audio.play("dr_sand", 0.6)
@@ -454,17 +468,18 @@ class DuneRunner(GameScene):
         self.app.audio.play("hit", 0.9)
         self.app.audio.play("hurt", 0.5)
         mins, secs = divmod(int(self.t), 60)
-        stats = [("Time", f"{mins}:{secs:02d}"), ("Top speed", f"{self.top_speed * KMH:.0f} km/h"),
-                 ("Dodged", self.dodged), ("Jumps", self.jumps)]
+        stats = [("Time", f"{mins}:{secs:02d}"), ("Reached", f"{time_name(self.sky_phase)}, day {self.day}"),
+                 ("Top speed", f"{self.top_speed * KMH:.0f} km/h"), ("Dodged", self.dodged), ("Jumps", self.jumps)]
         cause = {"pit": "You fell into a sinkhole. Hold jump to clear them.",
                  "drone_low": "Skimmers can't be ducked: jump them.",
                  "drone_mid": "Blue drones fly high: duck under them."}.get(o.kind, "")
+        title = END_TITLES.get(o.kind, "Wiped out")
         delay = 0.9 if self.view is None else 1.8         # the engine window lets the tumble play out first
         if self.cheated:
-            self.game_over(self.score, subtitle="Cheats were used, so this run is not saved", stats=stats, submit=False,
-                           delay=delay)
+            self.game_over(self.score, title=title, subtitle="Cheats were used, so this run is not saved", stats=stats,
+                           submit=False, delay=delay)
         else:
-            self.game_over(self.score, subtitle=cause, stats=stats, delay=delay)
+            self.game_over(self.score, title=title, subtitle=cause, stats=stats, delay=delay)
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
@@ -570,7 +585,8 @@ class DuneRunner(GameScene):
         step = self.score // 100
         if step > self.milestone and self.started:
             self.milestone = step
-            self.floaters.add(FOX_X + 20, self.fy - 110, f"{step * 100}", theme.WHITE, 24, 1.0, 40)
+            if self.view is None:                         # the engine window's distance pops instead
+                self.floaters.add(FOX_X + 20, self.fy - 110, f"{step * 100}", theme.WHITE, 24, 1.0, 40)
             self.flash.trigger(theme.ORANGE, 0.1)
             self.app.audio.play("coin", 0.5, pitch=1.2)
             self.input.rumble(0.0, 0.2, 60)
@@ -633,9 +649,15 @@ class DuneRunner(GameScene):
         if seen.get(o.kind, 0) < HINT_RUNS:
             seen[o.kind] = seen.get(o.kind, 0) + 1
             self.save()
-            self.hint_msg, self.hint_left = HINTS[o.kind], 3.2
+            self.hint_msg, self.hint_left, self.hint_kind = HINTS[o.kind], 3.2, o.kind
 
     # ------------------------------------------------------------------ cached backdrops
+    @property
+    def day(self) -> int:
+        """Which day of the sky it is: the first, until the next dawn (which begins at 0.875 of a day, where
+        ``time_name`` turns to Dawn)."""
+        return int(self.sky_phase + 0.125) + 1
+
     @property
     def sky_phase(self) -> float:
         return self.phase + self.phase_offset

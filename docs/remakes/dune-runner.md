@@ -1,7 +1,7 @@
 # Dune Runner remake
 
-**Phases 1 and 2 (Direction, Rebuild) are approved; phase 3 (Feel) is ready for
-review** (see [Feel](#phase-3-feel) at the end). This is the third remake on the
+**Phases 1 to 3 (Direction, Rebuild, Feel) are approved; phase 4 (Interface) is
+ready for review** (see [Interface](#phase-4-interface) at the end). This is the third remake on the
 Arcadium engine, after [Neon Highway](neon-highway.md) and
 [Hyperdrive](hyperdrive.md). See [ENGINE.md](../ENGINE.md) for how every remake
 runs.
@@ -448,3 +448,79 @@ that now runs with all of them on.
 
 LOCAL_TESTING.md lists what to check. `python tools/dune_runner_shots.py --feel`
 stages each moment above and saves the sheet at the top of this section.
+
+## Phase 4: Interface
+
+![The start panel for keyboard and for touch, a hint with its key, a new best, dusk arriving, a secret word, the end title and the results](media/dune-runner-interface.jpg)
+
+### The HUD moves
+
+`games/dune_runner/hud3d.py`:
+
+- **Distance:** it pops at every hundred, flashing amber; the classic window's
+  floating "100" stays in that window. Once the run passes your best, it turns
+  gold and "New best" replaces the best below it.
+- **Speed:** the number eases up and down instead of jumping, and the bar
+  shimmers while Turbo is on.
+- **Time of day:**
+  - the card shows the day's number and counts down to night (or to dawn, by
+    night), pulsing in the last five seconds;
+  - the sun or moon glows on its arc;
+  - as each time of day arrives, its name slides in below the distance: "Dawn"
+    with the day's number, "Midday", "Dusk", "Night".
+- **Secret words:** turning one on or off brings a banner with its name and what
+  it does, and its chip slides in under the card. The classic window keeps its
+  floating text.
+- **Hints:** the first-run hints for drones and sinkholes show the key to press
+  for the device in use (↓, Space, Hold Space; A and Down on a gamepad; tap
+  above or hold below on touch). They slide down out of the way of a banner.
+- **Drones:** the chevrons over them bob the way to go.
+- **Mouse and touch:** the line between jumping and ducking is labelled at its
+  end ("Tap above · Jump", "Hold below · Duck"). Every tap ripples where it
+  lands: amber above the line, teal below.
+
+### Start and end
+
+- **Start panel:**
+  - the time of day the run starts in and the day ("Dawn · Day 1"), with "Daily
+    challenge" on a daily;
+  - what to do;
+  - the controls for the device in use;
+  - a breathing prompt that invites the start.
+
+  It fades as the run begins.
+- **End title:** after a crash, a title settles over the scene before the
+  results:
+  - "Wiped out" (a spire or a cactus);
+  - "Zapped" (a drone);
+  - "Swallowed" (a sinkhole);
+
+  with the time of day, the day and the distance under it.
+
+### Results
+
+In both windows the results now:
+
+- take their title from what ended the run;
+- say when the run ended, as the time of day and the day ("Dusk, day 2").
+
+The four stats shown are the time, when the run ended, the top speed and how
+many obstacles were dodged.
+
+### Launcher
+
+The launcher's card, backdrop and preview show cover art the engine rendered
+from the game: the fox in mid-leap over a saguaro at dusk, with a drone
+coming (`arcadium/assets/covers/dune_runner.jpg`, credited in
+`assets/CREDITS.md`). The cover drifts slowly; without the file, the old drawing
+comes back. `python tools/dune_runner_shots.py --cover` renders it again.
+
+### Not verified here
+
+- **Touch:** the tap ripples and the zone labels have not been tried on a touch
+  screen.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/dune_runner_shots.py
+--interface` stages each moment above and saves the sheet at the top of this
+section.

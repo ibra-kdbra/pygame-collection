@@ -4,6 +4,8 @@
     python tools/dune_runner_shots.py --size 2560x1440 --out shots
     python tools/dune_runner_shots.py --headless           # offscreen (for checking the tool)
     python tools/dune_runner_shots.py --feel               # the Feel phase's moments instead (feel.png)
+    python tools/dune_runner_shots.py --interface          # the HUD's moments (interface.png)
+    python tools/dune_runner_shots.py --cover              # remake the launcher's cover art (no HUD)
 
 The game is the real one, with its own autopilot (the Autopilot secret word) doing the jumping and ducking,
 so the frames show the game as it plays: dawn, midday, dusk and night, a drone being ducked, a sinkhole being
@@ -31,6 +33,9 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="dune-runner-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
+    p.add_argument("--interface", action="store_true", help="stage the HUD's moments (interface.png)")
+    p.add_argument("--cover", action="store_true",
+                   help="render the launcher's cover art (dusk, no HUD) into arcadium/assets/covers")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
     out = Path(args.out).resolve()
@@ -78,6 +83,10 @@ def main(argv=None) -> int:
     app.step(20)
     if args.feel:
         return _feel(app, g, save, until, out)
+    if args.interface:
+        return _interface(app, g, save, until, out)
+    if args.cover:
+        return _cover(app, g, until)
     shots = [save("start")[0]]
     g.cheats["autopilot"] = True                         # set directly: no banner, the run just plays itself
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, mod=0, unicode=" ", scancode=0))
@@ -195,6 +204,96 @@ def _feel(app, g, save, until, out) -> int:
     _sheet(pygame, shots, out / "feel.png")
     print(f"sheet: {out / 'feel.png'}")
     return 0
+
+
+def _interface(app, g, save, until, out) -> int:
+    """Stage each of the HUD's moments, on the real game, and save a sheet of them."""
+    import pygame
+
+    from arcadium.games.dune_runner.game import FOX_X, Obstacle
+
+    shots = []
+
+    def shot(name: str) -> None:
+        surf, path = save(f"interface-{name}")
+        shots.append(surf)
+        print(f"{name}: saved {path}")
+
+    def key(k, down=True) -> None:
+        kind = pygame.KEYDOWN if down else pygame.KEYUP
+        pygame.event.post(pygame.event.Event(kind, key=k, mod=0, unicode="", scancode=0))
+
+    app.step(20)
+    shot("start")                                        # the start panel, with the keyboard's keys
+    g.input.last_device = "touch"
+    app.step(10)
+    shot("start-touch")                                  # and with touch's, and the line between the zones
+    g.input.last_device = "keyboard"
+    key(pygame.K_SPACE)
+    app.step(2)
+    key(pygame.K_SPACE, False)
+    g.data.get("hints", {}).clear()                      # the first-run hints, as a new player sees them
+    g.hinted.clear()
+    g.view.hud.best_at_start = 40                        # a best to beat, a little way ahead
+    g.t, g.cooldown, g.plan = 20.0, 1e9, []
+    app.step(40)
+    g.obstacles = [Obstacle("drone_mid", FOX_X + 1000)]
+    g.cheats["autopilot"] = True
+    until(lambda: g.hint_left > 2.6, 200)
+    app.step(12)
+    shot("hint")
+    until(lambda: g.view.hud.beat_best, 600)
+    app.step(8)
+    shot("new-best")
+    g.phase = 0.36                                       # just before dusk: its banner slides in
+    until(lambda: g.view.hud.banner is not None and g.view.hud.banner[0] == "Dusk", 400)
+    app.step(30)
+    shot("dusk")
+    app.step(200)
+    g._toggle_cheat("turbo")                             # a secret word
+    app.step(20)
+    shot("secret-word")
+    app.step(120)
+    g.cheats["autopilot"] = False
+    g.obstacles, g.plan, g.cooldown = [], [("spire_s", None)], 1e9
+    app.step(10)
+    g.obstacles = [Obstacle("spire_t", FOX_X + 60)]
+    until(lambda: g.dead, 120)
+    app.step(55)
+    shot("end")
+    app.step(110)
+    shot("results")
+    _sheet(pygame, shots, out / "interface.png")
+    print(f"sheet: {out / 'interface.png'}")
+    return 0
+
+
+def _cover(app, g, until) -> int:
+    """Dusk, the fox in mid-leap over a saguaro with a drone coming, without the HUD, as the launcher's cover."""
+    import pygame
+
+    from arcadium.games.dune_runner.game import FOX_X, Obstacle
+    from arcadium.gfx import covers
+
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, mod=0, unicode=" ", scancode=0))
+    app.step(2)
+    g.cheats["autopilot"] = True
+    g.t, g.cooldown, g.plan = 40.0, 1e9, []
+    g.phase, g.phase_offset = 0.44, 0.0
+    app.step(90)
+    g.obstacles = [Obstacle("cactus_a", FOX_X + 700), Obstacle("drone_mid", FOX_X + 1300)]
+    until(lambda: not g.on_ground and g.vy > -150 and g.obstacles and abs(g.obstacles[0].x - FOX_X + 30) < 60, 300)
+    g.view.show_hud = False
+    g.view.cover = True
+    app.toasts.items.clear()
+    app.step(1)
+    img = app.engine.read()
+    surf = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
+    out = covers.path("dune_runner")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    pygame.image.save(pygame.transform.smoothscale(surf, (1280, 720)), str(out))
+    print(f"cover: {out} ({'crashed' if g.dead else 'running'})")
+    return 1 if g.dead else 0
 
 
 def _sheet(pygame, shots, path, cols: int = 2) -> None:

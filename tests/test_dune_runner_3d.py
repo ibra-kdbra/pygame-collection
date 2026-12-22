@@ -36,10 +36,14 @@ def test_classic_window_keeps_its_layers_and_shows_real_speeds(app):
 
 def test_hud_counts_down_to_night_and_then_to_dawn():
     assert time_of_day(0.05)[:2] == ("Dawn", "NIGHT")
-    assert time_of_day(0.5) == ("Dusk", "NIGHT", pytest.approx((0.665 - 0.5) * dr.DAY_LENGTH))
+    assert time_of_day(0.5) == ("Dusk", "NIGHT", pytest.approx((0.625 - 0.5) * dr.DAY_LENGTH))
     name, nxt, left = time_of_day(0.8)
-    assert (name, nxt) == ("Night", "DAWN") and left == pytest.approx(0.2 * dr.DAY_LENGTH)
+    assert (name, nxt) == ("Night", "DAWN") and left == pytest.approx(0.075 * dr.DAY_LENGTH)
     assert time_of_day(0.3)[0] == "Midday"
+    assert time_of_day(0.95)[:2] == ("Dawn", "NIGHT")
+    for phase in np.linspace(0.0, 1.0, 400, endpoint=False):     # each count reaches zero as the name changes
+        name, _nxt, left = time_of_day(phase)
+        assert time_of_day(phase + left / dr.DAY_LENGTH + 1e-4)[0] != name or left < 1e-6
 
 
 # ---------------------------------------------------------------- the engine window (GPU)
@@ -480,3 +484,107 @@ def test_reduced_motion_calms_the_camera_and_the_wind(engine_app):
     for _ in range(30):
         v._motion(1 / 60)
     assert v.lift > 0.1                                                # the camera rises with a jump
+
+
+# ---------------------------------------------------------------- interface: HUD, results, cover
+def test_the_game_and_the_hud_agree_on_the_time_of_day():
+    for phase in np.linspace(0.0, 2.0, 161):
+        assert dr.time_name(phase) == time_of_day(phase)[0]
+
+
+def test_results_name_what_ended_the_run_and_when(app):
+    for kind, title in (("spire_t", "Wiped out"), ("cactus_a", "Wiped out"), ("drone_mid", "Zapped"),
+                        ("pit", "Swallowed")):
+        g = _running(app)
+        g.phase = 1.55                                                # dusk of the second day
+        shown = {}
+        g.game_over = lambda score, _shown=shown, **kw: _shown.update(kw)
+        g._crash(dr.Obstacle(kind, dr.FOX_X, 240 if kind == "pit" else 0))
+        stats = dict(shown["stats"])
+        assert shown["title"] == title and stats["Reached"] == "Dusk, day 2" and g.crash_kind == kind
+        assert list(stats)[:4] == ["Time", "Reached", "Top speed", "Dodged"]   # the four the results show
+
+
+def test_floating_text_stays_in_the_classic_window(app, engine_app):
+    g = _running(app)
+    g._toggle_cheat("turbo")
+    g.dist, g.started = 34 * 100 + 5, True
+    g.score = 101
+    g._milestones()
+    assert len(g.floaters.items) == 3                                 # the word, its line, and "100"
+    e = _engine_game(engine_app)
+    e.started, e.cooldown = True, 1e9
+    e._toggle_cheat("turbo")
+    e.score = 101
+    e._milestones()
+    assert not e.floaters.items
+    hud = e.view.hud
+    assert hud.banner[0] == "Turbo on" and hud.score_pop.velocity > 0
+
+
+def test_the_hud_reacts_to_the_run(engine_app):
+    g = _engine_game(engine_app)
+    hud = g.view.hud
+    g.started, g.cooldown = True, 1e9
+    hud.best_at_start = 50
+    g.dist = 34.0 * 60
+    engine_app.step(2)
+    assert hud.beat_best                                              # past the best: gold, and noted once
+    g.phase = 0.373                                                   # into dusk (it begins at 0.375)
+    for _ in range(200):
+        engine_app.step(1)
+        if hud.banner and hud.banner[0] == "Dusk":
+            break
+    assert hud.banner[0] == "Dusk" and hud.banner[1] == "The light turns gold"
+    g.phase = 0.98                                                    # the next dawn names the day
+    for _ in range(140):
+        engine_app.step(1)
+        if hud.banner and hud.banner[0] == "Dawn":
+            break
+    assert hud.banner[1] == "Day 2" and g.day == 2                    # the day turns with the dawn
+    g._toggle_cheat("nightfall")                                      # the sky swings round under its banner
+    for _ in range(100):
+        engine_app.step(1)
+    assert hud.banner is not None and hud.banner[0] == "Nightfall"
+    g.obstacles = [dr.Obstacle("drone_low", dr.FOX_X - 30)]
+    g.fy, g.on_ground = dr.GROUND_Y, True
+    engine_app.step(40)
+    assert g.dead and hud.end_age > 0.3                               # "Zapped" settles over the scene
+
+
+def test_the_start_panel_and_hints_show_the_device_in_use():
+    from arcadium.games.dune_runner.hud3d import control_hints, hint_key
+
+    keys, prompt = control_hints("keyboard")
+    assert keys[0] == ("Space", "Jump") and prompt == "Press Space to run"
+    assert control_hints("touch")[0][0] == ("Tap above", "Jump")
+    assert control_hints("gamepad")[1] == "Press A to run"
+    assert hint_key("drone_mid", "keyboard") == "↓" and hint_key("pit", "gamepad") == "Hold A"
+    assert hint_key("drone_low", "touch") == "Tap above"
+
+
+def test_taps_ripple_where_they_land(engine_app):
+    g = _engine_game(engine_app)
+    hud = g.view.hud
+    engine_app.step(1)
+    g.press_zone, g.press_start = "jump", (600.0, 200.0, g.time)
+    engine_app.step(1)
+    assert hud.ripples and hud.ripples[0][0] == 600.0
+    assert hud.ripples[0][1] == pytest.approx(200.0 * g.view.ui_size[1] / 720)
+
+
+def test_launcher_art_is_the_rendered_cover(app, monkeypatch):
+    import arcadium.games.dune_runner as pkg
+    from arcadium.gfx import covers
+    from arcadium.hub.home import render_thumbnail
+
+    assert pkg.COVER.exists()
+    info = by_id("dune_runner")
+    art = render_thumbnail(info, (320, 180), 1.0)
+    covers.CACHE.clear()
+    monkeypatch.setattr(pkg, "COVER", pkg.COVER.with_name("missing.jpg"))
+    drawn = render_thumbnail(info, (320, 180), 1.0)                   # without the file it falls back to the drawing
+    a = pygame.surfarray.array3d(art).astype(int)
+    b = pygame.surfarray.array3d(drawn).astype(int)
+    assert np.abs(a - b).mean() > 10
+    covers.CACHE.clear()

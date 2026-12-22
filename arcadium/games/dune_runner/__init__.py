@@ -4,12 +4,24 @@ import math
 
 import pygame
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ..base import Achievement, GameInfo
 from . import art
 
+COVER = covers.path("dune_runner")
+
 
 def thumbnail(surf, t):
+    """The cover art drifting slowly; the drawing below if it is missing
+    (``tools/dune_runner_shots.py --cover`` renders it)."""
+    art_ = covers.scaled(COVER, surf.get_size())
+    if art_ is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art_, t)
+
+
+def _drawn(surf, t):
+    """Hand-drawn preview: a dusk sky, dunes and the fox hopping a spire."""
     w, h = surf.get_size()
     ground = int(h * 0.76)
     surf.blit(draw.vgradient((w, h), (60, 44, 120), (255, 130, 96)), (0, 0))

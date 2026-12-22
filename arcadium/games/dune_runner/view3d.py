@@ -71,6 +71,7 @@ class DuneView:
         self.placed: dict = {}              # id -> (obstacle, left edge in the world): fixed when first seen
         self.view_proj = None
         self.show_hud = True
+        self.cover = False                  # the launcher's cover: a closer camera on the fox (the screenshot tool)
         self.dt = 1 / 60
         self.last_t = None
         self.hud = Hud(self)
@@ -106,6 +107,9 @@ class DuneView:
         with a jump and dips on a hard landing; after a crash it moves in on the fox (and looks down into a
         sinkhole), unless Reduced motion is on."""
         g = self.game
+        if self.cover:                                       # a closer, lower look at the fox for the launcher
+            fov = math.degrees(2 * math.atan(4.4 / 7.2 / self.aspect))
+            return Camera(position=(2.2, 1.3, 7.2), target=(2.2, 1.5, 0.0), fov=fov, near=0.3, far=4000.0)
         ox, oy = g.shake.offset
         fov = math.degrees(2 * math.atan(VIEW_W / 2 / CAM_DIST / self.aspect))
         x, y, z, look = CAM_X - ox / M, CAM_Y + oy / M + self.lift + self.dip[0], CAM_DIST, 0.0
@@ -332,8 +336,9 @@ class DuneView:
         return max(0.0, min(1.0, (g.speed - 650.0) / 450.0))
 
     def fx(self, kind: str, **kw) -> None:
-        """A moment in the game worth showing: ``jump``, ``land``, ``duck``, ``clear``, ``milestone`` or
-        ``crash``."""
+        """A moment in the game worth showing: ``jump``, ``land``, ``duck``, ``clear``, ``milestone``, ``code``
+        (a secret word) or ``crash``. The HUD hears of each too."""
+        self.hud.event(kind, **kw)
         g = self.game
         calm = 0.3 if g.reduced_motion else 1.0
         sp = self.speed_k()
