@@ -29,8 +29,8 @@ The branch `main` (same content as `arcadium`) contains:
 | New launcher | Full-resolution home screen with backdrop, hero, live preview and card rows | `arcadium/shell/home.py`, `shell/kit.py` |
 | Engine screens | Intro, pause, results, how to play, confirm, settings, daily challenge, profile and trophies, notifications | `arcadium/shell/screens.py`, `menus.py`, `intro.py`, `sheet.py`, `widgets.py`, `arcadium/hub/routes.py` |
 | Neon Highway remake | The first game remade on the engine: a 3D road from the track generator, a city per stage, real lights, the new HUD | `arcadium/games/neon_highway/` |
-| Hyperdrive remake (phase 2) | Five sector worlds over a glowing grid, hazards at their exact sizes, the new ship and HUD | `arcadium/games/hyperdrive/art3d.py`, `view3d.py` |
-| Demos and tools | Windowed engine demos, an automatic tour of every game, Neon Highway and Hyperdrive screenshots | `tools/demos/`, `tools/engine_tour.py`, `tools/neon_highway_shots.py`, `tools/hyperdrive_shots.py` |
+| Hyperdrive remake | The second game remade on the engine: five sector worlds over a glowing grid, hazards at their exact sizes, the new ship, sound, effects and HUD | `arcadium/games/hyperdrive/` |
+| Demos and tools | Windowed engine demos, an automatic tour of every game, Neon Highway and Hyperdrive screenshots and playtest bots | `tools/demos/`, `tools/engine_tour.py`, `tools/neon_highway_shots.py`, `tools/hyperdrive_shots.py`, `tools/*_playtest.py` |
 
 The full plan is in [ENGINE.md](ENGINE.md). Reference pictures of how things
 should look are in [docs/media/engine/](media/engine/):
@@ -296,6 +296,8 @@ Launch it with `arcadium --game hyperdrive`. Reference pictures:
 - **H17** Steering with the mouse shows a ring on the grid where the ship is heading; holding a side on a touch screen shows arrows on that side.
 - **H18** The results show the sector and world reached and the best chain, in `arcadium` and `arcadium --classic`.
 - **H19** Launcher: Hyperdrive's card, backdrop and preview show the new rendered cover, drifting slowly with light streaks, in both `arcadium` and `arcadium --classic`.
+- **H20** Fairness: note any crash that felt unfair (the ship did not seem to touch, or there was no way through), with the sector and the pattern. On a near miss the wing passes into the block for a moment with sparks off its face: note whether that reads as a scrape.
+- **H21** Difficulty: play Normal three times and note the sector you reach each time. The bots reach sector 4 as a novice and 11 or 12 as average or expert players; Insane ends in sector 2 or 3. Note whether the first moving gates (sector 5) feel like a wall, and whether Normal gets dull after a few minutes (it stops getting harder at about two minutes).
 
 ### 4.4 Automatic tour (T)
 
@@ -332,6 +334,7 @@ the monitor's refresh rate. Report any game that does not.
 - **D6** `python tools/neon_highway_playtest.py --runs 12 --out playtest.md`: bot drivers play Neon Highway's logic (no window; a few minutes). Attach the report. It is a cross-check of the numbers in `docs/remakes/neon-highway-playtest.md` on another machine; they should be close, not identical.
 - **D7** `python tools/demos/hyperdrive_target.py`: the Hyperdrive target scene (Neon Dusk). Compare with `docs/remakes/media/hyperdrive-target.jpg`, steer with Left/Right and note the frame rate at 1080p. Also try `--look emerald`, `--look solar`, `--look ice` and `--look abyss`.
 - **D8** `python tools/hyperdrive_shots.py`: flies the five Hyperdrive sectors with an autopilot and saves a screenshot of each, a crash and a sheet in `hyperdrive-shots/`. Attach the sheet and the frame rates it prints. With `--feel` it stages the Feel phase's moments instead and saves `feel.png`; with `--interface`, the HUD's moments (`interface.png`).
+- **D9** `python tools/hyperdrive_playtest.py --runs 8 --out playtest.md`: bot pilots fly Hyperdrive's logic (no window; a few minutes). Attach the report. It is a cross-check of `docs/remakes/hyperdrive-playtest.md` on another machine; the numbers should be close, not identical.
 
 ### 4.6 Automated tests (U)
 
