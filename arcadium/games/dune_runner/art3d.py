@@ -49,6 +49,7 @@ class Look:
     rock: tuple                 # sandstone colour
     far: tuple                  # far buttes, through the haze
     scarf_glow: float           # the scarf's glow (it lights the fox at night)
+    ember: float                # the obstacles' own faint light: rocks still warm from the day, the drones' hulls
     post: dict = field(default_factory=dict)
 
 
@@ -56,16 +57,16 @@ class Look:
 # the same gradient shader, so two of them cross-fade exactly into the sky between them.
 LOOKS = (
     Look("dawn", "Dawn", 0.0, False, (70, 62, 140), (255, 176, 150), (255, 196, 160), 3.6, 0.15, (196, 150, 176),
-         0.004, (226, 176, 150), (226, 140, 120), (170, 120, 150), 0.0,
+         0.004, (226, 176, 150), (226, 140, 120), (170, 120, 150), 0.0, 0.35,
          dict(exposure=1.0, saturation=1.08, tint=(1.0, 0.97, 1.04))),
     Look("day", "Midday", 0.25, False, (52, 112, 204), (196, 216, 232), (255, 240, 214), 4.6, 0.0, (214, 208, 196),
-         0.0035, (236, 192, 132), (232, 150, 112), (206, 170, 150), 0.0,
+         0.0035, (236, 192, 132), (232, 150, 112), (206, 170, 150), 0.0, 0.2,
          dict(exposure=0.95, saturation=1.1, tint=(1.03, 1.0, 0.97))),
     Look("dusk", "Dusk", 0.5, False, (40, 42, 118), (255, 160, 120), (255, 176, 104), 3.4, 0.0, (226, 140, 140),
-         0.0035, (232, 170, 132), (224, 124, 104), (120, 70, 126), 0.15,
+         0.0035, (232, 170, 132), (224, 124, 104), (120, 70, 126), 0.15, 0.5,
          dict(exposure=1.0, saturation=1.08, tint=(1.02, 0.98, 1.0))),
     Look("night", "Night", 0.75, True, (10, 14, 44), (44, 50, 108), (70, 80, 150), 2.2, 1.4, (40, 48, 96),
-         0.0035, (150, 160, 210), (150, 130, 180), (40, 44, 92), 1.0,
+         0.0035, (150, 160, 210), (244, 190, 160), (40, 44, 92), 1.0, 1.0,
          dict(exposure=1.35, saturation=1.0, tint=(0.96, 0.99, 1.06))),
 )
 
@@ -188,7 +189,7 @@ DOWN = m3.rotate_z(math.pi)                # turns a tube built along +y to hang
 
 # --- the fox: proportions match the classic sprite and its hit box (0.44 m wide, 0.68 m to the top of the head)
 FOX_STAND = (0.44, 0.68)
-FOX_DUCK = (0.64, 0.32)
+FOX_DUCK = (0.54, 0.32)               # its back lines up with the standing box's; the rest reaches ahead
 FOX_SIZE = 1.15                # the model is built at 0.74 m to the ear tips and drawn this much larger: as tall
                                # as the classic sprite, which also stands proud of its hit box
 HIP_B, HIP_F = (-0.15, 0.36), (0.09, 0.35)      # back and front hips (x, height) when standing, before FOX_SIZE
@@ -729,7 +730,10 @@ class Art:
         self.sand = Material("sand", base_color=(236, 192, 132), base_color_tex=sand_alb, normal_tex=sand_nrm,
                              normal_scale=0.22, roughness=0.92)
         self.rock = Material("sandstone", base_color=(232, 150, 112), base_color_tex=rock_alb, normal_tex=rock_nrm,
-                             normal_scale=1.0, roughness=0.85, uv_scale=(1.0, 0.55))
+                             normal_scale=1.0, roughness=0.85, uv_scale=(1.0, 0.55),
+                             emissive=(255, 150, 96), emissive_strength=0.0)            # see ``tint``
+        self.pebble = Material("pebble", base_color=(200, 140, 100), base_color_tex=rock_alb, normal_tex=rock_nrm,
+                               roughness=0.9)                  # scenery: the sand's own colour, never like a hazard
         self.mesa = Material("mesa", base_color=(206, 120, 100), base_color_tex=rock_alb, normal_tex=rock_nrm,
                              roughness=0.9, uv_scale=(0.15, 0.15))
         self.cactus = Material("cactus", base_color=(56, 150, 104), roughness=0.6)
@@ -739,10 +743,10 @@ class Art:
         self._textures += (hull_tex,)
         self.drone_mats = {     # hull, trim (fin, mast and teeth), eye colour
             False: (Material("drone", base_color=(124, 142, 224), base_color_tex=hull_tex, metallic=0.3,
-                             roughness=0.34),
+                             roughness=0.34, emissive=(70, 120, 255), emissive_strength=0.0),
                     Material("drone_trim", base_color=(64, 74, 150), metallic=0.4, roughness=0.4), (255, 82, 98)),
             True: (Material("skimmer", base_color=(236, 168, 96), base_color_tex=hull_tex, metallic=0.3,
-                            roughness=0.36),
+                            roughness=0.36, emissive=(255, 176, 70), emissive_strength=0.0),
                    Material("skimmer_trim", base_color=(92, 40, 40), metallic=0.3, roughness=0.5), (255, 190, 70)),
         }
         self.socket = Material("eye_socket", base_color=(14, 10, 22), roughness=0.2, metallic=0.3)
@@ -801,6 +805,11 @@ class Art:
 
         self.sand.base_color = self.strip_mat.base_color = self.pit_wall.base_color = mix(look_a.sand, look_b.sand)
         self.rock.base_color = mix(look_a.rock, look_b.rock)
+        self.pebble.base_color = tuple(int(c * 0.86) for c in self.sand.base_color[:3])
+        ember = look_a.ember + (look_b.ember - look_a.ember) * f
+        self.rock.emissive_strength = 0.05 * ember
+        for low, (hull, _trim, _eye) in self.drone_mats.items():
+            hull.emissive_strength = (0.45 if low else 0.35) * ember
         self.mesa.base_color = mix(look_a.far, look_b.far)
 
     def release(self) -> None:

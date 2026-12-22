@@ -44,6 +44,12 @@ between worlds every thirty seconds, a drive note that climbs with speed and a
 new HUD. Try it with `arcadium --game hyperdrive`. How it was made:
 [docs/remakes/hyperdrive.md](docs/remakes/hyperdrive.md).
 
+**Dune Runner** is the third: a fox running across the dunes through a moving
+day, from dawn to a moonlit night. It has a posed low-poly fox, sinkholes cut into
+the sand, wind and crickets that follow the hour, and a course checked to always
+leave a way through. Try it with `arcadium --game dune_runner`. How it was made:
+[docs/remakes/dune-runner.md](docs/remakes/dune-runner.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

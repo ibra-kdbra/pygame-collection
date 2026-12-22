@@ -46,7 +46,7 @@ def test_fox_fills_its_hit_box_and_stands_no_prouder_than_the_classic_sprite(kin
     for t in np.linspace(0.0, 1.0, 12, endpoint=False):
         lo, hi = _fox_bounds(fox, kind, t)
         # a hit you see: the body reaches the front and the top of the box all through the stride
-        assert hi[0] >= w / 2 and hi[1] >= h * 0.98
+        assert hi[0] >= w - STAND[0] / 2 and hi[1] >= h * 0.98          # (both boxes start at the same back)
         # and it is about the size of the classic sprite (0.90 m to the ears, 0.43 ducking, 0.68 m nose ahead)
         assert hi[1] <= (0.45 if kind == "duck" else 0.93) and hi[0] <= 0.7 and lo[0] >= -0.7
         assert lo[1] >= -0.035                           # paws on the sand, sinking in at most a little

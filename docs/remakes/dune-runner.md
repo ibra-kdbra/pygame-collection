@@ -1,7 +1,7 @@
 # Dune Runner remake
 
-**Phases 1 to 3 (Direction, Rebuild, Feel) are approved; phase 4 (Interface) is
-ready for review** (see [Interface](#phase-4-interface) at the end). This is the third remake on the
+**Phases 1 to 4 (Direction, Rebuild, Feel, Interface) are approved; phase 5
+(Playtest) is ready for review** (see [Playtest](#phase-5-playtest) at the end). This is the third remake on the
 Arcadium engine, after [Neon Highway](neon-highway.md) and
 [Hyperdrive](hyperdrive.md). See [ENGINE.md](../ENGINE.md) for how every remake
 runs.
@@ -41,7 +41,7 @@ and shadows that move with them.
 | A fox with personality | A low-poly fox animated in code: a bounding run, a tucked leap that tilts with the jump, a flat scurry when ducking. Its scarf streams out further the faster it runs and glows at night. |
 | Read every hazard | Every obstacle stands against open sand with its own colour and shape. A sinkhole is a dark throat whose far wall catches the light, so you see it coming. A drone's glowing eye says what to do: red, duck; amber, jump. |
 | A day you can feel | One day every 110 seconds, as today: four distinct times of day, each with its own sky, light, shadows, haze and grade, blending smoothly from one to the next. |
-| Same run, real world | The 2D rules, hit boxes, timing and speeds are unchanged; only the picture moves to 3D. |
+| Same run, real world | The 2D rules, hit boxes, timing and speeds are unchanged; only the picture moves to 3D. (The [playtest](#phase-5-playtest) then changed a few, in both windows.) |
 
 ## What carries over unchanged
 
@@ -61,7 +61,7 @@ The run stays a side view, and the 3D world is laid out on the classic window:
 
 - **Scale:** one metre is 100 of the classic window's pixels.
 - **The fox:**
-  - its hit box is 0.44 x 0.68 m standing and 0.64 x 0.32 m ducking;
+  - its hit box is 0.44 x 0.68 m standing and 0.54 x 0.32 m ducking (0.64 before the playtest);
   - a jump rises about 1.4 m;
   - the run goes from 3.6 to 11.4 m/s (13 to 41 km/h), a real fox's sprint.
 - **Camera:**
@@ -524,3 +524,124 @@ comes back. `python tools/dune_runner_shots.py --cover` renders it again.
 LOCAL_TESTING.md lists what to check. `python tools/dune_runner_shots.py
 --interface` stages each moment above and saves the sheet at the top of this
 section.
+
+## Phase 5: Playtest
+
+![The obstacles at dusk and at night, before and after](media/dune-runner-playtest.jpg)
+
+### How it was measured
+
+`tools/dune_runner_playtest.py` runs the real game logic, on every core, in about
+a minute. The full tables are in [dune-runner-playtest.md](dune-runner-playtest.md).
+
+- **Is every run passable?** Checked exactly, not by a bot. Along whole generated
+  runs, the tool follows every state the fox could be in, frame by frame:
+  standing, ducking, and every height and speed of every jump. If none is left,
+  the game made an impossible situation.
+- **How far do players get?** Three bots, each with a reaction time and a timing
+  error:
+
+  | Player | Reacts in | Timing error |
+  |---|---|---|
+  | Expert | 0.18 s | 20 ms |
+  | Average | 0.28 s | 45 ms |
+  | Novice | 0.42 s | 80 ms |
+
+  They know what each obstacle needs and never tire, so they measure timing, not
+  attention.
+- **Do hits look like hits?** The visible fox against every visible obstacle, at
+  every distance and height, beside the hit boxes.
+- **Can you see it?** Each obstacle's colour against what is behind it, at eight
+  times of day.
+- **Is a daily challenge the same for everyone?** Sixteen dailies, run by
+  different bots at 30, 60 and 144 frames a second.
+
+### What it found, and what changed
+
+Everything here except the colours changed in both windows.
+
+1. **Every run is passable, and every crash was avoidable.** In 40 minutes of
+   generated runs (1,836 obstacles, a quarter of the runs with Turbo) there was no
+   impossible situation. None of the bots' 22 crashes was unavoidable: the last
+   way out was still open at least 0.7 s after the obstacle came on screen.
+2. **Daily challenges were not the same for everyone.** The course shared its
+   random numbers with the jump sound's pitch, the shooting stars and the dust, so
+   each jump changed what came next. Two players on the same daily parted ways
+   after 39 obstacles.
+   - **Change:** the course has its own random numbers and its own clock, which
+     runs in fixed steps whatever the frame rate.
+   - **Result:** all 16 dailies are identical for every bot, at every frame rate.
+3. **Rocks hit where there was only air.** One box covered a whole group of
+   spires, with the air between and above the shorter points.
+   - **Change:** each point of rock has its own boxes, and so do the cactus's
+     trunk and arms. They all lie inside the old box, so nothing got harder.
+   - **Result:** for the groups, the widest gap at a hit fell from 20 cm to 4 cm,
+     and hits with air showing from 1 in 10 to 1 in 100.
+   - **Ducking** no longer reaches further back than standing. Dropping into a
+     duck just past a rock could hit the rock behind you.
+4. **Obstacles faded into the sand at dusk and at night.** The rocks were blue on
+   blue at night (a colour difference of 7 to 12, where 10 is plain at a glance),
+   and the amber skimmer matched the dusk sand (5).
+   - **Change:** at night the rocks are pale and warm, with a faint glow of the
+     day's heat, and the drones' hulls carry a little of their own light. The
+     small rocks that are only scenery take the sand's colour.
+   - **Result:** the lowest score is now 15, and 23 at night.
+5. **The first seconds asked for the hardest timing.** The slower the fox, the
+   longer it is over a rock, so the safe moment to jump was shortest at the start:
+   252 ms for a cactus with arms, against 380 ms at top speed.
+   - **Change:** the run starts a little faster (420 px/s instead of 360), and the
+     tall rocks and the groups come about six seconds later. The top speed is the
+     same.
+   - **Result, over 100 novice runs:** crashes in the first 15 seconds fell from
+     20 to 7, and runs that reached night rose from 25 to 38.
+6. **Mashing jump crossed any sinkhole.** Landing on nothing gave the same grace
+   as running off the edge, so the fox could bounce across a hole 20 m wide.
+   - **Change:** a fox that comes down over a sinkhole falls in. The grace at the
+     edge is unchanged.
+
+### Difficulty
+
+- **Novice:** 41 s (median), into the first dusk. 2 of 16 runs pass 3,000.
+- **Average:** all 16 runs pass 3,000 (about two minutes), and 10 are still going
+  after 330 s. Late sinkholes end most of the others: the widest leaves 152 ms to
+  jump.
+- **Expert:** all 16 runs are still going after 330 s.
+
+Late in a run the timing gets easier for rocks and harder for sinkholes. What
+usually ends a long human run is attention, which the bots don't model, so the
+late game is left as it was for human playtesting to judge.
+
+### Found in review
+
+An independent review of the code found that a daily could still differ between
+frame rates, in about 1 comparison in 40, when an obstacle came due right at a
+change of difficulty. The course's own clock (item 2) is the fix. It found nothing
+else.
+
+### Frame cost
+
+On the development machine, near top speed, the Python work of one frame:
+
+| Work per frame | Time |
+|---|---|
+| Ground, sinkholes and pebbles | 0.9 ms |
+| Mesas, sun and moon | 0.2 ms |
+| Obstacles and drones | up to 0.3 ms |
+| Fox | 1.4 ms |
+| Effects and motion | 0.3–0.4 ms |
+| HUD | 1.2 ms |
+| Game logic | 0.1 ms |
+| The renderer's own Python (about 50 draws) | about 1–3 ms (estimated from Neon Highway) |
+
+That is about 5 to 7 ms of a frame's 16.7 ms at 60 fps. The development machine
+has no GPU, so 60 fps still has to be confirmed on real hardware.
+
+### Status against the Rebuild criteria
+
+| Criterion | Status |
+|---|---|
+| Playable end to end on the engine, with daily challenges, trophies, secret words and saves | Done; covered by tests |
+| The four times of day look like their mood-board frames, with the light moving smoothly | Done; at night the rocks are now paler than the mood board's, so they can be seen |
+| Fair hits: a crash when the fox visibly touches, a sinkhole only when it is visibly over the hole | Done; measured above |
+| Same balance, with tests pinning sizes, heights and timing | Done, with measured changes in both windows: smaller hit boxes, a gentler opening, and no bouncing over sinkholes |
+| 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D11 and D14 |

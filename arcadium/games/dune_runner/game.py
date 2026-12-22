@@ -34,7 +34,7 @@ HINT_RUNS = 3                  # how many runs show the "what to do" captions
 
 KMH = 0.036                    # km/h per px/s: the remake's world is 100 px to the metre, so 1140 px/s is 41 km/h
 STAND_W, STAND_H = 44, 68
-DUCK_W, DUCK_H = 64, 32
+DUCK_W, DUCK_H = 54, 32        # longer in front only: ducking never catches what is already behind the fox
 
 # sky keyframes (top, bottom) at phase 0, .25, .5, .75 = dawn, day, dusk, night
 SKY = [((70, 60, 130), (255, 170, 140)), ((40, 96, 176), (255, 214, 150)),
@@ -80,17 +80,31 @@ HINTS = {
 }
 
 
+# What a ground obstacle hits with: boxes (left, right, bottom, top) in pixels from its left edge and up from the
+# sand, for each point of rock and for the cactus's trunk and arms. They sit inside both the classic sprite and the
+# 3D model, so the air between and beside the points never counts.
+SHAPES = {
+    "spire_s": ((11, 31, 0, 28), (15, 26, 28, 50)),
+    "spire_t": ((14, 34, 0, 52), (17, 30, 52, 83)),
+    "spire_2": ((16, 36, 0, 24), (21, 31, 24, 44), (54, 76, 0, 40), (61, 74, 40, 59)),
+    "spire_3": ((16, 36, 0, 24), (21, 31, 24, 40), (53, 77, 0, 36), (60, 72, 36, 51),
+                (94, 114, 0, 24), (100, 111, 24, 40)),
+    "cactus_s": ((10, 26, 0, 61),),
+    "cactus_a": ((24, 40, 0, 81), (10, 24, 42, 66), (40, 54, 38, 58)),
+}
+
+
 class Obstacle:
-    """A ground obstacle (spire / cactus), a sinkhole, or a flying drone."""
+    """A ground obstacle (spire / cactus), a sinkhole, or a flying drone. ``phase`` is where a drone's bob starts."""
 
     __slots__ = ("kind", "x", "y", "w", "h", "hit", "passed", "phase", "whooshed")
 
-    def __init__(self, kind: str, x: float, width: float = 0.0):
+    def __init__(self, kind: str, x: float, width: float = 0.0, phase: float = 0.0):
         self.kind = kind
         self.x = x
         self.passed = False
         self.whooshed = False
-        self.phase = random.uniform(0, 6.28)
+        self.phase = phase
         if kind == "pit":
             self.w, self.h = int(width) // 16 * 16, 84
             self.y = GROUND_Y - 2
@@ -112,9 +126,20 @@ class Obstacle:
         return self.kind.startswith("drone")
 
     def rect(self) -> pygame.Rect:
+        """The box around everything it hits with."""
         bob = math.sin(self.phase) * 4 if self.flyer else 0
         ox, oy, w, h = self.hit
         return pygame.Rect(int(self.x + ox), int(self.y + oy + bob), int(w), int(h))
+
+    def rects(self) -> list[pygame.Rect]:
+        """The boxes it hits with: a drone's hull, or each part of a rock or a cactus (``SHAPES``)."""
+        if self.kind not in SHAPES:
+            return [self.rect()]
+        x = int(self.x)
+        return [pygame.Rect(x + a, GROUND_Y - top, b - a, top - low) for a, b, low, top in SHAPES[self.kind]]
+
+    def hits(self, box: pygame.Rect) -> bool:
+        return box.collidelist(self.rects()) >= 0
 
 
 class DuneRunner(GameScene):
@@ -124,7 +149,7 @@ class DuneRunner(GameScene):
         self.dead = False
         self.t = 0.0
         self.dist = 0.0
-        self.speed = 160.0
+        self.speed = 150.0             # the trot of the start screen, so a run starts the same however long it waits
         self.fy = GROUND_Y
         self.vy = 0.0
         self.on_ground = True
@@ -136,6 +161,13 @@ class DuneRunner(GameScene):
         self.cooldown = 0.0
         self.plan: list[tuple[str, float | None]] = []   # upcoming obstacles: (kind, edge gap in seconds or None)
         self.last_flyer = False
+        # The course has its own random numbers, seeded again for each obstacle: a daily challenge is the same for
+        # everyone, whatever they do and however fast their machine draws.
+        self.course_seed = random.getrandbits(48)
+        self.course = random.Random(self.course_seed)
+        self.course_t, self.course_v = 0.0, self.speed  # when and how fast the next obstacle is due (``_advance``)
+        self.course_over = 0.0
+        self.spawned = 0
         self.jump_buf = 0.0           # time left on a buffered jump press
         self.pit_t = 0.0              # time spent over a sinkhole while still on the ground
         self.pit_death = False
@@ -211,33 +243,50 @@ class DuneRunner(GameScene):
     # ------------------------------------------------------------------ difficulty
     @property
     def target_speed(self) -> float:
-        # a fast early climb that levels off, then a slow creep so the pace never fully stops rising
-        v = 360.0 + 620.0 * (1.0 - math.exp(-self.t / 75.0)) + min(160.0, max(0.0, self.t - 120.0) * 0.8)
+        return self._pace(self.t)
+
+    def _pace(self, t: float) -> float:
+        """The speed the run settles towards ``t`` seconds in."""
+        # a fast early climb that levels off, then a slow creep so the pace never fully stops rising. It starts at
+        # a real run: the slower the fox, the longer it is over a rock, so a crawl makes the jumps harder, not easier
+        v = 420.0 + 560.0 * (1.0 - math.exp(-t / 75.0)) + min(160.0, max(0.0, t - 120.0) * 0.8)
         return v * (1.35 if self.cheats["turbo"] else 1.0)
 
     def _late(self) -> float:
         """0..1 over the minute and a half after the first minute: how hard the second axis leans."""
-        return clamp((self.t - 60.0) / 180.0)
+        return clamp((self.course_t - 60.0) / 180.0)
+
+    def _advance(self, dist: float) -> None:
+        """Move the course's own clock on to where the next obstacle is due, ``dist`` px on. It runs in fixed small
+        steps, so the course never depends on how fast this machine draws; the run keeps within a frame of it."""
+        dt = 1 / 120
+        left = dist - self.course_over
+        while left > 0:
+            self.course_v = damp(self.course_v, self._pace(self.course_t), 1.2, dt)
+            self.course_t += dt
+            left -= self.course_v * dt
+        self.course_over = -left
 
     def _pick_kind(self) -> str:
-        t = self.t
+        t = self.course_t
         kinds = ["spire_s", "cactus_s"]
-        if t > 6:
+        if t > 12:                                # tall ones once there is some speed to clear them with
             kinds += ["spire_t", "cactus_a"]
-        if t > 14:
+        if t > 20:
             kinds += ["spire_2", "spire_t", "cactus_a"]
-        if t > 26:
+        if t > 32:
             kinds += ["spire_3", "spire_2"]
-        if t > 100 and random.random() < 0.12 + 0.1 * self._late():
+        rnd = self.course
+        if t > 100 and rnd.random() < 0.12 + 0.1 * self._late():
             return "pit"
-        if t > 16 and not self.last_flyer and random.random() < min(0.36, 0.14 + (t - 16) * 0.006):
-            return random.choice(("drone_mid", "drone_low"))
-        return random.choice(kinds)
+        if t > 16 and not self.last_flyer and rnd.random() < min(0.36, 0.14 + (t - 16) * 0.006):
+            return rnd.choice(("drone_mid", "drone_low"))
+        return rnd.choice(kinds)
 
     def _refill_plan(self):
         """Queue the next obstacle, or, deeper into a run, a short pattern that asks for a quick follow-up."""
-        t = self.t
-        if t > 60 and random.random() < clamp((t - 60) / 120.0) * 0.6:
+        t = self.course_t
+        if t > 60 and self.course.random() < clamp((t - 60) / 120.0) * 0.6:
             # double hops: land between the two and jump again (the jump buffer is what makes these fair)
             hop = 0.62 - 0.1 * self._late()
             options = [[("cactus_a", None), ("cactus_a", hop)], [("spire_t", None), ("spire_s", hop)]]
@@ -246,13 +295,13 @@ class DuneRunner(GameScene):
             if t > 130:
                 options += [[("pit", None), ("spire_s", 0.55)],
                             [("cactus_s", None), ("spire_s", 0.62), ("cactus_s", 0.62)]]
-            self.plan.extend(random.choice(options))
+            self.plan.extend(self.course.choice(options))
             return
         self.plan.append((self._pick_kind(), None))
 
     def _delay_dist(self, prev: Obstacle, nxt: str, edge_s: float) -> float:
         """Spawn distance that makes ``nxt`` reach the fox ``edge_s`` seconds after ``prev`` has passed."""
-        v = max(self.speed, 300.0)
+        v = max(self.course_v, 300.0)
         run = WIDTH + 60 - FOX_X
         va = v + (150.0 if prev.flyer else 0.0)
         vb = v + (150.0 if nxt.startswith("drone") else 0.0)
@@ -260,32 +309,41 @@ class DuneRunner(GameScene):
         return max(prev.w + 30.0, tau * v)
 
     def _spawn(self):
+        self.spawned += 1
+        self.course.seed(self.course_seed + self.spawned)
+        if abs(self.course_t - self.t) > 0.5:      # the run's clock was moved, or Turbo changed the pace
+            self.course_t, self.course_v, self.course_over = self.t, self.speed, 0.0
         if not self.plan:
             self._refill_plan()
         kind, _ = self.plan.pop(0)
-        v = max(self.speed, 300.0)
+        v = max(self.course_v, 300.0)
         width = 0.0
         if kind == "pit":
             # wide enough to matter; a held jump flies about 0.65 s of travel, so the sweet spot narrows late
             late = self._late()
-            width = max(180.0, v * random.uniform(0.36 + 0.08 * late, 0.46 + 0.12 * late))
-        prev = Obstacle(kind, WIDTH + 60, width)
+            width = max(180.0, v * self.course.uniform(0.36 + 0.08 * late, 0.46 + 0.12 * late))
+        late_by = min(0.0, self.cooldown)          # it was due part of a frame ago: the pace keeps to the course
+        prev = Obstacle(kind, WIDTH + 60 + late_by, width, self.course.uniform(0, 6.28))
         self.obstacles.append(prev)
         self.last_flyer = prev.flyer
         if not self.plan:
             self._refill_plan()
         nxt, edge = self.plan[0]
         if edge is not None:
-            self.cooldown = self._delay_dist(prev, nxt, edge)
+            gap = self._delay_dist(prev, nxt, edge)
+            self.cooldown = late_by + gap
+            self._advance(gap)
             return
         late = self._late()
-        ease = lerp(1.35, 1.0, clamp(self.t / 60.0))
-        gap = v * random.uniform(1.0 - 0.3 * late, 1.5 - 0.5 * late) * ease + 60
+        ease = lerp(1.35, 1.0, clamp(self.course_t / 60.0))
+        gap = v * self.course.uniform(1.0 - 0.3 * late, 1.5 - 0.5 * late) * ease + 60
         if nxt.startswith("drone"):
             # drones fly faster than the ground scrolls, so leave extra room before them
             gap += (WIDTH + 60 - FOX_X) * 150.0 / (v + 150.0)
         # never closer than half a second between one obstacle and the next
-        self.cooldown = max(gap, self._delay_dist(prev, nxt, 0.5))
+        gap = max(gap, self._delay_dist(prev, nxt, 0.5))
+        self.cooldown = late_by + gap
+        self._advance(gap)
 
     # ------------------------------------------------------------------ secret codes
     def handle(self, e):
@@ -436,14 +494,21 @@ class DuneRunner(GameScene):
         self.particles.emit(FOX_X - 10, GROUND_Y, 7, self.dust_col, speed=(30, 140), angle=(180, 330), life=(0.3, 0.6),
                             size=(3, 6), drag=2.5)
 
-    def _land(self):
+    def _pit_below(self) -> Obstacle | None:
+        """The sinkhole under the fox, if any (its last few pixels at either side still hold)."""
+        return next((o for o in self.obstacles if o.kind == "pit" and o.x + 4 < FOX_X < o.x + o.w - 4), None)
+
+    def _land(self, missed: bool = False):
+        """Touch down: on the sand, or (``missed``) where a sinkhole has taken it, with nothing to land on."""
         impact = clamp(self.vy / 1400.0)                 # how hard: a full jump lands at about 900 px/s
-        self.app.audio.play("dr_thump", 0.2 + 0.4 * impact)
-        self.input.rumble(0.15 + 0.45 * impact, 0.15, 80)
-        self._fx("land", impact=impact)
         self.on_ground = True
         self.fy = GROUND_Y
         self.vy = 0.0
+        if missed:
+            return
+        self.app.audio.play("dr_thump", 0.2 + 0.4 * impact)
+        self.input.rumble(0.15 + 0.45 * impact, 0.15, 80)
+        self._fx("land", impact=impact)
         self.app.audio.play("land", 0.3, cooldown=0.05)
         self.particles.emit(FOX_X, GROUND_Y, 8, self.dust_col, speed=(40, 160), angle=(190, 350), life=(0.3, 0.6),
                             size=(3, 6), drag=2.5)
@@ -507,6 +572,7 @@ class DuneRunner(GameScene):
             if jump or self.input.any_pressed():
                 self.started = True
                 self.cooldown = max(self.speed, 300.0) * 1.9
+                self._advance(self.cooldown)
         else:
             self.t += dt
             self.score = int(self.dist / 34)
@@ -543,9 +609,12 @@ class DuneRunner(GameScene):
             self.vy += g * dt
             self.fy += self.vy * dt
             if self.fy >= GROUND_Y:
-                self._land()
+                missed = self._pit_below() is not None and not self.cheats["immortal"]
+                self._land(missed)
                 self.ducking = duck
-                if self.jump_buf > 0:               # pressed just before touching down: jump straight away
+                if missed:                          # down over a sinkhole: no edge to push off, so no grace
+                    self.pit_t = COYOTE
+                elif self.jump_buf > 0:             # pressed just before touching down: jump straight away
                     self._jump()
                     self.jump_buf = 0.0
         self.jump_buf = max(0.0, self.jump_buf - dt)
@@ -594,7 +663,7 @@ class DuneRunner(GameScene):
 
     def _fox_rect(self) -> pygame.Rect:
         if self.ducking and self.on_ground:
-            return pygame.Rect(FOX_X - DUCK_W // 2, int(self.fy) - DUCK_H, DUCK_W, DUCK_H)
+            return pygame.Rect(FOX_X - STAND_W // 2, int(self.fy) - DUCK_H, DUCK_W, DUCK_H)
         return pygame.Rect(FOX_X - STAND_W // 2, int(self.fy) - STAND_H, STAND_W, STAND_H)
 
     def _obstacles(self, dt):
@@ -620,12 +689,12 @@ class DuneRunner(GameScene):
                 if not self.cheated:
                     self.unlock("first_dodge")
             if (o.kind == "drone_mid" and self.ducking and self.on_ground and not self.cheated
-                    and abs(o.x + o.w / 2 - FOX_X) < 30 and not fox.colliderect(o.rect())):
+                    and abs(o.x + o.w / 2 - FOX_X) < 30 and not o.hits(fox)):
                 self.unlock("drone_duck")
             if o.kind == "pit":
                 if self.on_ground and o.x + 4 < FOX_X < o.x + o.w - 4:
                     over_pit = True
-            elif self.started and fox.colliderect(o.rect()):
+            elif self.started and o.hits(fox):
                 if self.cheats["immortal"]:
                     if random.random() < 0.3:
                         self.particles.sparks(FOX_X, self.fy - 30, theme.CYAN, 4, direction=0, spread=180)
@@ -637,8 +706,7 @@ class DuneRunner(GameScene):
         # a sinkhole only swallows a fox that stays on the ground over it; coyote time lets a late jump count
         self.pit_t = self.pit_t + dt if (over_pit and self.started) else 0.0
         if self.pit_t > COYOTE and not self.cheats["immortal"]:
-            pit = next(o for o in self.obstacles if o.kind == "pit" and o.x + 4 < FOX_X < o.x + o.w - 4)
-            self._crash(pit)
+            self._crash(self._pit_below())
 
     def _teach(self, o: Obstacle):
         """The first time each drone or sinkhole shows up, say what to do (for the first few runs only)."""
