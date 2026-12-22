@@ -18,7 +18,7 @@ import numpy as np
 from ...engine import math3d as m3
 from ...engine import mesh
 from ...engine.material import Material
-from .art3d import M, aim_y, lin
+from .art3d import M, lay, lin
 from .props3d import heart_data, mote_data, thrown
 
 # hit boxes in metres (width, height), from actors.py
@@ -31,26 +31,31 @@ MUZZLE = 0.85                  # from the shoulder to the blaster's mouth: 34 px
 
 def limb(a, b, l1: float, l2: float, pole) -> np.ndarray:
     """The elbow (or knee) of a two-bone limb from ``a`` reaching for ``b``, bending towards ``pole``."""
-    a, b, pole = np.asarray(a, float), np.asarray(b, float), np.asarray(pole, float)
-    v = b - a
-    d = float(np.linalg.norm(v))
-    u = v / max(d, 1e-6)
+    ax, ay, az = float(a[0]), float(a[1]), float(a[2])
+    x, y, z = float(b[0]) - ax, float(b[1]) - ay, float(b[2]) - az
+    d = math.sqrt(x * x + y * y + z * z)
+    k = max(d, 1e-6)
+    x, y, z = x / k, y / k, z / k
     d = min(d, l1 + l2 - 1e-4)
     along = (l1 * l1 - l2 * l2 + d * d) / (2 * max(d, 1e-6))
-    side = pole - u * float(pole @ u)
-    n = float(np.linalg.norm(side))
-    side = side / n if n > 1e-6 else np.array([0.0, 0.0, 1.0])
-    return a + u * along + side * math.sqrt(max(0.0, l1 * l1 - along * along))
+    px, py, pz = float(pole[0]), float(pole[1]), float(pole[2])
+    k = px * x + py * y + pz * z
+    px, py, pz = px - x * k, py - y * k, pz - z * k
+    n = math.sqrt(px * px + py * py + pz * pz)
+    px, py, pz = (px / n, py / n, pz / n) if n > 1e-6 else (0.0, 0.0, 1.0)
+    out = math.sqrt(max(0.0, l1 * l1 - along * along))
+    return np.array([ax + x * along + px * out, ay + y * along + py * out, az + z * along + pz * out])
 
 
 def between(a, b, length: float | None = None) -> np.ndarray:
     """The matrix that lays a piece built from y = 0 to y = ``length`` between two points (as it is, or stretched
     to reach when ``length`` is given)."""
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    v = b - a
-    n = max(float(np.linalg.norm(v)), 1e-6)
-    m = m3.translate(*a) @ aim_y(v / n)
-    return m if length is None else m @ m3.scale(1.0, n / length, 1.0)
+    x, y, z = float(b[0]) - float(a[0]), float(b[1]) - float(a[1]), float(b[2]) - float(a[2])
+    n = max(math.sqrt(x * x + y * y + z * z), 1e-6)
+    m = lay(a, (x / n, y / n, z / n))
+    if length is not None:
+        m[:, 1] *= n / length
+    return m
 
 
 def drape(top, hem, height: float, arc=(0.0, math.tau), folds: int = 9, depth: float = 0.08, rows: int = 10,
@@ -543,6 +548,10 @@ class Bat(Figure):
         super().__init__(ctx)
         self.body = self.ball(1.0, 16, 10)
         self.ear = self.tube([(0.0, 0.055, 0.02), (0.08, 0.045, 0.018), (0.17, 0.004, 0.004)], 6)
+        self.foot = self.mk(mesh.merge([mesh.tube([(0, 0.022, 0.022), (0.09, 0.013, 0.013)], 5).transformed(
+            between((0.0, -0.14, 0.0), (0.012, -0.23, 0.02), 0.09))] + [
+            mesh.tube([(0, 0.013, 0.013), (0.045, 0.003, 0.003)], 5).transformed(
+                between((0.012, -0.225, 0.02), (0.012 + dx, -0.262, 0.035), 0.045)) for dx in (-0.026, 0.0, 0.026)]))
         # each wing in two webs, built out along +x from its joint, with the finger bones that stretch it
         inner = [(0, 0.06, 0), (0.34, 0.12, 0), (0.33, -0.22, 0), (0.18, -0.13, 0), (0.0, -0.16, 0)]
         outer = [(0, 0.0, 0), (0.44, -0.1, 0), (0.32, -0.26, 0), (0.18, -0.24, 0), (0.09, -0.36, 0), (-0.01, -0.34, 0)]
@@ -561,12 +570,14 @@ class Bat(Figure):
         self.fang = Material("fang", base_color=(250, 244, 230), roughness=0.4)
 
     def pose(self, t: float = 0.0, face: int = 1, beat: float = 11.0, flash: float = 0.0, dive: float = 0.0) -> list:
-        root = m3.rotate_z(-face * 0.5 * dive) @ m3.rotate_y(-1.05 * face)
+        # turned far enough towards us, and big enough, to fill its hit box at every point of the wing beat
+        root = m3.rotate_z(-face * 0.5 * dive) @ m3.rotate_y(-0.78 * face) @ m3.scale(1.12)
         flap = math.sin(t * beat)
         out = [(self.body, self.fur, root @ m3.scale(0.17, 0.18, 0.17), (1 + 2 * flash,) * 3 + (1.0,))]
         for s in (-1, 1):
             out.append((self.ear, self.fur, root @ m3.translate(s * 0.075, 0.13, 0.02) @ m3.rotate_z(-s * 0.32), None))
             out.append((self.body, self.eye, root @ m3.translate(s * 0.06, 0.05, 0.155) @ m3.scale(0.032, 0.036, 0.02), None))
+            out.append((self.foot, self.fur, root @ m3.translate(s * 0.06, 0.0, 0.0) @ m3.rotate_x(0.5 * dive), None))
             out.append((self.ear, self.fang, root @ m3.translate(s * 0.03, -0.03, 0.162) @ m3.rotate_z(math.pi) @ m3.scale(0.32),
                         None))
             joint = root @ m3.translate(s * 0.12, 0.05, -0.02) @ m3.scale(s, 1, 1) @ m3.rotate_z(0.7 * flap + 0.12)
@@ -681,8 +692,9 @@ class Boss(Figure):
         """About the middle of its hit box (1.9 x 3.5 m). ``kind`` is idle, cast (arms out, ``wind`` 0..1 as a spell
         gathers) or dash (leaning into it)."""
         out = []
-        tilt = {"idle": 0.03 * math.sin(t * 1.1), "cast": 0.06 * wind, "dash": -0.5}[kind]
-        root = m3.translate(0, 0.07 * math.sin(t * 1.7), 0) @ m3.rotate_z(face * tilt) @ m3.rotate_y(
+        tilt = {"idle": 0.03 * math.sin(t * 1.1), "cast": 0.06 * wind, "dash": -0.4}[kind]
+        lift = 0.16 if kind == "dash" else 0.07 * math.sin(t * 1.7)          # leaning, its hem would dip into the floor
+        root = m3.translate(0, lift, 0) @ m3.rotate_z(face * tilt) @ m3.rotate_y(
             -0.95 if face > 0 else math.pi + 0.95)
         hot = (1 + 1.5 * flash,) * 3 + (1.0,)
         waist = root @ m3.translate(0, 0.62, 0)
@@ -777,6 +789,10 @@ class Cast:
                     fog=0.0)
         self.soft = Material("glow", base_color_tex=surf.card("halo") if surf is not None else None, **soft)
         self.streak = Material("beam", base_color_tex=surf.card("streak") if surf is not None else None, **soft)
+        self.pour = Material("pour", **{**soft, "double_sided": False})
+        self.block = self.light.mk(mesh.box(1.0, 1.0, 1.0))
+        self.sign = self.light.mk(mesh.merge([mesh.tube([(0.17, 0.025, 0.025), (0.52, 0.08, 0.08)], 8),
+                                              mesh.sphere(0.062, 10, 6).transformed(m3.translate(0, 0.06, 0))]))
 
     def halo(self, x: float, y: float, r: float, colour, k: float = 0.5, z: float = -0.3) -> list:
         """The glow a spectre or a light throws round itself."""
@@ -815,6 +831,59 @@ class Cast:
         return [(self.ball, self.hot, at @ m3.scale(r * 0.6), lin((255, 236, 255), 8.0)),
                 (self.ball, self.shell, at @ m3.scale(r), None),
                 (self.card, self.soft, at @ m3.scale(r * 3.4, r * 3.4, 1), lin((255, 90, 220), 1.2))]
+
+    # ---- warnings, each showing where the danger will be
+    def alarm(self, x: float, y: float, k: float) -> list:
+        """The mark over a shade about to charge, ``k`` (0..1) as bright."""
+        return [(self.sign, self.hot, m3.translate(x, y, 0.3), lin((255, 205, 80), 1.5 + 5.0 * k)),
+                (self.card, self.soft, m3.translate(x, y + 0.25, 0.2) @ m3.scale(0.6), lin((255, 170, 60), 0.5 * k))]
+
+    def lane(self, x: float, y: float, reach: float, k: float) -> list:
+        """Dashes along the ground from ``x`` as far as a charge will go (``reach`` metres, + to the right), running
+        out as ``k`` goes from 0 to 1."""
+        n = 8
+        out = []
+        for i in range(n):
+            lit = max(0.0, min(1.0, k * n * 1.4 - i))
+            if lit > 0:
+                at = m3.translate(x + reach * (i + 0.6) / n, y + 0.14, 0.3)              # clear of the grass
+                out.append((self.block, self.hot, at @ m3.scale(abs(reach) / n * 0.55, 0.055, 0.055), lin((255, 88, 52), 7.0 * lit)))
+        return out
+
+    def sweep(self, x0: float, x1: float, y: float, way: int, t: float, k: float) -> list:
+        """The stretch of floor a boss is about to cross, with arrows running the way it will go."""
+        out = [(self.block, self.pour, m3.translate((x0 + x1) / 2, y + 0.02, 0.0) @ m3.scale(x1 - x0, 0.02, 1.5),
+                lin((255, 90, 70), 1.2 * k))]
+        n = max(2, round((x1 - x0) / 3))
+        for i in range(n):
+            u = ((i + t * 1.6 * way) / n) % 1.0
+            x = x0 + (x1 - x0) * u
+            edge = min(1.0, 8.0 * min(u, 1.0 - u))
+            for s in (-1, 1):
+                at = m3.translate(x - way * 0.2, y + 0.34 + s * 0.2, 0.3) @ m3.rotate_z(-way * s * 0.8)
+                out.append((self.block, self.hot, at @ m3.scale(0.6, 0.075, 0.075), lin((255, 120, 70), 6.0 * k * edge)))
+        return out
+
+    def omen(self, x: float, y0: float, y1: float, half: float, k: float) -> list:
+        """Where a pillar of light will fall: a thread from above, and its footprint filling as ``k`` goes to 1."""
+        disc = max(0.08, half * k)
+        return [(self.bar, self.hot, m3.translate(x, y0, 0) @ m3.scale(0.018, y1 - y0, 0.018), lin((255, 210, 120), 1.6 + 2.0 * k)),
+                (self.bar, self.hot, m3.translate(x, y0 + 0.01, 0) @ m3.scale(disc, 0.03, disc), lin((255, 180, 90), 3.0)),
+                (self.bar, self.pour, m3.translate(x, y0 + 0.01, 0) @ m3.scale(half, 0.04, half), lin((255, 170, 80), 0.6))]
+
+    def pillar(self, x: float, y0: float, y1: float, half: float, k: float) -> list:
+        """The pillar itself, as wide as it hurts for as long as it hurts (``k`` = 1), then thinning to nothing."""
+        h = y1 - y0
+        wide = half * min(1.0, k * 1.4)
+        return [(self.bar, self.pour, m3.translate(x, y0, 0) @ m3.scale(wide, h, wide), lin((255, 190, 96), 0.85 * k)),
+                (self.bar, self.hot, m3.translate(x, y0, 0) @ m3.scale(wide * 0.36, h, wide * 0.36), lin((255, 236, 190), 2.6 * k)),
+                (self.card, self.streak, m3.translate(x, y0 + h / 2, 0.6) @ m3.scale(wide * 1.5, h / 2, 1), lin((255, 180, 90), 0.35 * k)),
+                (self.card, self.soft, m3.translate(x, y0 + 0.2, 0.7) @ m3.scale(1.5 * k), lin((255, 190, 100), 0.45 * k))]
+
+    def meshes(self) -> list:
+        """Every mesh, to send up ahead of time."""
+        figures = (self.hunter, self.wisp, self.shade, self.poltergeist, self.bat, *self.bosses.values(), self.light)
+        return [part for f in figures for part in f.pieces]
 
     def release(self) -> None:
         for f in (self.hunter, self.wisp, self.shade, self.poltergeist, self.bat, *self.bosses.values(), self.light):

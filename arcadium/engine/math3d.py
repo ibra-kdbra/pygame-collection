@@ -20,15 +20,18 @@ def gl(m: np.ndarray) -> bytes:
     return np.ascontiguousarray(np.asarray(m, F32).T).tobytes()
 
 
+_IDENTITY = np.eye(4, dtype=F32)
+
+
 def identity() -> np.ndarray:
-    return np.eye(4, dtype=F32)
+    return _IDENTITY.copy()
 
 
 def translate(x, y=None, z=None) -> np.ndarray:
     if y is None:
         x, y, z = x
-    m = np.eye(4, dtype=F32)
-    m[:3, 3] = (x, y, z)
+    m = _IDENTITY.copy()
+    m[0, 3], m[1, 3], m[2, 3] = x, y, z
     return m
 
 
@@ -38,7 +41,9 @@ def scale(x, y=None, z=None) -> np.ndarray:
             x = y = z = x
         else:
             x, y, z = x
-    return np.diag([x, y, z, 1.0]).astype(F32)
+    m = _IDENTITY.copy()
+    m[0, 0], m[1, 1], m[2, 2] = x, y, z
+    return m
 
 
 def rotate_x(a: float) -> np.ndarray:

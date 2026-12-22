@@ -10,6 +10,7 @@ for tiling textures.
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 import numpy as np
 
@@ -67,6 +68,8 @@ class MeshData:
     def transformed(self, m) -> MeshData:
         """A copy moved by a 4x4 matrix (normals and tangents turned with it)."""
         m = np.asarray(m, F32)
+        if (m[:3, :3] == np.eye(3, dtype=F32)).all():                       # only moved: nothing turns
+            return MeshData(self.positions + m[:3, 3], self.normals, self.uvs, self.indices, self.tangents)
         p = self.positions @ m[:3, :3].T + m[:3, 3]
         nm = np.linalg.inv(m[:3, :3]).T
         n = self.normals @ nm.T
@@ -95,16 +98,37 @@ def merge(parts) -> MeshData:
                     np.concatenate(tan))
 
 
+def _cross(a, b) -> np.ndarray:
+    """Row by row cross product (N x 3): several times quicker than np.cross on the small arrays shapes are made of."""
+    ax, ay, az = a[:, 0], a[:, 1], a[:, 2]
+    bx, by, bz = b[:, 0], b[:, 1], b[:, 2]
+    return np.stack([ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx], axis=1)
+
+
+def _gather(corners, values, n: int) -> np.ndarray:
+    """Adds each triangle's value (T x 3) to its three corners; ``corners`` is the T x 3 indices, laid out by column."""
+    return np.stack([np.bincount(corners, np.tile(values[:, k], 3), n) for k in range(3)], axis=1)
+
+
+def _length(v) -> np.ndarray:
+    return np.sqrt((v * v).sum(axis=1, keepdims=True))
+
+
+def _perpendicular(n) -> np.ndarray:
+    """Any unit vector at right angles to each normal."""
+    f = _cross(n, np.where(np.abs(n[:, 1:2]) < 0.9, [[0.0, 1.0, 0.0]], [[1.0, 0.0, 0.0]]))
+    return f / np.maximum(_length(f), 1e-12)
+
+
 def flat_normals(positions, indices) -> np.ndarray:
     """Area-weighted vertex normals from the triangles."""
-    p = np.asarray(positions, F32)
+    p = np.asarray(positions, np.float64)
     tri = np.asarray(indices, np.int64).reshape(-1, 3)
     n = np.zeros_like(p)
     if len(tri):
-        fn = np.cross(p[tri[:, 1]] - p[tri[:, 0]], p[tri[:, 2]] - p[tri[:, 0]])
-        for k in range(3):
-            np.add.at(n, tri[:, k], fn)
-    length = np.linalg.norm(n, axis=1, keepdims=True)
+        a = p[tri[:, 0]]
+        n = _gather(tri.T.reshape(-1), _cross(p[tri[:, 1]] - a, p[tri[:, 2]] - a), len(p))
+    length = _length(n)
     return np.where(length > 1e-12, n / np.maximum(length, 1e-12), np.array([0, 1, 0], F32)).astype(F32)
 
 
@@ -125,18 +149,18 @@ def compute_tangents(positions, normals, uvs, indices) -> np.ndarray:
         r = np.where(np.abs(det) > 1e-12, 1.0 / np.where(np.abs(det) > 1e-12, det, 1.0), 0.0)[:, None]
         t = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) * r
         b = (e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) * r
-        for k in range(3):
-            np.add.at(t_acc, tri[:, k], t)
-            np.add.at(b_acc, tri[:, k], b)
+        corners = tri.T.reshape(-1)
+        t_acc, b_acc = _gather(corners, t, len(p)), _gather(corners, b, len(p))
     # Gram-Schmidt against the normal; fall back to any perpendicular where UVs give nothing
     t = t_acc - n * (n * t_acc).sum(axis=1, keepdims=True)
-    length = np.linalg.norm(t, axis=1, keepdims=True)
-    fallback = np.cross(n, np.where(np.abs(n[:, 1:2]) < 0.9, [[0.0, 1.0, 0.0]], [[1.0, 0.0, 0.0]]))
-    fallback /= np.maximum(np.linalg.norm(fallback, axis=1, keepdims=True), 1e-12)
-    t = np.where(length > 1e-9, t / np.maximum(length, 1e-12), fallback)
+    length = _length(t)
+    known = length > 1e-9
+    t = t / np.maximum(length, 1e-12)
+    if not known.all():
+        t = np.where(known, t, _perpendicular(n))
     # glTF convention: bitangent = cross(normal, tangent) * w points to the top of the image
     # (decreasing v, as the UV origin is top-left), where normal maps keep +Y (green up)
-    w = np.where((np.cross(n, t) * b_acc).sum(axis=1) > 0.0, -1.0, 1.0)
+    w = np.where((_cross(n, t) * b_acc).sum(axis=1) > 0.0, -1.0, 1.0)
     return np.concatenate([t, w[:, None]], axis=1).astype(F32)
 
 
@@ -160,56 +184,68 @@ def plane(width: float = 1.0, depth: float = 1.0, segments: int = 1, uv_scale: f
     return MeshData(pos, nor, uv, np.array(idx, np.uint32))
 
 
-def box(width: float = 1.0, height: float = 1.0, depth: float = 1.0, uv_scale: float | None = None) -> MeshData:
-    """A box with flat faces. UVs run 0..1 per face, or ``uv_scale`` per metre."""
-    hw, hh, hd = width / 2, height / 2, depth / 2
-    faces = [  # normal, u axis, v axis, half sizes along (n, u, v)
-        ((1, 0, 0), (0, 0, -1), (0, -1, 0), (hw, hd, hh)),
-        ((-1, 0, 0), (0, 0, 1), (0, -1, 0), (hw, hd, hh)),
-        ((0, 1, 0), (1, 0, 0), (0, 0, 1), (hh, hw, hd)),
-        ((0, -1, 0), (1, 0, 0), (0, 0, -1), (hh, hw, hd)),
-        ((0, 0, 1), (1, 0, 0), (0, -1, 0), (hd, hw, hh)),
-        ((0, 0, -1), (-1, 0, 0), (0, -1, 0), (hd, hw, hh)),
+def _box_parts():
+    """A box's 24 corners as signs, with the normal, UV corner, UV size and tangent of each."""
+    faces = [  # normal, u axis, v axis, which half sizes run along u and v
+        ((1, 0, 0), (0, 0, -1), (0, -1, 0), (2, 1)),
+        ((-1, 0, 0), (0, 0, 1), (0, -1, 0), (2, 1)),
+        ((0, 1, 0), (1, 0, 0), (0, 0, 1), (0, 2)),
+        ((0, -1, 0), (1, 0, 0), (0, 0, -1), (0, 2)),
+        ((0, 0, 1), (1, 0, 0), (0, -1, 0), (0, 1)),
+        ((0, 0, -1), (-1, 0, 0), (0, -1, 0), (0, 1)),
     ]
-    pos, nor, uv, idx = [], [], [], []
-    for f, (n, u, v, (dn, du, dv)) in enumerate(faces):
+    signs, normals, corners, along, tangents, idx = [], [], [], [], [], []
+    for f, (n, u, v, sizes) in enumerate(faces):
         n, u, v = np.array(n, F32), np.array(u, F32), np.array(v, F32)
         for cu, cv in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
-            pos.append(n * dn + u * du * cu + v * dv * cv)
-            nor.append(n)
-            if uv_scale is None:
-                uv.append(((cu + 1) / 2, (cv + 1) / 2))
-            else:
-                uv.append(((cu + 1) * du * uv_scale, (cv + 1) * dv * uv_scale))
+            signs.append(n + u * cu + v * cv)
+            normals.append(n)
+            corners.append(((cu + 1) / 2, (cv + 1) / 2))
+            along.append(sizes)
+            tangents.append((*u, 1.0))
         b = f * 4
         idx += [b, b + 2, b + 1, b + 1, b + 2, b + 3]
-    return MeshData(np.array(pos), np.array(nor), np.array(uv), np.array(idx, np.uint32))
+    return (np.array(signs, F32), np.array(normals, F32), np.array(corners, F32), np.array(along),
+            np.array(tangents, F32), np.array(idx, np.uint32))
+
+
+_BOX = _box_parts()
+
+
+def box(width: float = 1.0, height: float = 1.0, depth: float = 1.0, uv_scale: float | None = None) -> MeshData:
+    """A box with flat faces. UVs run 0..1 per face, or ``uv_scale`` per metre."""
+    signs, normals, corners, along, tangents, idx = _BOX
+    size = np.array((width, height, depth), F32)
+    uv = corners.copy() if uv_scale is None else corners * size[along] * uv_scale
+    if min(width, height, depth) <= 0.0:                     # inside out or flat: work the tangents out in full
+        return MeshData(signs * size / 2, normals.copy(), uv, idx.copy())
+    return MeshData(signs * size / 2, normals.copy(), uv, idx.copy(), tangents.copy())
+
+
+@lru_cache(maxsize=64)
+def _grid_indices(rows: int, cols: int) -> np.ndarray:
+    """The triangles of a grid of ``rows`` x ``cols`` quads as rows of (a, b, c, b, d, c): a and b side by side in
+    one row of points, c and d in the next. Row by row, quad by quad."""
+    j, i = np.mgrid[0:rows, 0:cols]
+    a = (j * (cols + 1) + i).reshape(-1)
+    b, c, d = a + 1, a + cols + 1, a + cols + 2
+    out = np.stack([a, b, c, b, d, c], axis=1).astype(np.uint32)
+    out.setflags(write=False)
+    return out
 
 
 def sphere(radius: float = 0.5, segments: int = 48, rings: int = 24) -> MeshData:
     """A UV sphere."""
     seg, rng = max(3, segments), max(2, rings)
-    pos, nor, uv = [], [], []
-    for j in range(rng + 1):
-        v = j / rng
-        th = v * math.pi
-        for i in range(seg + 1):
-            u = i / seg
-            ph = u * math.tau
-            n = (math.sin(th) * math.cos(ph), math.cos(th), -math.sin(th) * math.sin(ph))
-            nor.append(n)
-            pos.append(tuple(c * radius for c in n))
-            uv.append((u, v))
-    idx = []
-    for j in range(rng):
-        for i in range(seg):
-            a = j * (seg + 1) + i
-            b, c, d = a + 1, a + seg + 1, a + seg + 2
-            if j:
-                idx += [a, c, b]
-            if j < rng - 1:
-                idx += [b, c, d]
-    return MeshData(np.array(pos), np.array(nor), np.array(uv), np.array(idx, np.uint32))
+    v, u = np.mgrid[0:rng + 1, 0:seg + 1].astype(np.float64)
+    v, u = v.reshape(-1) / rng, u.reshape(-1) / seg
+    th, ph = v * math.pi, u * math.tau
+    nor = np.stack([np.sin(th) * np.cos(ph), np.cos(th), -np.sin(th) * np.sin(ph)], axis=1)
+    quads = _grid_indices(rng, seg).reshape(rng, seg, 6)
+    first, rest = quads[..., [0, 2, 1]].copy(), quads[..., 3:][..., [0, 2, 1]].copy()
+    keep = np.stack([np.arange(rng) > 0, np.arange(rng) < rng - 1], axis=1)      # no slivers at the poles
+    tri = np.stack([first, rest], axis=2)[np.broadcast_to(keep[:, None, :], (rng, seg, 2))]
+    return MeshData(nor * radius, nor, np.stack([u, v], axis=1), tri.reshape(-1))
 
 
 def cylinder(radius: float = 0.5, height: float = 1.0, segments: int = 32, caps: bool = True) -> MeshData:
@@ -243,24 +279,12 @@ def cylinder(radius: float = 0.5, height: float = 1.0, segments: int = 32, caps:
 
 def torus(radius: float = 0.5, tube: float = 0.18, segments: int = 64, sides: int = 24) -> MeshData:
     """A ring lying flat (around the Y axis)."""
-    pos, nor, uv = [], [], []
-    for j in range(segments + 1):
-        u = j / segments * math.tau
-        cu, su = math.cos(u), -math.sin(u)
-        for i in range(sides + 1):
-            v = i / sides * math.tau
-            cv, sv = math.cos(v), math.sin(v)
-            n = (cv * cu, sv, cv * su)
-            nor.append(n)
-            pos.append(((radius + tube * cv) * cu, tube * sv, (radius + tube * cv) * su))
-            uv.append((j / segments * 4.0, i / sides))
-    idx = []
-    for j in range(segments):
-        for i in range(sides):
-            a = j * (sides + 1) + i
-            b, c, d = a + sides + 1, a + 1, a + sides + 2
-            idx += [a, b, c, c, b, d]
-    return MeshData(np.array(pos), np.array(nor), np.array(uv), np.array(idx, np.uint32))
+    j, i = np.mgrid[0:segments + 1, 0:sides + 1].astype(np.float64)
+    j, i = j.reshape(-1) / segments, i.reshape(-1) / sides
+    cu, su, cv, sv = np.cos(j * math.tau), -np.sin(j * math.tau), np.cos(i * math.tau), np.sin(i * math.tau)
+    pos = np.stack([(radius + tube * cv) * cu, tube * sv, (radius + tube * cv) * su], axis=1)
+    idx = _grid_indices(segments, sides)[:, [0, 2, 1, 1, 2, 4]]
+    return MeshData(pos, np.stack([cv * cu, sv, cv * su], axis=1), np.stack([j * 4.0, i], axis=1), idx.reshape(-1))
 
 
 def loft(rings, caps: bool = True, u_repeat: float = 1.0) -> MeshData:
@@ -274,36 +298,25 @@ def loft(rings, caps: bool = True, u_repeat: float = 1.0) -> MeshData:
     n = len(rings[0])
     if any(len(r) != n for r in rings) or len(rings) < 2 or n < 3:
         raise ValueError("loft needs at least two rings of the same length (3 points or more)")
-    pos = np.concatenate([np.concatenate([r, r[:1]]) for r in rings])       # seam column for the UVs
-    m = n + 1
-    uv = []
-    for j, r in enumerate(rings):
-        closed = np.concatenate([r, r[:1]])
-        seg = np.linalg.norm(np.diff(closed, axis=0), axis=1)
-        u = np.concatenate([[0.0], np.cumsum(seg)]) / max(float(seg.sum()), 1e-9) * u_repeat
-        v = np.full(m, j / (len(rings) - 1))
-        uv.append(np.stack([u, v], axis=1))
-    idx = []
-    for j in range(len(rings) - 1):
-        for i in range(n):
-            a = j * m + i
-            b, c, d = a + 1, a + m, a + m + 1
-            idx += [a, b, c, b, d, c]
-    body = MeshData(pos, None, np.concatenate(uv), np.array(idx, np.uint32))
-    parts = [body]
+    closed = np.stack(rings)
+    closed = np.concatenate([closed, closed[:, :1]], axis=1)                 # a seam column for the UVs
+    k = len(rings)
+    seg = np.sqrt((np.diff(closed, axis=1).astype(np.float64) ** 2).sum(axis=2))
+    along = np.concatenate([np.zeros((k, 1)), np.cumsum(seg, axis=1)], axis=1)
+    uv = np.empty((k, n + 1, 2), F32)
+    uv[..., 0] = along / np.maximum(seg.sum(axis=1, keepdims=True), 1e-9) * u_repeat
+    uv[..., 1] = (np.arange(k) / (k - 1))[:, None]
+    parts = [MeshData(closed.reshape(-1, 3), None, uv.reshape(-1, 2), _grid_indices(k - 1, n).reshape(-1))]
     if caps:
+        i = np.arange(n)
         for ring, flip in ((rings[0], True), (rings[-1], False)):
-            centre = ring.mean(axis=0)
-            cp = np.concatenate([centre[None], ring])
-            ci = []
-            for i in range(n):
-                a, b = 1 + i, 1 + (i + 1) % n
-                ci += [0, b, a] if flip else [0, a, b]
-            cap = MeshData(cp, None, np.zeros((n + 1, 2), F32), np.array(ci, np.uint32))
-            # flat caps: one normal for the whole face
-            fn = cap.normals[0] if len(cap.normals) else np.zeros(3, F32)
-            cap = MeshData(cp, np.tile(fn, (n + 1, 1)), cap.uvs, cap.indices)
-            parts.append(cap)
+            points = np.concatenate([ring.mean(axis=0)[None], ring])
+            a, b = 1 + i, 1 + (i + 1) % n
+            idx = np.stack([np.zeros(n, int), b, a] if flip else [np.zeros(n, int), a, b], axis=1).reshape(-1)
+            # flat caps: one normal for the whole face, and any tangent at right angles to it
+            normal = flat_normals(points, idx)[:1]
+            tangent = np.concatenate([_perpendicular(normal), [[1.0]]], axis=1)
+            parts.append(MeshData(points, np.repeat(normal, n + 1, 0), None, idx, np.repeat(tangent, n + 1, 0)))
     return merge(parts)
 
 
@@ -323,21 +336,36 @@ def tube(profile, sides: int = 8, caps: bool = True, turn: float = 0.0) -> MeshD
 
 # ---------------------------------------------------------------------------- GPU
 class Mesh:
-    """A mesh uploaded to the GPU. Vertex arrays are made per shader program on first use."""
+    """A mesh for the GPU: uploaded the first time it is drawn, with a vertex array per shader program.
+
+    Making one uses no OpenGL, so scenery can be built ahead of time on another thread (``ahead.Ahead``).
+    """
 
     def __init__(self, ctx, data: MeshData, name: str = ""):
         self.ctx = ctx
         self.name = name
-        self.vbo = ctx.buffer(data.interleaved().tobytes())
-        self.ibo = ctx.buffer(np.ascontiguousarray(data.indices, np.uint32).tobytes())
+        self.vbo = self.ibo = None
         self.index_count = len(data.indices)
         self.center, self.radius = data.bounding_sphere()
         self.bounds = data.bounds()
         self._vaos: dict[int, object] = {}
+        self._waiting = (data.interleaved(), np.ascontiguousarray(data.indices, np.uint32))
+
+    @property
+    def uploaded(self) -> bool:
+        return self._waiting is None
+
+    def upload(self) -> None:
+        """Send it to the GPU now, if it isn't there yet."""
+        if self._waiting is not None:
+            vertices, indices = self._waiting
+            self.vbo, self.ibo = self.ctx.buffer(vertices.tobytes()), self.ctx.buffer(indices.tobytes())
+            self._waiting = None
 
     def vao(self, prog):
         v = self._vaos.get(id(prog))
         if v is None:
+            self.upload()
             v = self.ctx.vertex_array(prog, [(self.vbo, FORMAT, *ATTRIBUTES)], self.ibo, index_element_size=4,
                                       skip_errors=True)
             self._vaos[id(prog)] = v
@@ -347,5 +375,8 @@ class Mesh:
         for v in self._vaos.values():
             v.release()
         self._vaos.clear()
-        self.vbo.release()
-        self.ibo.release()
+        self._waiting = None
+        for buffer in (self.vbo, self.ibo):
+            if buffer is not None:
+                buffer.release()
+        self.vbo = self.ibo = None

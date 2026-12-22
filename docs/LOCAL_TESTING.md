@@ -52,8 +52,8 @@ should look are in [docs/media/engine/](media/engine/):
 - Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- The 3D games other than Neon Highway, Hyperdrive and Dune Runner (Spectre Hunter,
-  Lantern Maze and the others in the 3D row) use their classic renderer
+- The 3D games other than Neon Highway, Hyperdrive, Dune Runner and Spectre Hunter
+  (Lantern Maze and the others in the 3D row) use their classic renderer
   inside the engine window. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
@@ -356,6 +356,12 @@ the monitor's refresh rate. Report any game that does not.
   - **See-through robes:** the shades and bosses should fade cleanly at the hem, with no dashes or flicker along their edges.
   - **Mirrored floors:** the street, the manor, the vaults and the finale should mirror their lamps without shimmering.
   - **Frame rate:** note the slowest look. The manor has the most lights.
+- **D16** `python tools/spectre_hunter_shots.py`: plays the stage select, the six stages, both bosses and an Endless run in the engine window, and saves a picture of each and a sheet (`stages.png`) in `spectre-hunter-shots/`. Attach the sheet and the frame rates it prints. Then play `arcadium --game spectre_hunter`:
+  - **Loading:** from the stage select, start a stage at once, and later another after a few seconds. Say how long the stage's name showed on the dark, and whether the menu stuttered before it.
+  - **Aiming:** aim with the mouse in a window, in fullscreen and on a screen that isn't 16:9. Bolts should go exactly where the pointer is.
+  - **Fair hits:** note any hit you took from something that did not seem to touch you, and any shot that went through a spectre.
+  - **Bosses:** the dash lane, the pillars' threads and the shades' dashes should give you time to move.
+  - **Endless:** run for two minutes. Note any hitch as the ground is built, and the lowest frame rate.
 
 ### 4.6 Automated tests (U)
 

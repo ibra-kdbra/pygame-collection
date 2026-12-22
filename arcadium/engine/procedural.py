@@ -31,11 +31,8 @@ def value_noise(w: int, h: int, cells: int, seed: int = 0) -> np.ndarray:
     y0 %= cy
     x1 = (x0 + 1) % cx
     y1 = (y0 + 1) % cy
-    a = grid[y0[:, None], x0[None, :]]
-    b = grid[y0[:, None], x1[None, :]]
-    c = grid[y1[:, None], x0[None, :]]
-    d = grid[y1[:, None], x1[None, :]]
-    return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy
+    rows = grid[y0] * (1 - fy) + grid[y1] * fy              # down first: only the lattice's columns wide
+    return rows[:, x0] * (1 - fx) + rows[:, x1] * fx
 
 
 def fbm(w: int, h: int, cells: int = 4, octaves: int = 5, gain: float = 0.5, seed: int = 0) -> np.ndarray:

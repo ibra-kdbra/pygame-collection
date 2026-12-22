@@ -1,12 +1,14 @@
 """Spectre Hunter's surfaces: seamless stone, wood, slate, grass, wallpaper and mist, painted with numpy.
 
 Each returns a pale grey picture (the material's base colour tints it, so every stage can share it) and a height
-field for its normal map. ``Surfaces`` uploads each pair the first time a stage asks for it.
+field for its normal map. ``Surfaces`` paints each pair the first time a stage asks for it, on whatever thread that
+is, and it goes up to the GPU when it is first drawn.
 """
 
 from __future__ import annotations
 
 import math
+import threading
 
 import numpy as np
 
@@ -232,12 +234,13 @@ def moon_array(n: int = 512, seed: int = 21) -> np.ndarray:
     seas = procedural.fbm(w, h, cells=4, octaves=5, seed=seed)
     tone = 0.62 + 0.38 * np.clip((seas - 0.3) * 2.6, 0.0, 1.0)
     rng = np.random.default_rng(seed)
-    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    x = np.arange(w, dtype=np.float32)
     for _ in range(46):
         cx, cy, r = rng.uniform(0, w), rng.uniform(h * 0.15, h * 0.85), n * 0.012 * rng.uniform(0.6, 4.0) ** 1.2
-        d = np.hypot((x - cx + w / 2) % w - w / 2, y - cy) / r
-        near = d < 1.6
-        tone[near] += (0.1 * np.exp(-((d[near] - 1.0) ** 2) * 30) - 0.12 * (d[near] < 0.9))
+        rows = slice(max(0, int(cy - 1.6 * r)), min(h, int(cy + 1.6 * r) + 2))
+        dx = (x - cx + w / 2) % w - w / 2
+        d = np.sqrt(dx[None, :] ** 2 + (np.arange(rows.start, rows.stop)[:, None] - cy) ** 2) / r
+        tone[rows] += np.where(d < 1.6, 0.1 * np.exp(-((d - 1.0) ** 2) * 30) - 0.12 * (d < 0.9), 0.0)
     return grey_rgba(tone)
 
 
@@ -255,35 +258,53 @@ def hem_array(n: int = 256, seed: int = 4) -> np.ndarray:
     return img
 
 
+CARDS = {"mist": mist_array, "shaft": shaft_array, "halo": halo_array, "streak": streak_array, "moon": moon_array,
+         "hem": hem_array}
+
+
 class Surfaces:
-    """The textures, uploaded once each on first use and shared by every stage."""
+    """The textures, painted once each and shared by every stage and figure."""
 
     def __init__(self, ctx):
         self.ctx = ctx
+        self._lock = threading.RLock()                  # the stages being made ahead ask for them too
         self._pairs: dict = {}
         self._cards: dict = {}
 
     def pair(self, name: str):
         """(albedo, normal map) of a tiled surface."""
-        if name not in self._pairs:
-            shade, height = MAKERS[name]()
-            self._pairs[name] = (
-                textures.from_array(self.ctx, grey_rgba(shade), repeat=True, bleed=False, name=name),
-                textures.from_array(self.ctx, textures.normal_map_from_height(height, BUMP[name]), srgb=False,
-                                    repeat=True, bleed=False, name=name + "_n"))
-        return self._pairs[name]
+        with self._lock:
+            if name not in self._pairs:
+                shade, height = MAKERS[name]()
+                self._pairs[name] = (
+                    textures.Later(self.ctx, grey_rgba(shade), repeat=True, bleed=False, name=name),
+                    textures.Later(self.ctx, textures.normal_map_from_height(height, BUMP[name]), srgb=False,
+                                   repeat=True, bleed=False, name=name + "_n"))
+            return self._pairs[name]
 
     def card(self, name: str):
         """A soft picture: mist, shaft, halo, streak, moon or hem."""
-        if name not in self._cards:
-            make = {"mist": mist_array, "shaft": shaft_array, "halo": halo_array, "streak": streak_array, "moon": moon_array,
-                    "hem": hem_array}[name]
-            self._cards[name] = textures.from_array(self.ctx, make(), bleed=False, repeat=name in ("moon", "hem"),
-                                                    name=name)
-        return self._cards[name]
+        with self._lock:
+            if name not in self._cards:
+                self._cards[name] = textures.Later(self.ctx, CARDS[name](), bleed=False, repeat=name in ("moon", "hem"),
+                                                   name=name)
+            return self._cards[name]
+
+    def paint(self) -> Surfaces:
+        """Paint every one of them now."""
+        for name in MAKERS:
+            self.pair(name)
+        for name in CARDS:
+            self.card(name)
+        return self
+
+    def all(self) -> list:
+        """Every texture painted so far."""
+        with self._lock:
+            return [*(t for pair in self._pairs.values() for t in pair), *self._cards.values()]
 
     def release(self) -> None:
-        for t in (*(t for pair in self._pairs.values() for t in pair), *self._cards.values()):
+        for t in self.all():
             t.release()
         self._pairs.clear()
         self._cards.clear()
