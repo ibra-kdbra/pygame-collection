@@ -519,6 +519,46 @@ class Environment:
         self.specular.release()
 
 
+class EnvironmentBlend:
+    """Two environments seen as one, ``t`` of the way from ``a`` to ``b`` (0..1).
+
+    The renderer cross-fades the two skies and their reflections; the diffuse light, the stars and the sun
+    blend here. Nothing is copied or baked, so ``t`` can change every frame (a day passing, a storm rolling
+    in). The blend owns no textures: release ``a`` and ``b`` themselves. Two skies drawn from the same
+    gradient shader blend exactly into the sky between them. ``sun``, ``sun_color`` and ``sun_disc`` may be
+    set after ``set``, to move the light on a path of its own.
+    """
+
+    SPEC_LEVELS = Environment.SPEC_LEVELS
+
+    def __init__(self, a: Environment, b: Environment, t: float = 0.0):
+        self.a, self.b = a, b
+        self.ctx = a.ctx
+        self.set(t)
+
+    def set(self, t: float) -> EnvironmentBlend:
+        a, b = self.a, self.b
+        t = self.mix = min(1.0, max(0.0, float(t)))
+        self.second = b                              # the renderer reads ``second`` and ``mix``
+        self.panorama, self.background, self.specular, self.brdf = a.panorama, a.background, a.specular, a.brdf
+        self.rotation = a.rotation
+        self.intensity = a.intensity + (b.intensity - a.intensity) * t
+        self.sh = np.asarray(a.sh) * (1.0 - t) + np.asarray(b.sh) * t
+        sun = np.asarray(a.sun) * (1.0 - t) + np.asarray(b.sun) * t
+        self.sun = (sun / max(float(np.linalg.norm(sun)), 1e-6)).astype(np.float32)
+        self.sun_color = tuple(x + (y - x) * t for x, y in zip(a.sun_color, b.sun_color, strict=True))
+        self.sun_disc = a.sun_disc if t < 0.5 else b.sun_disc
+        self.stars = getattr(a, "stars", 0.0) * (1.0 - t) + getattr(b, "stars", 0.0) * t
+        return self
+
+    def irradiance(self, n) -> np.ndarray:
+        """Diffuse light (E/pi, linear) arriving at a surface facing ``n``."""
+        return sh_irradiance(self.sh, n) * self.intensity
+
+    def release(self) -> None:
+        """Nothing to free: the two environments belong to whoever made them."""
+
+
 def _srgb_lin(c: float) -> float:
     c /= 255.0
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4

@@ -1,7 +1,6 @@
 """Dune Runner's art for the engine remake: the fox against its hit boxes, obstacles at their classic sizes,
 sinkholes cut cleanly into the run, seamless sand and four times of day."""
 
-import math
 
 import numpy as np
 import pytest
@@ -158,9 +157,25 @@ def test_four_times_of_day_follow_the_classic_day():
     assert first.key == "dusk" and f == 0.0
     first, second, f = a.look_at(0.99)
     assert (first.key, second.key) == ("night", "dawn") and 0.9 < f <= 1.0
-    for look in a.LOOKS:                                  # light from the camera's side: faces you are lit
-        sun = (math.cos(math.radians(look.azimuth)), math.sin(math.radians(look.azimuth)))
-        assert sun[1] > 0.0
+    assert [look.phase for look in a.LOOKS] == [0.0, 0.25, 0.5, 0.75]
+
+
+def test_sun_and_moon_cross_the_day_lighting_whatever_faces_you():
+    for phase in np.linspace(0.0, 1.0, 97):
+        direction, colour, moon, _el = a.light_at(phase)
+        assert direction[2] > 0.0 and direction[1] > 0.0      # from the camera's side and above: fronts are lit
+        assert max(colour) > 0.0
+    assert not a.light_at(0.25)[2] and a.light_at(0.75)[2]   # the sun at midday, the moon at night
+    assert a.light_at(0.25)[3] > 50 and a.light_at(0.0)[3] < 12 and a.light_at(0.5)[3] < 12
+    noon, dusk = a.light_at(0.25)[1], a.light_at(0.5)[1]
+    assert noon[2] / noon[0] > dusk[2] / dusk[0]                # the low sun is warmer
+    # on screen the sun crosses from the left at dawn to the right at dusk, and the moon by night
+    bodies = {k: (x, el) for k, x, el in a.sky_bodies(0.25)}
+    assert "sun" in bodies and "moon" not in bodies and bodies["sun"][0] == pytest.approx(0.5, abs=0.02)
+    assert dict((k, x) for k, x, _ in a.sky_bodies(0.05))["sun"] < 0.3
+    assert dict((k, x) for k, x, _ in a.sky_bodies(0.45))["sun"] > 0.7
+    assert [k for k, _x, _e in a.sky_bodies(0.75)] == ["moon"]
+    assert a.LOOKS[3].stars > 0 and a.LOOKS[1].stars == 0
 
 
 # ---------------------------------------------------------------------------- GPU

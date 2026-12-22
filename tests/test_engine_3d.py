@@ -377,3 +377,36 @@ def test_a_material_can_stay_clear_of_the_fog(gpu):
         shots.append(img[SIZE[1] // 2, SIZE[0] // 2])
     fogged, clear = shots
     assert clear[0] > fogged[0] + 80 and clear[0] > 150
+
+
+def test_two_environments_blend_smoothly(gpu):
+    """An EnvironmentBlend shows the first sky at 0 and the second at 1, and lands between them on the way;
+    its light can be moved on its own, and the blend owns nothing of the two."""
+    from arcadium.engine.environment import Environment, EnvironmentBlend
+
+    ctx = gpu["win"].ctx
+    a = Environment.night(ctx, zenith=(40, 60, 160), horizon=(200, 160, 120), glow=(255, 180, 100), stars=0.0,
+                          size=(128, 64), samples=16, moon_intensity=2.0)
+    b = Environment.night(ctx, zenith=(10, 10, 30), horizon=(60, 40, 90), glow=(80, 60, 140), stars=1.0,
+                          size=(128, 64), samples=16, moon_intensity=0.5)
+    ball = _mesh(gpu, "shiny", mesh.sphere(1.0, 32, 16))
+    shiny = Material(base_color=(200, 200, 200), roughness=0.3, metallic=0.5)
+    cam = _cam(position=(0, 0.5, 5), target=(0, 0.8, 0), fov=50)
+
+    def shot(env):
+        return _render(gpu, cam, [lambda r: r.draw(ball, shiny)], env=env, ssao=False).astype(float)
+
+    pa, pb = shot(a), shot(b)
+    blend = EnvironmentBlend(a, b, 0.0)
+    assert np.abs(shot(blend) - pa).max() <= 1
+    assert np.abs(shot(blend.set(1.0)) - pb).max() <= 1
+    half = shot(blend.set(0.5))
+    assert np.abs(half - (pa + pb) / 2).mean() < np.abs(pa - pb).mean() * 0.25
+    assert blend.stars == pytest.approx(0.5 * b.stars) and blend.mix == 0.5
+    assert np.allclose(blend.sh, (np.asarray(a.sh) + np.asarray(b.sh)) / 2)
+    blend.sun = np.array([0.0, 1.0, 0.0], np.float32)          # the light moves on its own path
+    assert np.abs(shot(blend) - half).mean() > 0.5
+    blend.release()                                            # frees nothing: both still draw
+    assert np.abs(shot(a) - pa).max() <= 1
+    a.release()
+    b.release()

@@ -1,6 +1,7 @@
 # Dune Runner remake
 
-**Phase 1 (Direction) is ready for review.** This is the third remake on the
+**Phase 1 (Direction) is approved; phase 2 (Rebuild) is ready for review** (see
+[Rebuild](#phase-2-rebuild) at the end). This is the third remake on the
 Arcadium engine, after [Neon Highway](neon-highway.md) and
 [Hyperdrive](hyperdrive.md). See [ENGINE.md](../ENGINE.md) for how every remake
 runs.
@@ -77,7 +78,7 @@ The run stays a side view, and the 3D world is laid out on the classic window:
 | Time | Sky and light | Sand |
 |---|---|---|
 | Dawn | A painted violet-to-peach sky; a low sun behind the camera's left shoulder; soft, warm light | Dusty rose, with purple shadows |
-| Midday | The physical sky, pale blue; the sun high; crisp short shadows | Pale gold |
+| Midday | A painted sky, deep blue overhead and pale at the horizon (a physical sky in the Direction frames); the sun high; crisp short shadows | Pale gold |
 | Dusk | A painted indigo-to-amber sky; the sun low over the camera's right shoulder; shadows 8 m long across the ripples | Rose and copper |
 | Night | Stars and a full moon; cool moonlight that still casts shadows; the fox's scarf glows | Silver-blue |
 
@@ -188,3 +189,172 @@ and at most two point lights.
 - **Same balance:** the rules and numbers are unchanged. The tests that play
   every game still pass, and new tests pin the sizes, heights and timing.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![Start, dawn, midday, dusk, night, a drone ducked, a sinkhole and a crash, played in the engine window](media/dune-runner-rebuild.jpg)
+
+The game now runs on the engine in the engine window:
+
+- the desert in 3D;
+- a day that moves through its four skies, with the sun and moon crossing them;
+- the fox, spires, cacti, drones and sinkholes from the Direction phase;
+- a new HUD.
+
+The classic window (`arcadium --classic`) keeps the flat layers. Both windows run
+the same game logic, so the obstacles, speeds, jumps, crashes, scoring, trophies,
+secret words, saves and daily challenges are shared.
+
+### How the game becomes a 3D scene
+
+The game works in its 1280 x 720 frame. `arcadium/games/dune_runner/view3d.py`
+reads that frame at 100 pixels to the metre:
+
+- the fox at x = 0;
+- the sand at y = 0;
+- the run line at z = 0.
+
+| Game value | In the 3D world |
+|---|---|
+| The fox's feet (`fy`) and its state (running, ducking, in the air) | The fox at that height, in the matching pose. Its stride follows the game's run clock; in the air it tilts with its vertical speed, as the classic sprite does |
+| A spire or cactus sprite | The model of that sprite's size, centred where the sprite is |
+| A drone's hit box, with its 4 px bob | The hull, exactly the size of the hit box, centred on it |
+| A sinkhole's left edge and width | A hole cut into the run strip, as wide as the sinkhole |
+| The sky's phase (with Nightfall's offset) | The two skies either side of it, blended; the sun or moon lighting the scene from its place in the day |
+
+The ground stays put in the world and the camera travels with the fox:
+
+- the sand's texture, the dunes, the pebbles and the buttes stay put;
+- the buttes creep by with real parallax, 400 m away;
+- a sinkhole has a fixed place in the world. The strip is rebuilt with a hole
+  there when it comes, and again when it goes or the run nears the end of the
+  140 m built, a few quads each time.
+
+### The day
+
+- **Skies:** all four are painted by the same gradient shader. Midday's is now
+  painted too; in the Direction frames it was the physical sky. Two gradient
+  skies blend exactly into the sky between them.
+- **Blending:** a new engine feature, `EnvironmentBlend`, cross-fades two
+  environments every frame: their skies, their reflections, their diffuse light
+  and their stars. Only the four skies are ever built, once per window, and kept
+  between runs.
+- **Light:**
+  - the sun rises just before dawn, climbs to 60° at midday and sets just after
+    dusk;
+  - the moon takes over for the night;
+  - both cross from left to right on the camera's side, so whatever faces you is
+    lit and shadows fall away across the sand;
+  - the sun warms as it sinks.
+- **Sun and moon on screen:**
+  - they cross the screen as in the classic window, rising from behind the far
+    dunes on the left and sinking behind them on the right;
+  - at their highest they pass under the distance;
+  - the sun glows deep orange at the horizon and pale gold up high.
+- **Night extras:** stars fade in, and the fox's scarf glows and lights it
+  softly.
+
+### What changed in the game logic
+
+No rule or number changed. Two things in `game.py` now depend on the window, and
+one is new in both:
+
+- **Pointer:** the mouse and touch zones (tap above the line to jump, hold below
+  to duck) read the engine window's UI pixels.
+- **Effects:** dust, sparks and floating numbers are placed with the engine's
+  camera. The classic frame maps onto the run line exactly, at every screen
+  shape.
+- **Speed in km/h (both windows):** the speed now shows in real km/h at 100 px to
+  the metre, from 13 to 41 km/h, a fox's sprint. Until now the game showed the
+  pixel speed divided by 8, so a top speed read 142 km/h.
+
+New tests:
+
+- **`tests/test_dune_runner_3d.py`:**
+  - the frame mapped onto the run line;
+  - obstacles placed where the game tests them, and each drone's hull on its hit
+    box;
+  - the fox's pose;
+  - a sinkhole cut into the strip, which stays put while it slides by;
+  - the day's skies and light;
+  - the pointer zones;
+  - falling into a sinkhole, a crash through to the results, and a restart;
+  - the same random numbers in both windows, so a daily challenge plays the same
+    in each.
+- **`tests/test_engine_3d.py`:** the environment blend.
+
+### Camera
+
+| | Classic window | Engine window |
+|---|---|---|
+| View | Flat layers, 1280 x 720 | Side on, level, 11.6 m from the run line and 2 m up |
+| Run across the screen | 12.8 m (1280 px) | 12.8 m at every screen shape |
+| Depth | Two parallax layers | Dunes to 120 m, buttes at 400 m, the sky beyond |
+
+The screen shakes on a crash, as in the classic window.
+
+### Interface
+
+Drawn at the screen's resolution in the launcher's style, as in the target
+frame:
+
+- **top left:** a card with the speed in km/h and a bar, and the time of day: the
+  sun or moon on its arc, and the time left until night (or until dawn, by
+  night);
+- **under the card:** the secret words that are on, and a note when a run won't
+  be saved;
+- **top centre:** the distance and the best;
+- **over each drone:** chevrons, up for a skimmer to jump and down for a drone to
+  duck, as in the classic window;
+- **moments:**
+  - the first-run hints for drones and sinkholes;
+  - the dashed line between the mouse and touch zones;
+  - the start prompt with the controls for the device in use;
+  - Immortal's ring round the fox;
+  - shooting stars at night.
+
+Trophy notices appear in the bottom-left corner.
+
+### Performance
+
+- **CPU work:** the 3D view takes about 3 ms of Python a frame on the development
+  machine, before the HUD. The scene is about 50 draws, with about 45 more into
+  the shadow map, plus the HUD.
+- **Not yet measured on real hardware.** The development machine has no GPU, and
+  its software renderer takes about 360 ms a frame at 1920x1080. The 60 fps
+  target has to be checked on a real GPU; LOCAL_TESTING.md has the steps.
+
+### Left for later phases
+
+- **Feel:**
+  - dust kicked up in 3D (the classic 2D puffs for now) and speed streaks;
+  - the crash in 3D: the fox tumbles, or slides into the sinkhole (it stops where
+    it hit, for now);
+  - sound for the run, the wind and the day;
+  - camera kicks and gamepad rumble.
+- **Interface:**
+  - motion in the HUD;
+  - a start panel;
+  - results that name the time of day;
+  - the launcher's cover art.
+- **Playtest:**
+  - bots measuring how well the visible fox and obstacles match their hit boxes
+    (a tapering spire is narrower near its tip than its rectangle, as in the
+    classic sprite);
+  - how readable obstacles are at night;
+  - the frame rate on real GPUs.
+
+### How to review
+
+```bash
+arcadium --game dune_runner
+```
+
+```bash
+python tools/dune_runner_shots.py
+```
+
+The second command runs the game in the engine window with its own autopilot (the
+Autopilot secret word). It saves the start, dawn, midday, dusk and night, a drone
+ducked, a sinkhole cleared, a crash, and the sheet at the top of this section
+(1920x1080 by default).

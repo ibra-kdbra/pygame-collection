@@ -144,6 +144,8 @@ uniform sampler2D occ_tex;
 uniform sampler2D emissive_tex;
 uniform sampler2D brdf_lut;
 uniform sampler2D env_spec;
+uniform sampler2D env_spec2;      // a second environment's reflections, cross-faded by env_mix (EnvironmentBlend)
+uniform float env_mix;
 uniform sampler2DShadow shadow_map;
 uniform sampler2D ssao_tex;
 uniform sampler2D refl_tex;
@@ -267,6 +269,7 @@ void main() {
     vec2 ab = texture(brdf_lut, vec2(ndv, rough)).rg;
     vec3 r = reflect(-v, n);
     vec3 env_r = textureLod(env_spec, env_uv(r), rough * env.x).rgb;
+    if (env_mix > 0.0) env_r = mix(env_r, textureLod(env_spec2, env_uv(r), rough * env.x).rgb, env_mix);
     if (refl_strength > 0.0) {
         // the mirrored scene, seen at this pixel; the normal map ripples it, roughness blurs it
         vec2 suv = gl_FragCoord.xy * viewport.zw + (n.xz - ng.xz) * 0.035;
@@ -411,6 +414,8 @@ void main() {
 SKY_FS = VERSION + FRAME_BLOCK + COMMON + """
 in vec2 v_uv;
 uniform sampler2D sky_tex;
+uniform sampler2D sky_tex2;  // a second sky, cross-faded by env_mix (EnvironmentBlend)
+uniform float env_mix;
 uniform float sun_size;      // cosine of the disc's angular radius
 uniform float stars;         // star brightness for night skies (0 = none)
 out vec4 out_color;
@@ -438,7 +443,9 @@ vec3 starfield(vec3 dir) {
 void main() {
     vec4 p = inv_view_proj * vec4(v_uv * 2.0 - 1.0, 1.0, 1.0);
     vec3 dir = normalize(p.xyz / p.w - camera.xyz);
-    vec3 c = textureLod(sky_tex, env_uv(dir), 0.0).rgb * sun_color.w;
+    vec3 c = textureLod(sky_tex, env_uv(dir), 0.0).rgb;
+    if (env_mix > 0.0) c = mix(c, textureLod(sky_tex2, env_uv(dir), 0.0).rgb, env_mix);
+    c *= sun_color.w;
     if (stars > 0.0) c += starfield(dir) * stars;
     if (env.w > 0.5) {
         float cd = dot(dir, sun_dir.xyz);
@@ -741,10 +748,7 @@ class Renderer3D:
         # 5. sky behind everything
         ctx.depth_func = "<="
         ctx.disable(ctx.CULL_FACE)
-        self.env.background.use(9)
-        self.sky_prog["sky_tex"].value = 9
-        _set(self.sky_prog, "sun_size", math.cos(math.radians(0.9)))
-        _set(self.sky_prog, "stars", float(getattr(self.env, "stars", 0.0)))
+        self._bind_sky()
         self.frame_ubo.bind_to_uniform_block(0)
         self._quad[self.sky_prog].render(vertices=3)
         ctx.depth_func = "<"
@@ -763,12 +767,32 @@ class Renderer3D:
         self._mirror_on = False
 
     # ------------------------------------------------------------------ passes
+    def _env_mix(self) -> tuple:
+        """The environment cross-faded with this one (an EnvironmentBlend's second) and how far, or itself and 0."""
+        second = getattr(self.env, "second", None)
+        mix = float(getattr(self.env, "mix", 0.0)) if second is not None else 0.0
+        return (second if mix > 0.0 else self.env), mix
+
+    def _bind_sky(self) -> None:
+        second, mix = self._env_mix()
+        self.env.background.use(9)
+        second.background.use(12)
+        self.sky_prog["sky_tex"].value = 9
+        _set(self.sky_prog, "sky_tex2", 12)
+        _set(self.sky_prog, "env_mix", mix)
+        _set(self.sky_prog, "sun_size", math.cos(math.radians(0.9)))
+        _set(self.sky_prog, "stars", float(getattr(self.env, "stars", 0.0)))
+
     def _bind_shared(self) -> None:
         self.frame_ubo.bind_to_uniform_block(0)
         self.light_ubo.bind_to_uniform_block(1)
         self.instance_ssbo.bind_to_storage_buffer(2)
         self.env.brdf.use(5)
         self.env.specular.use(6)
+        second, mix = self._env_mix()
+        second.specular.use(11)
+        _set(self.main, "env_spec2", 11)
+        _set(self.main, "env_mix", mix)
         self.shadow_tex.use(7)
         (self.ao_tex if self.ssao else self.white).use(8)
 
@@ -820,10 +844,7 @@ class Renderer3D:
         self._cull = "back"
         ctx.depth_func = "<="
         ctx.disable(ctx.CULL_FACE)
-        self.env.background.use(9)
-        self.sky_prog["sky_tex"].value = 9
-        _set(self.sky_prog, "sun_size", math.cos(math.radians(0.9)))
-        _set(self.sky_prog, "stars", float(getattr(self.env, "stars", 0.0)))
+        self._bind_sky()
         self._quad[self.sky_prog].render(vertices=3)
         ctx.depth_func = "<"
         tex.build_mipmaps(0, self._refl[3])
