@@ -1,7 +1,7 @@
 # Dune Runner remake
 
-**Phases 1 to 4 (Direction, Rebuild, Feel, Interface) are approved; phase 5
-(Playtest) is ready for review** (see [Playtest](#phase-5-playtest) at the end). This is the third remake on the
+**All five phases (Direction, Rebuild, Feel, Interface, Playtest) are approved**
+(see [Playtest](#phase-5-playtest) at the end). This is the third remake on the
 Arcadium engine, after [Neon Highway](neon-highway.md) and
 [Hyperdrive](hyperdrive.md). See [ENGINE.md](../ENGINE.md) for how every remake
 runs.

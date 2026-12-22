@@ -52,8 +52,8 @@ should look are in [docs/media/engine/](media/engine/):
 - Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- The 3D games other than Neon Highway and Hyperdrive (Dune Runner, Spectre
-  Hunter, Lantern Maze and the others in the 3D row) use their software renderer
+- The 3D games other than Neon Highway, Hyperdrive and Dune Runner (Spectre Hunter,
+  Lantern Maze and the others in the 3D row) use their classic renderer
   inside the engine window. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
@@ -351,6 +351,10 @@ the monitor's refresh rate. Report any game that does not.
   - **Night:** say if any rock, drone or sinkhole is hard to see.
   - **Difficulty:** say when the run stops getting harder, and what usually ends it.
   - **Frame rate:** note it at 1080p, by day and by night.
+- **D15** `python tools/demos/spectre_hunter_target.py`: the Spectre Hunter target scene (stage 1). Compare with `docs/remakes/media/spectre-hunter-target.jpg`, walk the street with Left/Right and note the frame rate at 1080p. Also try `--look graveyard`, `manor`, `roofs`, `vaults`, `finale`, `cast` and `bosses`:
+  - **See-through robes:** the shades and bosses should fade cleanly at the hem, with no dashes or flicker along their edges.
+  - **Mirrored floors:** the street, the manor, the vaults and the finale should mirror their lamps without shimmering.
+  - **Frame rate:** note the slowest look. The manor has the most lights.
 
 ### 4.6 Automated tests (U)
 

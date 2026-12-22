@@ -1,7 +1,8 @@
 """Meshes: vertex data on the CPU (``MeshData``), built-in shapes, and GPU meshes.
 
 Every vertex has a position, a normal, a texture coordinate and a tangent
-(xyz plus handedness in w) so normal maps work on any mesh. Indices are
+(xyz plus handedness in w) so normal maps work on any mesh. The size of w is a
+shade baked into the vertex (1 by default, see ``MeshData.shaded``). Indices are
 32-bit. Shapes are centred on the origin, sized in metres, with UVs laid out
 for tiling textures.
 """
@@ -51,6 +52,17 @@ class MeshData:
     def interleaved(self) -> np.ndarray:
         return np.ascontiguousarray(np.concatenate([self.positions, self.normals, self.uvs, self.tangents], axis=1),
                                     F32)
+
+    def shaded(self, shade) -> MeshData:
+        """A copy with its light scaled per vertex: a number, an array, or a function of the positions (N x 3).
+
+        For darkness no light would give by itself: walls fading into the ground, the inside of a hood.
+        Shades multiply, so shading twice darkens twice. The glow a surface gives off itself is left alone.
+        """
+        k = shade(self.positions) if callable(shade) else shade
+        t = self.tangents.copy()
+        t[:, 3] *= np.maximum(np.broadcast_to(np.asarray(k, F32), (len(t),)), 1e-4)
+        return MeshData(self.positions, self.normals, self.uvs, self.indices, t)
 
     def transformed(self, m) -> MeshData:
         """A copy moved by a 4x4 matrix (normals and tangents turned with it)."""
@@ -293,6 +305,20 @@ def loft(rings, caps: bool = True, u_repeat: float = 1.0) -> MeshData:
             cap = MeshData(cp, np.tile(fn, (n + 1, 1)), cap.uvs, cap.indices)
             parts.append(cap)
     return merge(parts)
+
+
+def ring(rx: float, rz: float, y: float, sides: int, turn: float = 0.0, wobble=None):
+    """A ring of ``sides`` points round the y axis at height ``y`` (``wobble``: a radius factor per point)."""
+    pts = []
+    for i, a in enumerate(np.linspace(0, math.tau, sides, endpoint=False)):
+        k = 1.0 if wobble is None else wobble[i]
+        pts.append((rx * k * math.cos(a + turn), y, -rz * k * math.sin(a + turn)))
+    return pts
+
+
+def tube(profile, sides: int = 8, caps: bool = True, turn: float = 0.0) -> MeshData:
+    """A tube along +y through ``profile``: (y, radius across, radius in depth) from bottom to top."""
+    return loft([ring(rx, rz, y, sides, turn) for y, rx, rz in profile], caps=caps)
 
 
 # ---------------------------------------------------------------------------- GPU
