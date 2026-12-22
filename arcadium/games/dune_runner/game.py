@@ -164,6 +164,16 @@ class DuneRunner(GameScene):
         self._refresh_sky()
         self._refresh_tints()
         self.app.audio.warm("jump", "land", "hit", "coin", "powerup")
+        from . import sound
+
+        for name, spec in sound.SHOTS.items():
+            self.app.audio.define(name, **spec)
+        self.app.audio.warm(*sound.SHOTS, "whoosh")
+        self._loops = sound.loops()                 # wind, the desert's air, crickets and rotors, always playing
+        for key, make in self._loops.items():
+            self.app.audio.warm_loop(key, make)
+        self.step_beat = 0                           # footfalls heard so far (two to a stride)
+        self.was_ducking = False
         self.view = None                    # the engine window's 3D desert (view3d)
         self.view_size = (WIDTH, HEIGHT)    # pointer coordinates: the classic frame or UI pixels
         host = getattr(app, "engine", None)
@@ -174,6 +184,8 @@ class DuneRunner(GameScene):
             self.toast_corner = True        # trophy notices bottom-left, clear of the distance and the card
             self.view_size = host.gfx.ui_size
             self.view = DuneView(host, self)
+            # dust and bursts happen in the 3D world instead (the 2D particles never draw the game's numbers)
+            self.particles.limit = 0
 
     def exit(self) -> None:
         super().exit()
@@ -360,7 +372,48 @@ class DuneRunner(GameScene):
         return jump, held or not self.on_ground, duck
 
     # ------------------------------------------------------------------ actions
+    def _fx(self, kind: str, **kw) -> None:
+        """Tell the 3D view about a moment worth showing (jump, land, duck, clear, milestone, crash)."""
+        if self.view is not None:
+            self.view.fx(kind, **kw)
+
+    def _sounds(self) -> None:
+        """The continuous sounds: wind crossfaded by speed, the desert's air by day and crickets by night, and the
+        rotor of the nearest drone of each kind, louder and panned as it passes."""
+        from . import sound
+
+        a = self.app.audio
+        sp = clamp((self.speed - 150.0) / 990.0)
+        level = (0.06 + 0.34 * sp) if self.started else 0.04
+        for i, w in sound.wind_mix(sp):
+            key = f"dr_wind{i}"
+            a.loop(key, self._loops[key], level * w)
+        night = self.night
+        a.loop("dr_breeze", self._loops["dr_breeze"], 0.16 * (1.0 - 0.7 * night))
+        a.loop("dr_crickets", self._loops["dr_crickets"], 0.22 * night)
+        for key, kind in (("dr_rotor", "drone_mid"), ("dr_skimmer", "drone_low")):
+            xs = [(o.x + o.hit[0] + o.hit[2] / 2 - FOX_X) / 100.0 for o in self.obstacles if o.kind == kind]
+            if xs:
+                x = min(xs, key=abs)
+                a.loop(key, self._loops[key], 0.32 * clamp(1.0 - abs(x) / 12.0), clamp(x / 7.0, -1.0, 1.0))
+
+    def _footfalls(self) -> None:
+        """Soft thuds in the sand, two to a stride (a quick patter when ducking), alternating in pitch."""
+        beat = int(self.run_clock / (2.0 if self.ducking else 3.0))
+        if beat == self.step_beat:
+            return
+        self.step_beat = beat
+        if not (self.on_ground and self.started and not self.dead):
+            return
+        sp = clamp((self.speed - 150.0) / 990.0)
+        if self.ducking:
+            self.app.audio.play("dr_step", 0.1, pitch=1.15 if beat % 2 else 1.08)
+        else:
+            self.app.audio.play("dr_step", 0.16 + 0.14 * sp, pitch=1.0 if beat % 2 else 0.92)
+
     def _jump(self):
+        self.input.rumble(0.0, 0.18, 50)
+        self._fx("jump")
         self.on_ground = False
         self.vy = JUMP_V
         self.jump_age = 0.0
@@ -371,6 +424,10 @@ class DuneRunner(GameScene):
                             size=(3, 6), drag=2.5)
 
     def _land(self):
+        impact = clamp(self.vy / 1400.0)                 # how hard: a full jump lands at about 900 px/s
+        self.app.audio.play("dr_thump", 0.2 + 0.4 * impact)
+        self.input.rumble(0.15 + 0.45 * impact, 0.15, 80)
+        self._fx("land", impact=impact)
         self.on_ground = True
         self.fy = GROUND_Y
         self.vy = 0.0
@@ -381,6 +438,12 @@ class DuneRunner(GameScene):
     def _crash(self, o: Obstacle):
         self.dead = True
         self.pit_death = o.kind == "pit"
+        if self.pit_death:
+            self.app.audio.play("dr_sand", 0.6)
+            self.input.rumble(0.5, 0.3, 600)
+        else:
+            self.input.rumble(0.8, 1.0, 320)
+        self._fx("crash", what=o.kind)
         self.hitstop(0.1)
         self.shake.add(0.6)
         self.flash.trigger(theme.RED, 0.3)
@@ -396,10 +459,12 @@ class DuneRunner(GameScene):
         cause = {"pit": "You fell into a sinkhole. Hold jump to clear them.",
                  "drone_low": "Skimmers can't be ducked: jump them.",
                  "drone_mid": "Blue drones fly high: duck under them."}.get(o.kind, "")
+        delay = 0.9 if self.view is None else 1.8         # the engine window lets the tumble play out first
         if self.cheated:
-            self.game_over(self.score, subtitle="Cheats were used, so this run is not saved", stats=stats, submit=False)
+            self.game_over(self.score, subtitle="Cheats were used, so this run is not saved", stats=stats, submit=False,
+                           delay=delay)
         else:
-            self.game_over(self.score, subtitle=cause, stats=stats)
+            self.game_over(self.score, subtitle=cause, stats=stats, delay=delay)
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
@@ -408,6 +473,7 @@ class DuneRunner(GameScene):
         self.hint_t += dt
         self.shield = damp(self.shield, 1.0 if self.cheats["immortal"] else 0.0, 8, dt)
         self._shooting_stars(dt)
+        self._sounds()                                    # held through the crash's freeze-frame, not cut
         if self.frozen:
             return
         goal = 0.0 if self.dead else (self.target_speed if self.started else 150.0)
@@ -447,6 +513,11 @@ class DuneRunner(GameScene):
                 self._jump()
                 self.jump_buf = 0.0
             self.ducking = duck and self.on_ground
+            if self.ducking and not self.was_ducking and self.started:
+                self.app.audio.play("dr_slide", 0.5)
+                self.input.rumble(0.1, 0.0, 60)
+                self._fx("duck")
+            self.was_ducking = self.ducking
         else:
             self.jump_age += dt
             g = GRAVITY
@@ -465,6 +536,7 @@ class DuneRunner(GameScene):
         self.jump_buf = max(0.0, self.jump_buf - dt)
         self.hint_left = max(0.0, self.hint_left - dt)
         self.run_clock += dt * (6.0 + self.speed * 0.016)
+        self._footfalls()
         if self.on_ground and self.started:
             self.dust_t -= dt
             if self.dust_t <= 0:
@@ -501,6 +573,8 @@ class DuneRunner(GameScene):
             self.floaters.add(FOX_X + 20, self.fy - 110, f"{step * 100}", theme.WHITE, 24, 1.0, 40)
             self.flash.trigger(theme.ORANGE, 0.1)
             self.app.audio.play("coin", 0.5, pitch=1.2)
+            self.input.rumble(0.0, 0.2, 60)
+            self._fx("milestone", step=step)
 
     def _fox_rect(self) -> pygame.Rect:
         if self.ducking and self.on_ground:
@@ -523,6 +597,10 @@ class DuneRunner(GameScene):
             if not o.passed and o.x + o.w < FOX_X - 30:
                 o.passed = True
                 self.dodged += 1
+                if not self.on_ground and not o.flyer:          # cleared in the air: it rushes by underneath
+                    k = round(clamp((self.speed - 300.0) / 840.0) * 4) / 4     # in steps: each pitch made once
+                    self.app.audio.play("whoosh", 0.16 + 0.14 * k, pitch=1.1 + 0.2 * k)
+                    self._fx("clear", what=o.kind)
                 if not self.cheated:
                     self.unlock("first_dodge")
             if (o.kind == "drone_mid" and self.ducking and self.on_ground and not self.cheated

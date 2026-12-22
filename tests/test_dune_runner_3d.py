@@ -266,3 +266,217 @@ def test_both_windows_draw_the_same_random_numbers(engine_app, app):
                 a.engine.compose([g])                                # and draw now and then (draws only)
         snaps.append(([(o.kind, round(o.x, 3), o.w) for o in g.obstacles], round(g.dist, 3), random.random()))
     assert snaps[0] == snaps[1]
+
+
+# ---------------------------------------------------------------- feel: sound, effects, motion, rumble
+def test_the_loops_repeat_without_a_seam():
+    from arcadium.games.dune_runner import sound
+
+    rate = 22050
+    for key, make in sound.loops().items():
+        x = make(rate)
+        step = np.abs(np.diff(x, axis=0)).mean(axis=0).max()
+        assert np.abs(x[0] - x[-1]).max() < step * 4 + 1e-3, key
+        assert 0.3 < np.abs(x).max() <= 0.55, key
+    assert set(sound.SHOTS) == {"dr_step", "dr_slide", "dr_thump", "dr_sand"}
+
+
+class _Ears:
+    """Records what the game asks the audio and the gamepad for."""
+
+    def __init__(self, g, monkeypatch):
+        self.loops, self.plays, self.rumbles = {}, [], []
+        monkeypatch.setattr(g.app.audio, "loop", lambda key, make, volume, pan=0.0: self.loops.__setitem__(
+            key, (volume, pan)))
+        monkeypatch.setattr(g.app.audio, "play", lambda name, volume=1.0, pitch=1.0, pan=0.0, cooldown=0.0:
+                            self.plays.append((name, volume, pitch)))
+        monkeypatch.setattr(g.input, "rumble", lambda low, high, ms: self.rumbles.append((low, high, ms)))
+
+    def named(self, name):
+        return [p for p in self.plays if p[0] == name]
+
+
+def _running(app, speed=900.0):
+    g = _classic(app)
+    g.started, g.cooldown, g.speed = True, 1e9, speed
+    g.t = 200.0                                                       # its target speed is near the top
+    return g
+
+
+def test_wind_rises_with_speed_and_the_night_brings_crickets(app, monkeypatch):
+    g = _running(app, 300.0)
+    ears = _Ears(g, monkeypatch)
+    g.phase = 0.25
+    g.update(1 / 60)
+    slow = sum(v for k, (v, _p) in ears.loops.items() if k.startswith("dr_wind"))
+    assert ears.loops["dr_crickets"][0] == 0.0 and ears.loops["dr_breeze"][0] > 0.1
+    g.speed, g.phase = 1140.0, 0.75
+    ears.loops.clear()
+    g.update(1 / 60)
+    fast = sum(v for k, (v, _p) in ears.loops.items() if k.startswith("dr_wind"))
+    assert fast > slow * 2 and ears.loops["dr_crickets"][0] > 0.2
+    assert "dr_wind2" in ears.loops                                   # the bright hiss at top speed
+
+
+def test_a_drone_buzzes_louder_as_it_passes_and_pans_across(app, monkeypatch):
+    g = _running(app)
+    ears = _Ears(g, monkeypatch)
+    drone = dr.Obstacle("drone_mid", dr.FOX_X + 900)
+    g.obstacles = [drone]
+    g.ducking = True
+    pans, levels = [], []
+    for _ in range(40):
+        g.update(1 / 60)
+        if "dr_rotor" in ears.loops:
+            levels.append(ears.loops["dr_rotor"][0])
+            pans.append(ears.loops["dr_rotor"][1])
+        ears.loops.clear()
+        g.ducking = True
+    assert pans[0] > 0.5 and min(pans) < pans[0] and max(levels) > levels[0]
+
+
+def test_footfalls_fall_twice_a_stride(app, monkeypatch):
+    g = _running(app)
+    ears = _Ears(g, monkeypatch)
+    start = g.run_clock
+    for _ in range(120):
+        g.update(1 / 60)
+        g.obstacles = []
+    strides = (g.run_clock - start) / 6.0
+    assert abs(len(ears.named("dr_step")) - 2 * strides) <= 1.5
+    pitches = {p for _n, _v, p in ears.named("dr_step")}
+    assert len(pitches) == 2                                          # one paw, then the other
+
+
+def test_moments_are_heard_and_felt(app, monkeypatch):
+    g = _running(app)
+    ears = _Ears(g, monkeypatch)
+    g._jump()
+    assert ears.rumbles[-1][1] > 0                                    # a light buzz as it springs
+    for _ in range(80):
+        g.update(1 / 60)
+        if g.on_ground:
+            break
+    thump = ears.named("dr_thump")
+    assert thump and thump[-1][1] > 0.4 and ears.rumbles[-1][0] > 0.3  # a full jump lands hard
+    g.input.held = lambda action: action == "down"
+    g.update(1 / 60)
+    g.update(1 / 60)
+    assert len(ears.named("dr_slide")) == 1                           # once, as the duck begins
+    g.input.held = lambda action: False
+    # cleared in the air: whatever rushes by underneath whooshes
+    g._jump()
+    g.obstacles = [dr.Obstacle("cactus_s", dr.FOX_X - 60)]
+    g.obstacles[0].x = dr.FOX_X - 30 - g.obstacles[0].w + 1
+    g.update(1 / 60)
+    assert ears.named("whoosh")
+    # a sinkhole: sand pours after the fox, and the pad shakes long and low
+    g.on_ground, g.fy, g.vy = True, dr.GROUND_Y, 0.0
+    g.obstacles = [dr.Obstacle("pit", dr.FOX_X - 60, 240)]
+    for _ in range(12):
+        g.update(1 / 60)
+    assert g.dead and ears.named("dr_sand") and ears.rumbles[-1][2] >= 500
+
+
+def test_the_sounds_hold_through_the_crash_freeze(app, monkeypatch):
+    g = _running(app)
+    ears = _Ears(g, monkeypatch)
+    g.obstacles = [dr.Obstacle("spire_t", dr.FOX_X - 10)]
+    g.update(1 / 60)
+    assert g.dead and g.frozen
+    ears.loops.clear()
+    g.update(1 / 60)
+    assert "dr_breeze" in ears.loops
+
+
+def test_effects_live_in_the_world_and_slide_back_with_it(engine_app):
+    g = _engine_game(engine_app)
+    v = g.view
+    g.started, g.cooldown, g.speed = True, 1e9, 900.0
+    v.fx("jump")
+    fx = v.fx3d
+    dust, grains = fx.dust.alive, fx.grains.alive
+    assert len(dust) >= 5 and len(grains) >= 10
+    x0 = fx.dust.pos[dust, 0].copy()
+    fx.update(1 / 60, 0.5, 0.0)                                       # the ground slides half a metre back
+    assert np.all(fx.dust.pos[dust, 0] < x0 - 0.45)
+    v.fx("crash", what="drone_mid")
+    assert len(fx.sparks.alive) and fx.lights()
+    v.fx3d.clear()
+    v.fx("crash", what="cactus_a")
+    green = fx.chips.color[fx.chips.alive, 1]
+    assert np.all(green > fx.chips.color[fx.chips.alive, 0])           # bits of cactus are green
+
+
+def test_a_crash_knocks_the_fox_flying_and_it_comes_to_rest_feet_up(engine_app):
+    g = _engine_game(engine_app)
+    v = g.view
+    g.started, g.cooldown = True, 1e9
+    g.obstacles = [dr.Obstacle("spire_t", dr.FOX_X - 10)]
+    engine_app.step(2)
+    assert g.dead and v.tumble is not None and g._results_delay > 1.7       # the results wait for the tumble
+    heights = []
+    for _ in range(90):
+        engine_app.step(1)
+        heights.append(v.tumble["y"])
+    t = v.tumble
+    assert t["bounces"] == 2 and max(heights) > 0.3                  # up, down, a bounce, at rest
+    assert abs(((t["ang"] - np.pi) + np.pi) % (2 * np.pi) - np.pi) < 0.1   # feet up
+    rec = _Recorder()
+    a, b, f, _l = v.day()
+    v._fox(rec, a, b, f)
+    parts = [(m_, mat, ms[0]) for m_, mat, ms, _t in rec.calls]
+    assert v.art.fox.lowest([(p, mat, m) for p, mat, m in parts]) > -0.02   # resting on the sand, not in it
+    assert v.fox_x() < -0.5                                            # knocked back, carried on by the ground
+
+
+def test_landing_squashes_the_fox_and_a_new_pose_blends_in(engine_app):
+    g = _engine_game(engine_app)
+    v = g.view
+    v.fx("land", impact=1.0)
+    assert v.squash[0] > 1.0
+    for _ in range(40):
+        v._motion(1 / 60)
+    assert abs(v.squash[0]) < 0.05                                     # settled
+    rec = _Recorder()
+    a, b, f, _l = v.day()
+    v._fox(rec, a, b, f)                                               # running
+    g.ducking = True
+    v._fox(rec, a, b, f)
+    assert v.blend_from is not None and v.blend_t == 0.0               # the duck blends in from the run
+    v.blend_t = 0.06
+    rec.calls.clear()
+    v._fox(rec, a, b, f)
+    half = rec.calls[0][2][0]
+    v.blend_t = 1.0
+    rec.calls.clear()
+    v._fox(rec, a, b, f)
+    assert not np.allclose(half, rec.calls[0][2][0])
+
+
+def test_reduced_motion_calms_the_camera_and_the_wind(engine_app):
+    g = _engine_game(engine_app)
+    v = g.view
+    engine_app.settings["reduced_motion"] = True
+    try:
+        g.started, g.speed = True, 1140.0
+        g.on_ground, g.fy = False, dr.GROUND_Y - 120
+        for _ in range(30):
+            v._motion(1 / 60)
+        assert v.lift == pytest.approx(0.0) and v.wind() == 0.0
+        before = v.camera().position
+        g.fy, g.on_ground = dr.GROUND_Y, True
+        v.fx("crash", what="spire_s")
+        g.dead = True
+        g.time += 1.0
+        assert v.camera().position == before
+        for _ in range(90):                                          # the ground coasts on at speed,
+            g.dist += g.speed / 60
+            v._motion(1 / 60)
+        assert v.fox_x() > -1.5                                      # but the fox stays on screen
+    finally:
+        engine_app.settings["reduced_motion"] = False
+    g.dead, g.on_ground, g.fy = False, False, dr.GROUND_Y - 120
+    for _ in range(30):
+        v._motion(1 / 60)
+    assert v.lift > 0.1                                                # the camera rises with a jump

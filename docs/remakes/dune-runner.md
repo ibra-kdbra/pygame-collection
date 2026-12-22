@@ -1,7 +1,7 @@
 # Dune Runner remake
 
-**Phase 1 (Direction) is approved; phase 2 (Rebuild) is ready for review** (see
-[Rebuild](#phase-2-rebuild) at the end). This is the third remake on the
+**Phases 1 and 2 (Direction, Rebuild) are approved; phase 3 (Feel) is ready for
+review** (see [Feel](#phase-3-feel) at the end). This is the third remake on the
 Arcadium engine, after [Neon Highway](neon-highway.md) and
 [Hyperdrive](hyperdrive.md). See [ENGINE.md](../ENGINE.md) for how every remake
 runs.
@@ -358,3 +358,93 @@ The second command runs the game in the engine window with its own autopilot (th
 Autopilot secret word). It saves the start, dawn, midday, dusk and night, a drone
 ducked, a sinkhole cleared, a crash, and the sheet at the top of this section
 (1920x1080 by default).
+
+## Phase 3: Feel
+
+![Dust at speed, a take-off, a landing, a slide under a drone, a skimmer's wash, a sinkhole, a tumble and the fox knocked out](media/dune-runner-feel.jpg)
+
+### Sound
+
+Both windows get the new sound, made in code (`games/dune_runner/sound.py`).
+
+- **Wind** rushes past in three layers, a low breath to a bright hiss,
+  crossfaded by speed. It idles on the start screen and dies away after a crash.
+- **The desert's air:** a soft breeze that swells and eases by day, giving way
+  to crickets at night (three of them, chirping at their own pace).
+- **Drones:** the blue drone buzzes and the amber skimmer growls. Each grows
+  louder as it nears and pans across as it passes.
+- **Footfalls:** soft thuds in the sand, two to a stride, one paw then the
+  other; a quicker, lighter patter when ducking.
+- **Moments:**
+  - **landing:** a thump, heavier for a harder landing;
+  - **ducking:** a slide of sand as the duck begins;
+  - **clearing something in the air:** a whoosh as it rushes by underneath;
+  - **falling into a sinkhole:** sand pouring after the fox.
+- **The crash's freeze-frame:** the continuous sounds hold through it rather
+  than cutting out; they stop by themselves when the game is paused or closed.
+
+### The fox
+
+- **Blends between poses** over a tenth of a second: running into a duck and
+  back, and landing out of a jump.
+- **Squash and stretch:** it stretches as it springs and squashes as it lands,
+  settling with a small bounce.
+- **Crash:** it is knocked flying back over its tail, bounces twice on the sand
+  and comes to rest feet up. The ground coasts on, carrying it back.
+- **Sinkhole:** it drops nose first into the dark throat, below the classic
+  window's slump.
+- **Results:** in the engine window they wait 1.8 seconds instead of 0.9, so the
+  tumble plays out first.
+
+### Camera
+
+- **Jumps:** it rises a little with the fox (a sixth of its height), easing in
+  and out.
+- **Hard landings:** a dip that springs back.
+- **Crash:** it moves in on the fox wherever it was knocked to, and looks down
+  into a sinkhole.
+- **Reduced motion:** no rise, no move in, milder dips, and no wind streaks.
+
+### Effects in the 3D world
+
+`games/dune_runner/effects3d.py`:
+
+| Moment | Effect |
+|---|---|
+| Every footfall | A puff of sand behind the paw and a few grains flicked back, more at speed |
+| Take-off | Sand sprays back from the hind paws |
+| Landing | Dust rolls out to both sides and sand is thrown up |
+| Ducking | A burst of sand as it drops, then a low trail behind its belly |
+| A skimmer passing | Its rotor blasts the sand under it into a swirl |
+| Over a sinkhole | Its rim crumbles: grains pour over the edge into the dark |
+| Near top speed | Wind streaks race past, faster than the ground |
+| Crash | A burst of sand, with chips of rock or bits of cactus, or a drone's sparks and a flash of light |
+
+- **Dust:** soft cards of the sand's colour, a little paler (dust in the air
+  catches the light), lit by the sun or moon like everything else. They are
+  see-through, so they cast no shadows.
+- **Carried back:** whatever is thrown into the world is carried back as the
+  ground slides past.
+- **Engine window only:** the classic window's 2D dust is switched off there.
+
+### Gamepad rumble
+
+- **Crash:** a strong rumble; falling into a sinkhole, a long low one.
+- **Landing:** a thud, stronger for a harder landing.
+- **Take-off, a duck and each hundred metres:** a light tap.
+
+### Fairness
+
+No rule or number changed. Sound, rumble and effects use their own random
+numbers, so a daily challenge still plays the same in both windows; the test for
+that now runs with all of them on.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The loops are tested
+  for seams, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/dune_runner_shots.py --feel`
+stages each moment above and saves the sheet at the top of this section.
