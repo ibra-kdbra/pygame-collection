@@ -25,6 +25,7 @@ SHIP_HZ = 0.8
 NEAR_GAP = 0.9
 SECTOR_TIME = 30.0
 SECTOR_NAMES = ["Launch", "Corridors", "Zig-zag walls", "Slalom", "Moving gates", "Hyperspace"]
+SECTOR_WORLDS = ("Neon Dusk", "Emerald Void", "Solar Flare", "Ice Storm", "Violet Abyss")   # the worlds, in turn
 SECTOR_NEW = {1: "corridor", 2: "zigzag", 3: "slalom", 4: "gate"}
 HALF = {"cube": 0.9, "pyramid": 0.95, "pillar": 0.65}
 WHITE = (255, 255, 255)
@@ -116,6 +117,8 @@ class Hyperdrive(GameScene):
         self.near_total = 0
         self.near_chain = 0
         self.near_timer = 0.0
+        self.best_chain = 0
+        self.aim_x = 0.0                  # where the mouse is steering the ship to
         self.last_near_grp = -1
         self.orb_chain = 0
         self.orb_timer = 0.0
@@ -346,8 +349,9 @@ class Hyperdrive(GameScene):
         self.audio.play("hd_warp", 0.8)                     # a swell that peaks as the worlds swap
         self.input.rumble(0.3, 0.2, 260)
         self.flash.trigger(PALETTES[self.pal_to]["accent"], 0.2)
-        self._fx("sector")
-        self.floaters.add(WIDTH / 2, HEIGHT * 0.62, "+150", theme.WHITE, 22, 1.2, 30)
+        self._fx("sector", bonus=150)
+        if self.view is None:                               # the engine window's HUD shows it beside the score
+            self.floaters.add(WIDTH / 2, HEIGHT * 0.62, "+150", theme.WHITE, 22, 1.2, 30)
         self.bonus += 150
         if self.insane and self.sector >= 2:
             self.unlock("insane_3")
@@ -377,8 +381,14 @@ class Hyperdrive(GameScene):
             self.shards.append([self.x, 0.8, 0.0, math.cos(ang) * sp, random.uniform(2, 9), math.sin(ang) * sp * 0.8 + 4,
                                 random.uniform(0, 6), random.uniform(0, 6), random.uniform(-9, 9),
                                 random.uniform(-9, 9), 0.0, random.choice(cols)])
-        self.game_over(stats=[("Distance", f"{int(self.dist)} m"), ("Orbs", self.orbs_got),
-                              ("Near misses", self.near_total), ("Sector", self.sector + 1)], delay=1.7)
+        self.game_over(title="Wrecked", subtitle=f"In sector {self.sector + 1}, {self.sector_name()}.",
+                       stats=[("Distance", f"{int(self.dist):,} m"), ("Orbs", self.orbs_got),
+                              ("Near misses", self.near_total), ("Best chain", f"×{self.best_chain}"),
+                              ("Sector", f"{self.sector + 1} · {self.sector_name()}")], delay=1.7)
+
+    def sector_name(self) -> str:
+        """The world the run is in (or heading into, during a change)."""
+        return SECTOR_WORLDS[self.pal_to % len(SECTOR_WORLDS)]
 
     def _fx(self, kind: str, **kw) -> None:
         """Tell the 3D view about a moment worth showing (launch, near miss, wall, orb, sector, crash)."""
@@ -491,6 +501,7 @@ class Hyperdrive(GameScene):
             rate = 9.0
         else:
             tx = clamp((inp.mouse_pos[0] / self.view_size[0] - 0.5) * 2.0 * 1.15, -1.0, 1.0) * LANE
+            self.aim_x = tx
             target_v = clamp((tx - self.x) * 9.0, -MAXV * 1.5, MAXV * 1.5)
             rate = 14.0
         self.vx = damp(self.vx, target_v, rate, dt)
@@ -569,6 +580,7 @@ class Hyperdrive(GameScene):
         self.near_total += 1
         self.near_chain = self.near_chain + 1 if self.near_timer > 0 else 1
         self.near_timer = 2.5
+        self.best_chain = max(self.best_chain, self.near_chain)
         self.unlock("close_shave")
         if self.near_chain >= 5:
             self.unlock("near_chain")
@@ -580,10 +592,11 @@ class Hyperdrive(GameScene):
         self.audio.play("zap", 0.3, pitch=1.3)
         self.shake.add(0.06)
         self.input.rumble(0.0, 0.3 + 0.3 * close, 70)
-        self._fx("near", side=side, close=close, colour=self.pal["obs"][o.ci % 3])
+        self._fx("near", side=side, close=close, colour=self.pal["obs"][o.ci % 3], gain=gain)
         p = self._screen(self.x + side * 0.9, 0.8, 0.0)
         if p:
-            self.floaters.add(p[0] + side * 60, p[1] - 60, f"Close +{gain}", theme.AMBER, 18, 0.9, 40)
+            if self.view is None:                           # the engine window's HUD shows it beside the score
+                self.floaters.add(p[0] + side * 60, p[1] - 60, f"Close +{gain}", theme.AMBER, 18, 0.9, 40)
             self.particles.emit(p[0], p[1], 8, WHITE, speed=(150, 420), angle=(270 + side * 60 - 35, 270 + side * 60 + 35),
                                 life=(0.15, 0.4), size=(1.5, 3), kind="spark", drag=4.0)
         # a burst of long streaks right beside the ship sells the whoosh
@@ -607,10 +620,12 @@ class Hyperdrive(GameScene):
             self.input.rumble(0.25, 0.45, 160)
         else:
             self.input.rumble(0.1, 0.25, 60)
-        self._fx("orb", x=orb[0], z=orb[1] - self.dist, y=0.95 + 0.18 * math.sin(orb[2]), boost=self.orb_chain == 1)
+        self._fx("orb", x=orb[0], z=orb[1] - self.dist, y=0.95 + 0.18 * math.sin(orb[2]), boost=self.orb_chain == 1,
+                 gain=gain)
         p = self._screen(orb[0], 0.9, orb[1] - self.dist)
         if p:
-            self.floaters.add(p[0], p[1] - 24, f"+{gain}", self.pal["orb"], 20, 0.8, 50)
+            if self.view is None:
+                self.floaters.add(p[0], p[1] - 24, f"+{gain}", self.pal["orb"], 20, 0.8, 50)
             self.particles.burst(p[0], p[1], self.pal["orb"], 9, 0.8, glow=False, colors=[self.pal["orb"], WHITE])
 
     def _update_shards(self, dt):

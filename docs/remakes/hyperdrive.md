@@ -1,7 +1,8 @@
 # Hyperdrive remake
 
-**Phase 3 of 5 (Feel), for review.** Phases 1 and 2 (Direction, Rebuild) are
-approved; Feel is described in [Phase 3](#phase-3-feel) at the end. See
+**Phase 4 of 5 (Interface), for review.** Phases 1 to 3 (Direction, Rebuild,
+Feel) are approved; Interface is described in [Phase 4](#phase-4-interface) at
+the end. See
 [ENGINE.md](../ENGINE.md) for how every remake runs, and
 [neon-highway.md](neon-highway.md) for the first remake done this way.
 
@@ -355,3 +356,49 @@ checks this, with near misses and their effects along the way.
 
 LOCAL_TESTING.md lists what to check. `python tools/hyperdrive_shots.py --feel`
 stages each moment above and saves the sheet at the top of this section.
+
+## Phase 4: Interface
+
+![The HUD: the start panel with keyboard and gamepad hints, a knife-edge chain, the last seconds of a sector, a new sector and the crash](media/hyperdrive-interface.jpg)
+
+The HUD now lives in `arcadium/games/hyperdrive/hud3d.py`. Every part of it
+moves rather than switching on and off.
+
+| Part | What it shows and how it moves |
+|---|---|
+| Sector card (top left) | The sector, its world and its pattern, with a bar that fills over the sector's thirty seconds. In the last five seconds it names the next world. When the sector is done, the bar flashes full and starts again, and the new world's name slides in. |
+| Score (top centre) | Counts up. Points arrive as chips below it ("+20" in the block's colour, "+10" for an orb, "+150" for a sector) that rise into it, and it pops as each lands. Once you beat your best it turns gold and says so. |
+| Near misses (top right) | The count pops on each one. The chain pill bounces as the chain grows, and a line inside it drains as the chain's 2.5 seconds run out. From five in a row it turns gold and reads "Knife edge", like the trophy. |
+| Notes (under the chain) | "Boost", "Knife edge" and "New best" slide in and fade. The orbs taken sit below them. |
+| Speed (bottom right) | An arc that fills with speed; its last segments are only reached under boost and flare while it lasts. The boost meter under the speed drains as the boost runs out. |
+| Sector banner | Slides in with the sector's number, the world's name, large, and the pattern it brings ("New: corridors"). |
+| Start | A panel with the mode (and "Daily challenge"), the first world, the goal in one line and the controls for the device in use (keys, gamepad, mouse or touch), above a pulsing prompt to launch. It fades as you launch. |
+| End | "Wrecked" settles into place over the wreck, with the sector, the world and the distance, before the results. |
+
+### Around the HUD
+
+- **Floating text:** in the engine window, the points that used to float up
+  from the ship ("Close +20", "+10", "+150") now arrive at the score, so
+  nothing rises across the track ahead. The classic window keeps its floating
+  text.
+- **Mouse:** a ring on the grid ahead of the ship shows where the mouse is
+  steering it.
+- **Touch:** arrows show the side being held.
+- **Results:** "Wrecked", the sector and world reached ("3 · Solar Flare") and
+  the best near-miss chain, in both windows.
+- **Launcher:** the card, the backdrop and the live preview show cover art
+  rendered by the engine from the game itself, drifting slowly with lines of
+  light streaming past, instead of the old drawing.
+  `python tools/hyperdrive_shots.py --cover` remakes it, and it is credited in
+  `arcadium/assets/CREDITS.md`. The classic window's launcher uses it too.
+- **Shared:** loading and drifting a cover moved into `gfx/covers.py`, which
+  Neon Highway now uses too.
+- **No pause entries:** Hyperdrive has no settings of its own to offer there.
+
+### Not verified here
+
+- How the HUD reads at your screen's size, in fullscreen, at 21:9 and at 4:3.
+- How the motion feels at full frame rate.
+
+`python tools/hyperdrive_shots.py --interface` stages each moment above and saves
+the sheet at the top of this section.

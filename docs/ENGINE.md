@@ -180,4 +180,12 @@ Progress is recorded below as each phase lands.
   - gamepad rumble.
 
   Shared: seamless loops and their crossfade (`core/loopsynth.py`) and the 3D particle pool (`engine/fx3d.py`), moved out of Neon Highway, which now uses them.
+- **Hyperdrive, phase 4 (Interface)** ([remakes/hyperdrive.md](remakes/hyperdrive.md#phase-4-interface)):
+  - an animated HUD (`games/hyperdrive/hud3d.py`): a sector card that names the next world, a score that counts up as points rise into it, a near-miss chain that turns into "Knife edge", a speed arc with a boost meter, and sliding sector banners;
+  - a start panel with the controls for the device in use, and "Wrecked" before the results;
+  - points arrive at the score instead of floating across the track; a ring on the grid shows the mouse's aim;
+  - results with the sector reached and the best chain;
+  - engine-rendered cover art for the launcher (`arcadium/assets/covers/hyperdrive.jpg`).
+
+  Shared: covers load and drift through `gfx/covers.py`, which Neon Highway now uses too.
 
