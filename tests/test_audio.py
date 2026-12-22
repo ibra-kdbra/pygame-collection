@@ -136,3 +136,109 @@ def test_audio_manager_with_dummy_driver():
         assert audio._music is None
     finally:
         pygame.mixer.quit()
+
+
+# ---------------------------------------------------------------- channels that have a sound queued
+# Channel.play while another sound is queued corrupts memory inside pygame's mixer: the program crashes a little
+# later, somewhere unrelated. Nothing may ever do it, so these tests watch every play rather than wait for a crash.
+
+@pytest.fixture
+def watched_mixer(monkeypatch):
+    """The mixer with every Channel checked: playing over a queued sound fails the test on the spot."""
+    import pygame
+
+    real = pygame.mixer.Channel
+
+    class Watched:
+        def __init__(self, n):
+            self.n, self.ch = n, real(n)
+
+        def __getattr__(self, name):
+            return getattr(self.ch, name)
+
+        def play(self, *args, **kw):
+            assert self.ch.get_queue() is None, f"channel {self.n}: play() over a queued sound"
+            return self.ch.play(*args, **kw)
+
+    pygame.mixer.quit()
+    monkeypatch.setattr(pygame.mixer, "Channel", Watched)
+    yield pygame.mixer
+    pygame.mixer.quit()
+
+
+def _audio():
+    from arcadium.core.audio import Audio
+
+    audio = Audio({"master": 0.8, "music": 0.6, "sfx": 0.8})
+    if not audio.enabled:
+        pytest.skip("no mixer available")
+    return audio
+
+
+def _play_until_queued(audio, song):
+    audio.play_music(song)
+    for _ in range(400):
+        audio.update(1 / 60)
+        if audio._music.started and audio._music.channel.get_queue() is not None:
+            return audio._music.channel
+    raise AssertionError("the song never had a second part queued")
+
+
+def test_starting_a_sound_clears_what_was_queued(watched_mixer):
+    audio = _audio()
+    ch = _play_until_queued(audio, "menu")
+    tone = audio.make_sound(np.zeros((SR, 2), np.float32))
+    for fade in (0, 300):                          # stopped dead, or caught in the middle of a fade
+        ch.queue(tone)
+        audio.halt(ch, fade)
+        audio.start(ch, tone, volume=0.5)
+        assert ch.get_sound() is tone and ch.get_queue() is None
+        assert ch.get_volume() == pytest.approx(0.5, abs=0.01)
+
+
+def test_a_second_audio_takes_over_a_mixer_that_is_still_playing(watched_mixer):
+    first = _audio()
+    ch = _play_until_queued(first, "menu")
+    second = _audio()                              # the first one was never told to stop
+    assert ch.get_queue() is None
+    _play_until_queued(second, "calm")
+
+
+def test_a_games_own_track_never_shares_a_channel_with_the_menu_song(watched_mixer):
+    from arcadium.games.pulse_runner import levels, music
+
+    audio = _audio()
+    lv = levels.LEVELS[0]
+    menu = {ch.n for ch in audio._music_channels} | {ch.n for ch in audio._loop_channels}
+    used = []
+    for _ in range(3):                             # die, start again while the last take still fades
+        track = music.track(lv, levels.build(lv), audio)
+        ch = audio.track_channel()
+        assert track.start(0.0, ch)
+        for _ in range(200):
+            track.update()
+            if ch.get_queue() is not None:
+                break
+        assert ch.get_queue() is not None
+        used.append(ch.n)
+        track.stop(300)
+        _play_until_queued(audio, "menu")          # back in the hub: its song starts while the track fades
+        audio.play_music(None)
+    assert not menu & set(used)
+    assert used[0] != used[1]                      # the new take has a channel of its own while the old one fades
+    music.clear()
+
+
+def test_only_the_audio_manager_starts_channels():
+    """Games go through ``audio.start`` and ``audio.track_channel``; both keep clear of queued sounds."""
+    import re
+    from pathlib import Path
+
+    import arcadium
+
+    root = Path(arcadium.__file__).parent
+    bad = re.compile(r"find_channel|\b(?:ch|chan|channel)\.play\(")
+    for path in root.rglob("*.py"):
+        if path.name == "audio.py" and path.parent.name == "core":
+            continue
+        assert not bad.search(path.read_text(encoding="utf-8")), f"{path.relative_to(root)} starts a channel itself"

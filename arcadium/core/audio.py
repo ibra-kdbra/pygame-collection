@@ -33,6 +33,7 @@ MUSIC_BUDGET = 0.004         # seconds per frame spent rendering music once a li
 MUSIC_AHEAD = 2              # finished chunks (about a bar each) kept ready behind the queued one
 LOOP_CHANNELS = 6            # channels kept for looping sounds (engines, wind, rain)
 LOOP_FADE_MS = 160           # a loop nobody refreshed this frame fades out over this long
+TRACK_CHANNELS = 2           # channels kept for a soundtrack a game plays itself (one can fade as the next starts)
 
 # Legacy wave names used by ``note()`` callers -> instrument in the music module.
 _NOTE_INSTRUMENT = {"pluck": ("pluck", {"bright": 0.55, "ring": 1.2}), "bell": ("mallet", {"kind": "glass", "decay": 1.2}),
@@ -72,11 +73,10 @@ class _Music:
         if not self.ready:
             return
         if not self.started:
-            ch.set_volume(0.0)
-            ch.play(self.ready.popleft())
+            self.audio.start(ch, self.ready.popleft(), volume=0.0)
             self.started = True
         elif not ch.get_busy():  # fell behind: start again from what is ready
-            ch.play(self.ready.popleft())
+            self.audio.start(ch, self.ready.popleft())
         elif ch.get_queue() is None:
             ch.queue(self.ready.popleft())
 
@@ -120,6 +120,7 @@ class Audio:
         self._music_channels: list = []
         self._silence = None
         self._loop_channels: list = []
+        self._track_channels: list = []
         self._loop_sounds: dict = {}        # key -> Sound
         self._loops: dict = {}              # key -> [channel, touched this frame]
         self.time = 0.0
@@ -141,13 +142,16 @@ class Audio:
             self.rate, fmt, self.channels = init
             self._float = fmt in (32784, 33056)  # 32-bit float output
             pygame.mixer.set_num_channels(32)
-            pygame.mixer.set_reserved(2 + LOOP_CHANNELS)
+            pygame.mixer.set_reserved(2 + LOOP_CHANNELS + TRACK_CHANNELS)
             self._music_channels = [pygame.mixer.Channel(0), pygame.mixer.Channel(1)]
             self._loop_channels = [pygame.mixer.Channel(2 + i) for i in range(LOOP_CHANNELS)]
+            self._track_channels = [pygame.mixer.Channel(2 + LOOP_CHANNELS + i) for i in range(TRACK_CHANNELS)]
             self.enabled = True
             import numpy as np
 
             self._silence = self.make_sound(np.zeros((32, 2), np.float32))
+            for i in range(pygame.mixer.get_num_channels()):   # the mixer may still be playing for an earlier Audio
+                self.halt(pygame.mixer.Channel(i))
         except Exception:
             self.enabled = False
 
@@ -178,6 +182,27 @@ class Audio:
                 channel.stop()
         except pygame.error:
             pass
+
+    def start(self, channel, sound, loops: int = 0, volume: float | None = None) -> None:
+        """Play ``sound`` on ``channel`` now, whatever the channel was doing.
+
+        Always start queued music through this. Calling ``channel.play`` while another sound is queued
+        corrupts memory inside pygame's mixer, and the program crashes some time later.
+        """
+        self.halt(channel)
+        if volume is not None:           # after the halt, which can leave a fading channel turned down
+            channel.set_volume(volume)
+        channel.play(sound, loops=loops)
+
+    def track_channel(self):
+        """A channel for a soundtrack the game plays itself, apart from the ones ``play_music`` uses."""
+        if not self.enabled:
+            return None
+        idle = [ch for ch in self._track_channels if not ch.get_busy()]
+        ch = (idle or self._track_channels)[0]
+        self._track_channels.remove(ch)          # the one used longest ago comes first next time
+        self._track_channels.append(ch)
+        return ch
 
     # ------------------------------------------------------------------ buffers
     def make_sound(self, x) -> pygame.mixer.Sound:
@@ -324,7 +349,7 @@ class Audio:
     def stop_all(self) -> None:
         if self.enabled:
             for i in range(len(self._music_channels), pygame.mixer.get_num_channels()):
-                pygame.mixer.Channel(i).stop()
+                self.halt(pygame.mixer.Channel(i))
         self._loops.clear()
 
     # ------------------------------------------------------------------ loops
@@ -354,7 +379,7 @@ class Audio:
             if snd is None or not free:
                 return
             ch = free[0]
-            ch.play(snd, loops=-1)
+            self.start(ch, snd, loops=-1)
             slot = self._loops[key] = [ch, True]
         ch = slot[0]
         slot[1] = True

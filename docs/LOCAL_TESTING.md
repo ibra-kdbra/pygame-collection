@@ -207,6 +207,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
 - **C4** The pause menu, results screen, notifications and How to play appear over every game (spot-check while playing; S2 to S4 cover them in detail).
 - **C5** Sound and music play, and switch between launcher and games.
+  - Pulse Runner is the one to push: start a level, die, restart, and go back to the launcher, a dozen times and quickly. There should be no crash, no silence, and never two songs at once for longer than a short fade.
 - **C6** On a screen that is not 16:9, games are letterboxed (bars), not stretched.
 
 ### 4.3b Neon Highway on the engine (N)
