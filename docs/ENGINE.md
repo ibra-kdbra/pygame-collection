@@ -200,4 +200,10 @@ Progress is recorded below as each phase lands.
   - Art made in code (`games/dune_runner/art3d.py`): a low-poly fox posed in code, sandstone spires, cacti, drones, sinkholes cut into the run, dunes, buttes and seamless sand. Every obstacle is its classic sprite's size, and the fox fills its hit box.
 
   Tests: `tests/test_dune_runner_art.py`.
+- **Dune Runner, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/dune-runner.md](remakes/dune-runner.md#phase-2-rebuild)). The classic window keeps its flat layers, and both share the game logic.
+  - `games/dune_runner/view3d.py` reads the game's 1280 x 720 frame at 100 px to the metre: the fox in the pose the game is in, obstacles where the game tests them, and sinkholes cut into the run strip where they lie in the world.
+  - The day moves through four painted skies while the sun and moon cross them and light the scene; `games/dune_runner/hud3d.py` is the HUD.
+  - New in the engine: `EnvironmentBlend` (`engine/environment.py`) cross-fades two environments every frame (skies, reflections, diffuse light and stars), and its light can be moved on its own path.
+
+  Tests: `tests/test_dune_runner_3d.py`, and the blend in `tests/test_engine_3d.py`. Screenshots of a day: `python tools/dune_runner_shots.py`.
 

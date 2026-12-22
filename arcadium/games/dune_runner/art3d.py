@@ -31,67 +31,140 @@ def lin(c, k: float = 1.0) -> tuple:
 # ---------------------------------------------------------------------------- times of day
 @dataclass(frozen=True)
 class Look:
+    """One of the four times of day: a painted sky, haze, ground colours and a grade. The light itself follows
+    the sun and moon round the day (``light_at``), so it moves smoothly between looks."""
+
     key: str
     name: str
+    phase: float                # where it falls in the day (0..1): the classic sky's keyframes
     night: bool
-    elevation: float            # the sun's (or the moon's) height above the horizon, degrees
-    azimuth: float              # degrees: 0 = +x (where the fox runs), 90 = +z (towards the camera)
-    haze: float
-    sun_intensity: float
+    zenith: tuple               # the painted sky, sRGB: overhead, at the horizon, and haze glowing along it
+    horizon: tuple
+    glow: tuple
+    brightness: float
+    stars: float
     fog: tuple
     density: float
     sand: tuple                 # sand colour (sRGB)
     rock: tuple                 # sandstone colour
-    far: tuple                  # far mesas, through the haze
+    far: tuple                  # far buttes, through the haze
     scarf_glow: float           # the scarf's glow (it lights the fox at night)
     post: dict = field(default_factory=dict)
-    gradient: tuple | None = None   # a painted sky instead of the physical one: zenith, horizon, glow, brightness,
-                                    # and the colour of the low sun's light
 
 
-# the game's sky keyframes, in order: phase 0, 0.25, 0.5 and 0.75 of its 110-second day
+# the game's sky keyframes, in order: phase 0, 0.25, 0.5 and 0.75 of its 110-second day. Every sky is painted by
+# the same gradient shader, so two of them cross-fade exactly into the sky between them.
 LOOKS = (
-    Look("dawn", "Dawn", False, 7.0, 150.0, 2.2, 3.2, (196, 150, 176), 0.004, (226, 176, 150), (226, 140, 120),
-         (170, 120, 150), 0.0, dict(exposure=1.0, saturation=1.08, tint=(1.0, 0.97, 1.04)),
-         ((70, 62, 140), (255, 176, 150), (255, 196, 160), 3.6, (255, 196, 160))),
-    Look("day", "Midday", False, 58.0, 115.0, 1.2, 5.5, (224, 200, 172), 0.0035, (236, 192, 132), (232, 150, 112),
-         (206, 170, 150), 0.0, dict(exposure=0.95, saturation=1.08, tint=(1.03, 1.0, 0.96))),
-    Look("dusk", "Dusk", False, 6.0, 28.0, 1.1, 4.0, (226, 140, 140), 0.0035, (232, 170, 132), (224, 124, 104),
-         (120, 70, 126), 0.15, dict(exposure=1.0, saturation=1.08, tint=(1.02, 0.98, 1.0)),
-         ((40, 42, 118), (255, 160, 120), (255, 176, 104), 3.4, (255, 200, 150))),
-    Look("night", "Night", True, 32.0, 105.0, 1.0, 1.6, (40, 48, 96), 0.0035, (150, 160, 210), (150, 130, 180),
-         (40, 44, 92), 1.0, dict(exposure=1.35, saturation=1.0, tint=(0.96, 0.99, 1.06))),
+    Look("dawn", "Dawn", 0.0, False, (70, 62, 140), (255, 176, 150), (255, 196, 160), 3.6, 0.15, (196, 150, 176),
+         0.004, (226, 176, 150), (226, 140, 120), (170, 120, 150), 0.0,
+         dict(exposure=1.0, saturation=1.08, tint=(1.0, 0.97, 1.04))),
+    Look("day", "Midday", 0.25, False, (52, 112, 204), (196, 216, 232), (255, 240, 214), 4.6, 0.0, (214, 208, 196),
+         0.0035, (236, 192, 132), (232, 150, 112), (206, 170, 150), 0.0,
+         dict(exposure=0.95, saturation=1.1, tint=(1.03, 1.0, 0.97))),
+    Look("dusk", "Dusk", 0.5, False, (40, 42, 118), (255, 160, 120), (255, 176, 104), 3.4, 0.0, (226, 140, 140),
+         0.0035, (232, 170, 132), (224, 124, 104), (120, 70, 126), 0.15,
+         dict(exposure=1.0, saturation=1.08, tint=(1.02, 0.98, 1.0))),
+    Look("night", "Night", 0.75, True, (10, 14, 44), (44, 50, 108), (70, 80, 150), 2.2, 1.4, (40, 48, 96),
+         0.0035, (150, 160, 210), (150, 130, 180), (40, 44, 92), 1.0,
+         dict(exposure=1.35, saturation=1.0, tint=(0.96, 0.99, 1.06))),
 )
 
 
 def look_at(phase: float) -> tuple[Look, Look, float]:
-    """The two looks either side of day phase ``phase`` (0..1) and how far it is from the first to the second."""
+    """The two looks either side of day phase ``phase`` (0..1) and how far it is from the first to the second
+    (eased, as the classic sky blends)."""
     k = (phase % 1.0) * 4
     i = int(k) % 4
     f = k - int(k)
     return LOOKS[i], LOOKS[(i + 1) % 4], f * f * (3 - 2 * f)
 
 
+SUN_PEAK, MOON_PEAK = 60.0, 42.0   # how high each climbs (degrees)
+SUN_WARM, SUN_WHITE, MOONLIGHT = (255, 186, 136), (255, 246, 232), (190, 205, 255)
+
+
+def _smooth(lo: float, hi: float, x: float) -> float:
+    k = min(1.0, max(0.0, (x - lo) / (hi - lo)))
+    return k * k * (3 - 2 * k)
+
+
+def sun_u(phase: float) -> float:
+    """How far the sun is across its arc: 0 rising just before dawn, 1 setting just after dusk (outside: down)."""
+    p = phase % 1.0
+    return ((p - 1.0 if p >= 0.75 else p) + 0.02) / 0.54
+
+
+def moon_u(phase: float) -> float:
+    """How far the moon is across its arc: 0 rising just before dusk, 1 setting just after dawn."""
+    p = phase % 1.0
+    return ((p + 1.0 if p < 0.25 else p) - 0.48) / 0.54
+
+
+def arc(u: float, peak: float) -> tuple[float, float]:
+    """Elevation and azimuth (degrees) of a body ``u`` of the way across its arc. It crosses from the left to the
+    right behind the camera (azimuth 150 to 30: 90 is towards the camera), so whatever faces you is lit and
+    shadows fall away across the sand."""
+    return peak * math.sin(math.pi * u), 150.0 - 120.0 * u
+
+
+def light_at(phase: float) -> tuple[np.ndarray, tuple, bool, float]:
+    """The key light at day phase ``phase``: its direction (towards it), its linear colour times intensity,
+    whether it is the moon, and its elevation. The sun warms as it sinks; the moon takes over once the sun's
+    light has faded below its own, and a body near the horizon lights from a little higher than it stands, so
+    shadows never stretch to infinity."""
+    from ...engine.environment import sun_direction
+
+    es, azs = arc(sun_u(phase), SUN_PEAK)
+    em, azm = arc(moon_u(phase), MOON_PEAK)
+    sun_i = (3.2 + 2.3 * math.sin(math.radians(max(es, 0.0)))) * _smooth(-1.0, 5.0, es)
+    moon_i = 1.6 * _smooth(-1.0, 8.0, em)
+    if sun_i >= moon_i * 0.9:
+        warm = _smooth(4.0, 35.0, es)
+        colour = tuple(srgb_to_linear(SUN_WARM[j] + (SUN_WHITE[j] - SUN_WARM[j]) * warm) * sun_i for j in range(3))
+        el, az, moon = es, azs, False
+    else:
+        colour = tuple(srgb_to_linear(c) * moon_i * 0.9 for c in MOONLIGHT)
+        el, az, moon = em, azm, True
+    return sun_direction(math.radians(max(el, 4.0)), math.radians(az)), colour, moon, el
+
+
+def sky_bodies(phase: float) -> list[tuple[str, float, float]]:
+    """The sun and moon as they show on screen, crossing it as in the classic sky: (kind, across 0..1 from the
+    left, elevation in degrees above the horizon); they rise from and sink behind the far dunes, and at their
+    highest pass under the distance at the top of the screen."""
+    out = []
+    for kind, u in (("sun", sun_u(phase)), ("moon", moon_u(phase))):
+        if -0.05 < u < 1.05:
+            out.append((kind, 0.08 + 0.84 * u, -2.5 + 12.0 * math.sin(math.pi * min(1.0, max(0.0, u)))))
+    return out
+
+
 def environment(ctx, look: Look, size=(1024, 512), samples: int = 64):
-    """The sky (and the light it gives) for a look."""
+    """The painted sky of a look and the light it gives. Its key light is the one at the look's own phase;
+    a view moving through the day sets the light every frame (``light_at``)."""
     from ...engine.environment import Environment
 
-    if look.gradient is not None:
-        zenith, horizon, glow, brightness, light = look.gradient
-        return Environment.night(ctx, zenith=zenith, horizon=horizon, glow=glow,
-                                 ground=tuple(int(c * 0.6) for c in look.sand),
-                                 moon_elevation=math.radians(look.elevation), moon_azimuth=math.radians(look.azimuth),
-                                 moon_color=light, moon_intensity=look.sun_intensity, stars=0.0,
-                                 brightness=brightness, size=size, samples=samples)
-    if look.night:
-        return Environment.night(ctx, zenith=(10, 14, 44), horizon=(44, 50, 108), glow=(70, 80, 150),
-                                 ground=(40, 44, 80), moon_elevation=math.radians(look.elevation),
-                                 moon_azimuth=math.radians(look.azimuth), moon_color=(190, 205, 255),
-                                 moon_intensity=look.sun_intensity, stars=1.4, brightness=2.2, size=size,
-                                 samples=samples)
-    return Environment.sky(ctx, elevation=math.radians(look.elevation), azimuth=math.radians(look.azimuth),
-                           haze=look.haze, sun_intensity=look.sun_intensity, ground=look.sand, size=size,
-                           samples=samples)
+    direction, colour, _moon, el = light_at(look.phase)
+    elevation = math.asin(max(-1.0, min(1.0, float(direction[1]))))
+    azimuth = math.atan2(float(direction[2]), float(direction[0]))
+    peak = max(colour)
+    tint = tuple(int(min(255, 255 * (c / peak) ** (1 / 2.2))) for c in colour) if peak > 0 else (255, 255, 255)
+    return Environment.night(ctx, zenith=look.zenith, horizon=look.horizon, glow=look.glow,
+                             ground=tuple(int(c * 0.6) for c in look.sand), moon_elevation=elevation,
+                             moon_azimuth=azimuth, moon_color=tint, moon_intensity=peak, stars=look.stars,
+                             brightness=look.brightness, size=size, samples=samples)
+
+
+class Skies(list):
+    """The four looks' skies, built once per window and kept between runs (the host releases shared things)."""
+
+    def __init__(self, ctx, size=(1024, 512), samples: int = 48):
+        super().__init__(environment(ctx, look, size=size, samples=samples) for look in LOOKS)
+
+    def release(self) -> None:
+        for env in self:
+            env.release()
+        self.clear()
 
 
 # ---------------------------------------------------------------------------- meshes
@@ -550,6 +623,15 @@ def two_tone_texture(ctx, size: int = 128):
     return textures.from_array(ctx, _rgba(np.tile(shade, (size, 1)) / 1.15), repeat=True)
 
 
+def halo_texture(ctx, size: int = 128):
+    """A soft round glow: opaque white at the middle fading to clear (alpha only; the material colours it)."""
+    y, x = np.mgrid[0:size, 0:size]
+    r = np.hypot(x - size / 2 + 0.5, y - size / 2 + 0.5) / (size / 2)
+    img = np.full((size, size, 4), 255, np.uint8)
+    img[..., 3] = (np.clip(1.0 - r, 0.0, 1.0) ** 2.2 * 255).astype(np.uint8)
+    return textures.from_array(ctx, img, bleed=False)
+
+
 def moon_texture(ctx, size: int = 128, seed: int = 21):
     """The moon's face: pale, with soft darker seas."""
     seas = procedural.fbm(size * 2, size, cells=4, octaves=4, seed=seed)
@@ -651,19 +733,29 @@ class Art:
         self.socket = Material("eye_socket", base_color=(14, 10, 22), roughness=0.2, metallic=0.3)
         self.pupil = Material("pupil", base_color=(8, 6, 14), roughness=0.1)
         self.glow = Material("glow", base_color=(0, 0, 0), emissive=(255, 255, 255), emissive_strength=5.0)
-        # the moon: a far, unfogged disc (shaded only by its own glow and a few darker seas)
+        # the moon: a far, unfogged disc (shaded only by its own glow and a few darker seas); the sun, the same
+        # sphere glowing hot; and a soft halo card that faces the camera behind either
         self.moon = mk(mesh.sphere(1.0, 32, 16))
         self.moon_mat = Material("moon", base_color=(0, 0, 0), emissive=(225, 232, 255), emissive_strength=2.2,
                                  emissive_tex=moon_texture(ctx), fog=0.0)
+        self.sun_mat = Material("sun", base_color=(0, 0, 0), emissive=(255, 255, 255), emissive_strength=1.0,
+                                fog=0.0)
+        self.halo = mk(mesh.plane(2.0, 2.0, 1, uv_scale=0.5).transformed(m3.rotate_x(math.pi / 2)))
+        halo_tex = halo_texture(ctx)
+        self._textures += (halo_tex,)
+        self.halo_mat = Material("halo", base_color=(0, 0, 0, 1.0), base_color_tex=halo_tex, emissive=(255, 255, 255),
+                                 emissive_strength=1.0, alpha_mode="blend", fog=0.0, double_sided=True)
         self.rotor_mat = Material("rotor", base_color=(210, 220, 255), roughness=0.4, alpha=0.55, alpha_mode="blend")
 
-    def drone(self, kind: str, t: float) -> list:
-        """A drone's parts at time ``t``, as (mesh, material, matrix, tint) about its middle; it bobs, its
-        rotor spins and its eye glows (its colour carries the drone's meaning: red, duck; amber, jump)."""
+    def drone(self, kind: str, t: float, hover: bool = True) -> list:
+        """A drone's parts at time ``t``, as (mesh, material, matrix, tint) about its middle; its rotor spins
+        and its eye glows (its colour carries the drone's meaning: red, duck; amber, jump). ``hover`` bobs
+        and rocks it; the game moves its drones itself, so its view passes False."""
         low = kind == "drone_low"
         parts = self.drones[low]
         hull, trim, eye = self.drone_mats[low]
-        m = m3.translate(0, 0.03 * math.sin(t * 5), 0) @ m3.rotate_z(0.05 * math.sin(t * 3.1))
+        m = (m3.translate(0, 0.03 * math.sin(t * 5), 0) @ m3.rotate_z(0.05 * math.sin(t * 3.1)) if hover
+             else m3.identity())
         out = [(parts["hull"], hull, m, None), (parts["fin"], trim, m, None), (parts["mast"], trim, m, None)]
         if low:
             out.append((parts["teeth"], trim, m, None))
@@ -691,7 +783,7 @@ class Art:
     def release(self) -> None:
         self.fox.release()
         for m in (*self.obstacles.values(), self.flower, self.terrain, self.strip, *self.mesas, self.rock_pebble,
-                  self.moon):
+                  self.moon, self.halo):
             m.release()
         for d in self.drones.values():
             for m in d.values():

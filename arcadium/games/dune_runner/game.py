@@ -32,6 +32,7 @@ JUMP_BUFFER = 0.12             # a press this soon before landing still jumps
 COYOTE = 0.08                  # grace time to jump after running off into a sinkhole
 HINT_RUNS = 3                  # how many runs show the "what to do" captions
 
+KMH = 0.036                    # km/h per px/s: the remake's world is 100 px to the metre, so 1140 px/s is 41 km/h
 STAND_W, STAND_H = 44, 68
 DUCK_W, DUCK_H = 64, 32
 
@@ -163,6 +164,26 @@ class DuneRunner(GameScene):
         self._refresh_sky()
         self._refresh_tints()
         self.app.audio.warm("jump", "land", "hit", "coin", "powerup")
+        self.view = None                    # the engine window's 3D desert (view3d)
+        self.view_size = (WIDTH, HEIGHT)    # pointer coordinates: the classic frame or UI pixels
+        host = getattr(app, "engine", None)
+        if host is not None:
+            from .view3d import DuneView
+
+            self.native = True
+            self.toast_corner = True        # trophy notices bottom-left, clear of the distance and the card
+            self.view_size = host.gfx.ui_size
+            self.view = DuneView(host, self)
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the 3D desert and its HUD (``view3d``)."""
+        self.view_size = gfx.ui_size
+        self.view.draw(gfx)
 
     # ------------------------------------------------------------------ difficulty
     @property
@@ -289,6 +310,7 @@ class DuneRunner(GameScene):
         held = inp.held("up") or inp.held("action") or inp.held("confirm")
         duck = inp.held("down")
         mx, my = inp.mouse_pos
+        my *= HEIGHT / self.view_size[1]                # the engine window reports UI pixels: back to the frame
         if inp.clicked(1):
             self.press_zone = "duck" if my >= ZONE_Y else "jump"
             self.press_start = (mx, my, self.time)
@@ -369,7 +391,7 @@ class DuneRunner(GameScene):
         self.app.audio.play("hit", 0.9)
         self.app.audio.play("hurt", 0.5)
         mins, secs = divmod(int(self.t), 60)
-        stats = [("Time", f"{mins}:{secs:02d}"), ("Top speed", f"{int(self.top_speed / 8)} km/h"),
+        stats = [("Time", f"{mins}:{secs:02d}"), ("Top speed", f"{self.top_speed * KMH:.0f} km/h"),
                  ("Dodged", self.dodged), ("Jumps", self.jumps)]
         cause = {"pit": "You fell into a sinkhole. Hold jump to clear them.",
                  "drone_low": "Skimmers can't be ducked: jump them.",
@@ -712,7 +734,7 @@ class DuneRunner(GameScene):
         box = pygame.Rect(32, 28, 150, 56)
         hud.tile(surf, box)
         draw_vtext(surf, "SPEED", (box.x + 16, box.y + 18), 10, theme.TEXT_FAINT, anchor="midleft", weight=1.05)
-        draw_vtext(surf, f"{int(self.speed / 8)}", (box.right - 16, box.y + 18), 14, theme.TEXT, anchor="midright",
+        draw_vtext(surf, f"{self.speed * KMH:.0f}", (box.right - 16, box.y + 18), 14, theme.TEXT, anchor="midright",
                    weight=1.15)
         hud.bar(surf, (box.x + 16, box.y + 38, box.w - 32, 6), frac, color=theme.mix(theme.AMBER, theme.RED, frac))
         # active codes
