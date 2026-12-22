@@ -246,7 +246,7 @@ class Track:
             import pygame
 
             first = pygame.sndarray.make_sound(np.ascontiguousarray(pygame.sndarray.array(first)[off:]))
-        channel.play(first)
+        self.audio.start(channel, first, volume=self.audio.music_volume)
         self.channel = channel
         self.next = k + 1
         return True

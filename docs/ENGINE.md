@@ -244,3 +244,8 @@ Progress is recorded below as each phase lands.
 
   Tests: `tests/test_spectre_hunter_art.py`, and the engine features in `tests/test_engine_3d.py`.
 
+- **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
+  - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.
+  - A game that plays its own soundtrack (Pulse Runner) takes its channel from `Audio.track_channel`. Two are kept for this, so it never shares one with the launcher's song.
+
+  Tests: `tests/test_audio.py`.

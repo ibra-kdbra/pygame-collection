@@ -207,8 +207,7 @@ class PulseRunner(GameScene):
             self.wall0 = time.perf_counter()
             return
         try:
-            ch = pygame.mixer.find_channel(True)
-            ch.set_volume(self.audio.music_volume)
+            ch = self.audio.track_channel()
             self.ch = ch if self.track.start(start_t, ch) else None
         except (pygame.error, AttributeError, ValueError):
             self.ch = None
