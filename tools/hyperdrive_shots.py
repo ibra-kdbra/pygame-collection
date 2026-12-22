@@ -4,6 +4,8 @@
     python tools/hyperdrive_shots.py --size 2560x1440 --seconds 6 --out shots
     python tools/hyperdrive_shots.py --headless           # offscreen (for checking the tool)
     python tools/hyperdrive_shots.py --feel               # the Feel phase's moments instead of the five sectors
+    python tools/hyperdrive_shots.py --cover              # remake the launcher's cover art (no HUD)
+    python tools/hyperdrive_shots.py --interface          # the HUD's moments (interface.png)
 
 The game is the real one: a small autopilot steers for the gaps and the orbs, so
 the frames show the game as it plays. The last shot is a crash. ``--feel`` stages
@@ -54,6 +56,9 @@ def main(argv=None) -> int:
     p.add_argument("--mode", default="Normal", choices=("Normal", "Insane"))
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
+    p.add_argument("--interface", action="store_true", help="stage the HUD's moments (interface.png)")
+    p.add_argument("--cover", action="store_true",
+                   help="render the launcher's cover art (Neon Dusk, no HUD) into arcadium/assets/covers")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
     out = Path(args.out).resolve()
@@ -107,11 +112,15 @@ def main(argv=None) -> int:
 
     app.step(30)
     save("start")
+    if args.interface:
+        return _interface(app, g, save, out)
     hold({pygame.K_RIGHT})                                  # steering launches the run
     app.step(3)
     if args.feel:
         hold(set())
         return _feel(app, g, save, out)
+    if args.cover:
+        return _cover(app, g, fly, hold)
     shots = []
     for n in range(5):
         if n:                                               # skip to just before the next sector
@@ -137,6 +146,84 @@ def main(argv=None) -> int:
     pygame.image.save(sheet, str(out / "sectors.png"))
     print(f"sheet: {out / 'sectors.png'}")
     return 0
+
+
+def _sheet(shots, out, name) -> None:
+    import pygame
+
+    w, h = shots[0].get_size()
+    sheet = pygame.Surface((w, h // 2 * 3))                 # two columns, three rows, each shot at half size
+    for i, s in enumerate(shots):
+        sheet.blit(pygame.transform.smoothscale(s, (w // 2, h // 2)), ((i % 2) * w // 2, (i // 2) * h // 2))
+    pygame.image.save(sheet, str(out / name))
+    print(f"sheet: {out / name}")
+
+
+def _interface(app, g, save, out) -> int:
+    """Stage the HUD's moments: the start panel (keyboard, then gamepad), a knife-edge chain with points rising
+    into the score, the last seconds of a sector, a new sector's banner, and the crash."""
+    import pygame
+
+    from arcadium.games.hyperdrive.game import SECTOR_TIME, Obs
+
+    shots = []
+
+    def shot(name: str) -> None:
+        surf, path = save(f"interface-{name}")
+        shots.append(surf)
+        print(f"{name}: saved {path}")
+
+    shot("start-keyboard")
+    g.input.last_device = "gamepad"
+    app.step(2)
+    shot("start-gamepad")
+    g.input.last_device = "keyboard"
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RIGHT, mod=0, unicode="", scancode=0))
+    app.step(2)
+    pygame.event.post(pygame.event.Event(pygame.KEYUP, key=pygame.K_RIGHT, mod=0, unicode="", scancode=0))
+    crash = g._crash
+    g._crash = lambda: None
+    g.run_time = 14.0
+    app.step(40)
+    g.obs.clear()
+    for i in range(6):                                      # six near misses in a row
+        g._near_miss(Obs("cube", g.x + 2.0, g.dist, 0.9, 0.85, 1.7, i % 3, 700 + i), 1, 0.2)
+        app.step(8)
+    g._collect([g.x, g.dist + 0.5, 0.0, False])
+    app.step(6)
+    shot("knife-edge")
+    g.run_time = SECTOR_TIME - 3.0                          # the last seconds: the card names the next world
+    app.step(30)
+    shot("next-sector")
+    app.step(int(60 * 4.9))                                 # into sector 2: its banner, after the jump
+    shot("new-sector")
+    g._crash = crash
+    g.obs.append(Obs("cube", g.x, g.dist + g.v * 0.05 + 1.5, 0.9, 0.85, 1.7, 0, -1))
+    app.step(50)
+    shot("wrecked")
+    _sheet(shots, out, "interface.png")
+    return 0
+
+
+def _cover(app, g, fly, hold) -> int:
+    """Neon Dusk a few seconds into a run, without the HUD, as the launcher's cover."""
+    import pygame
+
+    from arcadium.gfx import covers
+
+    fly(6 * 60)
+    g.view.show_hud = False
+    fly(20)
+    hold(set())
+    app.toasts.items.clear()
+    app.step(1)
+    img = app.engine.read()
+    surf = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
+    out = covers.path("hyperdrive")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    pygame.image.save(pygame.transform.smoothscale(surf, (1280, 720)), str(out))
+    print(f"cover: {out} ({'crashed' if g.dead else 'flying'})")
+    return 1 if g.dead else 0
 
 
 def _feel(app, g, save, out) -> int:

@@ -19,9 +19,9 @@ from ...engine.environment import Environment
 from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import Camera, Fog, PointLight, Renderer3D
 from ...gfx.particles import COLOR, END, KIND, LIFE, MAX, SIZE, VX, VY, X, Y
-from ...shell import kit
 from .art3d import Art, lin, sector_for
 from .effects3d import Effects
+from .hud3d import Hud
 
 CLASSIC = (1280, 720)
 SIGHT = 105.0                 # hazards rise out of the grid this far ahead (the classic window's fog line)
@@ -63,6 +63,8 @@ class HyperView:
         self.roll_kick = 0.0                # a moment's tilt of the camera (radians): crashes
         self.tilt = [0.0, 0.0]              # the ship's flinch away from a block it scraped past: angle, rate
         self.crash_at = None                # (distance, time) of the crash: the camera stops there
+        self.dt = 1 / 60
+        self.hud = Hud(self)
         self._environment(0)
 
     # ------------------------------------------------------------------ moments
@@ -90,12 +92,14 @@ class HyperView:
             self.fx3d.crash(g.x, (pal["accent"], (255, 255, 255), pal["orb"], (255, 90, 90)), g.v)
             self.fov_kick -= 6.0 * calm
             self.roll_kick += 0.07 * calm * (1.0 if g.bank >= 0 else -1.0)
+        self.hud.event(kind, **kw)
 
     def _motion(self) -> None:
         """Advance the camera, the ship's flinch and the effects by the game's time since the last frame."""
         g = self.game
         dt = 1 / 60 if self.last_t is None else max(0.0, min(0.1, g.time - self.last_t))
         self.last_t = g.time
+        self.dt = dt
         step = max(0.0, g.dist - self.last_dist)
         self.last_dist = g.dist
         self.cam_x += (g.x * 0.6 - self.cam_x) * min(1.0, dt * 7.0)
@@ -221,7 +225,7 @@ class HyperView:
         r.render(frame)
         frame.end(gfx.screen)
         if self.show_hud:
-            self._hud(gfx, pal, jump)
+            self.hud.draw(gfx, self.dt, jump)
 
     def camera(self) -> Camera:
         """A chase camera 6 m behind and 2.25 m above the ship. It trails the ship sideways, rolls with it, drops
@@ -415,84 +419,16 @@ class HyperView:
                 trail.append(m @ m3.translate(sx, 0.05, 0.98 + seg * (k + 0.5)) @ m3.scale(0.1 - k * 0.035, 0.06, seg))
                 tints.append(lin(accent, (1.1 + 0.6 * g.boost_k) * (1 - k / 2)))
         r.draw_instanced(art.cube, art.glow, trail, tints)
+        if g.ctrl == "mouse" and g.started:                  # where the mouse is steering: a ring on the grid ahead
+            far = min(1.0, abs(g.aim_x - g.x) / 1.5)
+            r.draw(art.torus, art.glow, m3.translate(g.aim_x, 0.04, -4.0) @ m3.scale(0.55, 0.4, 0.55),
+                   tint=lin(accent, 0.35 + 0.65 * far))
 
     # ------------------------------------------------------------------ interface
     def to_ui(self, x: float, y: float) -> tuple[float, float]:
         """A position in the game's 1280 x 720 frame, in UI pixels."""
         w = self.ui_size[0]
         return (w / 2 + (x - CLASSIC[0] / 2) * 1.5, y * 1.5)
-
-    def _hud(self, gfx, pal, jump: float) -> None:
-        from .game import SECTOR_NAMES, SECTOR_TIME
-
-        g = self.game
-        c = gfx.begin_ui()
-        W, H = self.ui_size
-        if jump > 0.01:                                     # the jump to the next world, bright as the worlds swap
-            glow = _mix((255, 255, 255), sector_for(g.pal_to).glow, 0.3)
-            c.rect(0, 0, W, H, (*(int(v) for v in glow), int(215 * jump ** 1.5)))
-        self._effects(c)
-        accent = tuple(int(v) for v in pal["grid"])
-        pattern = SECTOR_NAMES[min(g.sector, len(SECTOR_NAMES) - 1)]
-        # sector card: the world, its pattern and the time to the next sector
-        kit.glass(c, 48, 40, 420, 112)
-        c.text(f"SECTOR {g.sector + 1}", 76, 80, 19, accent, weight="semibold", tracking=0.12)
-        c.text(pattern.upper(), 448 - 28, 80, 16, kit.DIM, weight="semibold", align="right", tracking=0.08)
-        c.text(sector_for(g.pal_to).name, 76, 118, 30, kit.TEXT, weight="bold")      # where the run is headed
-        prog = max(0.0, min(1.0, (g.run_time - SECTOR_TIME * g.sector) / SECTOR_TIME)) if g.started else 0.0
-        c.rect(76, 132, 364, 6, (255, 255, 255, 40), radius=3)
-        if prog > 0.01:
-            c.rect(76, 132, 364 * prog, 6, accent, radius=3)
-        # score and best
-        c.text("SCORE", W / 2, 66, 19, kit.DIM, weight="semibold", align="center", tracking=0.14)
-        c.text(f"{g.score:,}", W / 2, 144, 80, kit.TEXT, weight="bold", align="center",
-               shadow=(0, 6, 18, (0, 0, 0, 140)))
-        best = g.best
-        if best is not None:
-            c.text(f"Best  {g.info.fmt(best, g.mode)}", W / 2, 182, 19, kit.DIM, align="center")
-        # near misses, the chain and orbs
-        right = W - 48
-        c.text("NEAR MISSES", right, 66, 19, kit.DIM, weight="semibold", align="right", tracking=0.14)
-        c.text(f"{g.near_total}", right, 118, 46, kit.TEXT, weight="bold", align="right")
-        y = 138
-        if g.near_chain >= 2:
-            label = f"×{g.near_chain} NEAR MISS"
-            pw = c.measure(label, 22, "bold") + 44
-            c.rect(right - pw, y, pw, 44, (*tuple(int(v) for v in pal["obs"][1]), 230), radius=22)
-            c.text(label, right - pw / 2, y + 22, 22, (20, 8, 20), weight="bold", align="center", anchor="middle")
-            y += 56
-        if g.orbs_got:
-            c.text(f"{g.orbs_got} {'orb' if g.orbs_got == 1 else 'orbs'}", right, y + 28, 19, kit.DIM, align="right")
-        # speed and boost
-        cx, cy = W - 210, H - 180
-        c.text(f"{g.v * 3.6:.0f}", cx, cy + 18, 76, kit.TEXT, weight="bold", align="center")
-        c.text("KM/H", cx, cy + 58, 20, kit.DIM, weight="semibold", align="center", tracking=0.12)
-        orb = tuple(int(v) for v in pal["orb"])
-        c.rect(cx - 120, cy + 84, 240, 8, (255, 255, 255, 40), radius=4)
-        if g.boost_k > 0.01:
-            c.rect(cx - 120, cy + 84, 240 * min(1.0, g.boost_k), 8, orb, radius=4)
-        c.text("BOOST", cx, cy + 118, 18, kit.DIM, weight="semibold", align="center", tracking=0.12)
-        # the new sector's banner, the start prompt and the first tip
-        if g.banner > 0:
-            a = max(0.0, min(1.0, min((3.2 - g.banner) * 4, g.banner * 1.5)))
-            title, sub = f"Sector {g.sector + 1}", f"{sector_for(g.pal_to).name}  ·  {pattern}"
-            tw = max(c.measure(title, 54, "bold"), c.measure(sub, 24, "semibold")) + 96
-            kit.glass(c, W / 2 - tw / 2, 252, tw, 124, fill=(22, 24, 33, int(168 * a)),
-                      border=(255, 255, 255, int(30 * a)), shadow=0.6 * a)
-            c.text(title, W / 2, 314, 54, (*kit.TEXT, int(255 * a)), weight="bold", align="center")
-            c.text(sub, W / 2, 352, 24, (*accent, int(255 * a)), weight="semibold", align="center")
-        if not g.started:
-            breathe = 0.72 + 0.28 * (0.5 + 0.5 * math.sin(g.time * 3.2))
-            self._pill(c, "Steer to launch", W / 2, H - 196, kit.TEXT, breathe)          # below the ship
-            kw = max(c.measure("A D", 16, "semibold") + 18, 30) + 10 + c.measure("Steer", 18) + 26
-            kit.keycap(c, W / 2 - (kw - 26) / 2, H - 142, "A D", "Steer")
-        elif g.run_time < 8 and not g.dead:
-            a = max(0.0, min(1.0, 1.6 - g.run_time / 5))
-            c.text("Dodge the blocks. Grab glowing orbs for a boost.", W / 2, H - 110, 24, (*kit.DIM, int(255 * a)),
-                   align="center")
-        if g.flash.alpha >= 2:
-            c.rect(0, 0, W, H, (*g.flash.color, int(g.flash.alpha * 0.8)))
-        c.end()
 
     def _effects(self, c) -> None:
         """The game's 2D sparks and floating text, placed by ``project`` and mapped to UI pixels."""
@@ -516,13 +452,6 @@ class HyperView:
             a = int(255 * min(1.0, k * 2.5))
             c.text(txt, ux, uy, size * 1.6, (*col[:3], a), weight="bold", align="center", anchor="middle",
                    shadow=(0, 3, 10, (0, 0, 0, int(a * 0.5))))
-
-    @staticmethod
-    def _pill(c, text, x, y, color, a=1.0, size=26) -> None:
-        tw = c.measure(text, size, "bold") + 56
-        c.rect(x - tw / 2, y - 26, tw, 52, (22, 24, 33, int(200 * a)), radius=26, border=1.2,
-               border_color=(*color[:3], int(160 * a)))
-        c.text(text, x, y, size, (*color[:3], int(255 * a)), weight="bold", align="center", anchor="middle")
 
     def release(self) -> None:
         """Free this run's skies (the shared art and renderer stay for the next run)."""

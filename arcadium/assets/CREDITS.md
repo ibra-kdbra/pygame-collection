@@ -12,3 +12,4 @@ Nothing that needs a paid licence is used.
 | File | Source | Author | Licence |
 |---|---|---|---|
 | `covers/neon_highway.jpg` | Rendered by Arcadium's engine from Neon Highway itself (`python tools/neon_highway_shots.py --cover`) | Arcadium | Our own work |
+| `covers/hyperdrive.jpg` | Rendered by Arcadium's engine from Hyperdrive itself (`python tools/hyperdrive_shots.py --cover`) | Arcadium | Our own work |

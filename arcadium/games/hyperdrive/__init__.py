@@ -4,7 +4,7 @@ import math
 
 import pygame
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ..base import Achievement, GameInfo
 
 _OBS = ((70, 200, 255), (255, 90, 190), (150, 110, 255))
@@ -16,7 +16,20 @@ def _shade(c, k):
     return (min(255, int(c[0] * k)), min(255, int(c[1] * k)), min(255, int(c[2] * k)))
 
 
+COVER = covers.path("hyperdrive")
+
+
 def thumbnail(surf, t):
+    """The cover art drifting slowly, with lines of light streaming past; the drawing below if it is missing
+    (``tools/hyperdrive_shots.py --cover`` renders it)."""
+    art = covers.scaled(COVER, surf.get_size())
+    if art is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art, t)
+    covers.speed_lines(surf, t, vanish=(0.5, 0.42), tint=(30, 0, 40))
+
+
+def _drawn(surf, t):
     """Hand-projected preview: sun, grid, three rushing blocks and a banking ship."""
     w, h = surf.get_size()
     cx = w / 2

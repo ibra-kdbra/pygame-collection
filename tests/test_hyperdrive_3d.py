@@ -410,3 +410,134 @@ def test_speed_brings_warp_lines_and_reduced_motion_calms_the_camera(engine_app)
         assert 0 < v.fov_kick < full * 0.5
     finally:
         engine_app.settings["reduced_motion"] = False
+
+
+# ---------------------------------------------------------------- interface: the HUD, results and launcher art
+def test_points_rise_into_a_score_that_counts_up(engine_app):
+    g = _engine_game(engine_app)
+    hud = g.view.hud
+    g._begin()
+    engine_app.step(2)
+    g._near_miss(hd.Obs("cube", g.x + 2.0, g.dist, 0.9, 0.85, 1.7, 1, 60), 1, 0.2)
+    assert [c[0] for c in hud.chips] == ["+20"] and not g.floaters.items     # beside the score, not in the world
+    g._collect([g.x, g.dist + 0.5, 0.0, False])
+    g._new_sector()
+    assert [c[0] for c in hud.chips] == ["+20", "+10", "+150"] and not g.floaters.items
+    assert [n[0] for n in hud.notes] == ["Boost"]
+    engine_app.step(1)
+    assert hud.score < g.score                     # counting up...
+    engine_app.step(70)
+    assert hud.score == g.score and not hud.chips  # ...and there; the chips have risen in
+
+
+def test_classic_window_keeps_its_floating_text(app):
+    g = _classic(app)
+    g._begin()
+    app.step(2)
+    g._near_miss(hd.Obs("cube", g.x + 2.0, g.dist, 0.9, 0.85, 1.7, 1, 61), 1, 0.2)
+    g._collect([g.x, g.dist + 0.5, 0.0, False])
+    g._new_sector()
+    assert [f[2] for f in g.floaters.items] == ["Close +20", "+10", "+150"]
+
+
+def test_the_chain_pill_names_a_knife_edge(engine_app):
+    from arcadium.games.hyperdrive import hud3d
+
+    assert hud3d.chain_label(4) == "×4 NEAR MISS" and hud3d.chain_label(5) == "×5 KNIFE EDGE"
+    assert hud3d.KNIFE_EDGE == 5                   # the trophy's chain
+    g = _engine_game(engine_app)
+    g._begin()
+    for i in range(5):
+        g._near_miss(hd.Obs("cube", g.x + 2.0, g.dist, 0.9, 0.85, 1.7, 1, 70 + i), 1, 0.2)
+    assert g.near_chain == 5 and g.best_chain == 5 and [n[0] for n in g.view.hud.notes] == ["Knife edge"]
+    engine_app.step(2)
+
+
+def test_the_start_panel_shows_the_controls_for_the_device(engine_app):
+    from arcadium.games.hyperdrive.hud3d import control_hints
+
+    for device, key, prompt in (("keyboard", "← →", "Steer to launch"), ("gamepad", "Left stick", "Steer to launch"),
+                                ("mouse", "Mouse", "Move the mouse to launch"),
+                                ("touch", "Hold left or right", "Touch to launch")):
+        hints, line = control_hints(device)
+        assert hints[0][0] == key and line == prompt
+    g = _engine_game(engine_app)
+    hud = g.view.hud
+    engine_app.step(10)
+    assert hud.start_a > 0.9
+    _key(pygame.K_RIGHT)
+    engine_app.step(40)
+    _key(pygame.K_RIGHT, False)
+    assert g.started and hud.start_a < 0.05         # it fades as the run launches
+
+
+def test_the_sector_bar_flashes_full_then_starts_again(engine_app):
+    g = _engine_game(engine_app)
+    hud = g.view.hud
+    g._crash = lambda: None
+    g._begin()
+    g.run_time = hd.SECTOR_TIME - 6.0
+    engine_app.step(30)
+    assert 0.7 < hud.bar < 1.0
+    g.run_time = hd.SECTOR_TIME - 0.02
+    engine_app.step(3)
+    assert g.sector == 1 and hud.bar == 1.0 and hud.bar_flash < 0.1
+    engine_app.step(50)
+    assert hud.bar < 0.1                            # the new sector's bar
+
+
+def test_a_new_best_is_noted_once(engine_app):
+    g = _engine_game(engine_app)
+    hud = g.view.hud
+    hud.best_at_start = 40
+    g._crash = lambda: None
+    g._begin()
+    g.bonus = 50
+    engine_app.step(3)
+    g.bonus = 80
+    engine_app.step(3)
+    assert hud.beat_best and [n[0] for n in hud.notes] == ["New best"]
+
+
+def test_results_name_the_sector_reached_and_the_best_chain(app):
+    g = _classic(app)
+    assert tuple(s.name for s in art3d.SECTORS) == hd.SECTOR_WORLDS
+    g._begin()
+    g._near_miss(hd.Obs("cube", g.x + 2.0, g.dist, 0.9, 0.85, 1.7, 1, 80), 1, 0.2)
+    g._near_miss(hd.Obs("cube", g.x + 2.0, g.dist, 0.9, 0.85, 1.7, 1, 81), 1, 0.2)
+    g._new_sector()
+    g.pal_mix = 1.0
+    g._crash()
+    results = g._results
+    stats = dict(results["stats"])
+    assert results["title"] == "Wrecked" and "Emerald Void" in results["subtitle"]
+    assert stats["Sector"] == "2 · Emerald Void" and stats["Best chain"] == "×2"
+
+
+def test_the_mouse_aim_is_kept_for_the_ring_on_the_grid(engine_app):
+    g = _engine_game(engine_app)
+    w, h = engine_app.engine.window_size
+    engine_app.step(40)
+    for k in range(6):
+        pos = (int(w * (0.5 - 0.05 * k)), int(h * 0.6))
+        pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION, pos=pos, rel=(-40, 0), buttons=(0, 0, 0),
+                                             touch=False))
+        engine_app.step(2)
+    assert g.ctrl == "mouse" and g.aim_x == pytest.approx(-0.25 * 2.0 * 1.15 * hd.LANE, abs=0.05)
+
+
+def test_launcher_art_is_the_rendered_cover(app, monkeypatch):
+    import arcadium.games.hyperdrive as pkg
+    from arcadium.gfx import covers
+    from arcadium.hub.home import render_thumbnail
+
+    assert pkg.COVER.exists()
+    info = by_id("hyperdrive")
+    art = render_thumbnail(info, (320, 180), 1.0)
+    covers.CACHE.clear()
+    monkeypatch.setattr(pkg, "COVER", pkg.COVER.with_name("missing.jpg"))
+    drawn = render_thumbnail(info, (320, 180), 1.0)              # without the file it falls back to the drawing
+    a = pygame.surfarray.array3d(art).astype(int)
+    b = pygame.surfarray.array3d(drawn).astype(int)
+    assert np.abs(a - b).mean() > 10
+    covers.CACHE.clear()
