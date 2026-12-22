@@ -335,6 +335,7 @@ the monitor's refresh rate. Report any game that does not.
 - **D7** `python tools/demos/hyperdrive_target.py`: the Hyperdrive target scene (Neon Dusk). Compare with `docs/remakes/media/hyperdrive-target.jpg`, steer with Left/Right and note the frame rate at 1080p. Also try `--look emerald`, `--look solar`, `--look ice` and `--look abyss`.
 - **D8** `python tools/hyperdrive_shots.py`: flies the five Hyperdrive sectors with an autopilot and saves a screenshot of each, a crash and a sheet in `hyperdrive-shots/`. Attach the sheet and the frame rates it prints. With `--feel` it stages the Feel phase's moments instead and saves `feel.png`; with `--interface`, the HUD's moments (`interface.png`).
 - **D9** `python tools/hyperdrive_playtest.py --runs 8 --out playtest.md`: bot pilots fly Hyperdrive's logic (no window; a few minutes). Attach the report. It is a cross-check of `docs/remakes/hyperdrive-playtest.md` on another machine; the numbers should be close, not identical.
+- **D10** `python tools/demos/dune_runner_target.py`: the Dune Runner target scene (dusk). Compare with `docs/remakes/media/dune-runner-target.jpg`. Jump with Space, change speed with Left/Right and note the frame rate at 1080p. Also try `--look dawn`, `--look day`, `--look night` and `--look cast` (every obstacle at its size, with a sinkhole). Check that no thin lines show where the flat run strip meets the dunes, at any time of day.
 
 ### 4.6 Automated tests (U)
 
