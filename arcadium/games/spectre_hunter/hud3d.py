@@ -107,7 +107,7 @@ class Hud:
         W, H = self.view.ui_size
         c = gfx.begin_ui()
         self._wall(c, H)
-        self._effects(c)
+        self._words(c)
         if g.fade > 0.01:
             c.rect(0, 0, W, H, (4, 5, 12, int(255 * min(1.0, g.fade))))
         self._lives(c)
@@ -135,29 +135,10 @@ class Hud:
         if x > 2:
             c.gradient(0, 0, x, H, (4, 5, 12, 255), (4, 5, 12, 0), angle=0.0)
 
-    def _effects(self, c) -> None:
-        """The game's sparks, bursts and floating words, where they happen."""
-        from ...gfx.particles import COLOR, END, GLOW, KIND, LIFE, MAX, SIZE, VX, VY, X, Y
-
+    def _words(self, c) -> None:
+        """The game's floating words, where they happen."""
         g, v = self.game, self.view
         W = v.ui_size[0]
-        scale = v.project(40, 0)[0] - v.project(0, 0)[0]            # UI pixels to a tile
-        scale /= 40
-        for p in g.particles.items:
-            k = p[LIFE] / p[MAX]
-            size = (p[END] + (p[SIZE] - p[END]) * k) * scale
-            x, y = v.project(p[X], p[Y])
-            if size < 0.8 or not -40 < x < W + 40:
-                continue
-            col = p[COLOR]
-            if p[GLOW]:
-                c.glow(x, y, size * 3.2, (*col[:3], int(110 * k)))
-            if p[KIND] == "spark":
-                ln = math.hypot(p[VX], p[VY]) or 1.0
-                tail = (min(1.0, ln / 300) * 14 * k + 2) * scale
-                c.line(x, y, x - p[VX] / ln * tail, y - p[VY] / ln * tail, max(1.5, size), (*col[:3], int(255 * k)))
-            else:
-                c.circle(x, y, size, (*col[:3], int(230 * min(1.0, k * 1.6))))
         for x, y, txt, col, size, life, max_life, _ in g.floaters.items:
             a = int(255 * min(1.0, life / max_life * 2.5))
             x, y = v.project(x, y)

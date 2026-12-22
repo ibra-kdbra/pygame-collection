@@ -19,6 +19,8 @@ from arcadium.games.spectre_hunter import game as sh
 from arcadium.games.spectre_hunter import levels as L
 from arcadium.games.spectre_hunter.surfaces3d import Surfaces
 
+from .conftest import close_engine
+
 M = art3d.M
 SHAPES = [(1920.0, 1080.0), (2520.0, 1080.0), (1440.0, 1080.0), (1728.0, 1080.0)]
 
@@ -177,7 +179,7 @@ def engine_app():
     a.storage.game("spectre_hunter")["seen_help"] = True
     a.storage.game_data("spectre_hunter")["unlocked"] = 6
     yield a
-    a.running = False
+    close_engine(a)
 
 
 def _play(app, stage=0, mode="Story"):
@@ -596,3 +598,478 @@ def test_a_daily_run_is_the_same_in_both_windows(app, engine_app):
         snaps.append(([bytes(row) for row in g.m.grid], g.gen_col, g.shifted, [(e.kind, e.x, e.y) for e in g.enemies],
                       random.random()))
     assert snaps[0] == snaps[1]
+
+
+# ---------------------------------------------------------------- feel: sound
+def test_the_loops_repeat_without_a_seam():
+    from arcadium.games.spectre_hunter import sound
+
+    rate = 22050
+    for key, make in sound.loops().items():
+        x = make(rate)
+        step = np.abs(np.diff(x, axis=0)).mean(axis=0).max()
+        assert np.abs(x[0] - x[-1]).max() < step * 5 + 1e-3, key
+        assert x.dtype == np.float32 and 0.3 < np.abs(x).max() <= 0.55 and abs(x.mean()) < 0.01, key
+    places = {spec["theme"] for spec in L.STAGES} | set(sh.ENDLESS_THEMES)
+    assert places == set(sound.BEDS) == set(sound.BED_LEVEL) == set(sound.FAR) == set(sound.STEPS)
+    named = {*sound.STEPS.values(), *sound.BREAKS, *(n for n, _v in sound.GOES.values()), *(f[0] for f in sound.FAR.values())}
+    assert named <= set(sound.SHOTS)
+
+
+class _Ears:
+    """Records what the game asks the audio and the gamepad for."""
+
+    def __init__(self, g, monkeypatch):
+        self.loops, self.plays, self.rumbles = {}, [], []
+        monkeypatch.setattr(g.app.audio, "loop", lambda key, make, volume, pan=0.0: self.loops.__setitem__(key, (volume, pan)))
+        monkeypatch.setattr(g.app.audio, "play", lambda name, volume=1.0, pitch=1.0, pan=0.0, cooldown=0.0:
+                            self.plays.append((name, volume, pitch, pan)))
+        monkeypatch.setattr(g.input, "rumble", lambda low, high, ms: self.rumbles.append((low, high, ms)))
+
+    def named(self, name):
+        return [p for p in self.plays if p[0] == name]
+
+
+def _classic(app, stage=0):
+    app.storage.game("spectre_hunter")["seen_help"] = True
+    app.storage.game_data("spectre_hunter")["unlocked"] = 6
+    app.launch(by_id("spectre_hunter"), "Story")
+    g = app.current_game
+    g.begin_stage(stage)
+    g.started = True
+    g.enemies = [e for e in g.enemies if e.kind == "boss"]
+    return g
+
+
+def test_each_place_has_its_own_air_and_never_more_loops_than_there_are_channels(app, monkeypatch):
+    from arcadium.core.audio import LOOP_CHANNELS
+
+    for i, spec in enumerate(L.STAGES):
+        g = _classic(app, i)
+        ears = _Ears(g, monkeypatch)
+        p = g.player
+        g.enemies += [A.Wisp(g, p.cx + 100, p.cy - 90), A.Poltergeist(g, p.cx - 200, p.cy - 150)]
+        if g.boss is not None:
+            g.boss.engaged = True
+        p.charge = 0.5
+        g._sounds(1 / 60)
+        assert [k for k in ears.loops if k.startswith("sh_air_")] == [f"sh_air_{spec['theme']}"]
+        assert len(ears.loops) <= LOOP_CHANNELS and {"sh_wisp", "sh_moan"} <= set(ears.loops)
+        assert (f"sh_{spec['boss']}" in ears.loops) if g.boss is not None else not {"sh_duchess", "sh_regent"} & set(ears.loops)
+        assert set(ears.loops) <= set(g._loops)
+
+
+def test_the_hum_rises_as_the_blaster_charges(app, monkeypatch):
+    g = _classic(app)
+    ears = _Ears(g, monkeypatch)
+    levels = []
+    for charge in (0.0, 0.1, 0.5, 1.0):
+        ears.loops.clear()
+        g.player.charge = charge
+        g._sounds(1 / 60)
+        hum = {k: v for k, (v, _p) in ears.loops.items() if k.startswith("sh_hum")}
+        levels.append(sum(hum.values()))
+    assert levels[0] == 0.0 and levels == sorted(levels) and max(hum, key=hum.get) == "sh_hum2"
+
+
+def test_spectres_are_heard_where_they_are(app, monkeypatch):
+    g = _classic(app)
+    ears = _Ears(g, monkeypatch)
+    g.view_cx = g.player.cx
+    heard = {}
+    for dx in (-500, 0, 500, 1400):
+        ears.loops.clear()
+        g.enemies = [A.Wisp(g, g.player.cx + dx, g.player.cy)]
+        g._sounds(1 / 60)
+        heard[dx] = ears.loops["sh_wisp"]
+    assert heard[-500][1] < 0 < heard[500][1] and heard[0][1] == 0.0
+    assert heard[0][0] > heard[500][0] > heard[1400][0] == 0.0
+    g.hear("sh_warn", g.view_cx + 400, 0.5)
+    g.hear("sh_warn", g.view_cx + 2400, 0.5)                            # too far off to be heard at all
+    assert len(ears.named("sh_warn")) == 1 and ears.named("sh_warn")[0][3] > 0.2
+
+
+def test_footfalls_follow_the_stride_on_what_the_place_is_paved_with(app, monkeypatch):
+    for stage, name in ((0, "sh_step_stone"), (1, "sh_step_grass"), (3, "sh_step_slate")):
+        g = _classic(app, stage)
+        ears = _Ears(g, monkeypatch)
+        p = g.player
+        start = p.anim
+        monkeypatch.setattr(g, "_controls", lambda: _going_right())
+        for _ in range(60):
+            g.update(1 / 60)
+        assert p.b.on_ground and abs(len(ears.named(name)) - (p.anim - start) / 4) <= 1.5
+        assert len({pitch for _n, _v, pitch, _p in ears.named(name)}) == 2         # one foot, then the other
+
+
+def _going_right():
+    c = A.Controls()
+    c.move = 1.0
+    return c
+
+
+def test_moments_are_heard_and_felt(app, monkeypatch):
+    g = _classic(app)
+    ears = _Ears(g, monkeypatch)
+    p = g.player
+    p.b.y -= 300
+    p.b.on_ground, p.b.vy = False, 700.0
+    for _ in range(60):
+        g.update(1 / 60)
+        if p.b.on_ground:
+            break
+    assert ears.named("sh_thud") and ears.rumbles[-1][0] > 0.1            # a long fall lands hard
+    for cls, name in ((A.Wisp, "sh_snuff"), (A.Shade, "sh_shade_out"), (A.Poltergeist, "sh_wail"), (A.Bat, "sh_squeak")):
+        cls(g, p.cx + 100, p.cy).hurt(g, 9, 1)
+        assert ears.named(name), name
+    for k, name in enumerate(("sh_paper", "sh_glass", "sh_clang")):
+        g._break_shot(A.EShot(p.cx, p.cy, 0, 0, "object", k))
+        assert ears.named(name), name
+    g.add_beam(p.cx, p.cy, 0.0)
+    beam = ears.rumbles[-1]
+    p.inv = 0.0
+    g.hurt_player(1, p.cx + 10)
+    assert ears.rumbles[-1][0] > beam[0] > 0
+    p.inv, p.hp = 0.0, 1
+    g.hurt_player(1, p.cx + 10)
+    assert ears.rumbles[-1] == sh.RUMBLE["fallen"] and p.dead
+    g.respawn()
+    assert ears.named("sh_kindle")
+
+
+def test_the_air_holds_through_a_hitstop_and_far_sounds_keep_their_own_time(app, monkeypatch):
+    g = _classic(app, 4)
+    ears = _Ears(g, monkeypatch)
+    g.hitstop(0.2)
+    g.update(1 / 60)
+    assert g.frozen and "sh_air_vaults" in ears.loops
+    state = random.getstate()
+    for _ in range(1200):
+        g._sounds(1 / 60)
+    assert 3 <= len(ears.named("sh_drip")) <= 16 and random.getstate() == state
+
+
+# ---------------------------------------------------------------- feel: moments in 3D
+def test_every_moment_the_game_tells_of_is_shown():
+    import re
+    from pathlib import Path
+
+    from arcadium.games.spectre_hunter.view3d import PASSING, SpectreView
+
+    told = set()
+    for name in ("game.py", "actors.py"):
+        told |= set(re.findall(r'\.fx\(\s*"(\w+)"', (Path(sh.__file__).parent / name).read_text()))
+    shown = {n[4:] for n in dir(SpectreView) if n.startswith("_on_")}
+    assert told == shown
+    assert set(sh.RUMBLE) <= told
+    assert set(PASSING) == {"wisp", "shade", "poltergeist", "bat"}
+
+
+def _count(fx):
+    return sum(len(pool.alive) for pool in fx.pools)
+
+
+def test_moments_leave_something_in_the_air(staged):
+    app, look = staged
+    g = _play(app, 1)
+    g.enemies = []
+    look(g)
+    v, p = g.view, g.player
+    assert not g.particles.items
+    x, y = v.world(p.cx, p.feet)
+    for kind, kw in (("land", dict(force=1.0)), ("leap", {}), ("hurt", dict(way=1)), ("radiant", {}), ("lantern", {}),
+                     ("ping", dict(vx=700.0, vy=0.0)), ("cave_in", {}), ("broken", dict(thing=0)), ("broken", dict(thing=1)),
+                     ("broken", dict(thing=2)), ("broken", dict(thing=None)), ("fallen", {}), ("strike", {})):
+        v.fx3d.clear()
+        g.fx(kind, p.cx, p.feet - 30, **kw)
+        app.step(1)
+        look(g)
+        assert _count(v.fx3d) >= 3, kind
+        for pool in v.fx3d.pools:
+            at = pool.pos[pool.alive]
+            assert np.all(np.abs(at[:, 0] - x) < 2.0) and np.all(np.abs(at[:, 1] - y) < 3.0), kind
+    assert not g.particles.items                                       # none of the classic window's flat ones
+    # solid bits come to rest on the ground, not under it
+    v.fx3d.clear()
+    g.fx("broken", p.cx, p.feet + 4, thing=1)
+    for _ in range(30):
+        app.step(1)
+        v._motion(1 / 60)
+    chips = v.fx3d.chips
+    assert len(chips.alive) and np.all(chips.pos[chips.alive, 1] >= y)
+
+
+def test_the_particles_setting_thins_every_effect():
+    from arcadium.games.spectre_hunter.effects3d import Effects
+
+    few, all_ = Effects(3, 0.4), Effects(3, 1.0)
+    for fx in (few, all_):
+        fx.beam((0.0, 1.0), (12.0, 1.0))
+        fx.smash(0, 0.0, 1.0, 0.0)
+        fx.finale(0.0, 5.0, (255, 120, 200))
+    for a, b in zip(few.pools, all_.pools, strict=True):
+        assert len(a.alive) <= 0.7 * len(b.alive) or len(b.alive) < 6
+    assert len(few.rings) == len(all_.rings)                           # what tells you something stays
+
+
+def test_a_moment_nobody_saw_is_forgotten(staged):
+    app, look = staged
+    g = _play(app, 0)
+    look(g)
+    v = g.view
+    v.fx3d.clear()
+    g.fx("fallen", g.player.cx, g.player.cy)
+    g.time += 1.0                                                      # a second went by without a picture
+    look(g)
+    assert not v.fx3d.flashes and not v.moments and not v.fx3d.rings
+
+
+def test_a_banished_spectre_is_seen_out(staged):
+    from arcadium.games.spectre_hunter.view3d import PASSING
+
+    app, look = staged
+    g = _play(app, 0)
+    p = g.player
+    look(g)
+    v = g.view
+    for cls in (A.Wisp, A.Shade, A.Poltergeist, A.Bat):
+        g.enemies = [cls(g, p.cx + 200, p.feet - 60 if cls is not A.Shade else p.feet)]
+        app.step(1)
+        where = v.world(g.enemies[0].cx, 0)[0]                        # (they drift)
+        g.enemies[0].hurt(g, 9, 1)
+        look(g)
+        assert [q["who"] for q in v.passing] == [cls.kind]
+        figure = getattr(v.cast, cls.kind)
+        own = {id(part) for part in figure.pieces}
+        once = sum(len(ms) for part, _mat, ms, _t in v.r.calls if id(part) in own)
+        g.enemies = []                                                 # (it stays on the list for the hitstop)
+        look(g)
+        assert once == sum(len(ms) for part, _mat, ms, _t in v.r.calls if id(part) in own)
+        sizes = []
+        for _ in range(int(PASSING[cls.kind] * 60) + 4):
+            at = [m for part, _mat, ms, _t in v.r.calls if id(part) in own for m in ms]
+            if at:
+                sizes.append(len(at))
+                assert max(abs(m[0, 3] - where) for m in at) < 1.6, cls.kind
+            app.step(1)
+            look(g)
+        assert len(sizes) >= PASSING[cls.kind] * 50 and not v.passing         # there to the end, and then gone
+
+
+def test_the_flashes_are_among_the_lights_the_renderer_takes(staged):
+    from arcadium.engine.renderer3d import MAX_LIGHTS
+
+    app, look = staged
+    g = _play(app, 5)
+    g.player.teleport(g.arena[0] + 8 * 40, g.arena[2])
+    g.cam.snap(g.player.cx, g.player.feet - 120)
+    for _ in range(3):
+        app.step(1)
+    b = g.boss
+    for _ in range(12):
+        g.fx("awaken", b.x, b.y, col=b.spec["col"])
+        g.add_beam(g.player.cx, g.player.cy, 0.0)
+        g.fx("finale", b.x, b.y, col=b.spec["col"])
+    look(g)
+    v = g.view
+    taken = {lt.position[:2] for lt in v.r.lights[:MAX_LIGHTS]}
+    assert 4 <= len(v.fx3d.flashes) <= 8 and {(x, y) for x, y, *_ in v.fx3d.flashes} <= taken
+
+
+def test_the_camera_is_knocked_and_springs_back(staged):
+    app, look = staged
+    g = _play(app, 0)
+    look(g)
+    v = g.view
+    v._kick(6.0, 0.0)
+    offs = []
+    for _ in range(40):
+        v._motion(1 / 60)
+        offs.append(v.jolt[0])
+    assert 0.05 < max(offs) < 0.25 and abs(offs[-1]) < 0.002
+    # on a slow machine too
+    v._kick(6.0, 0.0)
+    for _ in range(12):
+        v._motion(0.1)
+        assert abs(v.jolt[0]) < 0.25
+    assert abs(v.jolt[0]) < 0.01
+
+
+def test_reduced_motion_keeps_the_camera_still(staged):
+    app, look = staged
+    app.settings["reduced_motion"] = True
+    g = _play(app, 0)
+    g.enemies = []
+    look(g)
+    v, p = g.view, g.player
+    for kind, kw in (("beam", dict(end=(p.cx + 400, p.cy), aim=0.0)), ("land", dict(force=1.0)), ("hurt", dict(way=1))):
+        g.fx(kind, p.cx, p.cy, **kw)
+    p.hp, p.inv = 1, 0.0
+    g.hurt_player(1, p.cx + 10)
+    for _ in range(20):
+        app.step(1)
+        look(g)
+        assert v.jolt == [0.0, 0.0] and v.push == 0.0 and v.at == pytest.approx(v.eye())
+    assert p.dead and _count(v.fx3d)                                   # what happened is still shown
+
+
+def test_an_ending_eases_the_camera_in_and_words_stay_in_place(staged):
+    app, look = staged
+    g = _play(app, 0)
+    g.enemies = []
+    look(g)
+    v, p = g.view, g.player
+    p.hp, p.inv = 1, 0.0
+    g.hurt_player(1, p.cx + 10)
+    for _ in range(50):
+        app.step(1)
+        look(g)
+    assert 0.5 < v.push <= 1.0
+    cam = v.r.camera
+    for px, py in ((p.cx, p.feet), (p.cx + 300, p.feet - 200)):        # the hearts' and words' sums against the camera's
+        q = cam.projection(16 / 9) @ cam.view() @ np.array([*v.world(px, py), 0, 1.0])
+        w, h = v.ui_size
+        assert v.project(px, py) == (pytest.approx((q[0] / q[3] + 1) * w / 2, abs=0.6), pytest.approx((1 - q[1] / q[3]) * h / 2, abs=0.6))
+
+
+def test_the_hunter_turns_towards_you_and_eases_between_poses(staged):
+    from arcadium.games.spectre_hunter.view3d import SETTLE, TURN, morph
+
+    app, look = staged
+    g = _play(app, 0)
+    g.enemies = []
+    p = g.player
+    for _ in range(12):
+        app.step(1)
+        look(g)
+    v = g.view
+    hat = v.cast.hunter.brim
+
+    def nose():
+        """Which way the hat points, from the hunter's middle: x to the right, z towards you."""
+        m = next(ms[0] for part, _mat, ms, _t in v.r.calls if part is hat)
+        d = m[:3, :3] @ np.array([1.0, 0, 0])
+        return d[0], d[2]
+
+    assert nose()[0] > 0.6
+    p.facing = -1
+    seen = []
+    for _ in range(int(TURN * 60) + 3):
+        app.step(1)
+        p.facing = -1
+        look(g)
+        seen.append(nose())
+    assert max(z for _x, z in seen) > 0.85 and seen[-1][0] < -0.6       # past you, and round
+    # a shot fired in the middle of a turn points where it goes at once
+    p.facing, p.kick, p.aim, p.aim_t = 1, 1.0, 0.0, 0.3
+    g.time += 1 / 60
+    look(g)
+    assert (v.cast.hunter.gun @ np.array([1.0, 0, 0, 0]))[0] > 0.99 and nose()[0] > 0.6
+    # a change of pose takes SETTLE seconds, and pieces keep their size on the way
+    a = np.array([m3_like(0.0), m3_like(2.0)])
+    b = np.array([m3_like(1.0), m3_like(2.6)])
+    for k in (0.0, 0.3, 0.7, 1.0):
+        m = morph(a, b, k)
+        assert np.allclose(np.linalg.norm(m[:, :3, :3], axis=1), 1.0, atol=1e-6)
+        assert np.allclose(m[:, 0, 3], a[:, 0, 3] * (1 - k) + b[:, 0, 3] * k)
+    assert np.allclose(morph(a, b, 0.0), a) and np.allclose(morph(a, b, 1.0), b) and 0.05 < SETTLE < 0.2
+
+
+def m3_like(turn):
+    from arcadium.engine import math3d as m3
+
+    return m3.translate(turn, 0, 0) @ m3.rotate_y(turn)
+
+
+def test_an_endless_fall_ends_on_the_ground_and_a_won_stage_walks_into_the_light(staged):
+    app, look = staged
+    g = _play(app, mode="Endless")
+    g.enemies = []
+    look(g)
+    v, p = g.view, g.player
+    app.step(20)
+    look(g)
+    floor = v.world(0, p.feet)[1]
+    p.hp, p.inv = 1, 0.0
+    g.hurt_player(1, p.cx + 10)
+    assert g.over and p.dead
+    highest = 0.0
+    boot = v.cast.hunter.boot
+    for _ in range(60):
+        app.step(1)
+        look(g)
+        y = min(m[1, 3] for part, _mat, ms, _t in v.r.calls if part is boot for m in ms)
+        highest = max(highest, y - floor)
+    assert highest > 0.6 and abs(y - floor) < 0.4                       # knocked up, and back down on it
+    g = _play(app, 0)
+    look(g)
+    v = g.view
+    g.player.teleport(g.exit_pos[0] - 24, g.exit_pos[1])
+    app.step(2)
+    look(g)
+    assert g.over
+    torso, there = v.cast.hunter.torso, []
+    for _ in range(58):
+        app.step(1)
+        look(g)
+        there.append(next((t[0][3] for part, _mat, ms, t in v.r.calls if part is torso), 0.0))
+    assert there[0] == pytest.approx(1.0, abs=0.01) and there[-1] < 0.1 and there == sorted(there, reverse=True)
+
+
+@pytest.mark.parametrize("stage", range(6))
+def test_the_air_of_a_place_drifts_across_the_whole_screen(staged, stage):
+    app, look = staged
+    g = _play(app, stage)
+    g.enemies = [e for e in g.enemies if e.kind == "boss"]
+    look(g)
+    v = g.view
+    air = v.airs[g.theme]
+    seen = []
+
+    class Tap:
+        def draw_instanced(self, _mesh, _mat, mats, tints):
+            assert len(mats) == len(tints) and np.isfinite(mats).all()
+            seen.append(np.asarray(mats)[:, :3, 3])
+
+    lamps = [(v.at[0] - 9, 4.0), (v.at[0] + 9, 4.0)]
+    for t in np.arange(0.0, 12.0, 0.8):
+        n = len(seen)
+        air.draw(Tap(), v.cast, v.at[0], float(t), 16.0, stage3d.GROUND, lamps)
+        assert len(seen) - n <= 2                                       # one draw, and ripples in the vaults
+    at = np.concatenate(seen)
+    assert np.all(np.abs(at[:, 0] - v.at[0]) < 19.5) and at[:, 0].min() < v.at[0] - 6 and at[:, 0].max() > v.at[0] + 6
+    assert np.all(at[:, 1] > stage3d.GROUND - 2.5) and np.all(at[:, 1] < stage3d.GROUND + 13)
+
+
+def test_a_boss_fight_is_the_same_in_both_windows(app, engine_app):
+    """Every effect, death and sound on: still the same fight, random number for random number."""
+
+    def run(a):
+        a.storage.game("spectre_hunter")["seen_help"] = True
+        a.storage.game_data("spectre_hunter")["unlocked"] = 6
+        pygame.event.clear()
+        a.launch(by_id("spectre_hunter"), "Story")
+        g = a.current_game
+        random.seed(5)
+        g.begin_stage(2)
+        g.started = True
+        if g.view is not None:
+            g.view.r = _Recorder(g.view.r)
+        g.player.teleport(g.arena[0] + 8 * 40, g.arena[2])
+        out = []
+        for i in range(420):
+            p = g.player
+            if i % 90 == 30:
+                g.add_beam(p.cx, p.cy, math.atan2(g.boss.y - p.cy, g.boss.x - p.cx))
+            if i in (150, 260):
+                g.boss.hurt(g, 13, 1)
+            if i == 330 and not p.dead:
+                p.inv = 0.0
+                g.hurt_player(1, p.cx + 5)
+            a.step(1)
+            out.append((round(g.boss.x, 4), round(g.boss.y, 4), g.boss.hp, g.boss.state, p.hp, round(p.b.x, 4), len(g.eshots),
+                        len(g.motes), g.kills))
+        a.back_to_hub()
+        return out, random.random()
+
+    assert run(app) == run(engine_app)

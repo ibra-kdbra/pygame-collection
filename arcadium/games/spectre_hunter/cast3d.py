@@ -225,13 +225,15 @@ class Hunter(Figure):
         return (0.1, 0.0, 0.0), (-0.09, 0.0, 0.0)
 
     def pose(self, kind: str = "idle", t: float = 0.0, *, facing: int = 1, aim: float | None = None, speed: float = 0.0,
-             vy: float = 0.0, charge: float = 0.0, oil: float = 0.3, kick: float = 0.0, climb: float = 0.0) -> list:
+             vy: float = 0.0, charge: float = 0.0, oil: float = 0.3, kick: float = 0.0, climb: float = 0.0,
+             fallen: float = 1.0, raised: float = 1.0) -> list:
         """The hunter's pieces, standing on the origin.
 
         ``kind`` is a classic pose (idle, run, up, apex, fall, climb, hurt or dead) and ``t`` its clock (one stride
         a unit when running, seconds otherwise). ``aim`` is where the blaster points (radians, up is +, in the
         world; None carries it low), ``charge`` and ``oil`` (0..1) light the blaster and the belt lamp, ``kick`` is
-        the recoil and ``climb`` the hands' place on a ladder.
+        the recoil, ``climb`` the hands' place on a ladder, ``fallen`` (0..1) how far a dead one has gone over and
+        ``raised`` (0..1) how far the blaster has come up from the carry to ``aim``.
         """
         out = []
         face = 1.0 if facing >= 0 else -1.0
@@ -254,7 +256,7 @@ class Hunter(Figure):
             yaw = math.pi / 2
         root = m3.rotate_y(yaw)
         if kind == "dead":                                       # flat on the back, hat over the eyes
-            root = m3.translate(-face * 0.5, 0.17, 0.1) @ m3.rotate_z(face * 1.42) @ root
+            root = m3.translate(-face * 0.5 * fallen, 0.17 * fallen, 0.1) @ m3.rotate_z(face * 1.42 * fallen) @ root
         hips = root @ m3.translate(0, HIP - drop + bob, 0)
         body = hips @ m3.rotate_z(lean)
 
@@ -302,7 +304,7 @@ class Hunter(Figure):
         nod = {"run": 0.16, "up": 0.2, "fall": -0.2, "hurt": 0.2, "dead": -0.3}.get(kind, 0.0) - lean * 0.5
         look = 0.0
         if aim is not None and not climbing and kind != "dead":
-            look = max(-0.45, min(0.45, math.asin(max(-1.0, min(1.0, math.sin(aim)))) * 0.5))
+            look = raised * max(-0.45, min(0.45, math.asin(max(-1.0, min(1.0, math.sin(aim)))) * 0.5))
         head = body @ m3.translate(0.015, 0.63, 0) @ m3.rotate_z(nod * 0.5 + look)
         out.append((self.head, self.skin, head @ m3.scale(0.13, 0.155, 0.128), None))
         out.append((self.locks, self.hair, head @ m3.translate(-0.022, -0.1, 0), None))
@@ -346,7 +348,7 @@ class Hunter(Figure):
         else:
             swing = 0.05 * math.sin(phase * 2) if kind == "run" else 0.0
             carry = -0.52 + swing if face > 0 else math.pi + 0.52 - swing
-            a = carry if aim is None else aim
+            a = carry if aim is None else carry + raised * ((aim - carry + math.pi) % math.tau - math.pi)
             d = np.array([math.cos(a), math.sin(a), 0.0])
             up = np.array([-d[1], d[0], 0.0]) * (1.0 if d[0] >= 0 else -1.0)
             if kind == "hurt":
@@ -764,6 +766,17 @@ class Boss(Figure):
 
 
 # ---------------------------------------------------------------------------- everything together
+def _hoop(sides: int = 48, thin: float = 0.24) -> mesh.MeshData:
+    """A flat ring of radius 1 facing the camera, across the streak texture: bright along its middle, soft both ways."""
+    a = np.linspace(0.0, math.tau, sides + 1)
+    edge = np.stack([np.cos(a), np.sin(a), np.zeros(sides + 1)], axis=1)
+    k = np.arange(sides)
+    idx = np.stack([2 * k, 2 * k + 1, 2 * k + 2, 2 * k + 2, 2 * k + 1, 2 * k + 3], axis=1).reshape(-1)
+    points = np.stack([edge * (1.0 - thin), edge], axis=1).reshape(-1, 3)
+    return mesh.MeshData(points, np.tile(np.float32((0, 0, 1)), (len(points), 1)),
+                         np.tile(np.float32(((0.0, 0.5), (1.0, 0.5))), (sides + 1, 1)), idx)
+
+
 class Cast:
     """Every figure, plus the light they throw: bolts, beams and orbs."""
 
@@ -790,6 +803,13 @@ class Cast:
         self.soft = Material("glow", base_color_tex=surf.card("halo") if surf is not None else None, **soft)
         self.streak = Material("beam", base_color_tex=surf.card("streak") if surf is not None else None, **soft)
         self.pour = Material("pour", **{**soft, "double_sided": False})
+        # what the effects are made of (effects3d): smoke, solid bits, and a flat hoop of light
+        self.haze = Material("haze", base_color=(255, 255, 255), base_color_tex=surf.card("puff") if surf is not None else None,
+                             alpha_mode="blend", roughness=1.0, double_sided=True, emissive=(255, 255, 255),
+                             emissive_strength=0.2, casts_shadow=False)
+        self.chip = Material("chip", base_color=(255, 255, 255), roughness=0.7, casts_shadow=False)
+        self.band = Material("band", base_color_tex=surf.card("streak") if surf is not None else None, **soft)
+        self.hoop = self.light.mk(_hoop())
         self.block = self.light.mk(mesh.box(1.0, 1.0, 1.0))
         self.sign = self.light.mk(mesh.merge([mesh.tube([(0.17, 0.025, 0.025), (0.52, 0.08, 0.08)], 8),
                                               mesh.sphere(0.062, 10, 6).transformed(m3.translate(0, 0.06, 0))]))

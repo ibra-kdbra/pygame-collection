@@ -1,7 +1,7 @@
 # Spectre Hunter remake
 
-**Phase 1 (Direction) is approved; phase 2 (Rebuild) is ready for review** (see
-[Rebuild](#phase-2-rebuild) at the end). This is the fourth remake on the
+**Phases 1 (Direction) and 2 (Rebuild) are approved; phase 3 (Feel) is ready for
+review** (see [Feel](#phase-3-feel) at the end). This is the fourth remake on the
 Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md) and [Dune Runner](dune-runner.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -331,12 +331,9 @@ New tests:
 
 ### Left for later phases
 
-- **Feel:**
-  - 3D sparks, dust, smoke and splinters (the classic bursts for now, drawn over the
-    picture);
-  - spectres that burst or fade as they die;
-  - sound for each place, the blaster and the spectres;
-  - camera kicks and gamepad rumble.
+- **Feel** (done, see [below](#phase-3-feel)): effects in 3D, spectres that are seen
+  out as they die, sound for each place, the blaster and the spectres, camera kicks
+  and gamepad rumble.
 - **Interface:** the full HUD with motion, the stage menu with pictures of the places,
   start and end panels, results and the launcher's cover.
 - **Playtest:**
@@ -344,3 +341,135 @@ New tests:
   - Endless, which reaches full difficulty in about a minute, and kills that score
     nothing;
   - the ladders of the built maps, whose every rung counts as a ladder's top.
+
+## Phase 3: Feel
+
+![Twelve moments: a landing, the charged beam, three spectres banished, a shade's charge, a book, a bottle and a candlestick smashed, a slab caving in, a lantern lit, the hunter fallen, pillars of light landing, a boss losing a third of itself, a boss banished, and the gate](media/spectre-hunter-feel.jpg)
+
+### Sound
+
+Both windows get the new sound, made in code (`games/spectre_hunter/sound.py`).
+
+- **Six places, six airs:**
+
+  | Place | All the time | Now and then, far off |
+  |---|---|---|
+  | Lamplit streets | Night air between houses, gas lamps humming | A church bell |
+  | Graveyard | Damp wind in long grass, two crickets | An owl |
+  | Manor | A big closed room and the clock in its hall | A creaking board |
+  | Rooftops | High wind, whistling round the chimneys in the gusts | A crow |
+  | Vaults | Water running somewhere in the dark | A drip |
+  | The last stage | A choir, a long way away | A church bell |
+
+- **The blaster** hums as it charges, from low to bright, and a bell says it is full.
+  A bolt that meets a wall pings off it.
+- **Spectres are heard where they are.** The nearest wisp flutters and the nearest
+  poltergeist moans, each to its own side and louder as it nears. A shade growls
+  before it charges, a bat flaps and squeaks before it dives. Those off the screen are
+  faint, and those far off are silent.
+- **Each spectre goes out with a sound of its own:** a wisp is snuffed, a shade
+  groans, a poltergeist wails, a bat squeaks. What a poltergeist throws breaks as
+  what it is: paper, glass or brass.
+- **Bosses:** the Duchess laments and the Regent rings like ice, louder as they lose
+  their strength. A bell tolls when the arena is sealed and when they fall, their
+  spells gather with a rising note, and the pillars land with a thud.
+- **Footfalls** keep time with the stride, one foot then the other, on stone, grass,
+  carpet or slate, on wood along a platform, and a creak a rung up a ladder.
+- **A hitstop** no longer leaves a hole: the continuous sounds hold through it.
+
+### The hunter
+
+- **Turning round** takes a tenth of a second, by way of facing you.
+- **Poses blend** into one another over a tenth of a second.
+- **Squash and stretch:** a stretch on the way up, a squash on landing, deeper for a
+  harder one.
+- **The blaster** comes up as a shot charges and goes down again afterwards. A shot
+  never waits for any of this: it points where you aim on the frame it is fired.
+- **Falling:** the hunter goes down over a third of a second instead of at once. In
+  Endless, where the rules stop with the last heart, the figure still falls to the
+  ground.
+- **A cleared stage:** the hunter walks into the gate's light and is gone.
+
+### How spectres go
+
+They used to vanish on the frame they were hit. Now each is seen out for a third to
+four fifths of a second, and can neither hurt nor be hurt while it goes:
+
+- a **wisp** is drawn up into nothing and its fire scatters;
+- a **shade's** robe sinks empty to the floor as the dark pours out of it;
+- a **poltergeist** is wrung out, spinning;
+- a **bat** tumbles to the ground.
+
+A spectre that is hit but not banished flinches away from the shot.
+
+### Camera
+
+- **Knocks:** a charged beam, a hard landing, a hit and a boss's rush each knock it
+  the way they push, and it springs back within a third of a second.
+- **Endings:** it eases in a little (7.5% of its distance) on a fallen hunter, a
+  dying boss and a cleared stage. Hearts, words and aiming follow it.
+- **Reduced motion:** no knocks and no easing in, and the rooftops' leaves drift
+  slowly.
+
+### Effects in the 3D world
+
+`games/spectre_hunter/effects3d.py`. Every flash is a real light that falls on the
+walls and whoever stands near.
+
+| Moment | Effect |
+|---|---|
+| Footfalls, leaps and landings | Dust in the colour of the place, more for a harder landing; blades of grass in the graveyard, drops of water in the vaults |
+| Turning at a run | Dust skids off the heel |
+| A bolt | A flare, sparks and a curl of lamp smoke; embers trail behind it, and sparks fly back off a wall |
+| Charging | Specks of light drawn into the blaster, amber to ice blue, and a ring when it is full |
+| The beam | A flare and a ring, light left hanging along its whole path, sparks and smoke where it ends |
+| A spectre banished | A ring and a flash in its own colour, with embers, dark smoke or scraps of wing |
+| A shade's charge | Dust off its hem and the dark streaming behind it; chips off the wall it hits |
+| What a poltergeist throws | A book's pages flutter down, a bottle bursts into glass, a candlestick throws sparks |
+| A loose slab | Grit falls from under it, then it goes down in pieces |
+| A lantern, a heart, a full lantern of oil | Light catches and rises |
+| The hunter hurt, fallen and back again | Sparks the way it is knocked; the last light of the lantern scatters; light gathers from the ground |
+| A boss's spells | Light drawn in as each gathers, a ring as orbs leave, dust and chips under each pillar, smoke as it vanishes and rushes |
+| A boss losing a third of itself, and banished | Rings that follow it, embers and a great flash; at the end three rings, sparks and a rain of light |
+
+- **What drifts in the air:** moths round the street lamps, fireflies over the graves,
+  dust in the manor's moonlight, leaves over the roofs, drips that ripple in the
+  vaults, and pale ash rising at the last. It is worked out from the time alone, in
+  one or two draws.
+- **The Particles setting** thins all of this. Rings and flashes, which tell you
+  something happened, stay.
+- **Engine window only:** the classic window's 2D bursts are switched off there.
+
+### Gamepad rumble
+
+- **Your own shots:** a tick for a bolt, a tap when the charge is full, a kick for the
+  beam.
+- **Your body:** landings, by how hard; a hit; a long one for a fall.
+- **The world:** a slab giving way, a lantern catching, a boss's rush and pillars, and
+  the longest of all when a boss is banished.
+
+### Fairness
+
+No rule, number or hit box changed. Sound, rumble, camera and effects use their own
+random numbers, so a daily challenge still plays the same in both windows. A new test
+plays a boss fight in both, with everything on, and compares every frame.
+
+### Performance
+
+- **CPU work:** the busiest scene tried is the Duchess with seven more spectres, sixteen
+  shots, a spectre banished ten times a second and a beam five times a second, so
+  about 400 specks, puffs and chips are in the air. It takes 11 ms of Python a frame
+  on the development machine (14 ms for one frame in twenty). The same scene without
+  the effects takes 9.4 ms.
+- **Draws:** each kind of particle is one draw, so all the effects add at most eight or
+  nine.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The loops are tested for
+  seams, level and offset, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/spectre_hunter_shots.py --feel`
+stages the moments above and saves the sheet at the top of this section.

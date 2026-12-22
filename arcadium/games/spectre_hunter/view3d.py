@@ -26,6 +26,7 @@ from . import levels as L
 from . import stage3d as S
 from .art3d import CAM_DIST, M
 from .cast3d import Cast
+from .effects3d import NEVER, Air, Effects
 from .hud3d import Hud
 from .surfaces3d import Surfaces
 
@@ -34,6 +35,10 @@ BACK_IN = 0.4                   # a fallen slab fades back in this many seconds 
 AMBER, ICE = (255, 200, 110), (200, 245, 255)
 SHADES = {"patrol": "walk", "wind": "wind", "charge": "charge", "stun": "stun"}
 GATHER = {"fan": 0.55, "ring": 0.7, "summon": 0.9, "rain": 0.9}          # seconds a boss's spell takes to gather
+PASSING = {"wisp": 0.32, "shade": 0.75, "poltergeist": 0.6, "bat": 0.8}    # seconds a spectre takes to go
+TURN, SETTLE = 0.12, 0.11       # seconds the hunter takes to turn round, and to move from one pose into the next
+PUSH = 0.075                    # how far in the camera eases for an ending, as a share of its distance
+STALE = 0.25                    # a moment nobody drew within this many seconds is forgotten
 
 
 class Kit:
@@ -119,6 +124,27 @@ class SpectreView:
         self.at = (16.0, 9.0)                           # where the camera is, in the world
         self.half_w = 16.0                              # half the width it shows, in metres
         self.last = None
+        self.fx3d = Effects(29, game.app.settings["particles"])
+        self.airs: dict = {}
+        self.fresh()
+
+    def fresh(self) -> None:
+        """A new world: nothing left over from the last one, and everyone standing still."""
+        self.fx3d.clear()
+        self.moments: list = []                         # what happened since the last frame: (when, what, where, how)
+        self.passing: list = []                         # spectres on their way out
+        self.struck: dict = {}                          # who was just hit: how long ago, and which way
+        self.owed: dict = {}                            # parts of an effect due from a steady stream (see _due)
+        self.jolt, self.jolt_v = [0.0, 0.0], [0.0, 0.0]     # the camera knocked aside, in metres, springing back
+        self.push = 0.0                                 # how far in it has eased, 0..1 of PUSH
+        self.squash, self.squash_v = 0.0, 0.0           # the hunter stretched (+) or squashed (-), springing back
+        self.way, self.turned = 0, 9.0                  # which way it faces, and seconds since it turned
+        self.kind, self.settled = "", 9.0               # its pose, and seconds since it changed
+        self.shown = self.before = None                 # its pieces as last drawn, and as they were before that change
+        self.raised, self.aimed = 0.0, 0.0              # how far the blaster is up, and where it last pointed
+        self.muzzle = (0.0, 0.0)
+        self.down_t = 0.0                               # seconds since the lantern went out
+        self.won_t = 0.0                                # seconds since the gate was reached
 
     # ------------------------------------------------------------------ stages, ready before they are needed
     def browse(self, first: int, unlocked: int) -> None:
@@ -169,32 +195,49 @@ class SpectreView:
         g = self.game
         return S.eye(g.m, g.cam.x, g.cam.y, self.aspect, self.base)
 
+    @property
+    def dist(self) -> float:
+        """How far the camera stands from the play line."""
+        return CAM_DIST * (1.0 - PUSH * self.push)
+
+    def half(self) -> tuple[float, float]:
+        """Half the width and height of the play line on screen, in metres."""
+        hw, hh = S.half_view(self.aspect)
+        k = self.dist / CAM_DIST
+        return hw * k, hh * k
+
     def project(self, px: float, py: float) -> tuple[float, float]:
         """Where a point of the game's map shows, in UI pixels."""
         x, y = self.world(px, py)
         w, h = self.ui_size
-        hw, hh = S.half_view(self.aspect)
+        hw, hh = self.half()
         return w / 2 * (1 + (x - self.at[0]) / hw), h / 2 * (1 - (y - self.at[1]) / hh)
 
     def pick(self, pos) -> tuple[float, float]:
         """The point of the game's map under a pointer (UI pixels)."""
         cx, cy = self.eye()
         w, h = self.ui_size
-        hw, hh = S.half_view(self.aspect)
+        hw, hh = self.half()
         x, y = cx + (2 * pos[0] / w - 1) * hw, cy + (1 - 2 * pos[1] / h) * hh
         return (x - self.base) * M, (self.game.m.rows - y) * M
 
     def _near(self, x: float, y: float, z: float = SHOT_Z) -> tuple[float, float, float]:
         """A point ``z`` nearer than the play line that shows exactly over (x, y) on it."""
-        k = (CAM_DIST - z) / CAM_DIST
+        k = 1.0 - z / self.dist
         return self.at[0] + (x - self.at[0]) * k, self.at[1] + (y - self.at[1]) * k, z
 
     # ------------------------------------------------------------------ frame
+    def _tick(self) -> float:
+        """The game's time since the last frame."""
+        t = self.game.time
+        dt = 1 / 60 if self.last is None else max(0.0, min(0.1, t - self.last))
+        self.last = t
+        return dt
+
     def draw(self, gfx) -> None:
         g = self.game
         self.ui_size = gfx.ui_size
-        dt = 1 / 60 if self.last is None else max(0.0, min(0.1, g.time - self.last))
-        self.last = g.time
+        dt = self._tick()
         if g.state == "select":
             self._idle()
             self.hud.select(gfx, dt)
@@ -206,6 +249,7 @@ class SpectreView:
                 return
         if g.over:
             self._next()
+        self._motion(dt)
         self._scene(gfx)
         if self.show_hud:
             self.hud.draw(gfx, dt)
@@ -214,20 +258,19 @@ class SpectreView:
         g, r = self.game, self.r
         self.stage = st = self.kit.look(self.place[0])
         self.cast = self.kit.cast()
-        cx, cy = self.eye()
-        sx, sy = g.shake.offset
-        self.at = cx, cy = cx - sx / M, cy + sy / M
+        self.at = cx, cy = self._look()
         self.half_w = S.half_view(self.aspect)[0]
         self._set(st)
         # everyone first: what they carry lights the stage
         self.groups: dict = {}
         self.loose: list = []
-        self.lights: list = []
+        self.lights: list = self.fx3d.lights()                      # first: the renderer takes so many and no more
         self._figures()
+        self._passing()
         frame = gfx.frame(4)
         frame.post = {**DEFAULT_POST, "bloom": 0.12, "threshold": 1.0, "vignette": 0.35, "contrast": 1.05, **st.look.post}
         lights = self.lights + st.lights(cx, g.time, self.lit, self.half_w)
-        r.begin(S.camera(self.aspect, cx, cy), st.env, lights=lights, fog=st.fog, time=g.time)
+        r.begin(S.camera(self.aspect, cx, cy, self.dist), st.env, lights=lights, fog=st.fog, time=g.time)
         st.draw(r, cx, cy, g.time, self.lit, gate_open=g.exit_open, half_w=self.half_w)
         self._floor(st, r)
         for part, mat, at, tints in self.groups.values():
@@ -237,6 +280,9 @@ class SpectreView:
                 r.draw_instanced(part, mat, at, tints)
         for part, mat, at, tint in self.loose:
             r.draw(part, mat, at, tint=tint)
+        self.airs.setdefault(st.look.theme, Air(st.look.theme)).draw(
+            r, self.cast, cx, g.time, self.half_w, S.GROUND, st.lamps, calm=g.reduced_motion)
+        self.fx3d.draw(r, self.cast)
         frame.begin()
         r.render(frame)
         frame.end(gfx.screen)
@@ -304,6 +350,276 @@ class SpectreView:
             ms.append(at @ m)
             tints.append(tint)
 
+    # ------------------------------------------------------------------ feel: moments, springs and what they leave
+    def fx(self, kind: str, x: float, y: float, **kw) -> None:
+        """Something happened at (x, y) in the game's pixels: it shows with the next frame."""
+        if kind == "banish":                                        # the spectre itself is gone by then
+            e = kw.pop("who")
+            kw.update(who=e.kind, state=getattr(e, "state", ""), clock=e.t, face=e.face, spin=getattr(e, "vx", 0.0),
+                      feet=self.world(0, e.b.y + e.b.h)[1] if e.kind == "shade" else None)
+        if "end" in kw:
+            kw["end"] = self.world(*kw["end"])
+        self.moments = [*self.moments[-63:], (self.game.time, kind, self.world(x, y), kw)]
+
+    def ground(self, x: float, y: float) -> float:
+        """The floor under a point of the world (or none for a long way)."""
+        m = self.game.m
+        c, r = int(x - self.base), int(m.rows - y)
+        for k in range(max(0, r), min(m.rows, r + 14)):
+            if m.kind_at(c, k) in ("solid", "platform"):
+                return float(m.rows - k)
+        return NEVER
+
+    def _kick(self, x: float, y: float) -> None:
+        """Knock the camera: metres a second, sprung back at once. Not under Reduced motion."""
+        if not self.game.reduced_motion:
+            self.jolt_v = [self.jolt_v[0] + x, self.jolt_v[1] + y]
+
+    def _due(self, key, rate: float, dt: float) -> int:
+        """How many parts of a steady effect, ``rate`` a second, are due this frame."""
+        owed = self.owed.get(key, self.rng.uniform(0.0, 1.0)) + rate * dt
+        self.owed[key] = owed % 1.0
+        return int(owed)
+
+    def _motion(self, dt: float) -> None:
+        """Play what happened since the last frame, then move everything that springs, drifts or fades."""
+        g, p = self.game, self.game.player
+        self.stage = self.kit.look(self.place[0])
+        now, self.moments = self.moments, []
+        for when, kind, (x, y), kw in now:
+            if g.time - when < STALE:
+                getattr(self, "_on_" + kind)(x, y, **kw)
+        if len(self.owed) > 200:
+            self.owed.clear()
+        self._streams(dt)
+        self.fx3d.update(dt)
+        # springs, in steps small enough to stay steady on a slow frame
+        n = max(1, math.ceil(dt / 0.008))
+        for _ in range(n):
+            h = dt / n
+            for i in (0, 1):
+                self.jolt_v[i] += (-620.0 * self.jolt[i] - 30.0 * self.jolt_v[i]) * h
+                self.jolt[i] += self.jolt_v[i] * h
+            self.squash_v += (-900.0 * self.squash - 34.0 * self.squash_v) * h
+            self.squash += self.squash_v * h
+        for ghost in self.passing:
+            ghost["t"] += dt
+        self.passing = [q for q in self.passing if q["t"] < PASSING[q["who"]]]
+        self.struck = {k: (t + dt, way) for k, (t, way) in self.struck.items() if t < 0.3}
+        ending = p.dead or (g.over and not g.endless) or (g.boss is not None and g.boss.dying > 0 and not g.boss.dead)
+        goal = 1.0 if ending and not g.reduced_motion else 0.0
+        self.push += (goal - self.push) * (1.0 - math.exp(-(2.2 if goal else 5.0) * dt))
+        self.down_t = self.down_t + dt if p.dead else 0.0
+        self.won_t = self.won_t + dt if g.over and not p.dead else 0.0
+        # the hunter's turn, its change of pose and the blaster coming up and going down
+        self.turned += dt
+        self.settled += dt
+        if p.facing != self.way:
+            self.way, self.turned = p.facing, (0.0 if self.way else 9.0)
+        busy = p.dead or p.on_ladder
+        if (p.aim_t > 0 or p.holding) and not busy:
+            self.aimed = -p.aim
+            self.raised = 1.0 if p.kick > 0.6 else min(1.0, self.raised + dt / 0.07)      # up at once for a shot
+        else:
+            self.raised = max(0.0, self.raised - dt / 0.16)
+
+    def _look(self) -> tuple[float, float]:
+        """The middle of the picture: the classic camera's, with the shake, the knocks and the easing in."""
+        g = self.game
+        cx, cy = self.eye()
+        sx, sy = g.shake.offset
+        if self.push > 0.001:                                        # towards whoever it is about
+            who = g.boss if g.boss is not None and g.boss.dying > 0 and not g.player.dead else g.player
+            x, y = self.world(who.cx, who.cy)
+            k = 0.16 * self.push
+            cx, cy = cx + (x - cx) * k, cy + (y - cy) * k
+        return cx - sx / M + self.jolt[0], cy + sy / M + self.jolt[1]
+
+    def _streams(self, dt: float) -> None:
+        """The effects that go on for as long as something does."""
+        g, fx, p = self.game, self.fx3d, self.game.player
+        near = self.half_w + 1
+        cx = self.at[0]
+        for b in g.bolts:
+            x, y = self.world(b.x, b.y)
+            for _ in range(self._due("trail", 55.0, dt)):
+                fx.trail(x, y, b.vx, -b.vy, b.big)
+        x, y = self.world(p.cx, p.feet)
+        if not p.dead and not g.over:
+            if 0.1 < p.charge < 1.0:
+                for _ in range(self._due("gather", 42.0, dt)):
+                    fx.gather(*self.muzzle, p.charge)
+            if g.radiant > 0:
+                for _ in range(self._due("shimmer", 16.0, dt)):
+                    fx.shimmer(x, y)
+            if p.b.on_ground and p.b.vx * p.facing < -120:            # still sliding the way it was going
+                for _ in range(self._due("skid", 34.0, dt)):
+                    fx.skid(x, y, g.theme, math.copysign(1.0, p.b.vx))
+        for e in g.enemies:
+            ex, ey = self.world(e.cx, e.cy)
+            if abs(ex - cx) > near and e.kind != "boss":
+                continue
+            if e.kind == "shade" and e.state == "charge":
+                for _ in range(self._due("heels", 34.0, dt)):
+                    fx.heels(ex, self.world(0, e.b.y + e.b.h)[1], e.dir, g.theme)
+            elif e.kind == "wisp":
+                for _ in range(self._due("wisp", 7.0, dt)):
+                    fx.ember(ex - 0.15 * e.face, ey + 0.25, 1, (90, 190, 255), 0.5, 3.4, 0.1, 0.7, rise=0.9)
+            elif e.kind == "boss" and not e.dying:
+                rim = self.kit.cast().bosses[e.kind_name].SPEC[e.kind_name]["rim"]
+                if e.state in GATHER and e.st < GATHER[e.state]:
+                    for _ in range(self._due("spell", 60.0, dt)):
+                        fx.draw_in(ex, ey, 2.6, rim)
+                elif e.state == "dashing":
+                    for _ in range(self._due("rush", 60.0, dt)):
+                        fx.rush(ex, ey, 1 if e.vel_x > 0 else -1, rim)
+        stone = self.stage.look.side[1]
+        for (c, row), _k in g.crumble.items():
+            for _ in range(self._due(("grains", c, row), 26.0, dt)):
+                fx.grains(c + self.base + 0.5, g.m.rows - row - 0.5, stone)
+        if g.seal_cells and g.boss is not None:
+            for _ in range(self._due("seal", 22.0, dt)):
+                c, row = g.seal_cells[int(self.rng.integers(len(g.seal_cells)))]
+                fx.ember(c + self.base + 0.5, g.m.rows - row - 0.5, 1, g.boss.spec["col"], 0.8, 4.5, 0.2, 0.8)
+
+    # what the view makes of each moment (see SpectreHunter.fx); (x, y) is where it happened, in the world
+    def _on_shoot(self, x, y, aim, big, **_kw) -> None:
+        self.fx3d.shoot(x, y, -aim, big)
+        self._kick(-math.cos(aim) * 1.2, math.sin(aim) * 1.2)
+
+    def _on_ping(self, x, y, vx, vy, **_kw) -> None:
+        self.fx3d.ping(x, y, math.atan2(-vy, vx), self.ground(x - 0.2 * np.sign(vx), y))
+
+    def _on_ready(self, x, y, **_kw) -> None:
+        self.fx3d.ready(x, y)
+
+    def _on_beam(self, x, y, end, aim, **_kw) -> None:
+        self.fx3d.beam((x, y), end)
+        self._kick(-math.cos(aim) * 7.0, math.sin(aim) * 7.0)
+
+    def _on_step(self, x, y, force, way, **_kw) -> None:
+        self.fx3d.step(x, y, self.game.theme, force, way)
+
+    def _on_leap(self, x, y, **_kw) -> None:
+        self.fx3d.leap(x, y, self.game.theme)
+        self.squash_v += 3.4
+
+    def _on_land(self, x, y, force, **_kw) -> None:
+        self.fx3d.land(x, y, self.game.theme, force)
+        self.squash_v -= 2.6 + 3.4 * force
+        self._kick(0.0, -6.0 * force)
+
+    def _on_hurt(self, x, y, way, **_kw) -> None:
+        self.fx3d.hurt(x, y, way)
+        self._kick(6.0 * way, 2.0)
+
+    def _on_fallen(self, x, y, **_kw) -> None:
+        self.fx3d.fallen(x, y)
+
+    def _on_rekindle(self, x, y, **_kw) -> None:
+        self.fx3d.rekindle(x, y)
+
+    def _on_mote(self, x, y, **_kw) -> None:
+        self.fx3d.mote(x, y)
+
+    def _on_radiant(self, x, y, **_kw) -> None:
+        self.fx3d.radiant(x, y)
+
+    def _on_heart(self, x, y, **_kw) -> None:
+        self.fx3d.heart(x, y)
+
+    def _on_lantern(self, x, y, **_kw) -> None:
+        self.fx3d.lantern(x, y)
+
+    def _on_won(self, x, y, **_kw) -> None:
+        self.fx3d.won(*((self.stage.gate_at[0], self.stage.gate_at[1] + 1.4) if self.stage.gate_at else (x, y)))
+
+    def _on_hit(self, x, y, who, way, **_kw) -> None:
+        colour = who.spec["col"] if who.kind == "boss" else (255, 226, 170)
+        self.fx3d.hit(x - 0.8 * who.hw / M * way, y, way, colour)
+        self.struck[id(who)] = (0.0, way)
+
+    def _on_banish(self, x, y, who, **kw) -> None:
+        if who not in PASSING:
+            return
+        self.fx3d.banish(who, x, y, self.ground(x, y))
+        self.passing = [*self.passing[-15:], dict(kw, who=who, x=x, y=y, t=0.0, pieces=None)]
+
+    def _on_broken(self, x, y, thing, **_kw) -> None:
+        if thing is None:
+            self.fx3d.orb(x, y)
+        else:
+            self.fx3d.smash(thing, x, y, self.ground(x, y + 0.5))
+
+    def _on_slam(self, x, y, way, **_kw) -> None:
+        self.fx3d.slam(x, y, way, self.stage.look.side[1], self.ground(x, y))
+        self._kick(4.0 * way, 0.0)
+
+    def _on_summon(self, x, y, **_kw) -> None:
+        self.fx3d.summon(x, y)
+
+    def _on_volley(self, x, y, col, **_kw) -> None:
+        self.fx3d.volley(x, y, col)
+
+    def _on_strike(self, x, y, **_kw) -> None:
+        self.fx3d.strike(x, y, self.stage.look.side[1])
+        self._kick(0.0, -1.0)
+
+    def _on_vanish(self, x, y, col, **_kw) -> None:
+        self.fx3d.vanish(x, y, col)
+
+    def _on_rush(self, x, y, way, **_kw) -> None:
+        self._kick(5.0 * way, 0.0)
+
+    def _on_seal(self, x, y, col, **_kw) -> None:
+        self.fx3d.volley(x, y, col)
+        self._kick(0.0, -5.0)
+
+    def _on_awaken(self, x, y, col, **_kw) -> None:
+        boss = self.game.boss
+        self.fx3d.awaken(x, y, col, who=lambda: self.world(boss.cx, boss.cy))
+        self._kick(0.0, 8.0)
+
+    def _on_crack(self, x, y, col, **_kw) -> None:
+        self.fx3d.crack(x, y, col)
+
+    def _on_finale(self, x, y, col, **_kw) -> None:
+        self.fx3d.finale(x, y, col)
+        self._kick(0.0, -10.0)
+
+    def _on_cave_in(self, x, y, **_kw) -> None:
+        self.fx3d.cave_in(x, y, self.stage.look.side[1])
+
+    def _passing(self) -> None:
+        """Banished spectres, seen out: a wisp drawn up into nothing, a shade's robe sinking empty to the floor, a
+        poltergeist wrung out, a bat tumbling down."""
+        cast = self.cast
+        for q in self.passing:
+            who, t = q["who"], q["t"]
+            k = t / PASSING[who]
+            if q["pieces"] is None:
+                face, clock = q["face"], q["clock"]
+                q["pieces"] = (cast.wisp.pose(clock, face, 1.0) if who == "wisp" else
+                               cast.shade.pose("stun", clock, face, 0.0) if who == "shade" else
+                               cast.poltergeist.pose("throw", clock, face, 0.6) if who == "poltergeist" else
+                               cast.bat.pose(clock, face, 15.0, 1.0, 0.0))
+            x, y = q["x"], q["y"]
+            fade = 1.0 - k * k
+            if who == "wisp":
+                shape = m3.translate(0, 0.5 * k, 0) @ m3.scale(1 - 0.9 * k, 1 + 1.3 * k, 1 - 0.9 * k)
+            elif who == "shade":
+                y = q["feet"]
+                shape = m3.scale(1 + 0.45 * k, max(0.06, 1 - 0.94 * k ** 1.5), 1 + 0.45 * k)
+            elif who == "poltergeist":
+                thin = 1 - 0.8 * k ** 0.8
+                shape = m3.translate(0, 0.7 * k * k, 0) @ m3.rotate_y(13.0 * k * k) @ m3.scale(thin, 1 + 1.1 * k, thin)
+            else:
+                y += 1.6 * t - 13.0 * t * t
+                x += max(-3.0, min(3.0, q["spin"] / M * 0.3)) * t
+                y = max(y, self.ground(q["x"], q["y"]) + 0.12)
+                shape = m3.rotate_z(-8.0 * t * q["face"])
+            self.put(q["pieces"], x, y, max(0.0, fade), shape)
+
     def light(self, x: float, y: float, z: float, colour, strength: float, reach: float) -> None:
         self.lights.append(PointLight((x, y, z), colour, strength, reach))
 
@@ -329,7 +645,7 @@ class SpectreView:
             x, y = self.world(e.cx, e.cy)
             if e.kind == "boss":
                 self._boss(e, x, y)
-            elif abs(x - cx) < near:
+            elif abs(x - cx) < near and not e.dead:                 # one just banished is seen out by _passing
                 getattr(self, "_" + e.kind)(e, x, y)
         for s in g.eshots:
             x, y = self.world(s.x, s.y)
@@ -355,13 +671,44 @@ class SpectreView:
         kind, _frame = p.pose()
         busy = kind in ("dead", "climb", "hurt")
         radiant = g.radiant > 0
-        aim = -p.aim if (p.aim_t > 0 or p.holding) and not busy else None
-        pieces = cast.hunter.pose(kind, p.anim / 8 if kind == "run" else g.time, facing=p.facing, aim=aim,
+        there = 1.0
+        clock = p.anim / 8 if kind == "run" else g.time
+        if self.won_t > 0:                                          # into the light of the gate
+            k = min(1.0, self.won_t / 0.9)
+            there = 1.0 - k ** 3
+            if self.stage.gate_at is not None:
+                x += (self.stage.gate_at[0] - x) * (k * (2 - k))
+                y += (self.stage.gate_at[1] - y) * min(1.0, 3 * k)
+            kind, busy, clock = "run", False, p.anim / 8 + 1.7 * self.won_t
+        if kind == "dead" and g.over:                               # the rules stop with an Endless run: it still falls
+            y = max(y + 10.75 * self.down_t - 28.75 * self.down_t ** 2, self.ground(x, y))
+        aim = self.aimed if self.raised > 0 and not busy else None
+        pieces = cast.hunter.pose(kind, clock, facing=p.facing, aim=aim, raised=_smooth(self.raised),
                                   speed=min(1.2, abs(p.b.vx) / 292.0), vy=-p.b.vy / M, charge=p.charge,
-                                  oil=1.0 if radiant else g.oil / 100, kick=p.kick, climb=p.anim * 0.3)
-        k = p.land_t / 0.12 if kind in ("idle", "run") else 0.0
+                                  oil=1.0 if radiant else g.oil / 100, kick=p.kick, climb=p.anim * 0.3,
+                                  fallen=_smooth(self.down_t / 0.4))
+        if kind != self.kind:                                       # move into a new pose from wherever it was
+            self.before, self.settled = (self.shown if self.kind else None), 0.0
+            self.kind = kind
+        if self.before is not None and self.settled < SETTLE and len(self.before) == len(pieces):
+            mats = morph(self.before, np.array([q[2] for q in pieces]), _smooth(self.settled / SETTLE))
+            pieces = [(part, mat, at, tint) for (part, mat, _at, tint), at in zip(pieces, mats, strict=True)]
+            self.shown = mats
+        else:
+            self.shown = np.array([q[2] for q in pieces])
+        shape = None
+        if abs(self.squash) > 0.002:
+            shape = m3.scale(1 - 0.5 * self.squash, 1 + self.squash, 1 - 0.5 * self.squash)
+        if self.turned < TURN and p.kick < 0.6 and kind not in ("climb", "dead"):
+            # round the short way, towards you; a shot fired as it turns points where it should at once
+            spin = m3.rotate_y(-p.facing * (math.pi - 1.0) * (1.0 - _smooth(self.turned / TURN)))
+            shape = spin if shape is None else shape @ spin
         blink = p.inv > 0 and not p.dead and int(p.inv * 14) % 2 == 0
-        self.put(pieces, x, y, fade=0.5 if blink else 1.0, shape=m3.scale(1 + 0.1 * k, 1 - 0.08 * k, 1 + 0.1 * k) if k else None)
+        self.put(pieces, x, y, fade=(0.5 if blink else 1.0) * there, shape=shape)
+        mx, my, mz = cast.hunter.muzzle()
+        self.muzzle = (x + mx, y + my)
+        if there < 0.5:
+            return
         if radiant:
             self.put(cast.halo(x, y + 0.85, 1.9, (255, 196, 96), 0.3 + 0.08 * math.sin(g.time * 9)))
         if kind == "dead":
@@ -372,12 +719,11 @@ class SpectreView:
         self.light(x + gun[0] + ahead, y + gun[1] + 0.1, 1.9, (255, 206, 150), 5.0 + 10 * p.charge + 5 * radiant,
                    7.0 + 3 * p.charge)
         if p.charge > 0.05 and not busy:
-            mx, my, mz = cast.hunter.muzzle()
             colour = tuple(a + (b - a) * p.charge for a, b in zip(AMBER, ICE, strict=True))
             self.put(cast.halo(x + mx, y + my, 0.3 + 0.55 * p.charge, colour, 0.5 + 0.9 * p.charge, z=mz + 0.1))
 
     def _wisp(self, e, x: float, y: float) -> None:
-        self.put(self.cast.wisp.pose(e.t, e.face, float(e.flash > 0)), x, y)
+        self.put(self.cast.wisp.pose(e.t, e.face, float(e.flash > 0)), x, y, shape=self.flinch(e, 0.4))
         self.put(self.cast.halo(x, y, 1.5, (70, 170, 255), 0.45))
         self.light(x, y, 0.9, (110, 200, 255), 9.0, 6.5)
 
@@ -385,7 +731,7 @@ class SpectreView:
         cast = self.cast
         feet = self.world(0, e.b.y + e.b.h)[1]
         kind = SHADES[e.state]
-        self.put(cast.shade.pose(kind, e.t, e.face, float(e.flash > 0)), x, feet)
+        self.put(cast.shade.pose(kind, e.t, e.face, float(e.flash > 0)), x, feet, shape=self.flinch(e, 0.12))
         eye = cast.shade.EYES[kind]
         hot = kind in ("wind", "charge")
         self.light(x + e.face * 0.6, feet + 1.3, 0.8, eye, 6.0 if hot else 2.0, 4.0)
@@ -409,7 +755,8 @@ class SpectreView:
 
     def _poltergeist(self, e, x: float, y: float) -> None:
         fade = 0.32 if e.phased else 1.0
-        self.put(self.cast.poltergeist.pose(e.state, e.t, e.face, float(e.flash > 0), e.thing), x, y, fade)
+        self.put(self.cast.poltergeist.pose(e.state, e.t, e.face, float(e.flash > 0), e.thing), x, y, fade,
+                 self.flinch(e, 0.3))
         self.put(self.cast.halo(x, y, 1.4, (150, 110, 255), 0.3 * fade))
         self.light(x, y + 0.3, 1.1, (176, 130, 255), 6.0 * fade, 5.0)
         if e.state == "wind":                                       # what it holds up shines, so you see it coming
@@ -417,7 +764,7 @@ class SpectreView:
 
     def _bat(self, e, x: float, y: float) -> None:
         dive = min(1.0, e.st / 0.12) if e.state == "dive" else max(0.0, 1 - e.st / 0.2) if e.state == "rise" else 0.0
-        self.put(self.cast.bat.pose(e.t, e.face, 15.0, float(e.flash > 0), dive), x, y)
+        self.put(self.cast.bat.pose(e.t, e.face, 15.0, float(e.flash > 0), dive), x, y, shape=self.flinch(e, 0.6))
         self.put(self.cast.halo(x, y, 0.8, (255, 80, 150), 0.22))
 
     def _boss(self, e, x: float, y: float) -> None:
@@ -449,10 +796,15 @@ class SpectreView:
         elif e.state in ("reappear", "dashing"):
             kind = "dash"
         boss = cast.bosses[e.kind_name]
-        self.put(boss.pose(kind, e.t, e.face, wind, float(e.flash > 0)), x, y, fade)
+        self.put(boss.pose(kind, e.t, e.face, wind, float(e.flash > 0)), x, y, fade, self.flinch(e, 0.05))
         rim = boss.SPEC[e.kind_name]["rim"]
         self.put(cast.halo(x, y, 3.4 + 0.8 * wind, rim, (0.24 + 0.3 * wind) * fade, z=-1.2))
         self.light(x + e.face * 1.5, y + 1.6, 3.0, rim, (18.0 + 16.0 * wind) * fade, 10.0)
+
+    def flinch(self, e, most: float):
+        """A spectre just struck rocks back: its shape, or None."""
+        t, way = self.struck.get(id(e), (9.0, 1))
+        return m3.rotate_z(-way * most * math.exp(-13.0 * t)) if t < 0.3 else None
 
     # ------------------------------------------------------------------ tidying up
     def release(self) -> None:
@@ -460,3 +812,27 @@ class SpectreView:
             self.course.release()
             self.course = None
         self.hud.release()
+
+
+def _smooth(k: float) -> float:
+    k = max(0.0, min(1.0, k))
+    return k * k * (3.0 - 2.0 * k)
+
+
+def morph(a: np.ndarray, b: np.ndarray, k: float) -> np.ndarray:
+    """Matrices part of the way (``k`` 0..1) from ``a`` to ``b``: places and sizes in a straight line, turns kept
+    square so that nothing shears. A piece turned right round goes straight to ``b``."""
+    m = a + (b - a) * k
+    size = np.linalg.norm(a[:, :3, :3], axis=1) * (1 - k) + np.linalg.norm(b[:, :3, :3], axis=1) * k
+    x, y = m[:, :3, 0], m[:, :3, 1]
+    nx = np.linalg.norm(x, axis=1, keepdims=True)
+    x = x / np.maximum(nx, 1e-9)
+    y = y - x * (x * y).sum(axis=1, keepdims=True)
+    ny = np.linalg.norm(y, axis=1, keepdims=True)
+    y = y / np.maximum(ny, 1e-9)
+    z = np.cross(x, y) * np.sign(np.linalg.det(b[:, :3, :3]))[:, None]
+    out = m.copy()
+    out[:, :3, 0], out[:, :3, 1], out[:, :3, 2] = x * size[:, :1], y * size[:, 1:2], z * size[:, 2:]
+    lost = (nx[:, 0] < 0.25 * size[:, 0]) | (ny[:, 0] < 0.25 * size[:, 1])
+    out[lost, :3, :3] = b[lost, :3, :3]
+    return out
