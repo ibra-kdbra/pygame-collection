@@ -195,4 +195,9 @@ Progress is recorded below as each phase lands.
   - **Review fixes:** the sector bonus reaches the score at once, the drive sound holds through the crash's freeze-frame, and points slide in beside the score, clear of the banner.
 
   **Hyperdrive is the second game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Dune Runner, phase 1 (Direction)**: [remakes/dune-runner.md](remakes/dune-runner.md).
+  - A target frame, four times of day, a cast lineup and a mood board rendered by the engine (`tools/demos/dune_runner_target.py`, `tools/demos/dune_runner_moodboard.py`).
+  - Art made in code (`games/dune_runner/art3d.py`): a low-poly fox posed in code, sandstone spires, cacti, drones, sinkholes cut into the run, dunes, buttes and seamless sand. Every obstacle is its classic sprite's size, and the fox fills its hit box.
+
+  Tests: `tests/test_dune_runner_art.py`.
 
