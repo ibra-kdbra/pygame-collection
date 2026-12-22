@@ -21,6 +21,7 @@ from ...engine.renderer3d import Camera, Fog, PointLight, Renderer3D
 from ...gfx.particles import COLOR, END, KIND, LIFE, MAX, SIZE, VX, VY, X, Y
 from .art3d import Art, lin, sector_for
 from .effects3d import Effects
+from .game import NEAR_GAP, SHIP_HX
 from .hud3d import Hud
 
 CLASSIC = (1280, 720)
@@ -77,7 +78,8 @@ class HyperView:
             self.fov_kick += 5.0 * calm
         elif kind == "near":
             side, close = kw["side"], kw["close"]
-            self.fx3d.near(g.x, side, kw["colour"], close)
+            gap = (1.0 - close) * NEAR_GAP                       # the block's face is this far beyond the hull
+            self.fx3d.near(g.x, side, kw["colour"], close, face=g.x + side * (SHIP_HX + gap))
             self.fov_kick += (1.5 + 2.0 * close) * calm
             self.tilt[1] += side * (0.6 + 0.8 * close) * calm       # the wing on the block's side lifts away
         elif kind == "wall":

@@ -91,7 +91,7 @@ def test_scoring_is_unchanged(app):
     before = g.bonus
     g._new_sector()
     assert g.bonus - before == 150 and g.sector == 1 and g.pal_to == 1
-    assert g.score == int(g.dist * 0.5) + g.bonus - 150
+    assert g.score == int(g.dist * 0.5) + g.bonus          # the sector bonus counts at once
 
 
 def test_ship_model_matches_the_hit_box():
@@ -541,3 +541,82 @@ def test_launcher_art_is_the_rendered_cover(app, monkeypatch):
     b = pygame.surfarray.array3d(drawn).astype(int)
     assert np.abs(a - b).mean() > 10
     covers.CACHE.clear()
+
+
+# ---------------------------------------------------------------- playtest: fairness, gates and review fixes
+def _playtest_tool():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("hyperdrive_playtest",
+                                                  Path(__file__).parents[1] / "tools" / "hyperdrive_playtest.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_escape_check_tells_impossible_from_possible():
+    """The playtest's fairness check: every way of steering, with the game's own physics."""
+    pt = _playtest_tool()
+
+    def escapes(obs, v=30.0):
+        n = 120
+        dists = [i * v * pt.DT for i in range(1, n)]
+        return pt.escapable(hd, obs, 0.0, 0.0, dists, [i * pt.DT for i in range(1, n)], [v] * (n - 1),
+                            max(o.d + o.hz for o in obs) + 1.3)
+
+    assert not escapes([hd.Obs("bar", 0.0, 10.0, 9.8, 0.8, 2.0, 0, 1)])                 # a wall with no gap
+    assert escapes([hd.Obs("cube", 0.0, 10.0, 0.9, 0.85, 1.7, 0, 2)])                   # a block, in time
+    assert not escapes([hd.Obs("cube", 0.0, 3.0, 0.9, 0.85, 1.7, 0, 3)])                # too late to dodge
+    far, near = [], []
+    for d, out in ((60.0, far), (20.0, near)):                                         # a gap 6 m to the right
+        out += [hd.Obs("bar", (-9.8 + 4.5) / 2, d, (4.5 + 9.8) / 2, 0.8, 2.0, 0, 4),
+                hd.Obs("bar", (7.5 + 9.8) / 2, d, (9.8 - 7.5) / 2, 0.8, 2.0, 0, 4)]
+    assert escapes(far, 40.0) and not escapes(near, 40.0)
+
+
+def test_moving_gates_start_easy_whenever_they_first_come(app):
+    for mode, first in (("Normal", 120.0), ("Insane", 60.0)):
+        g = _classic(app, mode)
+        g.v = 40.0
+        g.run_time = first
+        g.obs.clear()
+        g._pat_gate(500.0, 40.0)
+        gate = g.obs[0].gate
+        assert gate["w"] == pytest.approx(5.4) and gate["sp"] == pytest.approx(1.7)      # the widest and slowest
+        g.run_time = first + 60.0
+        g.obs.clear()
+        g._pat_gate(500.0, 40.0)
+        assert g.obs[0].gate["w"] == pytest.approx(5.0) and g.obs[0].gate["sp"] == pytest.approx(2.05)
+        g.run_time = first + 500.0
+        g.obs.clear()
+        g._pat_gate(500.0, 40.0)
+        assert g.obs[0].gate["w"] == pytest.approx(4.6) and g.obs[0].gate["sp"] == pytest.approx(2.4)
+
+
+def test_the_drive_keeps_playing_through_the_crash_freeze(app):
+    _mixer(app)
+    g = _classic(app)
+    g._begin()
+    app.step(10)
+    g.obs.append(hd.Obs("cube", g.x, g.dist + 1.5, 0.9, 0.85, 1.7, 0, 99))
+    app.step(1)
+    assert g.dead and g.frozen
+    for _ in range(3):                                  # frozen frames: the loops are still asked for, not cut
+        app.step(1)
+        assert any(k.startswith("hd_drive") for k in app.audio.loops_playing())
+    app.audio.stop_all()
+
+
+def test_near_miss_sparks_fly_off_the_block_face(engine_app):
+    g = _engine_game(engine_app)
+    fx = g.view.fx3d
+    g._begin()
+    engine_app.step(2)
+    fx.clear()
+    g._near_miss(hd.Obs("cube", g.x + 0.58 + 0.3 + 0.9, g.dist, 0.9, 0.85, 1.7, 0, 90), 1, 0.3)
+    idx = fx.sparks.alive
+    face = g.x + hd.SHIP_HX + 0.3
+    assert len(idx) >= 8
+    assert abs(float(fx.sparks.pos[idx, 0].mean()) - face) < 0.15        # where the wing meets the block
+    assert float(fx.sparks.vel[idx, 0].mean()) < 0                       # and away from it

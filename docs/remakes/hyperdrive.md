@@ -1,8 +1,8 @@
 # Hyperdrive remake
 
-**Phase 4 of 5 (Interface), for review.** Phases 1 to 3 (Direction, Rebuild,
-Feel) are approved; Interface is described in [Phase 4](#phase-4-interface) at
-the end. See
+**All five phases are done.** Phases 1 to 4 (Direction, Rebuild, Feel,
+Interface) are approved; phase 5 (Playtest) is ready for final review (see
+[Playtest](#phase-5-playtest) at the end). See
 [ENGINE.md](../ENGINE.md) for how every remake runs, and
 [neon-highway.md](neon-highway.md) for the first remake done this way.
 
@@ -367,7 +367,7 @@ moves rather than switching on and off.
 | Part | What it shows and how it moves |
 |---|---|
 | Sector card (top left) | The sector, its world and its pattern, with a bar that fills over the sector's thirty seconds. In the last five seconds it names the next world. When the sector is done, the bar flashes full and starts again, and the new world's name slides in. |
-| Score (top centre) | Counts up. Points arrive as chips below it ("+20" in the block's colour, "+10" for an orb, "+150" for a sector) that rise into it, and it pops as each lands. Once you beat your best it turns gold and says so. |
+| Score (top centre) | Counts up. Points arrive as chips that slide in beside it ("+20" in the block's colour, "+10" for an orb, "+150" for a sector), and it pops as each lands. Once you beat your best it turns gold and says so. (The chips were below the score until the playtest found they could sit under the sector banner.) |
 | Near misses (top right) | The count pops on each one. The chain pill bounces as the chain grows, and a line inside it drains as the chain's 2.5 seconds run out. From five in a row it turns gold and reads "Knife edge", like the trophy. |
 | Notes (under the chain) | "Boost", "Knife edge" and "New best" slide in and fade. The orbs taken sit below them. |
 | Speed (bottom right) | An arc that fills with speed; its last segments are only reached under boost and flare while it lasts. The boost meter under the speed drains as the boost runs out. |
@@ -402,3 +402,115 @@ moves rather than switching on and off.
 
 `python tools/hyperdrive_shots.py --interface` stages each moment above and saves
 the sheet at the top of this section.
+
+## Phase 5: Playtest
+
+### How it was measured
+
+`tools/hyperdrive_playtest.py` flies the real game logic with bot pilots at
+three levels of skill:
+
+| Pilot | Reacts in | Plans ahead | Moving gates | Aims within | Keeps from blocks |
+|---|---|---|---|---|---|
+| Expert | 0.15 s | 100 m, every row | Leads them exactly | 8 cm | 15 cm (scrapes for near misses) |
+| Average | 0.3 s | 60 m, two rows | Leads them 70 % of the way | 25 cm | 35 cm, prefers the middle |
+| Novice | 0.5 s | 50 m, two rows | Steers for where the gap is now | 45 cm | 60 cm, keeps to the middle |
+
+They steer like a keyboard player: left, right or nothing. Each plays Normal and
+Insane 16 times, up to 330 s a run. The rules are the same in both windows, so
+one set of runs covers both. The full tables are in
+[hyperdrive-playtest.md](hyperdrive-playtest.md).
+
+**Fairness is checked exactly, not by a bot.** After every crash the tool tries
+every way of steering, from the moment the fatal hazard rose into sight, with the
+game's own sideways physics and collision test. If no way out existed, the game
+made an impossible situation. Tests check that this search refuses a wall with no
+gap, a block too close to dodge and a gap too far to reach, and allows the same
+cases with room.
+
+### What it found, and what changed
+
+1. **Every crash was avoidable.** None of the 79 crashes was unavoidable. From
+   the moment a hazard rose into sight, a player had at least 1.2 s on Normal and
+   0.7 s on Insane before the last way out closed. Most had 1.3 to 1.8 s.
+   Pattern placement needs no change.
+2. **Moving gates came at their hardest.** A gate's gap narrowed and sped up with
+   the run's clock from its start. On Normal the first gates come two minutes in,
+   so they arrived already at their narrowest and fastest; on Insane they arrived
+   half-way there.
+   - **Measured:** a pilot who steers for where the gap is now, rather than where
+     it will be, crashed at 50 of every 100 gates. Every other pattern was under 1
+     in 100. 15 of 16 such runs ended at a gate.
+   - **Change (both windows):** gates now narrow and speed up over two minutes
+     from the first gate, so they arrive at their widest (5.4 m) and slowest.
+   - **Result:** that pilot's gate crashes fell from 50 to 14 in 100, and it flies
+     6.0 km instead of 4.9. Pilots who lead the gates stayed at about 1 crash in
+     100 gates or fewer. Slowing the first gates even more barely helped: leading
+     a gate is the skill it tests, so its speeds are kept.
+3. **How the ship meets the blocks.**
+   - **Crashes match what you see.** A crash registers at most one frame after the
+     hull visibly enters a block. When it comes first, it is at most 18 cm early,
+     less than one frame of travel at that speed. The slim nose that runs past the
+     hit box makes no visible difference. Collision is unchanged.
+   - **The wings pass into blocks on near misses.** On a typical near miss the
+     wing tip is 0.4 to 0.7 m inside the block for about three frames (at most
+     0.86 m). The wings keep their length, because they mark the near-miss line.
+     The near-miss sparks used to come from the wing tip, inside the block,
+     flying further in, so they were hidden. They now fly off the block's face
+     where the wing meets it, away from the block, with a flash that lights that
+     face. That reads as the wing scraping the block.
+4. **Difficulty.**
+   - **Normal:** the novice reaches sector 4. The expert and average pilots reach
+     sector 11 or 12, and half their runs were still flying when the 330 s ran out.
+     Normal stops getting harder about two minutes in (top cruise speed at 117 s,
+     the tightest spacing at 95 s), so a steady player can fly on. This is the
+     balance the game already had, so it is kept; human playtesting can decide
+     whether it needs a later ramp.
+   - **Insane:** runs end in sector 2 or 3 (median) for every pilot; the expert
+     usually reaches sector 3, the "Past the limit" trophy.
+
+### Fixed in the final review
+
+An independent review of the new code found these, now fixed and covered by
+tests:
+- **The score dipped for a frame at each sector change.** The 150-point sector
+  bonus reached the score only on the next frame. A crash in that same frame
+  would have recorded a score 150 too low, in both windows.
+- **The drive could restart with a click after a crash.** The crash's
+  freeze-frame stopped refreshing the continuous sounds, which then faded and
+  started again. They are kept through it.
+- **Points could hide under the sector banner.** The chips now slide into the
+  score from beside it, clear of the banner.
+- **The pointer's first frame** used the classic window's width.
+
+The review found no problem with random numbers (a daily challenge plays the
+same in both windows), with freeing GPU resources, with sector wrap-around, or
+with the modules shared with Neon Highway.
+
+### Frame cost
+
+On the development machine, without a profiler, the CPU work of one frame:
+
+| Work per frame | Time |
+|---|---|
+| Hazards, orbs, streaks and wreck | 0.5–0.8 ms |
+| Scenery (most in Ice Storm, with 70 crystals) | 0.1–1.0 ms |
+| Ship, effects and camera | 0.4–0.6 ms |
+| HUD | 0.7–1.0 ms |
+| Game logic | 0.1 ms |
+| The renderer's own Python (about 25 draws) | about 1–2 ms (estimated from Neon Highway's ~70 draws) |
+
+That is about 3 to 5 ms of CPU a frame, which leaves plenty of room for 60 fps
+on a desktop GPU. The development machine has no GPU: its software renderer
+needs about 200 ms a frame at 1920x1080, so the 60 fps target still has to be
+confirmed on real hardware.
+
+### Status against the Rebuild criteria
+
+| Criterion | Status |
+|---|---|
+| Both modes playable end to end on the engine: start, sectors, crashes, results, daily challenges, trophies, saves | Done; covered by tests |
+| All five sectors look like their mood-board frames, with a smooth change | Done; see the Rebuild sheet |
+| Fair hits: a crash when the ship visibly touches, a near miss when it scrapes past | Done; measured above |
+| Same balance: rules unchanged, with tests pinning pattern sizes, speeds and scoring | Done, with one measured change: moving gates now start easy whenever they first come |
+| 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, section 4.3c and D8 |

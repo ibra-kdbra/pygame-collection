@@ -93,7 +93,7 @@ class Hud:
             self.banner_age = 0.0
         elif kind == "crash":
             self.end_age = 0.0
-        self.chips = self.chips[-4:]
+        self.chips = self.chips[-3:]
 
     def note(self, text: str, color) -> None:
         """A short message for the feed under the near misses."""
@@ -200,13 +200,18 @@ class Hud:
             c.text("New best", W / 2, 182, 19, GOLD, weight="semibold", align="center")
         elif best is not None:
             c.text(f"Best  {g.info.fmt(best, g.mode)}", W / 2, 182, 19, kit.DIM, align="center")
-        for i, (text, col, age) in enumerate(self.chips):
+        # points slide in beside the score, the newest nearest it, and fade as they land (clear of the banner)
+        x = W / 2 + c.measure(f"{self.score:,}", 80, "bold") / 2 + 22
+        for text, col, age in reversed(self.chips):
             a = min(1.0, age / 0.12) * (1 - _ease((age - 0.65) / 0.45))
-            yy = 228 + 44 * (len(self.chips) - 1 - i) - 34 * _ease(age / 1.1)     # rising into the score
             tw = c.measure(text, 24, "bold") + 32
-            c.rect(W / 2 - tw / 2, yy - 19, tw, 38, (*col, int(50 * a)), radius=19, border=1.2,
+            slide = 40 * (1 - _ease(age / 0.3))
+            yy = 122 - 10 * _ease(age / 1.1)
+            c.rect(x + slide, yy - 19, tw, 38, (*col, int(50 * a)), radius=19, border=1.2,
                    border_color=(*col, int(200 * a)))
-            c.text(text, W / 2, yy, 24, (*col, int(255 * a)), weight="bold", align="center", anchor="middle")
+            c.text(text, x + slide + tw / 2, yy, 24, (*col, int(255 * a)), weight="bold", align="center",
+                   anchor="middle")
+            x += tw + 10 + slide                            # the others make way while the newest slides in
 
     def _right(self, c, W: float, pal) -> None:
         """Top right: near misses, the chain pill (draining as its time runs out), the notes and the orbs."""

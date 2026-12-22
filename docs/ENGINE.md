@@ -188,4 +188,11 @@ Progress is recorded below as each phase lands.
   - engine-rendered cover art for the launcher (`arcadium/assets/covers/hyperdrive.jpg`).
 
   Shared: covers load and drift through `gfx/covers.py`, which Neon Highway now uses too.
+- **Hyperdrive, phase 5 (Playtest)** ([remakes/hyperdrive.md](remakes/hyperdrive.md#phase-5-playtest)):
+  - **Bots:** bot pilots measured both modes (`tools/hyperdrive_playtest.py`, report in `remakes/hyperdrive-playtest.md`).
+  - **Fairness:** checked exactly: after every crash the tool tries every way of steering from the moment the hazard rose into sight. None of 79 crashes was unavoidable.
+  - **Changes:** moving gates now start at their easiest whenever the first one comes (they used to arrive at their hardest on Normal); near-miss sparks fly off the block's face.
+  - **Review fixes:** the sector bonus reaches the score at once, the drive sound holds through the crash's freeze-frame, and points slide in beside the score, clear of the banner.
+
+  **Hyperdrive is the second game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 

@@ -34,12 +34,14 @@ class Effects:
         self.warp[:, 2] = -rng.uniform(5, 170, WARP_LINES)
 
     # ------------------------------------------------------------------ moments
-    def near(self, x: float, side: int, colour, close: float) -> None:
-        """A near miss: sparks flick off the wing tip nearest the block and are swept back with it."""
+    def near(self, x: float, side: int, colour, close: float, face: float | None = None) -> None:
+        """A near miss: sparks fly off the block's face where the wing meets it, away from the block, and are
+        swept back with it. ``face`` is that face's position across the track (the wing tip's when unknown)."""
         rng = self.rng
         n = int(8 + 12 * close)
-        tip = np.array([x + side * 1.4, 0.5, 0.1])
-        vel = rng.normal(0, 1.2, (n, 3)) + np.array([side * 2.5, 2.5, 0.0])
+        at = x + side * 1.4 if face is None else min(face, x + 1.4) if side > 0 else max(face, x - 1.4)
+        tip = np.array([at - side * 0.04, 0.5, 0.1])
+        vel = rng.normal(0, 1.2, (n, 3)) + np.array([-side * 2.5, 2.5, 0.0])
         hot = np.array([lin(colour, 2.2), lin((255, 255, 255), 2.4)], np.float32)
         self.sparks.spawn(tip + rng.normal(0, 0.06, (n, 3)), vel, rng.uniform(0.18, 0.4, n),
                           rng.uniform(0.5, 0.9, n), hot[rng.integers(0, 2, n)], FLOOR)

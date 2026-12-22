@@ -37,6 +37,13 @@ lights and traffic, a new HUD and a continuous engine sound. Try it with
 `arcadium --game neon_highway`. How it was made, phase by phase:
 [docs/remakes/neon-highway.md](docs/remakes/neon-highway.md).
 
+**Hyperdrive** is the second: a ship racing down an endless glowing grid
+through five worlds (Neon Dusk, Emerald Void, Solar Flare, Ice Storm and
+Violet Abyss), with hazards drawn as dark glass outlined in light, a jump
+between worlds every thirty seconds, a drive note that climbs with speed and a
+new HUD. Try it with `arcadium --game hyperdrive`. How it was made:
+[docs/remakes/hyperdrive.md](docs/remakes/hyperdrive.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

@@ -118,6 +118,7 @@ class Hyperdrive(GameScene):
         self.near_chain = 0
         self.near_timer = 0.0
         self.best_chain = 0
+        self.gates_from = None            # when the first moving gate came
         self.aim_x = 0.0                  # where the mouse is steering the ship to
         self.last_near_grp = -1
         self.orb_chain = 0
@@ -184,6 +185,7 @@ class Hyperdrive(GameScene):
 
             self.native = True
             self.toast_corner = True            # trophy notices bottom-left, clear of the score and near misses
+            self.view_size = host.gfx.ui_size   # pointer coordinates are in UI pixels from the first frame
             self.view = HyperView(host, self)
             # sparks and bursts happen in the 3D world instead (the 2D particles never draw the game's numbers)
             self.particles.limit = 0
@@ -291,8 +293,12 @@ class Hyperdrive(GameScene):
         return entry, (n - 1) * step + 4.0
 
     def _pat_gate(self, d, gap_d):
-        gw = lerp(5.4, 4.6, clamp(self.run_time / 120))
-        gate = dict(amp=3.2, sp=lerp(1.7, 2.4, clamp(self.run_time / 120)), ph=random.uniform(0, math.tau), w=gw)
+        # gates narrow and quicken over two minutes from the first one, so they arrive at their easiest
+        if self.gates_from is None:
+            self.gates_from = self.run_time
+        k = clamp((self.run_time - self.gates_from) / 120)
+        gw = lerp(5.4, 4.6, k)
+        gate = dict(amp=3.2, sp=lerp(1.7, 2.4, k), ph=random.uniform(0, math.tau), w=gw)
         self._wall(d, 0.0, gw, 2.2, 2, gate)
         self.safe_x = 0.0
         return 0.0, 4.0
@@ -353,6 +359,7 @@ class Hyperdrive(GameScene):
         if self.view is None:                               # the engine window's HUD shows it beside the score
             self.floaters.add(WIDTH / 2, HEIGHT * 0.62, "+150", theme.WHITE, 22, 1.2, 30)
         self.bonus += 150
+        self.score = int(self.dist * 0.5) + self.bonus      # now, not next frame: a crash this frame keeps it
         if self.insane and self.sector >= 2:
             self.unlock("insane_3")
         elif not self.insane and self.sector >= 4:
@@ -438,6 +445,7 @@ class Hyperdrive(GameScene):
     def update(self, dt):
         super().update(dt)
         if self.frozen:
+            self._sounds()                                  # held through the crash's freeze-frame, not cut
             return
         self.pal_mix = min(1.0, self.pal_mix + dt / 2.5)
         self.pal = PALETTES[self.pal_to] if self.pal_mix >= 1 else mix_palette(
