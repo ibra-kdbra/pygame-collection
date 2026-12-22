@@ -239,6 +239,10 @@ class Stage:
         if self.ground is not None:
             self.ground.release()
         self.ground = Ground(self, m)
+        self.dress(m, decor)
+
+    def dress(self, m, decor=()) -> None:
+        """Put the lamps, the lanterns, the gate, the loose slabs and the ``decor`` where the map has them."""
         self.lamps, self.lanterns, self.gate_at = [], [], None
         for e in m.entities:
             x, y = e["c"] + 0.5, float(m.rows - e["r"] - 1)

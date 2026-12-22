@@ -180,7 +180,7 @@ class ResultsSheet(Sheet):
         # the score
         bx, by, bw, bh = x + 56, y + self.box_y, w - 112, 190
         c.rect(bx, by, bw, bh, (255, 255, 255, int(16 * a)), radius=24)
-        c.text(self.info.score_label, cx, by + 44, 21, kit.alpha(DIM, a), align="center")
+        c.text(getattr(self.game, "result_label", "") or self.info.score_label, cx, by + 44, 21, kit.alpha(DIM, a), align="center")
         if isinstance(self.score, int | float):
             shown = self.shown_score if isinstance(self.score, float) else int(round(self.shown_score))
             label = self.info.fmt(shown if self.count_t < 1.2 else self.score, self.mode)

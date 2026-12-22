@@ -369,6 +369,13 @@ the monitor's refresh rate. Report any game that does not.
   - **Gamepad:** if you have one, check the rumble of a bolt, the beam, a landing, a hit and a boss's end. Say if the bolts' tick is too much when firing fast.
   - **Reduced motion:** with it on, the camera should never be knocked, and should not ease in at an ending.
   - **Frame rate:** note it during a boss fight, against the figure from D16.
+- **D18** Spectre Hunter's interface: run `python tools/spectre_hunter_shots.py --interface` and attach `interface.png`. Then play `arcadium --game spectre_hunter`:
+  - **Stage menu:** the chosen place should appear live behind the cards and the view should wander through it. Note any hitch as you move from card to card, and the frame rate. A locked card should shake its head.
+  - **Start panel:** it should show the keys for the device you last touched (keyboard, mouse, touch or gamepad).
+  - **HUD:** a lost heart should break, the last one should beat, and motes should fly to their count. Say if anything up there takes your eyes off the fight.
+  - **Ends:** fall once to each kind of spectre you meet. The title and the tip should fit what happened. At the gate the points should add up before the results, and a key should skip ahead.
+  - **Launcher:** the game's card should show the new cover.
+  - **Touch screen:** if you have one, check the on-screen buttons, the ripples and that a tap on a card plays it.
 
 ### 4.6 Automated tests (U)
 

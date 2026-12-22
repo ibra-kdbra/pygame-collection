@@ -1,8 +1,8 @@
 # Spectre Hunter remake
 
-**Phases 1 (Direction) and 2 (Rebuild) are approved; phase 3 (Feel) is ready for
-review** (see [Feel](#phase-3-feel) at the end). This is the fourth remake on the
-Arcadium engine, after [Neon Highway](neon-highway.md),
+**Phases 1 to 3 (Direction, Rebuild, Feel) are approved; phase 4 (Interface) is
+ready for review** (see [Interface](#phase-4-interface) at the end). This is the
+fourth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md) and [Dune Runner](dune-runner.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
 
@@ -153,8 +153,8 @@ The target frame shows a first HUD in the launcher's style:
 - **bottom, in a boss fight:** the boss's name and health, marked where the fight
   changes.
 
-It is a sketch for the Interface phase, which designs the HUD, the stage menu, the
-start and end panels and the launcher cover.
+It is a sketch for the [Interface phase](#phase-4-interface), which designs the HUD,
+the stage menu, the start and end panels and the launcher cover.
 
 ## Assets
 
@@ -334,8 +334,9 @@ New tests:
 - **Feel** (done, see [below](#phase-3-feel)): effects in 3D, spectres that are seen
   out as they die, sound for each place, the blaster and the spectres, camera kicks
   and gamepad rumble.
-- **Interface:** the full HUD with motion, the stage menu with pictures of the places,
-  start and end panels, results and the launcher's cover.
+- **Interface** (done, see [below](#phase-4-interface)): the full HUD with motion, the
+  stage menu with pictures of the places, start and end panels, results and the
+  launcher's cover.
 - **Playtest:**
   - bots measuring how each stage plays;
   - Endless, which reaches full difficulty in about a minute, and kills that score
@@ -473,3 +474,126 @@ plays a boss fight in both, with everything on, and compares every frame.
 
 LOCAL_TESTING.md lists what to check. `python tools/spectre_hunter_shots.py --feel`
 stages the moments above and saves the sheet at the top of this section.
+
+## Phase 4: Interface
+
+![Fourteen moments: the stage menu, a locked stage, the start panel for keyboard and for gamepad, a hint, the last heart, a lantern lit, a boss rising and wounded, the hunter down, the points adding up, the results, a radiant Endless run and its end](media/spectre-hunter-interface.jpg)
+
+### The stage menu
+
+`games/spectre_hunter/menu3d.py`:
+
+- **Six cards**, each a picture of its place that the engine rendered from the stage
+  itself, with the hunter and the spectres you meet there.
+- **The chosen place is live behind the cards.** The view wanders through the real
+  stage while you decide. Its picture stands in until the stage is ready, and stays,
+  darkened, for a stage that is still locked.
+- **The panel below** has the chosen stage's name and what to expect, your best score
+  and fastest time, the boss who waits there, and a **Play** button.
+- **A map of the whole stage** shows its walls, platforms, ladders and spikes, with
+  where you start, every checkpoint lantern, the boss and the gate marked on it.
+- **Six lanterns at the top right** light up as you clear the stages, next to the total
+  of your best scores.
+- **A locked stage** says what opens it, and shakes its head if you ask for it. A stage
+  you can play but have not cleared is marked "New".
+
+### The HUD moves
+
+`games/spectre_hunter/hud3d.py`:
+
+- **Hearts:** a lost heart flares and falls away in two halves, a won one pops back in,
+  and the last one beats while the edges of the screen glow red.
+- **Motes** fly from where you took them to where they count: the tally in Story, the
+  lantern in Endless.
+- **The lantern bar** fills on a spring and shimmers when it is nearly full. While you
+  are radiant it turns gold and runs down with the time left.
+- **Score:** it counts up and pops. In Endless it flashes at every hundred metres and
+  turns gold past your best.
+- **The line to the gate:** a lantern lights on it as you light it in the stage, and
+  the gate at its end is a diamond, dull until it opens.
+- **Bosses:** a banner names the boss as it rises and says the gate is shut. Its bar
+  fills, then loses health in two steps, so you see how much a beam took. When the
+  boss is gone, "The gate opens".
+- **Hints:** each new thing is explained when you first meet it, twice at most in all:
+  shooting, ladders, lanterns, the beam, motes, shades and cracked slabs. A hint shows
+  the key for the device in use, and slides down out of a banner's way.
+- **On-screen buttons:** the fire button shows the charge as an arc around it, and taps
+  ripple where they land.
+
+Words that the HUD now says ("Radiant", "The gate opens", the bosses' names) no longer
+float in the engine window. The classic window keeps them.
+
+### Start and end
+
+- **Start panel:** the stage's number, name and what to expect, the controls for the
+  device in use, and a breathing prompt. "Daily challenge" is added on a daily.
+- **The hunter down:** the title is what did it, with one line on how to avoid it. In
+  Story it adds "Back to the last lantern"; in Endless, how far you came.
+
+| What did it | Title | Tip |
+|---|---|---|
+| A wisp | Snuffed out | Wisps drift towards you. Shoot them before they get close. |
+| A bat | Caught by a bat | A bat dives at where you were. Keep moving, or shoot it first. |
+| A shade | Run down | A shade stops and winds up before it charges. Jump over it. |
+| A poltergeist | Haunted | A poltergeist can't be hurt inside a wall. Wait for it to come out. |
+| Something thrown | Struck down | Poltergeists throw at where you stand. Keep moving, or break it with a beam. |
+| An orb | Lost to an orb | Your shots break the orbs. |
+| A boss's rush | Swept away | A boss that vanishes comes back at the edge and rushes. Jump as it comes. |
+| A pillar of light | Struck by moonlight | The light marks the ground before it falls. Step out of it. |
+| Spikes | On the spikes | Hold jump for a longer leap. |
+| A pit | Lost in the dark | Hold jump for a longer leap. |
+
+- **At the gate:** the points add up one by one (motes, spectres, time, untouched, aim,
+  cleared) to the stage's score, with "Your best yet" when it is.
+
+### Results
+
+- **Endless**, in both windows, takes its title and its tip from what ended the run.
+- **Story**, in both windows, names the stage, its points and whether they are your best
+  yet. The large number is now labelled "All stages", because it is the total of your
+  best scores and not this stage's.
+- **A press skips ahead** to the results after about a second, in the engine window.
+- **The pause menu** has "Choose a stage", so leaving a stage no longer goes through
+  the launcher.
+
+### Launcher
+
+The launcher's card, backdrop and preview show cover art the engine rendered from the
+game: the hunter firing across the Clockwork roofs at a wisp, a bat and a shade
+(`arcadium/assets/covers/spectre_hunter.jpg`, credited in `assets/CREDITS.md`). The
+cover drifts slowly; without the file, the old drawing comes back.
+
+### Reduced motion
+
+The hearts, hints and panels appear without sliding, motes do not fly, the score and
+the points show at once, and the view behind the menu stands still.
+
+### Fairness
+
+The rules are unchanged, apart from how long an ending stays on screen before the
+results (2.6 seconds in Endless and 4.2 at the gate, in the engine window). The HUD and
+the menu never use the game's random numbers, and the test that plays a boss fight in
+both windows and compares every frame still passes.
+
+### Performance
+
+Python's share of a frame on the development machine:
+
+| Scene | A frame |
+|---|---|
+| The stage menu, with a place live behind it | 6 ms |
+| The HUD alone, in a stage | 0.5 ms |
+| The busiest boss fight, with every effect (see [Feel](#performance-1)) | 12 ms |
+
+Moving from card to card never waits for a stage to be made: its picture stays up until
+then. The first frame of a place takes up to 26 ms. The slowest frame is the menu's very
+first, 136 ms, when it reads the six pictures.
+
+### Not verified here
+
+- **Touch:** the buttons, ripples and cards have not been tried on a touch screen.
+- **Frame rate:** not yet measured on a real GPU, the live menu included.
+
+LOCAL_TESTING.md lists what to check. `python tools/spectre_hunter_shots.py --interface`
+stages each moment above and saves the sheet at the top of this section; `--places` and
+`--cover` render the menu's pictures and the cover again.

@@ -46,6 +46,20 @@ RUMBLE = {
     "strike": (0.35, 0.1, 120), "crack": (0.3, 0.4, 90), "finale": (1.0, 1.0, 700), "won": (0.3, 0.5, 350),
 }
 
+# what put the lantern out: the title it gets, and how to do better next time
+ENDINGS = {
+    "wisp": ("Snuffed out", "Wisps drift towards you. Shoot them before they get close."),
+    "bat": ("Caught by a bat", "A bat dives at where you were. Keep moving, or shoot it first."),
+    "shade": ("Run down", "A shade stops and winds up before it charges. Jump over it."),
+    "poltergeist": ("Haunted", "A poltergeist can't be hurt inside a wall. Wait for it to come out."),
+    "object": ("Struck down", "Poltergeists throw at where you stand. Keep moving, or break it with a beam."),
+    "orb": ("Lost to an orb", "Your shots break the orbs."),
+    "boss": ("Swept away", "A boss that vanishes comes back at the edge and rushes. Jump as it comes."),
+    "strike": ("Struck by moonlight", "The light marks the ground before it falls. Step out of it."),
+    "spikes": ("On the spikes", "Hold jump for a longer leap."),
+    "fall": ("Lost in the dark", "Hold jump for a longer leap."),
+}
+
 
 def fmt_time(sec: float) -> str:
     sec = int(sec)
@@ -96,6 +110,7 @@ class SpectreHunter(GameScene):
         self.boss = None
         self.diff = 1.0
         self.speed = 1.0
+        self.ended_by = ""                  # what last hurt the hunter (a key of ENDINGS)
         self.beat = 0                       # footfalls (or rungs) so far
         self._ear = random.Random(19)       # when a far-off sound is heard: never the game's own random numbers
         self._far_t = 6.0
@@ -343,6 +358,7 @@ class SpectreHunter(GameScene):
         self.cam_floor = 0.0
         self.motes_got = 0
         self.kills = 0
+        self.ended_by = ""
         self.hits_taken = 0
         self.deaths = 0
         self.shots_hit = 0
@@ -720,7 +736,8 @@ class SpectreHunter(GameScene):
             self.motes.append(A.Mote(boss.x, boss.y, True, math.cos(a) * random.uniform(60, 360),
                                      math.sin(a) * random.uniform(60, 360) - 140))
         self.particles.burst(boss.x, boss.y, boss.spec["col"], 34, 1.8, colors=[boss.spec["col"], (255, 255, 255)])
-        self.floaters.add(boss.x, boss.y - 100, "The gate opens", theme.WHITE, 24, 2.2, 30)
+        if self.view is None:               # a banner in the engine window
+            self.floaters.add(boss.x, boss.y - 100, "The gate opens", theme.WHITE, 24, 2.2, 30)
         self.fx("finale", boss.x, boss.y, col=boss.spec["col"])
 
     def collect_mote(self, mote):
@@ -737,17 +754,20 @@ class SpectreHunter(GameScene):
                 self.radiant = RADIANT_TIME
                 self.audio.play("powerup", 0.6)
                 self.flash.trigger((255, 230, 160), 0.18)
-                self.floaters.add(self.player.cx, self.player.cy - 50, "Radiant", theme.AMBER, 20, 1.2)
+                if self.view is None:       # the engine window's lantern bar says it
+                    self.floaters.add(self.player.cx, self.player.cy - 50, "Radiant", theme.AMBER, 20, 1.2)
                 self.particles.burst(self.player.cx, self.player.cy, (255, 220, 140), 14, 0.9)
                 self.fx("radiant", self.player.cx, self.player.cy)
 
-    def hurt_player(self, dmg, src_x):
+    def hurt_player(self, dmg, src_x, by=""):
+        """Hurt the hunter, knocked away from ``src_x``; ``by`` is what did it (a key of ENDINGS)."""
         p = self.player
         if p.dead or self.over:
             return False
         if not p.hurt(self, dmg, src_x):
             return False
         self.hits_taken += 1
+        self.ended_by = by
         self.hitstop(0.09)
         self.shake.add(0.35)
         self.flash.trigger((255, 70, 90), 0.28)
@@ -830,7 +850,8 @@ class SpectreHunter(GameScene):
         self.fx("seal", self.boss.x, self.boss.y, col=self.boss.spec["col"])
         self.shake.add(0.4)
         self.flash.trigger(self.boss.spec["col"], 0.2)
-        self.floaters.add(self.boss.x, self.boss.y - 120, self.boss.spec["name"], theme.WHITE, 22, 2.0, 20)
+        if self.view is None:               # a banner in the engine window
+            self.floaters.add(self.boss.x, self.boss.y - 120, self.boss.spec["name"], theme.WHITE, 22, 2.0, 20)
 
     # ------------------------------------------------------------------ finishing
     def _finish_stage(self):
@@ -852,6 +873,7 @@ class SpectreHunter(GameScene):
         if not isinstance(best, list) or len(best) != len(L.STAGES):
             best = [0] * len(L.STAGES)
         best = [v if isinstance(v, int) and not isinstance(v, bool) else 0 for v in best]
+        beaten = 0 < best[i] < stage_score
         best[i] = max(best[i], stage_score)
         self.data["stage_best"] = best
         self.data["unlocked"] = max(self.unlocked, min(len(L.STAGES), i + 2))
@@ -868,13 +890,23 @@ class SpectreHunter(GameScene):
         self.flash.trigger((255, 240, 200), 0.3)
         self.particles.burst(p.cx, p.cy, (255, 224, 140), 28, 1.4, colors=[(255, 224, 140), (255, 255, 255), (120, 220, 255)])
         self.hitstop(0.1)
-        self.fx("won", p.cx, p.cy)
+        tally = [("Motes", self.motes_got * 10), ("Spectres", self.kills * 25), ("Time", time_bonus),
+                 ("Untouched", clean), ("Aim", acc_bonus), ("Cleared", 500)]
+        self.fx("won", p.cx, p.cy, tally=[(name, points) for name, points in tally if points], beaten=beaten)
         stats = [("Time", fmt_time(self.stage_time)), ("Motes", self.motes_got), ("Hits taken", self.hits_taken),
                  ("Accuracy", f"{int(acc * 100)}%")]
-        sub = f"{self.spec['name']}  -  stage score {stage_score:,}"
-        self.game_over(total, won=True, title="The night is yours" if last else f"Stage {i + 1} clear",
-                       subtitle=sub + f"  -  campaign {total:,}", stats=stats, delay=1.6,
+        sub = f"{self.spec['name']}: {stage_score:,} points" + (", your best yet" if beaten else "")
+        self.game_over(total, won=True, title=self.win_title(), subtitle=sub, stats=stats,
+                       delay=1.6 if self.view is None else 4.2,       # the engine window adds the score up first
                        next_action=None if last else (lambda: self.go_stage(i + 1)), next_label="Next stage")
+
+    def win_title(self) -> str:
+        return "The night is yours" if self.stage_idx == len(L.STAGES) - 1 else f"Stage {self.stage_idx + 1} clear"
+
+    @property
+    def result_label(self) -> str:
+        """What the results' big number is: Story submits every stage's best, added up."""
+        return self.info.score_label if self.endless else "All stages"
 
     def go_stage(self, i):
         self.data["retry"] = i
@@ -887,12 +919,25 @@ class SpectreHunter(GameScene):
             self.save()
         super().restart()
 
+    def choose_stage(self):
+        """Back to the stage select, from the pause menu."""
+        self.data.pop("retry", None)
+        super().restart()
+
+    def pause_actions(self) -> list:
+        return [] if self.endless else [("Choose a stage", "grid", self.choose_stage)]
+
     def _finish_endless(self):
         dist = int(self.distance)
         self.score = self.motes_got + dist
-        self.game_over(self.score, won=False, title="Swallowed by the night", subtitle=f"{dist} m run, {self.motes_got} motes",
+        title, tip = self.ending()
+        self.game_over(self.score, won=False, title=title, subtitle=tip,
                        stats=[("Distance", f"{dist} m"), ("Motes", self.motes_got), ("Spectres", self.kills),
-                              ("Time", fmt_time(self.stage_time))], delay=1.2)
+                              ("Time", fmt_time(self.stage_time))], delay=1.2 if self.view is None else 2.6)
+
+    def ending(self) -> tuple[str, str]:
+        """The title for what put the lantern out, and a word on how to do better."""
+        return ENDINGS.get(self.ended_by, ("Swallowed by the night", ""))
 
     # ------------------------------------------------------------------ update
     def update(self, dt):
@@ -908,6 +953,9 @@ class SpectreHunter(GameScene):
         self.chain = max(0.0, self.chain - dt)
         self._sounds(dt)                    # held through a hitstop and behind the results' first moments, not cut
         if self.over:
+            if self.view is not None and self._results is not None and self.view.hud.end_t > 0.9 and self.input.any_pressed():
+                self._results_delay = 0.0   # seen enough: on to the results
+                self.input.consume()
             return
         if self.frozen:
             return
@@ -964,7 +1012,7 @@ class SpectreHunter(GameScene):
                 p.b.vx = max(p.b.vx, 0)
         if p.b.y > m.height + 60 and not p.dead:
             p.inv = 0.0
-            self.hurt_player(1, p.cx)
+            self.hurt_player(1, p.cx, "fall")
             if not p.dead:
                 x, fy = p.safe
                 p.teleport(x, fy)
@@ -1043,16 +1091,16 @@ class SpectreHunter(GameScene):
                     continue
                 if e.kind == "boss":
                     if e.deadly and pr.colliderect(e.rect()):
-                        self.hurt_player(1, e.x)
+                        self.hurt_player(1, e.x, "boss")
                         break
                     for sr in e.strike_rects():
                         if pr.colliderect(sr):
-                            self.hurt_player(1, sr.centerx)
+                            self.hurt_player(1, sr.centerx, "strike")
                             break
                 elif getattr(e, "phased", False):
                     continue
                 elif pr.colliderect(e.rect().inflate(-8, -8)):
-                    self.hurt_player(1, e.cx)
+                    self.hurt_player(1, e.cx, e.kind)
                     break
         self.enemies = [e for e in self.enemies if not e.dead]
         self._update_shots(dt)
@@ -1121,7 +1169,7 @@ class SpectreHunter(GameScene):
                 self._break_shot(s, (200, 180, 150) if s.kind == "object" else (190, 150, 255))
                 continue
             near = pr.inflate(2, 2).collidepoint(s.x, s.y) or (pr.centerx - s.x) ** 2 + (pr.centery - s.y) ** 2 < (s.r + 10) ** 2
-            if not p.dead and near and self.hurt_player(1, s.x):
+            if not p.dead and near and self.hurt_player(1, s.x, s.kind):
                 self._break_shot(s)
         self.eshots = [s for s in self.eshots if not s.dead]
 
@@ -1134,7 +1182,7 @@ class SpectreHunter(GameScene):
             zone = pygame.Rect(c * T + 6, r * T + 14, T - 12, T - 14)
             if zone.colliderect(rect):
                 if p.inv <= 0:
-                    self.hurt_player(1, p.cx + (1 if p.b.vx < 0 else -1))
+                    self.hurt_player(1, p.cx + (1 if p.b.vx < 0 else -1), "spikes")
                     if not p.dead:
                         x, fy = p.safe
                         p.teleport(x, fy)
@@ -1185,7 +1233,7 @@ class SpectreHunter(GameScene):
     # ------------------------------------------------------------------ stage select
     def _card_rect(self, i):
         if self.view is not None:
-            from .hud3d import press_rect
+            from .menu3d import press_rect
 
             return press_rect(i, self.view_size)
         col, row = i % 3, i // 3
@@ -1219,6 +1267,8 @@ class SpectreHunter(GameScene):
                 if self._card_rect(i).collidepoint(inp.mouse_pos):
                     self.cursor = i
                     go = True
+            if self.view is not None and self.view.menu.play_rect().collidepoint(inp.mouse_pos):
+                go = True
         if go:
             if self.cursor < self.unlocked:
                 self.audio.play("click", 0.7)
@@ -1226,6 +1276,8 @@ class SpectreHunter(GameScene):
                 self.input.consume()
             else:
                 self.audio.play("error", 0.5)
+                if self.view is not None:
+                    self.view.menu.refuse(self.cursor)
 
     def _minimap(self, i, size):
         key = ("sh_minimap", i, size)

@@ -24,10 +24,12 @@ from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import PointLight, Renderer3D
 from . import levels as L
 from . import stage3d as S
+from .art import make_decor
 from .art3d import CAM_DIST, M
 from .cast3d import Cast
 from .effects3d import NEVER, Air, Effects
 from .hud3d import Hud
+from .menu3d import Menu
 from .surfaces3d import Surfaces
 
 SHOT_Z = 0.24                   # shots fly in front of the blaster's barrel, nearer than the play line
@@ -38,6 +40,7 @@ GATHER = {"fan": 0.55, "ring": 0.7, "summon": 0.9, "rain": 0.9}          # secon
 PASSING = {"wisp": 0.32, "shade": 0.75, "poltergeist": 0.6, "bat": 0.8}    # seconds a spectre takes to go
 TURN, SETTLE = 0.12, 0.11       # seconds the hunter takes to turn round, and to move from one pose into the next
 PUSH = 0.075                    # how far in the camera eases for an ending, as a share of its distance
+VISITS = {"town": 26.0, "graveyard": 30.0, "manor": 18.0, "roofs": 24.0, "vaults": 18.0, "finale": 26.0}   # menu views
 STALE = 0.25                    # a moment nobody drew within this many seconds is forgotten
 
 
@@ -115,8 +118,9 @@ class SpectreView:
         self.kit = host.shared("spectre_hunter.kit", lambda _ctx: Kit(host))
         self.r = self.kit.r
         self.ui_size = host.gfx.ui_size
-        self.hud = Hud(self, host)
+        self.menu, self.hud = Menu(self, host), Hud(self, host)
         self.show_hud = True
+        self.shot = None                                # the screenshot tool's own framing: (x, y, how close)
         self.loaded = not self.kit.ahead.threaded       # False while a stage is still being made: the game waits
         self.place = None                               # (theme, story stage) being played
         self.course = None                              # an Endless run's own ground
@@ -126,6 +130,7 @@ class SpectreView:
         self.last = None
         self.fx3d = Effects(29, game.app.settings["particles"])
         self.airs: dict = {}
+        self.dressed = None                             # the stage standing behind the stage select
         self.fresh()
 
     def fresh(self) -> None:
@@ -145,6 +150,8 @@ class SpectreView:
         self.muzzle = (0.0, 0.0)
         self.down_t = 0.0                               # seconds since the lantern went out
         self.won_t = 0.0                                # seconds since the gate was reached
+        self.dressed = None
+        self.hud.fresh()
 
     # ------------------------------------------------------------------ stages, ready before they are needed
     def browse(self, first: int, unlocked: int) -> None:
@@ -198,7 +205,7 @@ class SpectreView:
     @property
     def dist(self) -> float:
         """How far the camera stands from the play line."""
-        return CAM_DIST * (1.0 - PUSH * self.push)
+        return CAM_DIST * (self.shot[2] if self.shot else 1.0 - PUSH * self.push)
 
     def half(self) -> tuple[float, float]:
         """Half the width and height of the play line on screen, in metres."""
@@ -240,12 +247,12 @@ class SpectreView:
         dt = self._tick()
         if g.state == "select":
             self._idle()
-            self.hud.select(gfx, dt)
+            self.menu.draw(gfx, dt)
             return
         if not self.loaded:
             self.loaded = self.kit.warm(*self.place, seconds=0.012)
             if not self.loaded:
-                self.hud.loading(gfx, dt)
+                self.menu.loading(gfx, dt)
                 return
         if g.over:
             self._next()
@@ -267,8 +274,7 @@ class SpectreView:
         self.lights: list = self.fx3d.lights()                      # first: the renderer takes so many and no more
         self._figures()
         self._passing()
-        frame = gfx.frame(4)
-        frame.post = {**DEFAULT_POST, "bloom": 0.12, "threshold": 1.0, "vignette": 0.35, "contrast": 1.05, **st.look.post}
+        frame = self._frame(gfx, st)
         lights = self.lights + st.lights(cx, g.time, self.lit, self.half_w)
         r.begin(S.camera(self.aspect, cx, cy, self.dist), st.env, lights=lights, fog=st.fog, time=g.time)
         st.draw(r, cx, cy, g.time, self.lit, gate_open=g.exit_open, half_w=self.half_w)
@@ -283,6 +289,36 @@ class SpectreView:
         self.airs.setdefault(st.look.theme, Air(st.look.theme)).draw(
             r, self.cast, cx, g.time, self.half_w, S.GROUND, st.lamps, calm=g.reduced_motion)
         self.fx3d.draw(r, self.cast)
+        frame.begin()
+        r.render(frame)
+        frame.end(gfx.screen)
+
+    @staticmethod
+    def _frame(gfx, st):
+        frame = gfx.frame(4)
+        frame.post = {**DEFAULT_POST, "bloom": 0.12, "threshold": 1.0, "vignette": 0.35, "contrast": 1.05, **st.look.post}
+        return frame
+
+    # ------------------------------------------------------------------ behind the stage select
+    def can_visit(self, i: int) -> bool:
+        """Whether stage ``i`` is ready to be shown behind the stage select without a wait."""
+        return not self.kit.ahead.threaded or (L.STAGES[i]["theme"], i) in self.kit._sent
+
+    def visit(self, gfx, i: int, t: float) -> None:
+        """A story stage with nobody in it: the camera strolls a little way along it and back."""
+        g, r, theme = self.game, self.r, L.STAGES[i]["theme"]
+        st = self.kit.look(theme)
+        if self.dressed != i:
+            self.dressed = i
+            m = L.build_stage(i)
+            st.ground = self.kit.ground(i)
+            st.dress(m, [(name, x, y) for _spr, x, y, name in make_decor(m, theme, seed=11 + i)])
+        hw, hh = S.half_view(self.aspect)
+        cx = VISITS[theme] + (0.0 if g.reduced_motion else 13.0 * (1.0 - math.cos(t * 0.09)))
+        frame = self._frame(gfx, st)
+        r.begin(S.camera(self.aspect, cx, hh), st.env, lights=st.lights(cx, t, (), hw), fog=st.fog, time=t)
+        st.draw(r, cx, hh, t, half_w=hw)
+        self.airs.setdefault(theme, Air(theme)).draw(r, self.kit.cast(), cx, t, hw, S.GROUND, st.lamps, calm=g.reduced_motion)
         frame.begin()
         r.render(frame)
         frame.end(gfx.screen)
@@ -353,6 +389,7 @@ class SpectreView:
     # ------------------------------------------------------------------ feel: moments, springs and what they leave
     def fx(self, kind: str, x: float, y: float, **kw) -> None:
         """Something happened at (x, y) in the game's pixels: it shows with the next frame."""
+        self.hud.event(kind, x, y, **kw)
         if kind == "banish":                                        # the spectre itself is gone by then
             e = kw.pop("who")
             kw.update(who=e.kind, state=getattr(e, "state", ""), clock=e.t, face=e.face, spin=getattr(e, "vx", 0.0),
@@ -426,6 +463,8 @@ class SpectreView:
     def _look(self) -> tuple[float, float]:
         """The middle of the picture: the classic camera's, with the shake, the knocks and the easing in."""
         g = self.game
+        if self.shot:
+            return self.shot[:2]
         cx, cy = self.eye()
         sx, sy = g.shake.offset
         if self.push > 0.001:                                        # towards whoever it is about
