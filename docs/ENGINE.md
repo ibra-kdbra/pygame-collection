@@ -212,4 +212,16 @@ Progress is recorded below as each phase lands.
   - 3D sand, grains, chips, sparks and wind streaks (`games/dune_runner/effects3d.py`), and gamepad rumble.
 
   Tests: `tests/test_dune_runner_3d.py`. Screenshots of the moments: `python tools/dune_runner_shots.py --feel`.
+- **Dune Runner, phase 4 (Interface)** ([remakes/dune-runner.md](remakes/dune-runner.md#phase-4-interface)):
+  - an animated HUD (`games/dune_runner/hud3d.py`):
+    - the distance pops at every hundred and turns gold past the best;
+    - the time of day arrives as a banner;
+    - secret words get a banner and a sliding chip;
+    - hints show their key for the device in use;
+    - taps ripple;
+  - a start panel and an end title named for what ended the run;
+  - results that name it and when (the time of day and the day);
+  - engine-rendered cover art for the launcher (`arcadium/assets/covers/dune_runner.jpg`).
+
+  Tests: `tests/test_dune_runner_3d.py`. Screenshots of the moments: `python tools/dune_runner_shots.py --interface`.
 

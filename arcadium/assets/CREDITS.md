@@ -13,3 +13,4 @@ Nothing that needs a paid licence is used.
 |---|---|---|---|
 | `covers/neon_highway.jpg` | Rendered by Arcadium's engine from Neon Highway itself (`python tools/neon_highway_shots.py --cover`) | Arcadium | Our own work |
 | `covers/hyperdrive.jpg` | Rendered by Arcadium's engine from Hyperdrive itself (`python tools/hyperdrive_shots.py --cover`) | Arcadium | Our own work |
+| `covers/dune_runner.jpg` | Rendered by Arcadium's engine from Dune Runner itself (`python tools/dune_runner_shots.py --cover`) | Arcadium | Our own work |

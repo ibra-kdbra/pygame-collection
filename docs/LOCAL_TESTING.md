@@ -341,6 +341,11 @@ the monitor's refresh rate. Report any game that does not.
   - **Sound:** the wind should rise with speed, and the breeze should give way to crickets at night. A drone's buzz should grow and pan across as it passes. Footfalls should keep time with the stride. Listen for clicks where a loop repeats.
   - **Gamepad:** if you have one, check the rumble on landing, ducking and crashing.
   - **Reduced motion:** with it on, the camera should not move in on a crash.
+- **D13** Dune Runner's interface: run `python tools/dune_runner_shots.py --interface` and attach `interface.png`. Then play `arcadium --game dune_runner`:
+  - **Start panel:** it should show the keys for the device you last touched (keyboard, mouse, touch or gamepad).
+  - **HUD:** the distance should pop at each hundred, and the time of day's banner should slide in as dusk and night arrive.
+  - **End:** the end title should settle before the results, and the launcher's card should show the new cover.
+  - **Touch screen:** if you have one, check that taps ripple and the zone labels are readable.
 
 ### 4.6 Automated tests (U)
 
