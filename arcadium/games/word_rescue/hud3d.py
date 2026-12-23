@@ -57,6 +57,11 @@ class Hud:
             x, y = v.project(*v.tile_top(kw["index"]))
             self.note((x, y - 24), f"-{kw['cost']}", kit.TEXT, 25, 1.0, 22)
 
+    def heart_at(self, i: int) -> tuple[float, float]:
+        """The middle of life ``i``'s heart, in UI pixels."""
+        W = self.view.ui_size[0]
+        return W / 2 - (min(W / 2, 960) - MARGIN) + 17 + i * 44, 70.0
+
     def update(self, dt: float) -> None:
         g = self.game
         self.t += dt
@@ -105,7 +110,7 @@ class Hud:
             fresh = max(0.0, 1.0 - self.life_age / 0.6) if i == (g.lives if self.life_way < 0 else g.lives - 1) else 0.0
             beat = 40 * (1.0 + 0.5 * fresh * abs(math.sin(self.life_age * 12)))
             colour = kit.mix(RED if on else kit.FAINT, RED if self.life_way < 0 else GREEN, fresh)
-            self.icons.draw(c, "heart" if on else "heart_outline", x + 17 + i * 44, 70, beat, colour)
+            self.icons.draw(c, "heart" if on else "heart_outline", *self.heart_at(i), beat, colour)
         self._stat(c, "WORDS", str(g.words_solved), x + 190, "left")
         self._stat(c, "STREAK", str(g.streak), x + 310, "left", AMBER if g.streak >= 2 else kit.TEXT)
         # middle: the score, and the best to beat

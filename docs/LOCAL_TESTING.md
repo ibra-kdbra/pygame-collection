@@ -394,6 +394,14 @@ the monitor's refresh rate. Report any game that does not.
   - **Every way in:** play a word each with the keyboard, the mouse, the arrows and Enter, and a gamepad or touch screen if you have one. The chosen key should always be easy to see.
   - **Losing a word:** the explorer should land in the net and sit there while the missed letters turn red. Say if you had time to read the word.
   - **Reduced motion:** with it on, places should change without the leaf.
+- **D22** `python tools/word_rescue_shots.py --feel`: stages eight moments of the Feel phase and saves a sheet (`feel.png`). Attach it. Then play a Mixed run with sound on, headphones if you have them, until you have lost a life:
+  - **Places:** each page should sound like the place it shows, and fade into the next. Say if any loop clicks, hums or gets tiresome, or if a far-off sound comes too often.
+  - **Typing:** say if the keys, the clunk of a wrong letter and the tiles sound right next to the music, and if any of them is too loud when you type fast.
+  - **The last balloon:** you should hear a heart. It should press you, not annoy you.
+  - **Sparks:** you should see at once which balloon a wrong letter burst, and which tiles a right one turned.
+  - **Camera:** it should never move under your pointer while you can type.
+  - **Rumble:** with a gamepad, say if any moment is too strong or can't be felt.
+  - **Reduced motion:** with it on, the explorer, the balloons and the pages should hold still. Tiles still turn, sparks still fly, and the explorer still comes down as balloons burst.
 
 ### 4.6 Automated tests (U)
 

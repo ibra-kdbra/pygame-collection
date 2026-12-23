@@ -18,7 +18,7 @@ import time
 
 import numpy as np
 
-from ...core.tween import out_back
+from ...core.tween import clamp, out_back
 from ...engine import math3d as m3
 from ...engine.ahead import Ahead
 from ...engine.frame import DEFAULT_POST
@@ -26,8 +26,9 @@ from ...engine.renderer3d import Renderer3D
 from ...shell.kit import damp
 from . import art3d, cast3d, desk3d
 from .art import BALLOON_COLORS
-from .effects3d import GOLD, LEAF, Effects
+from .effects3d import GOLD, LEAF, WHITE, Effects
 from .hud3d import Hud
+from .life3d import Life, Wobble, flicker, stir
 from .places3d import PLACES, build
 
 GROW = 1.15                     # the explorer and balloons are drawn a little larger than modelled
@@ -39,6 +40,10 @@ FOLD, LEAF_TIME, RISE = 0.22, 0.42, 0.55        # the page: folding flat, the le
 FLIP = 0.3                      # seconds a tile takes to turn round
 CARDS = 6                       # sheets of paper kept, the oldest thrown away first
 PAUSE = 0.05                    # between one missed letter turning round and the next
+FEED = 0.55                     # seconds for a new sheet of paper: the old one whisked away, the next rolled in
+HAT_FALL = 9.0                  # how fast a hat comes down
+BOOK_PX = 268                   # where the book is heard: its middle in the classic window's pixels
+RED, PINK = (255, 84, 72), (255, 120, 150)
 
 
 class Kit:
@@ -137,7 +142,7 @@ class Kit:
 class _Tile:
     """A wooden tile on the carriage: which letter it carries and how far round it is."""
 
-    __slots__ = ("ch", "x", "k", "size", "next", "missed", "wait", "going")
+    __slots__ = ("ch", "x", "k", "size", "next", "missed", "wait", "going", "gleam")
 
     def __init__(self, ch: str, x: float, size: float = 1.0):
         self.ch, self.x, self.size = ch, x, size
@@ -146,6 +151,7 @@ class _Tile:
         self.missed = False             # turned because the word was lost
         self.wait = 0.0
         self.going = False              # the next word is shorter: it goes
+        self.gleam = None               # the colour it glints as its letter comes round
 
 
 class RescueView:
@@ -169,9 +175,26 @@ class RescueView:
         self.tiles: list[_Tile] = []
         self.net_sag = 0.16
         self.sit = 0.0
-        self.tilt, self.tilt_v = 0.0, 0.0               # the rig swinging after a balloon goes
         self.hint_press = 0.0
-        self.sheet = None
+        self.sheet, self.old_sheet = None, None         # the paper in the machine, and the one on its way out
+        self.feed, self.fresh = 1.0, True               # how far the new one is in; another is due
+        # things on springs
+        self.tilt = Wobble(60.0, 5.0)                   # the rig swinging after a balloon goes
+        self.bob = Wobble(130.0, 8.0)                   # the explorer jerked up or down
+        self.nudge = Wobble(85.0, 5.0, np.zeros((6, 3)))        # each balloon knocked from its place
+        self.carriage = Wobble(170.0, 14.0)             # the carriage stepping along, or running back
+        self.knock = Wobble(260.0, 15.0, np.zeros(3))   # the camera
+        self.jolt = self.rattle = 0.0                   # the page quivering, the tiles rattling (1 just after a knock)
+        self.close = 0.0                                # how near the camera has come: only while no key is live
+        # the explorer's own small life
+        self.mind = np.random.default_rng(47)
+        self.smile = self.wince = self.blink = self.wave = 0.0
+        self.blink_in, self.idle_in, self.sweat_in = 2.0, 3.0, 0.5
+        self.gaze, self.look, self.watch = (0.0, 0.0), np.zeros(2), 0.0
+        self.hat_up, self.hat_v, self.hat_off = 0.0, 0.0, False
+        self.strings: list = []                         # [slot, age] of balloons that have just burst
+        self.life = Life(self.fx3d)
+        self.opened = False
         self.rig = m3.identity()
         self.light = dict(lamp=PLACES[self.page].lamp, power=PLACES[self.page].power)
         self._deal()
@@ -213,35 +236,113 @@ class RescueView:
 
     # ------------------------------------------------------------------ moments
     def event(self, kind: str, **kw) -> None:
-        g, fx = self.game, self.fx3d
-        if kind == "word":
-            self._deal()
-            self._turn_page()
-        elif kind == "right":
-            for i, c in enumerate(g.letters):
-                if c == kw["letter"]:
-                    x, y, z = self.tile_top(i)
-                    fx.sparkle((x, y - 0.4, z + 0.1), 8, LEAF if not kw["hinted"] else GOLD, 1.3, 0.16)
-        elif kind == "pop":
-            at = self.balloon_at(kw["slot"])
-            fx.burst(at, BALLOON_COLORS[kw["slot"]])
-            self.tilt_v += -1.1 if at[0] > art3d.BOOK[0] else 1.1
-        elif kind == "land":
-            x, floor = art3d.BOOK
-            fx.puff((x, floor + 0.3, 0.1), 7, 0.24, 0.26, 1.3)
-        elif kind == "solved":
-            x = self.tile_top()
-            for i in range(len(g.letters)):
-                tx, ty, tz = self.tile_top(i)
-                fx.sparkle((tx, ty, tz), 5, GOLD, 1.8, 0.1, 0.8)
-            fx.confetti((art3d.BOOK[0], 0.9, 0.5), 46, 3.6, 0.35)
-            fx.confetti((x[0], x[1] + 0.1, x[2]), 30, 3.0, 0.5, 2.0)
-            fx.flash((art3d.BOOK[0], 1.0, 1.6), GOLD, 12.0, 6.0, 0.5)
-        elif kind == "hint":
-            self.hint_press = 1.0
-            x, y, z = self.tile_top(kw["index"])
-            fx.sparkle((x, y - 0.3, z + 0.1), 14, GOLD, 1.7, 0.2, 0.8)
+        """Something has happened in the game (see ``WordRescue._tell``)."""
+        react = getattr(self, "_on_" + kind, None)
+        if react is not None:
+            react(**kw)
         self.hud.event(kind, **kw)
+
+    def _on_word(self) -> None:
+        self._deal()
+        self._turn_page()
+        self.fresh = True
+        self.hat_up, self.hat_v, self.hat_off = 0.0, 0.0, False
+        self._shove(carriage=4.6)
+
+    def _on_right(self, letter: str, hinted: bool) -> None:
+        colour = GOLD if hinted else LEAF
+        start = self.key_at("hint" if hinted else letter)
+        for i, c in enumerate(self.game.letters):
+            if c == letter:
+                x, y, z = self.tile_top(i)
+                self.fx3d.dart(start, (x, y - 0.45, z + 0.12), colour, 0.24 if hinted else 0.15, 0.06 if hinted else 0.045, 0.35 if hinted else 0.12)
+                if i < len(self.tiles):
+                    self.tiles[i].gleam = colour
+                self._watch(x, y)
+        self.smile = 0.75
+        self._shove(bob=0.85, carriage=-0.7)
+
+    def _on_wrong(self, letter: str, slot: int) -> None:
+        """The letter flies off and bursts a balloon."""
+        x, y, z = self.key_at(letter)
+        at = self.balloon_at(slot)
+        self.fx3d.dart((x, y, z), at, RED, 0.095, 0.07)
+        self.fx3d.puff((x, y + 0.05, z), 3, 0.09, 0.22, 0.35)
+        self._watch(at[0], at[1])
+        self.smile, self.rattle = 0.0, 1.0
+
+    def _on_pop(self, slot: int) -> None:
+        at = self.balloon_at(slot)
+        self.fx3d.burst(at, BALLOON_COLORS[slot])
+        side = -1.0 if at[0] > art3d.BOOK[0] else 1.0
+        self.strings.append([slot, 0.0])
+        self.wince = 0.34
+        self._shove(tilt=1.1 * side, bob=-1.9, knock=(0.35 * side, 0.45, 0.0), jolt=0.45)
+        if not self.calm:                               # the others are blown aside
+            spots = np.array(cast3d.SPOTS)
+            away = spots - spots[slot]
+            d = np.linalg.norm(away, axis=1, keepdims=True)
+            self.nudge.kick(away / np.maximum(d, 0.3) * 1.5 / np.maximum(d, 0.6))
+
+    def _on_lost(self) -> None:
+        self.wince = 0.0
+
+    def _on_land(self) -> None:
+        x, floor = art3d.BOOK
+        self.fx3d.puff((x, floor + 0.3, 0.1), 7, 0.24, 0.26, 1.3)
+        self.bob.still()
+        self._shove(knock=(0.0, -1.5, 0.0), jolt=1.0)
+        if not self.calm:                               # the net throws the hat up, and it comes down a moment later
+            self.hat_v, self.hat_off = 2.5, True
+
+    def _on_solved(self, gain: int, won_back: bool) -> None:
+        g, fx = self.game, self.fx3d
+        x, y, z = self.tile_top()
+        heart = (art3d.BOOK[0], 0.9, 0.5)
+        fx.confetti(heart, 46, 3.6, 0.35)
+        fx.confetti((x, y + 0.1, z), 30, 3.0, 0.5, 2.0)
+        fx.flash((art3d.BOOK[0], 1.0, 1.6), GOLD, 12.0, 6.0, 0.5)
+        if g.wrong_count == 0:                          # not one wrong letter: rings of light round the whole rig
+            fx.ring((art3d.BOOK[0], 1.0, 0.45), GOLD, 1.9, 1.3, 0.6)
+            fx.ring((art3d.BOOK[0], 1.0, 0.45), WHITE, 1.35, 1.0, 0.42)
+            fx.sparkle(heart, 22, GOLD, 3.4, 0.5, 1.0)
+        if won_back:                                    # a life flies up to the others
+            u, v = self.hud.heart_at(g.lives - 1)
+            k = self.scale
+            to = art3d.unproject(640.0 + (u - self.ui_size[0] / 2) / k, 360.0 + (v - self.ui_size[1] / 2) / k, 1.0)
+            fx.dart(heart, (*to, 1.0), PINK, 0.55, 0.09, 0.5)
+        self._shove(bob=1.6)
+
+    def _on_hint(self, letter: str, index: int, cost: int) -> None:
+        self.hint_press = 1.0
+        x, y, z = self.key_at("hint")
+        self.fx3d.sparkle((x, y + 0.1, z), 10, GOLD, 1.3, 0.12, 0.6)
+        self.fx3d.flash((x, y + 0.6, z + 0.3), GOLD, 5.0, 2.6, 0.35)
+
+    def _shove(self, tilt: float = 0.0, bob: float = 0.0, carriage: float = 0.0, knock=None, jolt: float = 0.0) -> None:
+        """Set things swinging; with reduced motion they stay where they are."""
+        if self.calm:
+            return
+        self.tilt.kick(tilt)
+        self.bob.kick(bob)
+        self.carriage.kick(carriage)
+        if knock is not None:
+            self.knock.kick(np.array(knock))
+        self.jolt = max(self.jolt, jolt)
+
+    def key_at(self, ch: str) -> tuple[float, float, float]:
+        """Where a key is in the world: a letter, or "hint"."""
+        return (desk3d.X0 - 0.62, desk3d.BAR_AT[0] + 0.05, desk3d.BAR_AT[1]) if ch == "hint" else desk3d.key_spots()[ch]
+
+    def _watch(self, x: float, y: float) -> None:
+        """The explorer turns to look at something for a moment."""
+        self.gaze = self._toward(x, y)
+        self.watch = 0.7
+
+    def _toward(self, x: float, y: float) -> tuple[float, float]:
+        """How far the head turns to look at a point of the picture: round, and up."""
+        x0, head = art3d.BOOK[0], self.hat - 0.45
+        return clamp(0.06 * (x - x0) - 0.02, -0.4, 0.36), clamp(0.3 * (y - head) / (1.0 + 0.35 * abs(x - x0)), -0.34, 0.42)
 
     def _deal(self) -> None:
         """Tiles for the game's word: those on the carriage turn their backs and shuffle along to make room."""
@@ -259,6 +360,8 @@ class RescueView:
     def _turn_page(self) -> None:
         if self.phase in (None, "rise"):
             self.phase = "fold"
+            if not self.calm:
+                self.game.hear("wr_fold", BOOK_PX, 0.7)
         elif self.phase == "leaf":
             self.again = True
 
@@ -275,7 +378,10 @@ class RescueView:
                 return
         self._pages(dt)
         self._motion(dt)
+        self._mood(dt)
         self._tiles(dt)
+        if not self.calm:
+            self.life.update(self.page, dt)
         self.fx3d.update(dt)
         self._scene(gfx, dt)
         if self.show_hud:
@@ -283,10 +389,15 @@ class RescueView:
 
     def _pages(self, dt: float) -> None:
         """The page folding, turning and standing up."""
-        want = self.game.category
+        g = self.game
+        want = g.category
+        if not self.opened:
+            self.opened = True
+            g.hear("wr_rise", BOOK_PX, 0.7)
         if self.calm:                                   # no leaf: the next place is simply there
             if want != self.page and self.kit.warm(want):
                 self.page = want
+                g.hear("wr_leaf", BOOK_PX, 0.4)
             self.phase, self.up, self.before = None, 1.0, None
             return
         if self.phase == "fold":
@@ -294,18 +405,31 @@ class RescueView:
             # a page still being cut (or on its way to the GPU) makes the leaf wait, never the game
             if self.kit.warm(want) and self.up <= 0.0 and self.away > 0.85:
                 self.before, self.page, self.leaf, self.phase = self.page, want, 0.0, "leaf"
+                g.hear("wr_leaf", BOOK_PX, 0.8)
         elif self.phase == "leaf":
             self.leaf += dt / LEAF_TIME
             if self.leaf >= 1.0:
                 self.before, self.phase = None, "rise"
+                self._leaf_down()
                 if self.again:
                     self.phase, self.again = "fold", False
+                else:
+                    g.hear("wr_rise", BOOK_PX, 0.75, after=0.06)
         elif self.phase == "rise":
             self.up = min(1.0, self.up + dt / RISE)
             if self.up >= 1.0:
                 self.phase = None
         if self.phase is None and self.game.state == "play" and self.away <= 0.0:
             self._send_ahead()
+
+    def _leaf_down(self) -> None:
+        """The leaf slaps against the back page: dust from its edges, and the book shakes."""
+        x, floor = art3d.BOOK
+        for u in (-1.0, -0.35, 0.35, 1.0):
+            self.fx3d.puff((x + 1.7 * u, floor + 4.6 - 0.4 * abs(u), art3d.BACK + 0.25), 1, 0.2, 0.2, 0.7)
+            self.fx3d.puff((x + 1.7 * u, floor + 0.1, art3d.BACK + 0.4), 1, 0.2, 0.24, 0.9)
+        self._shove(knock=(0.0, 0.0, 0.5))
+        self.game.feel("page")
 
     def _send_ahead(self) -> None:
         """Send the rest of the book to the GPU while the picture is still, when a longer frame doesn't show."""
@@ -327,25 +451,88 @@ class RescueView:
         if self.calm:
             self.away = 0.0
         elif self._leaving():
+            if self.away <= 0.0:
+                g.hear("wr_lift", BOOK_PX, 0.55)
             self.away = min(1.0, self.away + dt / LEAVE)
-        else:
+        elif self.away > 0.0:
             self.away = max(0.0, self.away - dt / ENTER)
+            if self.away <= 0.0:                        # the ropes take the weight
+                self._shove(bob=-0.8, tilt=0.35)
         seated = g.landed and self.away <= 0.0 and g.state_t > 0.3
         self.sit += ((1.0 if seated else 0.0) - self.sit) * min(1.0, dt * (9 if seated else 14))
-        steps = max(1, int(dt * 240))
-        for _ in range(steps):
-            self.tilt_v += (-60.0 * self.tilt - 5.0 * self.tilt_v) * dt / steps
-            self.tilt += self.tilt_v * dt / steps
+        for thing in (self.tilt, self.bob, self.nudge, self.carriage, self.knock):
+            thing.update(dt)
+        self.jolt = max(0.0, self.jolt - dt * 1.9)
+        self.rattle = max(0.0, self.rattle - dt * 4)
         self.hint_press = max(0.0, self.hint_press - dt * 4)
+        self.feed = min(1.0, self.feed + dt / FEED)
+        # the camera comes a little nearer to a rescue or a fall, and is back before the next word can be typed
+        near = 0.0 if self.calm else 1.0 if g.state == "win" and g.state_t < 0.95 else 1.4 if g.state == "lose" and g.landed and g.state_t < 2.1 else 0.0
+        self.close = damp(self.close, near, 3.5 if near else 7.0, dt)
+        for it in self.strings:
+            it[1] += dt
+        self.strings = [it for it in self.strings if it[1] < 0.55]
+        self._hat(dt)
+
+    def _hat(self, dt: float) -> None:
+        """The hat stays behind when the explorer drops, is thrown up by the net, and comes down where it belongs."""
+        g = self.game
+        if self.calm:
+            return
+        if g.state == "lose" and not g.landed:
+            self.hat_up = damp(self.hat_up, 0.17, 9, dt)
+        elif self.hat_off:
+            self.hat_v -= HAT_FALL * dt
+            self.hat_up += self.hat_v * dt
+            if self.hat_up <= 0.0:
+                self.hat_up, self.hat_v, self.hat_off = 0.0, 0.0, False
+                x, _floor = art3d.BOOK
+                self.fx3d.puff((x, self.hat - 0.3, 0.3), 3, 0.09, 0.2, 0.6)
+                g.hear("wr_pat", BOOK_PX, 0.8)
+                g.feel("hat")
+
+    def _mood(self, dt: float) -> None:
+        """What the explorer does with its face: it blinks, looks at whatever happens, smiles at a letter found."""
+        g, mind = self.game, self.mind
+        self.smile, self.wince, self.watch = max(0.0, self.smile - dt), max(0.0, self.wince - dt), max(0.0, self.watch - dt)
+        self.blink = max(0.0, self.blink - dt)
+        if self.calm:
+            self.look[:] = 0.0
+            return
+        self.blink_in -= dt
+        if self.blink_in <= 0.0:                        # now and then twice in a row
+            self.blink, self.blink_in = 0.13, 0.26 if mind.random() < 0.2 else mind.uniform(1.8, 4.6)
+        self.idle_in -= dt
+        if self.watch <= 0.0:
+            over = g.hovered()
+            if g.state == "win" or self.away > 0.0:
+                self.gaze = (-0.25, 0.12)               # at you
+            elif over is not None:
+                self.gaze = self._toward(*self.key_at(over)[:2])
+            elif self.idle_in <= 0.0:                   # at the word, mostly; at you, the balloons, the drop
+                self.gaze = ((0.05, 0.0), (0.05, 0.0), (0.2, -0.04), (-0.42, 0.0), (0.0, 0.36), (0.1, -0.32))[int(mind.integers(6))]
+                self.idle_in = mind.uniform(1.6, 4.5)
+        self.look += (np.array(self.gaze) - self.look) * min(1.0, dt * 9)
+        wave = g.state == "win" and g.state_t > 0.3
+        self.wave = max(0.0, min(1.0, self.wave + (dt if wave else -dt) / 0.18))
+        if g.state == "play" and g.alive == 1 and self.away <= 0.0:
+            self.sweat_in -= dt
+            if self.sweat_in <= 0.0:
+                self.sweat_in = mind.uniform(0.7, 1.3)
+                self.fx3d.drops((art3d.BOOK[0], self.hat - 0.36, 0.3), 0.3)
 
     @property
     def hat(self) -> float:
-        """The height of the hat's top."""
-        return TOP - DROP * (self.game.top_v - FULL) / (LAND - FULL) + SKY * self.away ** 2
+        """The height of the hat's top (when it is on). Each balloon that goes costs less height than the last one, whose
+        going drops the explorer into the net."""
+        u = (self.game.top_v - FULL) / (LAND - FULL)
+        if 0.0 < u < 1.0:
+            u = 0.7 * u + 0.3 * u ** 6
+        return TOP - DROP * u + SKY * self.away ** 2 + self.bob.value
 
     def balloon_at(self, slot: int) -> np.ndarray:
         """Where a balloon is in the world."""
-        spot = cast3d.Balloons.spot(slot, self.game.time, slot * 1.7, self.calm)
+        spot = np.array(cast3d.Balloons.spot(slot, self.game.time, slot * 1.7, self.calm)) + self.nudge.value[slot]
         return (self.rig @ m3.translate(0, cast3d.TALL + cast3d.KNOT_UP, 0) @ np.array([*spot, 1.0]))[:3]
 
     def _tiles(self, dt: float) -> None:
@@ -375,7 +562,11 @@ class RescueView:
                     t.wait += dt
                     known = t.wait > PAUSE * missing
                     missing += 1
-                t.k = max(0.0, min(1.0, t.k + (dt if known else -dt) / FLIP))
+                was, t.k = t.k, max(0.0, min(1.0, t.k + (dt if known else -dt) / FLIP))
+                if was < 0.5 <= t.k and t.gleam is not None:
+                    x, y, z = self.tile_top(i)
+                    self.fx3d.sparkle((x, y - 0.4, z + 0.1), 14 if t.gleam is GOLD else 9, t.gleam, 1.4, 0.16, 0.7)
+                    t.gleam = None
             i += 1
 
     def release(self) -> None:
@@ -394,23 +585,31 @@ class RescueView:
         place = PLACES[self.page]
         lights = desk.lights() + self.fx3d.lights()
         glow = max(0.0, (self.up - 0.5) * 2)            # lamps and fires on the page come up as it opens
-        for li in book.lights(self.page):
-            li.intensity *= glow
+        alight = [1.0] * 3 if self.calm else flicker(self.page, g.time)
+        book.shine(self.page, alight[0])
+        for li, k in zip(book.lights(self.page), alight, strict=False):
+            li.intensity *= glow * k
             if glow > 0:
                 lights.append(li)
         self._light(place, dt)
         frame = gfx.frame(4)
         frame.post = {**DEFAULT_POST, "bloom": 0.1, "threshold": 1.0, "vignette": 0.3, "contrast": 1.03, **place.post}
-        cam = art3d.camera(gfx.size[0] / max(1, gfx.size[1]))
+        cam = art3d.camera(gfx.size[0] / max(1, gfx.size[1]), 1.0 + 0.028 * self.close, (art3d.BOOK[0], 0.2))
         ox, oy = g.shake.offset
-        cam.position = (cam.position[0] - ox / 100, cam.position[1] + oy / 100, cam.position[2])
-        cam.target = (cam.target[0] - ox / 100, cam.target[1] + oy / 100, cam.target[2])
+        dx, dy, dz = (float(v) for v in self.knock.value)
+        dx, dy = dx - ox / 100, dy + oy / 100
+        cam.position = (cam.position[0] + dx, cam.position[1] + dy, cam.position[2] + dz)
+        cam.target = (cam.target[0] + dx, cam.target[1] + dy, cam.target[2] + dz)
         r.begin(cam, kit.env, lights=lights, fog=None, time=g.time)
         desk.draw_room(r)
         turning = (self.before, _ease(self.leaf)) if self.phase == "leaf" else None
-        book.draw(r, self.page, self.up, turning)
+        jolt = self.jolt ** 2
+        book.draw(r, self.page, self.up, turning, None if self.calm else lambda layer: stir(self.page, layer, g.time, jolt))
         self._rig(desk)
         self._machine(desk)
+        if not self.calm:
+            here = 0.0 if self.phase == "leaf" else clamp(self.up * 2.0 - 1.0)
+            self.life.draw(r, kit.get("bits"), self.page, g.time, here, jolt)
         self.fx3d.draw(r, kit.get("bits"))
         frame.begin()
         r.render(frame)
@@ -432,21 +631,32 @@ class RescueView:
         alive = [b for b in g.balloons if b.alive]
         falling = g.state == "lose" and not g.landed
         sway = 0.0 if still or g.landed else 0.035 * math.sin(t * 0.9)
-        lean = self.tilt * 0.35 + (0.05 * math.sin(t * 3.1) if g.landed and not still else 0.0)
+        tilt = self.tilt.value
+        lean = tilt * 0.35 + (0.05 * math.sin(t * 3.1) if g.landed and not still else 0.0)
         soles = self.hat + (0.0 if still or g.landed else 0.03 * math.sin(t * 1.4)) - cast3d.TALL * GROW
         body = soles - cast3d.SEAT * GROW * self.sit
-        self.rig = m3.translate(x + 0.03 + sway, body, 0) @ m3.scale(GROW)
+        shiver = 0.007 * math.sin(t * 41.0) if g.state == "play" and len(alive) == 1 and not still else 0.0
+        self.rig = m3.translate(x + 0.03 + sway + shiver, body, 0) @ m3.scale(GROW)
         scared = g.expression == "scared"
         up_again = g.state == "lose" and self.away > 0.0            # picked up out of the net
+        mood = "happy" if up_again or (self.smile > 0.0 and g.state == "play" and not scared) else g.expression
+        # a twirl for a word solved; squashed where the net stops it
+        turn = 0.0 if still or g.state != "win" else math.tau * _ease(g.state_t / 0.7)
+        flat = 0.13 * clamp((g.sag - 6.0) / 30.0, -0.6, 1.0) if g.landed and self.away <= 0.0 and not still else 0.0
         explorer = kit.get("explorer")
-        self._put(explorer.pose(g.expression if not up_again else "happy", t, swing=0.0 if g.landed or still else 0.16 * math.cos(t * 1.4),
+        self._put(explorer.pose(mood, t, face=0.32 + turn, swing=0.0 if g.landed or still else 0.16 * math.cos(t * 1.4) + 0.5 * tilt,
                                 kick=1.0 if scared and not still and not g.landed else 0.0, lean=lean, holding=bool(alive),
-                                arms=1.0 if falling or up_again else -0.3, still=still, sit=self.sit), self.rig)
+                                arms=1.0 if falling or up_again else -0.3, still=still, sit=self.sit, look=self.look,
+                                shut=self.wince > 0.0 or self.blink > 0.0, hat=(self.hat_up, 0.9 * self.hat_up if self.hat_off else 0.0),
+                                wave=_ease(self.wave), tuck=0.0 if still else min(1.0, self.wince * 4.0)),
+                  self.rig @ m3.scale(1.0 + 0.5 * flat, 1.0 - flat, 1.0 + 0.5 * flat))
+        knot = m3.translate(0, cast3d.TALL + cast3d.KNOT_UP, 0)
         if alive:
             sizes = [(b.slot, max(0.0, out_back(min(1.0, b.scale))) * (1.0 + (0.28 * min(1.0, b.pop_t / 0.09) if b.pop_t >= 0 else 0.0)))
                      for b in alive]
-            self._put(kit.get("balloons").pose(sizes, t, sway + self.tilt * 0.25, still),
-                      self.rig @ m3.translate(0, cast3d.TALL + cast3d.KNOT_UP, 0))
+            self._put(kit.get("balloons").pose(sizes, t, sway + tilt * 0.25, still, self.nudge.value), self.rig @ knot)
+        for slot, age in self.strings:
+            self._put(kit.get("balloons").loose(slot, age), self.rig @ knot)
         # the net gives under the boots, and folds away with the page
         rim = floor + cast3d.NET_RIM
         press = rim - soles + 0.01 if g.landed and self.away < 0.05 else 0.0
@@ -458,17 +668,32 @@ class RescueView:
     def _machine(self, desk) -> None:
         """The typewriter, its keys and the word on its carriage."""
         g, r = self.game, self.r
-        flipped = not self.tiles or self.tiles[0].next is None
-        if self.sheet is None or flipped:               # the paper changes with the tiles
-            self.sheet = self.kit.card(g.category, len(g.letters)) or self.sheet
-        desk.draw_machine(r, g.category, len(g.letters), self.sheet)
+        slide = self.carriage.value
+        if self.sheet is None or (self.fresh and (not self.tiles or self.tiles[0].next is None)):       # with the tiles turned
+            sheet = self.kit.card(g.category, len(g.letters))
+            if sheet is not None:
+                self.old_sheet, self.sheet, self.fresh = self.sheet, sheet, False
+                self.feed = 1.0 if self.calm or self.old_sheet is None else 0.0
+        papers = [(self.sheet, 0.0)] if self.sheet is not None else None
+        if self.feed < 1.0:                             # the old sheet is whisked up and away, the new one rolls in
+            out, into = self.feed / 0.42, 1.0 - max(0.0, self.feed - 0.3) / 0.7
+            papers = ([(self.old_sheet, 3.6 * out * out)] if out < 1.0 else []) + ([(self.sheet, -1.95 * into ** 2)] if into < 1.0 else [])
+        desk.draw_machine(r, g.category, len(g.letters), slide=slide, papers=papers,
+                          bars=() if self.calm else [(ch, _strike(1.0 - k) * (0.5 if g.key_state.get(ch) == "bad" else 1.0)) for ch, k in g.key_press.items()])
         shake = {ch: math.sin(s * 60) * 0.04 * min(1.0, s / 0.3) for ch, s in g.key_shake.items()}
         beat = 1.0 if self.calm else 0.8 + 0.4 * math.sin(g.time * 6)
         desk.draw_keys(r, g.key_state, g.key_press, g.hints_left, self.hint_press, live=g.can_hint(), shake=shake, over=g.hovered(),
                        focus=g.focused(), glow=beat)
         w, h, _xs = desk3d.tile_layout(len(g.letters))
-        for t in self.tiles:
-            desk.draw_tile(r, t.ch, t.x, w, h, _ease(t.k), t.missed, max(0.01, t.size))
+        for i, t in enumerate(self.tiles):
+            lift = lean = 0.0
+            if not self.calm:
+                lift = 0.02 * self.rattle * abs(math.sin(g.time * 55.0 + 2.1 * i))
+                hop = (g.state_t - 0.3 - 0.055 * i) / 0.36 if g.state == "win" else 0.0          # a solved word jumps, letter by letter
+                if 0.0 < hop < 1.0:
+                    lift, lean = 0.24 * math.sin(math.pi * hop), 0.1 * math.sin(math.tau * hop)
+            k = _ease(t.k) if t.next is not None or self.calm or t.k >= 1.0 else _settle(t.k)
+            desk.draw_tile(r, t.ch, t.x + slide, w, h, k, t.missed, max(0.01, t.size), lift=lift, lean=lean)
 
 
 class _Lamp:
@@ -484,3 +709,13 @@ def _ease(k: float) -> float:
     k = max(0.0, min(1.0, k))
     return k * k * (3 - 2 * k)
 
+
+def _settle(k: float) -> float:
+    """A tile coming round: it swings a little past its letter and back."""
+    k = max(0.0, min(1.0, k))
+    return _ease(k) + 0.55 * k * k * k * (1.0 - k) * 2.0
+
+
+def _strike(k: float) -> float:
+    """A type bar over the time its key is down: up fast, against the paper, and back."""
+    return k / 0.28 if k < 0.28 else max(0.0, 1.0 - (k - 0.36) / 0.5) if k > 0.36 else 1.0

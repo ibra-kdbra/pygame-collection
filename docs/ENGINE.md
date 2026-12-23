@@ -297,6 +297,13 @@ Progress is recorded below as each phase lands.
   - Daily challenges deal everyone the same words in both windows. Confetti used to draw on the same chance.
 
   Tests: `tests/test_word_rescue_3d.py`. Screenshots of the places and the page turn: `python tools/word_rescue_shots.py`.
+- **Word Rescue, phase 3 (Feel)** ([remakes/word-rescue.md](remakes/word-rescue.md#phase-3-feel)):
+  - **Sound, in both windows** (`games/word_rescue/sound.py`): an air for each of the six places, the typewriter, the tiles, the paper, the balloons and the net, in the key of the music.
+  - **Motion and effects in the engine window:** the explorer watches, blinks, waves and loses its hat, balloons knock each other aside, type bars strike, the paper changes, and the pages move by themselves (`life3d.py`). The camera leans in only while no letter can be typed.
+  - **Gamepad rumble** for each moment.
+  - New for every game: `Audio.prepare_loops` makes looping sounds on a background thread, and `Loop` in `core/loopsynth.py` builds seamless ones (moved out of Spectre Hunter).
+
+  Tests: `tests/test_word_rescue_3d.py`, `tests/test_audio.py`. Screenshots of the moments: `python tools/word_rescue_shots.py --feel`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

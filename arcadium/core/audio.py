@@ -17,6 +17,7 @@ becomes a silent no-op, so games never need to guard audio code.
 from __future__ import annotations
 
 import random
+import threading
 import time
 from collections import deque
 
@@ -122,6 +123,7 @@ class Audio:
         self._loop_channels: list = []
         self._track_channels: list = []
         self._loop_sounds: dict = {}        # key -> Sound
+        self._loop_making: dict = {}        # key -> its samples once made on the background thread, None until then
         self._loops: dict = {}              # key -> [channel, touched this frame]
         self.time = 0.0
         if enabled:
@@ -361,6 +363,24 @@ class Audio:
             except Exception:  # a broken loop only silences itself
                 self._loop_sounds[key] = None
 
+    def prepare_loops(self, loops: dict) -> None:
+        """Make looping sounds on a background thread, one after another; until its turn has come a loop stays silent
+        instead of holding the game up. ``loops`` is {key: make}, as for ``warm_loop``."""
+        new = {k: make for k, make in loops.items() if k not in self._loop_sounds and k not in self._loop_making}
+        if not self.enabled or not new or IS_WEB:           # without threads a loop is made when it is first heard
+            return
+        self._loop_making.update(dict.fromkeys(new))
+        rate, making = self.rate, self._loop_making
+
+        def work() -> None:
+            for key, make in new.items():
+                try:
+                    making[key] = make(rate)
+                except Exception:  # a broken loop only silences itself
+                    making[key] = False
+
+        threading.Thread(target=work, name="arcadium-loops", daemon=True).start()
+
     def loop(self, key: str, make, volume: float, pan: float = 0.0) -> None:
         """Keep a looping sound playing at ``volume`` for as long as this is called every frame.
 
@@ -368,6 +388,11 @@ class Audio:
         """
         if not self.enabled:
             return
+        if key in self._loop_making and key not in self._loop_sounds:
+            made = self._loop_making[key]
+            if made is None:
+                return
+            self._loop_sounds[key] = None if made is False else self.make_sound(made)
         slot = self._loops.get(key)
         if slot is None:
             if volume <= 0.001:
@@ -379,6 +404,7 @@ class Audio:
             if snd is None or not free:
                 return
             ch = free[0]
+            self._loop_making.pop(key, None)
             self.start(ch, snd, loops=-1)
             slot = self._loops[key] = [ch, True]
         ch = slot[0]
