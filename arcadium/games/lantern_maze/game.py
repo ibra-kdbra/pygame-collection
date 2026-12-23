@@ -1,4 +1,8 @@
-"""Lantern Maze gameplay: explore ever larger mazes by lantern light."""
+"""Lantern Maze gameplay: explore ever larger mazes by lantern light.
+
+The rules live here and are the same in both windows. The classic window draws itself below; the engine window's scene
+(``view3d``) reads the same state and is told of moments through ``_tell``.
+"""
 
 from __future__ import annotations
 
@@ -24,9 +28,12 @@ STRAFE = 2.4
 TURN = 3.0                   # radians per second on keys, sticks and the screen edges
 MOUSE_TURN = 0.0045          # radians per pixel of drag
 SPIN_RATE = math.pi / 0.2    # the quick 180 takes a fifth of a second
-EDGE = WIDTH * 0.22          # width of the screen-edge turning bands for mouse and touch
+EDGE_SHARE = 0.22            # width of the screen-edge turning bands for mouse and touch, of the picture's
+EDGE = WIDTH * EDGE_SHARE
 HUM_RANGE = 20.0             # how far away the portal can be heard
 GLOW_RANGE = 11.0            # how close before the portal's glow shows at the screen edge
+SWAP_AT = 1.15               # seconds after stepping into the portal: its light covers everything and the floors change
+CLEAR_FOR = 1.6              # and until you are walking again
 RADIUS = 0.22                # player collision radius
 MAX_FUEL = 100.0
 DEEP_TROPHY_FLOOR = 10       # Explorer
@@ -75,7 +82,13 @@ class LanternMaze(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.hard = mode == "Hardcore"
-        self.caster = Caster(VW, VH)
+        self.view = None                    # the engine window's 3D scene (view3d)
+        self.view_size = (WIDTH, HEIGHT)    # pointer coordinates: the classic frame or UI pixels
+        # each floor is built from its own number, so a daily challenge brings everybody the same mazes however they
+        # walked the ones before, and the next one can be built ahead of time
+        self.seed = random.getrandbits(48)
+        host = getattr(app, "engine", None)
+        self.caster = Caster(VW, VH) if host is None else None
         for name, params in SFX.items():
             self.audio.define(name, **params)
         self.audio.warm("coin", "pickup", "step", "powerup", "heartbeat", "lose", *SFX)
@@ -112,18 +125,47 @@ class LanternMaze(GameScene):
         self._ptr_active = False
         self.ptr_zone = None
         self._swap_done = True
-        self._dim = 0.0
+        self.dim = 0.0               # how dark it is after the lantern has gone out
         self._tmp = None
-        self.tex_gem = pygame.transform.smoothscale(self.caster.crystal_src[0], (18, 24))
+        self.tex_gem = pygame.transform.smoothscale(self.caster.crystal_src[0], (18, 24)) if self.caster else None
         self.motes: list[list[float]] = []
         self.level: Level
         self._new_floor()
         self.banner_t = 0.0
+        if host is not None:
+            from .view3d import MazeView
+
+            self.native = True
+            self.toast_corner = True        # trophy notices bottom-left, clear of the oil, the score and the map
+            self.view_size = host.gfx.ui_size
+            self.view = MazeView(host, self)
+            self.particles.limit = 0        # sparks and dust are in the 3D scene instead
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the halls, the lantern and the HUD (``view3d``)."""
+        self.view_size = gfx.ui_size
+        self.view.draw(gfx)
+
+    def _tell(self, kind: str, **kw) -> bool:
+        """Let the engine window's scene react to a moment; False in the classic window, which shows its own."""
+        if self.view is None:
+            return False
+        self.view.event(kind, **kw)
+        return True
 
     # ------------------------------------------------------------------ floors
+    def level_for(self, floor: int) -> Level:
+        """A floor of this run: the same one every time it is asked for."""
+        return Level(floor, random.Random(self.seed + floor))
+
     def _new_floor(self) -> None:
         self.floor += 1
-        self.level = lv = Level(self.floor)
+        self.level = lv = self.level_for(self.floor)
         self.px, self.py = lv.start_pos()
         self.ang = lv.start_angle()
         self.explored = bytearray(lv.gw * lv.gh)
@@ -141,6 +183,7 @@ class LanternMaze(GameScene):
         self.banner_sub = "Find the portal" if self.floor <= 2 else ("Low light, extra crystals" if lv.dim else "")
         self.hint_t = 0.0
         self.banner_t = 2.2
+        self._tell("floor")
 
     def _new_mote(self):
         m = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
@@ -238,27 +281,30 @@ class LanternMaze(GameScene):
         look = 0.0
         # pointer: fresh presses only, so the click that launched the game never walks the player
         fresh = inp.clicked(1)
+        wide, tall = self.view_size
+        turn_btn, map_btn = (TURN_BTN, MAP_BTN) if self.view is None else (self.view.hud.turn_rect(), self.view.hud.map_rect())
         if fresh:
             self._ptr_active = True
-            if self.state == "play" and TURN_BTN.collidepoint(inp.mouse_pos) and inp.last_device in ("mouse", "touch"):
+            if self.state == "play" and turn_btn.collidepoint(inp.mouse_pos) and inp.last_device in ("mouse", "touch"):
                 self._ptr_active = False
                 self.spin = math.pi if self.started else 0.0
-            elif not self.hard and MAP_BTN.collidepoint(inp.mouse_pos):
+            elif not self.hard and map_btn.collidepoint(inp.mouse_pos):
                 self._ptr_active = False
                 self._toggle_map()
         if not inp.mouse_down(1):
             self._ptr_active = False
         self.ptr_zone = None
-        drag = 0.0 if fresh else clamp(inp.mouse_rel[0], -120, 120) * MOUSE_TURN
+        drag = 0.0 if fresh else clamp(inp.mouse_rel[0] * HEIGHT / tall, -120, 120) * MOUSE_TURN
         if self._ptr_active:
             mx, my = inp.mouse_pos
-            if mx < EDGE:
-                turn -= lerp_edge((EDGE - mx) / EDGE)
+            edge = wide * EDGE_SHARE
+            if mx < edge:
+                turn -= lerp_edge((edge - mx) / edge)
                 self.ptr_zone = "left"
-            elif mx > WIDTH - EDGE:
-                turn += lerp_edge((mx - (WIDTH - EDGE)) / EDGE)
+            elif mx > wide - edge:
+                turn += lerp_edge((mx - (wide - edge)) / edge)
                 self.ptr_zone = "right"
-            elif my > HEIGHT * 0.8:
+            elif my > tall * 0.8:
                 move -= 0.7
                 self.ptr_zone = "back"
             else:
@@ -287,6 +333,8 @@ class LanternMaze(GameScene):
         super().update(dt)
         if self.frozen or self.over:
             return
+        if self.view is not None and not self.view.loaded:
+            return                          # the first floor is still being built: no oil burns until it shows
         turn, move, strafe, look = self._read_input()
         active_input = bool(turn or move or strafe)
         if not self.started and (active_input or self.input.tap()):
@@ -302,7 +350,7 @@ class LanternMaze(GameScene):
             return
         if self.state == "dying":
             self.state_t += dt
-            self._dim = clamp((self.state_t - 0.8) / 0.6)
+            self.dim = clamp((self.state_t - 0.8) / 0.6)
             if self.state_t > 1.5 and not self.over:
                 self._finish()
             self._animate_motes(dt)
@@ -403,6 +451,8 @@ class LanternMaze(GameScene):
             return
 
     def _animate_motes(self, dt) -> None:
+        if self.view is not None:
+            return                          # the 3D scene has its own dust
         R = self.light_radius()
         gw, gh = self.level.gw, self.level.gh
         for m in self.motes:
@@ -455,12 +505,14 @@ class LanternMaze(GameScene):
         pts = 30 if big else 10
         self.score += pts
         self.flare = 1.0
+        shown = self._tell("crystal", at=tuple(c), points=pts, oil=gain_fuel)
         col = CRYSTAL_COLORS[c[2]]
         pos = (WIDTH // 2, HEIGHT // 2 + 40)
         self.particles.burst(pos[0], pos[1], col, 18 if big else 12, 1.0, colors=[col, theme.WHITE, WARM])
         self.particles.sparks(pos[0], pos[1], WARM, 6, direction=270, spread=80)
-        self.floaters.add(pos[0], pos[1] - 40, f"+{pts}", theme.WHITE, 26, 1.0, 60)
-        self.floaters.add(pos[0], pos[1] - 12, f"Lantern +{int(gain_fuel)}", col, 14, 1.0, 40)
+        if not shown:
+            self.floaters.add(pos[0], pos[1] - 40, f"+{pts}", theme.WHITE, 26, 1.0, 60)
+            self.floaters.add(pos[0], pos[1] - 12, f"Lantern +{int(gain_fuel)}", col, 14, 1.0, 40)
         self.audio.play("coin", 0.9, pitch=1.0 + min(self.combo - 1, 6) * 0.06)
         self.audio.play("pickup", 0.5, pitch=0.8 if big else 1.0)
         self.audio.play("lm_flame", 0.5)
@@ -484,9 +536,13 @@ class LanternMaze(GameScene):
         cx, cy = WIDTH // 2, HEIGHT // 2
         self.particles.burst(cx, cy, (150, 210, 255), 28, 1.2, colors=[(150, 210, 255), theme.WHITE, theme.VIOLET])
         self._swap_done = False
+        self._tell("portal")
 
     def _update_cleared(self, dt) -> None:
         self.state_t += dt
+        if self.view is not None and not self._swap_done and self.state_t > SWAP_AT and not self.view.ready_for(self.floor + 1):
+            self.state_t = SWAP_AT          # the next floor is still being built: stay in the light a moment longer
+            return
         if not self._swap_done:
             # drawn into the portal, facing it
             ex, ey = self.level.exit_pos()
@@ -496,11 +552,11 @@ class LanternMaze(GameScene):
             target = math.atan2(ey - self.py, ex - self.px)
             diff = (target - self.ang + math.pi) % math.tau - math.pi
             self.ang += diff * k
-        if self.state_t > 1.15 and not self._swap_done:
+        if self.state_t > SWAP_AT and not self._swap_done:
             self._swap_done = True
             self._new_floor()
             self.banner_t = 2.4
-        if self.state_t > 1.6:
+        if self.state_t > CLEAR_FOR:
             self.state = "play"
             self.combo_t = 0
 
@@ -663,13 +719,13 @@ class LanternMaze(GameScene):
         pygame.draw.polygon(surf, theme.AMBER, pts)
 
     def _draw_overlays(self, surf) -> None:
-        if self.state == "dying" and self._dim > 0:
+        if self.state == "dying" and self.dim > 0:
             veil = draw.cached(("lm_black", surf.get_size()), lambda: pygame.Surface(surf.get_size()))
-            veil.set_alpha(int(255 * self._dim))
+            veil.set_alpha(int(255 * self.dim))
             surf.blit(veil, (0, 0))
         if self.state == "cleared":
             t = self.state_t
-            a = clamp(t / 1.1) if t < 1.15 else clamp(1 - (t - 1.15) / 0.45)
+            a = clamp(t / 1.1) if t < SWAP_AT else clamp(1 - (t - SWAP_AT) / (CLEAR_FOR - SWAP_AT))
             veil = draw.cached(("lm_white", surf.get_size()), lambda: _solid(surf.get_size(), (225, 240, 255)))
             veil.set_alpha(int(255 * a * a))
             surf.blit(veil, (0, 0))

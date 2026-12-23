@@ -167,6 +167,17 @@ def _rgba(c) -> tuple:
     return (c[0] / 255.0, c[1] / 255.0, c[2] / 255.0, c[3] / 255.0)
 
 
+class Strokes:
+    """Shapes kept to be drawn again (``Canvas.record`` and ``Canvas.replay``): a map, a chart, anything with hundreds
+    of lines that hardly change from one frame to the next."""
+
+    __slots__ = ("data", "count")
+
+    def __init__(self):
+        self.data = array("f")
+        self.count = 0
+
+
 class Canvas:
     """Immediate-mode, batched 2D renderer. Call ``begin``, draw, then ``end``."""
 
@@ -264,6 +275,24 @@ class Canvas:
         finally:
             self.flush()
             self.ctx.scissor = None
+
+    @contextmanager
+    def record(self, strokes: Strokes):
+        """What is drawn inside is added to ``strokes`` instead of the picture. Plain shapes only: no images, no text.
+
+        They keep the scale and offset they were drawn at, so record them again when those change.
+        """
+        held, self.data, self.count = (self.data, self.count), strokes.data, strokes.count
+        try:
+            yield self
+        finally:
+            strokes.count = self.count
+            self.data, self.count = held
+
+    def replay(self, strokes: Strokes) -> None:
+        """Draw everything recorded, in the order it was."""
+        self.data.extend(strokes.data)
+        self.count += strokes.count
 
     # ------------------------------------------------------------------ primitives
     def _push(self, cx, cy, hw, hh, rot, kind, radius, border, soft, extra, intensity, c1, c2, uv,

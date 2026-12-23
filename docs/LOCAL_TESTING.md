@@ -52,8 +52,8 @@ should look are in [docs/media/engine/](media/engine/):
 - Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- The 3D games other than Neon Highway, Hyperdrive, Dune Runner and Spectre Hunter
-  (Lantern Maze and the others in the 3D row) use their classic renderer
+- The 3D games other than Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter and
+  Lantern Maze (the others in the 3D row) use their classic renderer
   inside the engine window. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
@@ -202,7 +202,8 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue (the finished remakes);
-  - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap, Lantern Maze.
+  - Lantern Maze (being remade; D27);
+  - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
 - **C4** The pause menu, results screen, notifications and How to play appear over every game (spot-check while playing; S2 to S4 cover them in detail).
@@ -424,6 +425,14 @@ the monitor's refresh rate. Report any game that does not.
   - **The lantern:** walk into walls and turn on the spot. It should draw in, and never go through the stone.
   - **Comfort:** say if the walking sway or the width of the view makes you feel unwell.
 - **D26** Soft shading in corners, in the five finished remakes. A fault in how the engine read depths is fixed, so compare each with its target picture in `docs/remakes/media/`. Nothing should look dirtier, darker or striped, least of all where things stand on the ground.
+- **D27** `python tools/lantern_maze_shots.py`: stages twelve moments of Lantern Maze in the engine window, from the first step to the results, and saves a picture of each and a sheet (`floors.png`) in `lantern-maze-shots/`. Attach the sheet, and the frame rates and longest frames it prints. Then play `arcadium --game lantern_maze`, in Explorer until you have been down at least five floors, and once in Hardcore:
+  - **Loading:** say how long "Lighting the lantern" showed.
+  - **Going down:** step into the portal as soon as you find it. The picture should turn blue and clear on the next floor without a hitch.
+  - **Low oil:** let it run down to the last few percent on each kind of floor. Say if you ever walked into a wall you couldn't see, or missed a crystal in front of you.
+  - **Hardcore:** the portal's light should not give it away from round a corner.
+  - **Every way in:** walk with the keyboard, with the mouse (hold the middle to walk, the edges to turn), and with a gamepad or touch screen if you have one. "Turn around" and the map button should be hit where you see them, also after resizing the window and in fullscreen.
+  - **Edges:** look along walls while turning slowly. There should be no thin bright lines and no flicker.
+  - **Comfort:** say if the walking sway or the dive through the portal makes you feel unwell, and try reduced motion too.
 
 ### 4.6 Automated tests (U)
 
