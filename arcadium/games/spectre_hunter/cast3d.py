@@ -18,6 +18,7 @@ import numpy as np
 from ...engine import math3d as m3
 from ...engine import mesh
 from ...engine.figure import Figure, between, limb
+from ...engine.fx3d import hoop
 from ...engine.material import Material
 from .art3d import M, lin
 from .props3d import heart_data, mote_data, thrown
@@ -716,17 +717,6 @@ class Boss(Figure):
 
 
 # ---------------------------------------------------------------------------- everything together
-def _hoop(sides: int = 48, thin: float = 0.24) -> mesh.MeshData:
-    """A flat ring of radius 1 facing the camera, across the streak texture: bright along its middle, soft both ways."""
-    a = np.linspace(0.0, math.tau, sides + 1)
-    edge = np.stack([np.cos(a), np.sin(a), np.zeros(sides + 1)], axis=1)
-    k = np.arange(sides)
-    idx = np.stack([2 * k, 2 * k + 1, 2 * k + 2, 2 * k + 2, 2 * k + 1, 2 * k + 3], axis=1).reshape(-1)
-    points = np.stack([edge * (1.0 - thin), edge], axis=1).reshape(-1, 3)
-    return mesh.MeshData(points, np.tile(np.float32((0, 0, 1)), (len(points), 1)),
-                         np.tile(np.float32(((0.0, 0.5), (1.0, 0.5))), (sides + 1, 1)), idx)
-
-
 class Cast:
     """Every figure, plus the light they throw: bolts, beams and orbs."""
 
@@ -759,7 +749,7 @@ class Cast:
                              emissive_strength=0.2, casts_shadow=False)
         self.chip = Material("chip", base_color=(255, 255, 255), roughness=0.7, casts_shadow=False)
         self.band = Material("band", base_color_tex=surf.card("streak") if surf is not None else None, **soft)
-        self.hoop = self.light.mk(_hoop())
+        self.hoop = self.light.mk(hoop())
         self.block = self.light.mk(mesh.box(1.0, 1.0, 1.0))
         self.sign = self.light.mk(mesh.merge([mesh.tube([(0.17, 0.025, 0.025), (0.52, 0.08, 0.08)], 8),
                                               mesh.sphere(0.062, 10, 6).transformed(m3.translate(0, 0.06, 0))]))

@@ -14,6 +14,7 @@ import numpy as np
 from ...engine import math3d as m3
 from ...engine import mesh, textures
 from ...engine.figure import Figure, between, limb
+from ...engine.fx3d import hoop
 from ...engine.material import Material
 from .art import BALLOON_COLORS
 
@@ -24,6 +25,7 @@ SHOULDER = (0.17, 0.775)       # out to the side, up
 UPPER, FORE = 0.25, 0.25
 HANDS = (0.45, 1.13)           # where the hands hold the ropes: out, up
 KNOT_UP = 0.25                 # the balloons' knot above the hat
+SEAT = 0.35                    # the soles hang this far below what it sits on
 MOODS = ("neutral", "worried", "scared", "happy", "dizzy")
 NET_HALF, NET_DEEP = 1.36, 0.38    # the net's posts stand this far out and this far front and back
 NET_RIM = 0.52                 # the rim above the page's floor
@@ -167,9 +169,10 @@ class Explorer(Figure):
 
     # ------------------------------------------------------------------ poses
     def pose(self, mood: str = "neutral", t: float = 0.0, face: float = 0.32, swing: float = 0.0, kick: float = 0.0,
-             lean: float = 0.0, holding: bool = True, arms: float = 0.0, knot=None, still: bool = False):
+             lean: float = 0.0, holding: bool = True, arms: float = 0.0, knot=None, still: bool = False, sit: float = 0.0):
         """The explorer about its soles. ``face`` turns it towards the word, ``swing`` swings the legs, ``kick`` makes them
-        run in the air, ``lean`` tilts it about the knot, ``arms`` raises the hands when not holding (-1 down .. 1 up).
+        run in the air, ``lean`` tilts it about the knot, ``arms`` raises the hands when not holding (-1 down .. 1 up),
+        ``sit`` puts the legs out in front (the body stays where it is: lower it by ``SEAT`` to sit on the same spot).
         ``knot`` is where the ropes meet, in the explorer's own frame (straight above the hat unless given)."""
         out = []
         put = out.append
@@ -214,8 +217,8 @@ class Explorer(Figure):
                 put((self.line, self.rope, between(hand, knot, 1.0), None))
         # legs: they hang from the hips, and the boots follow
         for s in (-1, 1):
-            a = s * swing + kick * 0.75 * math.sin(t * 13 + (math.pi if s > 0 else 0.0))
-            hip = turn @ m3.translate(s * 0.09, 0.43, 0.0) @ m3.rotate_x(-a) @ m3.rotate_z(s * 0.05)
+            a = s * swing + kick * 0.75 * math.sin(t * 13 + (math.pi if s > 0 else 0.0)) + 1.3 * sit
+            hip = turn @ m3.translate(s * 0.09, 0.43, 0.0) @ m3.rotate_y(s * 0.3 * sit) @ m3.rotate_x(-a) @ m3.rotate_z(s * 0.05)
             put((self.leg, self.trouser, hip @ m3.translate(0, -0.3, 0), None))
             ankle = hip @ m3.translate(0, -0.43, 0) @ m3.rotate_x(a * 0.4)
             put((self.shoe, self.boot, ankle, None))
@@ -329,6 +332,36 @@ class Net(Figure):
         super().release()
         if self.ctx is not None:
             self.stripes.release()
+
+
+class Bits(Figure):
+    """What the effects are made of (``effects3d``): scraps and confetti, soft light, dust and a hoop of light."""
+
+    def __init__(self, ctx=None):
+        super().__init__(ctx)
+        halo = dust = None
+        self.pictures = []
+        if ctx is not None:
+            y, x = np.mgrid[0:64, 0:64]
+            d = np.clip(1.0 - np.hypot(x - 31.5, y - 31.5) / 32.0, 0.0, 1.0)
+            img = np.full((64, 64, 4), 255, np.uint8)
+            for power in (2.2, 1.3):
+                img[..., 3] = 255 * d ** power
+                self.pictures.append(textures.Later(ctx, img.copy(), bleed=False, name="soft"))
+            halo, dust = self.pictures
+        light = dict(base_color=(0, 0, 0), emissive=(255, 255, 255), alpha_mode="add", roughness=1.0, double_sided=True)
+        self.card = self.mk(mesh.plane(2.0, 2.0, 1, uv_scale=0.5).transformed(m3.rotate_x(math.pi / 2)))
+        self.block = self.mk(mesh.box(1.0, 1.0, 1.0))
+        self.hoop = self.mk(hoop())
+        self.soft = Material("glow", base_color_tex=halo, **light)
+        self.band = Material("band", **light)
+        self.haze = Material("dust", base_color_tex=dust, alpha_mode="blend", roughness=1.0, double_sided=True, casts_shadow=False)
+        self.scrap = Material("scrap", roughness=0.35, casts_shadow=False)
+
+    def release(self) -> None:
+        super().release()
+        for p in self.pictures:
+            p.release()
 
 
 def _mix(a, b, k: float) -> tuple:

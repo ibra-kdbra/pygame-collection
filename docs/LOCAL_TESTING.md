@@ -386,7 +386,14 @@ the monitor's refresh rate. Report any game that does not.
   - **Clicks:** the key under the pointer should be the one that goes down, also after resizing the window and in fullscreen.
   - **Shadows:** the balloons' and the card's shadows should be soft and steady, with no stripes on the keys or the paper.
   - **Fine lines:** the net, the ropes and the white cut edges should not flicker as the explorer sways.
-  - **Page turns:** each takes a moment in this demo. Say how long; the game will prepare pages ahead of time.
+  - **Page turns:** each takes a moment in this demo. The game (D21) prepares its pages ahead of time.
+- **D21** `python tools/word_rescue_shots.py`: plays the six places, a page turn, a key chosen with the arrows and the results in the engine window, and saves a picture of each and a sheet (`places.png`) in `word-rescue-shots/`. Attach the sheet, and the frame rates and longest frames it prints. Then play `arcadium --game word_rescue`, a Mixed run of ten words or more:
+  - **Loading:** say how long "Opening the book" showed.
+  - **Page turns:** the leaf should go over without a hitch, also within the first ten seconds. Type the next word while the page is still turning: every letter should count.
+  - **Clicks:** in a window, in fullscreen and on a screen that isn't 16:9, the key under the pointer should be the one that goes down.
+  - **Every way in:** play a word each with the keyboard, the mouse, the arrows and Enter, and a gamepad or touch screen if you have one. The chosen key should always be easy to see.
+  - **Losing a word:** the explorer should land in the net and sit there while the missed letters turn red. Say if you had time to read the word.
+  - **Reduced motion:** with it on, places should change without the leaf.
 
 ### 4.6 Automated tests (U)
 

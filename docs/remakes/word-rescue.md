@@ -1,7 +1,7 @@
 # Word Rescue remake
 
-**Phase 1 (Direction) is ready for review.** This is the fifth remake on the
-Arcadium engine, after [Neon Highway](neon-highway.md),
+**Phase 2 (Rebuild) is ready for review** (see [Rebuild](#phase-2-rebuild) at the
+end). Phase 1 (Direction) is approved. This is the fifth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md) and
 [Spectre Hunter](spectre-hunter.md). See [ENGINE.md](../ENGINE.md) for how every
 remake runs.
@@ -197,3 +197,103 @@ matter. No real GPU has run it yet.
   still pass, and new tests pin the click areas.
 - **No stalls:** turning to a new page never pauses the game.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![The six places at different moments, a page turning and standing up, a key chosen with the arrows, and the results, played in the engine window](media/word-rescue-rebuild.jpg)
+
+The game now runs on the engine in the engine window, from the first word to the
+results:
+
+- the six pages from the Direction phase, one for each word's subject;
+- the explorer, whose height, mood and balloons follow the word;
+- the typewriter as the real keyboard, for clicks, taps, typing, arrows and gamepad;
+- the leaf that turns between words;
+- a first version of the HUD.
+
+The classic window (`arcadium --classic`) keeps the flat panel. Both windows run the
+same game logic, so words, scores, trophies, saves and daily challenges are shared.
+
+### From one word to the next
+
+| Moment | What you see |
+|---|---|
+| A right letter | Its key turns green with a tick, and each of its tiles turns round |
+| A wrong letter | Its key stays down with a strike. A balloon swells and bursts into scraps, and the explorer drops a step |
+| A hint | The amber key goes down, one of its lamps goes out, and the tile turns in a little shower of light |
+| The word found | Confetti over the desk and the points on the paper. The explorer flies up and out of the picture |
+| A life lost | The explorer lands in the net, which sags and springs, and sits there dizzy. The letters you missed turn round in red, then new balloons lift it away |
+| The next word | The page folds flat, a leaf swings over, and the next place stands up a layer at a time. The tiles are shuffled face down |
+
+- **You never wait for a page.** The next word can be typed as soon as it is dealt,
+  about 1.2 seconds before its page is standing. If a page isn't ready, only the leaf
+  waits.
+- **The tiles never give anything away.** The old word is face down before the new
+  letters are put on.
+- **Reduced motion:** the next place is simply there. No leaf, no flight, no tilt.
+
+### Clicks land where you see them
+
+- **One layout:** the keys' click areas are worked out from the typewriter in 3D, and
+  the pointer is taken back through the same camera. A test checks every key and the
+  hint on 4:3, 16:9, 21:9 and 32:9 windows.
+- **Arrows and gamepad** put a bright ring round the chosen key. The pointer puts a
+  softer one round the key it is over. Touch leaves no ring behind.
+
+### Loading
+
+- **The desk and the first page** are made on a background thread behind a short
+  "Opening the book" picture. That took 2 seconds on the development machine. The first
+  word starts when they are there.
+- **The other pages** follow in the background, in about 10 seconds. They go to the
+  graphics card while the picture is still, when a longer frame doesn't show.
+- **The study behind the desk** now paints in about half the time, and looks the same.
+
+### What changed in the game logic
+
+No rule or number changed. One fault was mended in both windows:
+
+- **Daily challenges now deal everyone the same words.** The confetti after a word
+  drew on the same chance as the next word, so two players could get different words
+  from the second one on. Each word, and each hint, now comes from its own number.
+
+In `game.py`, these depend on the window:
+
+- **Pointer and keys:** the engine window uses the typewriter's areas.
+- **Waiting:** nothing moves while the desk is still being laid.
+
+New tests, in `tests/test_word_rescue_3d.py`:
+
+- the click areas on four window shapes, and a real click, tap, key press and hint;
+- the arrows reaching every key and the hint;
+- the page turn: the explorer out of the way first, the next word playable meanwhile,
+  and a page that isn't ready;
+- the tiles showing the word, and only what was found;
+- the explorer lower with each balloon, never through the floor, and the net never
+  touching it;
+- the same words from the same seed, however the words before were played;
+- effects that never touch the game's chance, reduced motion, loading on a thread, and
+  a run played to its results.
+
+### Engine work
+
+- **`engine/fx3d.py`** gained `tumble` (many small things, each turned its own way) and
+  `hoop` (a soft flat ring), moved out of Spectre Hunter for every game to use.
+
+### Performance
+
+- **CPU work:** about 3 ms of Python a frame on the development machine, HUD included,
+  and under 9 ms at worst. Turning a page costs no more than that. In the first ten
+  seconds, while the rest of the book is being cut on the other thread, the longest
+  frame took 25 ms.
+- **Draws:** up to about 160 things in view.
+- **Not yet measured on real hardware.** The development machine has no GPU, so the
+  60 fps target still has to be checked on a real one; LOCAL_TESTING.md has the steps.
+
+### Left for later phases
+
+- **Feel:** sound made for the typewriter, the paper, the balloons and each place;
+  more motion in the explorer and the pages; camera and gamepad rumble.
+- **Interface:** the full HUD with motion, start and end panels, results, the
+  launcher's cover, and two thumbs typing at once on a touch screen.
+- **Playtest:** how hard the words are, how long a run lasts, and how soon they repeat.

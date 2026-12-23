@@ -17,6 +17,7 @@ from ...engine import mesh, procedural, textures
 from ...engine.material import Material, srgb_to_linear
 from ...engine.renderer3d import PointLight
 from ...engine.text import font_data
+from ...gfx import theme
 from .art3d import CAM_DIST, DESK_Y, project
 from .paper3d import grained, rrect, star, stroke
 
@@ -34,7 +35,7 @@ LAMP = (6.0, -2.7)
 
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 IVORY, GREEN, SOOT = (242, 232, 210), (36, 158, 104), (70, 64, 72)
-INK, FADED = (44, 32, 40), (128, 118, 124)
+INK, FADED, MISSED = (44, 32, 40), (128, 118, 124), (178, 44, 40)
 
 
 def key_spots() -> dict[str, tuple[float, float, float]]:
@@ -55,6 +56,14 @@ def key_rects() -> dict[str, tuple[float, float, float, float]]:
         w = PITCH * k * 100
         out[ch] = (px - w / 2, py - 33.0, w, 66.0)
     return out
+
+
+def hint_rect() -> tuple[float, float, float, float]:
+    """Where the hint key is on screen, in the classic window's pixels (x, y, w, h)."""
+    y, z = BAR_AT
+    k = CAM_DIST / (CAM_DIST - z)
+    px, py = project(X0, y, z)
+    return px - 1.5 * k * 100, py - 30.0, 3.0 * k * 100, 60.0
 
 
 def tile_layout(n: int) -> tuple[float, float, list[float]]:
@@ -197,7 +206,7 @@ def study_picture(w: int = 1280, h: int = 720) -> np.ndarray:
     img[inside & frame] = (70, 50, 58)
     edge = (x > wx0 - 22) & (x < wx1 + 22) & (y < wy1 + 22) & ~inside
     img[edge] = (88, 62, 64)
-    img = _blur(img, 15)
+    img = _soften(img, 15)
     # lights out of focus: the town's, and a string of lamps across the room
     spots = [(rng.uniform(wx0 + 14, wx1 - 14), rng.uniform(210, 440), rng.uniform(9, 17), c, rng.uniform(0.2, 0.55))
              for c in ((255, 206, 130), (255, 170, 110), (255, 226, 170), (150, 200, 255), (255, 130, 120)) for _ in range(9)]
@@ -211,6 +220,18 @@ def study_picture(w: int = 1280, h: int = 720) -> np.ndarray:
         k = np.clip((r - d) / 1.6, 0, 1) * (0.72 + 0.28 * np.clip(d / r, 0, 1) ** 4) * a
         img[rows, cols] += np.array(col, np.float32) * k[..., None] * 0.9
     return _rgba(img)
+
+
+def _soften(img: np.ndarray, sigma: float, k: int = 4) -> np.ndarray:
+    """A wide blur, worked out on a picture ``k`` times smaller, where it costs next to nothing and looks the same."""
+    h, w, _ = img.shape
+    small = _blur(img.reshape(h // k, k, w // k, k, 3).mean(axis=(1, 3)), sigma / k)
+    for axis, n in ((0, h), (1, w)):
+        at = np.clip((np.arange(n, dtype=np.float32) + 0.5) / k - 0.5, 0, n // k - 1)
+        i = np.minimum(at.astype(int), n // k - 2)
+        u = (at - i).reshape((-1, 1, 1) if axis == 0 else (1, -1, 1))
+        small = small.take(i, axis) * (1 - u) + small.take(i + 1, axis) * u
+    return small.astype(np.float32)
 
 
 def _blur(img: np.ndarray, sigma: float) -> np.ndarray:
@@ -357,6 +378,8 @@ class Desk:
         self.cap = self.mk(mesh.tube([(-0.05, r * 0.94, r * 0.94), (0.0, r * 0.95, r * 0.95), (0.012, r * 0.88, r * 0.88), (0.004, r * 0.45, r * 0.45),
                                       (0.0, 0.01, 0.01)], 32))
         self.ring = self.mk(mesh.torus(r * 0.98, 0.034, 36, 12))
+        self.focus = self.mk(mesh.torus(r * 1.2, 0.022, 40, 8).transformed(m3.translate(0, 0.01, 0)))
+        self.focus_mat = Material("focus", base_color=(0, 0, 0), emissive=theme.FOCUS[:3], emissive_strength=1.5, casts_shadow=False)
         self.stem = self.mk(mesh.cylinder(0.05, 0.5, 10).transformed(m3.translate(0, -0.28, 0)))
         size = r * 1.62
         self.key_type = {ch: self.mk(_quad(size, size, glyph_uv(ch)).transformed(m3.translate(0, 0.016, 0) @ m3.rotate_x(-math.pi / 2)))
@@ -373,6 +396,7 @@ class Desk:
         bar = mesh.extrude(rrect(-1.45, -0.2, 2.9, 0.4, 0.17, 8), 0.11, 0.03)
         self.bar = self.mk(mesh.merge(bar).transformed(m3.rotate_x(-math.pi / 2) @ m3.translate(0, 0, -0.06)))
         self.bar_ring = self.mk(mesh.sweep([(x, 0.0, y) for x, y in rrect(-1.475, -0.225, 2.95, 0.45, 0.19, 8)], 0.026, 8, closed=True))
+        self.bar_focus = self.mk(mesh.sweep([(x, 0.01, y) for x, y in rrect(-1.55, -0.3, 3.1, 0.6, 0.26, 8)], 0.022, 8, closed=True))
         text = font_data("bold").paint("HINT", 72, 10)
         h, w = text.shape
         self.hint_type = self.mk(_quad(w / h * 0.36, 0.36).transformed(m3.translate(0.06, 0.055, 0) @ m3.rotate_x(-math.pi / 2)))
@@ -443,25 +467,41 @@ class Desk:
             self.cards[key] = Material("sheet", base_color_tex=self.tex(card_picture(title, letters), name="card"), roughness=0.9, double_sided=True)
         return self.cards[key]
 
-    def draw_machine(self, r, title: str, letters: int) -> None:
+    def sheet_for(self, title: str, letters: int) -> Material:
+        """A sheet of paper of your own (release its ``base_color_tex``); printing it needs no OpenGL."""
+        return Material("sheet", base_color_tex=textures.Later(self.ctx, card_picture(title, letters), bleed=False, name="card"),
+                        roughness=0.9, double_sided=True)
+
+    def draw_machine(self, r, title: str, letters: int, sheet: Material | None = None) -> None:
+        """The typewriter, with the paper for a kind of word in it (or ``sheet``)."""
         for part, mat in ((self.body, self.enamel), (self.trim, self.chrome), (self.basket, self.black), (self.basket_rim, self.chrome),
                           (self.bars, self.chrome), (self.spools, self.black), (self.wound, self.ribbon), (self.rail, self.enamel2),
                           (self.platen, self.rubber), (self.knobs, self.black), (self.lever, self.chrome), (self.ledge, self.walnut),
-                          (self.sheet, self.card(title, letters)), (self.badge, self.badge_mat)):
+                          (self.sheet, sheet or self.card(title, letters)), (self.badge, self.badge_mat)):
             r.draw(part, mat)
 
-    def draw_keys(self, r, states: dict, press: dict | None = None, hints: int = 2, hint_down: float = 0.0) -> None:
-        """The keyboard. ``states``: "ok" or "bad" for letters that have been guessed; ``press``: 0..1 for a key on its way down."""
-        press = press or {}
+    def draw_keys(self, r, states: dict, press: dict | None = None, hints: int = 2, hint_down: float = 0.0, *, live: bool = True,
+                  shake: dict | None = None, over: str | None = None, focus: str | None = None, glow: float = 1.0) -> None:
+        """The keyboard. ``states``: "ok" or "bad" for letters that have been guessed; ``press``: 0..1 for a key on its way
+        down; ``shake``: a key knocked sideways (in units). ``over`` is the key under the pointer and ``focus`` the one
+        chosen with the arrows (a letter, or "hint"): each gets a ring of light, ``glow`` bright round the chosen one. ``live`` is off while the
+        hint key can't be used."""
+        press, shake = press or {}, shake or {}
         keys = []
         for ch, at in key_spots().items():
             state = states.get(ch, "")
-            down = max({"bad": SINK, "ok": 0.03}.get(state, 0.0), 0.16 * press.get(ch, 0.0))
-            keys.append((ch, state, m3.translate(*at) @ m3.rotate_x(TILT) @ m3.translate(0, -down, 0)))
+            down = max({"bad": SINK, "ok": 0.03}.get(state, 0.0), 0.16 * press.get(ch, 0.0)) - (0.05 if ch == over and not state else 0.0)
+            keys.append((ch, state, m3.translate(*at) @ m3.rotate_x(TILT) @ m3.translate(shake.get(ch, 0.0), -down, 0)))
+            if ch == focus or (ch == over and not state):
+                k = glow if ch == focus else 0.6
+                r.draw(self.focus, self.focus_mat, keys[-1][2], tint=(k, k, k, 1.0))
         self._draw_keys(r, keys)
         y, z = BAR_AT
-        m = m3.translate(X0, y, z) @ m3.rotate_x(TILT) @ m3.translate(0, -0.12 * hint_down, 0)
-        r.draw(self.bar, self.amber if hints else self.dim, m)
+        m = m3.translate(X0, y, z) @ m3.rotate_x(TILT) @ m3.translate(0, -0.12 * hint_down + (0.03 if over == "hint" and live else 0.0), 0)
+        if focus == "hint" or (over == "hint" and live):
+            k = glow if focus == "hint" else 0.6
+            r.draw(self.bar_focus, self.focus_mat, m, tint=(k, k, k, 1.0))
+        r.draw(self.bar, self.amber if hints and live else self.dim, m)
         r.draw(self.bar_ring, self.chrome, m)
         r.draw(self.hint_type, self.hint_mat, m)
         r.draw(self.bulb, self.bulb_mat, m)
@@ -491,18 +531,30 @@ class Desk:
     def draw_tiles(self, r, word: str, turned) -> None:
         """The word on the carriage. ``turned``: 0 for each letter still hidden, 1 once it faces you, between while it turns."""
         w, h, xs = tile_layout(len(word))
-        body, bar, back = self._tile(w, h)
         for ch, x, k in zip(word.upper(), xs, turned, strict=True):
-            hop = 0.16 * math.sin(math.pi * min(1.0, max(0.0, k)))
-            m = m3.translate(x, TILE_AT[0] + hop, TILE_AT[1]) @ m3.rotate_x(-0.06) @ m3.rotate_y(math.pi * (1 - k))
-            shown = k > 0.5
-            r.draw(body, self.maple if shown else self.walnut, m)
-            if shown:
-                r.draw(bar, self.tick_mat, m)
-                k = letter_size(ch, w, h)
-                r.draw(self.tile_type[ch], self.type_mat, m @ m3.translate(0, h * 0.56, 0.0765) @ m3.scale(k, k, 1), tint=_tint(INK))
-            else:
-                r.draw(back, self.gilt, m @ m3.rotate_y(math.pi))
+            self.draw_tile(r, ch, x, w, h, k)
+
+    def draw_tile(self, r, ch: str, x: float, w: float, h: float, k: float, missed: bool = False, size: float = 1.0) -> None:
+        """One tile on the carriage at ``x``, turned ``k`` of the way to its letter. A ``missed`` letter was never found:
+        its bar is red and broken, and its ink is red too."""
+        body, bar, back = self._tile(w, h)
+        hop = 0.16 * math.sin(math.pi * min(1.0, max(0.0, k)))
+        m = m3.translate(x, TILE_AT[0] + hop, TILE_AT[1]) @ m3.rotate_x(-0.06) @ m3.rotate_y(math.pi * (1 - k))
+        if size != 1.0:
+            m = m @ m3.scale(size)
+        shown = k > 0.5
+        r.draw(body, self.maple if shown else self.walnut, m)
+        if not shown:
+            r.draw(back, self.gilt, m @ m3.rotate_y(math.pi))
+            return
+        if missed:
+            for s in (-1, 0, 1):
+                r.draw(bar, self.strike_mat, m @ m3.translate(s * w * 0.27, 0, 0) @ m3.scale(0.24, 1, 1))
+        else:
+            r.draw(bar, self.tick_mat, m)
+        k = letter_size(ch, w, h)
+        r.draw(self.tile_type[ch], self.type_mat, m @ m3.translate(0, h * 0.56, 0.0765) @ m3.scale(k, k, 1),
+               tint=_tint(MISSED if missed else INK))
 
     def release(self) -> None:
         for o in self.owned:

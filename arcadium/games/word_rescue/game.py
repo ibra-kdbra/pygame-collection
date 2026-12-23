@@ -1,4 +1,8 @@
-"""Word Rescue gameplay: guess the word before the balloons pop."""
+"""Word Rescue gameplay: guess the word before the balloons pop.
+
+The rules live here and are the same in both windows. The classic window draws itself below; the engine window's scene
+(``view3d``) reads the same state and is told of moments through ``_tell``.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +11,7 @@ import random
 
 import pygame
 
-from ...config import WIDTH
+from ...config import HEIGHT, WIDTH
 from ...core.input import PAD_A, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, PAD_Y
 from ...core.tween import approach, clamp, damp, out_back
 from ...gfx import draw, icons, theme
@@ -60,7 +64,14 @@ class WordRescue(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.mode = mode if mode in words.MODES else "Mixed"
+        self.view = None                    # the engine window's 3D scene (view3d)
+        self.view_size = (WIDTH, HEIGHT)    # pointer coordinates: the classic frame or UI pixels
         self.used: set[str] = set()
+        # each word is dealt from its own number, so a daily challenge brings everybody the same words however many
+        # balloons, hints or bits of confetti they went through
+        self.seed = random.getrandbits(48)
+        self.dealt = 0
+        self.confetti = random.Random(self.seed + 0.5)      # falls by its own chance too
         self.backdrop = Backdrop(colors=(ACCENT, theme.PINK, theme.VIOLET), blob_strength=0.2)
         self.bg = art.scene_background(PANEL.w, PANEL.h, NET_Y)
         self.clouds = [[random.uniform(-60, PANEL.w), y, s, art.cloud(int(w), int(w * 0.34))]
@@ -94,6 +105,37 @@ class WordRescue(GameScene):
                           sustain=0.0, release=0.05, volume=0.45, lowpass=0.55)
         self.audio.warm("pop", "pickup", "error", "win", "coin", "tick", "drop", "bounce", "ws_pop")
         self._new_word(first=True)
+        host = getattr(app, "engine", None)
+        if host is not None:
+            from . import desk3d
+            from .view3d import RescueView
+
+            self.native = True
+            self.toast_corner = True        # trophy notices bottom-left, clear of the word and the score
+            self.view_size = host.gfx.ui_size
+            # the keys are the typewriter's: clicks land where the camera shows them
+            self.key_rects = {ch: pygame.FRect(r) for ch, r in desk3d.key_rects().items()}
+            self.hint_rect = pygame.FRect(desk3d.hint_rect())
+            self.view = RescueView(host, self)
+            # bursts and confetti happen in the 3D scene instead
+            self.particles.limit = 0
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the book, the typewriter and the HUD (``view3d``)."""
+        self.view_size = gfx.ui_size
+        self.view.draw(gfx)
+
+    def _tell(self, kind: str, **kw) -> bool:
+        """Let the engine window's scene react to a moment; False in the classic window, which shows its own."""
+        if self.view is None:
+            return False
+        self.view.event(kind, **kw)
+        return True
 
     # ------------------------------------------------------------------ layout
     def _build_layout(self):
@@ -119,7 +161,8 @@ class WordRescue(GameScene):
     # ------------------------------------------------------------------ words
     def _pick_word(self):
         # difficulty comes from the word itself (rare letters, few clues), not from length
-        return words.pick(self.mode, self.words_solved, self.used, random)
+        self.dealt += 1
+        return words.pick(self.mode, self.words_solved, self.used, random.Random(self.seed + self.dealt))
 
     def _new_word(self, first=False):
         self.word, self.category = self._pick_word()
@@ -143,10 +186,15 @@ class WordRescue(GameScene):
             self.top_v = FULL_TOP + 40
         self.expression = "neutral"
         self.key_state: dict[str, str] = {}
+        self._tell("word")
 
     @property
     def alive(self) -> int:
         return sum(1 for b in self.balloons if b.alive)
+
+    @property
+    def hints_left(self) -> int:
+        return MAX_HINTS - self.hints_used
 
     def _value(self) -> int:
         """Points for solving this word now: balloons kept and a clean sheet count most, length barely."""
@@ -160,6 +208,10 @@ class WordRescue(GameScene):
 
     def _unrevealed(self) -> list[str]:
         return sorted({c for c in self.letters if c not in self.revealed})
+
+    def can_hint(self) -> bool:
+        """A hint is there for the asking: some left, and more than one letter still hidden."""
+        return self.state == "play" and self.hints_left > 0 and len(self._unrevealed()) > 1
 
     # ------------------------------------------------------------------ actions
     def guess(self, ch: str):
@@ -199,6 +251,7 @@ class WordRescue(GameScene):
                 n += 1
                 x, y = self._slot_center(i)
                 self.particles.burst(x, y, theme.GREEN, 10, 0.5)
+        self._tell("right", letter=ch, hinted=hinted)
         self.audio.play("pickup", 0.8, pitch=1.0 + 0.04 * min(len(self.revealed), 10))
         if not self._unrevealed():
             self._word_solved()
@@ -221,6 +274,7 @@ class WordRescue(GameScene):
     def _pop(self, b: Balloon):
         """The balloon bursts: particles, ring, scraps and a drop of the whole rig."""
         b.alive = False
+        self._tell("pop", slot=b.slot)
         x, y = self._balloon_pos(b)
         color = art.BALLOON_COLORS[b.slot]
         self.particles.burst(x + PANEL.x, y + PANEL.y, color, 14, 1.0, colors=[color, theme.WHITE, theme.shade(color, 1.4)])
@@ -248,7 +302,7 @@ class WordRescue(GameScene):
         self.streak = 0
         self.perfect_run = 0
         self.audio.play("lose", 0.5, pitch=1.2)
-        if self.lives > 0:
+        if not self._tell("lost") and self.lives > 0:
             # popped above the word (the hint cost uses the same band): below it they would cross the underlines
             self.floaters.add(KB_CENTER, 208, "Life lost", theme.RED, 18, 1.6, 0)
             self.floaters.add(360, 100, "-1 life", theme.RED, 16, 1.6, 8)
@@ -257,6 +311,7 @@ class WordRescue(GameScene):
         self.landed = True
         self.sag_v = 360.0
         self.expression = "dizzy"
+        self._tell("land")
         px = PANEL.x + CX
         self.particles.emit(px, PANEL.y + NET_Y - 10, 14, (230, 220, 255), speed=(40, 160), angle=(190, 350), life=(0.4, 0.8),
                             size=(2, 4), drag=3)
@@ -294,10 +349,10 @@ class WordRescue(GameScene):
         for i in range(n):
             x, y = self._slot_center(i)
             self.particles.sparks(x, y - 10, theme.AMBER, 6, direction=270, spread=70)
-        cx = KB_CENTER
-        self.floaters.add(cx, 207, f"+{gain}", theme.AMBER, 22, 1.3, 0)
-        if won_back:
-            self.floaters.add(360, 100, "+1 life", theme.GREEN, 16, 1.6, 8)
+        if not self._tell("solved", gain=gain, won_back=won_back):
+            self.floaters.add(KB_CENTER, 207, f"+{gain}", theme.AMBER, 22, 1.3, 0)
+            if won_back:
+                self.floaters.add(360, 100, "+1 life", theme.GREEN, 16, 1.6, 8)
         self.particles.burst(PANEL.x + CX, PANEL.y + 190, theme.AMBER, 18, 1.2, colors=theme.VIBRANT)
         self.flash.trigger(theme.AMBER, 0.1)
         self.audio.play("win", 0.8)
@@ -312,16 +367,17 @@ class WordRescue(GameScene):
                        delay=0.6)
 
     def use_hint(self):
-        left = self._unrevealed()
-        if self.state != "play" or self.hints_used >= MAX_HINTS or len(left) <= 1:
+        if not self.can_hint():
             self.audio.play("error", 0.3, pitch=1.3, cooldown=0.1)
             return
-        letter = random.choice(left)
+        letter = random.Random(self.seed - self.dealt * 8 - self.hints_used).choice(self._unrevealed())
         self.hints_used += 1
         self.hints_total += 1
-        x, y = self._slot_center(self.letters.index(letter))
-        # above the letters: below them the figure would drift across the underlines
-        self.floaters.add(x, y - 34, f"-{HINT_COST}", theme.TEXT_DIM, 18, 0.9, 16)
+        index = self.letters.index(letter)
+        x, y = self._slot_center(index)
+        if not self._tell("hint", letter=letter, index=index, cost=HINT_COST):
+            # above the letters: below them the figure would drift across the underlines
+            self.floaters.add(x, y - 34, f"-{HINT_COST}", theme.TEXT_DIM, 18, 0.9, 16)
         self.particles.sparks(x, y, theme.AMBER, 8, direction=270, spread=80)
         self.audio.play("powerup", 0.5, pitch=1.2)
         self.hud_pop = 0.5
@@ -344,6 +400,26 @@ class WordRescue(GameScene):
         return CX + sway, self.top_v - 14
 
     # ------------------------------------------------------------------ input
+    @property
+    def pointer(self) -> tuple[float, float]:
+        """Where the pointer is, in the pixels the keys' areas are in."""
+        p = self.input.mouse_pos
+        return p if self.view is None else self.view.pick(p)
+
+    def hovered(self) -> str | None:
+        """The key under the pointer: a letter, or "hint"."""
+        if self.input.last_device != "mouse" or self.state != "play":
+            return None
+        p = self.pointer
+        return self._key_at(p) or ("hint" if self.hint_rect.collidepoint(p) else None)
+
+    def focused(self) -> str | None:
+        """The key chosen with the arrows or the D-pad: a letter, or "hint"."""
+        if self.input.last_device not in ("keyboard", "gamepad") or self.state != "play":
+            return None
+        r, c = self.cursor
+        return "hint" if r == 3 else ROWS[r][c]
+
     def _key_at(self, p):
         for ch, r in self.key_rects.items():
             if r.collidepoint(p):
@@ -391,19 +467,21 @@ class WordRescue(GameScene):
             else:
                 self.guess(ROWS[r][c])
         if inp.clicked(1):
-            ch = self._key_at(inp.mouse_pos)
+            ch = self._key_at(self.pointer)
             if ch:
                 for r, row in enumerate(ROWS):
                     if ch in row:
                         self.cursor = [r, row.index(ch)]
                 self.guess(ch)
-            elif self.hint_rect.collidepoint(inp.mouse_pos):
+            elif self.hint_rect.collidepoint(self.pointer):
                 self.use_hint()
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
         self.backdrop.update(dt)
+        if self.view is not None and not self.view.loaded:
+            return                          # the desk is still being laid: nothing moves until it shows
         self.state_t += dt
         self._handle_input()
         for c in self.clouds:
@@ -457,8 +535,8 @@ class WordRescue(GameScene):
         self.sag += self.sag_v * dt
         self.hud_pop = damp(self.hud_pop, 0.0, 6, dt)
         self.score_shown = damp(self.score_shown, self.score, 8, dt)
-        if self.state == "win" and not self.reduced_motion and random.random() < dt * 14:
-            self.particles.emit(random.randint(PANEL.x + 40, PANEL.right - 40), PANEL.y + 30, 2, theme.AMBER,
+        if self.view is None and self.state == "win" and not self.reduced_motion and self.confetti.random() < dt * 14:
+            self.particles.emit(self.confetti.randint(PANEL.x + 40, PANEL.right - 40), PANEL.y + 30, 2, theme.AMBER,
                                 speed=(20, 90), angle=(60, 120), life=(1.0, 1.6), size=(3, 5), gravity=240, drag=0.6,
                                 kind="square", spin=(-300, 300), colors=theme.VIBRANT)
 
@@ -624,7 +702,7 @@ class WordRescue(GameScene):
                 icons.draw_icon(surf, "close", (cx, cy), 10, theme.TEXT_FAINT, 2.4)
         # hint button
         h = self.hint_rect
-        enabled = self.state == "play" and self.hints_used < MAX_HINTS and len(self._unrevealed()) > 1
+        enabled = self.can_hint()
         hov = h.collidepoint(self.input.mouse_pos) and self.input.last_device == "mouse" and enabled
         focus = self.cursor[0] == 3 and self.input.last_device in ("keyboard", "gamepad")
         bg = theme.mix(theme.SURFACE_2, theme.SURFACE_3, 0.6 if hov else 0.0)
