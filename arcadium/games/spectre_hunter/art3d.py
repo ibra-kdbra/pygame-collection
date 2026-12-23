@@ -20,6 +20,7 @@ import numpy as np
 
 from ...engine import math3d as m3
 from ...engine import mesh
+from ...engine.figure import lay
 from ...engine.material import Material, srgb_to_linear
 from . import levels as L
 from .surfaces3d import SPAN
@@ -217,20 +218,6 @@ class Build:
 def aim_y(d) -> np.ndarray:
     """A turn that points the +y axis along the unit vector ``d``."""
     return lay((0.0, 0.0, 0.0), d)
-
-
-def lay(a, d) -> np.ndarray:
-    """The matrix that stands the +y axis along the unit vector ``d`` at the point ``a``. (Plain arithmetic: every
-    limb and ribbon of every figure goes through it each frame.)"""
-    x, y, z = float(d[0]), float(d[1]), float(d[2])
-    if abs(z) < 0.9:                                        # d x (0, 0, 1)
-        n = math.hypot(x, y)
-        p, q, r = y / n, -x / n, 0.0
-    else:                                                   # d x (1, 0, 0)
-        n = math.hypot(y, z)
-        p, q, r = 0.0, z / n, -y / n
-    return np.array([[p, x, q * z - r * y, a[0]], [q, y, r * x - p * z, a[1]], [r, z, p * y - q * x, a[2]],
-                     [0.0, 0.0, 0.0, 1.0]], np.float32)
 
 
 # ---------------------------------------------------------------------------- terrain from the tile map

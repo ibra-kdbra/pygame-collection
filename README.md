@@ -57,6 +57,10 @@ the places alive behind it, and maps checked to have nothing out of reach. Try i
 with `arcadium --game spectre_hunter`. How it was made:
 [docs/remakes/spectre-hunter.md](docs/remakes/spectre-hunter.md).
 
+**Word Rescue** is next: a pop-up storybook, a wooden explorer on six balloons, and
+a typewriter for a keyboard. Its direction is ready, with a target scene you can type
+in: [docs/remakes/word-rescue.md](docs/remakes/word-rescue.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

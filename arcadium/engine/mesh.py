@@ -334,6 +334,137 @@ def tube(profile, sides: int = 8, caps: bool = True, turn: float = 0.0) -> MeshD
     return loft([ring(rx, rz, y, sides, turn) for y, rx, rz in profile], caps=caps)
 
 
+def sweep(points, radius, sides: int = 8, caps: bool = True, closed: bool = False) -> MeshData:
+    """A round rod bent along a path (N x 3): ropes, wires, handles, hems. ``radius`` is a number or one per point;
+    ``closed`` joins the end to the start."""
+    p = np.asarray(points, np.float64).reshape(-1, 3)
+    n = len(p)
+    r = np.broadcast_to(np.asarray(radius, np.float64), (n,))
+    d = (np.roll(p, -1, 0) - np.roll(p, 1, 0)) if closed else np.gradient(p, axis=0)
+    d /= np.maximum(_length(d), 1e-12)
+    # carry one sideways direction along the path, so the rod never twists
+    side = np.empty_like(p)
+    s = _perpendicular(d[:1])[0]
+    for i in range(n):
+        s = s - d[i] * (s @ d[i])
+        s = s / max(math.sqrt(s @ s), 1e-9)
+        side[i] = s
+    up = _cross(d, side)
+    a = np.linspace(0, math.tau, sides, endpoint=False)
+    if closed:                                              # share out what twist is left between start and end
+        end = side[-1] - d[0] * (side[-1] @ d[0])
+        turn = math.atan2(end @ up[0], end @ side[0])
+        a = a[None, :] - turn * np.arange(n + 1)[:, None] / n
+        p, r, side, up = (np.concatenate([v, v[:1]]) for v in (p, r, side, up))
+        ca, sa = np.cos(a)[..., None], np.sin(a)[..., None]
+    else:
+        ca, sa = np.cos(a)[None, :, None], np.sin(a)[None, :, None]
+    ring = p[:, None] + r[:, None, None] * (side[:, None] * ca + up[:, None] * sa)
+    return loft(list(ring), caps=caps and not closed)
+
+
+def triangulate(points) -> np.ndarray:
+    """Triangles (T x 3 indices) filling a simple polygon given counter-clockwise, by clipping its ears."""
+    pts = [(float(x), float(y)) for x, y in points]
+    left = list(range(len(pts)))
+    out = []
+
+    def turn(a, b, c) -> float:
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+    hollow = [turn(pts[i - 1], pts[i], pts[(i + 1) % len(pts)]) <= 0 for i in left]
+    k = misses = 0
+    while len(left) > 3:
+        n = len(left)
+        k %= n
+        ia, ib, ic = left[k - 1], left[k], left[(k + 1) % n]
+        a, b, c = pts[ia], pts[ib], pts[ic]
+        ear = turn(a, b, c) > 0
+        if ear:
+            x0, x1 = min(a[0], b[0], c[0]), max(a[0], b[0], c[0])
+            y0, y1 = min(a[1], b[1], c[1]), max(a[1], b[1], c[1])
+            for j in left:                                  # only a hollow corner can poke into an ear
+                if hollow[j] and j not in (ia, ib, ic):
+                    p = pts[j]
+                    if (x0 <= p[0] <= x1 and y0 <= p[1] <= y1 and turn(a, b, p) >= 0 and turn(b, c, p) >= 0
+                            and turn(c, a, p) >= 0):
+                        ear = False
+                        break
+        if ear or misses > n:                               # a flat or crossed outline: take the corner anyway
+            if ear or abs(turn(a, b, c)) > 1e-12:
+                out.append((ia, ib, ic))
+            del left[k]
+            for j in (ia, ic):
+                m = left.index(j)
+                hollow[j] = turn(pts[left[m - 1]], pts[j], pts[left[(m + 1) % len(left)]]) <= 0
+            misses = 0
+            k = max(k - 1, 0) if len(left) < 24 else k      # keeps the slivers short on long outlines
+        else:
+            k += 1
+            misses += 1
+    out.append(tuple(left))
+    return np.array(out, np.uint32)
+
+
+def extrude(points, depth: float = 0.02, bevel: float = 0.0, smooth: float = 0.7):
+    """A flat shape cut from board: an outline in x and y (either way round), ``depth`` thick from z = 0 to its face.
+
+    Returns (faces, edge) as two MeshData, so the cut edge can take another colour. ``bevel`` softens the front
+    corner; outline corners sharper than ``smooth`` radians stay sharp. The faces' UVs are the outline's box, v down.
+    """
+    p = np.asarray(points, np.float64).reshape(-1, 2)
+    keep = np.abs(p - np.roll(p, 1, axis=0)).max(axis=1) > 1e-9
+    p = p[keep]
+    n = len(p)
+    if n < 3:
+        raise ValueError("an outline needs at least three points")
+    q = np.roll(p, -1, axis=0)
+    if (p[:, 0] * q[:, 1] - q[:, 0] * p[:, 1]).sum() < 0:
+        p = p[::-1]
+        q = np.roll(p, -1, axis=0)
+    e = q - p
+    e /= np.maximum(np.sqrt((e * e).sum(axis=1, keepdims=True)), 1e-12)
+    out = np.stack([e[:, 1], -e[:, 0]], axis=1)              # each side's outward normal
+    before = np.roll(out, 1, axis=0)
+    dot = (out * before).sum(axis=1, keepdims=True)
+    mid = out + before
+    mitre = mid / np.maximum(1.0 + dot, 0.5)                 # moves both sides in by one, held back at sharp points
+    tri = triangulate(p)
+    lo, size = p.min(axis=0), np.maximum(np.ptp(p, axis=0), 1e-9)
+    uv = (p - lo) / size
+    uv[:, 1] = 1.0 - uv[:, 1]
+    top = p - mitre * bevel
+    z = np.zeros((n, 1))
+    up = np.tile(np.array([[0.0, 0.0, 1.0]]), (n, 1))
+    tan = np.tile(np.array([[1.0, 0.0, 0.0, 1.0]]), (n, 1))
+    faces = MeshData(np.concatenate([np.hstack([top, z + depth]), np.hstack([p, z])]), np.concatenate([up, -up]),
+                     np.concatenate([uv, uv]), np.concatenate([tri.reshape(-1), tri[:, ::-1].reshape(-1) + n]),
+                     np.concatenate([tan, tan]))
+    # the cut edge: each side has its own corners, whose normals are shared where the outline bends gently
+    round_ = dot > math.cos(smooth)
+    vertex = mid / np.maximum(np.sqrt((mid * mid).sum(axis=1, keepdims=True)), 1e-9)
+    na, nb = np.where(round_, vertex, out), np.where(np.roll(round_, -1, axis=0), np.roll(vertex, -1, axis=0), out)
+    rings = [(p, 0.0, 0.0), (p, depth - bevel, 0.0)] + ([(p, depth - bevel, 1.0), (top, depth, 1.0)] if bevel > 0 else [])
+    pos, nor, idx, base = [], [], [], 0
+    for r in range(0, len(rings), 2):
+        (pa, za, lift), (pb, zb, _l) = rings[r], rings[r + 1]
+        quad = [np.hstack([pa, z + za]), np.hstack([np.roll(pa, -1, 0), z + za]),
+                np.hstack([np.roll(pb, -1, 0), z + zb]), np.hstack([pb, z + zb])]
+        k = 1.0 / math.sqrt(1.0 + lift * lift)
+        norms = [np.hstack([m * k, z + lift * k]) for m in (na, nb, nb, na)]
+        pos += quad
+        nor += norms
+        i = np.arange(n)
+        a, b, c, d = i + base, i + base + n, i + base + 2 * n, i + base + 3 * n
+        idx.append(np.stack([a, b, c, a, c, d], axis=1).reshape(-1))
+        base += 4 * n
+    nor = np.concatenate(nor)
+    side_tan = np.hstack([-nor[:, 1:2], nor[:, 0:1], np.zeros((base, 1)), np.ones((base, 1))])
+    side_tan[:, :3] /= np.maximum(np.sqrt((side_tan[:, :3] ** 2).sum(axis=1, keepdims=True)), 1e-9)
+    edge = MeshData(np.concatenate(pos), nor, np.zeros((base, 2)), np.concatenate(idx), side_tan)
+    return faces, edge
+
+
 # ---------------------------------------------------------------------------- GPU
 class Mesh:
     """A mesh for the GPU: uploaded the first time it is drawn, with a vertex array per shader program.
