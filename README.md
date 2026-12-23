@@ -58,8 +58,9 @@ with `arcadium --game spectre_hunter`. How it was made:
 [docs/remakes/spectre-hunter.md](docs/remakes/spectre-hunter.md).
 
 **Word Rescue** is next: a pop-up storybook, a wooden explorer on six balloons, and
-a typewriter for a keyboard. Its direction is ready, with a target scene you can type
-in: [docs/remakes/word-rescue.md](docs/remakes/word-rescue.md).
+a typewriter for a keyboard. The game now plays on the engine, with a page of the book
+for each word; its sound, effects and interface are still to come. Try it with
+`arcadium --game word_rescue`: [docs/remakes/word-rescue.md](docs/remakes/word-rescue.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and

@@ -290,6 +290,13 @@ Progress is recorded below as each phase lands.
     - posable figures for every game (`engine/figure.py`, moved out of Spectre Hunter).
 
   Tests: `tests/test_word_rescue_art.py`.
+- **Word Rescue, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/word-rescue.md](remakes/word-rescue.md#phase-2-rebuild)). The classic window keeps its flat panel, and both share the game logic.
+  - `games/word_rescue/view3d.py` is the scene: the book, the leaf that turns between words, the explorer, the tiles and the typewriter. The pages are made ahead of time on a background thread, and only the leaf ever waits for one. `effects3d.py` holds the scraps, confetti and sparkles, and `hud3d.py` a first HUD.
+  - The game tells the scene of moments (`WordRescue._tell`), and the scene takes the pointer back through the camera onto the keys (`RescueView.pick`).
+  - New in the engine: `tumble` and `hoop` in `engine/fx3d.py`, moved out of Spectre Hunter.
+  - Daily challenges deal everyone the same words in both windows. Confetti used to draw on the same chance.
+
+  Tests: `tests/test_word_rescue_3d.py`. Screenshots of the places and the page turn: `python tools/word_rescue_shots.py`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

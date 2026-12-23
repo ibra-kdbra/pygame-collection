@@ -113,18 +113,20 @@ class Book:
         self.cloth = Material("cover", base_color=(150, 44, 52), roughness=0.75, normal_tex=self.fibre, normal_scale=1.4)
 
     def load(self, page: places3d.Page) -> None:
-        """Bring a cut page to the GPU (its pictures go up when they are first drawn)."""
+        """Put a cut page in the book. Nothing goes to the GPU until it is drawn, or uploaded with ``parts``."""
         name = page.place.name
         if name in self.pages:
             return
         kw = dict(bleed=False)
         ink = textures.Later(self.ctx, page.picture, name=name, **kw)
         paper = dict(roughness=0.86, normal_tex=self.fibre, normal_scale=0.8)
+        back = textures.Later(self.ctx, page.back, name=name + "_back", **kw)
         self.pages[name] = dict(
             page=page, ink=ink,
             mat=Material("paper", base_color_tex=ink, **paper),
             lit=Material("paper_lit", base_color_tex=ink, emissive=(255, 255, 255), emissive_tex=ink, emissive_strength=0.9, **paper),
-            back=Material("back", base_color_tex=textures.Later(self.ctx, page.back, name=name + "_back", **kw), **paper),
+            back=Material("back", base_color_tex=back, **paper),
+            leaf=Material("leaf", base_color_tex=back, emissive=(255, 255, 255), emissive_tex=back, **paper),   # on its way over
             floor=Material("floor", base_color_tex=textures.Later(self.ctx, page.floor, name=name + "_floor", **kw), **paper),
             layers=[(layer, mesh.Mesh(self.ctx, layer.data) if layer.data else None, mesh.Mesh(self.ctx, layer.glow) if layer.glow else None)
                     for layer in page.layers])
@@ -133,21 +135,61 @@ class Book:
         return [PointLight((BOOK[0] + x, BOOK[1] + y, z), col, power, reach)
                 for x, y, z, col, power, reach in self.pages[name]["page"].place.glow]
 
-    def draw(self, r, name: str, up: float = 1.0) -> None:
-        """Draw the book open at a place; ``up`` folds its layers flat (0) or stands them up (1)."""
+    def parts(self, name: str) -> list:
+        """Everything of a page (and of the book) that can go to the GPU ahead of time."""
+        p = self.pages[name]
+        out = [self.fibre, self.back, self.floor, self.block, self.cover, p["ink"], p["back"].base_color_tex, p["floor"].base_color_tex]
+        return out + [m for _layer, a, b in p["layers"] for m in (a, b) if m is not None]
+
+    def draw(self, r, name: str, up: float = 1.0, turning=None) -> None:
+        """Draw the book open at a place; ``up`` folds its layers flat (0) or stands them up (1), one after another.
+
+        ``turning`` is (the place before, how far 0..1) while a leaf is on its way over: it swings up from the floor
+        with the last floor on its top and the next back page underneath, and leaves the next floor lying there.
+        """
         p = self.pages[name]
         at = m3.translate(*BOOK, 0.0)
         r.draw(self.cover, self.cloth, at)
         r.draw(self.block, self.block_mat, at)
-        r.draw(self.back, p["back"], at @ m3.translate(0, 0, BACK))
         r.draw(self.floor, p["floor"], at @ m3.translate(0, 0, FRONT))
+        upright = at @ m3.translate(0, 0, BACK)
+        if turning is None:
+            r.draw(self.back, p["back"], upright)
+        else:
+            before, k = turning
+            old, a, deep = self.pages[before], k * math.pi / 2, FRONT - BACK
+            r.draw(self.back, old["back"], upright)
+            self._hung(r, old, upright, 0.0)
+            hinge = at @ m3.translate(0, 0.012, BACK + 0.012 + 0.06 * math.sin(math.pi * k))
+            long = 1.0 + (TALL / deep - 1.0) * k                 # a leaf reaches the floor's edge, then the back page's top
+            r.draw(self.floor, old["floor"], hinge @ m3.rotate_x(-a) @ m3.scale(1, 1, long) @ m3.translate(0, 0.004, deep))
+            upright = hinge @ m3.rotate_x(math.pi / 2 - a) @ m3.scale(1, long * deep / TALL, 1)
+            p["leaf"].emissive_strength = 0.3 * math.sin(math.pi * k)     # the lamp shines through a raised leaf
+            r.draw(self.back, p["leaf"], upright)
+        self._hung(r, p, upright, up)
+        standing = [q for q in p["layers"] if not q[0].hung]
+        for i, (layer, plain, lit) in enumerate(standing):
+            k = _stand(up, i, len(standing))
+            if k < 0.02:
+                continue
+            m = at @ m3.translate(0, 0.004, layer.z)
+            if k != 1.0:
+                m = m @ m3.rotate_x(-(1 - k) * 1.1) @ m3.scale(1, k, 1)
+            self._layer(r, p, plain, lit, m)
+
+    def _hung(self, r, p, upright, up: float) -> None:
+        """What hangs in front of a back page: pressed flat against it when the page is folded."""
+        k = max(0.04, min(1.0, up))
         for layer, plain, lit in p["layers"]:
-            turn = m3.identity() if layer.hung or up >= 1 else m3.rotate_x(-(1 - up) * math.pi / 2)
-            m = at @ m3.translate(0, 0.004, layer.z) @ turn
-            if plain is not None:
-                r.draw(plain, p["mat"], m)
-            if lit is not None:
-                r.draw(lit, p["lit"], m)
+            if layer.hung:
+                self._layer(r, p, plain, lit, upright @ m3.translate(0, 0.004, 0.004 + (layer.z - BACK - 0.004) * k) @ m3.scale(1, 1, k))
+
+    @staticmethod
+    def _layer(r, p, plain, lit, m) -> None:
+        if plain is not None:
+            r.draw(plain, p["mat"], m)
+        if lit is not None:
+            r.draw(lit, p["lit"], m)
 
     def release(self) -> None:
         for m in (self.back, self.floor, self.block, self.cover):
@@ -162,6 +204,16 @@ class Book:
                         m.release()
         self.fibre.release()
         self.pages.clear()
+
+
+def _stand(up: float, i: int, n: int) -> float:
+    """How far layer ``i`` of ``n`` stands as the page opens: from the back forward, each springing up a little past
+    straight and settling."""
+    if up >= 1.0:
+        return 1.0
+    late = 0.45 * i / max(1, n - 1)
+    u = max(0.0, min(1.0, (up - late) / 0.55)) - 1.0
+    return max(0.0, 1.0 + 2.2 * u ** 3 + 1.2 * u * u)
 
 
 def _sheet(w: float, h: float) -> mesh.MeshData:

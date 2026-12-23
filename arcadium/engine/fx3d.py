@@ -8,9 +8,11 @@ face the camera: smoke, glows).
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
-from . import textures
+from . import mesh, textures
 
 
 def soft_disc(ctx, size: int = 64):
@@ -113,3 +115,26 @@ def card_matrices(pos, scale, cam_right, cam_up, cam_back, origin) -> np.ndarray
     m[:, :3, 3] = pos - origin
     m[:, 3, 3] = 1.0
     return m
+
+
+def tumble(pos, angles) -> np.ndarray:
+    """Matrices turned by ``angles`` (N x 3, about x, then y, then z) and standing at ``pos``."""
+    (cx, cy, cz), (sx, sy, sz) = np.cos(angles).T, np.sin(angles).T
+    m = np.zeros((len(pos), 4, 4))
+    m[:, 0, 0], m[:, 0, 1], m[:, 0, 2] = cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx
+    m[:, 1, 0], m[:, 1, 1], m[:, 1, 2] = sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx
+    m[:, 2, 0], m[:, 2, 1], m[:, 2, 2] = -sy, cy * sx, cy * cx
+    m[:, :3, 3] = pos
+    m[:, 3, 3] = 1.0
+    return m
+
+
+def hoop(sides: int = 48, thin: float = 0.24) -> mesh.MeshData:
+    """A flat ring of radius 1 facing the camera, across the streak texture: bright along its middle, soft both ways."""
+    a = np.linspace(0.0, math.tau, sides + 1)
+    edge = np.stack([np.cos(a), np.sin(a), np.zeros(sides + 1)], axis=1)
+    k = np.arange(sides)
+    idx = np.stack([2 * k, 2 * k + 1, 2 * k + 2, 2 * k + 2, 2 * k + 1, 2 * k + 3], axis=1).reshape(-1)
+    points = np.stack([edge * (1.0 - thin), edge], axis=1).reshape(-1, 3)
+    return mesh.MeshData(points, np.tile(np.float32((0, 0, 1)), (len(points), 1)),
+                         np.tile(np.float32(((0.0, 0.5), (1.0, 0.5))), (sides + 1, 1)), idx)
