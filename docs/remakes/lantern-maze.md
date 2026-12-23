@@ -1,7 +1,7 @@
 # Lantern Maze remake
 
-**Phase 1 (Direction) is ready for review.** This is the sixth remake on the
-Arcadium engine, after [Neon Highway](neon-highway.md),
+**Phase 2 (Rebuild) is ready for review** (see [below](#phase-2-rebuild)). Phase 1
+(Direction) is approved. This is the sixth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md) and [Word Rescue](word-rescue.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -189,3 +189,106 @@ any of it yet.
   down to the last drops of oil, on every floor.
 - **No stalls:** going down a floor never pauses the game.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![The five places by lantern light, a crystal's light on its way into the lantern, the portal, the way through it, Hardcore and the lantern going out, played in the engine window](media/lantern-maze-rebuild.jpg)
+
+The game now runs on the engine in the engine window, from the first step to the
+results:
+
+- the five places from the Direction phase, built from the game's own mazes;
+- the lantern, whose oil, flame and reach follow the game's own number;
+- the crystals and the portal;
+- a first version of the HUD, with the inked map.
+
+The classic window (`arcadium --classic`) keeps its painted walls. Both windows run
+the same game logic, so scores, trophies, saves and daily challenges are shared.
+
+### What you see
+
+| Moment | What you see |
+|---|---|
+| A crystal | It bursts into sparks and its light flies into the lantern, which flares up. Points and oil are shown in the crystal's colour |
+| The portal near | Its light on the walls before you see it. In Explorer, also a blue glow at the edge of the picture on its side |
+| Stepping in | The rings turn square to you and open, and you fall through into blue light |
+| The next floor | The light clears on a new place, with its name |
+| Oil low | The percentage turns red, the flame sinks and the walls close in |
+| The oil gone | The flame gutters and it is dark |
+
+- **Hardcore** has no map and no glow at the edge, and the portal's light stays in its
+  own cell.
+- **Reduced motion:** no sway, no dive through the rings, and no flying light.
+
+### Never lost for a silly reason
+
+Tests stand an explorer in front of a wall, a crystal and the portal with 1% of the
+oil left, in Hardcore, on floors 1, 2, 3, 4 and 16, one of each place. The wall can
+be made out, the crystal shines well above the stone round it, and the portal is
+clearly blue.
+
+The light still reaches as far as the rules say, which is what the classic window draws
+too. A test checks it from a full lantern to the last drops.
+
+### Loading
+
+- **The first floor** is made on a background thread behind a short "Lighting the
+  lantern" picture. That took 1.3 seconds on the development machine. No oil burns
+  until it is there.
+- **The next floor** is built while you walk this one. If it were ever late, you would
+  stay in the portal's light a moment longer. Over 17 changes of floor played in real
+  time, six of them without any wait on the floor before, that never happened.
+
+### What changed in the game logic
+
+No rule or number changed. One fault was mended in both windows:
+
+- **Daily challenges now give everyone the same mazes.** Dust and sparks drew on the
+  same chance as the next maze, so two players could get different floors from the
+  second one on. Each floor now comes from its own number.
+
+In `game.py`, these depend on the window:
+
+- **Pointer:** the engine window uses its own HUD's buttons, and turning bands that
+  follow the shape of the window.
+- **Waiting:** nothing moves while the first floor is being built.
+
+New tests, in `tests/test_lantern_maze_3d.py`:
+
+- the same walk in both windows, in both modes, ending in the same place with the same
+  oil and score;
+- loading, floors ready ahead, and a floor that is late;
+- the light's reach, and where the portal's light goes in each mode;
+- telling walls, crystals and the portal apart at the last of the oil;
+- the map, which shows what has been seen and no more;
+- the edges, the middle and the buttons for mouse and touch;
+- effects that never touch the game's chance, reduced motion, and a second game after
+  the first.
+
+### Engine work
+
+- **`Canvas.record` and `Canvas.replay`** keep drawn strokes and draw them again for
+  almost nothing. The map's ink is kept this way, and only new walls are inked.
+- **Cleaner edges in every 3D game.** A piece seen almost edge-on could be shaded from
+  outside itself, which showed as thin bright lines along brick and stone. It no longer
+  can.
+- **`look_at`** is about eight times faster, which every lamp with shadows uses six
+  times a frame.
+
+### Performance
+
+- **CPU work:** half of all frames took under 8.5 ms on the development machine, and
+  95% about 10 ms or less, on the busiest floors tried. That includes about 2 ms that
+  belongs to its software renderer.
+- **Changing floors:** the frame that swaps them took 26 to 73 ms, while the portal's
+  light covers the whole picture. No other frame took longer than 32 ms.
+- **Not yet measured on real hardware.** The development machine has no GPU, so the
+  60 fps target still has to be checked on a real one; LOCAL_TESTING.md has the steps.
+
+### Left for later phases
+
+- **Feel:** sound for each place, footsteps on stone, wood and water, how the lantern
+  swings, and rumble.
+- **Interface:** the HUD's final design and motion, the start and end panels, and the
+  launcher cover.
+- **Playtest:** how long the oil lasts against how long the mazes are, floor by floor.

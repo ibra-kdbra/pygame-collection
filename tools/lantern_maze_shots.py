@@ -1,0 +1,283 @@
+"""Play Lantern Maze's moments in the engine window and save a screenshot of each, plus a sheet.
+
+    python tools/lantern_maze_shots.py                      # 1920x1080, into ./lantern-maze-shots
+    python tools/lantern_maze_shots.py --size 2560x1440 --out shots
+    python tools/lantern_maze_shots.py --headless           # offscreen (for checking the tool)
+    python tools/lantern_maze_shots.py --only portal,dive   # just these; the sheet uses what is already in OUT
+
+The game is the real one, on real mazes: the first step, a floor of each of the five places, a crystal on its way into
+the lantern, the portal, the way through it and the floor on the other side, the last of the oil, Hardcore, the lantern
+going out, and the results. In a window it walks for two seconds at each and prints the frame rate, with the longest
+frame while the floors change. Uses a fresh save folder inside OUT, so your own progress is never touched.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import math
+import os
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+NAMES = ("start", "cellars", "crystal", "cisterns", "deep", "portal", "dive", "next", "low", "hardcore", "out", "results")
+STEP = 1 / 20
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--size", default="1920x1080", help="window size, WxH")
+    p.add_argument("--out", default="lantern-maze-shots", help="folder for the screenshots")
+    p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
+    p.add_argument("--only", help="which moments, separated by commas (all of them)")
+    args = p.parse_args(argv)
+    size = tuple(int(v) for v in args.size.lower().split("x"))
+    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else NAMES
+    unknown = set(only) - set(NAMES)
+    if unknown:
+        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(NAMES)})")
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    os.environ["ARCADIUM_SAVE_DIR"] = str(out / "save")
+    os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+    if args.headless:
+        os.environ["SDL_VIDEODRIVER"] = "dummy"
+        os.environ["SDL_AUDIODRIVER"] = "dummy"
+
+    import pygame
+
+    from arcadium.app import App
+    from arcadium.games.base import by_id
+
+    app = App(headless=args.headless, audio=False, engine=True, window_size=size)
+    if app.engine is None:
+        print("The engine window needs OpenGL 4.3.")
+        return 1
+    app.storage.game("lantern_maze")["seen_help"] = True
+    stage = Stager(app, by_id("lantern_maze"), args.headless)
+    for name in only:
+        t0 = time.perf_counter()
+        getattr(stage, name)()
+        img = app.engine.read()
+        shot = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
+        pygame.image.save(shot, str(out / f"{name}.png"))
+        print(f"{name}: {stage.rate()}saved {out / f'{name}.png'} ({time.perf_counter() - t0:.0f} s)", flush=True)
+    done = [out / f"{n}.png" for n in NAMES]
+    if all(f.exists() for f in done):
+        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "floors.png")
+        print(f"sheet: {out / 'floors.png'}")
+    return 0
+
+
+class Stager:
+    """Walks a floor up to the moment worth a picture."""
+
+    def __init__(self, app, info, headless: bool):
+        self.app, self.info, self.headless = app, info, headless
+        self.g = None
+        self.fps = self.worst = None
+
+    def rate(self) -> str:
+        fps = "" if self.fps is None else f"{self.fps:.0f} fps, "
+        return fps if self.worst is None else f"{fps}longest frame {self.worst * 1000:.0f} ms, "
+
+    # ------------------------------------------------------------------ helpers
+    def open(self, floor: int = 1, seed: int = 5, mode: str = "Explorer", fuel: float = 80.0, score: int = 0, got: int = 0) -> None:
+        """A run whose mazes come from ``seed``, already down to ``floor``."""
+        from arcadium.core.progress import DailyChallenge
+
+        self.fps = self.worst = None
+        self.app.launch(self.info, mode, daily=DailyChallenge(datetime.date(2026, 1, 1), self.info.id, mode, seed))
+        g = self.g = self.app.current_game
+        g.input.last_device = "keyboard"                    # whatever the moment before was played with
+        self.app.step(1)
+        while not g.view.loaded:
+            self.app.step(1)
+            time.sleep(0.005)
+        if floor > 1:
+            g.floor = floor - 1
+            g._new_floor()
+            g.banner_t, g.started = 0.0, True
+        g.fuel, g.score, g.crystals_got = fuel, score, got
+        g.view.hud.score = score
+        g.hints_done |= {"crystal", "hum", "map"}
+
+    def run(self, seconds: float) -> None:
+        """Play on (without rendering the 3D scene, when there is no window to show it in)."""
+        if not self.headless:
+            self.app.step(max(1, round(seconds * 60)))
+            return
+        r = self.g.view.r
+        r.render = lambda _frame: None
+        self.app.step(max(1, round(seconds / STEP)), STEP)
+        del r.render
+
+    def finish(self, seconds: float = 0.8) -> None:
+        """Let the light settle, and measure the frame rate in a window. The last frame is drawn, without the trophy
+        notices a fresh save would show."""
+        g = self.g
+        fuel = g.fuel
+        if self.headless:
+            self.run(seconds)
+        else:
+            t0 = time.perf_counter()
+            self.app.step(120)
+            self.fps = 120 / (time.perf_counter() - t0)
+        g.fuel = fuel
+        self.app.toasts.items.clear()
+        self.app.step(1)
+
+    def until(self, met) -> None:
+        """Play on until ``met()``, keeping the longest frame."""
+        while not met():
+            t0 = time.perf_counter()
+            self.run(1 / 60)
+            if not self.headless:
+                self.worst = max(self.worst or 0.0, time.perf_counter() - t0)
+
+    def stand(self, cell: tuple, ang: float, ahead: float = 0.0) -> None:
+        """Walk to a cell the shortest way, seeing what there is to see, and look along ``ang``."""
+        g = self.g
+        lv = g.level
+        back = lv._bfs(cell)
+        at = lv.start
+        while True:
+            g.px, g.py = at[0] + 0.5, at[1] + 0.5
+            g._reveal()
+            if at == cell:
+                break
+            at = min(lv.neighbors(*at), key=back.__getitem__)
+        g.px, g.py, g.ang = g.px + math.cos(ang) * ahead, g.py + math.sin(ang) * ahead, ang
+        g.view.back = 0.0
+
+    def before(self, target: tuple, steps: int, pick: int = 0) -> tuple:
+        """A cell from which ``target`` is straight ahead, ``steps`` cells on, and the way to look."""
+        lv = self.g.level
+        found = []
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            for far in range(steps, 0, -1):
+                line = [(target[0] - dx * k, target[1] - dy * k) for k in range(1, far + 1)]
+                if all(lv.open(*c) for c in line):
+                    found.append((far, line[-1], math.atan2(dy, dx)))
+                    break
+        found.sort(reverse=True)
+        _far, cell, ang = found[min(pick, len(found) - 1)]
+        return cell, ang
+
+    def crystals(self, kind: int | None = None) -> list:
+        """The floor's crystals, those down a long hall first."""
+        cells = [(int(c[0]), int(c[1])) for c in self.g.crystals if kind is None or c[2] == kind]
+        far = lambda t: -math.dist(self.before(t, 6)[0], t)  # noqa: E731
+        return sorted(cells, key=far)
+
+    # ------------------------------------------------------------------ the moments
+    def start(self) -> None:
+        self.open(fuel=100.0)
+        self.run(0.6)
+        self.app.toasts.items.clear()
+        self.app.step(1)
+
+    def cellars(self) -> None:
+        self.open(6, 3, fuel=64.0, score=1130, got=9)
+        self.stand(*self.before(self.crystals()[0], 3))
+        self.finish()
+
+    def crystal(self) -> None:
+        """One just picked up, flying into the lantern."""
+        self.open(3, 8, fuel=58.0, score=610, got=5)
+        target = self.crystals(1)[0]
+        cell, ang = self.before(target, 2)
+        self.stand(cell, ang)
+        self.finish()
+        c = next(c for c in self.g.crystals if (int(c[0]), int(c[1])) == target)
+        self.g.px, self.g.py = c[0] - 0.7 * math.cos(ang), c[1] - 0.7 * math.sin(ang)
+        self.run(0.3)
+        self.g.px, self.g.py = c[0] - 0.54 * math.cos(ang), c[1] - 0.54 * math.sin(ang)
+        self.app.step(8)
+
+    def cisterns(self) -> None:
+        self.open(8, 11, fuel=71.0, score=2380, got=16)
+        self.stand(*self.before(self.crystals()[1], 4))
+        self.finish()
+
+    def deep(self) -> None:
+        self.open(16, 6, fuel=88.0, score=9240, got=41)
+        self.stand(*self.before(self.crystals()[0], 3))
+        self.finish()
+
+    def _portal(self, floor: int, seed: int, steps: int, **kw) -> None:
+        self.open(floor, seed, **kw)
+        self.stand(*self.before(self.g.level.exit, steps))
+
+    def portal(self) -> None:
+        self._portal(5, 2, 2, fuel=47.0, score=1840, got=12)
+        self.finish()
+
+    def _through(self) -> None:
+        """Into the portal, straight ahead."""
+        g = self.g
+        self.run(0.4)
+        ex, ey = g.level.exit_pos()
+        g.px, g.py = ex - 0.59 * math.cos(g.ang), ey - 0.59 * math.sin(g.ang)
+        self.until(lambda: g.state == "cleared")
+
+    def dive(self) -> None:
+        self._portal(5, 2, 2, fuel=47.0, score=1840, got=12)
+        self._through()
+        self.until(lambda: self.g.state_t > 0.36)
+        self.app.toasts.items.clear()
+        self.app.step(1)
+
+    def next(self) -> None:
+        """The floor on the other side."""
+        self._portal(5, 2, 2, fuel=47.0, score=1840, got=12)
+        self._through()
+        self.until(lambda: self.g.floor == 6)
+        self.until(lambda: self.g.state == "play" and self.g.banner_t < 1.7)     # its title is up
+        self.app.toasts.items.clear()
+        self.app.step(1)
+
+    def low(self) -> None:
+        """Nearly out, with a crystal in sight."""
+        self.open(9, 4, fuel=7.0, score=3410, got=21)
+        self.stand(*self.before(self.crystals()[0], 3))
+        self.finish()
+
+    def hardcore(self) -> None:
+        self._portal(7, 9, 3, mode="Hardcore", fuel=61.0, score=1720, got=14)
+        self.finish()
+
+    def out(self) -> None:
+        """The flame going."""
+        self.open(4, 3, fuel=80.0, score=930, got=8)
+        self.stand(*self.before(self.crystals()[0], 3))
+        self.run(0.5)
+        self.g.fuel = 0.01
+        self.until(lambda: self.g.state == "dying" and self.g.state_t > 0.75)
+        self.app.toasts.items.clear()
+        self.app.step(1)
+
+    def results(self) -> None:
+        self.open(4, 3, fuel=0.01, score=930, got=8)
+        self.until(lambda: self.app.top is not self.g)
+        while not self.app.top.covers_below:                # drawn: the results blur what is behind them until they are open
+            self.app.step(1, STEP)
+        self.run(1.7)
+        self.app.toasts.items.clear()
+        self.app.step(2)
+
+
+def _sheet(pygame, shots, path, cols: int = 3) -> None:
+    w, h = 960, 540
+    rows = (len(shots) + cols - 1) // cols
+    sheet = pygame.Surface((w * cols, h * rows))
+    for i, s in enumerate(shots):
+        sheet.blit(pygame.transform.smoothscale(s, (w, h)), ((i % cols) * w, (i // cols) * h))
+    pygame.image.save(sheet, str(path))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

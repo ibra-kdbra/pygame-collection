@@ -121,17 +121,25 @@ def compose(t=(0, 0, 0), q=(0, 0, 0, 1), s=(1, 1, 1)) -> np.ndarray:
 # ---------------------------------------------------------------------------- cameras
 def look_at(eye, target, up=(0, 1, 0)) -> np.ndarray:
     """View matrix: world to camera space (camera looks down -Z)."""
-    eye = np.asarray(eye, F32)
-    f = normalize(np.asarray(target, F32) - eye)
-    up = np.asarray(up, F32)
-    if abs(float(np.dot(f, normalize(up)))) > 0.999:
-        up = np.array([0, 0, 1], F32) if abs(f[1]) > 0.9 else np.array([0, 1, 0], F32)
-    r = normalize(np.cross(f, up))
-    u = np.cross(r, f)
-    m = np.eye(4, dtype=F32)
-    m[0, :3], m[1, :3], m[2, :3] = r, u, -f
-    m[:3, 3] = (-float(np.dot(r, eye)), -float(np.dot(u, eye)), float(np.dot(f, eye)))
-    return m
+    # in plain numbers: lamps that cast shadows need six of these each frame, and numpy is slow with three at a time
+    ex, ey, ez = (float(v) for v in eye)
+    tx, ty, tz = (float(v) for v in target)
+    ux, uy, uz = (float(v) for v in up)
+    fx, fy, fz = _unit(tx - ex, ty - ey, tz - ez)
+    ux, uy, uz = _unit(ux, uy, uz)
+    if abs(fx * ux + fy * uy + fz * uz) > 0.999:
+        ux, uy, uz = (0.0, 0.0, 1.0) if abs(fy) > 0.9 else (0.0, 1.0, 0.0)
+    rx, ry, rz = _unit(fy * uz - fz * uy, fz * ux - fx * uz, fx * uy - fy * ux)
+    ux, uy, uz = ry * fz - rz * fy, rz * fx - rx * fz, rx * fy - ry * fx
+    return np.array([[rx, ry, rz, -(rx * ex + ry * ey + rz * ez)],
+                     [ux, uy, uz, -(ux * ex + uy * ey + uz * ez)],
+                     [-fx, -fy, -fz, fx * ex + fy * ey + fz * ez],
+                     [0.0, 0.0, 0.0, 1.0]], F32)
+
+
+def _unit(x: float, y: float, z: float) -> tuple:
+    n = math.sqrt(x * x + y * y + z * z)
+    return (x / n, y / n, z / n) if n > 1e-12 else (x, y, z)
 
 
 def perspective(fov_y: float, aspect: float, near: float, far: float) -> np.ndarray:

@@ -167,8 +167,8 @@ layout (location = 1) in vec3 in_normal;
 layout (location = 2) in vec2 in_uv;
 layout (location = 3) in vec4 in_tangent;
 out vec3 v_world;
-out vec3 v_normal;
-out vec4 v_tangent;
+centroid out vec3 v_normal;
+centroid out vec4 v_tangent;        // centroid: kept inside its triangle, or a sliver seen edge-on would take a shade from far outside it
 out vec2 v_uv;
 out vec4 v_tint;
 out float v_depth;
@@ -197,8 +197,8 @@ bool dissolved(float alpha) {
 
 MAIN_FS = VERSION + FRAME_BLOCK + COMMON + DISSOLVE + LAMPS + """
 in vec3 v_world;
-in vec3 v_normal;
-in vec4 v_tangent;
+centroid in vec3 v_normal;
+centroid in vec4 v_tangent;
 in vec2 v_uv;
 in vec4 v_tint;
 in float v_depth;
@@ -440,7 +440,7 @@ void main() {
 """
 
 PREPASS_FS = VERSION + FRAME_BLOCK + DISSOLVE + """
-in vec3 v_normal;
+centroid in vec3 v_normal;
 in vec2 v_uv;
 in vec4 v_tint;
 uniform sampler2D base_tex;

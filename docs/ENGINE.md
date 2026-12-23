@@ -336,6 +336,16 @@ Progress is recorded below as each phase lands.
   - Fixed, for every 3D game: the depth picture was read with OpenGL's comparison mode left on, which is undefined and gave wrong depths here. Ambient occlusion is now worked out from the right ones.
 
   Tests: `tests/test_lantern_maze_art.py`, `tests/test_engine_3d.py`.
+- **Lantern Maze, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/lantern-maze.md](remakes/lantern-maze.md#phase-2-rebuild)). The classic window keeps its painted walls, and both share the game logic.
+  - `games/lantern_maze/view3d.py` is the scene: the floor, the lantern, the crystals, the portal and the way through it. The next floor is built on a background thread while you walk this one. `effects3d.py` holds the dust, the sparks and the light that flies into the lantern, and `hud3d.py` a first HUD with the inked map.
+  - The game tells the scene of moments (`LanternMaze._tell`).
+  - Each floor comes from its own number (`LanternMaze.level_for`), so daily challenges give everyone the same mazes in both windows. Dust used to draw on the same chance.
+  - New in the engine:
+    - `Canvas.record` and `Canvas.replay` keep drawn strokes (`Strokes`) and draw them again cheaply;
+    - `math3d.look_at` is about eight times faster.
+  - Fixed, for every 3D game: normals and tangents are interpolated at a point inside each piece (`centroid`). With MSAA, slivers seen edge-on used to be shaded from outside themselves, which showed as thin bright lines.
+
+  Tests: `tests/test_lantern_maze_3d.py`, `tests/test_engine_3d.py`. Screenshots of the places and moments: `python tools/lantern_maze_shots.py`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

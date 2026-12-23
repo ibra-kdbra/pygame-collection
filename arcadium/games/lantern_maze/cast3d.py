@@ -288,6 +288,16 @@ CORE_Y = 1.42                  # the middle of the portal, above the floor
 RING = 0.98                    # its outer ring
 
 
+def _lean(m: np.ndarray, way: tuple, k: float) -> np.ndarray:
+    """A turned ring (its axle along y), turned the share ``k`` of the way until its axle lies along ``way``."""
+    axle = m[:3, 1] / np.linalg.norm(m[:3, 1])
+    way = np.asarray(way) / np.linalg.norm(way)
+    way = way if axle @ way >= 0 else -way                  # either end will do: the nearer one
+    pivot = np.cross(axle, way)
+    s = float(np.linalg.norm(pivot))
+    return m if s < 1e-6 else m3.rotate_axis(pivot / s, math.atan2(s, float(axle @ way)) * k) @ m
+
+
 class Portal(Figure):
     """An armillary on a round stone step. The origin is on the floor, in the middle of its cell. ``stone`` is the
     step's own surface: (colour, normals, ...) textures, as ``art3d.Kit.picture`` gives them."""
@@ -326,10 +336,16 @@ class Portal(Figure):
         c = b @ m3.rotate_z(t * 0.63 + 1.0)
         return [a, b, c]
 
-    def pose(self, t: float = 0.0, power: float = 1.0) -> list:
+    def pose(self, t: float = 0.0, power: float = 1.0, opening: float = 0.0, toward: tuple = (1.0, 0.0)) -> list:
+        """``opening`` (0 to 1) turns the rings square to someone coming in along ``toward`` (x, z), and lets them grow
+        until there is room to go through."""
         up = m3.translate(0, CORE_Y, 0)
         out = [(self.dais, self.step, m3.identity(), None), (self.arms, self.bronze, m3.identity(), None)]
-        for ring, runes, m in zip(self.rings, self.runes, self.turns(t), strict=True):
+        turns = self.turns(t)
+        if opening > 0:
+            grow = m3.scale(1 + 0.9 * opening)
+            turns = [_lean(m, (toward[0], 0.0, toward[1]), opening) @ grow for m in turns]
+        for ring, runes, m in zip(self.rings, self.runes, turns, strict=True):
             out += [(ring, self.bronze, up @ m, None), (runes, self.rune, up @ m, None)]
         k = power * (1 + 0.05 * math.sin(t * 2.3))
         size = 1 + 0.02 * math.sin(t * 1.7)

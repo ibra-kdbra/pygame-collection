@@ -12,6 +12,7 @@ game's own chance is never touched.
 from __future__ import annotations
 
 import math
+import threading
 import zlib
 from dataclasses import dataclass, field
 
@@ -127,10 +128,13 @@ SHADOW = {"arch": "block_arch", "column": "block_column", "pier": "block_pier", 
 
 
 class Kit:
-    """Pieces and surfaces, made when first asked for and kept. Without a context the pieces are plain data."""
+    """Pieces and surfaces, made when first asked for and kept. Without a context the pieces are plain data.
+
+    A floor may be built on another thread, one at a time (``Halls`` holds ``lock`` while it builds)."""
 
     def __init__(self, ctx=None):
         self.ctx = ctx
+        self.lock = threading.RLock()
         self._pieces: dict = {}
         self._props: dict = {}
         self._pictures: dict = {}
@@ -200,7 +204,14 @@ class Kit:
             for parts in self._props.values():
                 for _s, p in parts:
                     p.release()
-        self._pieces, self._props = {}, {}
+            for t in {id(t): t for m in self._surfaces.values() for t in pictures(m)}.values():
+                t.release()
+        self._pieces, self._props, self._pictures, self._surfaces = {}, {}, {}, {}
+
+
+def pictures(material) -> list:
+    """The textures of a surface that are its own."""
+    return [t for t in (material.base_color_tex, material.normal_tex, material.metal_rough_tex, material.emissive_tex) if t is not None]
 
 
 # ---------------------------------------------------------------------------- a floor of the maze
@@ -218,7 +229,8 @@ class Halls:
         self.rng = np.random.default_rng(zlib.crc32(np.array(level.grid, np.uint8).tobytes()))
         self._rows: dict = {}
         self.wall_props = 0
-        self._build()
+        with kit.lock:
+            self._build()
         self.batches = []
         for part, mat, block, rows in self._rows.values():
             mats = np.array([m for m, _o, _t in rows], F32)
@@ -227,6 +239,7 @@ class Halls:
                 own[i, :len(o)] = o
             self.batches.append((part, mat, block, mats, own, np.array([(t, t, t, 1.0) for _m, _o, t in rows], F32)))
         del self._rows
+        self._own = np.concatenate([b[4] for b in self.batches])           # all in one, so they are looked up at once
         self.cell = None
         self._seen: dict = {}
         self.always = self._from(*level.exit_pos(), reach=6)       # the portal's shadows reach round corners
@@ -359,15 +372,22 @@ class Halls:
         room = 0.95                                              # a cell and the pieces on its edges
         return np.append(((ahead > -room) & (aside * math.cos(spread) - ahead * math.sin(spread) < room)).reshape(-1), False)
 
-    def draw(self, r, x: float, y: float, ang: float | None = None, spread: float = 0.95) -> int:
-        """Queue everything that shows from ``x, y`` (in the maze's units). Returns how many triangles that is."""
+    def lit_by_portal(self, x: float, y: float) -> bool:
+        """Whether any of the portal's light may show from ``x, y``."""
+        return bool((self.see(x, y) & self.always).any())
+
+    def draw(self, r, x: float, y: float, ang: float | None = None, spread: float = 0.95, portal: bool = True) -> int:
+        """Queue everything that shows from ``x, y`` (in the maze's units), and what stands in the light: the portal's
+        too, unless it is off (``portal``). Returns how many triangles that is."""
         seen = self.see(x, y)
         near = seen if ang is None else seen & self.in_view(x, y, ang, spread)
-        holds = seen | self.always
-        tris = 0
+        holds = seen | self.always if portal else seen
+        shows, blocks = near[self._own].any(axis=1), holds[self._own].any(axis=1)
+        tris = at = 0
         for part, mat, block, mats, own, tints in self.batches:
-            keep = (holds if block else near)[own].any(axis=1)
-            n = int(keep.sum())
+            keep = (blocks if block else shows)[at:at + len(own)]
+            at += len(own)
+            n = int(np.count_nonzero(keep))
             if n:
                 r.draw_instanced(part, mat, mats[keep], tints[keep])
                 tris += 0 if block else n * (part.index_count // 3)
@@ -382,6 +402,7 @@ def dark(ctx):
     img = np.array([0.95, 0.9, 0.95], F32) * (1 - up) + np.array([0.6, 0.92, 1.4], F32) * up
     env = environment.Environment.from_hdr(ctx, img.astype(F32), sun=(0, 1, 0), sun_intensity=0.0, samples=16)
     env.sun_color = (0.0, 0.0, 0.0)
+    env.background = ctx.texture((1, 1), 4, b"\x00\x00\x00\xff")     # there is nothing behind the stone: a seam is just dark
     return env
 
 
@@ -395,8 +416,18 @@ def set_place(env, r, frame, place: Place) -> None:
 POST = dict(bloom=0.10, threshold=1.0, vignette=0.4, contrast=1.06, exposure=1.3)
 
 
-def camera(x: float, y: float, ang: float, bob: float = 0.0, pitch: float = -0.035, fov: float = FOV) -> Camera:
-    eye = (x * CELL, EYE + bob, y * CELL)
+def lens(aspect: float) -> float:
+    """How much is in view from top to bottom, in degrees: a little less on a very wide window, which would stretch."""
+    return max(54.0, min(FOV, math.degrees(2 * math.atan(math.tan(math.radians(55.0)) / max(0.1, aspect)))))
+
+
+def spread(aspect: float, fov: float = FOV) -> float:
+    """Half the picture's width, as an angle."""
+    return math.atan(math.tan(math.radians(fov / 2)) * aspect)
+
+
+def camera(x: float, y: float, ang: float, bob: float = 0.0, pitch: float = -0.035, fov: float = FOV, height: float = EYE) -> Camera:
+    eye = (x * CELL, height + bob, y * CELL)
     c = math.cos(pitch)
     return Camera(position=eye, target=(eye[0] + math.cos(ang) * c, eye[1] + math.sin(pitch), eye[2] + math.sin(ang) * c), fov=fov, near=0.05, far=120.0)
 
@@ -445,7 +476,10 @@ def lamp(place: Place, at, reach: float, glow: float = 1.0) -> list:
             PointLight((at[0], at[1] + 0.75, at[2]), place.lamp, 5.0 * k, 1.5, soft=0.5, haze=0.0)]
 
 
-def portal_light(x: float, y: float, power: float = 1.0) -> PointLight:
+def portal_light(x: float, y: float, power: float = 1.0, inside: bool = False) -> PointLight:
+    """The portal's light, which goes round corners; or, ``inside``, one that stays in the portal's own cell (Hardcore)."""
+    if inside:
+        return PointLight((x * CELL, cast3d.CORE_Y, y * CELL), cast3d.PORTAL, 26.0 * power, 2.3, soft=1.0, haze=0.0, seen=True)
     return PointLight((x * CELL, cast3d.CORE_Y, y * CELL), cast3d.PORTAL, 40.0 * power, 17.0, soft=1.9, shadows=True, size=0.06, haze=0.09, seen=True)
 
 

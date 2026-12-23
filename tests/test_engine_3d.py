@@ -489,6 +489,29 @@ def test_shade_baked_into_vertices_darkens_the_light_but_not_the_glow(gpu):
     assert abs(int(img[int(SIZE[1] * 0.3), x, 1]) - int(img[int(SIZE[1] * 0.7), x, 1])) < 12
 
 
+def test_a_sliver_takes_no_shade_from_outside_itself(gpu):
+    """A ledge a few millimetres deep, dark at the back and light in front, seen almost edge-on: its samples cover pixels
+    whose middles lie far outside it, and must not be lit as if the shade went on rising out there."""
+    from arcadium.engine.environment import Environment
+
+    ctx = gpu["win"].ctx
+    env = Environment.from_hdr(ctx, np.full((8, 16, 3), 1.0, np.float32), sun=(0, 1, 0), sun_intensity=0.0, samples=4)
+    env.background = ctx.texture((1, 1), 4, b"\x00\x00\x00\xff")
+    grey = Material(base_color=(200, 200, 200), roughness=1.0)
+    data = mesh.plane(4, 0.02)
+    face = _mesh(gpu, "even_ledge", mesh.plane(4, 0.02))
+    ledge = _mesh(gpu, "shaded_ledge", data.shaded(np.where(data.positions[:, 2] > 0, 1.0, 0.1)))
+    even, shaded = [], []
+    for k in range(24):                                      # it crosses the rows of pixels at different heights
+        y = 0.003 + 0.002 * k
+        cam = _cam(position=(0, y, 2), target=(0, y * 0.3, 0), fov=30)
+        for part, out in ((face, even), (ledge, shaded)):
+            out.append(_render(gpu, cam, [lambda r, part=part: r.draw(part, grey)], env=env, ssao=False).sum(axis=2).max())
+    env.release()
+    assert max(even) > 90, "the ledge is in the picture"
+    assert max(shaded) <= max(even) * 1.02, "no brighter anywhere than its lightest edge"
+
+
 def test_rim_glows_round_the_silhouette_and_closes_a_ghost(gpu):
     ball = _mesh(gpu, "ball", mesh.sphere(1.0, 48, 24))
     back = _mesh(gpu, "wall", mesh.box(3, 3, 0.1))
