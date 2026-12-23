@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter and Word Rescue, then the rest. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue and Lantern Maze, then the rest. |
 
 ## Why a new engine
 
@@ -325,6 +325,17 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_rework_word_rescue.py`, `tests/test_word_rescue_3d.py`.
 
   **Word Rescue is the fifth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Lantern Maze, phase 1 (Direction)**: [remakes/lantern-maze.md](remakes/lantern-maze.md).
+  - A target frame you can walk through, all five places, the lantern, crystals and portal, and a mood board, rendered by the engine (`tools/demos/lantern_maze_target.py`, `tools/demos/lantern_maze_moodboard.py`).
+  - Art made in code, in `games/lantern_maze/`: the building kit and its pictures (`stone3d.py`), what stands about in the halls (`props3d.py`), the lantern, crystals and portal (`cast3d.py`), and the places, the halls built from the game's own mazes, and the light (`art3d.py`).
+  - New engine features for it:
+    - point lights that cast shadows all round them (`PointLight.shadows`), up to four at once. Each sees the scene through six views in one shadow atlas, and shadows go softer with distance and with the lamp's `size`;
+    - `PointLight.soft` evens a lamp's light out close by, and `PointLight.seen` lets mirrors show the lamp's own body with no highlight over it;
+    - light hanging in dusty air (`Renderer3D.dust`, and `PointLight.haze` for each lamp), with shadows running through it;
+    - stand-ins that are never seen and only cast shadows (`Material.shadow_only`).
+  - Fixed, for every 3D game: the depth picture was read with OpenGL's comparison mode left on, which is undefined and gave wrong depths here. Ambient occlusion is now worked out from the right ones.
+
+  Tests: `tests/test_lantern_maze_art.py`, `tests/test_engine_3d.py`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

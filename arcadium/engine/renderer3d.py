@@ -14,7 +14,12 @@ Each frame:
      lights, plus image-based light from the environment (pre-filtered
      reflections, spherical-harmonic diffuse), occlusion, emissive light and
      height fog;
-   * the sky, then see-through surfaces sorted back to front.
+   * the sky, then see-through surfaces sorted back to front;
+   * with ``dust``, the light of every lamp hanging in the air.
+
+Up to four point lights can cast shadows (``PointLight.shadows``), all round
+them: sharp where a thing touches what it shades and softer further away, the
+more so the bigger the lamp.
 
 Units are metres. Colours are sRGB 0-255 with a separate intensity.
 """
@@ -33,6 +38,9 @@ VERSION = "#version 430\n"
 MAX_LIGHTS = 64
 MODES = {"opaque": 0.0, "mask": 1.0, "blend": 2.0, "add": 3.0}
 MAX_CASCADES = 4
+MAX_LAMPS = 4                   # point lights with shadows
+LAMP_NEAR = 0.05                # what is nearer to a lamp than this casts no shadow
+LAMP_GUARD = 0.05               # share of each of a lamp's views kept beyond its quarter turn, for soft edges
 INSTANCE_FLOATS = 20            # mat4 model + vec4 tint
 
 FRAME_BLOCK = """
@@ -104,6 +112,55 @@ vec3 apply_fog(vec3 c, vec3 p, float far_dist) {
 }
 """
 
+# A lamp sees all round itself through six square views, laid out three across and two down in the atlas, one lamp
+# below another. Each view reaches a little past its quarter turn, so soft edges never run out of picture.
+# (forward, up) of each; the right-hand side is their cross product.
+LAMP_VIEWS = (((1, 0, 0), (0, 1, 0)), ((-1, 0, 0), (0, 1, 0)), ((0, 1, 0), (0, 0, 1)),
+              ((0, -1, 0), (0, 0, 1)), ((0, 0, 1), (0, 1, 0)), ((0, 0, -1), (0, 1, 0)))
+
+LAMPS = """
+layout (std140, binding = 1) uniform LightData { vec4 lights[256]; };
+uniform sampler2DShadow lamp_shadow;
+uniform sampler2D lamp_depth;        // the same atlas, read as plain depths
+uniform vec4 lamp_atlas;             // size of one view (uv), texels along one, tangent of half its angle
+
+float lamp_view(vec3 d, out int face, out vec2 p) {
+    vec3 a = abs(d);
+    if (a.x >= a.y && a.x >= a.z) {
+        face = d.x > 0.0 ? 0 : 1;
+        p = vec2(d.x > 0.0 ? d.z : -d.z, d.y) / a.x;
+        return a.x;
+    }
+    if (a.y >= a.z) {
+        face = d.y > 0.0 ? 2 : 3;
+        p = vec2(d.y > 0.0 ? d.x : -d.x, d.z) / a.y;
+        return a.y;
+    }
+    face = d.z > 0.0 ? 4 : 5;
+    p = vec2(d.z > 0.0 ? -d.x : d.x, d.y) / a.z;
+    return a.z;
+}
+
+vec3 lamp_axes(int face, vec3 n) {
+    if (face < 2) return face == 0 ? vec3(n.z, n.y, n.x) : vec3(-n.z, n.y, -n.x);
+    if (face < 4) return face == 2 ? vec3(n.x, n.z, n.y) : vec3(-n.x, n.z, -n.y);
+    return face == 4 ? vec3(-n.x, n.y, n.z) : vec3(n.x, n.y, -n.z);
+}
+
+vec2 lamp_uv(int slot, int face, vec2 p) {
+    vec2 q = clamp(p / lamp_atlas.w * 0.5 + 0.5, 1.5 / lamp_atlas.z, 1.0 - 1.5 / lamp_atlas.z);
+    return (vec2(float(face % 3), float(slot * 2 + face / 3)) + q) * lamp_atlas.xy;
+}
+
+float lamp_z(float m, float far) {
+    return 0.5 * ((far + LAMP_NEAR) / (far - LAMP_NEAR) - 2.0 * far * LAMP_NEAR / ((far - LAMP_NEAR) * m)) + 0.5;
+}
+
+float lamp_m(float z, float far) {
+    return 2.0 * far * LAMP_NEAR / ((far + LAMP_NEAR) - (z * 2.0 - 1.0) * (far - LAMP_NEAR));
+}
+""".replace("LAMP_NEAR", str(LAMP_NEAR))
+
 GEOMETRY_VS = VERSION + FRAME_BLOCK + INSTANCE_BLOCK + """
 layout (location = 0) in vec3 in_position;
 layout (location = 1) in vec3 in_normal;
@@ -138,8 +195,7 @@ bool dissolved(float alpha) {
 }
 """
 
-MAIN_FS = VERSION + FRAME_BLOCK + COMMON + DISSOLVE + """
-layout (std140, binding = 1) uniform LightData { vec4 lights[256]; };
+MAIN_FS = VERSION + FRAME_BLOCK + COMMON + DISSOLVE + LAMPS + """
 in vec3 v_world;
 in vec3 v_normal;
 in vec4 v_tangent;
@@ -223,6 +279,47 @@ float shadow_at(vec3 world, vec3 ng, float depth) {
     return mix(lit, 1.0, fade);
 }
 
+// how much of a lamp of radius ``size`` can be seen from ``world``, on a surface facing ng
+float lamp_seen(int slot, vec3 lamp, vec3 world, vec3 ng, float far, float size) {
+    vec3 d = world - lamp;
+    int face;
+    vec2 p;
+    float m = lamp_view(d, face, p);
+    // a step off the surface, as wide as a texel is there
+    float texel = 2.0 * m * lamp_atlas.w / lamp_atlas.z;
+    vec3 to = normalize(-d);
+    d += ng * texel * (1.0 + 1.5 * (1.0 - clamp(dot(ng, to), 0.0, 1.0)));
+    m = lamp_view(d, face, p);
+    if (m >= far) return 1.0;
+    // the surface goes on as a plane: where each sample's line of sight meets it, not just how far this pixel is
+    vec3 n = lamp_axes(face, ng);
+    float c = dot(n, vec3(p, 1.0)) * m;
+    float turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float widest = lamp_atlas.w - 1.0;
+    float reach = clamp(size * (3.0 - 1.0 / m), 0.0, widest);
+    float near_sum = 0.0, found = 0.0;
+    for (int i = 0; i < 10; i++) {
+        float a = float(i) * 2.3999632 + turn;
+        vec2 q = p + vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 10.0) * reach;
+        float there = c / dot(n, vec3(q, 1.0));
+        there = there > 0.0 ? clamp(there, m * 0.6, m * 1.6) : m;
+        float z = lamp_m(textureLod(lamp_depth, lamp_uv(slot, face, q), 0.0).r, far);
+        if (z < there - texel * 2.0 - 0.01) { near_sum += z; found += 1.0; }
+    }
+    if (found < 0.5) return 1.0;
+    float blocker = near_sum / found;
+    float r = clamp(size * (m - blocker) / (m * blocker), 1.2 * lamp_atlas.w / lamp_atlas.z * 2.0, widest);
+    float lit = 0.0;
+    for (int i = 0; i < 16; i++) {
+        float a = float(i) * 2.3999632 + turn;
+        vec2 q = p + vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 16.0) * r;
+        float there = c / dot(n, vec3(q, 1.0));
+        there = there > 0.0 ? clamp(there, m * 0.6, m * 1.6) : m;
+        lit += texture(lamp_shadow, vec3(lamp_uv(slot, face, q), lamp_z(there, far)));
+    }
+    return lit / 16.0;
+}
+
 void main() {
     if (clip_on == 1 && dot(vec4(v_world, 1.0), clip_plane) < 0.0) discard;
     vec2 uv = v_uv * uv_scale;
@@ -264,15 +361,20 @@ void main() {
         vec3 l = d * inversesqrt(max(dist2, 1e-8));
         float x = dist2 / (range * range);
         float window = clamp(1.0 - x * x, 0.0, 1.0);
-        float att = window * window / max(dist2, 0.01);
+        vec4 le = lights[i * 4 + 3];
+        float att = window * window / max(dist2 + le.y, 0.01);
         if (lc.w > 0.5) {
             vec4 ld = lights[i * 4 + 2];
-            vec4 le = lights[i * 4 + 3];
             float cd = dot(-l, ld.xyz);
             att *= smoothstep(ld.w, le.x, cd);
         }
         if (att <= 0.0) continue;
-        color += shade(n, v, l, diffuse, f0, a) * lc.rgb * att;
+        // a lamp whose glowing body is in the scene: a mirror shows that body, and no highlight on top of it
+        bool shown = lc.w < 0.5 && refl_strength > 0.0 && lights[i * 4 + 2].y > 0.5;
+        vec3 light = (shown ? diffuse / PI * max(dot(n, l), 0.0) : shade(n, v, l, diffuse, f0, a)) * lc.rgb * att;
+        if (le.z > 0.5 && dot(light, light) > 0.0)
+            light *= lamp_seen(int(le.z + 0.5) - 1, lp.xyz, v_world, ng, range, le.w);
+        color += light;
     }
 
     float ao = mix(1.0, texture(occ_tex, uv).r, mparams.w);
@@ -432,6 +534,88 @@ void main() {
 }
 """
 
+DUST_FS = VERSION + FRAME_BLOCK + LAMPS + """
+// the light of the lamps hanging in dusty air, between the eye and the first solid thing
+in vec2 v_uv;
+uniform sampler2D depth_tex;
+uniform float dust;
+out vec4 out_color;
+const int STEPS = 14;
+
+void main() {
+    vec4 p = inv_view_proj * vec4(v_uv * 2.0 - 1.0, texture(depth_tex, v_uv).r * 2.0 - 1.0, 1.0);
+    vec3 ro = camera.xyz, rd = p.xyz / p.w - ro;
+    float len = length(rd);
+    rd /= len;
+    ivec2 cell = ivec2(gl_FragCoord.xy) & 3;             // the 16 steps of this pattern even out under the blur
+    int bayer = (((cell.x ^ cell.y) & 1) << 3) | ((cell.y & 1) << 2) | (((cell.x ^ cell.y) & 2)) | ((cell.y & 2) >> 1);
+    float jitter = (float(bayer) + 0.5) / 16.0;
+    vec3 sum = vec3(0.0);
+    int count = int(counts.x + 0.5);
+    for (int i = 0; i < count; i++) {
+        vec4 lp = lights[i * 4], lc = lights[i * 4 + 1], le = lights[i * 4 + 3];
+        float haze = lights[i * 4 + 2].x;
+        if (lc.w > 0.5 || haze <= 0.0) continue;                       // spot lights are left out
+        vec3 q = lp.xyz - ro;
+        float b = dot(q, rd);
+        float h2 = max(dot(q, q) - b * b, 0.0);
+        float half2 = lp.w * lp.w - h2;
+        if (half2 <= 0.0) continue;
+        float t0 = max(b - sqrt(half2), 0.0), t1 = min(b + sqrt(half2), len);
+        if (t1 <= t0) continue;
+        // steps set closer together near the lamp, where the light is strongest: equal turns seen from it
+        float D = sqrt(h2 + le.y + 1e-3);
+        float a0 = atan((t0 - b) / D), a1 = atan((t1 - b) / D);
+        int slot = int(le.z + 0.5) - 1;
+        int steps = slot >= 0 ? STEPS : 3;
+        float acc = 0.0;
+        for (int k = 0; k < steps; k++) {
+            float t = b + D * tan(mix(a0, a1, (float(k) + jitter) / float(steps)));
+            vec3 d = ro + rd * t - lp.xyz;
+            float x = dot(d, d) / (lp.w * lp.w);
+            float w = clamp(1.0 - x * x, 0.0, 1.0);
+            if (slot >= 0) {
+                int face;
+                vec2 f;
+                float m = lamp_view(d, face, f);
+                if (m > LAMP_START) w *= texture(lamp_shadow, vec3(lamp_uv(slot, face, f), lamp_z(m, lp.w)));
+            }
+            acc += w * w;
+        }
+        sum += lc.rgb * haze * acc / float(steps) * (a1 - a0) / D;
+    }
+    out_color = vec4(min(sum * dust, vec3(60.0)), 1.0);
+}
+""".replace("LAMP_START", str(LAMP_NEAR * 1.02))
+
+# 4 x 4 pixels averaged, leaving out those of other surfaces: once to clear the pattern, then to lay it over the frame
+DUST_BLUR_FS = VERSION + """
+in vec2 v_uv;
+uniform sampler2D src;
+uniform sampler2D depth_tex;
+uniform vec2 texel;
+uniform vec2 near_far;
+uniform float spread;
+out vec4 out_color;
+
+float lin(float d) { float z = d * 2.0 - 1.0; return 2.0 * near_far.x * near_far.y / (near_far.y + near_far.x - z * (near_far.y - near_far.x)); }
+
+void main() {
+    float center = lin(texture(depth_tex, v_uv).r);
+    vec3 sum = vec3(0.0);
+    float wsum = 0.0;
+    for (int y = 0; y < 4; y++) {
+        for (int x = 0; x < 4; x++) {
+            vec2 uv = v_uv + (vec2(x, y) - 1.5) * spread * texel;
+            float w = 1.0 / (0.02 + abs(lin(texture(depth_tex, uv).r) - center) / center);
+            sum += texture(src, uv).rgb * w;
+            wsum += w;
+        }
+    }
+    out_color = vec4(sum / wsum, 0.0);
+}
+"""
+
 SKY_FS = VERSION + FRAME_BLOCK + COMMON + """
 in vec2 v_uv;
 uniform sampler2D sky_tex;
@@ -513,6 +697,11 @@ class PointLight:
     color: tuple = (255, 255, 255)
     intensity: float = 10.0          # brightness at 1 m
     range: float = 10.0              # fades to nothing here
+    soft: float = 0.0                # metres: evens the light out, so what is much nearer than this doesn't burn out
+    shadows: bool = False            # casts shadows all round (the first MAX_LAMPS of a frame's lights that ask)
+    size: float = 0.04               # the flame's radius: the bigger, the sooner a shadow's edge goes soft
+    haze: float = 1.0                # how much of its light the renderer's dust picks up
+    seen: bool = False               # what glows is drawn too: mirrors show that, and no highlight on top of it
 
 
 @dataclass
@@ -594,6 +783,8 @@ class Renderer3D:
         self.normal_bias = 1.2
         self.ssao_radius = 0.5
         self.ssao_strength = 1.4
+        self.lamp_shadow_size = 1024     # texels along each of the six views of a light that casts shadows
+        self.dust = 0.0                  # how much the air shows the light of the lamps (0: clear air)
         self.time = 0.0
         self.reflection_plane = None     # mirror plane: a height (y up), a plane (nx, ny, nz, d) with n.p + d = 0, or None
         self.reflection_scale = 0.5      # reflection resolution as a share of the frame
@@ -609,12 +800,18 @@ class Renderer3D:
         self.ssao_prog = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=SSAO_FS)
         self.blur_prog = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=BLUR_FS)
         self.sky_prog = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=SKY_FS)
-        self._quad = {p: ctx.vertex_array(p, []) for p in (self.ssao_prog, self.blur_prog, self.sky_prog)}
+        self.dust_prog = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=DUST_FS)
+        self.dust_blur = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=DUST_BLUR_FS)
+        self._quad = {p: ctx.vertex_array(p, []) for p in (self.ssao_prog, self.blur_prog, self.sky_prog, self.dust_prog,
+                                                           self.dust_blur)}
         for prog, names in ((self.main, ("base_tex", "mr_tex", "normal_tex", "occ_tex", "emissive_tex", "brdf_lut",
                                          "env_spec", "shadow_map", "ssao_tex", "refl_tex")),
                             (self.prepass, ("base_tex",)), (self.depth, ("base_tex",))):
             for unit, name in enumerate(names):
                 _set(prog, name, unit)
+        for prog in (self.main, self.dust_prog):
+            _set(prog, "lamp_shadow", 13)
+            _set(prog, "lamp_depth", 14)
         self.frame_ubo = ctx.buffer(reserve=FRAME_FLOATS * 4)
         self.frame_ubo_refl = ctx.buffer(reserve=FRAME_FLOATS * 4)
         self.light_ubo = ctx.buffer(reserve=MAX_LIGHTS * 64)
@@ -628,6 +825,10 @@ class Renderer3D:
         self.shadow_tex.filter = (ctx.LINEAR, ctx.LINEAR)
         self.shadow_tex.repeat_x = self.shadow_tex.repeat_y = False
         self.shadow_fbo = ctx.framebuffer(depth_attachment=self.shadow_tex)
+        self._lamp_atlas = None          # (texture, framebuffer, texels along a view, lamps it holds), made when needed
+        self._no_lamps = ctx.depth_texture((1, 1))
+        self._no_lamps.compare_func = "<="
+        self._plain = ctx.sampler(filter=(ctx.NEAREST, ctx.NEAREST), repeat_x=False, repeat_y=False)
         rng = np.random.default_rng(7)
         kernel = []
         for i in range(16):
@@ -654,6 +855,7 @@ class Renderer3D:
         ctx = self.ctx
         self.pre_depth = ctx.depth_texture(size)
         self.pre_depth.filter = (ctx.NEAREST, ctx.NEAREST)
+        self.pre_depth.compare_func = ""                 # read as plain depths, not compared as a shadow map is
         self.pre_normal = ctx.texture(size, 4)
         self.pre_normal.filter = (ctx.NEAREST, ctx.NEAREST)
         self.pre_fbo = ctx.framebuffer(color_attachments=[self.pre_normal], depth_attachment=self.pre_depth)
@@ -672,12 +874,16 @@ class Renderer3D:
             obj = getattr(self, name, None)
             if obj is not None:
                 obj.release()
+        for obj in getattr(self, "_dust_targets", None) or ():
+            obj.release()
+        self._dust_targets = None        # made when there is dust to draw
 
     # ------------------------------------------------------------------ queue
     def begin(self, camera: Camera, environment, lights=(), fog: Fog | None = None, time: float = 0.0) -> None:
         self.camera = camera
         self.env = environment
         self.lights = list(lights)[:MAX_LIGHTS]
+        self._lamps = [lt for lt in self.lights if getattr(lt, "shadows", False)][:MAX_LAMPS]
         self.fog = fog
         self.time = time
         self.items = []
@@ -754,7 +960,7 @@ class Renderer3D:
         # every item's bounding sphere in two arrays, so each pass culls them all in one go
         self._centers = np.array([it.center for it in self.items], np.float32).reshape(-1, 3)
         self._radii = np.array([it.radius for it in self.items], np.float32)
-        visible = self._visible_items(planes)
+        visible = [it for it in self._visible_items(planes) if not it.material.shadow_only]
         cam_pos = np.asarray(cam.position, np.float32)
         opaque = [it for it in visible if not it.material.transparent]
         clear = [it for it in visible if it.material.transparent]
@@ -771,9 +977,13 @@ class Renderer3D:
         # 1. shadows
         if cascades:
             self._shadow_pass(cascades)
+        if self._lamps:
+            self._lamp_pass()
         # 2. pre-pass + ambient occlusion
+        if self.ssao or self.dust > 0:
+            self._prepass(opaque)
         if self.ssao:
-            self._ssao_pass(opaque)
+            self._ssao_pass()
         # 3. the scene mirrored in the reflection plane, for wet roads and polished floors
         mirrors = self.reflection_plane is not None and any(it.material.planar_reflection > 0 for it in opaque)
         self._mirror_on = False
@@ -825,6 +1035,9 @@ class Renderer3D:
             ctx.disable(ctx.BLEND)
         ctx.disable(ctx.CULL_FACE)
         ctx.disable(ctx.DEPTH_TEST)
+        # 7. the lamps' light in the air
+        if self.dust > 0 and self.lights:
+            self._dust_pass(fbo)
         self._mirror_on = False
 
     # ------------------------------------------------------------------ passes
@@ -855,6 +1068,7 @@ class Renderer3D:
         _set(self.main, "env_spec2", 11)
         _set(self.main, "env_mix", mix)
         self.shadow_tex.use(7)
+        self._bind_lamps(self.main)
         (self.ao_tex if self.ssao else self.white).use(8)
 
     def _reflection_pass(self, view, proj, cascades) -> None:
@@ -899,7 +1113,7 @@ class Renderer3D:
         seen = self._visible_items(planes, mask=True)
         for i, it in enumerate(self.items):
             m = it.material
-            if m.transparent or m.planar_reflection > 0 or not seen[i]:
+            if m.transparent or m.shadow_only or m.planar_reflection > 0 or not seen[i]:
                 continue
             self._draw_item(self.main, it, textures=True, count=False)
         self._cull = "back"
@@ -1002,8 +1216,7 @@ class Renderer3D:
         self.instance_ssbo.bind_to_storage_buffer(2)
         self._forget()
         s = self.shadow_size
-        casts = [m.casts_shadow and (not m.transparent or (m.alpha_mode == "blend" and m.alpha >= 0.5))
-                 for m in (it.material for it in self.items)]
+        casts = self._casters()
         for i, (vp, _, planes, _) in enumerate(cascades):
             ctx.viewport = ((i % 2) * s, (i // 2) * s, s, s)
             self.depth["light_vp"].write(m3.gl(vp))
@@ -1017,7 +1230,109 @@ class Renderer3D:
                 self.stats["shadow_drawn"] += 1
         ctx.polygon_offset = (0.0, 0.0)
 
-    def _ssao_pass(self, opaque) -> None:
+    def _casters(self) -> list:
+        return [m.casts_shadow and (not m.transparent or (m.alpha_mode == "blend" and m.alpha >= 0.5))
+                for m in (it.material for it in self.items)]
+
+    def _bind_lamps(self, prog) -> None:
+        tex, texels, room = (self._no_lamps, 1, 1) if self._lamp_atlas is None else self._lamp_atlas[::2] + self._lamp_atlas[3:]
+        tex.use(13)
+        tex.use(14)
+        self._plain.use(14)
+        _set(prog, "lamp_atlas", (1 / 3, 1 / (2 * room), float(texels), _LAMP_TAN))
+
+    def _lamp_pass(self) -> None:
+        """What each lamp that casts shadows sees, all round it."""
+        ctx = self.ctx
+        s, n = int(self.lamp_shadow_size), len(self._lamps)
+        if self._lamp_atlas is None or self._lamp_atlas[2] != s or self._lamp_atlas[3] < n:
+            self._release_lamps()
+            tex = ctx.depth_texture((s * 3, s * 2 * n))
+            tex.compare_func = "<="
+            tex.filter = (ctx.LINEAR, ctx.LINEAR)
+            tex.repeat_x = tex.repeat_y = False
+            self._lamp_atlas = (tex, ctx.framebuffer(depth_attachment=tex), s, n)
+        fbo = self._lamp_atlas[1]
+        fbo.use()
+        fbo.clear(depth=1.0)
+        ctx.disable(ctx.CULL_FACE | ctx.BLEND)
+        ctx.polygon_offset = (2.0, 4.0)
+        self.instance_ssbo.bind_to_storage_buffer(2)
+        self._forget()
+        casts = np.array(self._casters(), bool)
+        drawn = 0
+        for k, lamp in enumerate(self._lamps):
+            at = np.asarray(lamp.position, np.float32)
+            near = casts & (np.linalg.norm(self._centers - at, axis=1) < self._radii + lamp.range) if len(casts) else casts
+            if not near.any():
+                continue
+            lens = m3.perspective(2 * math.atan(_LAMP_TAN), 1.0, LAMP_NEAR, float(lamp.range))
+            for f, (forward, up) in enumerate(LAMP_VIEWS):
+                vp = lens @ m3.look_at(at, at + np.asarray(forward, np.float32), up)
+                seen = near & self._visible_items(m3.frustum_planes(vp), mask=True)
+                if not seen.any():
+                    continue
+                ctx.viewport = ((f % 3) * s, (k * 2 + f // 3) * s, s, s)
+                self.depth["light_vp"].write(m3.gl(vp))
+                for i in np.nonzero(seen)[0]:
+                    it = self.items[i]
+                    self._material_uniforms(self.depth, it.material)
+                    self.depth["base"].value = it.base
+                    it.mesh.vao(self.depth).render(instances=it.count)
+                    drawn += 1
+        self.stats["lamp_drawn"] = drawn
+        ctx.polygon_offset = (0.0, 0.0)
+
+    def _release_lamps(self) -> None:
+        if self._lamp_atlas is not None:
+            tex, fbo = self._lamp_atlas[:2]
+            fbo.release()
+            tex.release()
+            self._lamp_atlas = None
+
+    def _dust_pass(self, fbo) -> None:
+        """The lamps' light in the air, worked out at half size and added over the finished scene."""
+        ctx = self.ctx
+        half = (max(1, self.size[0] // 2), max(1, self.size[1] // 2))
+        if self._dust_targets is None:
+            pair = [ctx.texture(half, 4, dtype="f2") for _ in range(2)]
+            for t in pair:
+                t.repeat_x = t.repeat_y = False
+            self._dust_targets = (*(ctx.framebuffer(color_attachments=[t]) for t in pair), *pair)
+        raw_fbo, soft_fbo, raw, soft = self._dust_targets
+        prog = self.dust_prog
+        self.frame_ubo.bind_to_uniform_block(0)
+        self.light_ubo.bind_to_uniform_block(1)
+        raw_fbo.use()
+        ctx.viewport = (0, 0, *half)
+        self.pre_depth.use(0)
+        self._bind_lamps(prog)
+        _set(prog, "depth_tex", 0)
+        _set(prog, "dust", float(self.dust))
+        self._quad[prog].render(vertices=3)
+        self._plain.clear(14)
+        bp = self.dust_blur
+        _set(bp, "src", 0)
+        _set(bp, "depth_tex", 1)
+        _set(bp, "texel", (1.0 / half[0], 1.0 / half[1]))
+        _set(bp, "near_far", (float(self.camera.near), float(self.camera.far)))
+        self.pre_depth.use(1)
+        soft_fbo.use()
+        raw.use(0)
+        _set(bp, "spread", 1.0)
+        self._quad[bp].render(vertices=3)
+        fbo.use()
+        ctx.viewport = (0, 0, *self.size)
+        soft.use(0)
+        _set(bp, "spread", 0.5)
+        ctx.enable(ctx.BLEND)
+        ctx.blend_func = ctx.ONE, ctx.ONE
+        self._quad[bp].render(vertices=3)
+        ctx.disable(ctx.BLEND)
+        ctx.blend_func = ctx.SRC_ALPHA, ctx.ONE_MINUS_SRC_ALPHA
+
+    def _prepass(self, opaque) -> None:
+        """The depth and the facing of every solid surface in the picture."""
         ctx = self.ctx
         self.pre_fbo.use()
         ctx.viewport = (0, 0, *self.size)
@@ -1029,6 +1344,9 @@ class Renderer3D:
         self._forget()
         for it in opaque:
             self._draw_item(self.prepass, it, textures=False)
+
+    def _ssao_pass(self) -> None:
+        ctx = self.ctx
         ctx.disable(ctx.DEPTH_TEST | ctx.CULL_FACE)
         half = self.ao_tex.size
         self.ao_raw_fbo.use()
@@ -1151,6 +1469,7 @@ class Renderer3D:
     def _upload_lights_and_instances(self) -> None:
         if self.lights:
             ld = np.zeros(MAX_LIGHTS * 16, np.float32)
+            slots = {id(lt): k + 1 for k, lt in enumerate(self._lamps)}
             for i, lt in enumerate(self.lights):
                 r, g, b = _lin(lt.color)
                 k = lt.intensity
@@ -1165,6 +1484,8 @@ class Renderer3D:
                     ld[o + 12:o + 16] = (inner, 0.0, 0.0, 0.0)
                 else:
                     ld[o + 4:o + 8] = (r * k, g * k, b * k, 0.0)
+                    ld[o + 8:o + 10] = (lt.haze, lt.seen)
+                    ld[o + 12:o + 16] = (0.0, lt.soft * lt.soft, slots.get(id(lt), 0), lt.size)
             self.light_ubo.write(ld.tobytes())
         if self.count > self.instance_capacity:
             while self.instance_capacity < self.count:
@@ -1177,14 +1498,16 @@ class Renderer3D:
     def release(self) -> None:
         self._release_targets()
         self._release_reflection()
+        self._release_lamps()
         for v in self._quad.values():
             v.release()
         for obj in (self.main, self.prepass, self.depth, self.ssao_prog, self.blur_prog, self.sky_prog,
                     self.frame_ubo, self.frame_ubo_refl, self.light_ubo, self.instance_ssbo, self.white, self.flat, self.black,
-                    self.shadow_fbo, self.shadow_tex):
+                    self.shadow_fbo, self.shadow_tex, self.dust_prog, self.dust_blur, self._no_lamps, self._plain):
             obj.release()
 
 
+_LAMP_TAN = 1.0 / (1.0 - 2.0 * LAMP_GUARD)         # half of each view's angle, as a tangent
 FRAME_FLOATS = (4 * 16) + (6 * 4) + (9 * 4) + (4 * 16) + (6 * 4)
 
 

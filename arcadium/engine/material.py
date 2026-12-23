@@ -17,7 +17,8 @@ on top of what is behind it: beams, shafts of moonlight, flames; never a shadow)
 tighter the higher ``rim_power``: moonlight round a figure, or a ghost's edge. A
 blended surface also turns solid towards its rim. ``casts_shadow`` off suits ghosts and
 thin veils, whose own shadow would streak them; ``single_layer`` keeps a see-through
-body's folds and far side from showing through its near side.
+body's folds and far side from showing through its near side. ``shadow_only`` is never seen
+at all: a plain stand-in that casts the shadow of something too detailed to draw for every lamp.
 
 ``planar_reflection`` (0-1) makes a flat surface mirror the scene above it, when the
 renderer has a reflection plane at its height: wet roads, polished floors, water.
@@ -54,6 +55,7 @@ class Material:
     uv_scale: tuple = (1.0, 1.0)
     planar_reflection: float = 0.0
     casts_shadow: bool = True            # False: light passes through it (ghosts)
+    shadow_only: bool = False            # a stand-in: casts a shadow, and is never seen itself
     single_layer: bool = False           # see-through, but its own far side never shows through its near side
     fog: float = 1.0                     # how much the scene's fog hides it (0: sky props that stay crisp)
     rim: tuple = (0, 0, 0)

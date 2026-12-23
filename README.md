@@ -63,6 +63,10 @@ with its own sound. It has 1,431 words, in an order from easy to hard that was m
 Try it with `arcadium --game word_rescue`. How it was made:
 [docs/remakes/word-rescue.md](docs/remakes/word-rescue.md).
 
+**Lantern Maze** is next: vaults, cellars and flooded cisterns, all lit by the brass
+lantern in your hand. Its direction is ready, with a target scene you can walk through:
+[docs/remakes/lantern-maze.md](docs/remakes/lantern-maze.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

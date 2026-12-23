@@ -201,7 +201,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 ### 4.3 Games inside the engine window (C)
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
-  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue (the next remakes);
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue (the finished remakes);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap, Lantern Maze.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -417,6 +417,13 @@ the monitor's refresh rate. Report any game that does not.
   - **Getting harder:** when did you first lose a word? Did it feel fair, or like a jump?
   - **Hints:** did you understand that two last the whole run, and how to get one back? Did you save them up and never use them?
   - **Words:** note any you had never heard of, any in the wrong subject, and any that came back too soon.
+- **D25** `python tools/demos/lantern_maze_target.py`: the Lantern Maze target scene (the Crypt). Compare with `docs/remakes/media/lantern-maze-target.jpg`, walk to a few corners, try all five places with 1 to 5, and note the frame rate at 1080p in each. The Cisterns (4) should be the slowest. Also try `--look cast`:
+  - **Shadows:** arches and columns should throw steady shadows that turn as you walk, with no stripes on the stones, no light leaking through walls and no seams on the floor.
+  - **Low oil:** hold Page Down until the lantern is nearly out. Can you still tell walls from openings, and find a crystal?
+  - **The portal:** walk towards it from round a corner. Its blue light should reach you first.
+  - **The lantern:** walk into walls and turn on the spot. It should draw in, and never go through the stone.
+  - **Comfort:** say if the walking sway or the width of the view makes you feel unwell.
+- **D26** Soft shading in corners, in the five finished remakes. A fault in how the engine read depths is fixed, so compare each with its target picture in `docs/remakes/media/`. Nothing should look dirtier, darker or striped, least of all where things stand on the ground.
 
 ### 4.6 Automated tests (U)
 
