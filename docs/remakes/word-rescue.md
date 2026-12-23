@@ -1,8 +1,8 @@
 # Word Rescue remake
 
-Phases 1 to 4 (Direction, Rebuild, Feel, Interface) are approved; **phase 5 (Playtest) is
-ready for final review** (see [Playtest](#phase-5-playtest) at the end). This is the fifth
-remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
+**All five phases (Direction, Rebuild, Feel, Interface, Playtest) are approved**
+(see [Playtest](#phase-5-playtest) at the end). This is the fifth remake on the
+Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md) and
 [Spectre Hunter](spectre-hunter.md). See [ENGINE.md](../ENGINE.md) for how every
 remake runs.

@@ -596,6 +596,178 @@ def test_meshes_and_textures_go_to_the_gpu_when_first_drawn(gpu):
         thing.release()
 
 
+def test_only_corners_and_creases_are_occluded(gpu):
+    """The depths of the picture are read as they are: open ground stays clear, and the foot of a box goes dark."""
+    ground, cube = _mesh(gpu, "ground", mesh.plane(40, 40)), _mesh(gpu, "cube", mesh.box(1, 1, 1))
+    grey = Material(base_color=(200, 200, 200), roughness=1.0)
+    cam = _cam(position=(0, 2.0, 4), target=(0, 0.3, 0), fov=45)
+
+    def clear(things):
+        _render(gpu, cam, [lambda r: r.draw(ground, grey)] + things)
+        tex = gpu["r"].ao_tex
+        return np.flipud(np.frombuffer(tex.read(), np.float16).reshape(tex.height, tex.width).astype(float))
+
+    def there(p):
+        x, y = _pixel(cam, p)
+        return y // 2, x // 2
+
+    empty, stood = clear([]), clear([lambda r: r.draw(cube, grey, m3.translate(0, 0.5, 0))])
+    assert empty[there((0, 0, 1.5))] > 0.95 and np.median(empty) > 0.95
+    assert stood[there((0, 0, 0.55))] < 0.9 < 0.95 < stood[there((1.6, 0, 1.5))]
+
+
+# ---------------------------------------------------------------------------- lamps that cast shadows, dusty air
+@pytest.fixture
+def night(gpu):
+    """Next to no light but the lamps', and the renderer put back as it was."""
+    from arcadium.engine.environment import Environment
+
+    if "dark" not in gpu:
+        gpu["dark"] = Environment.from_hdr(gpu["win"].ctx, np.full((16, 32, 3), 0.01, np.float32), sun=(0, 1, 0), sun_intensity=0.0, samples=8)
+        gpu["dark"].sun_color = (0.0, 0.0, 0.0)
+    r, size = gpu["r"], gpu["r"].lamp_shadow_size
+    r.lamp_shadow_size = 512
+    yield {**gpu, "env": gpu["dark"]}
+    r.lamp_shadow_size, r.dust, r.reflection_plane = size, 0.0, None
+
+
+_TOP = dict(position=(0, 8, 0.01), target=(0, 0, 0), fov=60)         # looking straight down
+
+
+def _pixel(cam, p):
+    q = m3.transform_points(_proj_view(cam), [p])[0]
+    return int((q[0] * 0.5 + 0.5) * SIZE[0]), int((0.5 - q[1] * 0.5) * SIZE[1])
+
+
+def _lamp(at=(0, 3, 0), power=60.0, **kw):
+    from arcadium.engine.renderer3d import PointLight
+
+    return PointLight(at, (255, 255, 255), power, 14.0, **{"shadows": True, **kw})
+
+
+def test_a_lamp_casts_shadows_all_round_it(night):
+    ground, cube = _mesh(night, "ground", mesh.plane(40, 40)), _mesh(night, "cube", mesh.box(1, 1, 1))
+    grey = Material(base_color=(200, 200, 200), roughness=1.0)
+    cam = _cam(**_TOP)
+    small = m3.scale(0.5)
+    spots = [(math.cos(a) * 1.4, 1.5, math.sin(a) * 1.4) for a in np.arange(8) * math.tau / 8 + 0.2]
+
+    def shot(lamp, blocks=True):
+        return _render(night, cam, [lambda r: r.draw(ground, grey)]
+                       + ([lambda r, p=p: r.draw(cube, grey, m3.translate(*p) @ small) for p in spots] if blocks else []), lights=[lamp], ssao=False)
+
+    shaded, open_, bare = shot(_lamp()), shot(_lamp(shadows=False)), shot(_lamp(), blocks=False)
+    for x, _y, z in spots:
+        px, py = _pixel(cam, (2 * x, 0, 2 * z))                        # twice as far out: the lamp is twice as high as the block
+        assert shaded[py, px].sum() < open_[py, px].sum() * 0.35
+    between = _pixel(cam, (0.5, 0, 0.2))[::-1]
+    assert abs(shaded[between] - bare[between]).max() <= 2             # and none where nothing is in the way
+
+
+def test_an_empty_room_shows_no_seams_and_no_stripes(night):
+    """Every wall of a room, lit from inside by a lamp whose six views meet across it: as if shadows were off."""
+    room = _mesh(night, "room", mesh.box(6, 4, 6))
+    grey = Material(base_color=(200, 200, 200), roughness=1.0, double_sided=True)
+    for target in ((3, 0.5, 1), (-3, -1, 0.5), (0.2, 2, 0.4), (0.3, -2, -0.4), (1, 0, 3), (-3, 1.9, -3)):
+        cam = _cam(position=(-target[0] * 0.3, 0.1, -target[2] * 0.3), target=target, fov=75)
+        on, off = (_render(night, cam, [lambda r: r.draw(room, grey)], lights=[_lamp((0.3, 0.4, -0.2), 12.0, shadows=k)], ssao=False) for k in (True, False))
+        assert off.mean() > 40
+        # where each pixel looks: the first wall its line of sight meets, and how near the next one is
+        x, y = (np.arange(SIZE[0]) + 0.5) / SIZE[0] * 2 - 1, 1 - (np.arange(SIZE[1]) + 0.5) / SIZE[1] * 2
+        far = np.stack([*np.meshgrid(x, y), np.ones(SIZE[::-1]), np.ones(SIZE[::-1])], axis=-1) @ np.linalg.inv(_proj_view(cam)).T
+        eye, half = np.array(cam.position), np.array((3.0, 2.0, 3.0))
+        way = far[..., :3] / far[..., 3:] - eye
+        t = ((np.sign(way) * half - eye) / way).min(axis=-1, keepdims=True)
+        corner = np.sort(half - np.abs(eye + way * t), axis=-1)[..., 1] < 0.12     # there the walls do shade each other, a little
+        diff = np.abs(on - off).max(axis=-1)
+        assert corner.mean() < 0.3 and diff[~corner].max() <= 6, target
+        assert diff.max() <= 40
+
+
+def test_a_shadow_goes_soft_with_distance_and_with_the_size_of_the_lamp(night):
+    ground, slab = _mesh(night, "ground", mesh.plane(40, 40)), _mesh(night, "slab", mesh.box(4.0, 0.05, 4.0))
+    grey = Material(base_color=(200, 200, 200), roughness=1.0)
+    cam = _cam(**_TOP)
+    col, row = _pixel(cam, (0.1, 0, 0))                              # +x is to the left in this picture
+
+    def edge(size, high):
+        """How many pixels a slab's shadow takes to go from dark to light, out from under the slab's edge at x = 0."""
+        img, bare = (_render(night, cam, [lambda r: r.draw(ground, grey)] + things, lights=[_lamp((-4, 3, 0), 200.0, size=size)], ssao=False)[row, col::-1, 0]
+                     for things in ([lambda r: r.draw(slab, grey, m3.translate(-2.0, high, 0))], []))
+        part = img / bare
+        assert part.min() < 0.3 and part.max() > 0.95
+        return int(((part > 0.3) & (part < 0.95)).sum())
+
+    assert edge(0.02, 1.4) + 4 < edge(0.35, 1.4)
+    assert edge(0.35, 0.3) + 4 < edge(0.35, 1.4)
+
+
+def test_only_so_many_lamps_cast_shadows_and_the_rest_still_shine(night):
+    from arcadium.engine.renderer3d import MAX_LAMPS
+
+    ground, cube = _mesh(night, "ground", mesh.plane(40, 40)), _mesh(night, "cube", mesh.box(1, 1, 1))
+    grey = Material(base_color=(200, 200, 200), roughness=1.0)
+    cam = _cam(**_TOP)
+    lamps = [_lamp((x, 1.0, 0), 6.0) for x in np.linspace(-4.5, 4.5, MAX_LAMPS + 1)]
+    for lamp in lamps:
+        lamp.range = 2.0                                               # each lights its own patch
+    blocks = [m3.translate(p.position[0], 0.5, 0) @ m3.scale(0.3) for p in lamps]
+    ghost = Material(shadow_only=True)
+    lit, shaded = (_render(night, cam, [lambda r: r.draw(ground, grey)] + things, lights=lamps, ssao=False)
+                   for things in ([], [lambda r: r.draw_instanced(cube, ghost, blocks)]))
+    under = [_pixel(cam, (p.position[0], 0, 0))[::-1] for p in lamps]
+    assert min(lit[p].sum() for p in under) > 150
+    assert all(shaded[p].sum() < lit[p].sum() * 0.3 for p in under[:MAX_LAMPS])
+    assert abs(shaded[under[-1]].sum() - lit[under[-1]].sum()) <= 6     # to a rounding
+
+
+def test_a_stand_in_is_never_seen_but_casts_its_shadow(night):
+    ground, cube = _mesh(night, "ground", mesh.plane(40, 40)), _mesh(night, "cube", mesh.box(1, 1, 1))
+    grey, ghost = Material(base_color=(200, 200, 200), roughness=1.0), Material(base_color=(255, 0, 0), shadow_only=True)
+    cam = _cam(**_TOP)
+    seen, unseen = (_render(night, cam, [lambda r: r.draw(ground, grey), lambda r, m=m: r.draw(cube, m, m3.translate(1.0, 1.0, 0))],
+                            lights=[_lamp((0, 3, 0))], ssao=False) for m in (Material(base_color=(255, 0, 0)), ghost))
+    x, y = _pixel(cam, (1.0, 1.5, 0))
+    assert seen[y, x, 0] > seen[y, x, 1] + 60 and abs(unseen[y, x, 0] - unseen[y, x, 1]) < 4
+    x, y = _pixel(cam, (2.1, 0, 0))
+    assert unseen[y, x].sum() < _render(night, cam, [lambda r: r.draw(ground, grey)], lights=[_lamp((0, 3, 0))], ssao=False)[y, x].sum() * 0.4
+
+
+def test_dusty_air_shows_the_light_and_what_stands_in_it(night):
+    cube = _mesh(night, "cube", mesh.box(1, 1, 1))
+    back, plate = m3.translate(0, 0, -6) @ m3.scale(40, 40, 1), m3.translate(0, 0.6, 0) @ m3.scale(1.6, 0.05, 1.6)
+    black = Material(base_color=(2, 2, 2), roughness=1.0)
+    cam = _cam(position=(0, 0.4, 7), target=(0, 0.4, 0), fov=40)
+    lamp = _lamp((0, 1.4, 0), 8.0)
+
+    def shot(dust, things, lamp=lamp):
+        night["r"].dust = dust
+        return _render(night, cam, [lambda r: r.draw(cube, black, back)] + [lambda r, m=m: r.draw(cube, black, m) for m in things], lights=[lamp], ssao=False)[..., 1]
+
+    thin = 0.02
+    clear, dusty = shot(0.0, []), shot(thin, [])
+    at, below, side = (_pixel(cam, p)[::-1] for p in ((0, 1.4, 0), (0, -0.4, 0), (1.9, 1.4, 0)))
+    assert dusty[at] > clear[at] + 60 and dusty[at] > dusty[side] > clear[side] + 5      # brightest round the lamp
+    shaded = shot(thin, [plate])
+    assert shaded[below] < dusty[below] - 8 and abs(shaded[side] - dusty[side]) < 8         # and dark under a plate
+    wall = shot(thin, [m3.translate(0, 0, 3.5) @ m3.scale(9, 9, 0.2)])
+    assert wall[at] < clear[at] + 6                                                       # none of it comes through a wall
+    assert shot(thin, [], _lamp((0, 1.4, 0), 8.0, haze=0.0))[at] < clear[at] + 3
+
+
+def test_a_mirror_shows_a_lamps_own_body_and_no_highlight_over_it(night):
+    ground, ball = _mesh(night, "ground", mesh.plane(40, 40)), _mesh(night, "ball", mesh.sphere(1.0, 48, 24))
+    water = Material(base_color=(120, 120, 120), metallic=1.0, roughness=0.08, planar_reflection=1.0)
+    glow = Material(base_color=(0, 0, 0), emissive=(60, 60, 255), emissive_strength=1.0, casts_shadow=False)
+    cam = _cam(position=(0, 1.4, 7), target=(0, 0.6, 0), fov=45)
+    night["r"].reflection_plane = 0.0
+    plain, seen = (_render(night, cam, [lambda r: r.draw(ground, water), lambda r: r.draw(ball, glow, m3.translate(0, 1.4, 0) @ m3.scale(0.5))],
+                           lights=[_lamp((0, 1.4, 0), 40.0, seen=k)], ssao=False) for k in (False, True))
+    x, y = _pixel(cam, (0, -1.4, 0))                                 # where the ball stands in the mirror
+    assert plain[y, x, 0] > seen[y, x, 0] + 60                         # burnt out by the highlight ...
+    assert seen[y, x, 2] > seen[y, x, 0] + 40                          # ... or blue, as the ball is
+
+
 def test_a_material_is_never_left_with_the_last_ones_look(gpu):
     """Uniforms and textures are only sent when they change: every order of materials must look the same."""
     from arcadium.engine import textures
