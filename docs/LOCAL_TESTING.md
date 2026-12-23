@@ -376,6 +376,12 @@ the monitor's refresh rate. Report any game that does not.
   - **Ends:** fall once to each kind of spectre you meet. The title and the tip should fit what happened. At the gate the points should add up before the results, and a key should skip ahead.
   - **Launcher:** the game's card should show the new cover.
   - **Touch screen:** if you have one, check the on-screen buttons, the ripples and that a tap on a card plays it.
+- **D19** Spectre Hunter's playtest: run `python tools/spectre_hunter_playtest.py --out spectre-playtest.md` (about seven minutes on four cores) and attach the report. It is a cross-check of `docs/remakes/spectre-hunter-playtest.md`; "Dead ends" and "out of reach" must be 0. Then play `arcadium --game spectre_hunter`:
+  - **Bosses:** say how many tries each took, and whether the dash feels fair to jump, from the floor and from a balcony.
+  - **Fair hits:** note any heart lost when nothing seemed to touch the hunter, and any shot that went through a spectre.
+  - **Ladders:** climb a few, jump off them with a direction held, and run past one. Say if the hunter ever does something you didn't mean.
+  - **Endless:** play three runs. Say when it stops getting harder, how long a run lasts and what ends it.
+  - **Frame rate:** note it at 1080p in a boss fight and in Endless.
 
 ### 4.6 Automated tests (U)
 

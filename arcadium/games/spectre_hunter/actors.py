@@ -33,12 +33,13 @@ def sign(v):
 class Controls:
     """What the player asked for this frame, whatever the device."""
 
-    __slots__ = ("move", "up", "down", "jump_pressed", "jump_held", "fire_pressed", "fire_held", "aim", "climb")
+    __slots__ = ("move", "up", "down", "jump_pressed", "jump_held", "hop", "fire_pressed", "fire_held", "aim", "climb")
 
     def __init__(self):
         self.move = 0.0
         self.up = self.down = False
         self.jump_pressed = self.jump_held = False
+        self.hop = False         # jump was pressed with a key of its own, not with Up (which climbs)
         self.fire_pressed = self.fire_held = False
         self.aim = None          # radians when the pointer is aiming, else None
         self.climb = 0.0
@@ -131,6 +132,7 @@ class Heart:
 # ---------------------------------------------------------------------------------------------- hero
 class Player:
     W, H = 22, 40
+    TALL = 54                # how high above its soles it can be hurt: it is drawn much taller than the body it moves
 
     def __init__(self, x, floor_y):
         self.b = Body(x - self.W / 2, floor_y - self.H, self.W, self.H)
@@ -142,6 +144,7 @@ class Player:
         self.jump_buf = 0.0
         self.jumping = False
         self.on_ladder = False
+        self.let_go = 0.0        # until it can take hold of a ladder again, after jumping off one
         self.anim = 0.0
         self.fire_cd = 0.0
         self.holding = False
@@ -173,6 +176,10 @@ class Player:
 
     def rect(self):
         return pygame.Rect(int(self.b.x + 2), int(self.b.y + 3), int(self.b.w - 4), int(self.b.h - 4))
+
+    def hurt_rect(self):
+        """What a spectre or a shot has to touch: from the soles up to the shoulders."""
+        return pygame.Rect(int(self.b.x + 2), int(self.b.y + self.b.h - 1 - self.TALL), int(self.b.w - 4), self.TALL)
 
     def teleport(self, x, floor_y):
         self.b.x, self.b.y = x - self.W / 2, floor_y - self.H
@@ -225,6 +232,7 @@ class Player:
         self.aim_t = max(0.0, self.aim_t - dt)
         self.kick = max(0.0, self.kick - dt * 9)
         self.land_t = max(0.0, self.land_t - dt)
+        self.let_go = max(0.0, self.let_go - dt)
         control = self.lock <= 0
         mv = c.move if control else 0.0
 
@@ -236,13 +244,17 @@ class Player:
 
         was_ground = b.on_ground
         # ---- ladder
-        if control and not self.on_ladder:
+        held = self.on_ladder
+        if control and not held and self.let_go <= 0:
             if (c.up or c.down) and self._ladder_here(m):
-                self._grab(m)
+                if c.jump_pressed and b.on_ground and abs(mv) > 0.5:
+                    self.let_go = 0.25           # a jump on the run, past the ladder
+                else:
+                    self._grab(m)
             elif c.down and b.on_ground and self._ladder_below(m):
                 self._grab(m, descend=True)
         if self.on_ladder:
-            self._climb(g, dt, c, mv)
+            self._climb(g, dt, c, mv, held)
         else:
             self._walk(g, dt, c, mv)
 
@@ -361,12 +373,14 @@ class Player:
         if descend:
             b.y += 6
 
-    def _climb(self, g, dt, c, mv):
+    def _climb(self, g, dt, c, mv, held: bool = True):
+        """On a ladder; ``held`` since an earlier frame. Up climbs, so on its own it is no jump: with a direction it is."""
         b, m = self.b, g.m
         climb = (1.0 if c.down else 0.0) - (1.0 if c.up else 0.0)
         c.climb = climb
-        if c.jump_pressed and self.lock <= 0:
+        if held and c.jump_pressed and self.lock <= 0 and (c.hop or not c.up or abs(mv) > 0.2):
             self.on_ladder = False
+            self.let_go = 0.25
             b.vy = -JUMP_V * 0.78
             b.vx = mv * RUN * 0.9
             self.jumping = True
@@ -509,13 +523,14 @@ class Enemy:
 
     def __init__(self, g, x, y):
         self.x, self.y = x, y
+        self.rng = g.spectre_dice()          # its own, so a daily's spectres are the same whoever plays it
         self.flash = 0.0
         self.dead = False
         self.active = False
         self.face = 1
-        self.t = random.uniform(0, 6)
+        self.t = self.rng.uniform(0, 6)
         self.armor = False
-        self.hp = self.hp + (1 if g.diff >= 3.0 and self.hp > 1 else 0)
+        self.hp = self.hp + (1 if g.spawn_diff >= 3.0 and self.hp > 1 else 0)
 
     @property
     def cx(self):
@@ -527,6 +542,14 @@ class Enemy:
 
     def rect(self):
         return pygame.Rect(int(self.x - self.hw), int(self.y - self.hh), self.hw * 2, self.hh * 2)
+
+    def touch_rect(self):
+        """What hurts the hunter: a little inside what you see."""
+        return self.rect().inflate(-8, -8)
+
+    def shot_rect(self):
+        """What a bolt has to reach: a little outside it."""
+        return self.rect().inflate(12, 12)
 
     def hurt(self, g, dmg, dirx):
         if self.dead or self.armor:
@@ -563,8 +586,8 @@ class Wisp(Enemy):
         super().__init__(g, x, y)
         self.hx, self.hy = x, y
         self.home = x
-        self.amp = random.uniform(34, 52)
-        self.rate = random.uniform(1.8, 2.6) * (1 + 0.1 * (g.diff - 1))
+        self.amp = self.rng.uniform(34, 52)
+        self.rate = self.rng.uniform(1.8, 2.6) * (1 + 0.1 * (g.spawn_diff - 1))
 
     def update(self, g, dt):
         self.t += dt
@@ -597,8 +620,8 @@ class Shade(Enemy):
         self.b = Body(x - self.hw, floor_y - 2 * self.hh, 2 * self.hw, 2 * self.hh)
         self.state = "patrol"
         self.st = 0.0
-        self.dir = random.choice((-1, 1))
-        self.speed = 1.0 + 0.12 * (g.diff - 1)
+        self.dir = self.rng.choice((-1, 1))
+        self.speed = 1.0 + 0.12 * (g.spawn_diff - 1)
         self.walk = 0.0
 
     @property
@@ -611,6 +634,13 @@ class Shade(Enemy):
 
     def rect(self):
         return self.b.rect
+
+    def touch_rect(self):
+        if self.state != "charge":
+            return super().touch_rect()
+        # it dives into a charge: low, and well out in front
+        left = self.cx + (-6 if self.dir > 0 else -30)
+        return pygame.Rect(int(left), int(self.b.y + self.b.h - 42), 36, 38)
 
     def _ledge(self, g, d):
         b = self.b
@@ -706,12 +736,12 @@ class Poltergeist(Enemy):
     def __init__(self, g, x, y):
         super().__init__(g, x, y)
         self.vx = self.vy = 0.0
-        self.cd = random.uniform(1.0, 2.0)
+        self.cd = self.rng.uniform(1.0, 2.0)
         self.state = "float"
         self.st = 0.0
         self.phased = False
-        self.side = random.choice((-1, 1))
-        self.rate = 1.0 + 0.1 * (g.diff - 1)
+        self.side = self.rng.choice((-1, 1))
+        self.rate = 1.0 + 0.1 * (g.spawn_diff - 1)
         self.thing = 0                       # what it holds up, and then throws: a book, a bottle or a candlestick
 
     def on_hit(self, g, dirx):
@@ -750,7 +780,7 @@ class Poltergeist(Enemy):
         if self.state == "float":
             if self.cd <= 0 and los and not self.phased and abs(self.x - p.cx) < 520 and not p.dead:
                 self.state, self.st = "wind", 0.0
-                self.thing = random.randint(0, 2)
+                self.thing = self.rng.randint(0, 2)
                 g.hear("sh_warn", self.x, 0.4, 0.7, 0.2)
         elif self.state == "wind":
             self.st += dt
@@ -761,7 +791,7 @@ class Poltergeist(Enemy):
             self.st += dt
             if self.st > 0.3:
                 self.state = "float"
-                self.cd = random.uniform(2.2, 3.2)
+                self.cd = self.rng.uniform(2.2, 3.2)
 
     def _throw(self, g):
         p = g.player
@@ -825,8 +855,8 @@ class Bat(Enemy):
         self.st = 0.0
         self.vx = self.vy = 0.0
         self.tx = self.ty = 0.0
-        self.cd = random.uniform(0.2, 1.0)
-        self.speed = 1.0 + 0.1 * (g.diff - 1)
+        self.cd = self.rng.uniform(0.2, 1.0)
+        self.speed = 1.0 + 0.1 * (g.spawn_diff - 1)
 
     def update(self, g, dt):
         self.t += dt
@@ -858,7 +888,7 @@ class Bat(Enemy):
             self.vy += (ay / d * 230 - self.vy) * min(1.0, dt * 4)
             if d < 30 or self.st > 1.6:
                 self.state, self.st = "perch", 0.0
-                self.cd = random.uniform(0.6, 1.6) / self.speed
+                self.cd = self.rng.uniform(0.6, 1.6) / self.speed
         nx, ny = self.x + self.vx * dt, self.y + self.vy * dt
         if m.kind_at(*m.cell_at(nx, self.y)) == SOLID:
             self.vx = -self.vx * 0.5
@@ -901,6 +931,8 @@ BOSS = {
 
 class Boss(Enemy):
     hw, hh = 38, 70
+    LOW = 52                 # the middle of its dash, above the floor: it flies flat out, low enough to jump
+    DRIFT = 300.0            # the fastest it moves about between attacks
     motes = 40
     kind = "boss"
 
@@ -912,6 +944,7 @@ class Boss(Enemy):
         self.max_hp = self.hp = spec["hp"]
         self.arena = arena                 # (x0, x1, floor_y)
         self.cx0 = (arena[0] + arena[1]) / 2
+        self.lane = arena[2]              # what its dash runs along: the floor, or the balcony the hunter is on
         self.home_y = arena[2] - 170
         self.x, self.y = self.cx0, self.home_y
         self.phase = 0
@@ -923,6 +956,7 @@ class Boss(Enemy):
         self.fade = 1.0
         self.inv = 0.0
         self.dying = 0.0
+        self.fell = 0.0                   # how far over it was when it was beaten
         self.attack = None
         self.side = 1
         self.volley = 0
@@ -948,13 +982,14 @@ class Boss(Enemy):
         phase = 0 if frac > 0.66 else 1 if frac > 0.33 else 2
         if self.hp <= 0:
             self.hp = 0
+            self.fell = self.lean
             self.dying = 0.01
             self.state = "dying"
             g.boss_dying(self)
         elif phase != self.phase:
             self.phase = phase
             self.inv = 1.3
-            self.state, self.st = "idle", 0.0
+            self.state, self.st = "recover" if self.state == "dashing" else "idle", 0.0      # it reels out of a dash
             self.cd = 1.4
             for s in g.eshots:
                 s.dead = True
@@ -976,7 +1011,7 @@ class Boss(Enemy):
         x0, x1, floor_y = self.arena
         if self.dying:
             self.dying += dt
-            self.y += math.sin(self.t * 40) * 1.2
+            self.y += math.sin(self.t * 40) * 1.2 + (self.home_y - self.y) * min(1.0, dt * 2.5)
             if int(self.dying * 9) != int((self.dying - dt) * 9):
                 x, y = self.x + random.uniform(-50, 50), self.y + random.uniform(-70, 60)
                 g.particles.burst(x, y, self.spec["col"], 14, 1.0)
@@ -990,11 +1025,12 @@ class Boss(Enemy):
         if not self.engaged:
             self.y = self.home_y + math.sin(self.t * 1.3) * 10
             return
-        self.face = 1 if p.cx > self.x else -1
+        if self.lean <= 0:                                # flat out in a dash, it keeps its heading
+            self.face = 1 if p.cx > self.x else -1
         speed = 1.0 + 0.25 * self.phase
         if self.state == "idle":
             tx = self.cx0 + math.sin(self.t * 0.55 * speed) * (x1 - x0) * 0.32
-            self.x += (tx - self.x) * min(1.0, dt * 2.2)
+            self.x += clamp((tx - self.x) * min(1.0, dt * 2.2), -self.DRIFT * dt, self.DRIFT * dt)
             self.y += (self.home_y + math.sin(self.t * 1.4) * 16 - self.y) * min(1.0, dt * 3)
             self.cd -= dt * speed
             if self.cd <= 0 and self.inv <= 0 and not p.dead:
@@ -1022,9 +1058,9 @@ class Boss(Enemy):
             g.fx("vanish", self.x, self.y, col=self.spec["col"])
         elif name == "rain":
             n = 5 if self.phase == 0 else 7
-            span = 100 if self.phase == 0 else 90
+            span = 120 if self.phase == 0 else 108         # always room for the hunter between two pillars
             for k in range(n):
-                px = clamp(p.cx + (k - n // 2) * span + random.uniform(-20, 20), x0 + 40, x1 - 40)
+                px = clamp(p.cx + (k - n // 2) * span + self.rng.uniform(-12, 12), x0 + 40, x1 - 40)
                 self.strikes.append([px, 0.0, False])
             g.audio.play("sh_warn", 0.6, pitch=0.5)
         elif name in ("fan", "ring", "summon"):
@@ -1083,7 +1119,8 @@ class Boss(Enemy):
             if self.st > 0.5:
                 self.state, self.st = "reappear", 0.0
                 self.x = x0 + 90 if self.side < 0 else x1 - 90
-                self.y = floor_y - self.hh - 4
+                self.lane = self._under(g, p)
+                self.y = self.lane - self.LOW
                 self.face = 1 if self.side < 0 else -1
                 g.fx("vanish", self.x, self.y, col=col)
         elif st == "reappear":
@@ -1094,7 +1131,7 @@ class Boss(Enemy):
                 self.vel_x = (1 if self.side < 0 else -1) * 700 * speed
                 g.audio.play("sh_roar", 0.55)
                 g.shake.add(0.3)
-                g.fx("rush", self.x, floor_y, way=1 if self.side < 0 else -1)
+                g.fx("rush", self.x, self.lane, way=1 if self.side < 0 else -1)
         elif st == "dashing":
             self.x += self.vel_x * dt
             if random.random() < dt * 60:
@@ -1122,6 +1159,15 @@ class Boss(Enemy):
         if st not in ("dashing", "vanish", "reappear", "recover"):
             self.fade = 1.0
 
+    def _under(self, g, p) -> float:
+        """What the hunter stands on, or is over: the top of a balcony (a heel on its edge is enough), or the floor."""
+        b, floor = p.b, self.arena[2]
+        cols = range(int(b.x // T), int((b.x + b.w - 0.01) // T) + 1)
+        for r in range(max(0, int((p.feet - 1) // T) + 1), int(floor // T)):
+            if any(g.m.kind_at(c, r) == PLATFORM for c in cols):
+                return float(r * T)
+        return floor
+
     def _end(self):
         self.state = "idle"
         self.st = 0.0
@@ -1129,12 +1175,38 @@ class Boss(Enemy):
         self.cd = max(0.55, 1.5 - 0.3 * self.phase)
 
     # geometry -------------------------------------------------------------------------------
+    @property
+    def lean(self) -> float:
+        """How far it lies over into its dash: 0 upright, 1 flat out."""
+        if self.dying:
+            return max(0.0, self.fell - self.dying / 0.45)
+        if self.state == "reappear":
+            return min(1.0, self.st / 0.35)
+        if self.state == "recover":
+            return max(0.0, 1.0 - self.st / 0.45)
+        return float(self.state == "dashing")
+
     def rect(self):
+        """Its body: standing over you, or flat out along the floor (its robe streams behind it, harmless)."""
+        if self.lean > 0.5:
+            left = self.x - (36 if self.face > 0 else 64)
+            return pygame.Rect(int(left), int(self.y - 32), 100, 70)
         return pygame.Rect(int(self.x - self.hw), int(self.y - self.hh + 10), self.hw * 2, self.hh * 2 - 20)
+
+    def touch_rect(self):
+        return self.rect()
+
+    def shot_rect(self):
+        """Standing, it can be shot in the face as well, which is well above its body."""
+        r = self.rect()
+        if self.lean <= 0.5:
+            r = pygame.Rect(r.x, r.y - 46, r.w, r.h + 46)
+        return r.inflate(12, 12)
 
     @property
     def deadly(self):
-        return self.engaged and not self.dying and self.fade > 0.6 and self.state != "reappear"
+        """Whether touching it hurts: not while it fades or reels, when it can't be hurt either."""
+        return self.engaged and not self.dying and self.inv <= 0 and self.fade > 0.6 and self.state != "reappear"
 
     def strike_rects(self):
         for s in self.strikes:
@@ -1155,7 +1227,15 @@ class Boss(Enemy):
             return
         spr.set_alpha(int(255 * clamp(fade)))
         shake = (random.uniform(-3, 3), random.uniform(-3, 3)) if self.dying else (0, 0)
-        surf.blit(spr, (self.x - 100 + off[0] + shake[0], self.y - 125 + off[1] + shake[1]))
+        at = (self.x - 100 + off[0] + shake[0], self.y - 125 + off[1] + shake[1])
+        if self.lean > 0:
+            flat = pygame.transform.rotate(spr, -self.face * 78 * self.lean)
+            flat.set_alpha(spr.get_alpha())
+            back = -self.face * 26 * self.lean
+            at = flat.get_rect(center=(self.x + back + off[0], self.y - 10 + off[1]))
+            surf.blit(flat, at)
+        else:
+            surf.blit(spr, at)
         spr.set_alpha(255)
         g.glow(self.x, self.y - 10, 190, col, 0.55 * fade)
         wind = self.state in ("fan", "ring", "summon") and self.st < 0.7
@@ -1163,10 +1243,10 @@ class Boss(Enemy):
             k = self.st / 0.7
             g.glow(self.x, self.y + 12, int(70 + 60 * k), (255, 255, 255), 0.7)
         if self.state == "reappear":
-            # warning lane at ground level
+            # the lane it is about to take
             a = 0.4 + 0.4 * math.sin(self.t * 24)
-            x0, x1, fy = self.arena
-            ly = fy - 28 + off[1]
+            x0, x1, _ = self.arena
+            ly = self.lane - 28 + off[1]
             pygame.draw.line(surf, (255, int(120 * a + 60), 100), (x0 + off[0], ly), (x1 + off[0], ly), 4)
             pygame.draw.polygon(surf, (255, 150, 110), [(self.x + off[0] + (-self.vel_x * 0 + (1 if self.side < 0 else -1) * 90), ly),
                                                        (self.x + off[0] + (1 if self.side < 0 else -1) * 60, ly - 14),

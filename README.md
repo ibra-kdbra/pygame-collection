@@ -50,6 +50,13 @@ the sand, wind and crickets that follow the hour, and a course checked to always
 leave a way through. Try it with `arcadium --game dune_runner`. How it was made:
 [docs/remakes/dune-runner.md](docs/remakes/dune-runner.md).
 
+**Spectre Hunter** is the fourth: a lantern blaster against a haunted town, over
+six places from a rainy street to a moonlit roof, with two bosses and an endless
+night. It has a posed hunter and spectres, sound for each place, a stage menu with
+the places alive behind it, and maps checked to have nothing out of reach. Try it
+with `arcadium --game spectre_hunter`. How it was made:
+[docs/remakes/spectre-hunter.md](docs/remakes/spectre-hunter.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

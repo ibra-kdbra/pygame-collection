@@ -1,7 +1,7 @@
 # Spectre Hunter remake
 
-**Phases 1 to 3 (Direction, Rebuild, Feel) are approved; phase 4 (Interface) is
-ready for review** (see [Interface](#phase-4-interface) at the end). This is the
+**Phases 1 to 4 (Direction, Rebuild, Feel, Interface) are approved; phase 5
+(Playtest) is ready for review** (see [Playtest](#phase-5-playtest) at the end). This is the
 fourth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md) and [Dune Runner](dune-runner.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -253,7 +253,8 @@ than the box that hurts, so it could hit you without touching you.
 - **The Pale Regent's pillars** show first as threads from above with a footprint that
   fills. The pillar is then as wide as it hurts for as long as it hurts, and thins
   away after.
-- **A boss about to dash** lights the floor it will cross, with arrows pointing the way.
+- **A boss about to dash** lights what it will cross, the floor or a balcony, with arrows
+  pointing the way.
 - **A sealed arena** hangs a curtain of light in the boss's colour on every tile that
   blocks the way.
 
@@ -337,11 +338,11 @@ New tests:
 - **Interface** (done, see [below](#phase-4-interface)): the full HUD with motion, the
   stage menu with pictures of the places, start and end panels, results and the
   launcher's cover.
-- **Playtest:**
+- **Playtest** (done, see [below](#phase-5-playtest)):
   - bots measuring how each stage plays;
-  - Endless, which reaches full difficulty in about a minute, and kills that score
+  - Endless, which reached full difficulty in about a minute, and kills that scored
     nothing;
-  - the ladders of the built maps, whose every rung counts as a ladder's top.
+  - the ladders of the built maps, whose every rung counted as a ladder's top.
 
 ## Phase 3: Feel
 
@@ -597,3 +598,145 @@ first, 136 ms, when it reads the six pictures.
 LOCAL_TESTING.md lists what to check. `python tools/spectre_hunter_shots.py --interface`
 stages each moment above and saves the sheet at the top of this section; `--places` and
 `--cover` render the menu's pictures and the cover again.
+
+## Phase 5: Playtest
+
+![The same jump over both bosses' dash, before and after, with the boxes that hurt drawn on](media/spectre-hunter-playtest.jpg)
+
+### How it was measured
+
+`tools/spectre_hunter_playtest.py` runs the real game logic, on every core, in about
+seven minutes. The full tables are in
+[spectre-hunter-playtest.md](spectre-hunter-playtest.md).
+
+- **Can everything be reached?** Found from the game's own rules of movement, not by a
+  bot: every place the hunter can stand on a map, and every way between them. That
+  shows any balcony or mote that is out of reach, and any place with no way on.
+- **How do the stages, the bosses and Endless play?** Three bots, each with a reaction
+  time and errors of its own:
+
+  | Player | Reacts in | Timing error | Misjudges a place by | Shots a second |
+  |---|---|---|---|---|
+  | Expert | 0.18 s | 15 ms | 5 px | 5 |
+  | Average | 0.28 s | 35 ms | 12 px | 4 |
+  | Novice | 0.42 s | 70 ms | 24 px | 2.8 |
+
+  They know the way and never tire, so they measure timing, not exploring or attention.
+- **How long is there to jump?** Over every width of spikes and pit, a shade's charge
+  and the bosses' dash.
+- **Do hits look like hits?** The drawn hunter against each drawn spectre, at every
+  distance and height, beside the hit boxes.
+- **Is a daily the same for everyone?** Dailies met by different bots, at 30, 60 and 144
+  frames a second.
+
+### What it found, and what changed
+
+Everything here changed in both windows.
+
+1. **The bosses' dash could not be jumped.** They crossed the floor standing, taller than
+   the hunter can jump: there were 17 ms to jump it in the second phase and none in the
+   third. It took nearly every heart lost to a boss.
+   - **Change:** they fly flat out, face first, low over the floor. If the hunter is on a
+     balcony, they come along the balcony. A boss shot into its next phase in the middle
+     of a dash reels out of it, and hurts nobody while it can't be hurt itself.
+   - **Result:** 317 ms to jump it in every phase, after 600 to 720 ms of warning.
+   - **Between attacks** they drift at a limited speed, so they no longer sweep over the
+     hunter. The Regent's pillars of light always leave room to stand between two.
+2. **Some spikes were wider than a jump.** Five tiles can't be crossed in one leap, and
+   four leave 68 ms.
+   - **Change:** no spikes are wider than three tiles, which leaves 205 ms.
+3. **Seventeen balconies and three motes were out of reach**, in stages 3 to 6.
+   - **Change:** lower balconies, and a ladder where one was missing. Stages 5 and 6 each
+     have three motes more.
+   - **Result:** everything can be reached, and there is no dead end.
+4. **Every rung of a ladder counted as its top.** The hunter could stand on any rung, and
+   a jump beside a ladder caught it.
+   - **Change:** only the top can be stood on. On a ladder, Up climbs; the jump key, or Up
+     with a direction, jumps off. Running past a ladder, a jump goes past it. In the air, a
+     held Up still catches one, for those who jump at a ladder on purpose.
+5. **One fall in Endless could cost every heart.** After a fall the hunter goes back to the
+   last safe ground. In Endless the view only goes forward, so that ground could be out of
+   it, and the edge of the view then pushed the hunter along: often over the pit again,
+   every half second, until the lantern went out.
+   - **Change:** the hunter comes back on the first safe ground still in view.
+   - **Result:** a fall costs one heart. A test plays the case that used to cost all five.
+6. **Endless was at its hardest after about 75 seconds, then stayed there.** Three of the
+   four expert runs were still going after ten minutes, and banished spectres scored
+   nothing.
+   - **Change:** the difficulty climbs to its old top at 1,200 m, more than three minutes
+     in, and goes on climbing slowly. Harder ground turns up later, and hearts and lanterns
+     come further apart. Past 1,200 m a lantern gives one heart, not two. A spectre is
+     worth 5 points.
+   - **Result:** 23 of 24 runs ended by themselves within ten minutes: a novice's after
+     nearly four minutes on average, an expert's after seven and a half.
+7. **Daily challenges did not have the same spectres for everyone.** The ground was the
+   same, but the difficulty when a spectre was placed, and how it started out, depended on
+   how the player had played so far.
+   - **Change:** what lives on a stretch of ground depends only on where it is, and each
+     spectre has its own random numbers.
+   - **Result:** every daily tried is identical for every bot, at every frame rate.
+8. **A charging shade hit where there was only air.** Its box stood upright while the
+   figure ran bent low.
+   - **Change:** in a charge the box is low and ahead, like the figure. The hunter's own box
+     now reaches its shoulders instead of its waist, and shots at a boss's face count.
+   - **Result:** hits with air showing fell from 16 % to 4 %, and the widest gap from 59 cm
+     to 35 cm.
+
+### Difficulty
+
+Before and after, out of four runs a stage and eight fights a boss:
+
+| | Expert | Average | Novice |
+|---|---|---|---|
+| Stage 2 | 4 → 4 | 4 → 4 | 0 → 4 |
+| Stage 3 | 4 → 4 | 4 → 4 | 3 → 4 |
+| Stage 5 | 4 → 4 | 1 → 4 | 0 → 4 |
+| Stage 6 | 4 → 4 | 4 → 4 | 2 → 4 |
+| The Mourning Duchess | 8 → 8 | 6 → 8 | 0 → 8 |
+| The Pale Regent | 4 → 8 | 0 → 8 | 0 → 5 |
+
+Every bot cleared stages 1 and 4 both before and after. The bots themselves got better at
+ladders and at loose slabs between the two, so part of the change in the stages is theirs.
+The spikes in stages 2 and 5 and the bosses' dash were the game's.
+
+- **The last boss is the hardest thing in Story**, as it should be: it beat a novice three
+  times in eight, mostly with its falling light.
+- **Endless:** the median run is 2,776 m for the expert, 2,168 m for the average player and
+  1,238 m for the novice. Thrown objects, falls and poltergeists cost the most hearts.
+- **Not modelled:** exploring for motes, and attention. Human playtesting has to judge
+  those.
+
+### Found in review
+
+An independent review of the code found two faults, both fixed:
+
+- a boss shot into its next phase during a dash stood up at once, and could hit someone
+  who had just jumped it;
+- standing on the very edge of a balcony was safe from the dash.
+
+It found nothing else that changes the game.
+
+### Frame cost
+
+On the development machine, Python's share of a frame:
+
+| Scene | A frame (one in twenty takes longer than) |
+|---|---|
+| The busiest boss fight, with every effect | 9.6 ms (13 ms) |
+| Endless | 6.2 ms (8.8 ms) |
+| Game logic alone, in Endless | 0.1 ms |
+
+The boss fight cost the same before this phase, measured on the same machine. At 60 fps a
+frame has 16.7 ms. The development machine has no GPU, so 60 fps still has to be confirmed
+on real hardware.
+
+### Status against the Rebuild criteria
+
+| Criterion | Status |
+|---|---|
+| Story and Endless playable end to end on the engine, with daily challenges, trophies and saves | Done; covered by tests, and played through by the bots |
+| The six stages look like their mood-board frames | Done |
+| Fair hits: shots, spikes, orbs and touches connect when they visibly do | Done; measured above |
+| Same balance, with tests pinning positions and sizes | Done, with measured changes in both windows: the list above |
+| No stalls: stages load ahead, and Endless grows without a hitch | Done on the development machine |
+| 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D16 and D19 |
