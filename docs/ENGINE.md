@@ -280,6 +280,16 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_spectre_hunter_play.py`.
 
   **Spectre Hunter is the fourth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Word Rescue, phase 1 (Direction)**: [remakes/word-rescue.md](remakes/word-rescue.md).
+  - A target frame you can type in, all six places, the cast and a mood board, rendered by the engine (`tools/demos/word_rescue_target.py`, `tools/demos/word_rescue_moodboard.py`).
+  - Art made in code, in `games/word_rescue/`: a cut-paper kit (`paper3d.py`), the six pages (`places3d.py`), the camera, light and book (`art3d.py`), the explorer, balloons and net (`cast3d.py`), and the typewriter, tiles and desk (`desk3d.py`).
+  - New engine features for it:
+    - a lens shift for cameras (`Camera.shift`), which looks down on a scene while uprights stay upright;
+    - shapes cut from an outline, with thickness (`mesh.triangulate`, `mesh.extrude`), and round rods bent along a path (`mesh.sweep`);
+    - text painted into a picture without a window (`FontData.paint`);
+    - posable figures for every game (`engine/figure.py`, moved out of Spectre Hunter).
+
+  Tests: `tests/test_word_rescue_art.py`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

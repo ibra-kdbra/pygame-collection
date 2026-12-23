@@ -382,6 +382,11 @@ the monitor's refresh rate. Report any game that does not.
   - **Ladders:** climb a few, jump off them with a direction held, and run past one. Say if the hunter ever does something you didn't mean.
   - **Endless:** play three runs. Say when it stops getting harder, how long a run lasts and what ends it.
   - **Frame rate:** note it at 1080p in a boss fight and in Endless.
+- **D20** `python tools/demos/word_rescue_target.py`: the Word Rescue target scene (an Animals word). Compare with `docs/remakes/media/word-rescue-target.jpg`, type a few letters and click a few keys, turn the page with Left/Right, and note the frame rate at 1080p. Also try `--look cast`:
+  - **Clicks:** the key under the pointer should be the one that goes down, also after resizing the window and in fullscreen.
+  - **Shadows:** the balloons' and the card's shadows should be soft and steady, with no stripes on the keys or the paper.
+  - **Fine lines:** the net, the ropes and the white cut edges should not flicker as the explorer sways.
+  - **Page turns:** each takes a moment in this demo. Say how long; the game will prepare pages ahead of time.
 
 ### 4.6 Automated tests (U)
 

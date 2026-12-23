@@ -8,8 +8,11 @@ them stays sharp at any size and can take outlines, glows and shadows.
 from __future__ import annotations
 
 import json
-from functools import lru_cache
+import math
+from functools import cached_property, lru_cache
 from pathlib import Path
+
+import numpy as np
 
 DATA = Path(__file__).resolve().parent / "data" / "fonts"
 WEIGHTS = ("regular", "medium", "semibold", "bold")
@@ -73,6 +76,44 @@ class FontData:
                 yield g, pen
             pen += g.advance * k + tracking
             prev = ch
+
+    @cached_property
+    def field(self) -> np.ndarray:
+        """The atlas's distances (H x W, 0..1, 0.5 on the outline), read once for ``paint``."""
+        import pygame
+
+        img = pygame.image.load(str(self.image_path))
+        return pygame.surfarray.array_red(img).T.astype(np.float32) / 255.0
+
+    def paint(self, text: str, size: float, tracking: float = 0.0, pad: int = 2) -> np.ndarray:
+        """A line of text as coverage (H x W, 0..1), for painting letters into textures: printed pages, keys, signs.
+
+        ``size`` is pixels per em. The picture is the line's ascent and descent tall, plus ``pad`` all round. Uses
+        no OpenGL, so it can run on any thread.
+        """
+        k, ke = size / self.base, size / self.upm
+        w = math.ceil(self.measure(text, size, tracking)) + 2 * pad
+        up = self.line_ascent * ke
+        h = math.ceil(up - self.line_descent * ke) + 2 * pad
+        out = np.zeros((h, w), np.float32)
+        ah, aw = self.field.shape
+        for g, pen in self.layout(text, size, tracking):
+            x0, y0 = pad + pen + g.left * k, pad + up - g.top * k          # the glyph's box, in the picture
+            c0, c1 = max(0, math.floor(x0)), min(w, math.ceil(x0 + g.w * k))
+            r0, r1 = max(0, math.floor(y0)), min(h, math.ceil(y0 + g.h * k))
+            if c1 <= c0 or r1 <= r0:
+                continue
+            u = np.clip((np.arange(c0, c1) + 0.5 - x0) / k, 0.5, g.w - 0.5) + g.u0 * aw - 0.5
+            v = np.clip((np.arange(r0, r1) + 0.5 - y0) / k, 0.5, g.h - 0.5) + g.v0 * ah - 0.5
+            i, j = np.floor(v).astype(int), np.floor(u).astype(int)
+            fv, fu = (v - i)[:, None], (u - j)[None, :]
+            i1, j1 = np.minimum(i + 1, ah - 1), np.minimum(j + 1, aw - 1)
+            f = self.field
+            d = ((f[np.ix_(i, j)] * (1 - fu) + f[np.ix_(i, j1)] * fu) * (1 - fv)
+                 + (f[np.ix_(i1, j)] * (1 - fu) + f[np.ix_(i1, j1)] * fu) * fv)
+            cover = np.clip((d - 0.5) * 2 * self.spread * k + 0.5, 0.0, 1.0)
+            out[r0:r1, c0:c1] = np.maximum(out[r0:r1, c0:c1], cover)
+        return out
 
 
 @lru_cache(maxsize=8)

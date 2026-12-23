@@ -1,10 +1,10 @@
 # Spectre Hunter remake
 
-**Phases 1 to 4 (Direction, Rebuild, Feel, Interface) are approved; phase 5
-(Playtest) is ready for review** (see [Playtest](#phase-5-playtest) at the end). This is the
-fourth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
-[Hyperdrive](hyperdrive.md) and [Dune Runner](dune-runner.md). See
-[ENGINE.md](../ENGINE.md) for how every remake runs.
+**All five phases (Direction, Rebuild, Feel, Interface, Playtest) are approved**
+(see [Playtest](#phase-5-playtest) at the end). This is the fourth remake on the
+Arcadium engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md)
+and [Dune Runner](dune-runner.md). See [ENGINE.md](../ENGINE.md) for how every
+remake runs.
 
 ![Target frame: Lamplit streets, rendered by the engine](media/spectre-hunter-target.jpg)
 

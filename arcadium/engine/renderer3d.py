@@ -484,7 +484,11 @@ void main() {
 # ---------------------------------------------------------------------------- scene objects
 @dataclass
 class Camera:
-    """A perspective camera (``fov`` is vertical, in degrees)."""
+    """A perspective camera (``fov`` is vertical, in degrees).
+
+    ``shift`` slides the picture off the lens axis, right and up, in halves of the frame's width and height: a view
+    camera's shift lens. A level camera can so look down on a table while everything upright stays upright.
+    """
 
     position: tuple = (0.0, 2.0, 6.0)
     target: tuple = (0.0, 0.5, 0.0)
@@ -492,12 +496,15 @@ class Camera:
     fov: float = 60.0
     near: float = 0.1
     far: float = 1000.0
+    shift: tuple = (0.0, 0.0)
 
     def view(self) -> np.ndarray:
         return m3.look_at(self.position, self.target, self.up)
 
     def projection(self, aspect: float) -> np.ndarray:
-        return m3.perspective(math.radians(self.fov), aspect, self.near, self.far)
+        m = m3.perspective(math.radians(self.fov), aspect, self.near, self.far)
+        m[0, 2], m[1, 2] = self.shift
+        return m
 
 
 @dataclass
@@ -1062,6 +1069,7 @@ class Renderer3D:
         inv_view = np.linalg.inv(view)
         ty = math.tan(math.radians(cam.fov) / 2)
         tx = ty * aspect
+        ox, oy = cam.shift
         res = self.shadow_size
         out = []
         start = near
@@ -1070,7 +1078,7 @@ class Renderer3D:
             for z in (start, end):
                 for sx in (-1, 1):
                     for sy in (-1, 1):
-                        corners.append((sx * tx * z, sy * ty * z, -z, 1.0))
+                        corners.append(((sx + ox) * tx * z, (sy + oy) * ty * z, -z, 1.0))
             world = (np.array(corners, np.float32) @ inv_view.T)[:, :3]
             center = world.mean(axis=0)
             radius = float(np.linalg.norm(world - center, axis=1).max())
