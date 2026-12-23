@@ -496,11 +496,11 @@ class Desk:
             r.draw(self.bar_up, self.chrome, between(foot, head))
 
     def draw_keys(self, r, states: dict, press: dict | None = None, hints: int = 2, hint_down: float = 0.0, *, live: bool = True,
-                  shake: dict | None = None, over: str | None = None, focus: str | None = None, glow: float = 1.0) -> None:
+                  back: float = 0.0, shake: dict | None = None, over: str | None = None, focus: str | None = None, glow: float = 1.0) -> None:
         """The keyboard. ``states``: "ok" or "bad" for letters that have been guessed; ``press``: 0..1 for a key on its way
         down; ``shake``: a key knocked sideways (in units). ``over`` is the key under the pointer and ``focus`` the one
         chosen with the arrows (a letter, or "hint"): each gets a ring of light, ``glow`` bright round the chosen one. ``live`` is off while the
-        hint key can't be used: its lamps go out then too, and only show how many hints are left."""
+        hint key can't be used: its lamps go out then too, and only show how many hints are left. ``back`` goes from 1 to 0 as a lamp comes back on."""
         press, shake = press or {}, shake or {}
         keys = []
         for ch, at in key_spots().items():
@@ -521,7 +521,8 @@ class Desk:
         r.draw(self.hint_type, self.hint_mat, m)
         r.draw(self.bulb, self.bulb_mat, m)
         for i in range(2):
-            r.draw(self.pip, self.dim if i >= hints else self.lit if live else self.resting, m @ m3.translate(0.66 + 0.26 * i, 0.05, 0) @ m3.scale(0.8))
+            size = 0.8 + (0.5 * math.sin(math.pi * back) if i == hints - 1 else 0.0)
+            r.draw(self.pip, self.dim if i >= hints else self.lit if live else self.resting, m @ m3.translate(0.66 + 0.26 * i, 0.05, 0) @ m3.scale(size))
 
     def draw_key(self, r, ch: str, state: str, m) -> None:
         """One key by itself, its top at ``m``."""

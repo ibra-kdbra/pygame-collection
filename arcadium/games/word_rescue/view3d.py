@@ -177,6 +177,7 @@ class RescueView:
         self.net_sag = 0.16
         self.sit = 0.0
         self.hint_press = 0.0
+        self.relit, self.lamps = 0.0, game.hints            # a hint's lamp coming back on, and how many were on
         self.sheet, self.old_sheet = None, None         # the paper in the machine, and the one on its way out
         self.feed, self.fresh = 1.0, True               # how far the new one is in; another is due
         # things on springs
@@ -470,6 +471,11 @@ class RescueView:
         self.jolt = max(0.0, self.jolt - dt * 1.9)
         self.rattle = max(0.0, self.rattle - dt * 4)
         self.hint_press = max(0.0, self.hint_press - dt * 4)
+        self.relit = max(0.0, self.relit - dt * 2.2)
+        if g.state == "play" and g.state_t > 0.5 and g.hints != self.lamps:
+            if g.hints > self.lamps and not self.calm:
+                self.relit = 1.0
+            self.lamps = g.hints
         self.feed = min(1.0, self.feed + dt / FEED)
         # the camera comes a little nearer to a rescue or a fall, and is back before the next word can be typed
         near = 0.0 if self.calm else 1.0 if g.state == "win" and g.state_t < 0.95 else 1.4 if g.state == "lose" and g.landed and g.state_t < 2.1 else 0.0
@@ -689,7 +695,7 @@ class RescueView:
                           bars=() if self.calm else [(ch, _strike(1.0 - k) * (0.5 if g.key_state.get(ch) == "bad" else 1.0)) for ch, k in g.key_press.items()])
         shake = {ch: math.sin(s * 60) * 0.04 * min(1.0, s / 0.3) for ch, s in g.key_shake.items()}
         beat = 1.0 if self.calm else 0.8 + 0.4 * math.sin(g.time * 6)
-        desk.draw_keys(r, g.key_state, g.key_press, g.hints_left, self.hint_press, live=g.can_hint(), shake=shake, over=g.hovered(),
+        desk.draw_keys(r, g.key_state, g.key_press, g.hints_left, self.hint_press, live=g.can_hint(), back=self.relit, shake=shake, over=g.hovered(),
                        focus=g.focused(), glow=beat)
         w, h, _xs = desk3d.tile_layout(len(g.letters))
         for i, t in enumerate(self.tiles):

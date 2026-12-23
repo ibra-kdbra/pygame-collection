@@ -411,6 +411,12 @@ the monitor's refresh rate. Report any game that does not.
   - **Touch screen, if you have one:** type with both thumbs as fast as you can, in the engine window and with `--classic`. No letter should be lost, none typed twice. Try the pause button.
   - **Reduced motion:** with it on, nothing in the HUD should slide, fly or beat.
   - **Launcher:** find Word Rescue and look at its card and the backdrop.
+- **D24** Word Rescue's new rules, which only made-up players have tried. Play three Mixed runs and three on one subject, without looking anything up, and say:
+  - **Words saved** in each run. Made-up players save about 5 (new), 19 (average) and 37 (expert).
+  - **The start:** were the first two words, with a letter given, easy enough to like the game and not so easy as to bore you?
+  - **Getting harder:** when did you first lose a word? Did it feel fair, or like a jump?
+  - **Hints:** did you understand that two last the whole run, and how to get one back? Did you save them up and never use them?
+  - **Words:** note any you had never heard of, any in the wrong subject, and any that came back too soon.
 
 ### 4.6 Automated tests (U)
 

@@ -57,10 +57,10 @@ the places alive behind it, and maps checked to have nothing out of reach. Try i
 with `arcadium --game spectre_hunter`. How it was made:
 [docs/remakes/spectre-hunter.md](docs/remakes/spectre-hunter.md).
 
-**Word Rescue** is next: a pop-up storybook, a wooden explorer on six balloons, and
-a typewriter for a keyboard. The game plays on the engine, with a page of the book for
-each word, sound for each place and its new interface; its playtest is still to come.
-Try it with `arcadium --game word_rescue`:
+**Word Rescue** is the fifth: a pop-up storybook, a wooden explorer on six balloons, and
+a typewriter for a keyboard. Each word has a page of the book in one of six places, each
+with its own sound. It has 1,431 words, in an order from easy to hard that was measured.
+Try it with `arcadium --game word_rescue`. How it was made:
 [docs/remakes/word-rescue.md](docs/remakes/word-rescue.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with

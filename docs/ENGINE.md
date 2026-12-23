@@ -317,6 +317,14 @@ Progress is recorded below as each phase lands.
   - shared: `kit.broken_heart`, moved out of Spectre Hunter.
 
   Tests: `tests/test_word_rescue_3d.py`. Screenshots of the moments: `python tools/word_rescue_shots.py --interface`.
+- **Word Rescue, phase 5 (Playtest)** ([remakes/word-rescue.md](remakes/word-rescue.md#phase-5-playtest)):
+  - **Measured:** `tools/word_rescue_playtest.py` (report in `remakes/word-rescue-playtest.md`) plays the game with three kinds of player: how hard each word is, how a run goes, what hints are worth, how soon words come back, and dailies against each other.
+  - **Changes in both windows:** two hints for the whole run, won back one by one; a first letter given for the first words and after a lost one; a run that gets harder for 60 words; a better order from easy to hard; 1,431 words, with those met lately kept for last; and a daily with the same word at the same place for everyone.
+  - Shared: a scene knows while it is being made whether it is a daily challenge (`App.starting_daily`).
+
+  Tests: `tests/test_rework_word_rescue.py`, `tests/test_word_rescue_3d.py`.
+
+  **Word Rescue is the fifth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

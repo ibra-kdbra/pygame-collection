@@ -261,12 +261,17 @@ def test_the_tiles_carry_the_word_and_show_only_what_was_found(engine):
     for _ in range(3):
         _settle(engine, g)
         assert [t.ch for t in v.tiles] == g.letters
-        assert [t.k for t in v.tiles] == [0.0] * len(g.letters)
-        g.guess(g.letters[2])
+        given = set(g.revealed)                                 # the first two words come with their first letter
+        assert given == (set() if g.words_solved == 2 else {g.letters[0]})
+        for _ in range(12):
+            engine.step(1, STEP)
+        assert [t.k for t in v.tiles] == [float(c in given) for c in g.letters]
+        g.guess(next(c for c in g.letters[2:] if c not in given))
+        shown = set(g.revealed)
         for _ in range(12):
             engine.step(1, STEP)
         for t in v.tiles:
-            assert t.k == (1.0 if t.ch == g.letters[2] else 0.0) and not t.missed
+            assert t.k == float(t.ch in shown) and not t.missed
         _w, _h, xs = desk3d.tile_layout(len(g.letters))
         assert [t.x for t in v.tiles] == pytest.approx(xs, abs=0.01)
         word = g.word
@@ -698,7 +703,7 @@ def test_how_a_word_was_lost_gives_the_end_its_title_and_a_tip(app):
     g = _classic(app)
     def ending(word, found, hints=0, lives=0):
         g.word, g.letters = word, list(word.upper())
-        g.revealed, g.hints_used, g.lives = set(found), hints, lives
+        g.revealed, g.hints, g.lives = set(found), wr.MAX_HINTS - hints, lives
         return g.ending()
 
     assert ending("mouse", "OUSE") == ("One letter short", "Picture the whole word before the last letter.")
@@ -735,14 +740,14 @@ def _finger(kind, finger_id, x, y):
 
 def test_two_thumbs_type_at_once_in_the_classic_window(app):
     g = _classic(app)
-    letters = sorted(set(g.letters))[:2]
+    given, letters = set(g.revealed), g._unrevealed()[:2]
     w, h = pygame.display.get_window_size()
     k = min(w / 1280, h / 720)
     for i, ch in enumerate(letters):
         x, y = g.key_rects[ch].center
         _finger(pygame.FINGERDOWN, i, ((w - 1280 * k) / 2 + x * k) / w, ((h - 720 * k) / 2 + y * k) / h)
     app.step(1)
-    assert g.revealed == set(letters) and g.guesses == 2
+    assert g.revealed == given | set(letters) and g.guesses == 2
 
 
 def test_levels_begin_where_the_words_get_harder():
@@ -751,8 +756,8 @@ def test_levels_begin_where_the_words_get_harder():
     assert [words.level_label(n) for n in starts] == list(words.LEVELS)
     news = {n: hud3d.new_level(n) for n in range(40)}
     told = {n for n, what in news.items() if what}
-    assert told == set(starts[1:]) | {n for n in range(1, 40) if words.balloons_for(n) < words.balloons_for(n - 1)}
-    assert news[5] == ("Steady", "Five balloons a word from here on") and news[10][0] == "Four balloons"
+    assert told == set(starts[1:]) - {40} and news[starts[1]][0] == "Easy"
+    assert news[starts[2]] == ("Steady", "Five balloons a word from here on") and news[starts[4]] == ("Hard", "Four balloons a word from here on")
     parts = [hud3d.level_part(n) for n in range(starts[-1] + 3)]
     assert all(0.0 <= p <= 1.0 for p in parts) and parts[0] == 0.0 and parts[-1] == 1.0
 
@@ -774,7 +779,7 @@ def _lose(app, g):
 
 def test_every_finger_types_and_a_touch_screen_can_pause(engine):
     g = _open(engine)
-    found, missed = g.letters[0], _wrong(g, 1)[0]
+    given, found, missed = set(g.revealed), g._unrevealed()[0], _wrong(g, 1)[0]
     w, h = engine.engine.gfx.ui_size
     for i, ch in enumerate((found, missed)):
         x, y = g.view.pick_ui(*g.key_rects[ch].center)
@@ -783,7 +788,7 @@ def test_every_finger_types_and_a_touch_screen_can_pause(engine):
             ww, wh = engine.engine.window_size
             pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(round(x / w * ww), round(y / h * wh)), button=1, touch=True))
     engine.step(1)
-    assert g.revealed == {found} and g.wrong == {missed} and g.guesses == 2
+    assert g.revealed == given | {found} and g.wrong == {missed} and g.guesses == 2
     assert len(g.view.hud.ripples) == 2                 # one for each finger, and none for the copy
     x, y, _r = g.view.hud.pause_at()
     assert 0 < x < w
@@ -846,10 +851,10 @@ def test_a_mistake_shows_what_it_took_off_the_word(engine):
     engine.step(1)
     assert [c[0] for c in hud.costs] == [wr.HINT_COST]
     engine.step(30, STEP)
-    g.hints_used = wr.MAX_HINTS
+    g.hints = 0
     g.use_hint()
     engine.step(1)
-    assert hud.tip[0] == "No hints left for this word"
+    assert hud.tip[0] == "No hints left: save a word without one"
 
 
 def test_the_streak_falls_and_a_new_best_turns_gold(engine):
@@ -863,6 +868,7 @@ def test_the_streak_falls_and_a_new_best_turns_gold(engine):
     assert g.score > 300 and not hud.beat_best                  # not before the points are home
     _until(engine, lambda: hud.beat_best)
     _until(engine, lambda: g.state == "play")
+    g.words_solved = words.level_starts()[1] - 1
     _solve(g)
     _until(engine, lambda: g.state == "play")
     assert g.streak == 2 and hud.banner[0] == "Easy"            # the second level
@@ -889,7 +895,7 @@ def test_hints_come_twice_and_name_the_key_for_the_device(engine):
         assert data["tips"] == {"hint": min(2, run + 1)}
     data["tips"] = "nonsense"                                   # a damaged save starts again
     g = _open(engine, "Travel", 3)
-    g.lives, g.guesses = 2, 1
+    g.lives, g.begun = 2, True
     g.view.hud.start_a = 0.0
     engine.step(30, STEP)
     assert g.view.hud.tip[3] == "life" and data["tips"] == {"life": 1}
@@ -994,3 +1000,137 @@ def test_launcher_art_is_the_rendered_cover(app, monkeypatch):
     a, b = (pygame.surfarray.array3d(s).astype(int) for s in (art, drawn))
     assert np.abs(a - b).mean() > 10
     covers.CACHE.clear()
+
+
+# ---------------------------------------------------------------- playtest: fair words, hints that last, a head start
+def _playtest_tool():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("word_rescue_playtest", Path(__file__).parents[1] / "tools" / "word_rescue_playtest.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _next_word(g):
+    word = g.word
+    while g.word == word:
+        g.update(STEP)
+
+
+def test_hints_last_the_whole_run_and_come_back_one_by_one(app):
+    g = _classic(app)
+    g.use_hint()
+    g.use_hint()
+    _solve(g)
+    _next_word(g)
+    assert g.hints == 0 and g.hints_used == 0 and not g.can_hint()      # none for the next word
+    _solve(g)
+    _next_word(g)
+    assert g.hints == 1
+    g.use_hint()
+    _solve(g)
+    _next_word(g)
+    assert g.hints == 0                                                 # a word with a hint brings none back
+    for n in (1, 2, 2):
+        _solve(g)
+        _next_word(g)
+        assert g.hints == n
+    for ch in _wrong(g, g.cap):
+        g.guess(ch)
+    _next_word(g)
+    assert g.hints == 2                                                 # losing one neither costs nor brings any
+
+
+def test_the_first_words_and_one_after_a_loss_come_with_their_first_letter(app):
+    g = _classic(app)
+    for n in range(4):
+        given = {g.letters[0]} if n < wr.HEAD_START else set()
+        assert g.revealed == given and not g.key_state                  # the key lights as the tile comes round
+        while g.slot_delay[0] > 0:
+            g.update(STEP)
+        g.update(STEP)
+        assert g.key_state == dict.fromkeys(given, "ok")
+        assert g.guesses == 0 or n and g.wrong_count == 0
+        _solve(g)
+        _next_word(g)
+    for ch in _wrong(g, g.cap):
+        g.guess(ch)
+    _next_word(g)
+    assert g.revealed == {g.letters[0]}
+    before = g.guesses
+    g.guess(g.letters[0])                                               # already there: it costs nothing
+    assert g.guesses == before and not g.wrong
+    _solve(g)
+    _next_word(g)
+    assert not g.revealed and g.lost_here == 0
+
+
+def test_a_daily_is_the_same_whatever_was_lost_or_met_before(app):
+    pt = _playtest_tool()
+    day = DailyChallenge(datetime.date(2026, 5, 4), "word_rescue", "Mixed", 4242)
+    lines = []
+    for name in ("expert", "novice"):
+        app.storage.game_data("word_rescue")["met"] = [] if name == "expert" else [w for w, _c in words.ranked("Mixed")[:90]]
+        r = pt.play(app, name, "Mixed", 1, 10, daily=day, most=6)
+        first = {}
+        for m in r["met"]:
+            first.setdefault(m["solved"], m["word"])
+        lines.append(first)
+        app.back_to_hub()
+    both = lines[0].keys() & lines[1].keys()
+    assert len(both) >= 2 and all(lines[0][n] == lines[1][n] for n in both)
+    assert app.starting_daily is None
+
+
+def test_the_words_met_are_kept_and_a_damaged_save_is_survived(app, monkeypatch):
+    data = app.storage.game_data("word_rescue")
+    for damaged in ("nonsense", 7, [1, None, "zebra", ["x"]], None):
+        data["met"] = damaged
+        g = _classic(app)
+        assert data["met"][-1] == g.word and all(isinstance(w, str) for w in data["met"])
+        app.back_to_hub()
+    data["met"] = [f"w{i}" for i in range(2000)]
+    g = _classic(app)
+    assert len(data["met"]) == wr.REMEMBERED and data["met"][-1] == g.word
+    _solve(g)
+    _next_word(g)
+    assert data["met"][-1] == g.word and len(data["met"]) == wr.REMEMBERED == len(set(data["met"]))
+    app.storage.dirty = False
+    wrote = []
+    monkeypatch.setattr(app.storage, "save", lambda: wrote.append(data["met"][-1]))
+    app.back_to_hub()
+    assert g.word in wrote                                              # written when the run is left
+    monkeypatch.undo()
+    data["met"] = [w for w, _c in words.ranked("Animals")][:30]         # an ordinary run leaves out what was met
+    pt = _playtest_tool()
+    met = set(data["met"])
+    r = pt.play(app, "expert", "Animals", 3, 5, most=3)
+    assert not met & {m["word"] for m in r["met"][:3]}
+
+
+def test_every_run_ends_and_asking_for_every_hint_is_no_way_to_win(app):
+    pt = _playtest_tool()
+    best = {}
+    for way in ("", "first"):
+        runs = [pt.play(app, "expert", "Mixed", seed, 40, hints=way) for seed in range(5)]
+        assert all(r["ended"] for r in runs)
+        best[way] = sorted(r["words"] for r in runs)[2]
+    assert best["first"] < 1.6 * best[""] and best[""] >= 15
+
+
+def test_a_lamp_comes_back_on_with_its_hint(engine):
+    g = _open(engine)
+    _settle(engine, g)
+    g.use_hint()
+    _solve(g)
+    _until(engine, lambda: g.state == "play")
+    engine.step(20, STEP)
+    assert g.view.lamps == 1 and g.view.relit == 0.0
+    _solve(g)
+    _until(engine, lambda: g.state == "play")
+    _until(engine, lambda: g.view.relit > 0)
+    assert g.hints == g.view.lamps == 2
+    engine.step(20, STEP)
+    assert g.view.relit == 0.0

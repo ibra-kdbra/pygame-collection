@@ -137,8 +137,8 @@ INFO = GameInfo(
     tagline="Guess the word before the balloons pop.",
     description="A little explorer floats on balloons. Guess the hidden word letter by letter: every wrong letter "
                 "pops one, and with none left it drops into the net and you lose a life. Perfect words win a life "
-                "back. Words get trickier (rarer letters, fewer clues) and balloons fewer as you go. Pick a category "
-                "or mix them all.",
+                "back. Two hints last the whole run, and each word saved without one brings one back. Words get trickier "
+                "(rarer letters, fewer clues) and balloons fewer as you go. Pick a category or mix them all.",
     category="puzzle",
     post_fx={'bloom': 0.3, 'threshold': 0.88, 'white': 0.05},
     daily=True,
