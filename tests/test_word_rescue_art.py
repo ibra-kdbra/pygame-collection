@@ -130,6 +130,13 @@ def test_pages_leave_room_for_the_explorer_and_the_net(pages):
                 assert p[:, 1].max() < 0.8, (name, layer.name)         # what stands in front hides no more than the boots
 
 
+def test_only_layers_a_page_has_are_moved(pages):
+    from arcadium.games.word_rescue.life3d import MOVES
+
+    for name, page in pages.items():
+        assert set(MOVES[name]) <= {layer.name for layer in page.layers}, name
+
+
 def test_the_book_leaves_the_games_chance_alone():
     random.seed(9)
     before = random.getstate()
@@ -175,6 +182,36 @@ def test_kicking_legs_move_and_the_hat_does_not():
     assert np.ptp([h[1][1] for h in hats]) < 1e-5
 
 
+def test_the_hat_lifts_off_a_head_of_hair():
+    ex = c3.Explorer()
+    on, off = ex.pose("dizzy", still=True), ex.pose("dizzy", still=True, hat=(0.5, 0.3))
+    assert _bounds(off, (ex.crown,))[0][1] > _bounds(on, (ex.crown,))[0][1] + 0.4
+    assert len(on) == len(off)
+    for (part, _m, was, _t), (_p, _m2, now, _t2) in zip(on, off, strict=True):
+        assert (part in (ex.brim, ex.crown, ex.hatband, ex.badge)) != np.allclose(was, now)
+    # no bald patch: above the fringe the hair is outside the head all the way over the top, seen from in front
+    hair = ex.locks.positions
+    for up in np.linspace(0.55, 1.5, 12):
+        n = c3._on_head(0.0, up) / c3.HEAD_R
+        near = hair[(hair @ n) / np.linalg.norm(hair, axis=1) > 0.985]
+        assert np.linalg.norm(near, axis=1).max() > c3.HEAD_R, up
+
+
+def test_the_explorer_looks_blinks_waves_and_tucks_up():
+    ex = c3.Explorer()
+    rest = ex.pose("neutral", still=True)
+    head = lambda pose: next(m for part, _mat, m, _t in pose if part is ex.head)  # noqa: E731
+    assert head(ex.pose("neutral", still=True, look=(0.3, 0.0)))[0, 2] > head(rest)[0, 2]          # its face turns to the word
+    assert head(ex.pose("neutral", still=True, look=(0.0, 0.3)))[1, 2] > head(rest)[1, 2]          # and up to the balloons
+    for mood in c3.MOODS:                                              # eyes that are already shut have no lids
+        assert len(ex.pose(mood, still=True, shut=True)) - len(ex.pose(mood, still=True)) == (2 if mood in ex.lids else 0)
+    assert set(ex.lids) == {"neutral", "worried", "scared"}
+    hands = [m[:3, 3] for part, _mat, m, _t in ex.pose("happy", still=True, wave=1.0) if part is ex.hand]
+    held = [m[:3, 3] for part, _mat, m, _t in rest if part is ex.hand]
+    assert np.allclose(hands[0], held[0]) and np.linalg.norm(hands[1] - held[1]) > 0.1             # one stays on its rope
+    assert _bounds(ex.pose("scared", still=True, tuck=1.0), (ex.shoe,))[0][1] > _bounds(rest, (ex.shoe,))[0][1]
+
+
 def test_every_mood_has_its_own_face():
     ex = c3.Explorer()
     seen = set()
@@ -197,6 +234,15 @@ def test_six_balloons_hang_together_without_touching():
         # on the same side of the bunch as in the classic window
         assert np.sign(round(p[0], 2)) == np.sign(SLOT[i][0])
     assert len(b.pose([])) == 1 and len(b.pose([(2, 0.0)])) == 1       # a burst balloon leaves nothing behind
+
+
+def test_a_burst_balloon_drops_its_string():
+    b = c3.Balloons()
+    for slot, spot in enumerate(c3.SPOTS):
+        tips = [(b.loose(slot, age)[0][2] @ [0, 1, 0, 1])[:3] for age in np.linspace(0.0, 0.54, 12)]
+        assert tips[0][1] > 0.15 and tips[-1][1] < -0.1 and np.sign(round(tips[4][0], 2)) == np.sign(spot[0] or 1.0)
+        assert max(np.linalg.norm(np.diff(tips, axis=0), axis=1)) < 0.4                             # it falls, it doesn't jump
+        assert b.loose(slot, 0.6) == []
 
 
 def test_the_net_hangs_from_its_posts_and_never_through_the_floor():
@@ -224,6 +270,17 @@ def test_every_letter_has_a_key_and_a_click_finds_it():
     for i, (x0, y0, w0, h0) in enumerate(boxes):
         for x1, y1, w1, h1 in boxes[:i]:
             assert min(x0 + w0, x1 + w1) - max(x0, x1) < 0.01 or min(y0 + h0, y1 + h1) - max(y0, y1) < 0.01
+
+
+def test_type_bars_swing_from_the_basket_to_the_same_spot_on_the_paper():
+    hits = []
+    for ch in d3.LETTERS:
+        foot, rest = d3.type_bar(ch, 0.0)
+        ends = [d3.type_bar(ch, up)[1] for up in np.linspace(0.0, 1.0, 9)]
+        assert np.allclose(ends[0], rest) and all(np.allclose(d3.type_bar(ch, up)[0], foot) for up in (0.3, 1.0))
+        assert np.diff([e[1] for e in ends]).min() > -0.06 and ends[-1][1] > rest[1] + 0.6
+        hits.append(ends[-1])
+    assert np.ptp(np.array(hits), axis=0).max() < 0.2
 
 
 def test_the_longest_word_fits_the_carriage():

@@ -14,6 +14,7 @@ import numpy as np
 
 from ...engine import math3d as m3
 from ...engine import mesh, procedural, textures
+from ...engine.figure import between
 from ...engine.material import Material, srgb_to_linear
 from ...engine.renderer3d import PointLight
 from ...engine.text import font_data
@@ -330,6 +331,7 @@ class Desk:
             bars.append(mesh.sweep([p, q], 0.013, 5))
             bars.append(mesh.box(0.05, 0.05, 0.03).transformed(at(*q) @ m3.rotate_z(a * 0.5 - math.pi / 4)))
         self.bars = self.mk(mesh.merge(bars).transformed(at(X0, -0.555, -0.05)))
+        self.bar_up = self.mk(mesh.merge([mesh.sweep([(0, 0, 0), (0, 1, 0)], 0.017, 6), mesh.box(0.075, 0.09, 0.05).transformed(at(0, 0.98, 0))]))
         # ribbon spools on the deck
         spool, wound = [], []
         for s in (-1, 1):
@@ -472,13 +474,25 @@ class Desk:
         return Material("sheet", base_color_tex=textures.Later(self.ctx, card_picture(title, letters), bleed=False, name="card"),
                         roughness=0.9, double_sided=True)
 
-    def draw_machine(self, r, title: str, letters: int, sheet: Material | None = None) -> None:
-        """The typewriter, with the paper for a kind of word in it (or ``sheet``)."""
+    def draw_machine(self, r, title: str, letters: int, sheet: Material | None = None, *, slide: float = 0.0, papers=None,
+                     bars=()) -> None:
+        """The typewriter, with the paper for a kind of word in it (or ``sheet``).
+
+        ``slide`` moves the carriage along, and its lever swings with it. ``papers`` are the sheets to draw instead of the
+        one: (material, how far up from its place). ``bars`` are the letters on their way to the paper: (letter, 0..1)."""
         for part, mat in ((self.body, self.enamel), (self.trim, self.chrome), (self.basket, self.black), (self.basket_rim, self.chrome),
-                          (self.bars, self.chrome), (self.spools, self.black), (self.wound, self.ribbon), (self.rail, self.enamel2),
-                          (self.platen, self.rubber), (self.knobs, self.black), (self.lever, self.chrome), (self.ledge, self.walnut),
-                          (self.sheet, sheet or self.card(title, letters)), (self.badge, self.badge_mat)):
+                          (self.bars, self.chrome), (self.spools, self.black), (self.wound, self.ribbon), (self.badge, self.badge_mat)):
             r.draw(part, mat)
+        along = m3.translate(slide, 0.0, 0.0)
+        for part, mat in ((self.rail, self.enamel2), (self.platen, self.rubber), (self.knobs, self.black), (self.ledge, self.walnut)):
+            r.draw(part, mat, along)
+        x, y, z = X0 - 3.22, 0.72, -0.95                       # where the lever is hinged
+        r.draw(self.lever, self.chrome, along @ m3.translate(x, y, z) @ m3.rotate_y(-2.2 * abs(slide)) @ m3.translate(-x, -y, -z))
+        for mat, up in papers if papers is not None else ((sheet or self.card(title, letters), 0.0),):
+            r.draw(self.sheet, mat, along @ m3.translate(0.0, up, 0.0))
+        for ch, up in bars:
+            foot, head = type_bar(ch, up)
+            r.draw(self.bar_up, self.chrome, between(foot, head))
 
     def draw_keys(self, r, states: dict, press: dict | None = None, hints: int = 2, hint_down: float = 0.0, *, live: bool = True,
                   shake: dict | None = None, over: str | None = None, focus: str | None = None, glow: float = 1.0) -> None:
@@ -534,12 +548,15 @@ class Desk:
         for ch, x, k in zip(word.upper(), xs, turned, strict=True):
             self.draw_tile(r, ch, x, w, h, k)
 
-    def draw_tile(self, r, ch: str, x: float, w: float, h: float, k: float, missed: bool = False, size: float = 1.0) -> None:
+    def draw_tile(self, r, ch: str, x: float, w: float, h: float, k: float, missed: bool = False, size: float = 1.0, *,
+                  lift: float = 0.0, lean: float = 0.0) -> None:
         """One tile on the carriage at ``x``, turned ``k`` of the way to its letter. A ``missed`` letter was never found:
-        its bar is red and broken, and its ink is red too."""
+        its bar is red and broken, and its ink is red too. ``lift`` raises it off the ledge and ``lean`` tips it sideways."""
         body, bar, back = self._tile(w, h)
         hop = 0.16 * math.sin(math.pi * min(1.0, max(0.0, k)))
-        m = m3.translate(x, TILE_AT[0] + hop, TILE_AT[1]) @ m3.rotate_x(-0.06) @ m3.rotate_y(math.pi * (1 - k))
+        m = m3.translate(x, TILE_AT[0] + hop + lift, TILE_AT[1]) @ m3.rotate_x(-0.06) @ m3.rotate_y(math.pi * (1 - k))
+        if lean:
+            m = m @ m3.rotate_z(lean)
         if size != 1.0:
             m = m @ m3.scale(size)
         shown = k > 0.5
@@ -562,6 +579,19 @@ class Desk:
         self.owned.clear()
         self.cards.clear()
         self.tiles.clear()
+
+
+def type_bar(ch: str, up: float):
+    """The two ends of a letter's type bar: at rest in the basket (``up`` 0) or against the paper (1)."""
+    k = (key_spots()[ch][0] - X0) / PITCH / 4.5                 # -1 for the leftmost key .. 1 for the rightmost
+    a = math.pi / 2 - k * math.radians(76)
+    foot = np.array([0.34 * math.cos(a), 0.06 + 0.1 * math.sin(a), 0.05])
+    rest = np.array([1.34 * math.cos(a), 0.39 * math.sin(a), 0.03]) - foot
+    hit = np.array([0.08 * math.cos(a), 1.08, -0.2]) - foot
+    d = rest + (hit - rest) * up + np.array([0.0, 0.0, 0.55 * math.sin(math.pi * up)])        # it swings out towards you on the way
+    long = np.linalg.norm(rest) + (np.linalg.norm(hit) - np.linalg.norm(rest)) * up
+    at = np.array([X0, -0.555, -0.05])
+    return at + foot, at + foot + d / np.linalg.norm(d) * long
 
 
 def _tint(c) -> tuple:

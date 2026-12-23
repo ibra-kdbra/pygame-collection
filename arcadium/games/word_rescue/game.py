@@ -38,6 +38,11 @@ KB_CENTER = 856
 KB_Y = [404, 474, 544]
 HINT_COST = 40
 MAX_HINTS = 2
+# how a gamepad shakes at each moment: the heavy motor, the light one, and for how long (ms)
+RUMBLE = {
+    "right": (0.0, 0.28, 45), "wrong": (0.3, 0.0, 55), "spent": (0.0, 0.12, 30), "pop": (0.45, 0.65, 110),
+    "land": (0.75, 0.3, 190), "solved": (0.2, 0.5, 320), "hint": (0.0, 0.35, 120), "page": (0.12, 0.0, 70), "hat": (0.0, 0.15, 40),
+}
 SLOT = [(-60, -18), (0, -42), (60, -18), (-30, 22), (30, 22), (0, -4)]   # balloon offsets around the cluster centre
 DRAW_ORDER = [5, 3, 4, 0, 2, 1]
 
@@ -101,10 +106,8 @@ class WordRescue(GameScene):
         self.key_press = {}
         self.key_shake = {}
         self.slot_pop: list[float] = []
-        self.audio.define("ws_pop", wave="noise", freq=2400, freq_end=500, duration=0.14, attack=0.001, decay=0.07,
-                          sustain=0.0, release=0.05, volume=0.45, lowpass=0.55)
-        self.audio.warm("pop", "pickup", "error", "win", "coin", "tick", "drop", "bounce", "ws_pop")
         self._new_word(first=True)
+        self._make_sounds()
         host = getattr(app, "engine", None)
         if host is not None:
             from . import desk3d
@@ -120,6 +123,66 @@ class WordRescue(GameScene):
             # bursts and confetti happen in the 3D scene instead
             self.particles.limit = 0
 
+    # ------------------------------------------------------------------ what moments sound and feel like
+    def _make_sounds(self) -> None:
+        a = self.audio
+        from . import sound
+
+        self.snd = sound
+        for name, recipe in sound.SHOTS.items():
+            a.define(name, recipe)
+        a.warm(*sound.SOON, "tick")
+        self._loops = sound.loops()
+        first = sound.air(self.category)
+        a.prepare_loops({k: self._loops[k] for k in sorted(self._loops, key=lambda k: k != first)})     # the first place first
+        self._ear = random.Random(self.seed + 0.25)     # what is heard has its own chance, never the words'
+        self._air: dict[str, float] = {}                # how loud each place is just now
+        self._beat = 0.0                                # and the heart, with one balloon left
+        self._far_t = self._ear.uniform(4.0, 9.0)
+        self._soon: list = []                           # sounds on their way: [seconds, name, x, volume, pitch]
+
+    def feel(self, kind: str) -> None:
+        """Shake the gamepad for a moment."""
+        low, high, ms = RUMBLE.get(kind, (0.0, 0.0, 0))
+        if ms:
+            self.input.rumble(low, high, ms)
+
+    def hear(self, name: str, x: float, volume: float, pitch: float = 1.0, after: float = 0.0) -> None:
+        """Play a sound from where it happens (``x`` in the classic window's pixels), now or ``after`` some seconds."""
+        if after > 0.0:
+            self._soon.append([after, name, x, volume, pitch])
+        else:
+            self.audio.play(name, volume, pitch=pitch, pan=clamp((x - WIDTH / 2) / (WIDTH / 2), -1.0, 1.0) * 0.45)
+
+    def _sounds(self, dt: float) -> None:
+        """The place the book is open at, a heart with one balloon left, something far off now and then, and whatever
+        was on its way."""
+        a, snd = self.audio, self.snd
+        place = self.category if self.view is None else self.view.page
+        self._air.setdefault(place, 0.0)
+        for name, level in list(self._air.items()):
+            here = name == place
+            level = self._air[name] = approach(level, 1.0 if here else 0.0, dt * (0.9 if here else 1.4))
+            if level > 0.0:
+                key = snd.air(name)
+                a.loop(key, self._loops[key], snd.BED_LEVEL[name] * level)
+            elif not here:
+                del self._air[name]
+        self._beat = approach(self._beat, 1.0 if self.state == "play" and self.alive == 1 else 0.0, dt * 1.6)
+        if self._beat > 0.0:
+            a.loop("wr_heart", self._loops["wr_heart"], 0.5 * self._beat, -0.2)
+        self._far_t -= dt
+        if self._far_t <= 0.0:
+            what, least, most = snd.FAR[place]
+            self._far_t = self._ear.uniform(least, most)
+            name, volume = self._ear.choice(what)
+            a.play(name, volume, pitch=self._ear.uniform(0.95, 1.06), pan=self._ear.uniform(-0.75, 0.35))
+        for it in self._soon:
+            it[0] -= dt
+        for _t, name, x, volume, pitch in [it for it in self._soon if it[0] <= 0.0]:
+            self.hear(name, x, volume, pitch)
+        self._soon = [it for it in self._soon if it[0] > 0.0]
+
     def exit(self) -> None:
         super().exit()
         if self.view is not None:
@@ -131,7 +194,9 @@ class WordRescue(GameScene):
         self.view.draw(gfx)
 
     def _tell(self, kind: str, **kw) -> bool:
-        """Let the engine window's scene react to a moment; False in the classic window, which shows its own."""
+        """A moment: the gamepad shakes, and the engine window's scene reacts. False in the classic window, which shows
+        its own."""
+        self.feel(kind)
         if self.view is None:
             return False
         self.view.event(kind, **kw)
@@ -186,6 +251,8 @@ class WordRescue(GameScene):
             self.top_v = FULL_TOP + 40
         self.expression = "neutral"
         self.key_state: dict[str, str] = {}
+        if not first:
+            self.hear("wr_carriage", KB_CENTER, 0.8)
         self._tell("word")
 
     @property
@@ -221,12 +288,16 @@ class WordRescue(GameScene):
         if ch in self.revealed or ch in self.wrong:
             self.key_shake[ch] = 0.3
             self.audio.play("tick", 0.4, pitch=0.7, cooldown=0.05)
+            self.feel("spent")
             return
         self.guesses += 1
         self.key_press[ch] = 1.0
+        x = self.key_rects[ch].centerx
         if ch in self.letters:
+            self.hear("wr_key", x, 0.75, 0.94 + 0.02 * (ord(ch) * 5 % 7))        # no two keys strike quite alike
             self._reveal(ch)
         else:
+            self.hear("wr_clunk", x, 0.85)
             self._miss(ch)
 
     def _slot_geometry(self):
@@ -251,8 +322,9 @@ class WordRescue(GameScene):
                 n += 1
                 x, y = self._slot_center(i)
                 self.particles.burst(x, y, theme.GREEN, 10, 0.5)
+                # each tile knocks as it comes round, a step higher for every letter found
+                self.hear("wr_tile", x, 0.8, self.snd.rung(len(self.revealed) + n - 1), self.slot_delay[i] + 0.13)
         self._tell("right", letter=ch, hinted=hinted)
-        self.audio.play("pickup", 0.8, pitch=1.0 + 0.04 * min(len(self.revealed), 10))
         if not self._unrevealed():
             self._word_solved()
         elif not hinted:
@@ -268,7 +340,8 @@ class WordRescue(GameScene):
         alive = [b for b in self.balloons if b.alive and b.pop_t < 0]
         b = random.choice(alive)
         b.pop_t = 0.0
-        self.audio.play("error", 0.35, pitch=0.8)
+        self.hear("wr_squeak", PANEL.x + CX, 0.6, self._ear.uniform(0.9, 1.12))
+        self._tell("wrong", letter=ch, slot=b.slot)
         self.shake.add(0.12)
 
     def _pop(self, b: Balloon):
@@ -282,8 +355,9 @@ class WordRescue(GameScene):
                             kind="ring", drag=0)
         self.particles.emit(x + PANEL.x, y + PANEL.y, 5, color, speed=(60, 180), life=(0.8, 1.3), size=(3, 6), gravity=520,
                             drag=1.5, kind="square", spin=(-400, 400))
-        self.audio.play("pop", 1.0, pitch=random.uniform(0.85, 1.05))
-        self.audio.play("ws_pop", 0.9, pitch=random.uniform(0.9, 1.1))
+        self.hear("wr_pop", x + PANEL.x, 0.95, self._ear.uniform(0.9, 1.1))
+        if self.state == "play":
+            self.hear("wr_creak", PANEL.x + CX, 0.8, self._ear.uniform(0.9, 1.1), 0.12)
         self.shake.add(0.2)
         self.hud_pop = 0.6
         left = self.alive
@@ -301,7 +375,7 @@ class WordRescue(GameScene):
         self.lives -= 1
         self.streak = 0
         self.perfect_run = 0
-        self.audio.play("lose", 0.5, pitch=1.2)
+        self.hear("wr_fall", PANEL.x + CX, 0.7)
         if not self._tell("lost") and self.lives > 0:
             # popped above the word (the hint cost uses the same band): below it they would cross the underlines
             self.floaters.add(KB_CENTER, 208, "Life lost", theme.RED, 18, 1.6, 0)
@@ -315,8 +389,11 @@ class WordRescue(GameScene):
         px = PANEL.x + CX
         self.particles.emit(px, PANEL.y + NET_Y - 10, 14, (230, 220, 255), speed=(40, 160), angle=(190, 350), life=(0.4, 0.8),
                             size=(2, 4), drag=3)
-        self.audio.play("drop", 0.8)
-        self.audio.play("bounce", 0.8, pitch=0.8)
+        self.hear("wr_net", px, 0.95)
+        self.hear("wr_lost", px, 0.7, after=0.5)
+        hidden = [i for i, c in enumerate(self.letters) if c not in self.revealed]
+        for n, i in enumerate(hidden):                  # the letters nobody found turn round, one by one
+            self.hear("wr_blank", self._slot_center(i)[0], 0.6, 1.0 - 0.03 * min(n, 9), 0.13 + 0.05 * n)
         self.shake.add(0.3)
 
     def _word_solved(self):
@@ -355,8 +432,9 @@ class WordRescue(GameScene):
                 self.floaters.add(360, 100, "+1 life", theme.GREEN, 16, 1.6, 8)
         self.particles.burst(PANEL.x + CX, PANEL.y + 190, theme.AMBER, 18, 1.2, colors=theme.VIBRANT)
         self.flash.trigger(theme.AMBER, 0.1)
-        self.audio.play("win", 0.8)
-        self.audio.play("coin", 0.7, pitch=1.2)
+        self.hear("wr_solved", KB_CENTER, 0.85, after=0.2 + max(self.slot_delay))         # once the last tile is round
+        if won_back:
+            self.hear("wr_life", PANEL.x + CX, 0.7, after=0.95)
 
     def _end_run(self):
         self.state = "over"
@@ -369,6 +447,7 @@ class WordRescue(GameScene):
     def use_hint(self):
         if not self.can_hint():
             self.audio.play("error", 0.3, pitch=1.3, cooldown=0.1)
+            self.feel("spent")
             return
         letter = random.Random(self.seed - self.dealt * 8 - self.hints_used).choice(self._unrevealed())
         self.hints_used += 1
@@ -379,7 +458,7 @@ class WordRescue(GameScene):
             # above the letters: below them the figure would drift across the underlines
             self.floaters.add(x, y - 34, f"-{HINT_COST}", theme.TEXT_DIM, 18, 0.9, 16)
         self.particles.sparks(x, y, theme.AMBER, 8, direction=270, spread=80)
-        self.audio.play("powerup", 0.5, pitch=1.2)
+        self.hear("wr_lamp", self.hint_rect.centerx, 0.75)
         self.hud_pop = 0.5
         self._reveal(letter, hinted=True)
 
@@ -483,6 +562,7 @@ class WordRescue(GameScene):
         if self.view is not None and not self.view.loaded:
             return                          # the desk is still being laid: nothing moves until it shows
         self.state_t += dt
+        self._sounds(dt)
         self._handle_input()
         for c in self.clouds:
             c[0] += c[2] * dt

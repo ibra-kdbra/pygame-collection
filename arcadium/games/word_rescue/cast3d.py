@@ -15,7 +15,7 @@ from ...engine import math3d as m3
 from ...engine import mesh, textures
 from ...engine.figure import Figure, between, limb
 from ...engine.fx3d import hoop
-from ...engine.material import Material
+from ...engine.material import Material, srgb_to_linear
 from .art import BALLOON_COLORS
 
 TALL = 1.53                    # soles to the top of the hat
@@ -85,6 +85,7 @@ class Explorer(Figure):
         self.nose = self.mk(mesh.sphere(0.03, 12, 8).transformed(at(*_on_head(0, -0.06, 0.008))))
         self.locks = self.mk(mesh.merge([
             mesh.sphere(HEAD_R * 1.03, 28, 16).transformed(at(0, 0.02, -0.035) @ m3.scale(1.0, 0.98, 0.98)),
+            mesh.sphere(HEAD_R * 0.905, 28, 16).transformed(at(0, 0.081, 0.012)),              # down to the fringe, for when the hat is off
             *(mesh.sphere(0.055, 10, 8).transformed(at(*_on_head(a, 0.42, -0.015)) @ m3.scale(1.0, 0.8, 0.6)) for a in (-0.62, -0.28, 0.1, 0.46))]))
         # the hat: a wide brim with a gentle wave, and a dented crown
         rim = [(0.0, 0.235), (0.004, 0.34), (0.012, 0.435), (0.03, 0.45), (0.022, 0.43), (0.016, 0.34), (0.014, 0.23)]
@@ -109,6 +110,7 @@ class Explorer(Figure):
                                          0.026, 0.006)[1].transformed(m3.rotate_x(math.pi / 2) @ m3.scale(1, 1, -1)))
         self.line = self.mk(mesh.cylinder(0.011, 1.0, 8, caps=False).transformed(at(0, 0.5, 0)))
         self.faces = {m: self._face(m) for m in MOODS}
+        self.lids = {m: self._lids(k) for m, k in (("neutral", 1.0), ("worried", 1.12), ("scared", 1.36))}      # happy and dizzy eyes don't blink
 
     # ------------------------------------------------------------------ faces
     def _face(self, mood: str) -> list:
@@ -167,13 +169,29 @@ class Explorer(Figure):
         return [(self.mk(mesh.merge(parts)), mat) for parts, mat in ((ink, self.ink), (white, self.white), (red, self.tongue), (cheeks, self.blush))
                 if parts]
 
+    def _lids(self, size: float) -> list:
+        """Closed eyes, to lay over open ones: skin, and a line of lashes."""
+        skin, ink = [], []
+        for s in (-1, 1):
+            across, up = s * 0.36 + 0.02, 0.06
+            turn = m3.look_at((0, 0, 0), -_on_head(across, up) / HEAD_R, (0, 1, 0)).T
+            skin.append(mesh.sphere(1.0, 16, 10).transformed(m3.translate(*_on_head(across, up, 0.004)) @ turn
+                                                             @ m3.scale(0.045 * size, 0.054 * size, 0.018)))
+            arc = np.linspace(math.pi + 0.45, math.tau - 0.45, 8)
+            ink.append(mesh.sweep([_on_head(across + 0.15 * size * math.cos(a), up + 0.02 + 0.13 * size * math.sin(a), 0.022) for a in arc], 0.01, 6))
+        return [(self.mk(mesh.merge(skin)), self.skin), (self.mk(mesh.merge(ink)), self.ink)]
+
     # ------------------------------------------------------------------ poses
     def pose(self, mood: str = "neutral", t: float = 0.0, face: float = 0.32, swing: float = 0.0, kick: float = 0.0,
-             lean: float = 0.0, holding: bool = True, arms: float = 0.0, knot=None, still: bool = False, sit: float = 0.0):
+             lean: float = 0.0, holding: bool = True, arms: float = 0.0, knot=None, still: bool = False, sit: float = 0.0, *,
+             look=(0.0, 0.0), shut: bool = False, hat=(0.0, 0.0), wave: float = 0.0, tuck: float = 0.0):
         """The explorer about its soles. ``face`` turns it towards the word, ``swing`` swings the legs, ``kick`` makes them
         run in the air, ``lean`` tilts it about the knot, ``arms`` raises the hands when not holding (-1 down .. 1 up),
         ``sit`` puts the legs out in front (the body stays where it is: lower it by ``SEAT`` to sit on the same spot).
-        ``knot`` is where the ropes meet, in the explorer's own frame (straight above the hat unless given)."""
+        ``knot`` is where the ropes meet, in the explorer's own frame (straight above the hat unless given).
+
+        ``look`` turns the head further towards the word and up, ``shut`` closes the eyes, ``hat`` lifts the hat off the head
+        and tips it, ``wave`` takes the hand on the word's side off its rope to wave (0..1), ``tuck`` pulls the legs up."""
         out = []
         put = out.append
         calm = 0.0 if still else 1.0
@@ -189,22 +207,30 @@ class Explorer(Figure):
         # the head looks a little further round than the body
         nod = {"happy": -0.1, "scared": 0.1, "worried": 0.06, "dizzy": 0.12}.get(mood, 0.0)
         tilt = 0.1 * math.sin(t * 3.0) * calm if mood == "dizzy" else 0.05
-        head = turn @ m3.translate(*HEAD) @ m3.rotate_y(0.1) @ m3.rotate_z(-tilt) @ m3.rotate_x(nod)
+        head = turn @ m3.translate(*HEAD) @ m3.rotate_y(0.1 + look[0]) @ m3.rotate_z(-tilt) @ m3.rotate_x(nod - look[1])
         put((self.head, self.skin, head, None))
         put((self.ears, self.skin, head, None))
         put((self.nose, self.skin, head, None))
         put((self.locks, self.hair, head @ m3.translate(0, 0.0, -0.012), None))
         for part, mat in self.faces[mood]:
             put((part, mat, head, None))
-        hat = head @ m3.translate(0, 0.135, -0.015) @ m3.rotate_x(-0.13)
+        if shut and mood in self.lids:
+            for part, mat in self.lids[mood]:
+                put((part, mat, head, None))
+        worn = head @ m3.translate(0, 0.135 + hat[0], -0.015) @ m3.rotate_z(hat[1]) @ m3.rotate_x(-0.13)
         for part, mat in ((self.brim, self.straw), (self.crown, self.straw), (self.hatband, self.band), (self.badge, self.gold)):
-            put((part, mat, hat, None))
+            put((part, mat, worn, None))
         # arms: hands on the ropes, or thrown up, or down by its sides
         knot = np.array((0.0, TALL + KNOT_UP, 0.0) if knot is None else knot, np.float64)
         for s in (-1, 1):
             sh = (root @ np.array([s * SHOULDER[0], SHOULDER[1], 0.0, 1.0]))[:3]
             if holding:
                 hand = (root @ np.array([s * HANDS[0], HANDS[1], 0.1, 1.0]))[:3]
+                grip = hand
+                if wave > 0.0 and s > 0:                     # the rope hangs where it was while the hand is off waving
+                    up = (root @ np.array([0.5 + 0.13 * math.sin(t * 15.0) * calm, 1.12, 0.26, 1.0]))[:3]
+                    hand = hand + (up - hand) * wave
+                    grip = grip + (0.08 * wave, -0.1 * wave, -0.06 * wave)
             else:
                 hand = (root @ np.array([s * (0.4 + 0.05 * arms), 0.8 + 0.34 * arms, 0.12, 1.0]))[:3]
             elbow = limb(sh, hand, UPPER, FORE, (s * 1.0, -0.6, -0.1))
@@ -214,10 +240,10 @@ class Explorer(Figure):
             put((self.fore, self.shirt, between(elbow, hand), None))
             put((self.hand, self.skin, m3.translate(*hand), None))
             if holding:
-                put((self.line, self.rope, between(hand, knot, 1.0), None))
+                put((self.line, self.rope, between(grip, knot, 1.0), None))
         # legs: they hang from the hips, and the boots follow
         for s in (-1, 1):
-            a = s * swing + kick * 0.75 * math.sin(t * 13 + (math.pi if s > 0 else 0.0)) + 1.3 * sit
+            a = s * swing + kick * 0.75 * math.sin(t * 13 + (math.pi if s > 0 else 0.0)) + 1.3 * sit + 0.9 * tuck
             hip = turn @ m3.translate(s * 0.09, 0.43, 0.0) @ m3.rotate_y(s * 0.3 * sit) @ m3.rotate_x(-a) @ m3.rotate_z(s * 0.05)
             put((self.leg, self.trouser, hip @ m3.translate(0, -0.3, 0), None))
             ankle = hip @ m3.translate(0, -0.43, 0) @ m3.rotate_x(a * 0.4)
@@ -261,8 +287,9 @@ class Balloons(Figure):
             return x, y, z
         return x + 0.03 * math.sin(t * 1.5 + phase), y + 0.03 * math.cos(t * 1.2 + phase), z
 
-    def pose(self, slots, t: float = 0.0, sway: float = 0.0, still: bool = False):
-        """The balloons in ``slots`` (an index, or (index, size) while one fills or is about to burst), about the knot."""
+    def pose(self, slots, t: float = 0.0, sway: float = 0.0, still: bool = False, nudge=None):
+        """The balloons in ``slots`` (an index, or (index, size) while one fills or is about to burst), about the knot.
+        ``nudge`` is how far each slot's balloon has been knocked from its place (six rows of x, y, z)."""
         out = [(self.ring, self.gold, m3.identity(), None)]
         turn = m3.rotate_z(sway)
         for item in slots:
@@ -270,6 +297,8 @@ class Balloons(Figure):
             if size <= 0.01:
                 continue
             p = (turn @ np.array([*self.spot(slot, t, slot * 1.7, still), 1.0]))[:3]
+            if nudge is not None:
+                p = p + nudge[slot]
             lean = -math.atan2(p[0], p[1] + 0.9) * 0.55
             m = m3.translate(*p) @ m3.rotate_z(lean) @ m3.scale(size)
             out.append((self.skin, self.mats[slot], m, None))
@@ -277,6 +306,16 @@ class Balloons(Figure):
             tie = (m @ np.array([0.0, -0.49, 0.0, 1.0]))[:3]
             out.append((self.string, self.white, between((0, 0, 0), tie, 1.0), None))
         return out
+
+    def loose(self, slot: int, age: float):
+        """The string of a balloon that burst ``age`` seconds ago, dropping from the knot (nothing once it is down)."""
+        k = age / 0.55
+        if k >= 1.0:
+            return []
+        x, y, z = SPOTS[slot]
+        long = math.hypot(x, y - 0.5) * (1.0 - 0.55 * k * k)
+        a = math.atan2(x, y - 0.5) + (math.pi if x >= 0 else -math.pi) * 0.92 * k ** 1.7      # it swings over and down on its own side
+        return [(self.string, self.white, between((0, 0, 0), (long * math.sin(a), long * math.cos(a), z * (1 - k)), 1.0), None)]
 
 
 class Net(Figure):
@@ -353,10 +392,24 @@ class Bits(Figure):
         self.card = self.mk(mesh.plane(2.0, 2.0, 1, uv_scale=0.5).transformed(m3.rotate_x(math.pi / 2)))
         self.block = self.mk(mesh.box(1.0, 1.0, 1.0))
         self.hoop = self.mk(hoop())
+        # a paper wing, hinged along the y axis, and what is between two of them
+        from .paper3d import smooth
+
+        wing = smooth([(0.0, -0.1, 1), (0.1, -0.42), (0.42, -0.5), (0.52, -0.18), (0.4, 0.02), (0.78, 0.12), (0.86, 0.52), (0.5, 0.62), (0.12, 0.34), (0.0, 0.16, 1)])
+        self.wing = self.mk(mesh.merge(mesh.extrude(wing, 0.03, 0.006)))
+        self.plume = self.mk(mesh.merge(mesh.extrude(smooth([(0.0, -0.16, 1), (0.5, -0.06), (1.25, -0.2, 1), (0.6, 0.16), (0.0, 0.14, 1)]), 0.03, 0.006)))
+        self.trunk = self.mk(mesh.sphere(1.0, 12, 8).transformed(m3.scale(0.075, 0.4, 0.075)))
+        self.bead = self.mk(mesh.tube([(-1.0, 0.05, 0.05), (-0.92, 0.42, 0.42), (-0.6, 0.86, 0.86), (-0.2, 1.0, 1.0), (0.25, 0.86, 0.86), (0.9, 0.4, 0.4),
+                                       (1.6, 0.05, 0.05)], 12))                                 # a drop, its tail up the y axis
         self.soft = Material("glow", base_color_tex=halo, **light)
         self.band = Material("band", **light)
         self.haze = Material("dust", base_color_tex=dust, alpha_mode="blend", roughness=1.0, double_sided=True, casts_shadow=False)
         self.scrap = Material("scrap", roughness=0.35, casts_shadow=False)
+        self.card_stock = Material("card", roughness=0.8, double_sided=True)
+
+    @staticmethod
+    def tint(colour) -> tuple:
+        return (*(srgb_to_linear(c) for c in colour), 1.0)
 
     def release(self) -> None:
         super().release()

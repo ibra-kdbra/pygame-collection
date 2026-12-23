@@ -242,3 +242,36 @@ def test_only_the_audio_manager_starts_channels():
         if path.name == "audio.py" and path.parent.name == "core":
             continue
         assert not bad.search(path.read_text(encoding="utf-8")), f"{path.relative_to(root)} starts a channel itself"
+
+
+# ---------------------------------------------------------------- loops made on a thread
+def test_a_loop_made_on_a_thread_stays_silent_until_it_is_ready(watched_mixer):
+    import threading
+    import time
+
+    audio = _audio()
+    go = threading.Event()
+
+    def hum(rate):
+        go.wait(10)
+        return np.full((rate, 2), 0.1, np.float32)
+
+    def broken(rate):
+        raise ValueError("no such sound")
+
+    audio.prepare_loops({"broken": broken, "hum": hum})
+    audio.prepare_loops({"hum": broken})                   # already being made: the first recipe stands
+    for _ in range(3):
+        audio.loop("hum", hum, 0.5)
+        audio.update(1 / 60)
+    assert not audio.loops_playing()
+    go.set()
+    until = time.monotonic() + 10
+    while not audio.loops_playing() and time.monotonic() < until:
+        audio.loop("broken", broken, 0.5)                  # one that can't be made only silences itself
+        audio.loop("hum", hum, 0.5)
+        time.sleep(0.002)
+    assert audio.loops_playing() == ["hum"]
+    audio.update(1 / 60)
+    audio.update(1 / 60)                                   # not asked for any more: it fades out
+    assert not audio.loops_playing()

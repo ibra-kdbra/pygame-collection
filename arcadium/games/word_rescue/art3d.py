@@ -26,11 +26,13 @@ BOOK = (-3.72, -2.62)              # the middle of the page's floor: x, and the 
 KEY = (-0.5, 0.78, 0.62)           # towards the desk lamp, the main light
 
 
-def camera(aspect: float = 16 / 9) -> Camera:
-    """The view. A screen narrower than 16:9 sees the whole width with more above and below it."""
+def camera(aspect: float = 16 / 9, close: float = 1.0, about=(0.0, 0.0)) -> Camera:
+    """The view. A screen narrower than 16:9 sees the whole width with more above and below it. ``close`` is how many
+    times nearer it comes to the point ``about`` of the explorer's plane, which stays where it is on the screen."""
     half = max(VIEW_H / 2, VIEW_W / 2 / aspect)
-    return Camera(position=(0.0, CAM_Y, CAM_DIST), target=(0.0, CAM_Y, 0.0), fov=math.degrees(2 * math.atan(half / CAM_DIST)),
-                  near=4.0, far=60.0, shift=(0.0, -CAM_Y / half))
+    away = 1.0 - close
+    return Camera(position=(0.0, CAM_Y, CAM_DIST), target=(0.0, CAM_Y, 0.0), fov=math.degrees(2 * math.atan(half / CAM_DIST / close)),
+                  near=4.0, far=60.0, shift=(-about[0] / (half * aspect) * away, -CAM_Y / half * close - about[1] / half * away))
 
 
 def project(x: float, y: float, z: float) -> tuple[float, float]:
@@ -135,17 +137,22 @@ class Book:
         return [PointLight((BOOK[0] + x, BOOK[1] + y, z), col, power, reach)
                 for x, y, z, col, power, reach in self.pages[name]["page"].place.glow]
 
+    def shine(self, name: str, k: float) -> None:
+        """How bright a page's own flames, lamps and stars are (1 as printed)."""
+        self.pages[name]["lit"].emissive_strength = 0.9 * k
+
     def parts(self, name: str) -> list:
         """Everything of a page (and of the book) that can go to the GPU ahead of time."""
         p = self.pages[name]
         out = [self.fibre, self.back, self.floor, self.block, self.cover, p["ink"], p["back"].base_color_tex, p["floor"].base_color_tex]
         return out + [m for _layer, a, b in p["layers"] for m in (a, b) if m is not None]
 
-    def draw(self, r, name: str, up: float = 1.0, turning=None) -> None:
+    def draw(self, r, name: str, up: float = 1.0, turning=None, stir=None) -> None:
         """Draw the book open at a place; ``up`` folds its layers flat (0) or stands them up (1), one after another.
 
         ``turning`` is (the place before, how far 0..1) while a leaf is on its way over: it swings up from the floor
         with the last floor on its top and the next back page underneath, and leaves the next floor lying there.
+        ``stir(layer's name)`` gives a layer a movement of its own: a matrix about the middle of its foot, or None.
         """
         p = self.pages[name]
         at = m3.translate(*BOOK, 0.0)
@@ -166,7 +173,7 @@ class Book:
             upright = hinge @ m3.rotate_x(math.pi / 2 - a) @ m3.scale(1, long * deep / TALL, 1)
             p["leaf"].emissive_strength = 0.3 * math.sin(math.pi * k)     # the lamp shines through a raised leaf
             r.draw(self.back, p["leaf"], upright)
-        self._hung(r, p, upright, up)
+        self._hung(r, p, upright, up, stir)
         standing = [q for q in p["layers"] if not q[0].hung]
         for i, (layer, plain, lit) in enumerate(standing):
             k = _stand(up, i, len(standing))
@@ -175,14 +182,17 @@ class Book:
             m = at @ m3.translate(0, 0.004, layer.z)
             if k != 1.0:
                 m = m @ m3.rotate_x(-(1 - k) * 1.1) @ m3.scale(1, k, 1)
-            self._layer(r, p, plain, lit, m)
+            own = stir(layer.name) if stir is not None else None
+            self._layer(r, p, plain, lit, m if own is None else m @ own)
 
-    def _hung(self, r, p, upright, up: float) -> None:
+    def _hung(self, r, p, upright, up: float, stir=None) -> None:
         """What hangs in front of a back page: pressed flat against it when the page is folded."""
         k = max(0.04, min(1.0, up))
         for layer, plain, lit in p["layers"]:
             if layer.hung:
-                self._layer(r, p, plain, lit, upright @ m3.translate(0, 0.004, 0.004 + (layer.z - BACK - 0.004) * k) @ m3.scale(1, 1, k))
+                own = stir(layer.name) if stir is not None else None
+                m = upright @ m3.translate(0, 0.004, 0.004 + (layer.z - BACK - 0.004) * k) @ m3.scale(1, 1, k)
+                self._layer(r, p, plain, lit, m if own is None else m @ own)
 
     @staticmethod
     def _layer(r, p, plain, lit, m) -> None:

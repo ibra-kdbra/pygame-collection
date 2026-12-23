@@ -4,11 +4,14 @@
     python tools/word_rescue_shots.py --size 2560x1440 --out shots
     python tools/word_rescue_shots.py --headless           # offscreen (for checking the tool)
     python tools/word_rescue_shots.py --only leaf,rise     # just these; the sheet uses what is already in OUT
+    python tools/word_rescue_shots.py --feel               # the Feel phase's moments instead (feel.png)
 
 The game is the real one, playing real words: a page of each subject at a different moment (the first letters, a word
 found, a balloon popping, the net, a hint, the last balloon), the leaf going over, the next page standing up, a key
 chosen with the arrows on a long word, and the results. In a window it plays two seconds at each and prints the
-frame rate, with the longest frame while a page turns. Uses a fresh save folder inside OUT, so your own progress is
+frame rate, with the longest frame while a page turns. ``--feel`` stages the moments the motion and effects are for: a
+letter struck, one flying off to burst a balloon, the burst, a hint, the last balloon, the hat thrown up by the net, a
+word solved, the paper changing. Uses a fresh save folder inside OUT, so your own progress is
 never touched.
 """
 
@@ -24,6 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("animals", "space", "food", "nature", "home", "travel", "leaf", "rise", "arrows", "results")
+FEEL = ("strike", "shot", "burst", "glint", "last", "hat", "cheer", "paper")
 STEP = 1 / 20
 
 
@@ -32,13 +36,15 @@ def main(argv=None) -> int:
     p.add_argument("--size", default="1920x1080", help="window size, WxH")
     p.add_argument("--out", default="word-rescue-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
-    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else NAMES
-    unknown = set(only) - set(NAMES)
+    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "places.png")
+    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
+    unknown = set(only) - set(names)
     if unknown:
-        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(NAMES)})")
+        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(names)})")
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     os.environ["ARCADIUM_SAVE_DIR"] = str(out / "save")
@@ -65,10 +71,10 @@ def main(argv=None) -> int:
         shot = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
         pygame.image.save(shot, str(out / f"{name}.png"))
         print(f"{name}: {stage.rate()}saved {out / f'{name}.png'} ({time.perf_counter() - t0:.0f} s)", flush=True)
-    done = [out / f"{n}.png" for n in NAMES]
+    done = [out / f"{n}.png" for n in names]
     if all(f.exists() for f in done):
-        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "places.png")
-        print(f"sheet: {out / 'places.png'}")
+        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
+        print(f"sheet: {out / sheet}")
     return 0
 
 
@@ -112,6 +118,17 @@ class Stager:
         r.render = lambda _frame: None
         self.app.step(max(1, round(seconds / STEP)), STEP)
         del r.render
+
+    def frames(self, n: int) -> None:
+        """Exactly ``n`` frames on, the last one drawn: for moments that are over in a blink."""
+        self.app.toasts.items.clear()
+        if self.headless and n > 1:
+            r = self.g.view.r
+            r.render = lambda _frame: None
+            self.app.step(n - 1)
+            del r.render
+            n = 1
+        self.app.step(n)
 
     def until(self, met) -> None:
         """Play on until ``met()``, keeping the longest frame."""
@@ -227,6 +244,78 @@ class Stager:
             self.app.step(1, STEP)
         self.run(1.7)
         self.finish()
+
+    # ------------------------------------------------------------------ the feel of it
+    def _next(self, there: bool) -> str:
+        """A letter that is in the word, or one that isn't."""
+        g = self.g
+        return next(c for c in "ERSTNLIAOCDUGMHPBYFKWVXZJQ" if (c in g.letters) == there and c not in g.revealed | g.wrong)
+
+    def strike(self) -> None:
+        """A letter found: its bar at the paper, its tile starting to turn."""
+        self.open("Home", 5)
+        self.right(2)
+        self.run(0.8)
+        self.g.guess(self._next(True))
+        self.frames(6)
+
+    def shot(self) -> None:
+        """One that isn't there flies off towards a balloon."""
+        self.open("Travel", 3)
+        self.right(1)
+        self.run(0.8)
+        self.g.guess(self._next(False))
+        self.frames(4)
+
+    def burst(self) -> None:
+        """The balloon goes."""
+        self.open("Nature", 5)
+        self.right(1)
+        self.run(0.8)
+        self.g.guess(self._next(False))
+        self.frames(11)
+
+    def glint(self) -> None:
+        """A hint on its way from the lamp to its tile."""
+        self.open("Space", 5)
+        self.right(1)
+        self.run(0.8)
+        self.g.use_hint()
+        self.frames(10)
+
+    def last(self) -> None:
+        """One balloon left."""
+        self.open("Animals", 8)
+        self.right(2)
+        self.wrong(self.g.cap - 1)
+        self.run(1.2)                                       # till the scraps are down
+        beads = self.g.view.fx3d.beads
+        self.until(lambda: not len(beads.alive))
+        self.until(lambda: len(beads.alive))                # and the next drops of sweat fly
+        self.frames(12)
+
+    def hat(self) -> None:
+        """In the net, and the hat still in the air."""
+        self.open("Food", 5)
+        self.right(2)
+        self.wrong(self.g.cap)
+        self.until(lambda: self.g.landed)
+        self.frames(14)
+
+    def cheer(self) -> None:
+        """A word solved without a wrong letter."""
+        self.open("Home", 11)
+        self.right(len(set(self.g.letters)) - 1)
+        self.run(0.4)
+        self.right(1)
+        self.until(lambda: self.g.state_t > 0.38)
+        self.frames(6)
+
+    def paper(self) -> None:
+        """The old sheet whisked away and the leaf in the air."""
+        self._turn()
+        self.until(lambda: self.g.view.feed < 0.2)
+        self.frames(4)
 
 
 def _sheet(pygame, shots, path, cols: int = 2) -> None:

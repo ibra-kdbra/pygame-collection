@@ -1,7 +1,7 @@
 # Word Rescue remake
 
-**Phase 2 (Rebuild) is ready for review** (see [Rebuild](#phase-2-rebuild) at the
-end). Phase 1 (Direction) is approved. This is the fifth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
+**Phase 3 (Feel) is ready for review** (see [Feel](#phase-3-feel) at the end).
+Phases 1 (Direction) and 2 (Rebuild) are approved. This is the fifth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md) and
 [Spectre Hunter](spectre-hunter.md). See [ENGINE.md](../ENGINE.md) for how every
 remake runs.
@@ -292,8 +292,127 @@ New tests, in `tests/test_word_rescue_3d.py`:
 
 ### Left for later phases
 
-- **Feel:** sound made for the typewriter, the paper, the balloons and each place;
-  more motion in the explorer and the pages; camera and gamepad rumble.
 - **Interface:** the full HUD with motion, start and end panels, results, the
   launcher's cover, and two thumbs typing at once on a touch screen.
 - **Playtest:** how hard the words are, how long a run lasts, and how soon they repeat.
+
+## Phase 3: Feel
+
+![Eight moments: a letter struck, one flying off to burst a balloon, the burst, a hint on its way to its tile, the last balloon, the hat thrown up by the net, a word solved, and the leaf and the paper changing](media/word-rescue-feel.jpg)
+
+### Sound
+
+Both windows get the new sound, made in code (`games/word_rescue/sound.py`). It is
+tuned to the key of the game's music.
+
+- **Six places, six airs.** Each fades into the next as the page turns:
+
+  | Place | All the time | Now and then, far off |
+  |---|---|---|
+  | Animals | Warm wind over dry grass, insects in it | An elephant, a hoopoe |
+  | Space | A low hum, and light that nearly rings | Mission control, a falling star |
+  | Food | A summer afternoon and a bee going round | Two glasses, a bottle opened |
+  | Nature | Water over stones, leaves above it | A cuckoo, a woodpecker |
+  | Home | A fire, and the clock on the mantel | The cat's purr, the clock striking |
+  | Travel | Small waves on a quay, a ship on her ropes | A gull, a ship's horn |
+
+- **The typewriter:** every key strikes, no two quite alike, and one that isn't in the
+  word lands with a dull clunk. A tile knocks as it comes round, a note higher for each
+  letter found. A solved word runs up the keys and rings the typewriter's bell, and the
+  carriage runs back for the next one.
+- **Paper:** the scenery folds flat card by card, the leaf goes over and slaps down,
+  and the next place springs open.
+- **Balloons:** they squeak just before they burst, and the ropes creak as they take
+  the weight. With one left, a heart beats until the word is over.
+- **The fall:** a slide whistle, a thump and a twang from the net, the hat landing, and
+  three notes for the life.
+
+### The explorer
+
+- **It watches.** Its head turns to the tile that comes round, the balloon that bursts,
+  and the key you are about to press. It blinks.
+- **It reacts:** a smile at a letter found, eyes shut and legs pulled up at a bang,
+  beads of sweat on the last balloon.
+- **A word solved:** it twirls, then takes a hand off its rope and waves.
+- **The fall:** its hat stays behind in the air. The net squashes it, throws the hat up,
+  and the hat comes down where it belongs.
+
+### The balloons, the typewriter and the pages
+
+- **A burst** jerks the explorer, blows the other balloons aside, and leaves a string to
+  fall. Each balloon lost still lowers the explorer, the last ones most.
+- **Type bars** swing up from the basket and strike the paper. The carriage steps along
+  with each letter and runs back for the next word.
+- **The paper** changes with every word: the old sheet is whisked away and the next one
+  rolls in.
+- **Tiles** swing a little past their letter and back. They rattle at a wrong letter,
+  and a solved word jumps, one letter after another.
+- **The pages are alive:** trees and reeds sway, the ship rides at her moorings, the cat
+  breathes, the fire flickers, the lighthouse turns. A butterfly, a bee or two gulls fly
+  over four of the pages, and a star falls in space. A burst or a fall makes the whole
+  page quiver.
+
+### Camera
+
+- **Endings:** it leans in by 3% on a rescue and 4% on a fall.
+- **Knocks:** the net and the leaf coming down knock it; a burst only nudges it.
+- **Never while you type:** it is back, to within a few pixels, before a letter counts
+  again, so a click lands where it is aimed. A test holds it to that.
+- **Reduced motion:** no knocks and no leaning in. The explorer, the balloons, the pages
+  and the paper hold still too. Tiles still turn over, and sparks still fly.
+
+### Effects in the 3D world
+
+`games/word_rescue/effects3d.py` and `life3d.py`.
+
+| Moment | Effect |
+|---|---|
+| A letter found | A green spark flies from its key to each of its tiles, which glint as they come round |
+| A letter that isn't there | A red spark flies from its key to the balloon it bursts, and the key puffs |
+| A balloon bursting | Scraps of its rubber, a ring and a flash in its colour |
+| A hint | The bulb lights, and a golden spark carries the letter to its tile |
+| The last balloon | Beads of sweat |
+| The net | Dust, and a little more where the hat lands |
+| A word solved | Confetti over the book and the typewriter and a golden light; without a wrong letter, two rings and a shower of sparks as well |
+| A life won back | A pink spark flies up to the hearts |
+| The leaf lying down | Dust from its edges |
+| The air of each page | Seeds, stars, crumbs, pollen and spray, embers, the sun on the waves |
+
+The Particles setting thins all of this. The sparks that fly from the keys, the rings
+and the flashes stay, because they tell you what happened.
+
+### Gamepad rumble
+
+- **Typing:** a tick for a letter found, a duller one for a wrong one, a faint one for a
+  key already used.
+- **The world:** a bang for a balloon, a thud for the net, a long soft one for a word
+  solved, a short one for a hint, and taps for the leaf and the hat landing.
+
+### Two faults mended
+
+- **The explorer had a bald patch** between its hair and its fringe. The hat always hid
+  it until now.
+- **Loops no longer hold the game up.** All seven take about a second to make on the
+  development machine. They are now made on a background thread, the first place first,
+  and each stays silent until it is ready.
+
+### Fairness
+
+No rule or number changed. Sound, rumble, camera and effects use their own random
+numbers, so a daily challenge deals the same words in both windows. Tests check it.
+
+### Performance
+
+- **CPU work:** about half a millisecond more a frame than the Rebuild, on the
+  development machine.
+- **Draws:** up to about 170 things in view.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The loops are tested for seams,
+  level and offset, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/word_rescue_shots.py --feel` stages
+the moments above and saves the sheet at the top of this section.
