@@ -304,6 +304,19 @@ Progress is recorded below as each phase lands.
   - New for every game: `Audio.prepare_loops` makes looping sounds on a background thread, and `Loop` in `core/loopsynth.py` builds seamless ones (moved out of Spectre Hunter).
 
   Tests: `tests/test_word_rescue_3d.py`, `tests/test_audio.py`. Screenshots of the moments: `python tools/word_rescue_shots.py --feel`.
+- **Word Rescue, phase 4 (Interface)** ([remakes/word-rescue.md](remakes/word-rescue.md#phase-4-interface)):
+  - an animated HUD (`games/word_rescue/hud3d.py`):
+    - hearts break and mend, and the last one beats;
+    - a word's points add up on the paper, then fly to the score;
+    - a mistake shows what it took off the word;
+    - a new level is announced with what it changes;
+    - hints show their key for the device in use;
+  - a start panel, and an end panel with how near the word was, a tip, and the words saved;
+  - every finger types on a touch screen, in both windows;
+  - engine-rendered cover art for the launcher (`arcadium/assets/covers/word_rescue.jpg`);
+  - shared: `kit.broken_heart`, moved out of Spectre Hunter.
+
+  Tests: `tests/test_word_rescue_3d.py`. Screenshots of the moments: `python tools/word_rescue_shots.py --interface`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

@@ -153,6 +153,21 @@ def pill(c, icons, x, y, w, h, label, *, icon=None, primary=False, focus=0.0, ho
         focus_ring(c, x, y, w2, h2, h2 / 2, focus)
 
 
+def broken_heart(c, icons, x, y, size, k: float, color, still: bool = False) -> None:
+    """A life lost, ``k`` going 0 to 1: the heart flares white, then falls away in two halves (or just fades)."""
+    k = max(0.0, min(1.0, k))
+    ink = (*mix((255, 255, 255), color, min(1.0, k / 0.25)), int(255 * (1 - k) ** 1.2))
+    if still:
+        icons.draw(c, "heart", x, y, size, ink)
+        return
+    part, drop = 3 + 16 * k, 46 * k * k - 10 * k
+    for way in (-1, 1):
+        cx = x + way * part
+        with c.clip(cx - size if way < 0 else cx, y + drop - size, size, size * 2):
+            icons.draw(c, "heart", cx, y + drop, size, ink)
+    c.glow(x, y, 50, (*color[:3], int(150 * max(0.0, 1 - k * 2.5))))
+
+
 def chevron(c, cx, cy, size, direction: int, color=TEXT, width=3.2) -> None:
     """A small arrowhead pointing left (-1) or right (+1)."""
     d = size * 0.3 * direction

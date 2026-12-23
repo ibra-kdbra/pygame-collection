@@ -173,9 +173,20 @@ def pick(mode: str, solved: int, used: set[str], rng) -> tuple[str, str]:
 LEVELS = ("Warm-up", "Easy", "Steady", "Tricky", "Hard", "Expert")
 
 
+def level(solved: int) -> int:
+    """Which difficulty band the next word comes from (an index into ``LEVELS``)."""
+    return min(len(LEVELS) - 1, int(target_level(solved) * len(LEVELS)))
+
+
 def level_label(solved: int) -> str:
     """Name of the difficulty band the next word comes from."""
-    return LEVELS[min(len(LEVELS) - 1, int(target_level(solved) * len(LEVELS)))]
+    return LEVELS[level(solved)]
+
+
+@lru_cache(maxsize=1)
+def level_starts() -> tuple[int, ...]:
+    """How many words have been solved when each level begins."""
+    return tuple(next(n for n in range(100) if level(n) >= i) for i in range(len(LEVELS)))
 
 
 def balloons_for(solved: int) -> int:

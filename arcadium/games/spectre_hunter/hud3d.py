@@ -374,7 +374,7 @@ class Hud:
             if i >= p.hp:
                 self.icons.draw(c, "heart_outline", hx, HEART_Y, size, kit.FAINT)
                 if i in self.broke:
-                    self._broken(c, hx, HEART_Y, size, min(1.0, self.broke[i] / 0.8))
+                    kit.broken_heart(c, self.icons, hx, HEART_Y, size, self.broke[i] / 0.8, RED, still=g.reduced_motion)
                 continue
             if i in self.mended:                                     # pops back in with a glow
                 k = min(1.0, self.mended[i] / 0.6)
@@ -393,20 +393,6 @@ class Hud:
             full = 0.0 if radiant or k < 0.8 else 0.5 + 0.5 * math.sin(self.t * 9)      # nearly there: it shimmers
             c.glow(OIL_X + OIL_W * k, OIL_Y, 20 + 8 * full, (*colour, int(80 + 80 * full)))
             c.rect(OIL_X, OIL_Y - 5, max(10.0, OIL_W * k), 10, kit.mix(colour, (255, 255, 255), 0.35 * full), radius=5)
-
-    def _broken(self, c, x: float, y: float, size: float, k: float) -> None:
-        """A heart lost: it flares white, then falls away in two halves."""
-        a = int(255 * (1 - k) ** 1.2)
-        colour = kit.mix((255, 255, 255), RED, min(1.0, k / 0.25))
-        if self.game.reduced_motion:
-            self.icons.draw(c, "heart", x, y, size, (*colour, a))
-            return
-        part, drop = 3 + 16 * k, 46 * k * k - 10 * k
-        for way in (-1, 1):
-            cx = x + way * part
-            with c.clip(cx - size if way < 0 else cx, y + drop - size, size, size * 2):
-                self.icons.draw(c, "heart", cx, y + drop, size, (*colour, a))
-        c.glow(x, y, 50, (*RED, int(150 * max(0.0, 1 - k * 2.5))))
 
     def _motes(self, c, W: float) -> None:
         """Motes flying to where they count: the tally in Story, the lantern in Endless."""

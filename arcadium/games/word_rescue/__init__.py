@@ -4,11 +4,12 @@ import math
 
 import pygame
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ...gfx.text import vtext
 from ..base import Achievement, GameInfo
 from .words import MODES
 
+COVER = covers.path("word_rescue")
 _COLORS = [theme.RED, theme.ORANGE, theme.AMBER, theme.GREEN, theme.CYAN, theme.VIOLET]
 _OFFSETS = [(-0.9, 0.3), (0.0, -0.1), (0.9, 0.3), (-0.45, 1.05), (0.45, 1.05), (0.0, 0.55)]
 _WORD = "STAR"
@@ -25,6 +26,16 @@ def _ease(x):
 
 
 def thumbnail(surf, t):
+    """The cover art drifting slowly; the drawing below if it is missing (``tools/word_rescue_shots.py --cover`` renders
+    it)."""
+    art = covers.scaled(COVER, surf.get_size())
+    if art is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art, t)
+
+
+def _drawn(surf, t):
+    """Hand-drawn preview: the balloons popping one by one as a word is found."""
     w, h = surf.get_size()
     t = t % _LOOP
     surf.blit(draw.vgradient((w, h), (40, 30, 96), (255, 150, 118)), (0, 0))
@@ -125,14 +136,14 @@ INFO = GameInfo(
     title="Word Rescue",
     tagline="Guess the word before the balloons pop.",
     description="A little explorer floats on balloons. Guess the hidden word letter by letter: every wrong letter "
-                "pops one, and with none left he drifts down to the net and you lose a life. Perfect words win a life "
+                "pops one, and with none left it drops into the net and you lose a life. Perfect words win a life "
                 "back. Words get trickier (rarer letters, fewer clues) and balloons fewer as you go. Pick a category "
                 "or mix them all.",
     category="puzzle",
     post_fx={'bloom': 0.3, 'threshold': 0.88, 'white': 0.05},
     daily=True,
     entry="game:WordRescue",
-    controls=[("A-Z", "Guess a letter"), ("Click / Tap", "Press an on-screen key"), ("Arrows + Enter", "Move and pick a key"),
+    controls=[("A-Z", "Guess a letter"), ("Click / Tap", "Press a key on the screen"), ("Arrows + Enter", "Move and pick a key"),
               ("Tab", "Use a hint"), ("Esc", "Pause")],
     color=theme.ORANGE,
     thumbnail=thumbnail,

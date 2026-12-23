@@ -12,7 +12,7 @@ import random
 import pygame
 
 from ...config import HEIGHT, WIDTH
-from ...core.input import PAD_A, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, PAD_Y
+from ...core.input import PAD_A, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, PAD_Y, Input
 from ...core.tween import approach, clamp, damp, out_back
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
@@ -41,8 +41,12 @@ MAX_HINTS = 2
 # how a gamepad shakes at each moment: the heavy motor, the light one, and for how long (ms)
 RUMBLE = {
     "right": (0.0, 0.28, 45), "wrong": (0.3, 0.0, 55), "spent": (0.0, 0.12, 30), "pop": (0.45, 0.65, 110),
-    "land": (0.75, 0.3, 190), "solved": (0.2, 0.5, 320), "hint": (0.0, 0.35, 120), "page": (0.12, 0.0, 70), "hat": (0.0, 0.15, 40),
+    "land": (0.75, 0.3, 190), "solved": (0.2, 0.5, 320), "hint": (0.0, 0.35, 120), "refused": (0.0, 0.12, 30), "page": (0.12, 0.0, 70),
+    "hat": (0.0, 0.15, 40),
 }
+CLEAN_SHEET = 60                    # points for a word without a wrong letter
+SKIP_AFTER = 0.9                    # seconds the end of a run shows before a press goes on to the results
+VOWELS, RARE = "AEIOU", "JKQVXZ"
 SLOT = [(-60, -18), (0, -42), (60, -18), (-30, 22), (30, 22), (0, -4)]   # balloon offsets around the cluster centre
 DRAW_ORDER = [5, 3, 4, 0, 2, 1]
 
@@ -94,7 +98,9 @@ class WordRescue(GameScene):
         self.cap = BALLOONS            # wrong guesses this word allows
         self.perfect = 0
         self.perfect_run = 0           # consecutive words solved without a wrong letter
-        self.longest = 0
+        self.longest = ""              # the longest word saved
+        self.best_streak = 0
+        self.saved: list = []          # the words saved: (word, whether without a wrong letter)
         self.hints_total = 0
         self.guesses = 0
         self.hud_pop = 0.0
@@ -105,6 +111,9 @@ class WordRescue(GameScene):
         self.cursor = [1, 4]           # row, column; row 3 is the hint button
         self.key_press = {}
         self.key_shake = {}
+        self.taps: list = []           # where fingers have come down since the last frame, in the keys' pixels
+        self._saw_finger = False
+        self._echo = False             # this frame's click is only the system's copy of a finger
         self.slot_pop: list[float] = []
         self._new_word(first=True)
         self._make_sounds()
@@ -263,15 +272,18 @@ class WordRescue(GameScene):
     def hints_left(self) -> int:
         return MAX_HINTS - self.hints_used
 
-    def _value(self) -> int:
-        """Points for solving this word now: balloons kept and a clean sheet count most, length barely."""
-        if self.state == "lose":
-            return 0
+    def worth(self) -> list:
+        """What solving this word now would bring, part by part: balloons kept and a clean sheet count most, length
+        barely. However many hints a word took, it is worth something."""
         kept = round(180 * self.alive / self.cap)
-        base = 40 + 8 * len(self.word) + kept - HINT_COST * self.hints_used
-        level = int(40 * words.target_level(self.words_solved))
-        clean = 60 if self.wrong_count == 0 else 0
-        return max(30, base) + level + clean + 15 * min(self.streak, 10)
+        hints = HINT_COST * self.hints_used
+        word = max(40 + 8 * len(self.word), 30 + hints - kept)
+        return [("Word", word), ("Balloons", kept), ("No misses", CLEAN_SHEET if self.wrong_count == 0 else 0),
+                ("Streak", 15 * min(self.streak, 10)), ("Level", int(40 * words.target_level(self.words_solved))), ("Hints", -hints)]
+
+    def _value(self) -> int:
+        """Points for solving this word now."""
+        return 0 if self.state == "lose" else sum(points for _name, points in self.worth())
 
     def _unrevealed(self) -> list[str]:
         return sorted({c for c in self.letters if c not in self.revealed})
@@ -400,12 +412,15 @@ class WordRescue(GameScene):
         self.state = "win"
         self.state_t = 0.0
         self.expression = "happy"
+        parts = [(name, points) for name, points in self.worth() if points]
         gain = self._value()
         self.score += gain
         self.hud_pop = 1.0
         self.words_solved += 1
         self.streak += 1
-        self.longest = max(self.longest, len(self.word))
+        self.best_streak = max(self.best_streak, self.streak)
+        self.longest = max(self.longest, self.word, key=len)
+        self.saved.append((self.word, self.wrong_count == 0))
         self.unlock("first_word")
         if self.words_solved >= 8:
             self.unlock("streak_8")
@@ -426,7 +441,7 @@ class WordRescue(GameScene):
         for i in range(n):
             x, y = self._slot_center(i)
             self.particles.sparks(x, y - 10, theme.AMBER, 6, direction=270, spread=70)
-        if not self._tell("solved", gain=gain, won_back=won_back):
+        if not self._tell("solved", gain=gain, parts=parts, won_back=won_back):
             self.floaters.add(KB_CENTER, 207, f"+{gain}", theme.AMBER, 22, 1.3, 0)
             if won_back:
                 self.floaters.add(360, 100, "+1 life", theme.GREEN, 16, 1.6, 8)
@@ -436,18 +451,32 @@ class WordRescue(GameScene):
         if won_back:
             self.hear("wr_life", PANEL.x + CX, 0.7, after=0.95)
 
+    def ending(self) -> tuple[str, str]:
+        """How near a lost word was, and a word on how to do better."""
+        hidden = self._unrevealed()
+        title = {1: "One letter short", 2: "So close"}.get(len(hidden), "Out of balloons" if self.lives > 0 else "Out of lives")
+        if self.hints_left and len(hidden) > 1:
+            return title, "You still had two hints." if self.hints_left == 2 else "You still had a hint."
+        if any(c in VOWELS for c in hidden):
+            return title, "Try the vowels first."
+        rare = next((c for c in hidden if c in RARE), None)
+        if rare:
+            return title, f"It hid a rare letter: {rare}."
+        return title, "Picture the whole word before the last letter." if len(hidden) == 1 else "Start with E, A, R, I, O and T."
+
     def _end_run(self):
         self.state = "over"
         self.missed_show = True
-        stats = [("Words", self.words_solved), ("Longest", self.longest or "-"), ("Hints", self.hints_total),
-                 ("Perfect", self.perfect)]
-        self.game_over(self.score, title="Out of lives", subtitle=f"The word was {self.word.upper()}", stats=stats,
-                       delay=0.6)
+        title, tip = self.ending()
+        stats = [("Words", self.words_solved), ("Perfect", self.perfect), ("Best streak", self.best_streak),
+                 ("Longest", self.longest.capitalize() or "-")]
+        self.game_over(self.score, title=title, subtitle=f"The word was {self.word.upper()}. {tip}", stats=stats,
+                       delay=0.6 if self.view is None else 1.4)         # the engine window looks back on the run first
 
     def use_hint(self):
         if not self.can_hint():
             self.audio.play("error", 0.3, pitch=1.3, cooldown=0.1)
-            self.feel("spent")
+            self._tell("refused", why="One letter left: this one is yours" if self.hints_left else "No hints left for this word")
             return
         letter = random.Random(self.seed - self.dealt * 8 - self.hints_used).choice(self._unrevealed())
         self.hints_used += 1
@@ -479,6 +508,18 @@ class WordRescue(GameScene):
         return CX + sway, self.top_v - 14
 
     # ------------------------------------------------------------------ input
+    def handle(self, e):
+        """Every finger types, however many are down; the mouse press the system makes of the first one is not needed then."""
+        if e.type == pygame.FINGERDOWN:
+            self._saw_finger = True
+            w, h = self.view_size
+            self.taps.append(Input.finger_pos(e) if self.view is None else self.view.pick((e.x * w, e.y * h)))
+        elif e.type == pygame.MOUSEBUTTONDOWN and getattr(e, "touch", False) and self._saw_finger:
+            self._echo = True
+
+    def resume(self):
+        self.taps.clear()
+
     @property
     def pointer(self) -> tuple[float, float]:
         """Where the pointer is, in the pixels the keys' areas are in."""
@@ -527,7 +568,16 @@ class WordRescue(GameScene):
 
     def _handle_input(self):
         inp = self.input
-        if self.state not in ("play",):
+        taps, self.taps = self.taps, []
+        if inp.clicked(1) and not self._echo:
+            taps.append(self.pointer)
+        self._echo = False
+        if inp.consumed:
+            return
+        if self.view is not None and any(self.view.hud.on_pause(self.view.pick_ui(*p)) for p in taps):
+            self.app.auto_pause()
+            return
+        if self.state != "play":
             return
         for k in range(pygame.K_a, pygame.K_z + 1):
             if inp.key_pressed(k):
@@ -545,24 +595,43 @@ class WordRescue(GameScene):
                 self.use_hint()
             else:
                 self.guess(ROWS[r][c])
-        if inp.clicked(1):
-            ch = self._key_at(self.pointer)
-            if ch:
-                for r, row in enumerate(ROWS):
-                    if ch in row:
-                        self.cursor = [r, row.index(ch)]
-                self.guess(ch)
-            elif self.hint_rect.collidepoint(self.pointer):
-                self.use_hint()
+        for p in taps:
+            self._press(p)
+
+    def _press(self, p) -> None:
+        """A click or a finger at ``p``, in the pixels the keys' areas are in."""
+        ch = self._key_at(p)
+        if self.view is not None:
+            self.view.hud.tap(self.view.pick_ui(*p))
+        if ch:
+            for r, row in enumerate(ROWS):
+                if ch in row:
+                    self.cursor = [r, row.index(ch)]
+            self.guess(ch)
+        elif self.hint_rect.collidepoint(p):
+            self.use_hint()
+
+    def _seen_enough(self) -> bool:
+        """In the engine window a press skips the last look back at the run, once there has been time to read it."""
+        if self.view is None or self.lives > 0 or self.view.hud.end_t < SKIP_AFTER or not self.input.any_pressed():
+            return False
+        self.input.consume()
+        if not self.over:
+            self._end_run()
+        self._results_delay = 0.0
+        return True
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
         self.backdrop.update(dt)
         if self.view is not None and not self.view.loaded:
+            self.taps.clear()
             return                          # the desk is still being laid: nothing moves until it shows
         self.state_t += dt
         self._sounds(dt)
+        if self._seen_enough():
+            return
         self._handle_input()
         for c in self.clouds:
             c[0] += c[2] * dt
