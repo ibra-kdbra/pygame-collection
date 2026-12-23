@@ -819,7 +819,7 @@ class SpectreView:
             else:
                 self.put(cast.omen(at, floor, top, 22 / M, min(1.0, age / 0.9)))
         if e.state == "reappear":
-            self.put(cast.sweep(left, right, floor, 1 if e.side < 0 else -1, t, 0.6 + 0.4 * math.sin(e.t * 24)))
+            self.put(cast.sweep(left, right, self.world(0, e.lane)[1], 1 if e.side < 0 else -1, t, 0.6 + 0.4 * math.sin(e.t * 24)))
         fade = e.fade
         if e.inv > 0:
             fade *= 0.55 + 0.45 * math.sin(e.t * 40)
@@ -832,10 +832,10 @@ class SpectreView:
         kind, wind = "idle", 0.0
         if e.state in GATHER:
             kind, wind = "cast", min(1.0, e.st / GATHER[e.state])
-        elif e.state in ("reappear", "dashing"):
+        elif e.lean > 0:
             kind = "dash"
         boss = cast.bosses[e.kind_name]
-        self.put(boss.pose(kind, e.t, e.face, wind, float(e.flash > 0)), x, y, fade, self.flinch(e, 0.05))
+        self.put(boss.pose(kind, e.t, e.face, wind, float(e.flash > 0), _smooth(e.lean)), x, y, fade, self.flinch(e, 0.05))
         rim = boss.SPEC[e.kind_name]["rim"]
         self.put(cast.halo(x, y, 3.4 + 0.8 * wind, rim, (0.24 + 0.3 * wind) * fade, z=-1.2))
         self.light(x + e.face * 1.5, y + 1.6, 3.0, rim, (18.0 + 16.0 * wind) * fade, 10.0)

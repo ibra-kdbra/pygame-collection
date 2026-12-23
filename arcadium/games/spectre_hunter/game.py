@@ -9,7 +9,7 @@ import pygame
 
 from ...config import HEIGHT, WIDTH
 from ...core.input import Input
-from ...core.tilemap import Camera2D, TileMap
+from ...core.tilemap import EMPTY, Camera2D, TileMap
 from ...core.tween import clamp, damp, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_paragraph, draw_text, draw_vtext, fit_vtext
@@ -45,6 +45,8 @@ RUMBLE = {
     "slam": (0.2, 0.0, 90), "seal": (0.6, 0.3, 350), "awaken": (0.8, 0.5, 400), "rush": (0.5, 0.2, 300),
     "strike": (0.35, 0.1, 120), "crack": (0.3, 0.4, 90), "finale": (1.0, 1.0, 700), "won": (0.3, 0.5, 350),
 }
+
+ENDLESS_KILL = 5            # points for a spectre in Endless, where a metre and a mote are one each
 
 # what put the lantern out: the title it gets, and how to do better next time
 ENDINGS = {
@@ -110,6 +112,7 @@ class SpectreHunter(GameScene):
         self.boss = None
         self.diff = 1.0
         self.speed = 1.0
+        self.spawn_diff = 1.0               # how hard the place being built is (Endless)
         self.ended_by = ""                  # what last hurt the hunter (a key of ENDINGS)
         self.beat = 0                       # footfalls (or rungs) so far
         self._ear = random.Random(19)       # when a far-off sound is heard: never the game's own random numbers
@@ -315,6 +318,7 @@ class SpectreHunter(GameScene):
         c.up = inp.held("up") or "up" in bh
         c.down = inp.held("down") or "down" in bh
         c.jump_pressed = inp.pressed("up") or inp.pressed("action2") or "jump" in self.btn_pressed
+        c.hop = inp.pressed("action2") or "jump" in self.btn_pressed
         c.jump_held = inp.held("up") or inp.held("action2") or "jump" in bh
         c.fire_pressed = inp.pressed("action") or "fire" in self.btn_pressed or self.area_fire_pressed
         c.fire_held = inp.held("action") or "fire" in bh or self.area_fire
@@ -397,6 +401,7 @@ class SpectreHunter(GameScene):
         self.score = 0
         self.diff = 1.0
         self.speed = 1.0
+        self.spawn_diff = 1.0               # how hard the place being built is (Endless)
         floor_y = 0
         sx = 0
         gate = boss = None
@@ -487,8 +492,9 @@ class SpectreHunter(GameScene):
         self.stage_idx = None
         self.spec = None
         self.gen_col = 0
+        self.start_col = 0
         self.shifted = 0
-        self.chunks = 0
+        self.since_rest = 0                 # chunks since the last lantern
         self.last_chunk = -1
         self._place(L.ENDLESS_START, 0)
         self.gen_col = len(L.ENDLESS_START[0])
@@ -520,16 +526,19 @@ class SpectreHunter(GameScene):
                     mapped.append((L.ENTITIES[ch], c, r, ch))
         for c in range(col0, min(m.cols, col0 + w)):
             for r in range(m.rows):
-                if m.grid[r][c] == L.T_LADDER and m.get(c, r - 1) != L.T_LADDER:
-                    m.grid[r][c] = L.T_LADDER_TOP
+                L.cap_ladder(m, c, r)
                 if m.grid[r][c] == L.T_CRUMBLE:
                     self.crumble_cells.append((c, r))
-        dist = self.distance
+        # what lives here goes by where it is on the course, not by who got near it when: a daily is the same for all
+        dist = self._along(col0)
+        self.spawn_diff = L.endless_diff(dist)
         for kind, c, r, _ch in mapped:
             if kind == "slot":
-                if self.rng.random() > min(0.95, 0.6 + 0.08 * self.diff):
+                if self.rng.random() > min(0.95, 0.6 + 0.08 * self.spawn_diff):
                     continue
                 kind = {"w": "wisp", "b": "bat", "s": "shade", "p": "poltergeist"}[L.slot_kind(self.rng, dist)]
+            if kind == "heart" and self.rng.random() > L.heart_chance(dist):
+                continue
             if kind in L.GROUND_BOUND:
                 while r + 1 < m.rows and m.kind_at(c, r + 1) not in ("solid", "platform"):
                     r += 1
@@ -539,6 +548,7 @@ class SpectreHunter(GameScene):
                 self.player = A.Player(c * T + T / 2, (r + 1) * T)
                 self.checkpoint = (c * T + T / 2, (r + 1) * T)
                 self.start_x = self.player.cx
+                self.start_col = c
                 continue
             self._spawn(kind, c, r)
         self.decor += art.make_decor(m, self.theme, seed=col0 * 7 + self.shifted, c0=col0, c1=col0 + w)
@@ -552,17 +562,29 @@ class SpectreHunter(GameScene):
             return 0.0
         return max(0.0, (self.max_x - self.start_x) / T)
 
+    def _along(self, col: int) -> float:
+        """How far along the Endless course a column of the map is, in metres from the start."""
+        return max(0.0, col + self.shifted - self.start_col)
+
+    def spectre_dice(self) -> random.Random:
+        """A new spectre's own random numbers. In Endless they come from the course's, so in a daily every player meets
+        the same spectres, however they play."""
+        return random.Random((self.rng if self.endless else random).randrange(1 << 30))
+
     def _extend(self):
         m = self.m
         while self.gen_col * T - self.player.cx < 44 * T:
-            force_rest = self.chunks > 0 and self.chunks % 6 == 5
-            rows, idx = L.endless_chunk(self.rng, self.last_chunk, self.distance, force_rest)
+            at = self._along(self.gen_col)
+            self.since_rest += 1
+            force_rest = self.since_rest >= L.rest_every(at)
+            if force_rest:
+                self.since_rest = 0
+            rows, idx = L.endless_chunk(self.rng, self.last_chunk, at, force_rest)
             w = len(rows[0])
             if self.gen_col + w > m.cols:
                 self._shift(72)
             self._place(rows, self.gen_col)
             self.gen_col += w
-            self.chunks += 1
             self.last_chunk = idx
 
     def _shift(self, cols):
@@ -667,7 +689,7 @@ class SpectreHunter(GameScene):
         for e in self.enemies:
             if e.dead or id(e) in beam.hit:
                 continue
-            r = e.rect().inflate(24, 24)
+            r = e.shot_rect().inflate(12, 12)
             if r.clipline(p0, p1) and e.hurt(self, 3, 1 if math.cos(beam.ang) >= 0 else -1):
                 hit_any = True
                 beam.hit.add(id(e))
@@ -707,8 +729,7 @@ class SpectreHunter(GameScene):
         self.particles.burst(e.cx, e.cy, cols[0], 13, 0.9, colors=cols)
         for _ in range(e.motes):
             self.motes.append(A.Mote(e.cx, e.cy, True, random.uniform(-170, 170), random.uniform(-280, -60)))
-        if not self.endless:
-            self.floaters.add(e.cx, e.cy - 24, "+25", theme.AMBER, 15, 0.7)
+        self.floaters.add(e.cx, e.cy - 24, f"+{ENDLESS_KILL if self.endless else 25}", theme.AMBER, 15, 0.7)
 
     def boss_dying(self, boss):
         for s in self.eshots:
@@ -927,9 +948,13 @@ class SpectreHunter(GameScene):
     def pause_actions(self) -> list:
         return [] if self.endless else [("Choose a stage", "grid", self.choose_stage)]
 
+    def _endless_score(self) -> int:
+        """A point a metre, one a mote and a few a spectre."""
+        return int(self.distance) + self.motes_got + self.kills * ENDLESS_KILL
+
     def _finish_endless(self):
         dist = int(self.distance)
-        self.score = self.motes_got + dist
+        self.score = self._endless_score()
         title, tip = self.ending()
         self.game_over(self.score, won=False, title=title, subtitle=tip,
                        stats=[("Distance", f"{dist} m"), ("Motes", self.motes_got), ("Spectres", self.kills),
@@ -982,9 +1007,9 @@ class SpectreHunter(GameScene):
         if self.endless:
             self.max_x = max(self.max_x, p.cx)
             self._extend()
-            self.diff = min(5.0, 1.0 + self.distance / 110)
-            self.speed = 1.0 + min(0.6, (self.diff - 1) * 0.15)
-            self.score = self.motes_got + int(self.distance)
+            self.diff = L.endless_diff(self.distance)
+            self.speed = 1.0 + (self.diff - 1) * 0.15
+            self.score = self._endless_score()
             if self.distance >= 400:
                 self.unlock("far_run")
         else:
@@ -1014,12 +1039,25 @@ class SpectreHunter(GameScene):
             p.inv = 0.0
             self.hurt_player(1, p.cx, "fall")
             if not p.dead:
-                x, fy = p.safe
-                p.teleport(x, fy)
-                p.inv = 1.6
+                self._put_back()
                 self.audio.play("error", 0.4)
-                self.floaters.add(x, fy - 80, "Oops", theme.TEXT_DIM, 14, 0.8)
-                self.fx("rekindle", x, fy)
+                self.floaters.add(p.cx, p.feet - 80, "Oops", theme.TEXT_DIM, 14, 0.8)
+
+    def _put_back(self):
+        """After a fall or spikes: to where the hunter last stood safely. In Endless that can be out of view already, and
+        nobody can go back there, so it is the first safe ground still in view."""
+        p, m = self.player, self.m
+        x, fy = p.safe
+        if self.endless and x < self.cam.x + 18 + T:
+            for c in range(int(self.cam.x // T) + 2, m.cols - 1):
+                r = next((r for r in range(m.rows - 1, 2, -1) if m.kind_at(c, r - 1) == m.kind_at(c, r - 2) == EMPTY), 0)
+                p.teleport(c * T + T / 2, r * T)
+                if p._safe_ground(m):
+                    x, fy = p.safe = (p.cx, r * T)
+                    break
+        p.teleport(x, fy)
+        p.inv = 1.6
+        self.fx("rekindle", x, fy)
 
     def _camera(self, dt):
         p = self.player
@@ -1084,13 +1122,13 @@ class SpectreHunter(GameScene):
                 e.active = abs(ex - vcx) < 1200 or e.kind == "boss"
                 e.update(self, dt)
         # contact damage
-        pr = p.rect()
+        pr = p.hurt_rect()
         if not p.dead and p.inv <= 0:
             for e in self.enemies:
                 if e.dead or not e.active or not e.contact:
                     continue
                 if e.kind == "boss":
-                    if e.deadly and pr.colliderect(e.rect()):
+                    if e.deadly and pr.colliderect(e.touch_rect()):
                         self.hurt_player(1, e.x, "boss")
                         break
                     for sr in e.strike_rects():
@@ -1099,7 +1137,7 @@ class SpectreHunter(GameScene):
                             break
                 elif getattr(e, "phased", False):
                     continue
-                elif pr.colliderect(e.rect().inflate(-8, -8)):
+                elif pr.colliderect(e.touch_rect()):
                     self.hurt_player(1, e.cx, e.kind)
                     break
         self.enemies = [e for e in self.enemies if not e.dead]
@@ -1125,7 +1163,7 @@ class SpectreHunter(GameScene):
             for e in self.enemies:
                 if e.dead or id(e) in b.hit or not e.active:
                     continue
-                if e.rect().inflate(12, 12).collidepoint(b.x, b.y):
+                if e.shot_rect().collidepoint(b.x, b.y):
                     if e.hurt(self, b.dmg, 1 if b.vx > 0 else -1):
                         if not b.hit:
                             self.shots_hit += 1
@@ -1154,7 +1192,7 @@ class SpectreHunter(GameScene):
             if bm.life > bm.max_life - 0.12:
                 self._beam_damage(bm)
         self.beams = [b for b in self.beams if b.life > 0]
-        pr = p.rect()
+        pr = p.hurt_rect()
         for s in self.eshots:
             s.life -= dt
             s.spin += dt * 8
@@ -1184,10 +1222,7 @@ class SpectreHunter(GameScene):
                 if p.inv <= 0:
                     self.hurt_player(1, p.cx + (1 if p.b.vx < 0 else -1), "spikes")
                     if not p.dead:
-                        x, fy = p.safe
-                        p.teleport(x, fy)
-                        p.inv = 1.6
-                        self.fx("rekindle", x, fy)
+                        self._put_back()
                 break
 
     def _pickups(self, dt):
@@ -1214,7 +1249,7 @@ class SpectreHunter(GameScene):
             if not ln["lit"] and not p.dead and abs(ln["x"] - p.cx) < 30 and abs(ln["y"] - p.feet) < 70:
                 ln["lit"] = True
                 self.checkpoint = (ln["x"], ln["y"])
-                heal = 2 if self.endless else 1
+                heal = 2 if self.endless and self.distance < L.ENDLESS_FULL else 1
                 p.hp = min(MAX_HP, p.hp + heal)
                 self.audio.play("bell", 0.6)
                 self.particles.burst(ln["x"], ln["y"] - 40, (255, 200, 110), 14, 0.9)

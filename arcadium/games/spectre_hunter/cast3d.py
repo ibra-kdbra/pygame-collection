@@ -690,23 +690,26 @@ class Boss(Figure):
                           for b in np.linspace(0, math.tau, 9)[:-1]])
         return mesh.loft(rings)
 
-    def pose(self, kind: str = "idle", t: float = 0.0, face: int = 1, wind: float = 0.0, flash: float = 0.0) -> list:
+    def pose(self, kind: str = "idle", t: float = 0.0, face: int = 1, wind: float = 0.0, flash: float = 0.0,
+             lean: float = 1.0) -> list:
         """About the middle of its hit box (1.9 x 3.5 m). ``kind`` is idle, cast (arms out, ``wind`` 0..1 as a spell
-        gathers) or dash (leaning into it)."""
+        gathers) or dash: ``lean`` 0..1 over until it flies flat out, face first, its robe drawn in behind it."""
         out = []
-        tilt = {"idle": 0.03 * math.sin(t * 1.1), "cast": 0.06 * wind, "dash": -0.4}[kind]
-        lift = 0.16 if kind == "dash" else 0.07 * math.sin(t * 1.7)          # leaning, its hem would dip into the floor
-        root = m3.translate(0, lift, 0) @ m3.rotate_z(face * tilt) @ m3.rotate_y(
-            -0.95 if face > 0 else math.pi + 0.95)
+        lean = lean if kind == "dash" else 0.0
+        tilt = {"idle": 0.03 * math.sin(t * 1.1), "cast": 0.06 * wind, "dash": -1.38 * lean}[kind]
+        lift = 0.07 * math.sin(t * 1.7) * (1 - lean)
+        root = m3.translate(-1.15 * face * lean, lift, 0) @ m3.rotate_z(face * tilt) @ m3.rotate_y(
+            -0.95 + 0.6 * lean if face > 0 else math.pi + 0.95 - 0.6 * lean)
+        drawn = m3.scale(1 - 0.5 * lean, 1 + 0.12 * lean, 1 - 0.3 * lean)
         hot = (1 + 1.5 * flash,) * 3 + (1.0,)
         waist = root @ m3.translate(0, 0.62, 0)
         sway = m3.rotate_z(0.04 * math.sin(t * 1.4)) @ m3.rotate_y(0.12 * math.sin(t * 0.9))
-        out.append((self.robe, self.silk, waist @ sway, hot))
-        out.append((self.over, self.dark, waist @ m3.translate(0, 0.02, 0) @ sway, None))
+        out.append((self.robe, self.silk, waist @ sway @ drawn, hot))
+        out.append((self.over, self.dark, waist @ m3.translate(0, 0.02, 0) @ sway @ drawn, None))
         out.append((self.bodice, self.velvet, waist, hot))
         out.append((self.sash, self.gold, waist, None))
         neck = waist @ m3.translate(0, 1.2, 0)
-        head = neck @ m3.translate(0.06, 0.52, 0) @ m3.rotate_z(-0.06 + 0.05 * math.sin(t * 1.3))
+        head = neck @ m3.translate(0.06, 0.52, 0) @ m3.rotate_z(-0.06 + 0.05 * math.sin(t * 1.3) + 0.85 * lean)
         out.append((self.mask, self.porcelain, head, hot))
         for z in (-0.108, 0.108):
             out.append((self.ball_, self.void, head @ m3.translate(0.225, 0.05, z) @ m3.rotate_y(-z * 2.4) @ m3.rotate_x(-z * 2.2)
@@ -759,7 +762,7 @@ class Boss(Figure):
             grip = between(elbow, hand) @ m3.translate(0, 0.6, 0)
             out.append((self.fingers, self.porcelain, grip, None))
             if self.kind == "regent" and s == held:
-                pole = m3.translate(*hand) @ m3.rotate_z(0.08 + 0.16 * wind)
+                pole = m3.translate(*hand) @ m3.rotate_z(0.08 + 0.16 * wind + face * 1.45 * lean) @ m3.translate(0, 0.6 * lean, 0)
                 out.append((self.staff, self.gold, pole, None))
                 out.append((self.moon, self.ice, pole @ m3.translate(0, 1.66, 0), None))
         return out

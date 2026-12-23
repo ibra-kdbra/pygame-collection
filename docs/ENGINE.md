@@ -273,6 +273,13 @@ Progress is recorded below as each phase lands.
   - engine-rendered cover art for the launcher and pictures of the places (`arcadium/assets/covers/spectre_hunter.jpg`, `arcadium/assets/places/spectre_hunter/`).
 
   Tests: `tests/test_spectre_hunter_3d.py`. Screenshots of the moments: `python tools/spectre_hunter_shots.py --interface`.
+- **Spectre Hunter, phase 5 (Playtest)** ([remakes/spectre-hunter.md](remakes/spectre-hunter.md#phase-5-playtest)):
+  - **Measured:** `tools/spectre_hunter_playtest.py` (report in `remakes/spectre-hunter-playtest.md`) finds every place that can be stood on, plays the stages, the bosses and Endless with three kinds of player, and checks hits against what is drawn and dailies against each other.
+  - **Changes in both windows:** the bosses' dash can be jumped, spikes are never wider than a jump, nothing on the maps is out of reach, Endless gets harder over several minutes and pays for spectres, one fall there costs one heart, a daily has the same spectres for everyone, and ladders are held and left as they should be.
+
+  Tests: `tests/test_spectre_hunter_play.py`.
+
+  **Spectre Hunter is the fourth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

@@ -321,7 +321,7 @@ Findings not acted on yet, kept so they are not lost:
 - **Neon Arena:** dying refills smart bombs; the multiplier readout is small.
 - **Jungle Leap and Rebound:** the launcher best is one level's score, not campaign progress.
 - **Grove Quest:** score is only recorded on a win; Hard only changes numbers.
-- **Spectre Hunter:** Endless reaches full difficulty in about a minute, and kills score nothing.
+- **Spectre Hunter:** Endless reached full difficulty in about a minute, and kills scored nothing. Both were fixed in the remake's [Playtest phase](remakes/spectre-hunter.md#phase-5-playtest).
 - **Blockfall:** inputs during the line-clear delay are dropped (no initial rotation or hold buffering).
 - **Astro Drift:** waves vary little after wave 6.
 - **Circuit Siege:** early waves are trivial.

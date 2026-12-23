@@ -92,6 +92,7 @@ def test_limbs_keep_their_lengths_and_pieces_reach_between_two_points():
 
 
 def test_a_poltergeist_throws_what_it_holds_up(app):
+    random.seed(3)
     app.launch(by_id("spectre_hunter"), "Story")
     g = app.current_game
     g.begin_stage(2)
@@ -340,6 +341,24 @@ def test_figures_fill_their_hit_boxes_through_their_whole_animation():
                 lo, hi = points.min(axis=0), points.max(axis=0)
                 gap = max(lo[0] + half_w, half_w - hi[0], lo[1] - middle + half_h, middle + half_h - hi[1])
                 assert gap < SHORT, (who.kind, state, face, round(float(t), 2), round(float(gap) * M, 1))
+
+
+def test_a_boss_flat_out_is_drawn_along_its_hit_box():
+    """Face first and as low as it hits: whoever clears the figure's body clears the box, and only cloth trails behind."""
+    for name in ("duchess", "regent"):
+        boss = cast3d.Boss(kind=name)
+        e = A.Boss.__new__(A.Boss)
+        e.__dict__.update(x=0.0, y=0.0, st=0.0, dying=0.0, state="dashing")
+        for e.face in (-1, 1):
+            r = e.touch_rect()
+            for t in np.linspace(0.0, 7.0, 40):
+                pieces = boss.pose("dash", t, e.face, lean=1.0)
+                body = np.concatenate([q.positions @ m[:3, :3].T + m[:3, 3] for q, _mat, m, *_ in pieces
+                                       if any(q is k for k in (boss.bodice, boss.mask, boss.sash))])[:, :2] * (M, -M)
+                lo, hi = body.min(axis=0), body.max(axis=0)
+                assert lo[0] > r.left - 8 and hi[0] < r.right + 8 and lo[1] > r.top - 8 and hi[1] < r.bottom + 8, (name, t)
+                assert lo[0] < r.left + 12 if e.face < 0 else hi[0] > r.right - 12, (name, t)          # its face leads
+                assert hi[0] - lo[0] > 0.8 * r.w and hi[1] - lo[1] > 0.5 * r.h, (name, t)
 
 
 def test_everyone_is_drawn_over_their_hit_box(staged):
