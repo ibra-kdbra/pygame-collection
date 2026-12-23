@@ -2,6 +2,7 @@
 
 import random
 import statistics
+from itertools import pairwise
 
 from arcadium.games.base import by_id
 from arcadium.games.word_rescue import game as wr
@@ -48,14 +49,14 @@ def test_nature_mode_serves_nature_words(app):
 def test_difficulty_rises_with_rarer_words_not_longer_ones():
     for mode in ("Mixed", "Animals", "Food"):
         early, late = [], []
-        rng = random.Random(3)
-        for _ in range(60):
-            early.append(words.pick(mode, 0, set(), rng)[0])
-            late.append(words.pick(mode, 18, set(), rng)[0])
+        for seed in range(60):
+            deal = words.Deal(mode, seed)
+            early.append(deal.word(0)[0])
+            late.append(deal.word(30)[0])
         assert statistics.mean(map(words.hardness, late)) > statistics.mean(map(words.hardness, early)) + 2
         # the old ramp made words longer; longer words are easier, so late words must not be longer
         assert statistics.mean(map(len, late)) <= statistics.mean(map(len, early))
-        assert min(len(w) for w in early) >= 5          # the first words are friendly
+        assert statistics.mean(map(len, early)) >= 7 and not words.LESS_KNOWN & set(early)         # the first words are friendly
 
 
 def test_rare_letter_words_rank_harder():
@@ -63,18 +64,81 @@ def test_rare_letter_words_rank_harder():
     assert words.hardness("quartz"[:6]) > words.hardness("tomatoes"[:8])
 
 
-def test_repeats_are_rare_and_picks_follow_the_seed():
-    rng = random.Random(8)
-    used: set[str] = set()
-    picks = [words.pick("Mixed", i // 3, used, rng)[0] for i in range(120)]
-    assert len(set(picks)) >= 110
-    again = random.Random(8)
-    used2: set[str] = set()
-    assert picks == [words.pick("Mixed", i // 3, used2, again)[0] for i in range(120)]
+def test_no_word_comes_twice_in_a_run_and_deals_follow_the_seed():
+    for mode in ("Mixed", "Space"):
+        line = [words.Deal(mode, 8).word(n)[0] for n in range(100)]
+        assert len(set(line)) == 100
+        deal = words.Deal(mode, 8)
+        assert line == [deal.word(n)[0] for n in range(100)] != [words.Deal(mode, 9).word(n)[0] for n in range(100)]
 
 
-def test_fewer_misses_are_allowed_later():
-    assert [words.balloons_for(n) for n in (0, 4, 5, 9, 10, 40)] == [6, 6, 5, 5, 4, 4]
+def test_a_subject_played_out_starts_again_with_the_words_dealt_longest_ago():
+    n = len(words.pool("Travel"))
+    for seed in (1, 55):
+        deal = words.Deal("Travel", seed)
+        line = [deal.word(k)[0] for k in range(n + 80)]
+        assert len(set(line)) > n * 0.8
+        last: dict[str, int] = {}
+        for k, w in enumerate(line):
+            assert k - last.get(w, -n) > 60
+            last[w] = k
+    spare = [deal.word(0, 1)[0] for _ in range(70)]             # and so do the stand-ins
+    assert all(a != b for a, b in pairwise(spare))
+
+
+def test_a_stand_in_is_the_same_for_everybody_who_has_not_had_it():
+    same = 0
+    for seed in range(60):
+        clean, rough = words.Deal("Mixed", seed), words.Deal("Mixed", seed)
+        had = {rough.word(2, 1)[0], rough.word(3, 1)[0], rough.word(3, 2)[0]}
+        want, got = clean.word(5, 1)[0], rough.word(5, 1)[0]
+        assert got == want or want in had
+        assert got not in had
+        same += got == want
+    assert same >= 45
+
+
+def test_a_lost_word_has_a_stand_in_and_the_next_one_waits_its_turn():
+    calm, rough = words.Deal("Food", 5), words.Deal("Food", 5)
+    line = [calm.word(n)[0] for n in range(40)]
+    seen, easier = [], []
+    for n in range(40):
+        assert rough.word(n)[0] == line[n]                       # the same place, the same word, whatever was lost
+        for lost in range(1, 3 if n % 5 == 2 else 1):
+            seen.append(rough.word(n, lost)[0])
+            easier.append(words.hardness(seen[-1]) - words.hardness(line[n]))
+    assert len(set(seen)) == len(seen) and not set(seen) & set(line)
+    assert statistics.mean(easier) < 0
+
+
+def test_words_met_lately_come_back_last():
+    """Seven runs of twenty words, one after another, on a single subject."""
+    for mode in ("Animals", "Home"):
+        met: list[str] = []
+        last: dict[str, int] = {}
+        for run in range(7):
+            deal = words.Deal(mode, run, met)
+            line = [deal.word(n)[0] for n in range(20)]
+            ago = sorted(run - last.get(w, -99) for w in line)
+            assert ago[0] >= 4 and ago[2] >= 5, (mode, run)
+            last |= dict.fromkeys(line, run)
+            met = [w for w in met if w not in line] + line
+
+
+def test_hardness_follows_the_letters_and_what_comes_to_mind():
+    assert set(words.LESS_KNOWN) <= {w for w, _ in words.pool("Mixed")}
+    order = [w for w, _ in words.ranked("Mixed")]
+    for easy, hard in (("trail", "trailhead"), ("raisin", "urchin"), ("zebra", "jazz"), ("strawberry", "yolk"), ("candle", "thimble")):
+        assert words.hardness(easy) < words.hardness(hard)
+    fifth = len(order) // 5
+    assert sum(w in words.LESS_KNOWN for w in order[:fifth]) < sum(w in words.LESS_KNOWN for w in order[-fifth:]) / 4
+
+
+def test_a_run_gets_harder_all_the_way_and_levels_bring_fewer_balloons():
+    curve = [words.target_level(n) for n in range(80)]
+    assert curve == sorted(curve) and curve[0] == 0.0 and curve[60] == curve[79] == 1.0
+    starts = words.level_starts()
+    assert [words.balloons_for(n) for n in starts] == [6, 6, 5, 5, 4, 4]
 
 
 def _lose_word(game):

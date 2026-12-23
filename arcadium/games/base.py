@@ -167,7 +167,7 @@ class GameScene(Scene):
         self._results_delay = 0.0
         self.play_time = 0.0
         self._freeze = 0.0
-        self.daily = None          # the DailyChallenge when this run is today's challenge (set by the app)
+        self.daily = getattr(app, "starting_daily", None)      # the DailyChallenge when this run is today's challenge
 
     # ------------------------------------------------------------------ persistence
     @property

@@ -32,12 +32,12 @@ MEND = 0.55                     # seconds a life won back takes to fly up to the
 # hints for a new player: what to say, and the key for it on each device ("" is the keyboard)
 TIPS = {
     "hint": ("A hint shows a letter, for 40 points", {"": "Tab", "gamepad": "Y", "touch": "Hint", "mouse": "Hint"}),
+    "lamp": ("Save a word without a hint to get one back", {}),
     "thumbs": ("Type with both thumbs if you like", {}),
     "vowels": ("Try the vowels first: A E I O U", {}),
     "life": ("A word without a wrong letter wins back a life", {}),
 }
-LEVEL_LINES = {"Easy": "The words get a little less common", "Steady": "Rarer letters begin to turn up",
-               "Tricky": "Rarer letters, and fewer clues", "Hard": "Short words with awkward letters",
+LEVEL_LINES = {"Easy": "The words get a little less common", "Tricky": "Rarer letters, and fewer clues",
                "Expert": "The hardest words in the book"}
 NUMBERS = ("No", "One", "Two", "Three", "Four", "Five", "Six")
 
@@ -65,15 +65,11 @@ def tip_key(tip: str, device: str) -> str:
 
 
 def new_level(solved: int) -> tuple[str, str] | None:
-    """What to announce as the word after ``solved`` others comes up: a new level, or a balloon fewer."""
-    if solved <= 0:
+    """What to announce as the word after ``solved`` others comes up: a new level, and what it brings."""
+    if solved <= 0 or words.level(solved) == words.level(solved - 1):
         return None
-    fewer = words.balloons_for(solved) < words.balloons_for(solved - 1)
-    count = f"{NUMBERS[words.balloons_for(solved)]} balloons"
-    if words.level(solved) > words.level(solved - 1):
-        name = words.level_label(solved)
-        return name, f"{count} a word from here on" if fewer else LEVEL_LINES[name]
-    return (count, "One wrong letter fewer from here on") if fewer else None
+    name, balloons = words.level_label(solved), words.balloons_for(solved)
+    return name, LEVEL_LINES[name] if balloons == words.balloons_for(solved - 1) else f"{NUMBERS[balloons]} balloons a word from here on"
 
 
 def level_part(solved: int) -> float:
@@ -181,7 +177,7 @@ class Hud:
     def update(self, dt: float) -> None:
         g, calm = self.game, self.game.reduced_motion
         self.t += dt
-        self.start_a = kit.damp(self.start_a, 0.0 if g.guesses or g.words_solved or g.hints_total else 1.0, 7, dt)
+        self.start_a = kit.damp(self.start_a, 0.0 if g.begun else 1.0, 7, dt)
         for n in self.notes:
             n[5] += dt
         self.notes = [n for n in self.notes if n[5] < n[6]]
@@ -278,6 +274,8 @@ class Hud:
         g = self.game
         if tip == "hint":
             return g.alive <= 2 and g.can_hint()
+        if tip == "lamp":
+            return not g.hints and not g.hints_used
         if tip == "thumbs":
             return g.input.last_device == "touch" and g.guesses >= 2
         if tip == "vowels":
@@ -509,14 +507,15 @@ class Hud:
         y -= 0 if still else 24 * s * (1 - k)
         w = 560 * s
         rows = self._rows(c, w - 72 * s, s) if last else []
-        h = (260 + 44 * len(rows)) * s if last else 176 * s
+        h = (260 + 44 * len(rows)) * s if last else 206 * s
         kit.glass(c, x - w / 2, y, w, h, radius=26 * s, fill=(*PLATE, int(232 * k)), border=(*RED, int(110 * k)), shadow=0.8 * k)
         size = kit.fit_text(c, title, w - 60 * s, 56 * s, min_size=20) * (1.0 if still else 1.18 - 0.18 * k)
         c.text(title, x, y + 74 * s, size, (*RED, int(255 * k)), weight="bold", align="center")
         c.text(tip, x, y + 112 * s, 23 * s, kit.alpha(kit.TEXT, k), align="center")
         if not last:
             left = "One life left" if g.lives == 1 else f"{NUMBERS[g.lives]} lives left"
-            c.text(left, x, y + 148 * s, 20 * s, (*AMBER, int(255 * k)), weight="semibold", align="center")
+            c.text(left, x, y + 150 * s, 20 * s, (*AMBER, int(255 * k)), weight="semibold", align="center")
+            c.text("The next word gives you its first letter.", x, y + 178 * s, 19 * s, kit.alpha(kit.DIM, k), align="center")
             return
         c.rect(x - w / 2 + 36 * s, y + 138 * s, w - 72 * s, 1.5, (255, 255, 255, int(36 * k)))
         n = g.words_solved

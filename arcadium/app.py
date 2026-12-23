@@ -346,7 +346,9 @@ class App:
         cls = info.load_scene()
         random.seed(daily.seed if daily is not None else None)
         self.progress.game_launched()
+        self.starting_daily = daily              # a scene may ask for it while it is being made
         scene = cls(self, info, mode)
+        self.starting_daily = None
         scene.daily = daily
         if replace and self.stack and running is not None and self.stack[-1] is running:
             self.replace(scene)                 # a restart: the finished run leaves the stack

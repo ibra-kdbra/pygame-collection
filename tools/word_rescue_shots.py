@@ -184,7 +184,7 @@ class Stager:
 
     # ------------------------------------------------------------------ the moments
     def animals(self) -> None:
-        self.open("Animals", 8)
+        self.open("Animals", 11)
         self.right(3)
         self.wrong(1)
         self.run(0.8)
@@ -225,7 +225,7 @@ class Stager:
         self.finish()
 
     def _turn(self) -> None:
-        """From a Space word to a Home one."""
+        """From a Food word to a Space one."""
         self.open("Mixed", 11)
         while True:
             word, page = self.g.word, self.g.category
@@ -307,7 +307,7 @@ class Stager:
 
     def last(self) -> None:
         """One balloon left."""
-        self.open("Animals", 8)
+        self.open("Animals", 11)
         self.right(2)
         self.wrong(self.g.cap - 1)
         self.run(1.2)                                       # till the scraps are down
@@ -423,7 +423,9 @@ class Stager:
     def level(self) -> None:
         """A new level, as its first page turns."""
         self.open("Mixed", 11)
-        self._save(5, wrong=(1, 3))
+        self._save(2, wrong=(1,))
+        self.g.words_solved = 11                            # one short of Steady
+        self._save(1)
         self.until(lambda: self.g.view.hud.banner is not None and self.g.view.hud.banner[2] > 1.0)
         self.frames(1)
 

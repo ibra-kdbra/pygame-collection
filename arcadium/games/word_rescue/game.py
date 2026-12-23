@@ -37,7 +37,9 @@ KEY_W, KEY_H, KEY_GAP = 58, 62, 8
 KB_CENTER = 856
 KB_Y = [404, 474, 544]
 HINT_COST = 40
-MAX_HINTS = 2
+MAX_HINTS = 2                       # hints in hand at most: a word saved without one brings one back
+HEAD_START = 2                      # words at the start of a run that come with their first letter
+REMEMBERED = 500                    # words met lately, kept in the save so that they come back last
 # how a gamepad shakes at each moment: the heavy motor, the light one, and for how long (ms)
 RUMBLE = {
     "right": (0.0, 0.28, 45), "wrong": (0.3, 0.0, 55), "spent": (0.0, 0.12, 30), "pop": (0.45, 0.65, 110),
@@ -75,11 +77,11 @@ class WordRescue(GameScene):
         self.mode = mode if mode in words.MODES else "Mixed"
         self.view = None                    # the engine window's 3D scene (view3d)
         self.view_size = (WIDTH, HEIGHT)    # pointer coordinates: the classic frame or UI pixels
-        self.used: set[str] = set()
-        # each word is dealt from its own number, so a daily challenge brings everybody the same words however many
-        # balloons, hints or bits of confetti they went through
         self.seed = random.getrandbits(48)
-        self.dealt = 0
+        # a daily brings everybody the same words, whatever they have met before
+        self.deal = words.Deal(self.mode, self.seed, self._met() if self.daily is None else ())
+        self.lost_here = 0             # words lost since the last one saved
+        self.hint_back = False         # a hint came back with the last word
         self.confetti = random.Random(self.seed + 0.5)      # falls by its own chance too
         self.backdrop = Backdrop(colors=(ACCENT, theme.PINK, theme.VIOLET), blob_strength=0.2)
         self.bg = art.scene_background(PANEL.w, PANEL.h, NET_Y)
@@ -101,8 +103,10 @@ class WordRescue(GameScene):
         self.longest = ""              # the longest word saved
         self.best_streak = 0
         self.saved: list = []          # the words saved: (word, whether without a wrong letter)
+        self.hints = MAX_HINTS         # in hand
         self.hints_total = 0
         self.guesses = 0
+        self.begun = False             # a letter or a hint has been tried
         self.hud_pop = 0.0
         self.sag = 0.0
         self.sag_v = 0.0
@@ -194,6 +198,7 @@ class WordRescue(GameScene):
 
     def exit(self) -> None:
         super().exit()
+        self.save()                         # the words met: written now, and not in the middle of a word
         if self.view is not None:
             self.view.release()
 
@@ -234,9 +239,15 @@ class WordRescue(GameScene):
 
     # ------------------------------------------------------------------ words
     def _pick_word(self):
-        # difficulty comes from the word itself (rare letters, few clues), not from length
-        self.dealt += 1
-        return words.pick(self.mode, self.words_solved, self.used, random.Random(self.seed + self.dealt))
+        # difficulty comes from the word itself (uncommon letters, few clues), not from length
+        word, category = self.deal.word(self.words_solved, self.lost_here)
+        self.data["met"] = [w for w in self._met() if w != word][1 - REMEMBERED:] + [word]
+        return word, category
+
+    def _met(self) -> list:
+        """The words met in this run and those before it, the latest last."""
+        met = self.data.get("met")
+        return [w for w in met if isinstance(w, str)] if isinstance(met, list) else []
 
     def _new_word(self, first=False):
         self.word, self.category = self._pick_word()
@@ -247,6 +258,7 @@ class WordRescue(GameScene):
         self.hints_used = 0
         self.slot_pop = [0.0] * len(self.letters)
         self.slot_delay = [0.0] * len(self.letters)
+        self.given = None              # the letter on its way that nobody had to guess
         self.state = "play"
         self.state_t = 0.0
         self.cap = words.balloons_for(self.words_solved)
@@ -260,9 +272,25 @@ class WordRescue(GameScene):
             self.top_v = FULL_TOP + 40
         self.expression = "neutral"
         self.key_state: dict[str, str] = {}
+        if self.words_solved < HEAD_START or self.lost_here:
+            self._start_off(quiet=first)
         if not first:
             self.hear("wr_carriage", KB_CENTER, 0.8)
+            if self.hint_back:
+                self.hear("wr_lamp", self.hint_rect.centerx, 0.4, 1.25, after=0.55)
+        self.hint_back = False
         self._tell("word")
+
+    def _start_off(self, quiet: bool) -> None:
+        """The first letter is given, for the first words of a run and after one was lost: its tiles come round by
+        themselves once the word is up, and its key lights with them."""
+        ch = self.letters[0]
+        self.revealed.add(ch)
+        self.given = ch
+        for n, i in enumerate(i for i, c in enumerate(self.letters) if c == ch):
+            self.slot_delay[i] = 0.75 + 0.07 * n
+            if not quiet:
+                self.hear("wr_tile", self._slot_center(i)[0], 0.6, self.snd.rung(1), self.slot_delay[i] + 0.13)
 
     @property
     def alive(self) -> int:
@@ -270,7 +298,7 @@ class WordRescue(GameScene):
 
     @property
     def hints_left(self) -> int:
-        return MAX_HINTS - self.hints_used
+        return self.hints
 
     def worth(self) -> list:
         """What solving this word now would bring, part by part: balloons kept and a clean sheet count most, length
@@ -297,6 +325,7 @@ class WordRescue(GameScene):
         ch = ch.upper()
         if self.state != "play":
             return
+        self.begun = True
         if ch in self.revealed or ch in self.wrong:
             self.key_shake[ch] = 0.3
             self.audio.play("tick", 0.4, pitch=0.7, cooldown=0.05)
@@ -385,6 +414,7 @@ class WordRescue(GameScene):
         self.state_t = 0.0
         self.expression = "scared"
         self.lives -= 1
+        self.lost_here += 1
         self.streak = 0
         self.perfect_run = 0
         self.hear("wr_fall", PANEL.x + CX, 0.7)
@@ -417,6 +447,10 @@ class WordRescue(GameScene):
         self.score += gain
         self.hud_pop = 1.0
         self.words_solved += 1
+        self.lost_here = 0
+        if not self.hints_used and self.hints < MAX_HINTS:
+            self.hints += 1
+            self.hint_back = True
         self.streak += 1
         self.best_streak = max(self.best_streak, self.streak)
         self.longest = max(self.longest, self.word, key=len)
@@ -476,10 +510,12 @@ class WordRescue(GameScene):
     def use_hint(self):
         if not self.can_hint():
             self.audio.play("error", 0.3, pitch=1.3, cooldown=0.1)
-            self._tell("refused", why="One letter left: this one is yours" if self.hints_left else "No hints left for this word")
+            self._tell("refused", why="One letter left: this one is yours" if self.hints_left else "No hints left: save a word without one")
             return
-        letter = random.Random(self.seed - self.dealt * 8 - self.hints_used).choice(self._unrevealed())
+        letter = random.Random(f"{self.seed} {self.word} {self.hints_used}").choice(self._unrevealed())
+        self.begun = True
         self.hints_used += 1
+        self.hints -= 1
         self.hints_total += 1
         index = self.letters.index(letter)
         x, y = self._slot_center(index)
@@ -649,6 +685,9 @@ class WordRescue(GameScene):
                 b.pop_t += dt
                 if b.pop_t > 0.09:
                     self._pop(b)
+        if self.given and self.slot_delay[0] <= 0:
+            self.key_state[self.given] = "ok"
+            self.given = None
         for i in range(len(self.slot_pop)):
             if self.slot_delay[i] > 0:
                 self.slot_delay[i] -= dt
@@ -860,7 +899,7 @@ class WordRescue(GameScene):
         icons.draw_icon(surf, "bulb", (h.x + 26, h.centery), 22, col)
         draw_vtext(surf, "Hint", (h.x + 50, h.centery), 15, theme.TEXT if enabled else theme.TEXT_FAINT, anchor="midleft",
                    weight=1.1)
-        left = MAX_HINTS - self.hints_used
+        left = self.hints
         for i in range(MAX_HINTS):
             draw.circle(surf, theme.TEXT_DIM if i < left else theme.SURFACE, (h.x + 134 + i * 16, h.centery), 5)
         draw_vtext(surf, f"-{HINT_COST}", (h.x + 178, h.centery), 12, theme.TEXT_DIM, anchor="midleft", weight=1.1)

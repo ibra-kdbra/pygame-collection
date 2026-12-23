@@ -1,7 +1,8 @@
 # Word Rescue remake
 
-**Phase 4 (Interface) is ready for review** (see [Interface](#phase-4-interface) at the end).
-Phases 1 (Direction), 2 (Rebuild) and 3 (Feel) are approved. This is the fifth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
+Phases 1 to 4 (Direction, Rebuild, Feel, Interface) are approved; **phase 5 (Playtest) is
+ready for final review** (see [Playtest](#phase-5-playtest) at the end). This is the fifth
+remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md) and
 [Spectre Hunter](spectre-hunter.md). See [ENGINE.md](../ENGINE.md) for how every
 remake runs.
@@ -46,6 +47,9 @@ is made of wood.
 | Same puzzle, real world | The words, rules, scoring and difficulty are unchanged. Only the picture moves to 3D. |
 
 ## What carries over unchanged
+
+This was the plan for phases 1 to 4. The [Playtest](#phase-5-playtest) then changed the
+words, how a run gets harder, and the hints, in both windows.
 
 - **Words:** all 1,032 in six subjects, four to ten letters long, and the way they
   get harder as you go.
@@ -435,9 +439,10 @@ the moments above and saves the sheet at the top of this section.
 - **The level** has a line of six parts that fills as you go. A new level is announced
   on its first page, with what changes: "Steady. Five balloons a word from here on".
 - **Hints:** four things are explained when they matter, twice at most in all: the hint
-  key, the vowels, winning back a life, and typing with both thumbs. A hint shows the
+  key, the vowels, winning back a life, and typing with both thumbs (since the Playtest
+  also how to get a hint back). A hint shows the
   key for the device in use.
-- **The hint key** says why it won't help: "No hints left for this word", or that the
+- **The hint key** says why it won't help: "No hints left: save a word without one", or that the
   last letter is yours to find. Its lamps now go out with the key.
 
 ### Two thumbs
@@ -518,3 +523,129 @@ The HUD's share of a frame on the development machine, in Python:
 LOCAL_TESTING.md lists what to check. `python tools/word_rescue_shots.py --interface`
 stages each moment above and saves the sheet at the top of this section; `--cover`
 renders the cover again.
+
+## Phase 5: Playtest
+
+![How often a word is saved as a run goes on, before and after, and three moments: a first word with its first letter given, a lost word, and the tip about getting a hint back](media/word-rescue-playtest.jpg)
+
+### How it was measured
+
+`tools/word_rescue_playtest.py` plays the real game on every core, in about four minutes.
+The full tables are in [word-rescue-playtest.md](word-rescue-playtest.md).
+
+Three made-up players guess as people do: they think of words that fit the letters
+showing, and until one comes to mind they try letters that often stand beside them.
+
+| Player | Thinks of a word when this much of it shows | Knows a less common word | Thinks for |
+|---|---|---|---|
+| Expert | 38 % | 97 times in 100 | 1.2 s |
+| Average | 52 % | 80 | 2.2 s |
+| Novice | 68 % | 50 | 3.5 s |
+
+They answered five questions:
+
+- **How hard is each word**, and does the game's own order agree?
+- **How long is a run**, and where does it get hard? 168 runs for each player.
+- **What are hints worth?** Never asked for, asked for when stuck, or always at once.
+- **How soon do words come back?** Run after run by the same player.
+- **Is a daily the same for everyone?** Three players a daily, one of them with earlier
+  runs behind it.
+
+### What it found, and what changed
+
+Everything here changed in both windows.
+
+1. **Two hints for every word could be used up every time, for nothing.** An expert who did
+   saved 342 words in a run and scored ten times as much, and four runs in ten were still
+   going after an hour.
+   - **Change:** you carry two hints for the whole run. A word saved without one brings one
+     back, and its lamp lights up again.
+   - **Result:** asking for every hint is worth no more than asking when stuck, and every run
+     ends.
+2. **The first words were too hard for a new player**, who saved about half of them.
+   - **Change:** the first two words show their first letter, and so does the word after a
+     lost one. The easiest words come first.
+   - **Result:** 72 % of the first words saved, and about twice as many words in a run.
+3. **A run stopped getting harder after 17 words.** An expert went on saving nine words in
+   ten for ever.
+   - **Change:** it now gets harder all the way to the 60th word. Five balloons come with
+     "Steady", after 12 words, and four with "Hard", after 30. They used to come after 5 and
+     10, on top of the harder words.
+   - **Result:** see the picture above.
+4. **The game's idea of a hard word was off.** It counted rare letters, so ZEBRA came late,
+   though its Z gives it away, and URCHIN and TRAILHEAD came early.
+   - **Change:** a word is harder if its letters tell you little, if it is short, and if it
+     is one of 146 that come to mind less easily.
+   - **Result:** the order agrees better with what the players found hard: 0.53 → 0.68 for
+     the expert, 0.62 → 0.80 for the average player and 0.68 → 0.88 for the novice, where 1
+     would be perfect.
+5. **Words came back too soon.** An average player on one subject had met four words in ten
+   in the last five runs.
+   - **Change:** 1,431 words instead of 1,032, at least 228 in each subject. The game
+     remembers the last 500 you met and deals the others first.
+   - **Result:** fewer than one in ten for the average player and the novice, and none in
+     Mixed. An expert still sees most of a subject again within five runs, because five long
+     runs go through all of it.
+6. **Dailies drifted apart again.** Losing a word moved every later word along: the players
+   had the same word in only half of the places.
+   - **Change:** each word belongs to its place in the run. A lost word gets a stand-in from
+     words kept apart, a little easier, and the next one waits its turn. What you met before
+     doesn't count in a daily.
+   - **Result:** the same word in all 174 places compared.
+
+### Difficulty
+
+Before and after, over every subject:
+
+| | Expert | Average | Novice |
+|---|---|---|---|
+| Words saved in a run (the middle one) | 58 → 37 | 12 → 19 | 3 → 5.5 |
+| The best run | 400 → 64 | 22 → 39 | 7 → 17 |
+| Length of a run | 9 → 7 min | 5 → 7 min | 4 → 5 min |
+| Score (the middle one) | 16,250 → 11,580 | 2,750 → 4,920 | 530 → 1,120 |
+| Runs without a single word | none | none | 11 → 0 of 168 |
+
+- **Old best scores stay.** One made by asking for every hint can be out of reach now.
+- **What the players share with the game:** which words are less common is one list, used by
+  the players and by the game's order. It was checked against how often words appear in
+  print, but part of the agreement in point 4 comes from it.
+- **Not modelled:** the picture as a clue, tiredness, and the fun of it. People have to
+  judge those.
+
+### Found in review
+
+An independent review of the code found two faults, both fixed:
+
+- in a daily, the stand-in for a lost word could differ, depending on earlier losses. Now it
+  is the same for everyone who hasn't already had that word;
+- after more than 200 words of one subject in a run, a word could come twice in a row. Now
+  those dealt longest ago come back first.
+
+It also found that the tool gave its players too little time on a word that starts with a
+letter showing. The tables were measured again after all three fixes.
+
+### Frame cost
+
+On the development machine, Python's share of a frame:
+
+| | A frame (one in twenty takes longer than) |
+|---|---|
+| Playing | 4.0 ms (5.1 ms) |
+| A word solved and the page turning | 4.0 ms (5.5 ms) |
+| Game logic alone | 0.02 ms |
+| Choosing a word | 0.2 ms, once a word |
+
+It is the same as before this phase, measured on the same machine. At 60 fps a frame has
+16.7 ms. The development machine has no GPU, so 60 fps still has to be confirmed on real
+hardware.
+
+### Status against the Rebuild criteria
+
+| Criterion | Status |
+|---|---|
+| Every mode playable end to end on the engine, with daily challenges, trophies and saves | Done; covered by tests, and the rules played through by the made-up players |
+| The six places look like their mood-board frames | Done |
+| Keyboard, mouse, touch and gamepad reach every key and the hint, at any window size | Done; touch and gamepad are tested with made-up input only |
+| Same balance, with tests pinning the click areas | Done, with measured changes in both windows: the list above |
+| Turning to a new page never pauses the game | Done on the development machine |
+| 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D20 to D24 |
