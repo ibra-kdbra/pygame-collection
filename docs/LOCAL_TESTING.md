@@ -402,6 +402,15 @@ the monitor's refresh rate. Report any game that does not.
   - **Camera:** it should never move under your pointer while you can type.
   - **Rumble:** with a gamepad, say if any moment is too strong or can't be felt.
   - **Reduced motion:** with it on, the explorer, the balloons and the pages should hold still. Tiles still turn, sparks still fly, and the explorer still comes down as balloons burst.
+- **D23** `python tools/word_rescue_shots.py --interface`: stages fourteen moments of the interface and saves a sheet (`interface.png`). Attach it. Then play a Mixed run, and say:
+  - **Start panel:** did you know what to do without help? Try it with a gamepad and with touch too: the controls named should be the ones in your hand.
+  - **Points:** can you read what a word paid before the total flies off to the score?
+  - **Mistakes:** do you notice the red cost, without it pulling your eyes off the word?
+  - **Level banner:** it should be gone, or out of the way, by the time you want to look at the page.
+  - **The end:** is the title fair to how near you were, and the tip of any use?
+  - **Touch screen, if you have one:** type with both thumbs as fast as you can, in the engine window and with `--classic`. No letter should be lost, none typed twice. Try the pause button.
+  - **Reduced motion:** with it on, nothing in the HUD should slide, fly or beat.
+  - **Launcher:** find Word Rescue and look at its card and the backdrop.
 
 ### 4.6 Automated tests (U)
 

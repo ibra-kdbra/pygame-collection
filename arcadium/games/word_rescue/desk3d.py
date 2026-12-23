@@ -409,6 +409,7 @@ class Desk:
         self.bulb_mat = Material("bulb", base_color=(92, 40, 20), alpha_mode="blend", casts_shadow=False, roughness=0.5,
                                  base_color_tex=self.tex(bulb, name="bulb"))
         self.lit = Material("pip_lit", base_color=(255, 250, 226), emissive=(255, 236, 180), emissive_strength=1.2, roughness=0.3)
+        self.resting = Material("pip_resting", base_color=(206, 168, 112), roughness=0.3)     # a hint is there, but not just now
 
     def _tile(self, w: float, h: float):
         """The body of a tile, one mesh per size."""
@@ -499,7 +500,7 @@ class Desk:
         """The keyboard. ``states``: "ok" or "bad" for letters that have been guessed; ``press``: 0..1 for a key on its way
         down; ``shake``: a key knocked sideways (in units). ``over`` is the key under the pointer and ``focus`` the one
         chosen with the arrows (a letter, or "hint"): each gets a ring of light, ``glow`` bright round the chosen one. ``live`` is off while the
-        hint key can't be used."""
+        hint key can't be used: its lamps go out then too, and only show how many hints are left."""
         press, shake = press or {}, shake or {}
         keys = []
         for ch, at in key_spots().items():
@@ -520,7 +521,7 @@ class Desk:
         r.draw(self.hint_type, self.hint_mat, m)
         r.draw(self.bulb, self.bulb_mat, m)
         for i in range(2):
-            r.draw(self.pip, self.lit if i < hints else self.dim, m @ m3.translate(0.66 + 0.26 * i, 0.05, 0) @ m3.scale(0.8))
+            r.draw(self.pip, self.dim if i >= hints else self.lit if live else self.resting, m @ m3.translate(0.66 + 0.26 * i, 0.05, 0) @ m3.scale(0.8))
 
     def draw_key(self, r, ch: str, state: str, m) -> None:
         """One key by itself, its top at ``m``."""

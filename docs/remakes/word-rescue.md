@@ -1,7 +1,7 @@
 # Word Rescue remake
 
-**Phase 3 (Feel) is ready for review** (see [Feel](#phase-3-feel) at the end).
-Phases 1 (Direction) and 2 (Rebuild) are approved. This is the fifth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
+**Phase 4 (Interface) is ready for review** (see [Interface](#phase-4-interface) at the end).
+Phases 1 (Direction), 2 (Rebuild) and 3 (Feel) are approved. This is the fifth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md) and
 [Spectre Hunter](spectre-hunter.md). See [ENGINE.md](../ENGINE.md) for how every
 remake runs.
@@ -145,8 +145,8 @@ the book:
 - **right:** the level, and what this word is worth as it stands.
 
 Everything else is on the desk: the balloons left, the letters tried, the hints left
-and the subject. This is a sketch for the Interface phase, which designs the HUD, the
-start and end panels and the launcher cover.
+and the subject. This was a sketch: [phase 4](#phase-4-interface) designed the HUD, the
+start and end panels and the launcher's cover.
 
 ## Assets
 
@@ -292,8 +292,6 @@ New tests, in `tests/test_word_rescue_3d.py`:
 
 ### Left for later phases
 
-- **Interface:** the full HUD with motion, start and end panels, results, the
-  launcher's cover, and two thumbs typing at once on a touch screen.
 - **Playtest:** how hard the words are, how long a run lasts, and how soon they repeat.
 
 ## Phase 3: Feel
@@ -416,3 +414,107 @@ numbers, so a daily challenge deals the same words in both windows. Tests check 
 
 LOCAL_TESTING.md lists what to check. `python tools/word_rescue_shots.py --feel` stages
 the moments above and saves the sheet at the top of this section.
+
+## Phase 4: Interface
+
+![Fourteen moments: the start panel for keyboard, gamepad and touch, what a mistake costs, a hint about the hints, a life lost and one won back, a word's points adding up and flying to the score, a new level, two thumbs typing at once, a new best, the end of a run and the results](media/word-rescue-interface.jpg)
+
+### The HUD moves
+
+`games/word_rescue/hud3d.py`:
+
+- **Hearts:** a lost heart breaks in two and falls away. One won back pops in as the
+  pink spark from the book reaches it. The last one beats.
+- **The streak** has a flame from two words on. When it breaks, the number falls.
+- **A word's points add up on the paper** above its letters: the word, the balloons
+  left, no misses, the streak, the level, and what hints cost. The total then flies to
+  the score, which counts up to it.
+- **The score** shows how far your best is with a thin bar, and turns gold with "New
+  best" as you pass it.
+- **What this word is worth** falls as you make mistakes, with the cost in red under it.
+- **The level** has a line of six parts that fills as you go. A new level is announced
+  on its first page, with what changes: "Steady. Five balloons a word from here on".
+- **Hints:** four things are explained when they matter, twice at most in all: the hint
+  key, the vowels, winning back a life, and typing with both thumbs. A hint shows the
+  key for the device in use.
+- **The hint key** says why it won't help: "No hints left for this word", or that the
+  last letter is yours to find. Its lamps now go out with the key.
+
+### Two thumbs
+
+- **Every finger types.** Until now only the first finger on a touch screen counted, so
+  a second thumb was ignored while the first was down. This works in both windows.
+- **A ring** shows round each finger, because the finger hides the key.
+- **A pause button** appears at the top right on a touch screen, which has no Esc key.
+
+### Start and end
+
+- **Start panel:** the subject, what to do, and the controls for the device in use, at
+  the foot of the page; the prompt is under the keys. It goes with the first letter.
+- **A word lost:** the title is how near it was, with one line on how to do better, and
+  the lives left.
+- **The end of a run** adds the words you saved, the latest first, with a gold star on
+  each one saved without a wrong letter.
+
+| How it ended | Title |
+|---|---|
+| One letter still hidden | One letter short |
+| Two | So close |
+| More, with a life left | Out of balloons |
+| More, on the last life | Out of lives |
+
+| What would have helped | Tip |
+|---|---|
+| Hints left unused | You still had two hints. |
+| A vowel still hidden | Try the vowels first. |
+| A rare letter still hidden | It hid a rare letter: Z. |
+| One common letter hidden | Picture the whole word before the last letter. |
+| Anything else | Start with E, A, R, I, O and T. |
+
+### Results
+
+In both windows:
+
+- The title and the tip come from how the last word was lost, with the word itself.
+- The numbers are words, perfect words, best streak and the longest word, now the word
+  and not just its length.
+
+In the engine window a press goes on to the results after about a second.
+
+### Launcher
+
+The launcher's card, backdrop and preview show cover art the engine rendered from the
+game: the explorer over the Animals page with a giraffe beside it, and GIRA★★E on the
+paper (`arcadium/assets/covers/word_rescue.jpg`, credited in `assets/CREDITS.md`).
+Without the file, the old drawing comes back.
+
+### Reduced motion
+
+The panels appear without sliding, the points do not fly, the score shows at once, and
+the last heart does not beat.
+
+### Fairness
+
+The rules and the points are unchanged: a test checks that the parts shown always add
+up to what the word pays. The end of a run stays on screen 0.8 seconds longer before
+the results, in the engine window. The HUD never uses the game's random numbers.
+
+### Performance
+
+The HUD's share of a frame on the development machine, in Python:
+
+| Moment | A frame |
+|---|---|
+| Playing | 0.5 ms |
+| Points adding up | 0.7 ms |
+| The start panel | 0.9 ms |
+| The end of a run, with its words | 1.0 ms |
+
+### Not verified here
+
+- **Touch:** two fingers at once are tested with made-up touches, not on a touch screen.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/word_rescue_shots.py --interface`
+stages each moment above and saves the sheet at the top of this section; `--cover`
+renders the cover again.

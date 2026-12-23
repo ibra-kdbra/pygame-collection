@@ -164,6 +164,7 @@ class RescueView:
         self.ui_size = host.gfx.ui_size
         self.hud = Hud(self, host)
         self.show_hud = True
+        self.shot = None                                # another camera for a picture (tools/word_rescue_shots.py)
         self.fx3d = Effects(41, game.app.settings["particles"])
         self.last, self.dt = None, 1 / 60
         self.page = game.category                       # the place the book is open at
@@ -295,7 +296,7 @@ class RescueView:
         if not self.calm:                               # the net throws the hat up, and it comes down a moment later
             self.hat_v, self.hat_off = 2.5, True
 
-    def _on_solved(self, gain: int, won_back: bool) -> None:
+    def _on_solved(self, gain: int, parts: list, won_back: bool) -> None:
         g, fx = self.game, self.fx3d
         x, y, z = self.tile_top()
         heart = (art3d.BOOK[0], 0.9, 0.5)
@@ -318,6 +319,10 @@ class RescueView:
         x, y, z = self.key_at("hint")
         self.fx3d.sparkle((x, y + 0.1, z), 10, GOLD, 1.3, 0.12, 0.6)
         self.fx3d.flash((x, y + 0.6, z + 0.3), GOLD, 5.0, 2.6, 0.35)
+
+    def _on_refused(self, why: str) -> None:
+        """No hint to be had: the key only gives a little."""
+        self.hint_press = 0.4
 
     def _shove(self, tilt: float = 0.0, bob: float = 0.0, carriage: float = 0.0, knock=None, jolt: float = 0.0) -> None:
         """Set things swinging; with reduced motion they stay where they are."""
@@ -600,6 +605,8 @@ class RescueView:
         dx, dy = dx - ox / 100, dy + oy / 100
         cam.position = (cam.position[0] + dx, cam.position[1] + dy, cam.position[2] + dz)
         cam.target = (cam.target[0] + dx, cam.target[1] + dy, cam.target[2] + dz)
+        if self.shot is not None:
+            cam = self.shot
         r.begin(cam, kit.env, lights=lights, fog=None, time=g.time)
         desk.draw_room(r)
         turning = (self.before, _ease(self.leaf)) if self.phase == "leaf" else None

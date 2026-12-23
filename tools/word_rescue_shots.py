@@ -5,14 +5,18 @@
     python tools/word_rescue_shots.py --headless           # offscreen (for checking the tool)
     python tools/word_rescue_shots.py --only leaf,rise     # just these; the sheet uses what is already in OUT
     python tools/word_rescue_shots.py --feel               # the Feel phase's moments instead (feel.png)
+    python tools/word_rescue_shots.py --interface          # the HUD's moments (interface.png)
+    python tools/word_rescue_shots.py --cover              # remake the launcher's cover art
 
 The game is the real one, playing real words: a page of each subject at a different moment (the first letters, a word
 found, a balloon popping, the net, a hint, the last balloon), the leaf going over, the next page standing up, a key
 chosen with the arrows on a long word, and the results. In a window it plays two seconds at each and prints the
 frame rate, with the longest frame while a page turns. ``--feel`` stages the moments the motion and effects are for: a
 letter struck, one flying off to burst a balloon, the burst, a hint, the last balloon, the hat thrown up by the net, a
-word solved, the paper changing. Uses a fresh save folder inside OUT, so your own progress is
-never touched.
+word solved, the paper changing. ``--interface`` stages the start panel for each device, what a mistake costs, a hint, a
+life lost and won back, a word's points, a new level, two thumbs typing, the end of a run and the results. ``--cover``
+renders without the HUD into ``arcadium/assets/covers`` (use a size of 2560x1440 for it). Uses a fresh save folder
+inside OUT, so your own progress is never touched.
 """
 
 from __future__ import annotations
@@ -28,6 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("animals", "space", "food", "nature", "home", "travel", "leaf", "rise", "arrows", "results")
 FEEL = ("strike", "shot", "burst", "glint", "last", "hat", "cheer", "paper")
+INTERFACE = ("start", "start_pad", "start_touch", "cost", "tip", "caught", "mended", "tally", "flying", "level", "thumbs", "best", "over",
+             "results")
 STEP = 1 / 20
 
 
@@ -37,10 +43,13 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="word-rescue-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
+    p.add_argument("--interface", action="store_true", help="stage the HUD's moments (interface.png)")
+    p.add_argument("--cover", action="store_true", help="render the launcher's cover art into arcadium/assets/covers")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
-    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "places.png")
+    names, sheet = ((FEEL, "feel.png") if args.feel else (INTERFACE, "interface.png") if args.interface else
+                    (("cover",), None) if args.cover else (NAMES, "places.png"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
     if unknown:
@@ -71,11 +80,23 @@ def main(argv=None) -> int:
         shot = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
         pygame.image.save(shot, str(out / f"{name}.png"))
         print(f"{name}: {stage.rate()}saved {out / f'{name}.png'} ({time.perf_counter() - t0:.0f} s)", flush=True)
+        if args.cover:
+            print(f"  into {_keep(pygame, shot)}", flush=True)
     done = [out / f"{n}.png" for n in names]
-    if all(f.exists() for f in done):
+    if sheet and all(f.exists() for f in done):
         _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
         print(f"sheet: {out / sheet}")
     return 0
+
+
+def _keep(pygame, shot) -> Path:
+    """Save the cover (16:9) where the launcher looks for it."""
+    from arcadium.gfx import covers
+
+    file = covers.path("word_rescue")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    pygame.image.save(pygame.transform.smoothscale(shot, (1280, 720)), str(file))
+    return file
 
 
 class Stager:
@@ -98,6 +119,7 @@ class Stager:
         self.fps = self.worst = None
         self.app.launch(self.info, mode, daily=DailyChallenge(datetime.date(2026, 1, 1), self.info.id, mode, seed))
         self.g = self.app.current_game
+        self._device("keyboard")                            # whatever the moment before was played with
         self.app.step(1)
         while not self.g.view.loaded:
             self.app.step(1)
@@ -316,6 +338,141 @@ class Stager:
         self._turn()
         self.until(lambda: self.g.view.feed < 0.2)
         self.frames(4)
+
+    # ------------------------------------------------------------------ the interface
+    def _next_word(self) -> None:
+        """On to the next word, its page open."""
+        word = self.g.word
+        self.until(lambda: self.g.word != word)
+
+    def _save(self, n: int, wrong: tuple = ()) -> None:
+        """Save ``n`` words, with a wrong letter in those numbered in ``wrong``."""
+        for i in range(n):
+            if i in wrong:
+                self.wrong(1)
+            self.solve()
+            self._next_word()
+
+    def _device(self, name: str) -> None:
+        self.g.input.last_device = name
+
+    def start(self) -> None:
+        self.open("Mixed", 11)
+        self.frames(30)
+
+    def start_pad(self) -> None:
+        self.open("Space", 5)
+        self._device("gamepad")
+        self.frames(30)
+
+    def start_touch(self) -> None:
+        self.open("Food", 5)
+        self._device("touch")
+        self.frames(30)
+
+    def cost(self) -> None:
+        """A wrong letter, and what it took off the word, on the way to the best score."""
+        self.app.storage.submit(self.info.id, 1240, "Animals", True)
+        self.open("Animals", 8)
+        self._save(2)
+        self.right(2)
+        self.wrong(1)
+        self.frames(20)
+
+    def tip(self) -> None:
+        self.open("Travel", 3)
+        self.g.view.hud.tips_done.add("vowels")
+        self.right(1)
+        self.wrong(self.g.cap - 2)
+        self.run(1.0)
+        self.frames(2)
+
+    def caught(self) -> None:
+        """A life lost: how near the word was."""
+        self.open("Nature", 5)
+        self.right(len(set(self.g.letters)) - 2)
+        self.wrong(self.g.cap)
+        self.until(lambda: self.g.landed)
+        self.run(0.6)
+        self.frames(2)
+
+    def mended(self) -> None:
+        """A life won back, popping in among the others."""
+        self.open("Home", 11)
+        self.g.lives = self.g.view.hud.lives = 1
+        self.solve()
+        self.until(lambda: self.g.view.hud.mended.get(1, -1) > 0.12)
+        self.frames(1)
+
+    def tally(self) -> None:
+        self.open("Space", 5)
+        self._save(1)
+        self.wrong(1)
+        self.solve()
+        self.until(lambda: self.g.view.hud.tally[2] > 0.7)
+        self.frames(1)
+
+    def flying(self) -> None:
+        """The points on their way to the score."""
+        self.open("Food", 5)
+        self._save(1)
+        self.solve()
+        self.until(lambda: self.g.view.hud.tally[2] > 1.18)
+        self.frames(1)
+
+    def level(self) -> None:
+        """A new level, as its first page turns."""
+        self.open("Mixed", 11)
+        self._save(5, wrong=(1, 3))
+        self.until(lambda: self.g.view.hud.banner is not None and self.g.view.hud.banner[2] > 1.0)
+        self.frames(1)
+
+    def thumbs(self) -> None:
+        """Two fingers at once on a touch screen."""
+        import pygame
+
+        self.open("Animals", 8)
+        w, h = self.g.view.ui_size
+        for i, ch in enumerate((self._next(True), self._next(False))):
+            x, y = self.g.view.pick_ui(*self.g.key_rects[ch].center)
+            pygame.event.post(pygame.event.Event(pygame.FINGERDOWN, touch_id=1, finger_id=i, x=x / w, y=y / h, dx=0.0, dy=0.0))
+        self.frames(9)
+
+    def best(self) -> None:
+        """Past the best score so far, on a run of words."""
+        self.app.storage.submit(self.info.id, 700, "Travel", True)
+        self.open("Travel", 3)
+        self._save(3)
+        self.run(1.0)
+        self.frames(2)
+
+    def over(self) -> None:
+        """The end of a run: how near it was, and the words it saved."""
+        self.open("Animals", 21)
+        self._save(7, wrong=(2, 5))
+        self.g.lives = self.g.view.hud.lives = 1
+        self.right(len(set(self.g.letters)) - 1)
+        self.wrong(self.g.cap)
+        self.until(lambda: self.g.view.hud.end_t > 1.3)
+        self.frames(2)
+
+    def cover(self) -> None:
+        """The explorer beside a giraffe, and most of its name, without the HUD."""
+        from arcadium.engine.renderer3d import Camera
+
+        self.open("Animals", 8)
+        g = self.g
+        g._pick_word = lambda: ("giraffe", "Animals")
+        g._new_word(first=True)
+        self.run(2.5)
+        for ch in "GIRAE":
+            g.guess(ch)
+            self.run(0.3)
+        self.run(1.5)
+        self._device("touch")                               # no key marked as chosen
+        g.view.show_hud = False
+        g.view.shot = Camera(position=(-2.9, 1.4, 8.6), target=(-1.5, 0.82, -0.6), fov=36.5, near=2.0, far=60.0)
+        self.frames(3)
 
 
 def _sheet(pygame, shots, path, cols: int = 2) -> None:

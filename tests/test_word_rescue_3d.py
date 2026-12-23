@@ -11,7 +11,7 @@ import pytest
 
 from arcadium.core.progress import DailyChallenge
 from arcadium.games.base import by_id
-from arcadium.games.word_rescue import art3d, cast3d, desk3d, life3d, sound, view3d, words
+from arcadium.games.word_rescue import art3d, cast3d, desk3d, hud3d, life3d, sound, view3d, words
 from arcadium.games.word_rescue import game as wr
 from arcadium.games.word_rescue.places3d import PLACES
 
@@ -312,8 +312,9 @@ def test_the_picture_never_touches_the_games_chance(engine):
     v.event("right", letter=g.letters[0], hinted=True)
     v.event("wrong", letter="Q", slot=1)
     v.event("pop", slot=0)
-    v.event("solved", gain=100, won_back=True)
+    v.event("solved", gain=100, parts=[("Word", 100)], won_back=True)
     v.event("hint", letter="A", index=0, cost=40)
+    v.event("refused", why="No")
     v.event("land")
     v.event("word")
     for _ in range(4):
@@ -350,7 +351,7 @@ def test_a_whole_run_ends_on_the_results(engine):
     assert g.over and g.lives == 0
     assert trophies["plays"] >= 1
     g.view.r.__dict__.pop("render", None)
-    for _ in range(8):
+    for _ in range(18):                                         # a look back at the run first
         engine.step(1, STEP * 2)
     assert engine.top is not g and engine.top.overlay        # the results are up, over the book
     assert engine.engine.read().std() > 10
@@ -623,7 +624,7 @@ def test_moments_leave_something_in_the_air_and_it_clears(engine):
     v, fx = g.view, g.view.fx3d
     _settle(engine, g)
     for kind, kw in (("right", dict(letter=g.letters[0], hinted=False)), ("wrong", dict(letter="Q", slot=2)), ("pop", dict(slot=2)),
-                     ("land", {}), ("solved", dict(gain=100, won_back=False)), ("hint", dict(letter="A", index=0, cost=40))):
+                     ("land", {}), ("solved", dict(gain=100, parts=[("Word", 100)], won_back=False)), ("hint", dict(letter="A", index=0, cost=40))):
         fx.clear()
         v.event(kind, **kw)
         engine.step(1, STEP)
@@ -678,3 +679,318 @@ def test_a_wobble_swings_past_its_rest_and_settles_at_any_frame_rate():
         assert max(values) > 0.05 and min(values) < -0.02 and abs(values[-1]) < 0.002
         ends.append(max(values))
     assert max(ends) - min(ends) < 0.02
+
+
+# ---------------------------------------------------------------- interface: a word's worth, the ends, fingers (classic window)
+def test_a_words_worth_is_the_sum_of_its_parts(app):
+    g = _classic(app)
+    for wrong, hints, streak in ((0, 0, 0), (2, 1, 3), (g.cap - 1, 2, 0), (0, 0, 30)):
+        g.streak, g.hints_used, g.wrong_count = streak, hints, wrong
+        for i, b in enumerate(g.balloons):
+            b.alive = i >= wrong
+        parts = dict(g.worth())
+        assert sum(parts.values()) == g._value()
+        assert parts["No misses"] == (0 if wrong else 60) and parts["Hints"] == -40 * hints and parts["Streak"] == 15 * min(streak, 10)
+        assert sum(parts[k] for k in ("Word", "Balloons", "Hints")) >= 30       # a word is always worth something
+
+
+def test_how_a_word_was_lost_gives_the_end_its_title_and_a_tip(app):
+    g = _classic(app)
+    def ending(word, found, hints=0, lives=0):
+        g.word, g.letters = word, list(word.upper())
+        g.revealed, g.hints_used, g.lives = set(found), hints, lives
+        return g.ending()
+
+    assert ending("mouse", "OUSE") == ("One letter short", "Picture the whole word before the last letter.")
+    assert ending("mouse", "MOUS") == ("One letter short", "Try the vowels first.")
+    assert ending("zebra", "EBRA") == ("One letter short", "It hid a rare letter: Z.")
+    assert ending("zebra", "EBA") == ("So close", "You still had two hints.")
+    assert ending("zebra", "EBA", hints=1) == ("So close", "You still had a hint.")
+    assert ending("walnut", "AU", hints=2) == ("Out of lives", "Start with E, A, R, I, O and T.")
+    assert ending("walnut", "AU", hints=2, lives=1)[0] == "Out of balloons"
+
+
+def test_the_results_name_the_word_and_look_back_on_the_run(app):
+    g = _classic(app, seed=21)
+    first = g.word
+    _solve(g)
+    while g.state != "play":
+        g.update(STEP)
+    g.lives = 1
+    for ch in _wrong(g, g.cap):
+        g.guess(ch)
+        _pass(g, 0.2)
+    while not g.over:
+        g.update(STEP)
+    r = g._results
+    title, tip = g.ending()
+    assert r["title"] == title and r["subtitle"] == f"The word was {g.word.upper()}. {tip}"
+    assert dict(r["stats"]) == {"Words": 1, "Perfect": 1, "Best streak": 1, "Longest": first.capitalize()}
+    assert g.saved == [(first, True)]
+
+
+def _finger(kind, finger_id, x, y):
+    pygame.event.post(pygame.event.Event(kind, touch_id=1, finger_id=finger_id, x=x, y=y, dx=0.0, dy=0.0))
+
+
+def test_two_thumbs_type_at_once_in_the_classic_window(app):
+    g = _classic(app)
+    letters = sorted(set(g.letters))[:2]
+    w, h = pygame.display.get_window_size()
+    k = min(w / 1280, h / 720)
+    for i, ch in enumerate(letters):
+        x, y = g.key_rects[ch].center
+        _finger(pygame.FINGERDOWN, i, ((w - 1280 * k) / 2 + x * k) / w, ((h - 720 * k) / 2 + y * k) / h)
+    app.step(1)
+    assert g.revealed == set(letters) and g.guesses == 2
+
+
+def test_levels_begin_where_the_words_get_harder():
+    starts = words.level_starts()
+    assert len(starts) == len(words.LEVELS) and starts[0] == 0 and list(starts) == sorted(set(starts))
+    assert [words.level_label(n) for n in starts] == list(words.LEVELS)
+    news = {n: hud3d.new_level(n) for n in range(40)}
+    told = {n for n, what in news.items() if what}
+    assert told == set(starts[1:]) | {n for n in range(1, 40) if words.balloons_for(n) < words.balloons_for(n - 1)}
+    assert news[5] == ("Steady", "Five balloons a word from here on") and news[10][0] == "Four balloons"
+    parts = [hud3d.level_part(n) for n in range(starts[-1] + 3)]
+    assert all(0.0 <= p <= 1.0 for p in parts) and parts[0] == 0.0 and parts[-1] == 1.0
+
+
+# ---------------------------------------------------------------- interface: the HUD (GPU)
+def _until(app, met, most=400):
+    for _ in range(most):
+        if met():
+            return
+        app.step(1, STEP)
+    raise AssertionError("it never came")
+
+
+def _lose(app, g):
+    for ch in _wrong(g, g.cap):
+        g.guess(ch)
+        app.step(4, STEP)
+
+
+def test_every_finger_types_and_a_touch_screen_can_pause(engine):
+    g = _open(engine)
+    found, missed = g.letters[0], _wrong(g, 1)[0]
+    w, h = engine.engine.gfx.ui_size
+    for i, ch in enumerate((found, missed)):
+        x, y = g.view.pick_ui(*g.key_rects[ch].center)
+        _finger(pygame.FINGERDOWN, i, x / w, y / h)
+        if not i:                                       # the system's copy of the first finger, as a mouse press
+            ww, wh = engine.engine.window_size
+            pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(round(x / w * ww), round(y / h * wh)), button=1, touch=True))
+    engine.step(1)
+    assert g.revealed == {found} and g.wrong == {missed} and g.guesses == 2
+    assert len(g.view.hud.ripples) == 2                 # one for each finger, and none for the copy
+    x, y, _r = g.view.hud.pause_at()
+    assert 0 < x < w
+    _finger(pygame.FINGERDOWN, 0, x / w, y / h)
+    engine.step(1)
+    assert engine.top is not g and engine.top.role == "pause"
+    engine.top.close()
+    engine.step(30, STEP)
+    assert engine.top is g and g.guesses == 2 and not g.taps
+    g.input.last_device = "mouse"
+    assert not g.view.hud.on_pause((x, y))              # a mouse has Esc beside it
+
+
+def test_hearts_break_and_come_back_and_the_last_one_beats(engine):
+    g = _open(engine, seed=9)
+    hud = g.view.hud
+    _lose(engine, g)
+    _until(engine, lambda: g.state == "lose")
+    assert g.lives == 2 and set(hud.broke) == {2} and hud.fallen is None
+    _until(engine, lambda: g.state == "play")
+    assert not hud.broke
+    _solve(g)
+    assert g.lives == 3 and hud.mended[2] < 0           # still flying up to the others
+    _until(engine, lambda: hud.mended.get(2, -1) > 0)
+    _until(engine, lambda: not hud.mended)
+    beats = {round(hud.beat(), 2) for hud.t in np.linspace(0, 1.05, 30)}
+    assert len(beats) > 8 and min(beats) >= 0 and max(beats) <= 1
+    at = [hud.heart_at(i) for i in range(wr.MAX_LIVES)]
+    assert at == sorted(at) and at[0][0] > 0
+
+
+def test_a_solved_word_adds_up_and_its_points_reach_the_score(engine):
+    g = _open(engine)
+    hud = g.view.hud
+    _solve(g)
+    parts, total, _age, home = hud.tally
+    assert sum(p for _n, p in parts) == total == g.score == hud.held and not home and all(p for _n, p in parts)
+    engine.step(8, STEP)
+    assert hud.score.value == 0 and hud.held                    # counted out on the paper first
+    _until(engine, lambda: hud.held == 0)
+    assert g.state == "win" and g.state_t < 1.5                 # there before the next word is
+    _until(engine, lambda: g.state == "play")
+    assert hud.tally is None and hud.worth == g._value()
+    engine.step(20, STEP)
+    assert hud.score.value == pytest.approx(g.score, abs=1)
+
+
+def test_a_mistake_shows_what_it_took_off_the_word(engine):
+    g = _open(engine)
+    hud = g.view.hud
+    engine.step(2, STEP)
+    before = hud.worth
+    assert before == g._value()
+    g.guess(_wrong(g, 1)[0])
+    engine.step(12)
+    assert len(hud.costs) == 1 and hud.costs[0][0] == before - g._value() == 90 and hud.worth == g._value()
+    engine.step(30, STEP)
+    assert not hud.costs
+    g.use_hint()
+    engine.step(1)
+    assert [c[0] for c in hud.costs] == [wr.HINT_COST]
+    engine.step(30, STEP)
+    g.hints_used = wr.MAX_HINTS
+    g.use_hint()
+    engine.step(1)
+    assert hud.tip[0] == "No hints left for this word"
+
+
+def test_the_streak_falls_and_a_new_best_turns_gold(engine):
+    engine.storage.submit("word_rescue", 300, "Animals", True)
+    g = _open(engine, seed=9)
+    hud = g.view.hud
+    assert hud.best_at_start == g.best and not hud.beat_best
+    hud.best_at_start = 300
+    _solve(g)
+    engine.step(4, STEP)
+    assert g.score > 300 and not hud.beat_best                  # not before the points are home
+    _until(engine, lambda: hud.beat_best)
+    _until(engine, lambda: g.state == "play")
+    _solve(g)
+    _until(engine, lambda: g.state == "play")
+    assert g.streak == 2 and hud.banner[0] == "Easy"            # the second level
+    _lose(engine, g)
+    _until(engine, lambda: hud.fallen is not None)
+    assert hud.fallen[0] == 2 and g.streak == 0
+    _until(engine, lambda: g.state == "play")
+    assert hud.fallen is None and hud.banner is None            # the same level again: nothing to tell
+
+
+def test_hints_come_twice_and_name_the_key_for_the_device(engine):
+    data = engine.storage.game_data("word_rescue")
+    data.pop("tips", None)
+    for run in range(3):
+        g = _open(engine, "Travel", 3)
+        g.input.last_device = "keyboard"
+        hud = g.view.hud
+        hud.tips_done |= set(hud3d.TIPS) - {"hint"}
+        for ch in _wrong(g, g.cap - 2):
+            g.guess(ch)
+            engine.step(4, STEP)
+        engine.step(8, STEP)
+        assert (hud.tip is not None and hud.tip[3] == "hint" and hud.tip[1] == "Tab") == (run < 2)
+        assert data["tips"] == {"hint": min(2, run + 1)}
+    data["tips"] = "nonsense"                                   # a damaged save starts again
+    g = _open(engine, "Travel", 3)
+    g.lives, g.guesses = 2, 1
+    g.view.hud.start_a = 0.0
+    engine.step(30, STEP)
+    assert g.view.hud.tip[3] == "life" and data["tips"] == {"life": 1}
+    assert [hud3d.tip_key("hint", d) for d in ("keyboard", "gamepad", "touch", "mouse")] == ["Tab", "Y", "Hint", "Hint"]
+    prompts = [hud3d.control_hints(d)[1] for d in ("keyboard", "gamepad", "touch", "mouse")]
+    assert prompts == ["Type a letter to start", "Choose a letter and press A", "Tap a letter to start", "Click a letter to start"]
+
+
+def test_the_start_panel_goes_with_the_first_letter(engine):
+    g = _open(engine)
+    hud = g.view.hud
+    for device in ("keyboard", "gamepad", "touch", "mouse"):
+        g.input.last_device = device
+        engine.step(2, STEP)
+    assert hud.start_a > 0.99
+    g.guess(g.letters[0])
+    engine.step(20, STEP)
+    assert hud.start_a < 0.02
+
+
+def test_a_run_ends_with_its_words_and_a_press_moves_on(engine):
+    g = _open(engine, seed=21)
+    hud = g.view.hud
+    _solve(g)
+    _until(engine, lambda: g.state == "play")
+    g.saved += [("salamander", True), ("newt", False)] * 12
+    g.lives = 1
+    _lose(engine, g)
+    _until(engine, lambda: g.landed)
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, mod=0, unicode=" "))
+    engine.step(1)
+    pygame.event.post(pygame.event.Event(pygame.KEYUP, key=pygame.K_SPACE, mod=0))
+    assert not g.over                                           # too soon: nobody could have read it
+    _until(engine, lambda: hud.end_t > wr.SKIP_AFTER)
+    assert not g.over and engine.top is g
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, mod=0, unicode=" "))
+    engine.step(3)
+    assert g.over and engine.top.role == "results"
+
+
+def test_the_words_saved_fit_their_panel(engine):
+    g = _open(engine)
+    hud = g.view.hud
+    c = engine.engine.gfx.begin_ui()
+    for s in (0.5, 0.75, 1.0):
+        wide = 488 * s
+        for n in (0, 1, 3, 9, 40):
+            g.saved = [(w, i % 2 == 0) for i, w in enumerate((["orangutan", "salamander", "crow", "woodpecker"] * 10)[:n])]
+            rows = hud._rows(c, wide, s)
+            assert len(rows) <= 4 and all(sum(rw for *_x, rw in row) + 8 * s * (len(row) - 1) <= wide + 1 for row in rows)
+            shown = [w for row in rows for w, _clean, _rw in row]
+            more = [w for w in shown if w.startswith("and ")]
+            assert len(shown) - len(more) + (int(more[0].split()[1]) if more else 0) == n
+    c.end()
+
+
+def test_the_interface_keeps_still_with_reduced_motion(engine):
+    g = _open(engine, seed=9, calm=True)
+    hud = g.view.hud
+    _solve(g)
+    engine.step(1)
+    assert hud.held == 0 and hud.score.value == g.score and hud.shown.value == hud.tally[1]
+    assert hud.beat() == 0.0
+    _until(engine, lambda: g.state == "play")
+    _lose(engine, g)
+    _until(engine, lambda: g.landed)
+    engine.step(20, STEP)
+    engine.settings["reduced_motion"] = False
+
+
+def test_the_hint_lamps_go_out_with_the_key(engine):
+    g = _open(engine)
+    _settle(engine, g)
+    desk = g.view.kit.get("desk")
+    drawn = []
+
+    class Ink:
+        def draw(self, part, mat, *_a, **_k):
+            drawn.append((part, mat))
+
+        def draw_instanced(self, *_a, **_k):
+            pass
+
+    for live, hints, lamps in ((True, 2, [desk.lit] * 2), (True, 1, [desk.lit, desk.dim]), (False, 2, [desk.resting] * 2), (False, 0, [desk.dim] * 2)):
+        drawn.clear()
+        desk.draw_keys(Ink(), {}, {}, hints, live=live)
+        assert [m for part, m in drawn if part is desk.pip] == lamps
+        assert (dict((id(p), m) for p, m in drawn)[id(desk.bar)] is desk.amber) == live
+
+
+def test_launcher_art_is_the_rendered_cover(app, monkeypatch):
+    import arcadium.games.word_rescue as pkg
+    from arcadium.gfx import covers
+    from arcadium.hub.home import render_thumbnail
+
+    assert pkg.COVER.exists()
+    info = by_id("word_rescue")
+    art = render_thumbnail(info, (320, 180), 1.0)
+    covers.CACHE.clear()
+    monkeypatch.setattr(pkg, "COVER", pkg.COVER.with_name("missing.jpg"))
+    drawn = render_thumbnail(info, (320, 180), 1.0)             # without the file, the drawing
+    a, b = (pygame.surfarray.array3d(s).astype(int) for s in (art, drawn))
+    assert np.abs(a - b).mean() > 10
+    covers.CACHE.clear()

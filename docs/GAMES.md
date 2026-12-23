@@ -46,7 +46,7 @@ Games marked with a legacy title replace an older prototype that used to live in
 | **Twofold** | Slide, merge and double your way up. | 4x4, 5x5, 6x6 | Arrows / WASD: Slide the tiles; Swipe / Drag: Slide the tiles; U / Z: Undo the last move (3 per game) | new |
 | **Crate Courier** | Push every crate onto its pad. Think first. | — | Arrows / WASD: Move and push; Tap / Click: Walk to a tile or push a crate; U / Z / Backspace: Undo; R: Restart the level; H: Hint; L / Tab: Level select | new |
 | **Minefield** | Sweep the grid. One wrong step and it blows. | Beginner, Intermediate, Expert | Click / Space: Reveal a square or chord; Right-click / F / long-press on touch: Flag a mine; Arrows / WASD: Move the cursor; E / Tab: Switch dig and flag mode | MineSweeper |
-| **Word Rescue** | Guess the word before the balloons pop. | Mixed, Animals, Space, Food, Nature, Home, Travel | A-Z: Guess a letter; Click / Tap: Press an on-screen key; Arrows + Enter: Move and pick a key; Tab: Use a hint | Hangman |
+| **Word Rescue** | Guess the word before the balloons pop. | Mixed, Animals, Space, Food, Nature, Home, Travel | A-Z: Guess a letter; Click / Tap: Press a key on the screen; Arrows + Enter: Move and pick a key; Tab: Use a hint | Hangman |
 | **Bubble Pop** | Bank shots and pop the hanging clusters. | Puzzle, Arcade | Mouse / Touch: Aim, release to fire; Left / Right: Rotate the aim; Space / Enter: Fire; Shift / X / Right-click: Swap with next bubble; G: Guide: full or short; Q / E: Pick a board (before shooting) | new |
 
 ## Classic (7)
