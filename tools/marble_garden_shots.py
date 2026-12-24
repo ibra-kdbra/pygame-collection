@@ -4,13 +4,16 @@
     python tools/marble_garden_shots.py --size 2560x1440 --out shots
     python tools/marble_garden_shots.py --headless           # offscreen (for checking the tool)
     python tools/marble_garden_shots.py --only fall,home     # just these; the sheet uses what is already in OUT
+    python tools/marble_garden_shots.py --feel               # the Feel phase's moments instead (feel.png)
     python tools/marble_garden_shots.py --pictures           # remake the pictures of the twelve courses
 
 The game is the real one: the course select, a course in each of the five gardens, a gem, a toadstool, a speed pad, a
 checkpoint, a fall, the cup, the clock running out, Time Attack on its way to the next course, and the results. In a
-window it plays for two seconds at each and prints the frame rate. ``--pictures`` renders the course select's view of
-every course, without the interface, into ``arcadium/assets/places/marble_tilt``. Uses a fresh save folder inside OUT, so
-your own progress is never touched.
+window it plays for two seconds at each and prints the frame rate. ``--feel`` stages the moments the motion and effects
+are for: the marble landing, its track in the grass and in the frost, a hedge and a toadstool hit, the masts bending as
+the garden is swung over, a splash, butterflies making way, geese underneath, lanterns, the cup calling and the marble in it.
+``--pictures`` renders the course select's view of every course, without the interface, into
+``arcadium/assets/places/marble_tilt``. Uses a fresh save folder inside OUT, so your own progress is never touched.
 """
 
 from __future__ import annotations
@@ -22,9 +25,13 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("select", "locked", "ready", "gem", "fall", "toadstool", "pad", "orchard", "checkpoint", "pinball", "aurora", "low", "home", "next", "results")
+FEEL = ("landing", "track", "hedge", "squash", "swung", "splash", "butterflies", "geese", "lanterns", "frost", "calling", "rattle")
+CLOSE = 0.42                    # small things: the sheet looks closer, at this much of the picture
 STEP = 1 / 30
 
 
@@ -34,9 +41,10 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="marble-garden-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--only", help="which moments (or, with --pictures, which courses: 1,8), separated by commas (all of them)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     p.add_argument("--pictures", action="store_true", help="render the pictures of the courses into arcadium/assets/places")
     args = p.parse_args(argv)
-    names = tuple(str(n) for n in range(1, 13)) if args.pictures else NAMES
+    names, sheet = (tuple(str(n) for n in range(1, 13)), None) if args.pictures else (FEEL, "feel.png") if args.feel else (NAMES, "gardens.png")
     size = tuple(int(v) for v in args.size.lower().split("x"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
@@ -76,14 +84,16 @@ def main(argv=None) -> int:
             path.parent.mkdir(parents=True, exist_ok=True)
             pygame.image.save(pygame.transform.smoothscale(picture(), (1280, 720)), str(path))
         else:
+            stage.at = None
             getattr(stage, name)()
             path = out / f"{name}.png"
-            pygame.image.save(picture(), str(path))
+            shot = picture()
+            pygame.image.save(_closer(shot, stage.at) if args.feel else shot, str(path))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
     done = [out / f"{n}.png" for n in names]
-    if not args.pictures and all(f.exists() for f in done):
-        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "gardens.png")
-        print(f"sheet: {out / 'gardens.png'}")
+    if sheet and all(f.exists() for f in done):
+        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
+        print(f"sheet: {out / sheet}")
     return 0
 
 
@@ -94,6 +104,7 @@ class Stager:
         self.app, self.info, self.headless = app, info, headless
         self.g = None
         self.fps = None
+        self.at = None                                      # what the feel sheet looks closer at (0 to 1 across and down)
 
     def rate(self) -> str:
         return "" if self.fps is None else f"{self.fps:.0f} fps, "
@@ -169,6 +180,13 @@ class Stager:
             self.fps = 120 / (time.perf_counter() - t0)
         self.app.toasts.items.clear()
         self.app.step(1, 1 / 240)
+
+    def closer(self, x: float, z: float) -> None:
+        """A last frame, and a closer look at (x, z) on the course."""
+        self.shown()
+        u, v = self.g.view.screen(x, z)
+        w, h = self.g.view.ui_size
+        self.at = (u / w, v / h)
 
     def picture(self, i: int) -> None:
         """The course as the course select sees it, with nothing in front."""
@@ -278,7 +296,7 @@ class Stager:
     def low(self) -> None:
         """Seconds left, in the snail shell."""
         self.open(9, 7.6 / 80, got=4)
-        self.put(14.5, 7.9, 0.6, -4.6, (0.0, -0.9))
+        self.put(15.4, 7.9, 0.2, -4.6, (0.0, -0.9))
         self.run(0.32, (0.0, -0.9))
         self.shown()
 
@@ -313,6 +331,122 @@ class Stager:
         self.app.step(50, STEP)
         self.app.toasts.items.clear()
         self.app.step(2)
+
+    # ------------------------------------------------------------------ the feel of it
+    def landing(self) -> None:
+        """Down on its flagstone, and the grass round it jumps."""
+        self.open(0)
+        g = self.g
+        g.load_course(0)
+        self.wait()
+        self.until(lambda: g.drop_v > 0)
+        self.run(0.2)
+        self.closer(1.4, 1.2)
+
+    def track(self) -> None:
+        """Round a corner, and the grass is still down where it came from."""
+        self.open(0, 0.7)
+        self.put(2.4, 2.9, 5.0, 0.6)
+        for k in range(36):
+            a = 0.1 + k * 0.06
+            self.run(1 / 30, (0.9 * math.cos(a), 0.9 * math.sin(a)))
+        self.closer(self.g.marble.x - 0.9, self.g.marble.z - 1.2)
+
+    def hedge(self) -> None:
+        self.open(1, 0.6, got=1)
+        self.put(2.6, 3.4, 8.0, 0.5, (1.0, 0.0))
+        self.until(lambda: self.g.marble.vx < 0, (1.0, 0.0))
+        self.run(0.2)
+        self.closer(3.9, 3.4)
+
+    def squash(self) -> None:
+        self.open(3, 0.56, got=1)
+        g = self.g
+        self.put(3.1, 4.4, 4.6, -2.4, (0.9, -0.5))
+        self.until(lambda: any(b.hit > 0.9 for b in g.marble.bumpers), (0.9, -0.5))
+        self.run(1 / 60)
+        b = max(g.marble.bumpers, key=lambda b: b.hit)
+        self.closer(b.x, b.z)
+
+    def swung(self) -> None:
+        """All the way over in a moment: everything on it bends."""
+        self.open(7, 0.58, got=2)
+        self.put(6.5, 4.4)
+        self.run(0.8, (-1.0, 0.0))
+        self.put(6.5, 4.4, lean=tuple(self.g.marble.tilt))
+        self.run(0.27, (1.0, 0.2))
+        self.closer(7.2, 4.6)
+
+    def splash(self) -> None:
+        self.open(4, 0.7)
+        self.put(3.6, 1.0, 6.5, 0.0, (1.0, 0.0))
+        self.until(lambda: self.g.marble.x > 5.2, (1.0, 0.0))
+        self.run(0.12, (1.0, 0.0))
+        self.closer(self.g.marble.x, self.g.marble.z)
+
+    def butterflies(self) -> None:
+        """They sit on a hedge until the marble comes."""
+        self.open(0, 0.6, got=1)
+        x, z = self.g.course.w / 2, self.g.course.h / 2
+        for b, at in zip(self.g.view.life.folk, ((6.5, 3.6), (7.4, 3.3), (6.3, 2.4)), strict=False):
+            b["at"] = b["goal"] = np.array([at[0] - x, 0.61, at[1] - z])
+            b["rest"] = 9.0
+        self.put(3.8, 4.7, 5.0, -0.2, (0.8, 0.0))
+        self.run(0.7, (0.4, 0.0))
+        self.closer(6.6, 3.6)
+
+    def geese(self) -> None:
+        self.open(6, 0.7, got=2)
+        life = self.g.view.life
+        self.put(9.4, 5.0)
+        life.passing("mt_geese")
+        for bird in life.flock:
+            bird[4], bird[5] = 1.0, 1.0
+        self.run(2.7, (0.1, 0.05))
+        self.shown()
+
+    def lanterns(self) -> None:
+        self.open(8, 0.6, got=1)
+        self.put(2.0, 6.0)
+        self.run(1.0, (-0.8, 0.3))
+        self.run(0.26, (0.9, 0.0))
+        self.shown()
+
+    def frost(self) -> None:
+        """The marble's track stays in the frost, and the northern lights blaze up."""
+        self.open(11, 0.7, got=2)
+        self.g.marble.grace = 3.0
+        self.put(1.4, 6.2, 5.0, 2.2)
+        for k in range(46):
+            a = 0.9 - k * 0.1
+            self.run(1 / 30, (0.95 * math.cos(a), 0.95 * math.sin(a)))
+            if k == 12:
+                self.g.view.event("heard", what="mt_lights")
+        self.shown()
+
+    def calling(self) -> None:
+        """Every gem is home: there is nothing left but the cup."""
+        self.open(9, 0.4, got=8)
+        self.put(5.4, 7.0)
+        self.run(1.1, (-0.1, 0.0))
+        self.closer(4.4, 6.8)
+
+    def rattle(self) -> None:
+        self.open(4, 0.44, got=5)
+        g = self.g
+        ex, ez = g.course.exit
+        self.put(ex - 0.8, ez + 0.4, 3.0, 0.2, (0.8, 0.0))
+        self.until(lambda: g.phase == "win", (0.8, 0.0))
+        self.run(0.3)
+        self.closer(ex - 0.6, ez + 0.3)
+
+
+def _closer(shot, at):
+    if at is None:
+        return shot
+    w, h = shot.get_size()
+    cw, ch = round(w * CLOSE), round(h * CLOSE)
+    return shot.subsurface((max(0, min(w - cw, round(at[0] * w - cw / 2))), max(0, min(h - ch, round(at[1] * h - ch / 2))), cw, ch))
 
 
 def _sheet(pygame, shots, path, cols: int = 3) -> None:

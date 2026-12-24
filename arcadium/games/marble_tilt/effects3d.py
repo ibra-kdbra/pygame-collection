@@ -1,4 +1,5 @@
-"""Marble Garden's 3D effects: clippings from under the marble, leaves out of a hedge, sparks, and petals for the way out.
+"""Marble Garden's 3D effects: clippings from under the marble, leaves out of a hedge, sparks, drops and rings on the
+water, and petals for the way out.
 
 Everything is in the garden's own frame (metres, y up from the lawn), so it leans along with it. Every effect uses its
 own random numbers, never the game's.
@@ -13,17 +14,24 @@ import numpy as np
 from ...engine import math3d as m3
 from ...engine import mesh, textures
 from ...engine.figure import Figure
-from ...engine.fx3d import Pool, card_matrices, tumble
+from ...engine.fx3d import Pool, card_matrices, hoop, tumble
 from ...engine.material import Material, srgb_to_linear
 from ...engine.renderer3d import PointLight
 from . import cast3d, physics
+from . import ground3d as gd
 
 FAST = 3.8                      # the marble throws up clippings above this speed, as in the classic window
 STONE = (226, 220, 208)
+DROP = (214, 238, 250)
 
 
 def lin(c, k: float = 1.0) -> tuple:
     return (srgb_to_linear(c[0]) * k, srgb_to_linear(c[1]) * k, srgb_to_linear(c[2]) * k, 1.0)
+
+
+def pale(colours, k: float = 0.4) -> list:
+    """Cut grass and the undersides of leaves catch the light, so they show against what they came from."""
+    return [tuple(c + (v - c) * k for c, v in zip(colour, (255, 255, 214), strict=True)) for colour in colours]
 
 
 class Bits(Figure):
@@ -41,6 +49,10 @@ class Bits(Figure):
         self.card = self.mk(mesh.plane(2.0, 2.0, 1, uv_scale=0.5).transformed(m3.rotate_x(math.pi / 2)))
         self.spark = Material("speck", base_color=(0, 0, 0), base_color_tex=self.halo, emissive=(255, 255, 255), alpha_mode="add", roughness=1.0,
                               double_sided=True, casts_shadow=False)
+        self.ring = self.mk(hoop(40, 0.16).transformed(m3.rotate_x(-math.pi / 2)))          # lying on the water
+        self.foam = Material("ring", base_color=(240, 250, 255), base_color_tex=self.halo, alpha_mode="blend", alpha=0.8, roughness=0.5, double_sided=True, casts_shadow=False)
+        self.drop = self.mk(mesh.sphere(1.0, 8, 6))
+        self.wet = Material("drops", roughness=0.08, casts_shadow=False, emissive=DROP, emissive_strength=0.12)
         # a petal: a pointed oval, folded a little along its middle
         a = np.linspace(0.0, math.tau, 9)[:-1]
         rim = np.stack([np.cos(a), 0.22 * np.abs(np.sin(a)), 0.55 * np.sin(a)], axis=1)
@@ -64,6 +76,10 @@ class Effects:
         self.rng = np.random.default_rng(seed)
         self.sparks = Pool(320, gravity=2.6, drag=2.2)
         self.leaves = Pool(260, gravity=4.2, drag=2.6)      # leaves, petals and clippings: they flutter down and lie
+        self.drops = Pool(120, gravity=9.8, drag=0.5)
+        self.rings: list = []                               # [x, z, age, life, how wide it gets, how strong]
+        self.gold = 0.0                                     # sparks owed to the cup
+        self.wake = 0.0                                     # how long until the next ring in the marble's wake
         self.turn = self.rng.uniform(0, math.tau, (260, 3))
         self.spin = self.rng.normal(0, 5.0, (260, 3))
         self.flashes: list = []                             # [position, colour, strength, reach, left, in all]
@@ -72,7 +88,8 @@ class Effects:
     def clear(self) -> None:
         self.sparks.clear()
         self.leaves.clear()
-        self.flashes = []
+        self.drops.clear()
+        self.flashes, self.rings = [], []
 
     def _many(self, n: float) -> int:
         return round(n * self.density)
@@ -101,6 +118,16 @@ class Effects:
             tint = np.array([lin(c) for c in colours])[rng.integers(0, len(colours), n)]
             self.leaves.spawn(np.asarray(at) + way * spread, v, rng.uniform(*life, n), size * rng.uniform(0.7, 1.25, n), tint, 0.03)
 
+    def shower(self, at, n: float, speed: float, along=(0.0, 0.0), up: float = 1.2) -> None:
+        """Drops thrown up from the water at ``at``."""
+        n, rng = self._many(n), self.rng
+        if n:
+            v = self._out(n, up) * speed * rng.uniform(0.4, 1.0, (n, 1)) + (along[0], 0.0, along[1])
+            self.drops.spawn(np.asarray(at) + v * 0.02, v, rng.uniform(0.35, 0.7, n), 0.03 * rng.uniform(0.6, 1.3, n), lin(DROP), gd.WATER_Y)
+
+    def ring_at(self, x: float, z: float, wide: float = 0.6, life: float = 0.9, strength: float = 1.0) -> None:
+        self.rings = [*self.rings[-15:], [x, z, 0.0, life, wide, strength]]
+
     def flash(self, at, colour, strength: float, reach: float = 3.0, life: float = 0.35) -> None:
         """A light that fades in ``life`` seconds."""
         self.flashes = [*self.flashes[-3:], [tuple(at), colour, strength, reach, life, life]]
@@ -123,11 +150,11 @@ class Effects:
     def bump(self, at) -> None:
         self.scatter(at, ((255, 248, 232), (255, 190, 130)), 9, 1.8, 0.6, 0.03, life=(0.5, 1.0), spread=0.36)
 
-    def hit(self, at, power: float, leaves) -> None:
-        """The marble has run into a hedge (``leaves``: its colours) or the wall (None)."""
+    def hit(self, at, power: float, leaves, back=(0.0, 0.0)) -> None:
+        """The marble has run into a hedge (``leaves``: its colours) or the wall (None). ``back``: the way it came."""
         k = min(1.0, power / 7.0)
         if leaves:
-            self.scatter(at, leaves, 4 + 12 * k, 0.9 + 1.4 * k, 0.7, 0.045)
+            self.scatter(at, pale(leaves), 6 + 18 * k, 1.0 + 1.9 * k, 0.8, 0.075, along=(back[0] * 0.9 * k, back[1] * 0.9 * k), life=(0.7, 1.4), spread=0.14)
         else:
             self.scatter(at, (STONE,), 2 + 4 * k, 0.6 + 0.8 * k, 0.5, 0.016, life=(0.3, 0.6))
 
@@ -138,7 +165,21 @@ class Effects:
         self.flash(at, cast3d.CUP, 9.0, 5.0, 0.8)
 
     def fall(self, at, grass) -> None:
-        self.scatter(at, grass, 8, 1.2, 0.8, 0.03, spread=0.3)
+        self.scatter(at, pale(grass), 14, 1.5, 0.8, 0.045, spread=0.34)
+
+    def land(self, at, grass, k: float) -> None:
+        """Down on its flagstone, ``k`` (0 to 1) as hard as it can: dust off the stone, and the grass round it jumps."""
+        self.scatter(at, (STONE,), 12 * k, 1.8 * k, 0.3, 0.024, life=(0.3, 0.6), spread=0.3)
+        self.scatter(at, pale(grass), 34 * k, 2.5 * k, 0.8, 0.05, life=(0.45, 0.9), spread=0.42)
+
+    def splash(self, at, k: float, along=(0.0, 0.0)) -> None:
+        """Into the stream."""
+        self.shower(at, 8 + 16 * k, 1.3 + 1.5 * k, (along[0] * 0.3, along[1] * 0.3))
+        self.ring_at(at[0], at[2], 0.8, 0.9)
+
+    def slip(self, at, snow) -> None:
+        """Snow slides off a hedge (or a handful of leaves lets go)."""
+        self.scatter(at, snow, 26, 0.9, 0.3, 0.05, life=(0.9, 1.7), spread=0.32)
 
     # ------------------------------------------------------------------ frame
     def update(self, dt: float, marble=None, speed=(0.0, 0.0), grass=()) -> None:
@@ -156,11 +197,34 @@ class Effects:
                 k = -0.25
                 behind = (marble[0] - speed[0] / fast * physics.R * 0.6, 0.05, marble[2] - speed[1] / fast * physics.R * 0.6)
                 keep, self.density = self.density, 1.0
-                self.scatter(behind, grass, n, 1.0, 1.0, 0.026, along=(speed[0] * k, speed[1] * k), life=(0.35, 0.7))
+                self.scatter(behind, pale(grass), n, 1.0, 1.0, 0.034, along=(speed[0] * k, speed[1] * k), life=(0.35, 0.7))
                 self.density = keep
+        self.drops.update(dt)
+        for it in self.rings:
+            it[2] += dt
+        self.rings = [it for it in self.rings if it[2] < it[3]]
         for it in self.flashes:
             it[4] -= dt
         self.flashes = [f for f in self.flashes if f[4] > 0]
+
+    def wade(self, dt: float, x: float, z: float, speed) -> None:
+        """The marble goes through the water: a wake of rings, and drops off it when it is quick."""
+        fast = math.hypot(*speed)
+        self.wake -= dt * (0.6 + fast)
+        if self.wake <= 0.0:
+            self.wake = 0.32
+            self.ring_at(x, z, 0.5 + 0.04 * fast, 0.8, 0.8)
+            if fast > 1.5:
+                k = -0.2
+                self.shower((x, gd.WATER_Y + 0.02, z), 1 + fast * 0.6, 1.1 + 0.12 * fast, (speed[0] * k, speed[1] * k))
+
+    def call(self, dt: float, at) -> None:
+        """The cup calls: now and then a spark of gold rises out of it."""
+        self.gold += dt * 7.0 * self.density
+        while self.gold >= 1.0:
+            self.gold -= 1.0
+            self.sparks.spawn(np.asarray(at) + self.rng.uniform(-0.22, 0.22, 3) * (1, 0, 1), (*self.rng.uniform(-0.15, 0.15, 1), 1.7, float(self.rng.uniform(-0.15, 0.15))), 0.9, 0.03,
+                              lin(cast3d.CUP, 5.0), 0.02)
 
     def lights(self, board) -> list:
         put = lambda p: tuple(float(v) for v in (board @ np.array([*p, 1.0]))[:3])  # noqa: E731
@@ -183,3 +247,20 @@ class Effects:
             at = tumble(self.leaves.pos[idx], self.turn[idx])
             at[:, :3, :3] *= k[:, None, None]
             r.draw_instanced(bits.petal, bits.soft, board @ at, self.leaves.color[idx])
+        idx = self.drops.alive
+        if len(idx):
+            m = np.zeros((len(idx), 4, 4))
+            for a in range(3):
+                m[:, a, a] = self.drops.scale[idx] * np.clip(self.drops.fade(idx) * 3.0, 0, 1)
+            m[:, :3, 3], m[:, 3, 3] = self.drops.pos[idx], 1.0
+            r.draw_instanced(bits.drop, bits.wet, board @ m, self.drops.color[idx])
+        if self.rings:
+            q = np.array(self.rings)
+            k = q[:, 2] / q[:, 3]
+            m = np.zeros((len(q), 4, 4))
+            m[:, 0, 0] = m[:, 2, 2] = physics.R * 0.6 + (q[:, 4] - physics.R * 0.6) * np.sqrt(k)
+            m[:, 1, 1] = m[:, 3, 3] = 1.0
+            m[:, 0, 3], m[:, 1, 3], m[:, 2, 3] = q[:, 0], gd.WATER_Y + 0.012, q[:, 1]
+            tints = np.ones((len(q), 4), np.float32)
+            tints[:, 3] = q[:, 5] * (1.0 - k) ** 1.4
+            r.draw_instanced(bits.ring, bits.foam, board @ m, tints)

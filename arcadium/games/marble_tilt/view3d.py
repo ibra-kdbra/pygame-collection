@@ -1,8 +1,9 @@
 """Marble Garden drawn by the engine: the gardens, the marble, what happens on the lawns, and the course select.
 
 The view only reads the game's state; the rules stay in ``game.py`` and ``physics.py`` and are the same in both
-windows. Moments it should react to (a gem, a fall, a checkpoint) arrive through ``event``. The garden leans by exactly
-the game's own tilt, and the marble rolls by exactly as far as the game moved it.
+windows. Moments it should react to (a gem, a fall, a checkpoint) arrive through ``event``. The garden leans by the
+game's own tilt, with a little of its own weight on top (``motion3d``), and the marble rolls by exactly as far as the
+game moved it.
 
 Nothing is made while you play. ``Kit`` belongs to the window: it paints the gardens and plants the courses on a
 background thread, the ones wanted soonest first, and sends them to the GPU a few milliseconds at a time.
@@ -21,10 +22,12 @@ from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import Camera, Renderer3D
 from ...shell.kit import damp
 from . import art3d, physics
-from .effects3d import Bits, Effects
+from .effects3d import Bits, Effects, pale
 from .hud3d import Hud, ease
 from .levels import COURSES
+from .life3d import Beasts, Life
 from .menu3d import Menu
+from .motion3d import Swing, Trail, rattle
 
 KEEP = 5                        # planted courses kept: 20 to 45 MB each
 RISE = 0.7                      # seconds a new garden takes to come up through the clouds
@@ -32,7 +35,6 @@ DEEP = 5.0                      # and from how far below, in metres
 TAKE = 0.32                     # seconds a gem takes to go
 OPEN = 0.4                      # and a checkpoint's buds to open
 CUP_DEEP = 0.42                 # how far the marble drops into the cup
-SHAKE = 0.012                   # metres of camera for a pixel of the classic window's shake
 
 
 class Kit:
@@ -55,6 +57,9 @@ class Kit:
     def bits(self) -> Bits:
         return self.ahead.get("bits", lambda: Bits(self.ctx))
 
+    def beasts(self) -> Beasts:
+        return self.ahead.get("beasts", lambda: Beasts(self.ctx))
+
     def _garden(self, key: str) -> art3d.Kit:
         return art3d.Kit(self.ctx, art3d.LOOKS[key], self.common())
 
@@ -69,7 +74,7 @@ class Kit:
 
     def ask(self, i: int, first: bool = False) -> None:
         """Have a course planted, and its garden painted if it isn't yet. ``first``: before everything else."""
-        jobs = [("common", lambda: art3d.Common(self.ctx)), ("bits", lambda: Bits(self.ctx)),
+        jobs = [("common", lambda: art3d.Common(self.ctx)), ("bits", lambda: Bits(self.ctx)), ("beasts", lambda: Beasts(self.ctx)),
                 (("garden", garden_of(i)), lambda: self._garden(garden_of(i))), (("course", i), lambda: self._plot(i))]
         for name, make in reversed(jobs) if first else jobs:        # the last to push in is the first to be made
             self.ahead.ask(name, make, first)
@@ -102,12 +107,12 @@ class Kit:
         if i in self._sent:
             return True
         key = garden_of(i)
-        if not all(self.ahead.ready(n) for n in ("common", "bits", ("garden", key), ("course", i))):
+        if not all(self.ahead.ready(n) for n in ("common", "bits", "beasts", ("garden", key), ("course", i))):
             return False
         whole = not self.ahead.threaded                         # all at once: tests and screenshots go by frames, not by seconds
         end = math.inf if whole else time.perf_counter() + seconds
         plot = self.plot(i)                                     # (made here and now when nothing is threaded)
-        for thing in [*self.common().things(), *self.bits().pieces, *self.garden(key).things(), *plot.things()]:
+        for thing in [*self.common().things(), *self.bits().pieces, *self.beasts().pieces, *self.garden(key).things(), *plot.things()]:
             if not thing.uploaded:
                 thing.upload()
                 if time.perf_counter() > end:
@@ -159,6 +164,9 @@ class GardenView:
         self.r = self.kit.r
         self.ui_size = host.gfx.ui_size
         self.fx3d = Effects(23, game.app.settings["particles"])
+        self.life = Life(29, game.app.settings["particles"])
+        self.swing = Swing()
+        self.trail: Trail | None = None
         self.hud, self.menu = Hud(self, host), Menu(self, host)
         self.show_hud = True
         self.last, self.dt = None, 1 / 60
@@ -178,7 +186,9 @@ class GardenView:
         self.turn, self.rate = m3.rotate_y(0.7) @ m3.rotate_x(0.5), (0.0, 0.0, 0.0)
         self.lit: dict = {}
         self.taken: dict = {}
-        self.pushed: dict = {}                          # which way each toadstool was last knocked
+        self.on = "stone"                               # what the marble rolls over
+        self.home = self.flare = 0.0                    # how much the cup calls, and the northern lights blaze
+        self.swing.fresh()
 
     @property
     def calm(self) -> bool:
@@ -231,20 +241,46 @@ class GardenView:
             i = min(range(len(g.marble.bumpers)), key=lambda k: math.dist((g.marble.bumpers[k].x, g.marble.bumpers[k].z), (x, z)))
             dx, dz = x - g.marble.x, z - g.marble.z
             far = max(math.hypot(dx, dz), 1e-6)
-            self.pushed[i] = (dx / far, dz / far)
+            self.swing.bounce(i, dx / far, dz / far)
             fx.bump(self._place(x, z, 0.34))
         elif kind == "hit":
-            touch = touching(course, g.marble.x, g.marble.z)
-            if touch is not None and kw["power"] > 2.4:
+            touch = physics.touching(course, g.marble.x, g.marble.z)
+            if touch is not None:
                 x, z, hedge = touch
-                fx.hit(self._place(x, z, 0.26 if hedge else 0.12), kw["power"], [c for c, _n in look.hedge] if hedge else None)
+                dx, dz = (x - g.marble.x) / physics.R, (z - g.marble.z) / physics.R
+                self.swing.knock(dx, dz, min(1.0, kw["power"] / 8.0) * (0.6 if hedge else 1.0))
+                if kw["power"] > 2.4:
+                    fx.hit(self._place(x, z, 0.26 if hedge else 0.12), kw["power"], [c for c, _n in look.hedge] if hedge else None, (-dx, -dz))
+        elif kind == "land":
+            self.swing.drop(0.8 * kw["k"])
+            x, y, z = self._place(g.marble.x, g.marble.z, 0.04)
+            fx.land((x, y, z), [c for c, _n in look.grass], kw["k"])
+            if self.trail is not None:
+                self.trail.stamp(x, z, 1.5, 0.8 * kw["k"])
         elif kind == "fall":
+            self.swing.drop(-0.7)                       # it is lighter, all of a sudden
             fx.fall(self._spot(kw["cell"], 0.03), [c for c, _n in look.grass])
         elif kind == "exit":
+            self.swing.drop(0.7)
             fx.cup(self._spot(course.exit, 0.1), [f[0] for f in look.flowers])
+        elif kind == "heard":
+            self._heard(kw["what"])
         elif kind == "locked":
             self.menu.refuse(kw["course"])
         self.hud.event(kind, **kw)
+
+    def _heard(self, what: str) -> None:
+        """Something far off was heard, and some of it can be seen."""
+        if self.calm or self.shown is None or not self.kit.sent(self.shown):
+            return
+        self.life.passing(what)
+        plot = self.kit.plot(self.shown)
+        if what in ("mt_slip", "mt_apple") and plot.course.walls:
+            walls = sorted(plot.course.walls)
+            x, z = plot.plan.at(walls[int(self.fx3d.rng.integers(len(walls)))])
+            self.fx3d.slip((x, art3d.gd.HEDGE_H, z), ((240, 246, 255), (222, 232, 250)) if what == "mt_slip" else pale([c for c, _n in plot.look.hedge]))
+        elif what == "mt_lights":
+            self.flare = 1.0
 
     @staticmethod
     def haze(i: int) -> tuple:
@@ -289,6 +325,11 @@ class GardenView:
     def release(self) -> None:
         """The game is over and gone (the gardens stay for the next one)."""
         self.fx3d.clear()
+        self.life.clear(None)
+        if self.trail is not None:
+            self.kit.r.tread = None
+            self.trail.release()
+            self.trail = None
 
     # ------------------------------------------------------------------ the camera
     def camera(self, i: int, near: float) -> Camera:
@@ -307,10 +348,16 @@ class GardenView:
     # ------------------------------------------------------------------ the garden
     def _stand(self, i: int, near: float) -> art3d.Plot:
         """The course that is up. A new one rises through the clouds, seen from where it is wanted."""
+        plot = self.kit.plot(i)
         if self.shown != i:
             self.shown, self.risen, self.near = i, 0.0, near
             self.fx3d.clear()
-        return self.kit.plot(i)
+            self.swing.still()
+            self.life.clear(plot)
+            if self.trail is not None:
+                self.trail.release()
+            self.trail = Trail(self.kit.ctx, plot.course, plot.look.springs, plot.look.trail)
+        return plot
 
     def _play(self, gfx, dt: float) -> None:
         g = self.game
@@ -322,20 +369,40 @@ class GardenView:
             self.left_over = (self.tilt[0] - mb.tilt[0], self.tilt[1] - mb.tilt[1]) if self.risen > 0 else (0.0, 0.0)
         self.left_over = tuple(damp(v, 0.0, 9, dt) for v in self.left_over)
         self.tilt = (mb.tilt[0] + self.left_over[0], mb.tilt[1] + self.left_over[1])
+        self.swing.update(dt, mb.tilt, self.calm)
+        was = self.at
         self._follow(mb, dt)
         for f in mb.flags_seen:
             self.lit[f] = 1.0 if self.calm else min(1.0, self.lit.get(f, 0.0) + dt / OPEN)
         self.taken = {c: k + dt / TAKE for c, k in self.taken.items() if k < 1.0 and not self.calm}
         on_lawn = mb.state == "play" and g.drop_y <= 0
-        speed = (mb.vx, mb.vz) if on_lawn and self._grass_at((int(mb.x), int(mb.z))) else (0.0, 0.0)
-        self.fx3d.update(dt, self._place(mb.x, mb.z, 0.0), speed, [c for c, _n in plot.look.grass])
-        cam = self.camera(g.idx, self.near)
-        if not self.calm:
-            ox, oy = (v * SHAKE for v in g.shake.offset)
-            cam.position, cam.target = (tuple(np.add(p, (ox, 0.0, oy))) for p in (cam.position, cam.target))
+        x, _y, z = self._place(mb.x, mb.z, 0.0)
+        speed = (mb.vx, mb.vz) if on_lawn else (0.0, 0.0)
+        self._wet(mb, on_lawn, speed, dt)
+        self.trail.update(dt)
+        if on_lawn:
+            back = self._place(*was, 0.0) if math.dist(was, self.at) < 1.0 else (x, 0.0, z)
+            self.trail.roll((back[0], back[2]), (x, z))
+        self.fx3d.update(dt, (x, 0.0, z), speed if self._grass_at((int(mb.x), int(mb.z))) else (0.0, 0.0), [c for c, _n in plot.look.grass])
+        self.life.update(dt, (x, z) if on_lawn else None, self.calm)
+        last = not mb.gems and bool(g.course.gems) and mb.state != "won"
+        self.home = float(last) if self.calm else damp(self.home, float(last), 4, dt)
+        if self.home > 0.5 and not self.calm:
+            self.fx3d.call(dt, self._spot(g.course.exit, 0.05))
         down = sunk(mb, g.drop_y)
         spot = 0.0 if down > 0 else 1.0 / (1.0 + 3.0 * abs(down))
-        self.scene(gfx, plot, cam, self.tilt, mb, (art3d.marble_at(plot.plan, mb.x, mb.z, down), self.turn, spot), dt)
+        rx, rz = rattle(mb.exit_t) if mb.state == "won" and not self.calm else (0.0, 0.0)
+        self.scene(gfx, plot, self.camera(g.idx, self.near), self.tilt, mb, (art3d.marble_at(plot.plan, mb.x + rx, mb.z + rz, down), self.turn, spot), dt)
+
+    def _wet(self, mb, rolls: bool, speed, dt: float) -> None:
+        """Into the stream, through it, and out."""
+        on = physics.ground(self.game.course, mb.x, mb.z) if rolls else "stone"
+        x, _y, z = self._place(mb.x, mb.z, 0.0)
+        if on == "water":
+            if self.on != "water":
+                self.fx3d.splash((x, art3d.gd.WATER_Y + 0.02, z), min(1.0, math.hypot(*speed) / 6.0), speed)
+            self.fx3d.wade(dt, x, z, speed)
+        self.on = on
 
     def _grass_at(self, cell, room: int = 0) -> bool:
         """Whether there is nothing but lawn at a cell (and for ``room`` cells round it)."""
@@ -368,14 +435,20 @@ class GardenView:
             self._fresh(marble)
         self.tilt = (0.0, 0.0) if self.calm else (0.6 * math.sin(t * 0.9), 0.5 * math.cos(t * 0.7))
         self.fx3d.update(dt)
+        self.swing.update(dt, (0.0, 0.0), self.calm)
+        self.trail.update(dt)
+        self.life.update(dt, None, self.calm)
+        self.home = 0.0
         self.scene(gfx, plot, self.camera(i, self.near), self.tilt, marble, (art3d.marble_at(plot.plan, marble.x, marble.z), self.turn, 1.0), dt)
 
     def scene(self, gfx, plot: art3d.Plot, cam: Camera, tilt, mb, marble, dt: float) -> None:
         """One picture of a garden: the country, the clouds, the course and the marble."""
         t = 0.0 if self.calm else self.game.time
         self.risen += dt
+        self.flare = max(0.0, self.flare - dt / 3.2)
         up = 0.0 if self.calm else -DEEP * (1.0 - ease(self.risen / RISE)) ** 2
-        board = m3.translate(0, up, 0) @ art3d.lean(tilt[0] * art3d.TILT, tilt[1] * art3d.TILT)
+        (dx, dy, dz), (ox, oz) = ((0.0, 0.0, 0.0), (0.0, 0.0)) if self.calm else (self.swing.place(t), self.swing.lean())
+        board = m3.translate(dx, up + dy, dz) @ art3d.lean((tilt[0] + ox) * art3d.TILT, (tilt[1] + oz) * art3d.TILT)
         self.cam, self.board = cam, board
         self.shoot(gfx, plot, cam, board, t, mb, marble)
 
@@ -387,21 +460,31 @@ class GardenView:
         frame.post = {**DEFAULT_POST, **art3d.POST, **plot.look.post}       # the frame is everybody's: start from its own look
         far = float(np.linalg.norm(cam.position))
         r.shadow_near, r.shadow_distance = far - 12.0, far + 13.0
-        r.begin(cam, env, lights=plot.lights(board, t) + self.fx3d.lights(board), fog=None, time=t)
+        flare = 0.8 * math.sin(math.pi * min(1.0, self.flare)) if self.flare > 0 else 0.0
+        r.begin(cam, env, lights=plot.lights(board, t, self.home, flare) + self.fx3d.lights(board), fog=None, time=t)
+        bend = self.swing.bend()
+        r.wind = (0.0, 0.0) if self.calm else plot.look.wind
+        r.lean = (bend[0] * 2.4, bend[1] * 2.4)
+        r.tread = None
+        if self.trail is not None and self.trail.tex is not None:
+            self.trail.send()
+            r.tread = (self.trail.tex, self.trail.place)
         plot.kit.draw_sky(r, cam, t, aspect=self.ui_size[0] / self.ui_size[1])
-        bumpers = [(b.x, b.z, b.hit, tuple(v * b.hit for v in self.pushed.get(i, (0.0, 0.0)))) for i, b in enumerate(mb.bumpers)]
-        plot.draw(r, board, t, gems=mb.gems, lit=self.lit, marble=marble, sun=env.sun, bumpers=bumpers, taken=self.taken)
-        self.fx3d.draw(r, kit.bits(), cam, board)
+        plot.draw(r, board, t, gems=mb.gems, lit=self.lit, marble=marble, sun=env.sun, bumpers=[self._stool(i, b) for i, b in enumerate(mb.bumpers)], taken=self.taken, bend=bend, home=self.home)
+        if self.trail is not None:
+            self.trail.draw(r, board)
+        bits = kit.bits()
+        self.fx3d.draw(r, bits, cam, board)
+        if not self.calm:
+            self.life.draw(r, kit.beasts(), bits.card, bits.spark, cam, board)
         frame.begin()
         r.render(frame)
         frame.end(gfx.screen)
 
-
-def touching(course, x: float, z: float) -> tuple | None:
-    """What the marble at (x, z) is up against: where, and whether it is a hedge (or the wall round the garden)."""
-    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        reach = physics.R + 0.08
-        cell = (math.floor(x + dx * reach), math.floor(z + dz * reach))
-        if course.is_wall(cell):
-            return x + dx * physics.R, z + dz * physics.R, cell in course.walls
-    return None
+    def _stool(self, i: int, b) -> tuple:
+        """A toadstool as it is drawn: where it is, how flat, and which way it leans."""
+        if self.calm:
+            return b.x, b.z, 0.0, (0.0, 0.0)
+        flat, (dx, dz) = self.swing.stool(i)
+        ix, iz = self.swing.into(b)
+        return b.x, b.z, flat, (dx + ix, dz + iz)

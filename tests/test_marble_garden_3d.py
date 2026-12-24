@@ -16,7 +16,7 @@ from arcadium.games.marble_tilt import art3d, effects3d, hud3d, menu3d, view3d
 from arcadium.games.marble_tilt import game as mg
 from arcadium.games.marble_tilt import surfaces3d as sf
 from arcadium.games.marble_tilt.levels import COURSES
-from arcadium.games.marble_tilt.physics import R, Marble, centre
+from arcadium.games.marble_tilt.physics import R, Marble, centre, touching
 
 from .conftest import close_engine
 
@@ -495,20 +495,20 @@ def test_a_restart_swings_level_and_a_new_course_comes_up_from_below(engine):
     g = _open(engine, 1)
     v = g.view
     engine.step(60)
-    assert v.board[1, 3] == pytest.approx(0.0)
+    assert v.board[1, 3] == pytest.approx(0.0, abs=0.15)
     g.marble.tilt = [0.9, -0.6]
     engine.step(1)
     before = v.tilt
     g._restart_course()
     engine.step(1)
-    assert v.board[1, 3] == pytest.approx(0.0) and 0.5 < v.tilt[0] < before[0], "it is the same garden: no clouds, and no jump"
+    assert v.board[1, 3] == pytest.approx(0.0, abs=0.15) and 0.5 < v.tilt[0] < before[0], "it is the same garden: no clouds, and no jump"
     engine.step(60)
     assert abs(v.tilt[0]) < 0.02
     g.load_course(5)
     engine.step(1)
     assert v.board[1, 3] < -3
     engine.step(60)
-    assert v.board[1, 3] == pytest.approx(0.0)
+    assert v.board[1, 3] == pytest.approx(0.0, abs=0.15)
 
 
 def test_the_camera_comes_over_from_the_course_select(engine):
@@ -519,7 +519,7 @@ def test_the_camera_comes_over_from_the_course_select(engine):
     assert v.menu.live > 0 and side < -1, "beside the cards"
     g._start_selected()
     engine.step(2)
-    assert side < v.cam.position[0] < side * 0.8 and v.board[1, 3] == pytest.approx(0.0)
+    assert side < v.cam.position[0] < side * 0.8 and v.board[1, 3] == pytest.approx(0.0, abs=0.15)
     engine.step(60)
     assert v.cam.position[0] == pytest.approx(0.0, abs=1e-6)
 
@@ -556,6 +556,65 @@ def test_reduced_motion_keeps_the_garden_still_but_for_your_tilt(engine):
         engine.settings["reduced_motion"] = False
 
 
+def test_what_the_garden_adds_of_its_own_stays_small(engine):
+    """The marble is drawn where the game has it: the garden's weight moves the picture by a few pixels at most, never
+    by as much as would hide a hole."""
+    g = _open(engine, 2)
+    _until(engine, lambda: g.phase == "ready" and g.drop_y == 0)
+    v, most = g.view, 0.0
+    for k in range(160):
+        side = 1.0 if (k // 20) % 2 else -1.0
+        g._read_input = lambda side=side: (side, 0.6 * side)
+        _put(g, 2.5, 4.5)
+        engine.step(1, 1 / 30)
+        x, y = v.screen(15.5, 8.5)
+        still = v.cam, v.board
+        v.board = art3d.lean(g.marble.tilt[0] * art3d.TILT, g.marble.tilt[1] * art3d.TILT)
+        x0, y0 = v.screen(15.5, 8.5)
+        v.cam, v.board = still
+        if not any(v.left_over):
+            most = max(most, math.hypot(x - x0, y - y0))
+    assert 2.0 < most < 22.0, "of 1920, in the corner that swings furthest"
+
+
+def test_the_grass_is_told_where_the_marble_rolled_and_how_the_wind_blows(engine):
+    g = _open(engine, 1)
+    _until(engine, lambda: g.phase == "ready" and g.drop_y == 0)
+    v = g.view
+    assert not v.trail.down[:, 5 * v.trail.FINE:].any() and v.r.tread[0] is v.trail.tex and v.r.tread[1] == (-8.0, -4.5, 16.0, 9.0)
+    assert v.r.wind == art3d.LOOKS["meadow"].wind and v.kit.plot(1).kit.grass.sway > 0
+    _put(g, 6.0, 5.5, 4.0, 0.0)
+    engine.step(10, 1 / 60)
+    row = v.trail.down[55]
+    assert row[61:65].min() > 0.8 and row[90:].max() == 0.0
+    tex = v.trail.tex
+    g.load_course(4)
+    engine.step(2)
+    assert v.trail.tex is not tex and not v.trail.down[:, 20:].any(), "another garden, other grass"
+    engine.settings["reduced_motion"] = True
+    try:
+        engine.step(1)
+        assert v.r.wind == (0.0, 0.0) and v.r.lean == (0.0, 0.0) and not v.life.flock
+    finally:
+        engine.settings["reduced_motion"] = False
+    app_view = v
+    engine.back_to_hub()
+    assert app_view.trail is None and app_view.r.tread is None, "nothing is left behind for the next game"
+
+
+def test_the_cup_calls_when_every_gem_is_home(engine):
+    g = _open(engine, 0)
+    _until(engine, lambda: g.phase == "ready" and g.drop_y == 0)
+    v = g.view
+    assert v.home == 0.0
+    plot = v.kit.plot(0)
+    dim = max(light.intensity for light in plot.lights(np.eye(4), 1.0))
+    g.marble.gems.clear()
+    engine.step(60)
+    assert v.home > 0.95
+    assert max(light.intensity for light in plot.lights(np.eye(4), 1.0, v.home)) > 2 * dim
+
+
 # ---------------------------------------------------------------- moments
 def test_every_moment_leaves_something_in_the_air(engine):
     g = _open(engine, 11)
@@ -579,11 +638,11 @@ def test_every_moment_leaves_something_in_the_air(engine):
 
 def test_a_hedge_loses_leaves_and_a_wall_only_dust():
     c = COURSES[1]                                          # a hedge at (4, 0), the wall all round
-    x, _z, hedge = view3d.touching(c, 4 - R, 0.5)
+    x, _z, hedge = touching(c, 4 - R, 0.5)
     assert hedge and x == pytest.approx(4.0)
-    x, _z, hedge = view3d.touching(c, R, 4.5)
+    x, _z, hedge = touching(c, R, 4.5)
     assert not hedge and x == pytest.approx(0.0)
-    assert view3d.touching(c, 2.5, 4.5) is None
+    assert touching(c, 2.5, 4.5) is None
     fx = effects3d.Effects(1)
     fx.hit((0, 0.2, 0), 7.0, ((40, 90, 40),))
     leaves = len(fx.leaves.alive)
@@ -598,7 +657,7 @@ def test_toadstools_are_pushed_the_way_the_marble_came(engine):
     b = g.marble.bumpers[0]
     _put(g, b.x - 0.9, b.z, 5.0, 0.0)
     _until(engine, lambda: b.hit > 0.5, step=1 / 60)
-    x, z = g.view.pushed[0]
+    x, z = g.view.swing.pushed[0]
     assert x == pytest.approx(1.0, abs=0.02) and abs(z) < 0.1
 
 

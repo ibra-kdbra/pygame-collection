@@ -1,7 +1,7 @@
 # Marble Garden remake
 
-**Phase 2 (Rebuild) is ready for review** (see [below](#phase-2-rebuild)). Phase 1
-(Direction) is approved. This is the seventh remake on the Arcadium engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
+**Phase 3 (Feel) is ready for review** (see [below](#phase-3-feel)). Phases 1 (Direction)
+and 2 (Rebuild) are approved. This is the seventh remake on the Arcadium engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md) and [Lantern Maze](lantern-maze.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -268,9 +268,112 @@ picture.
 
 ### Left for later phases
 
-- **Feel:** the sound of glass on grass, stone and water, a voice for each garden, how the
-  board swings, and rumble.
 - **Interface:** the final design and motion of the HUD and the course select, the start
   and end panels, and the launcher cover.
 - **Playtest:** the time limits. A careful pilot with every gem needs between a fifth and a
   half of the time, so stars may come too easily.
+
+## Phase 3: Feel
+
+![Twelve moments: the marble landing on its flagstone, the track it leaves in the grass, bumping a hedge, a toadstool squashed flat, a mast bending as the garden is swung over, a splash in the stream, butterflies on a hedge, geese crossing underneath, paper lanterns rising in the night, a track in the frost, the cup calling, and the marble home in it. Eight of them are seen from closer](media/marble-garden-feel.jpg)
+
+### Sound
+
+Both windows get the new sound, made in code (`games/marble_tilt/sound.py`) and tuned to
+the key of the game's music.
+
+- **Five gardens, five airs.** Each fades into the next as you change gardens:
+
+  | Garden | All the time | Now and then, far off |
+  |---|---|---|
+  | Meadow | A breeze, a lark, a bee | A cuckoo, sheep, swifts |
+  | Dusk | The sea far below, the first crickets | Gulls, a breaker, a buoy |
+  | Orchard | Wind in dry leaves, wasps | A crow, an apple falling, geese |
+  | Lantern Night | Crickets, paper stirring, a lake | An owl, frogs, a wind chime |
+  | Aurora | A thin cold wind | Ice cracking, snow slipping, the lights themselves |
+
+- **The marble** is a heavy ball of glass, and you hear what it rolls on: grass hushes it,
+  frost crunches, stone makes it rattle and ring, and water gurgles round it. The faster it
+  goes, the louder it hums.
+- **What it hits:** a knock on the wall, a rustle in a hedge, a tick over a stone rim, a
+  slap against the current, a boing off a toadstool. Each is as loud as the hit was hard.
+- **Gems** ring a note higher for each one, and the last one opens up into a chord.
+- **The garden** rustles when you swing it over, and creaks at the end of its lean. Walking
+  toadstools click at the ends of their rails.
+- **Where things are:** all of it is heard from the side it happens on.
+
+### How the garden swings
+
+`games/marble_tilt/motion3d.py`. The marble still feels exactly your tilt. What is added
+is only for the eye, and small:
+
+- **The garden is heavy.** It runs on a little when you stop (by less than one degree),
+  gives by up to 9 cm when the marble knocks into it, and floats.
+- **What stands on it follows.** Masts bend, lanterns rock and the grass leans, each a
+  moment behind the garden. Gusts of wind run over the lawn.
+- **Toadstools** squash flat and spring back, and lean into their walk.
+- **The marble leaves a track.** Grass gets up again after a few seconds. In the frost the
+  track takes 45 seconds to go, so you can see where you have been.
+- **In the cup** the marble runs round, less and less, until it lies still.
+
+### Camera and reduced motion
+
+- **The camera never shakes.** The Rebuild shook it on every knock. Now the garden takes
+  the knock and the picture around it holds still.
+- **Reduced motion:** the garden leans with your hand and does nothing else. The wind,
+  butterflies, birds and falling leaves are gone, and every sound stays.
+
+### The gardens are alive
+
+`games/marble_tilt/life3d.py`. None of this is in the way or means anything. Butterflies
+are pale or brown, because every bright colour on the lawn says something.
+
+- **Butterflies** sit on the hedges and make way for the marble. By night they are moths.
+- **Birds** cross under the garden when you hear them: swifts, gulls and geese.
+- **In the air:** seeds, blossom, orchard leaves and snow drift down and lie for a moment.
+- **Lantern Night:** paper lanterns rise from the town below, on both sides of the garden.
+
+### Effects in the 3D world
+
+`games/marble_tilt/effects3d.py`.
+
+| Moment | Effect |
+|---|---|
+| Landing on the flagstone | A puff of dust, and the grass round it jumps |
+| Rolling fast over grass | Clippings fly up behind the marble |
+| Running into a hedge | Its leaves come out, or its snow slides off |
+| Into the stream | A splash, then a wake of rings and drops |
+| Every gem collected | The cup glows and sends up sparks of gold until you are home |
+
+The Particles setting thins all of these.
+
+### Gamepad rumble
+
+- **Hits:** a hard knock for the wall, a soft one for a hedge, a thump for a toadstool.
+- **Ground:** a tick over a stone rim, a flutter in the water, a push on a speed plate.
+- **Finds:** a light tick for a gem, a firmer one for a checkpoint, a long one for the cup.
+- **Trouble:** a shudder when you fall, and a heartbeat with the last seconds.
+
+### Fairness
+
+No rule or number changed. The same made-up hands played all twelve courses in the classic
+window, and four of them in the engine window. Every run went exactly as it did before this
+phase, step for step.
+
+### Performance
+
+- **CPU work:** 0.4 to 1.1 ms more a frame than the Rebuild, depending on the course, on the
+  development machine, with 2 to 16 more draws. Most of those are the butterflies.
+- **Loops:** at most six play at once, which is as many as the game has channels for.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The loops are tested for seams,
+  level and offset, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Comfort:** the swing has only been measured. Whether it feels right, or makes anyone
+  unwell, needs a person.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/marble_garden_shots.py --feel` stages
+the moments above and saves the sheet at the top of this section.

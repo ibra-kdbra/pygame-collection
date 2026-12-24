@@ -392,6 +392,16 @@ Progress is recorded below as each phase lands.
     - `textures.Later` cleans up the edges of a cut-out picture while it is made, so that sending it to the GPU no longer costs a frame.
 
   Tests: `tests/test_marble_garden_3d.py`, `tests/test_marble_garden_look.py` (everything on the lawns can be told from them), `tests/test_engine_3d.py`. Screenshots of the gardens and moments: `python tools/marble_garden_shots.py`.
+- **Marble Garden, phase 3 (Feel)** ([remakes/marble-garden.md](remakes/marble-garden.md#phase-3-feel)):
+  - **Sound, in both windows** (`games/marble_tilt/sound.py`): an air for each of the five gardens, and a marble that sounds of what it rolls on, in the key of the music.
+  - **Motion in the engine window** (`motion3d.py`): the garden runs on and gives like something heavy, what stands on it follows on springs, and the marble leaves a track in grass and frost. None of it touches the physics.
+  - **The gardens are alive** (`life3d.py`): butterflies, birds underneath, falling leaves and snow, paper lanterns.
+  - **Gamepad rumble** for each moment.
+  - New in the engine:
+    - `Material.sway` lets plants bend from the root with `Renderer3D.wind` (gusts) and `Renderer3D.lean` (a steady push);
+    - `Material.trodden` lets them lie down and darken where `Renderer3D.tread`, a small picture of the ground, says that something has been. Both cost nothing for materials that don't use them, and shadows ignore them.
+
+  Tests: `tests/test_marble_garden_feel.py`, `tests/test_marble_garden_3d.py`, `tests/test_engine_3d.py`. Screenshots of the moments: `python tools/marble_garden_shots.py --feel`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

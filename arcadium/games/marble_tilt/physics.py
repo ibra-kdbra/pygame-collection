@@ -98,6 +98,31 @@ def centre(c):
     return (c[0] + 0.5, c[1] + 0.5)
 
 
+def touching(course, x: float, z: float) -> tuple | None:
+    """What the marble at (x, z) is up against: where, and whether it is a hedge (or the wall round the garden)."""
+    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        reach = R + 0.08
+        cell = (math.floor(x + dx * reach), math.floor(z + dz * reach))
+        if course.is_wall(cell):
+            return x + dx * R, z + dz * R, cell in course.walls
+    return None
+
+
+SLAB, LIP, PLATE = 0.4, 0.475, 0.44              # how far a flagstone, the cup's rim and (square) a plate reach from the middle of their cell
+
+
+def ground(course, x: float, z: float) -> str:
+    """What the marble at (x, z) rolls over: "lawn", "water", or "stone" (a flagstone, the cup's rim, a brass plate)."""
+    cell = (math.floor(x), math.floor(z))
+    if cell in course.ramps:
+        return "water"
+    dx, dz = x - cell[0] - 0.5, z - cell[1] - 0.5
+    if cell in course.pads:
+        return "stone" if max(abs(dx), abs(dz)) < PLATE else "lawn"
+    far = LIP if cell == course.exit else SLAB if cell == course.start or cell in course.flags else 0.0
+    return "stone" if dx * dx + dz * dz < far * far else "lawn"
+
+
 class Marble:
     """Simulation state for one run of a course."""
 

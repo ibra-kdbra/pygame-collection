@@ -925,3 +925,42 @@ def test_a_picture_can_run_over_a_surface(gpu):
     assert still[y, x, 0] > still[y, x, 2] + 100 and half[y, x, 2] > half[y, x, 0] + 100
     assert np.abs(whole - still).mean() < 1.0
     tex.release()
+
+
+def test_plants_bend_from_the_root_with_the_wind_and_lie_where_they_were_trodden(gpu):
+    blade = _mesh(gpu, "blade", mesh.MeshData([(-0.5, 0, 0), (0.5, 0, 0), (0.5, 2, 0), (-0.5, 2, 0)], None, [(0, 1), (1, 1), (1, 0), (0, 0)], [0, 1, 2, 0, 2, 3]))
+    cam, r = _cam(position=(0, 1, 9), target=(0, 1, 0), fov=45), gpu["r"]
+
+    def middle(sway, **air):
+        """Where the red blade is, near its root and near its tip (metres across)."""
+        for k, v in air.items():
+            setattr(r, k, v)
+        img = _render(gpu, cam, [lambda r: r.draw(blade, Material(base_color=(0, 0, 0), emissive=(255, 0, 0), emissive_strength=2.0, roughness=1.0, sway=sway, trodden=0.6, double_sided=True, casts_shadow=False))],
+                      ssao=False)
+        img = img[..., 0] - img[..., 2]
+        r.wind, r.lean, r.tread = (0.0, 0.0), (0.0, 0.0), None
+        out = []
+        for y in (0.15, 1.85):
+            row = img[_pixel(cam, (0, y, 0))[1]]
+            lit = np.nonzero(row > 60)[0] if row.max() > 60 else np.array([np.nan])
+            out.append((lit.mean() - _pixel(cam, (0, y, 0))[0]) / (_pixel(cam, (1, y, 0))[0] - _pixel(cam, (0, y, 0))[0]))
+        return out
+
+    root, tip = middle(1.0)
+    assert abs(root) < 0.05 and abs(tip) < 0.05, "no wind, no sway"
+    root, tip = middle(1.0, lean=(1.0, 0.0))
+    assert abs(root - 0.075) < 0.05 and abs(tip - 0.925) < 0.08
+    assert abs(middle(0.0, lean=(1.0, 0.0), wind=(1.0, 0.0))[1]) < 0.05, "only plants care"
+    tips = []
+    for t in np.linspace(0.0, 6.0, 9):
+        real = r.begin
+        r.begin = lambda *a, real=real, t=t, **k: real(*a, **{**k, "time": t})
+        try:
+            tips.append(middle(1.0, wind=(1.0, 0.0))[1])
+        finally:
+            del r.begin
+    assert min(tips) > -0.35 and max(tips) - min(tips) > 0.4, "gusts come and go, all of them the way the wind blows"
+    down = gpu["win"].ctx.texture((2, 2), 4, bytes((255, 128, 255, 0) * 4))
+    root, tip = middle(0.2, tread=(down, (-4.0, -4.0, 8.0, 8.0)))
+    assert np.isnan(tip) and not np.isnan(root), "what was trodden down no longer stands that high"
+    down.release()
