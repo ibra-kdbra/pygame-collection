@@ -47,7 +47,7 @@ class Target(Demo):
         self.r = r = Renderer3D(ctx, self.size, shadow_size=2048, cascades=2)
         r.ssao_radius, r.ssao_strength = 0.35, 1.2
         r.shadow_softness = 1.4
-        self.kits, self.envs, self.cast = {}, {}, None
+        self.kits, self.envs, self.common = {}, {}, art3d.Common(ctx)
         self.hud, self.drag = True, None
         self.plot = None
         key, _, course = look.partition(":")                        # "meadow:1" opens another course in a garden
@@ -60,8 +60,7 @@ class Target(Demo):
         self.number = s["course"] if course is None else course % len(levels.COURSES)
         self.course = c = levels.COURSES[self.number]
         if look.key not in self.kits:
-            self.kits[look.key] = kit = art3d.Kit(self.ctx, look, self.cast)
-            self.cast = kit.cast
+            self.kits[look.key] = art3d.Kit(self.ctx, look, self.common)
             self.envs[look.key] = art3d.environment(self.ctx, look)
         if self.plot is not None:
             self.plot.release()

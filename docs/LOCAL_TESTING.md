@@ -52,8 +52,8 @@ should look are in [docs/media/engine/](media/engine/):
 - Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- The 3D games other than Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter and
-  Lantern Maze (the others in the 3D row) use their classic renderer
+- The 3D games other than Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Lantern
+  Maze and Marble Garden (the others in the 3D row) use their classic renderer
   inside the engine window. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
@@ -202,6 +202,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze (the finished remakes);
+  - Marble Garden (being remade; D32);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -465,6 +466,14 @@ the monitor's refresh rate. Report any game that does not.
   - **Water and plates:** can you tell which way they will push you before you touch them?
   - **Grass and leaves:** they should stand still and look sharp, with no shimmer while the garden leans.
   - **Comfort:** say if the leaning ever makes you feel unwell.
+- **D32** `python tools/marble_garden_shots.py`: stages fifteen moments of Marble Garden in the engine window, from the course select to the results, and saves a picture of each and a sheet (`gardens.png`) in `marble-garden-shots/`. Attach the sheet, and the frame rates and longest frames it prints. Then play `arcadium --game marble_tilt`, at least the first six courses in Courses and as far as you get in Time Attack:
+  - **Loading:** say how long a course's name showed the first time you opened a garden, and whether you ever saw it again after that.
+  - **Course select:** move over the cards quickly, then stop on one. Its picture should show at once and turn into the live garden beside the cards without a jump. Open it: the garden should swing over to the middle.
+  - **Going on:** choose Next course on the results, and clear three courses in a row in Time Attack. The next one should come up through the clouds without a hitch.
+  - **Bumper Alley** (course 4): collect all four gems. One of them could not be reached before.
+  - **Every way in:** tilt with the keyboard, by dragging with the mouse, and with a gamepad or touch screen if you have one. The cards, Play and the two round buttons should be hit where you see them, also after resizing the window and in fullscreen.
+  - **Window shapes:** try a narrow and a very wide window. No garden should be cut off, and there should be country all the way to the edges.
+  - **Reduced motion:** gardens should no longer rise or swing over, and the camera should stay still. The garden still leans with your hand.
 
 ### 4.6 Automated tests (U)
 

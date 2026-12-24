@@ -1,7 +1,7 @@
 # Marble Garden remake
 
-**Phase 1 (Direction) is ready for review.** This is the seventh remake on the Arcadium
-engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
+**Phase 2 (Rebuild) is ready for review** (see [below](#phase-2-rebuild)). Phase 1
+(Direction) is approved. This is the seventh remake on the Arcadium engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md) and [Lantern Maze](lantern-maze.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -166,3 +166,111 @@ any of it yet.
   gardens, by night as well as by day.
 - **No stalls:** opening a course or going on to the next never freezes the game.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![The course select, open and locked; the five gardens; a gem, a fall, a toadstool, speed plates and a checkpoint; the last seconds, the cup, Time Attack and the results, played in the engine window](media/marble-garden-rebuild.jpg)
+
+The game now runs on the engine in the engine window, from the course select to the
+results:
+
+- the five gardens from the Direction phase, planted over the game's own twelve courses;
+- the marble, rolling and falling exactly where the physics has it;
+- the course select, with a picture of every course and the chosen garden live beside the
+  cards;
+- a first version of the HUD.
+
+The classic window (`arcadium --classic`) keeps its flat board. Both windows run the same
+game logic, so stars, best times, trophies and saves are shared.
+
+### What you see
+
+| Moment | What you see |
+|---|---|
+| Choosing a course | Its picture at once, then the garden itself, swaying in the air. The country behind the cards is the one below it |
+| Opening it | The garden swings over to the middle and comes to rest, and the marble drops in |
+| A gem | It shrinks away in a ring of light and cyan splinters, with the seconds it is worth |
+| A toadstool | It squashes the way you came, and throws you back |
+| A speed plate | Its arrows flash and a gust of grass goes with you |
+| A hedge or the wall | Hedges lose a few leaves, stone gives a little dust |
+| A checkpoint | The flag turns green and the buds round the stone open |
+| A hole | The marble drops through the board and away towards the country, and the clock shows what it cost |
+| The cup | It drops in with a burst of gold |
+| The next course | Clouds close, and the next garden rises out of them |
+
+- **Locked courses** stay in the dark, with a line that says what opens them.
+- **Reduced motion:** gardens don't rise, sway or swing over, and gems vanish at once. The
+  garden still leans, because that is the game.
+
+### Clear at a glance
+
+A test looks at the finished picture in all five gardens and measures how far each thing's
+colour is from the lawn beside it. The marble, gems, holes, water, plates, toadstools,
+checkpoints and the cup are all at least twice as far from the lawn as its own blades are
+from each other. That took two changes since the mood board:
+
+- **Aurora:** the frost is a paler, slightly lilac white. On the blue one, the cyan gems and
+  the stream nearly disappeared.
+- **Dusk and Aurora:** the streams are a deeper blue. Each garden now has its own water.
+
+The hardest to tell by colour alone is a hole over autumn woods in the Orchard. Its pale
+stone rim and the earth inside it are what give it away.
+
+### Loading
+
+- **In the course select** you never wait. The picture of a course stands in until its
+  garden is planted. Moving over the cards plants nothing until you stop on one.
+- **Opening a course** that isn't ready shows its picture and its name. On the development
+  machine the first garden took about 6 seconds from the start of the game, most of it
+  behind the course select. Another garden took about 3 seconds, and another course in the
+  same garden about half a second. The clock doesn't run meanwhile.
+- **Going on** is ready before you are: the next course is planted while you play this
+  one, and the last five are kept. If one were ever late in Time Attack, the clouds would
+  stay closed a moment longer.
+
+### What changed in the game logic
+
+No rule or number changed. One gem moved, in both windows:
+
+- **Bumper Alley can now be finished with all its gems.** One gem lay so close to a
+  toadstool that the marble could never touch it, so the third star was out of reach. It
+  now lies one cell further away, diagonally. A test plays all twelve courses with a careful
+  pilot, who gets every gem and three stars on each.
+
+In `game.py`, these depend on the window:
+
+- **Pointer:** the engine window uses its own cards, Play button and round buttons.
+- **Waiting:** nothing moves while a garden is being planted.
+
+New tests, in `tests/test_marble_garden_3d.py`:
+
+- the same hand in both windows, in both modes, giving the same run to the last decimal;
+- all twelve courses with every gem, and Time Attack from the first course to the last;
+- loading, the next course ready ahead, one that is late, and old ones let go;
+- the course select: cards, locked courses, and nothing in each other's way from 4:3 to
+  32:9;
+- the marble drawn where the game has it, turning as much as it rolls;
+- the marble and the gems told apart from every lawn while playing;
+- effects that never touch the game's chance, and reduced motion.
+
+`tests/test_marble_garden_look.py` measures everything else on the lawns, in the finished
+picture.
+
+### Performance
+
+- **CPU work:** half of all frames took under 2 ms while playing and about 4 ms in the
+  course select, on the development machine, without the drawing itself.
+- **The longest frames** were 80 to 140 ms, once for each garden, when the light of its sky
+  is worked out. That is work for the GPU, which the development machine doesn't have, so
+  it should be far shorter on a real one. It never happens while the marble rolls.
+- **Not yet measured on real hardware.** The 60 fps target still has to be checked on a
+  real GPU; LOCAL_TESTING.md has the steps.
+
+### Left for later phases
+
+- **Feel:** the sound of glass on grass, stone and water, a voice for each garden, how the
+  board swings, and rumble.
+- **Interface:** the final design and motion of the HUD and the course select, the start
+  and end panels, and the launcher cover.
+- **Playtest:** the time limits. A careful pilot with every gem needs between a fifth and a
+  half of the time, so stars may come too easily.

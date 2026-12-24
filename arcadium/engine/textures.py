@@ -144,6 +144,8 @@ class Later:
     def __init__(self, ctx, rgba: np.ndarray, **kw):
         self.ctx = ctx
         self.name = kw.get("name", "")
+        if kw.get("bleed", True) and np.shape(rgba)[2] == 4:            # the slow part of an upload: done here, on whichever thread this is
+            rgba, kw = bleed_alpha(np.asarray(rgba, np.uint8)), {**kw, "bleed": False}
         self._waiting = (rgba, kw)
         self._texture: Texture | None = None
 

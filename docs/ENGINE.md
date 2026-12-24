@@ -383,6 +383,15 @@ Progress is recorded below as each phase lands.
     - `mesh.revolve` turns an outline into a ring or a bowl (moved here from Lantern Maze).
 
   Tests: `tests/test_marble_garden_art.py`, `tests/test_engine_3d.py`.
+- **Marble Garden, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/marble-garden.md](remakes/marble-garden.md#phase-2-rebuild)). The classic window keeps its flat board, and both share the game logic.
+  - `games/marble_tilt/view3d.py` is the scene: the garden, the marble and everything that moves on it. Gardens are planted on a background thread, the next course while you play this one, and the last five are kept. `effects3d.py` holds the sparks, leaves and flashes, `hud3d.py` a first HUD, and `menu3d.py` the course select, with the chosen garden live beside the cards.
+  - The game tells the scene of moments (`MarbleGarden._tell`).
+  - The twelve pictures on the cards are the game's own (`python tools/marble_garden_shots.py --pictures`). Take them again after changing a garden or a course.
+  - New in the engine:
+    - `Ahead.ask(..., first=True)` puts something at the front of the queue, `cancel` takes back what hasn't been started, and `idle` tells whether there is anything left to do;
+    - `textures.Later` cleans up the edges of a cut-out picture while it is made, so that sending it to the GPU no longer costs a frame.
+
+  Tests: `tests/test_marble_garden_3d.py`, `tests/test_marble_garden_look.py` (everything on the lawns can be told from them), `tests/test_engine_3d.py`. Screenshots of the gardens and moments: `python tools/marble_garden_shots.py`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

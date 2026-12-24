@@ -262,13 +262,15 @@ def _patches(w, h, count, seed):
     which = np.zeros(x.shape, int)
     turn = rng.uniform(0, math.pi)
     c, s = math.cos(turn), math.sin(turn)
+    reach = int(2.1 * math.sqrt(w * h / count)) + 8                  # (in half pixels) each only near itself: the two nearest are never further off
     for i in range(count):
-        a, b = x - px[i], y - py[i]
+        at = (slice(max(0, int(py[i] / 2) - reach), int(py[i] / 2) + reach), slice(max(0, int(px[i] / 2) - reach), int(px[i] / 2) + reach))
+        a, b, one, two, who = x[at] - px[i], y[at] - py[i], best[at], second[at], which[at]
         d = np.maximum(np.abs(a * c + b * s), np.abs(b * c - a * s) * 1.5)
-        near = d < best
-        second = np.where(near, best, np.minimum(second, d))
-        which = np.where(near, i, which)
-        best = np.where(near, d, best)
+        near = d < one
+        two[:] = np.where(near, one, np.minimum(two, d))
+        who[near] = i
+        np.minimum(one, d, out=one)
     edge = np.repeat(np.repeat(second - best, 2, axis=0), 2, axis=1)
     for _ in range(3):
         edge = (edge * 2 + np.roll(edge, 1, 0) + np.roll(edge, -1, 0) + np.roll(edge, 1, 1) + np.roll(edge, -1, 1)) / 6

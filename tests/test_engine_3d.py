@@ -1,6 +1,7 @@
 """Engine 3D kit: maths, meshes, image-based lighting and the PBR renderer, checked offscreen."""
 
 import math
+import time
 
 import numpy as np
 import pytest
@@ -112,6 +113,22 @@ def test_things_are_made_once_ahead_of_time():
     assert ahead.drop("a") == "A" and not ahead.ready("a")
     with pytest.raises(KeyError):
         ahead.get("a")
+
+    gate.clear()                                                   # something urgent goes before what was asked for earlier
+    made.clear()
+    for name in ("slow", "x", "y"):
+        ahead.ask(name, make(name, wait=name == "slow"))
+    ahead.ask("urgent", make("urgent"), first=True)
+    ahead.ask("no longer", make("no longer"))
+    assert ahead.cancel("no longer") and not ahead.cancel("no longer") and not ahead.cancel("b")
+    ahead.ask("y", make("y"), first=True)
+    assert not ahead.idle()
+    gate.set()
+    ahead.get("slow")
+    until = time.time() + 20
+    while not ahead.idle() and time.time() < until:
+        time.sleep(0.001)
+    assert made == ["slow", "y", "urgent", "x"]
 
     calm = Ahead(threaded=False)                                   # tests and screenshots: nothing until it is needed
     calm.ask("e", make("e"))

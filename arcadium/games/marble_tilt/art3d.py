@@ -4,8 +4,9 @@ A garden is a real piece of ground hanging above the clouds: a mown lawn with cl
 cut from the course's own grid (``ground3d``). The holes go right through it. The whole of it is tilted, a few degrees
 at most, and the marble is a glass ball under the game's own physics.
 
-``Kit`` holds what every course of a garden shares (pictures and materials) and ``Plot`` one course's meshes. Both can
-be made on another thread: nothing reaches OpenGL until it is first drawn.
+``Common`` holds what every garden shares (the cast, the stone and the shapes of the clouds), ``Kit`` what every course
+of one garden does (its colours and the country below) and ``Plot`` one course's meshes. All of them can be made on
+another thread: nothing reaches OpenGL until it is first drawn.
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ class Look:
     snow: bool = False
     lanterns: bool = False
     curtains: tuple = ()                             # the colours of the northern lights and where they fall
+    water: tuple = ((70, 156, 178), 0.42)            # its colour, and how much of the bed it hides
     tall: float = 0.055                              # how high the lawn is left standing
     post: dict = field(default_factory=dict)
 
@@ -69,7 +71,7 @@ LOOKS = {
         flowers=(((178, 128, 236), (240, 220, 255), 6), ((244, 156, 190), (255, 230, 160), 3), ((255, 236, 214), (240, 170, 90), 2)),
         sun=(29.0, -150.0), sunlight=((255, 188, 144), 7.5), sky=dict(kind="night", zenith=(74, 70, 150), horizon=(255, 170, 160), glow=(255, 150, 110), brightness=3.0, stars=0.0), air=2.6,
         land="coast", haze=((232, 158, 156), 0.2, 1.1), clouds=((255, 190, 164), (118, 84, 150), 12, 0.94), stone=(236, 212, 206),
-        bits=(((182, 122, 244), 90, 0.055), ((222, 178, 255), 40, 0.05)), post=dict(exposure=1.0, saturation=1.08, tint=(1.03, 0.98, 1.02))),
+        bits=(((182, 122, 244), 90, 0.055), ((222, 178, 255), 40, 0.05)), water=((30, 104, 196), 0.52), post=dict(exposure=1.0, saturation=1.08, tint=(1.03, 0.98, 1.02))),
     "orchard": Look(
         "orchard", "Orchard",
         grass=(((152, 160, 66), 5), ((178, 174, 80), 4), ((128, 146, 60), 3), ((212, 190, 104), 2)), soil=(164, 162, 74),
@@ -89,13 +91,13 @@ LOOKS = {
         lanterns=True, post=dict(exposure=1.25, saturation=1.06, bloom=0.12)),
     "aurora": Look(
         "aurora", "Aurora",
-        grass=(((150, 184, 196), 5), ((178, 208, 216), 4), ((124, 162, 180), 3), ((210, 232, 238), 2)), soil=(164, 196, 208),
+        grass=(((178, 182, 204), 5), ((202, 206, 224), 4), ((152, 156, 186), 3), ((226, 230, 242), 2)), soil=(186, 190, 210),
         hedge=(((30, 82, 84), 5), ((42, 98, 98), 4), ((24, 66, 74), 3), ((150, 196, 206), 2)),
         flowers=(((206, 244, 255), (255, 255, 255), 4), ((150, 214, 255), (240, 255, 255), 3)),
-        sun=(58.0, -138.0), sunlight=((196, 224, 255), 3.6), sky=dict(kind="night", zenith=(84, 112, 176), horizon=(86, 84, 170), glow=(90, 210, 180), brightness=2.0, stars=1.0), air=1.25,
+        sun=(58.0, -138.0), sunlight=((222, 220, 255), 3.6), sky=dict(kind="night", zenith=(84, 112, 176), horizon=(86, 84, 170), glow=(90, 210, 180), brightness=2.0, stars=1.0), air=1.25,
         land="peaks", haze=((66, 88, 144), 0.18, 0.62), clouds=((150, 206, 214), (52, 62, 122), 9, 0.84), stone=(206, 218, 236), snow=True,
         curtains=(((60, 255, 160), -0.42, -0.3), ((150, 90, 255), 0.46, 0.2), ((70, 230, 220), 0.02, 0.6)),
-        tall=0.045, post=dict(exposure=1.1, saturation=1.05, bloom=0.09)),
+        water=((16, 92, 132), 0.62), tall=0.045, post=dict(exposure=1.1, saturation=1.05, bloom=0.09)),
 }
 WORLDS = tuple(LOOKS)                                # in the order of the courses' ``world``
 
@@ -127,32 +129,35 @@ STAGE = (640.0, 386.0, 1130.0, 494.0)                # where the board goes in a
 
 
 def camera(course, aspect: float = 16 / 9, stage=STAGE) -> Camera:
-    """The classic window's view, straight on and from above, as near as the course fits."""
+    """The classic window's view, from above and as near as the course fits: straight on, or from beside it where the
+    ``stage`` is off the middle of the window."""
     cx, cy, wide, high = stage
     w, h = course.w / 2 + gd.KERB, course.h / 2 + gd.KERB
     pts = np.array([(x, y, z) for x in (-w, w) for z in (-h, h) for y in (0.0, 0.3)])
     s, c = math.sin(PITCH), math.cos(PITCH)
     t = math.tan(math.radians(FOV / 2))
-    wide = wide / 1280 * min(1.0, aspect / (16 / 9))
-    high /= 720
+    wide, high = wide / 1280, high / 720
 
-    def box(dist, z0):
-        d = pts - (0, 0, z0) - np.array((0, s, c)) * dist
+    shape = min(aspect, 16 / 9)
+
+    def box(dist, x0, z0):
+        d = pts - (x0, 0, z0) - np.array((0, s, c)) * dist
         away = -(d[:, 1] * s + d[:, 2] * c)
-        u = d[:, 0] / away / t / (16 / 9 if aspect > 16 / 9 else aspect) / 2
+        u = d[:, 0] / away / t / shape / 2
         v = (d[:, 1] * c - d[:, 2] * s) / away / t / 2
-        return np.ptp(u), np.ptp(v), (v.min() + v.max()) / 2
+        return np.ptp(u), np.ptp(v), (u.min() + u.max()) / 2, (v.min() + v.max()) / 2
 
-    lo, hi, z0 = 4.0, 90.0, 0.0
-    for _ in range(3):
+    lo, hi, x0, z0 = 4.0, 120.0, 0.0, 0.0
+    for _ in range(3 if cx == 640.0 else 5):
         a, b = lo, hi
         for _ in range(26):
             mid = (a + b) / 2
-            u, v, _m = box(mid, z0)
+            u, v, *_m = box(mid, x0, z0)
             a, b = (mid, b) if u > wide or v > high else (a, mid)
-        middle = box(b, z0)[2]
+        _u, _v, across, middle = box(b, x0, z0)
+        x0 += (across - (cx / 1280 - 0.5) * aspect / shape) * 2 * t * shape * b if cx != 640.0 else 0.0
         z0 -= (middle - (0.5 - cy / 720)) * 2 * t * b / s
-    return Camera(position=(0, s * b, z0 + c * b), target=(0, 0, z0), fov=FOV, near=1.0, far=260.0)
+    return Camera(position=(x0, s * b, z0 + c * b), target=(x0, 0, z0), fov=FOV, near=1.0, far=260.0)
 
 
 def lean(tilt_x: float, tilt_z: float) -> np.ndarray:
@@ -160,53 +165,99 @@ def lean(tilt_x: float, tilt_z: float) -> np.ndarray:
     return m3.rotate_x(tilt_z) @ m3.rotate_z(-tilt_x)
 
 
-# ---------------------------------------------------------------------------- what a garden's courses share
-class Kit:
-    """The pictures and materials of one garden, and the things that stand on its lawns."""
+# ---------------------------------------------------------------------------- what the gardens share
+def _pictures(ctx):
+    """How a picture gets into a material: on its way to the GPU, or left out when there is none."""
+    return lambda img, **k: None if ctx is None else textures.Later(ctx, img, **{"repeat": True, "bleed": False, **k})
 
-    def __init__(self, ctx, look: Look, cast: dict | None = None):
-        self.ctx, self.look = ctx, look
-        tex = lambda img, **k: None if ctx is None else textures.Later(ctx, img, **{"repeat": True, "bleed": False, **k})  # noqa: E731
+
+class Common:
+    """What is the same in all five gardens: the things on the lawns, the ground's pictures and the clouds' shapes."""
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+        tex = _pictures(ctx)
         pair = lambda maker, *a: dict(zip(("base_color_tex", "normal_tex"), (lambda q: (tex(q[0]), tex(q[1], srgb=False)))(maker(*a)), strict=True))  # noqa: E731
-        stone = pair(sf.limestone)
-        self.turf = Material("turf", base_color=look.soil, roughness=0.95, uv_scale=(0.5, 0.5), **pair(sf.turf))
-        self.stone = Material("stone", base_color=look.stone, roughness=0.72, uv_scale=(0.7, 0.7), **stone)
-        self.earth = Material("earth", roughness=0.95, **pair(sf.earth))
-        self.rock = Material("rock", roughness=0.92, uv_scale=(1 / 3.5, 1 / 3.5), normal_scale=0.8, **pair(sf.rock))
-        self.bed = Material("bed", base_color=tuple(int(a * b / 255) for a, b in zip(look.stone, (170, 196, 190), strict=True)), roughness=0.8, uv_scale=(1.3, 1.3), **stone)
-        self.water = Material("water", base_color=(70, 156, 178), alpha=0.42, roughness=0.05, alpha_mode="blend", casts_shadow=False, normal_tex=tex(sf.ripples(), srgb=False), normal_scale=0.5)
-        self.foam = Material("foam", base_color=(246, 252, 255), alpha=0.9, roughness=0.6, alpha_mode="blend", casts_shadow=False, base_color_tex=tex(sf.foam()))
+        self.stone, self.turf, self.earth, self.rock = pair(sf.limestone), pair(sf.turf), pair(sf.earth), pair(sf.rock)
+        self.ripples, self.foam = tex(sf.ripples(), srgb=False), tex(sf.foam())
+        self.halo = tex(cast3d._dark(sf.halo()))
+        self.clouds = [sf.cloud(i) for i in range(4)]
+        self.cast = {"marble": cast3d.Marble(ctx), "gem": cast3d.Gem(ctx), "toadstool": cast3d.Toadstool(ctx), "flags": cast3d.Flags(ctx), "cup": cast3d.Cup(ctx), "plates": cast3d.Plates(ctx)}
+        mk = (lambda d: mesh.Mesh(ctx, d)) if ctx is not None else (lambda d: d)
+        self.ground = mk(country())
+        self.card = mk(mesh.MeshData(F32([(-0.5, -0.325, 0), (0.5, -0.325, 0), (0.5, 0.325, 0), (-0.5, 0.325, 0)]), F32([(0, 0, 1)] * 4), F32([(0, 1), (1, 1), (1, 0), (0, 0)]), np.uint32([0, 1, 2, 0, 2, 3])))
+        self.lamp = tuple(mk(d) for d in paper_lantern())
+
+    def things(self) -> list:
+        """Every mesh and picture, to send to the GPU ahead of time."""
+        out = [self.ground, self.card, *self.lamp, *(t for p in (self.stone, self.turf, self.earth, self.rock) for t in p.values()), self.ripples, self.foam, self.halo]
+        for part in self.cast.values():
+            out += part.pieces + _textures(v for v in vars(part).values() if isinstance(v, Material))
+        return out
+
+    def release(self) -> None:
+        for part in self.cast.values():
+            part.release()
+        if self.ctx is not None:
+            for thing in self.things():
+                thing.release()
+
+
+def _textures(materials) -> list:
+    """The pictures some materials use, each once."""
+    return list({id(t): t for m in materials for t in (m.base_color_tex, m.normal_tex, m.emissive_tex) if t is not None}.values())
+
+
+class Kit:
+    """The pictures and materials of one garden."""
+
+    def __init__(self, ctx, look: Look, common: Common | None = None):
+        self.ctx, self.look = ctx, look
+        self._own_common = common is None
+        self.common = w = common or Common(ctx)
+        self.cast = w.cast
+        tex = _pictures(ctx)
+        self.turf = Material("turf", base_color=look.soil, roughness=0.95, uv_scale=(0.5, 0.5), **w.turf)
+        self.stone = Material("stone", base_color=look.stone, roughness=0.72, uv_scale=(0.7, 0.7), **w.stone)
+        self.earth = Material("earth", roughness=0.95, **w.earth)
+        self.rock = Material("rock", roughness=0.92, uv_scale=(1 / 3.5, 1 / 3.5), normal_scale=0.8, **w.rock)
+        self.bed = Material("bed", base_color=tuple(int(a * b / 255) for a, b in zip(look.stone, (170, 196, 190), strict=True)), roughness=0.8, uv_scale=(1.3, 1.3), **w.stone)
+        self.water = Material("water", base_color=look.water[0], alpha=look.water[1], roughness=0.05, alpha_mode="blend", casts_shadow=False, normal_tex=w.ripples, normal_scale=0.5)
+        self.foam = Material("foam", base_color=(246, 252, 255), alpha=0.9, roughness=0.6, alpha_mode="blend", casts_shadow=False, base_color_tex=w.foam)
         self.core = Material("hedge_core", base_color=tuple(int(c * 0.42) for c in look.hedge[2][0]), roughness=1.0, casts_shadow=False)
         self.shade = Material("hedge_shade", shadow_only=True)
-        self.grass = Material("grass", roughness=0.75, translucency=0.35, casts_shadow=False, base_color_tex=tex(sf.shades(look.grass, 1, root=0.72), mipmaps=False))
-        self.leaf = Material("leaves", roughness=0.62, translucency=0.35, casts_shadow=False, base_color_tex=tex(sf.shades(look.hedge, 2, root=0.7), mipmaps=False))
+        blades, leaves = tex(sf.shades(look.grass, 1, root=0.72), mipmaps=False), tex(sf.shades(look.hedge, 2, root=0.7), mipmaps=False)
+        self.grass = Material("grass", roughness=0.75, translucency=0.35, casts_shadow=False, base_color_tex=blades)
+        self.leaf = Material("leaves", roughness=0.62, translucency=0.35, casts_shadow=False, base_color_tex=leaves)
         self.petal = Material("petals", roughness=0.75, translucency=0.4, casts_shadow=False)
         self.snow = Material("snow", base_color=(236, 244, 255), roughness=0.6, casts_shadow=False, normal_tex=self.turf.normal_tex, normal_scale=0.9)
         self.paper = Material("paper", base_color=(255, 196, 120), roughness=0.8, emissive=(255, 150, 62), emissive_strength=3.4, casts_shadow=False)
         self.iron = Material("iron", base_color=(52, 48, 52), metallic=0.7, roughness=0.5)
-        self.halo = Material("lantern_glow", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 160, 80), emissive_strength=0.42, emissive_tex=tex(cast3d._dark(sf.halo())), alpha_mode="add")
+        self.halo = Material("lantern_glow", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 160, 80), emissive_strength=0.42, emissive_tex=w.halo, alpha_mode="add")
         self.brass = Material("rail", base_color=(206, 156, 78), metallic=0.95, roughness=0.34)
         self.slot = Material("slot", base_color=(38, 30, 24), roughness=0.9)
-        self._own_cast = cast is None
-        self.cast = cast or {"marble": cast3d.Marble(ctx), "gem": cast3d.Gem(ctx), "toadstool": cast3d.Toadstool(ctx), "flags": cast3d.Flags(ctx), "cup": cast3d.Cup(ctx), "plates": cast3d.Plates(ctx)}
         haze, much, bright = look.haze
         far = getattr(sf, look.land)()
         far = far[..., :3] * (1 - much) + np.asarray(haze) * much
-        self.land = Material("land", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), emissive_strength=bright, fog=0.0, casts_shadow=False, emissive_tex=tex(far.astype(np.uint8), repeat=False))
+        land = tex(far.astype(np.uint8), repeat=False)
+        self.land = Material("land", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), emissive_strength=bright, fog=0.0, casts_shadow=False, emissive_tex=land)
         sunny, shady, _n, solid = look.clouds
+        sky = [tex(sf.cloud_picture(*shape, sunny, shady), repeat=False, bleed=True) for shape in w.clouds]
         self.clouds = [Material("cloud", base_color=(0, 0, 0), alpha=solid, roughness=1.0, alpha_mode="blend", casts_shadow=False, fog=0.0, emissive=(255, 255, 255), emissive_strength=1.0 if look.lanterns or look.snow else 1.25,
-                                base_color_tex=tex(pic, repeat=False, bleed=True), emissive_tex=tex(pic, repeat=False, bleed=True)) for pic in (sf.cloud_picture(*sf.cloud(i), sunny, shady) for i in range(4))]
-        mk = (lambda d: mesh.Mesh(ctx, d)) if ctx is not None else (lambda d: d)
-        self.ground = mk(mesh.MeshData(F32([(-80, 0, 60), (80, 0, 60), (80, 0, -60), (-80, 0, -60)]), F32([(0, 1, 0)] * 4), F32([(0, 1), (1, 1), (1, 0), (0, 0)]), np.uint32([0, 1, 2, 0, 2, 3])))
-        self.card = mk(mesh.MeshData(F32([(-0.5, -0.325, 0), (0.5, -0.325, 0), (0.5, 0.325, 0), (-0.5, 0.325, 0)]), F32([(0, 0, 1)] * 4), F32([(0, 1), (1, 1), (1, 0), (0, 0)]), np.uint32([0, 1, 2, 0, 2, 3])))
-        self.lamp = tuple(mk(d) for d in paper_lantern()) if look.lanterns else ()
+                                base_color_tex=pic, emissive_tex=pic) for pic in sky]
+        self._mine = [t for t in (blades, leaves, land, *sky) if t is not None]
+        self.ground, self.card, self.lamp = w.ground, w.card, w.lamp
         rng = np.random.default_rng(5)
         n = look.clouds[2]
         # x, y, z, width, picture, drift: they lie anywhere under the garden, on both sides of the view
         self.drift = [(rng.uniform(-46, 46), -rng.uniform(16, 46), 0.0, rng.uniform(11, 23), i % 4, rng.uniform(0.25, 0.6), rng.uniform(-1, 1)) for i in range(n)]
 
-    def draw_sky(self, r, cam: Camera, t: float, wide: float = 1.0) -> None:
-        """The country and the clouds under the garden."""
+    def things(self) -> list:
+        """This garden's own pictures, to send to the GPU ahead of time."""
+        return list(self._mine)
+
+    def draw_sky(self, r, cam: Camera, t: float, wide: float = 1.0, aspect: float = 16 / 9) -> None:
+        """The country and the clouds under the garden, as far as a window of this shape shows."""
         s, c = math.sin(PITCH), math.cos(PITCH)
         eye = np.asarray(cam.position, np.float64)
         d = np.asarray(cam.target, np.float64) - eye
@@ -217,23 +268,29 @@ class Kit:
         for x, y, _z, size, pic, speed, off in self.drift:
             far = (y - eye[1]) / d[1]
             span = 2 * math.tan(math.radians(FOV / 2)) * far
-            half = span * 0.95 + size / 2
+            half = span * max(0.95, aspect / 2 + 0.06) + size / 2
             px = (x / 46 * half + speed * t + half) % (2 * half) - half
             p = eye + d * far + up * (off * span * 0.5) + right * px
             m = fx3d.card_matrices(p[None], np.array([size]), right, up, back, np.zeros(3))[0]
             r.draw(self.card, self.clouds[pic], m)
 
     def release(self) -> None:
-        if self._own_cast:
-            for part in self.cast.values():
-                part.release()
-        if self.ctx is None:
-            return
-        for m in (self.ground, self.card, *self.lamp):
-            m.release()
-        mine = [m for m in vars(self).values() if isinstance(m, Material)] + self.clouds
-        for t in {id(t): t for m in mine for t in (m.base_color_tex, m.normal_tex, m.emissive_tex) if t is not None}.values():
+        for t in self._mine:
             t.release()
+        if self._own_common:
+            self.common.release()
+
+
+def country() -> mesh.MeshData:
+    """The ground far below: the painted country in the middle, and its mirror image on every side for wide windows."""
+    pos, uv, idx = [], [], []
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            x, z, n = 160.0 * i, 120.0 * j, len(pos)
+            pos += [(x - 80, 0, z + 60), (x + 80, 0, z + 60), (x + 80, 0, z - 60), (x - 80, 0, z - 60)]
+            uv += [(1 - u if i else u, 1 - v if j else v) for u, v in ((0, 1), (1, 1), (1, 0), (0, 0))]
+            idx += [n, n + 1, n + 2, n, n + 2, n + 3]
+    return mesh.MeshData(F32(pos), np.tile(F32([[0, 1, 0]]), (len(pos), 1)), F32(uv), np.uint32(idx))
 
 
 def paper_lantern() -> tuple:
@@ -469,6 +526,10 @@ class Plot:
         return out
 
     # ---------------------------------------------------------------- drawing
+    def things(self) -> list:
+        """Every mesh of the course, to send to the GPU ahead of time."""
+        return [part for part, _mat in self.parts] + [part for part, _way in self.streams]
+
     def lights(self, board, t: float = 0.0) -> list:
         """The lamps of the garden and the glow of the cup."""
         ex, ez = self.plan.at(self.course.exit)
@@ -483,10 +544,11 @@ class Plot:
             out.append(PointLight(put((p[0], p[1] + 0.42, p[2])), (255, 160, 84), 9.0 * flick, 5.0, soft=0.8))
         return out
 
-    def draw(self, r, board, t: float = 0.0, gems=None, lit=None, marble=None, sun=(0.0, 1.0, 0.0), bumpers=None) -> None:
-        """Queue the course. ``gems``: cells still holding one (default: all). ``lit``: how open each checkpoint's buds
-        are (cell: 0..1). ``marble``: its matrix in the board's frame and how it has rolled, or None. ``bumpers``:
-        (x, z, squash, lean) in the course's own coordinates."""
+    def draw(self, r, board, t: float = 0.0, gems=None, lit=None, marble=None, sun=(0.0, 1.0, 0.0), bumpers=None, taken=None) -> None:
+        """Queue the course. ``gems``: cells still holding one (default: all), and ``taken``: how far each of the others
+        has gone (cell: 0..1). ``lit``: how open each checkpoint's buds are (cell: 0..1). ``marble``: its matrix in the
+        board's frame, how it has rolled and how bright the light in its shadow is, or None. ``bumpers``: (x, z, squash,
+        lean) in the course's own coordinates."""
         kit, c, at = self.kit, self.course, self.plan.at
         put = lambda pieces, m: [r.draw(p, mat, board @ m @ q, **({} if tint is None else {"tint": tint})) for p, mat, q, tint in pieces]  # noqa: E731
         for part, mat in self.parts:
@@ -505,9 +567,10 @@ class Plot:
             x, z = at(cell)
             put(cast["plates"].pose(way, t), m3.translate(x, 0, z))
         for i, cell in enumerate(sorted(c.gems)):
-            if gems is None or cell in gems:
+            gone = 0.0 if gems is None or cell in gems else (taken or {}).get(cell, 1.0)
+            if gone < 1.0:
                 x, z = at(cell)
-                put(cast["gem"].pose(t, i * 1.7), m3.translate(x, 0, z))
+                put(cast["gem"].pose(t, i * 1.7, gone), m3.translate(x, 0, z))
         for cell in c.flags:
             x, z = at(cell)
             put(cast["flags"].checkpoint(t + cell[0], (lit or {}).get(cell, 0.0)), m3.translate(x, 0, z))
@@ -525,14 +588,12 @@ class Plot:
             r.draw(ends, kit.iron, m)
             r.draw(pool, kit.halo, m @ m3.translate(0, 0.38, 0))
         if marble is not None:
-            where, turn = marble
-            put(cast["marble"].pose(turn, sun), where)
+            where, turn, *spot = marble
+            put(cast["marble"].pose(turn, sun, *spot), where)
 
     def release(self) -> None:
         if self.kit.ctx is not None:
-            for part, _mat in self.parts:
-                part.release()
-            for part, _way in self.streams:
+            for part in self.things():
                 part.release()
 
 
