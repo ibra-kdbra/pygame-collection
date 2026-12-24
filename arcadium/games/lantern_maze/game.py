@@ -12,7 +12,7 @@ import random
 import pygame
 
 from ...config import HEIGHT, WIDTH
-from ...core.input import PAD_DOWN, PAD_LB, PAD_LEFT, PAD_RB, PAD_RIGHT, PAD_UP, STICK_DEADZONE
+from ...core.input import PAD_DOWN, PAD_LB, PAD_LEFT, PAD_RB, PAD_RIGHT, PAD_UP, PAD_Y, STICK_DEADZONE, Input
 from ...core.tween import approach, clamp, damp
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_text, draw_vtext
@@ -35,6 +35,9 @@ HUM_RANGE = 20.0             # how far away the portal can be heard
 GLOW_RANGE = 11.0            # how close before the portal's glow shows at the screen edge
 SWAP_AT = 1.15               # seconds after stepping into the portal: its light covers everything and the floors change
 CLEAR_FOR = 1.6              # and until you are walking again
+DARK = 1.45                  # seconds after the flame goes until all is dark
+LOOK_BACK = 6.0              # how long the engine window then shows the last floor's map
+SKIP_AFTER = 0.9             # and how long before a press goes on to the results
 RADIUS = 0.22                # player collision radius
 MAX_FUEL = 100.0
 DEEP_TROPHY_FLOOR = 10       # Explorer
@@ -45,7 +48,10 @@ MAP_BOX = pygame.Rect(WIDTH - 32 - 210, 184, 210, 210)
 MAP_BTN = pygame.Rect(WIDTH - 32 - 150, 142, 150, 32)
 TURN_BTN = pygame.Rect(24, 140, 150, 32)
 
+CHAIN_FOR = 4.0              # seconds from one crystal to the next for a chain
 LOW_OIL = 18                 # a heartbeat below this
+STEP_M = 3                   # metres a cell is long
+CLOSE_BY, WITHIN_REACH = 8, 6                           # cells: how near the portal, or a crystal, was when it went dark
 STRIDE = 2.7                 # how fast a stride goes by, in radians for each cell walked: a foot lands every pi
 
 # how the gamepad shakes: the slow motor, the fast one, for how many milliseconds
@@ -91,6 +97,7 @@ class LanternMaze(GameScene):
         self.state = "play"          # play | cleared | dying
         self.state_t = 0.0
         self.crystals_got = 0
+        self.best_chain = 0
         self.walked = 0.0
         self.show_map = not self.hard
         self.flare = 0.0             # brief extra light when a crystal is picked up
@@ -117,6 +124,11 @@ class LanternMaze(GameScene):
         self.clear_info = ("", "")
         self._ptr_active = False
         self.ptr_zone = None
+        self.fingers: dict = {}      # finger -> [x, y, whether it steers, how far it was dragged since the last frame]
+        self._taps: list = []        # where fingers came down since the last frame
+        self._saw_finger = False
+        self._on_button = False      # this frame's press was on a button: it is not a step
+        self.deepest = self._deepest()
         self._swap_done = True
         self.dim = 0.0               # how dark it is after the lantern has gone out
         self._tmp = None
@@ -150,6 +162,19 @@ class LanternMaze(GameScene):
             return False
         self.view.event(kind, **kw)
         return True
+
+    def _deepest(self) -> int:
+        """The deepest floor of the runs before this one, in this mode; 0 before the first."""
+        kept = self.data.get("deepest")
+        floor = kept.get(self.mode or "Explorer") if isinstance(kept, dict) else None
+        return floor if isinstance(floor, int) and floor > 0 else 0
+
+    def _keep_deepest(self) -> None:
+        if self.floor > self.deepest:
+            if not isinstance(self.data.get("deepest"), dict):
+                self.data["deepest"] = {}
+            self.data["deepest"][self.mode or "Explorer"] = self.floor
+            self.save()
 
     # ------------------------------------------------------------------ what moments sound and feel like
     def _make_sounds(self) -> None:
@@ -350,42 +375,32 @@ class LanternMaze(GameScene):
         move += (PAD_UP in held) - (PAD_DOWN in held)
         turn += (PAD_RIGHT in held) - (PAD_LEFT in held) + (PAD_RB in held) - (PAD_LB in held) + inp.right_axis()[0]
         look = 0.0
-        # pointer: fresh presses only, so the click that launched the game never walks the player
-        fresh = inp.clicked(1)
-        wide, tall = self.view_size
-        turn_btn, map_btn = (TURN_BTN, MAP_BTN) if self.view is None else (self.view.hud.turn_rect(), self.view.hud.map_rect())
-        if fresh:
-            self._ptr_active = True
-            if self.state == "play" and turn_btn.collidepoint(inp.mouse_pos) and inp.last_device in ("mouse", "touch"):
+        self.ptr_zone, self._on_button = None, False
+        taps, self._taps = self._taps, []
+        for at in taps:
+            self._on_button = self._button(at) or self._on_button
+        if self._saw_finger and inp.last_device == "touch":
+            for f in self.fingers.values():
+                if f[2]:
+                    t, m, dragged = self._steer(f[0], f[1], f[3])
+                    turn, move, look = turn + t, move + m, look + dragged
+                f[3] = 0.0
+            self._ptr_active = False         # the system's copy of the first finger, as a mouse
+        else:
+            # fresh presses only, so the click that launched the game never walks the player
+            fresh = inp.clicked(1)
+            if fresh:
+                self._on_button = self._button(inp.mouse_pos)
+                self._ptr_active = not self._on_button
+            if not inp.mouse_down(1):
                 self._ptr_active = False
-                if self.started:
-                    self._turn_round()
-            elif not self.hard and map_btn.collidepoint(inp.mouse_pos):
-                self._ptr_active = False
-                self._toggle_map()
-        if not inp.mouse_down(1):
-            self._ptr_active = False
-        self.ptr_zone = None
-        drag = 0.0 if fresh else clamp(inp.mouse_rel[0] * HEIGHT / tall, -120, 120) * MOUSE_TURN
-        if self._ptr_active:
-            mx, my = inp.mouse_pos
-            edge = wide * EDGE_SHARE
-            if mx < edge:
-                turn -= lerp_edge((edge - mx) / edge)
-                self.ptr_zone = "left"
-            elif mx > wide - edge:
-                turn += lerp_edge((mx - (wide - edge)) / edge)
-                self.ptr_zone = "right"
-            elif my > tall * 0.8:
-                move -= 0.7
-                self.ptr_zone = "back"
-            else:
-                move += 1.0
-                look = drag                  # drag sideways to steer while walking
-                self.ptr_zone = "mid"
-        elif inp.mouse_down(3):
-            look = drag                      # right button: look around without walking
-        if inp.key_pressed(pygame.K_TAB) or inp.key_pressed(pygame.K_m):
+            drag = 0.0 if fresh else inp.mouse_rel[0]
+            if self._ptr_active:
+                t, m, look = self._steer(*inp.mouse_pos, drag)
+                turn, move = turn + t, move + m
+            elif inp.mouse_down(3):
+                look = self._dragged(drag)   # right button: look around without walking
+        if inp.key_pressed(pygame.K_TAB) or inp.key_pressed(pygame.K_m) or (PAD_Y in inp.pressed_pad and not inp.consumed):
             self._toggle_map()
         if self.started and (inp.pressed("action") or inp.pressed("action2")) and not self.spin:
             self._turn_round()               # Space / X / Shift / pad A or X
@@ -393,6 +408,71 @@ class LanternMaze(GameScene):
         if length > 1:
             move, strafe = move / length, strafe / length
         return clamp(turn, -1, 1), clamp(move, -1, 1), clamp(strafe, -1, 1), look
+
+    def _button(self, at) -> bool:
+        """A press at ``at``: does it land on a button? Then that is done."""
+        hud3 = self.view.hud if self.view is not None else None
+        if hud3 is not None and hud3.on_pause(at):
+            self.app.auto_pause()
+            return True
+        turn_btn, map_btn = (TURN_BTN, MAP_BTN) if hud3 is None else (hud3.turn_rect(), hud3.map_rect())
+        if self.state == "play" and turn_btn.collidepoint(at) and self.input.last_device in ("mouse", "touch"):
+            if self.started:
+                self._turn_round()
+            return True
+        if not self.hard and map_btn.collidepoint(at):
+            self._toggle_map()
+            return True
+        return False
+
+    def _dragged(self, pixels: float) -> float:
+        """The angle a sideways drag turns you by."""
+        return clamp(pixels * HEIGHT / self.view_size[1], -120, 120) * MOUSE_TURN
+
+    def _steer(self, x: float, y: float, drag: float) -> tuple[float, float, float]:
+        """What a held pointer asks for: (turn, move, look). The sides of the picture turn, its middle walks and is
+        dragged sideways to steer, and the bottom of it backs away."""
+        wide, tall = self.view_size
+        edge = wide * EDGE_SHARE
+        if x < edge:
+            self.ptr_zone = "left"
+            return -lerp_edge((edge - x) / edge), 0.0, 0.0
+        if x > wide - edge:
+            self.ptr_zone = "right"
+            return lerp_edge((x - (wide - edge)) / edge), 0.0, 0.0
+        if y > tall * 0.8:
+            self.ptr_zone = "back"
+            return 0.0, -0.7, 0.0
+        self.ptr_zone = "mid"
+        return 0.0, 1.0, self._dragged(drag)
+
+    def handle(self, e):
+        """Every finger counts: one thumb can walk while the other turns, or finds a button."""
+        if e.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
+            w, h = self.view_size
+            x, y = Input.finger_pos(e) if self.view is None else (e.x * w, e.y * h)
+            if e.type == pygame.FINGERDOWN:
+                self._saw_finger = True
+                self._taps.append((x, y))
+                self.fingers[e.finger_id] = [x, y, not self._over_button((x, y)), 0.0]
+            elif e.finger_id in self.fingers:
+                f = self.fingers[e.finger_id]
+                f[3] += x - f[0]
+                f[0], f[1] = x, y
+        elif e.type == pygame.FINGERUP:
+            self.fingers.pop(e.finger_id, None)
+        elif e.type == pygame.WINDOWFOCUSLOST:
+            self.fingers.clear()
+
+    def _over_button(self, at) -> bool:
+        if self.view is None:
+            return TURN_BTN.collidepoint(at) or (not self.hard and MAP_BTN.collidepoint(at))
+        hud3 = self.view.hud
+        return hud3.on_pause(at) or hud3.turn_rect().collidepoint(at) or (not self.hard and hud3.map_rect().collidepoint(at))
+
+    def resume(self):
+        self.fingers.clear()                 # lifted while something else was in front
+        self._taps.clear()
 
     def _turn_round(self) -> None:
         """The quick 180."""
@@ -420,7 +500,7 @@ class LanternMaze(GameScene):
             return
         turn, move, strafe, look = self._read_input()
         active_input = bool(turn or move or strafe)
-        if not self.started and (active_input or self.input.tap()):
+        if not self.started and (active_input or (self.input.tap() and not self._on_button)):
             self.started = True
         self.flare = max(0.0, self.flare - dt * 1.2)
         self.combo_t = max(0.0, self.combo_t - dt)
@@ -434,7 +514,9 @@ class LanternMaze(GameScene):
         if self.state == "dying":
             self.state_t += dt
             self.dim = clamp((self.state_t - 0.8) / 0.6)
-            if self.state_t > 1.5 and not self.over:
+            if self.view is not None:
+                self._look_back(dt)
+            elif self.state_t > 1.5:
                 self._finish()
             self._animate_motes(dt)
             return
@@ -533,7 +615,8 @@ class LanternMaze(GameScene):
             order = (("crystal", "Walk into crystals to refuel your lantern"),
                      ("hum", "Listen for the portal's hum: it rises as you get close"))
         elif self.floor == 2 and not self.hard:
-            order = (("map", "Tab opens the map. It shows only what you have seen"),)
+            opens = {"touch": "Tap Map to open or close it.", "gamepad": "Y opens and closes the map."}
+            order = (("map", opens.get(self.input.last_device, "Tab opens the map.") + " It shows only what you have seen"),)
         else:
             return
         for key, text in order:
@@ -592,7 +675,8 @@ class LanternMaze(GameScene):
         gain_fuel = crystal_fuel(big, self.hard)
         self.fuel = min(MAX_FUEL, self.fuel + gain_fuel)
         self.combo = self.combo + 1 if self.combo_t > 0 else 1
-        self.combo_t = 4.0
+        self.combo_t = CHAIN_FOR
+        self.best_chain = max(self.best_chain, self.combo)
         self.unlock("first_crystal")
         self.hints_done.add("crystal")
         if self.hint_key == "crystal":
@@ -633,7 +717,7 @@ class LanternMaze(GameScene):
         cx, cy = WIDTH // 2, HEIGHT // 2
         self.particles.burst(cx, cy, (150, 210, 255), 28, 1.2, colors=[(150, 210, 255), theme.WHITE, theme.VIOLET])
         self._swap_done = False
-        self._tell("portal")
+        self._tell("portal", points=bonus, oil=refuel)
 
     def _update_cleared(self, dt) -> None:
         self.state_t += dt
@@ -659,14 +743,47 @@ class LanternMaze(GameScene):
             self.state = "play"
             self.combo_t = 0
 
-    def _finish(self) -> None:
-        secs = int(self.play_time)
+    def _look_back(self, dt) -> None:
+        """In the engine window the map of the last floor comes out once it is dark. A press goes on to the results as
+        soon as there has been time to read it."""
+        t = self.state_t - DARK
+        if 0.0 <= t < dt:
+            self.hear("lm_paper", 0.7, 0.8)
+        if t > LOOK_BACK or (t > SKIP_AFTER and self.input.any_pressed()):
+            self.input.consume()
+            self._finish(0.0)
+
+    def onward(self) -> list:
+        """The cells from where the explorer stands to the portal, both of them among these."""
+        lv, at = self.level, (int(self.px), int(self.py))
+        far = lv._bfs(lv.exit)
+        way = [at]
+        while at != lv.exit:
+            at = min(lv.neighbors(*at), key=far.__getitem__)
+            way.append(at)
+        return way
+
+    def ending(self) -> tuple[str, str]:
+        """How the run ended, in a few words, and what there still was to reach."""
+        far = self.level._bfs((int(self.px), int(self.py)))
+        portal = far[self.level.exit]
+        crystals = sorted(far[(int(c[0]), int(c[1]))] for c in self.crystals)
+        light = round(crystal_fuel(False, self.hard) / self.drain)
+        if portal <= CLOSE_BY:
+            return "So close", f"The portal was {max(1, portal) * STEP_M} m away."
+        if crystals and crystals[0] <= WITHIN_REACH:
+            return "One crystal short", f"The nearest was {max(1, crystals[0]) * STEP_M} m away: {light} more seconds."
+        if len(crystals) > len(self.level.crystals) / 2:
+            return "Out of oil", f"{len(crystals)} crystals were left here, each worth {light} seconds of light."
+        return "Lantern out", f"The portal was {portal * STEP_M} m away. Its hum rises as you get closer."
+
+    def _finish(self, delay: float = 0.9) -> None:
+        title, tip = self.ending()
+        self._keep_deepest()
         self.game_over(
-            self.score,
-            title="Lantern out",
-            subtitle="The darkness closes in.",
-            stats=[("Floor reached", self.floor), ("Crystals", self.crystals_got),
-                   ("Distance", f"{int(self.walked * 3)} m"), ("Time", f"{secs // 60}:{secs % 60:02d}")],
+            self.score, title=title, subtitle=tip, delay=delay,
+            stats=[("Floor reached", self.floor), ("Crystals", self.crystals_got), ("Longest chain", self.best_chain),
+                   ("Distance", f"{int(self.walked * STEP_M)} m")],
         )
 
     # ------------------------------------------------------------------ drawing

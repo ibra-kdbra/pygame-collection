@@ -4,9 +4,10 @@ import math
 
 import pygame
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ..base import Achievement, GameInfo
 
+COVER = covers.path("lantern_maze")
 _WALL = (96, 106, 140)
 _WARM = (255, 190, 96)
 
@@ -17,7 +18,15 @@ def _tint(base, k, warm=0.14):
 
 
 def thumbnail(surf, t):
-    """A corridor streaming towards the viewer, lit by a flickering lantern."""
+    """The cover: the portal in its halls, rendered by the engine (``tools/lantern_maze_shots.py --cover``)."""
+    art = covers.scaled(COVER, surf.get_size())
+    if art is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art, t)
+
+
+def _drawn(surf, t):
+    """Without the cover's file: a corridor streaming towards the viewer, lit by a flickering lantern."""
     w, h = surf.get_size()
     cx, cy = w * 0.5, h * 0.5
     surf.fill((8, 10, 20))
@@ -71,7 +80,7 @@ INFO = GameInfo(
     entry="game:LanternMaze",
     controls=[("W / S / Up / Down", "Walk"), ("A / D", "Strafe"), ("Left / Right / Q / E", "Turn"),
               ("Space / X", "Turn around"), ("Hold mouse or touch", "Walk; drag sideways to steer"),
-              ("Screen edges", "Turn"), ("Right mouse drag", "Look around"), ("Tab / M", "Toggle map"),
+              ("Screen edges", "Turn"), ("Right mouse drag", "Look around"), ("Tab / M / Pad Y", "Open or close the map"),
               ("Esc / P", "Pause")],
     color=theme.AMBER,
     thumbnail=thumbnail,

@@ -12,10 +12,11 @@ import pytest
 from arcadium.core.progress import DailyChallenge
 from arcadium.engine.canvas import Canvas, Strokes
 from arcadium.games.base import by_id
-from arcadium.games.lantern_maze import art3d, cast3d, effects3d, hud3d, life3d, sound, view3d
+from arcadium.games.lantern_maze import art3d, cast3d, chart3d, effects3d, hud3d, life3d, sound, view3d
 from arcadium.games.lantern_maze import game as lm
 from arcadium.games.lantern_maze.maze import Level, is_dim_floor, place_key
 from arcadium.games.lantern_maze.motion3d import LIMIT, Motion
+from arcadium.gfx.text import ellipsize
 
 from .conftest import close_engine
 
@@ -171,7 +172,7 @@ def test_the_game_is_native_and_makes_way_for_the_view(engine):
     c = g.crystals[0]
     g.px, g.py = c[0], c[1]
     engine.step(1)
-    assert not g.floaters.items and g.view.hud.notes[-1][0].startswith("+")
+    assert not g.floaters.items and g.view.hud.notes[-1].text.startswith("+")
 
 
 def test_no_oil_burns_before_the_first_floor_shows(engine):
@@ -371,8 +372,9 @@ def test_the_map_shows_what_has_been_seen_and_no_more(engine):
         engine.step(20)
         g.fuel = 90
         lines = _edges(g.level, g.explored)
-        per = per or m.ink.count / lines                    # what one line takes
-        assert m.ink.count == per * lines
+        inked = m.ink.count + sum(len(lot[1]) for lot in m.fresh)       # some of it is still soaking in
+        per = per or inked / lines                          # what one line takes
+        assert inked == per * lines
         assert int(m._done.sum()) == sum(1 for e in g.explored if e)
     assert 0 < sum(1 for e in g.explored if e) < g.level.gw * g.level.gh
 
@@ -469,7 +471,7 @@ def test_every_state_of_the_hud_draws(engine):
         g.input.last_device = device
         engine.step(4)
     g.started, g.combo, g.combo_t = True, 5, 4.0
-    g.banner_t, g.hint, g.hint_t = 2.0, "A crystal: walk into it", 5.0
+    g.banner_t, g.banner_sub = 2.0, "Find the portal"
     g.show_map = False
     g.fuel = 5.0
     engine.step(20)
@@ -581,7 +583,9 @@ def test_the_effects_fill_no_more_than_their_pools():
 
 def test_old_paper_is_pale_in_the_middle_and_burnt_at_the_edges():
     img = hud3d.parchment(64)
-    assert img.shape == (64, 64, 4) and (img[..., 3] == 255).all()
+    assert img.shape == (64, 64, 4) and (img[4:-4, 4:-4, 3] == 255).all()
+    rim = hud3d.parchment(256)[2:5, 20:-20, 3]
+    assert rim.min() == 0 and rim.max() == 255, "worn away in places, and not in others"
     assert img[20:44, 20:44, :3].mean() > img[0, :, :3].mean() + 30
 
 
@@ -1121,3 +1125,464 @@ def test_places_are_named_the_same_for_the_eye_and_the_ear():
     for floor in range(1, 41):
         key = place_key(floor, is_dim_floor(floor))
         assert art3d.place_for(floor, is_dim_floor(floor)).key == key and sound.air(key) in sound.loops()
+
+
+# ---------------------------------------------------------------- interface: how it ends, fingers (classic window)
+def _classic_run(app, mode="Explorer", seed=5, floor=1):
+    _launch(app, mode, seed)
+    app.step(1)
+    g = app.current_game
+    if floor > 1:
+        g.floor = floor - 1
+        g._new_floor()
+    g.started, g.banner_t = True, 0.0
+    return g
+
+
+def _cells(g, target, steps):
+    """A cell exactly ``steps`` cells of walking away from ``target``."""
+    far = g.level._bfs(target)
+    return next(c for c, d in sorted(far.items()) if d == steps)
+
+
+def test_how_the_run_ended_gives_it_a_title_and_what_there_was_to_reach(app):
+    g = _classic_run(app, seed=7, floor=8)
+    lv = g.level
+    g.crystals = []
+    def ending(cell):
+        g.px, g.py = cell[0] + 0.5, cell[1] + 0.5
+        return g.ending()
+
+    assert ending(_cells(g, lv.exit, 8)) == ("So close", "The portal was 24 m away.")
+    away = _cells(g, lv.exit, 30)
+    title, tip = ending(away)
+    assert title == "Lantern out" and tip.startswith("The portal was 90 m away.")
+    i, j = min((c for c in lv.dist if c != away), key=lambda c: abs(lv._bfs(away)[c] - 5))
+    g.crystals = [[i + 0.5, j + 0.5, 0]]
+    light = round(lm.crystal_fuel(False, False) / g.drain)
+    assert ending(away) == ("One crystal short", f"The nearest was 15 m away: {light} more seconds.")
+    far = lv._bfs(away)
+    g.crystals = [list(c) for c in lv.crystals if far[(int(c[0]), int(c[1]))] > 6]
+    assert len(g.crystals) > len(lv.crystals) / 2
+    assert ending(away) == ("Out of oil", f"{len(g.crystals)} crystals were left here, each worth {light} seconds of light.")
+    for text in ("14 crystals were left here, each worth 14 seconds of light.", "The portal was 888 m away. Its hum rises as you get closer."):
+        assert ellipsize(text, 15, 520 - 64) == text, "cut short on the results"
+    way = g.onward()
+    assert way[0] == away and way[-1] == lv.exit and len(way) == 31
+    assert all(abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1 and lv.open(*b) for a, b in zip(way, way[1:], strict=False))
+
+
+def test_the_results_look_back_and_the_deepest_floor_is_kept(app):
+    for mode, floor, before, after in (("Explorer", 4, 0, 4), ("Hardcore", 2, 0, 2), ("Explorer", 3, 4, 4), ("Explorer", 6, 4, 6)):
+        g = _classic_run(app, mode, floor=floor)
+        assert g.deepest == before
+        g._collect(g.crystals[0])
+        g._collect(g.crystals[0])
+        g.combo_t = 0.0
+        g.update(STEP)
+        g.walked = 21.4
+        g.fuel = 0.001
+        for _ in range(80):
+            g.update(STEP)
+            if g.over:
+                break
+        r = g._results
+        assert (r["title"], r["subtitle"]) == g.ending()
+        assert dict(r["stats"]) == {"Floor reached": floor, "Crystals": 2, "Longest chain": 2, "Distance": "64 m"}
+        assert g.data["deepest"][mode] == after
+        app.back_to_hub()
+    assert g.data["deepest"] == {"Explorer": 6, "Hardcore": 2}
+    g.data["deepest"] = "nonsense"                              # a damaged save starts again
+    g = _classic_run(app, floor=2)
+    assert g.deepest == 0
+    g._keep_deepest()
+    assert g.data["deepest"] == {"Explorer": 2}
+
+
+def _finger(kind, finger_id, x, y):
+    pygame.event.post(pygame.event.Event(kind, touch_id=1, finger_id=finger_id, x=x, y=y, dx=0.0, dy=0.0))
+
+
+def test_one_thumb_walks_while_the_other_turns(app):
+    g = _classic_run(app)
+    _finger(pygame.FINGERDOWN, 1, 0.5, 0.5)
+    app.step(1)
+    assert g._read_input()[:2] == (0.0, 1.0)
+    _finger(pygame.FINGERDOWN, 2, 0.99, 0.5)
+    app.step(1)
+    turn, move, _strafe, _look = g._read_input()
+    assert turn > 0.9 and move == 1.0, "both at once"
+    _finger(pygame.FINGERUP, 1, 0.5, 0.5)
+    _finger(pygame.FINGERMOTION, 2, 0.02, 0.5)
+    app.step(1)
+    turn, move, _strafe, _look = g._read_input()
+    assert turn < -0.9 and move == 0.0
+    _finger(pygame.FINGERUP, 2, 0.02, 0.5)
+    app.step(1)
+    assert g._read_input()[:2] == (0.0, 0.0) and not g.fingers
+
+
+def test_a_finger_on_a_button_presses_it_and_does_not_walk(app):
+    g = _classic_run(app)
+    w, h = pygame.display.get_window_size()
+    k = min(w / 1280, h / 720)
+
+    def at(rect):
+        x, y = rect.center
+        return ((w - 1280 * k) / 2 + x * k) / w, ((h - 720 * k) / 2 + y * k) / h
+
+    before = g.show_map
+    _finger(pygame.FINGERDOWN, 1, 0.5, 0.5)
+    _finger(pygame.FINGERDOWN, 2, *at(lm.MAP_BTN))
+    app.step(2)
+    assert g.show_map != before and g._read_input()[:2] == (0.0, 1.0), "the other thumb walks on"
+    _finger(pygame.FINGERDOWN, 3, *at(lm.TURN_BTN))
+    app.step(1)
+    assert g.spin > 0
+
+
+def test_a_gamepad_opens_the_map_and_a_button_is_not_a_step(app):
+    g = _classic_run(app)
+    g.started = False
+    before = g.show_map
+    pygame.event.post(pygame.event.Event(pygame.CONTROLLERBUTTONDOWN, button=lm.PAD_Y, instance_id=0))
+    app.step(1)
+    assert g.show_map != before and not g.started
+    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=lm.MAP_BTN.center, button=1, touch=False))
+    app.step(1)
+    assert g.show_map == before and not g.started, "looking at the map burns no oil"
+
+
+def test_there_and_back_are_two_lines():
+    out, back = chart3d.dashes([(0, 0), (4, 0)]), chart3d.dashes([(4, 0), (0, 0)])
+    assert {round(y, 2) for _x0, y, _x1, _y1 in out} == {0.13} and {round(y, 2) for _x0, y, _x1, _y1 in back} == {-0.13}
+    inked = sum(math.dist(d[:2], d[2:]) for d in out)
+    assert 0.5 < inked / 4 < 0.7                                # dashes, with gaps between them
+    bent = chart3d.dashes([(0, 0), (0.45, 0), (0.45, 0), (0.9, 0), (0.9, 0.6), (0.9, 3)])
+    assert all(math.dist(d[:2], d[2:]) <= 0.43 for d in bent) and max(d[3] for d in bent) > 2.5
+    assert chart3d.dashes([(1, 1)]) == []
+
+
+def test_what_the_panel_says_is_so():
+    easy, hard = hud3d.BY_HEART[False], hud3d.BY_HEART[True]
+    assert len(easy) == len(hard) == 3
+    assert f"{lm.drain_rate(1, True) / lm.drain_rate(1, False) - 1:.0%}" in hard[0]
+    assert f"{1 - lm.crystal_fuel(False, True) / lm.crystal_fuel(False, False):.0%}" in hard[1]
+    prompts = [hud3d.control_hints(d)[1] for d in ("keyboard", "gamepad", "touch", "mouse")]
+    assert prompts == ["Press a movement key to start", "Push the left stick to start", "Hold the screen to start walking", "Hold the button to start walking"]
+    for device in ("keyboard", "gamepad", "touch", "mouse"):
+        assert any("map" in f"{k} {v}".lower() for k, v in hud3d.control_hints(device)[0])
+        assert not any("map" in f"{k} {v}".lower() for k, v in hud3d.control_hints(device, True)[0]), "Hardcore has none"
+    assert [hud3d.tip_key("map", d) for d in ("keyboard", "gamepad", "touch", "mouse")] == ["Tab", "Y", "Tap it", "Tab"]
+    assert hud3d.tip_key("turn", "gamepad") == "A" and hud3d.tip_key("hum", "keyboard") == ""
+
+
+def test_launcher_art_is_the_rendered_cover(app, monkeypatch):
+    import arcadium.games.lantern_maze as pkg
+    from arcadium.gfx import covers
+    from arcadium.hub.home import render_thumbnail
+
+    assert pkg.COVER.exists()
+    info = by_id("lantern_maze")
+    art = render_thumbnail(info, (320, 180), 1.0)
+    covers.CACHE.clear()
+    monkeypatch.setattr(pkg, "COVER", pkg.COVER.with_name("missing.jpg"))
+    drawn = render_thumbnail(info, (320, 180), 1.0)             # without the file, the drawing
+    a, b = (pygame.surfarray.array3d(s).astype(int) for s in (art, drawn))
+    assert np.abs(a - b).mean() > 10
+    covers.CACHE.clear()
+
+
+# ---------------------------------------------------------------- interface: the HUD (GPU)
+def _until(app, met, most=400):
+    for _ in range(most):
+        if met():
+            return
+        app.step(1, STEP)
+    raise AssertionError("it never came")
+
+
+def _take(g, kind=0):
+    """Pick up a crystal of a kind."""
+    g._collect(next(c for c in g.crystals if c[2] == kind))
+
+
+def test_points_and_oil_are_counted_where_they_land(engine):
+    g = _open(engine)
+    hud = g.view.hud
+    g.fuel = 50.0
+    engine.step(2, STEP)
+    _take(g, 1)
+    assert g.score == 30 == hud.held and [n.home for n in hud.notes] == ["score"]
+    engine.step(1, STEP)
+    assert hud.score == 0 and hud.oil < 50.1 < g.fuel, "the crystal is still on its way to the lantern"
+    _until(engine, lambda: not hud.pours)
+    assert hud.gain[0] == hud3d.AMBER and hud.gain[1] == pytest.approx(24, abs=0.2) and not hud.gain[4]
+    _until(engine, lambda: hud.held == 0)
+    engine.step(30, STEP)
+    assert hud.score == 30 and hud.oil == pytest.approx(g.fuel, abs=0.1) and not hud.notes
+    g.fuel = 97.0
+    engine.step(1, STEP)
+    _take(g)
+    _until(engine, lambda: not hud.pours)
+    assert hud.gain[1] == pytest.approx(3, abs=0.2) and hud.gain[4], "only what there was room for: it is full"
+
+
+def test_a_floors_reward_waits_for_the_next_floor(engine):
+    g = _open(engine, floor=3)
+    hud = g.view.hud
+    g.fuel = 40.0
+    engine.step(1, STEP)
+    g.crystals.clear()
+    _into_the_portal(g)
+    _until(engine, lambda: g.state == "cleared")
+    _until(engine, lambda: g.state_t > 0.9)
+    assert hud.cleared == ("Floor 3 cleared", "Every crystal found")
+    assert g.score == 150 == hud.held and hud.score == 0 and hud.oil < 41 < g.fuel
+    assert [(n.text, n.home, n.landed) for n in hud.notes] == [("+150", "score", False), ("+25%", "oil", False)]
+    _until(engine, lambda: g.floor == 4)
+    assert hud.held == 150 and hud.route == [(g.px, g.py)]
+    _until(engine, lambda: hud.held == 0)
+    engine.step(16, STEP)
+    assert g.state == "play" and hud.score == 150 and hud.oil == pytest.approx(g.fuel, abs=0.3)
+
+
+def test_a_new_best_turns_gold_once_the_points_are_home(engine):
+    engine.storage.submit("lantern_maze", 25, "Explorer", True)
+    g = _open(engine)
+    hud = g.view.hud
+    hud.best_at_start = 25
+    _take(g, 1)
+    engine.step(4, STEP)
+    assert g.score == 30 and not hud.beat_best
+    _until(engine, lambda: hud.beat_best)
+    engine.step(4, STEP)
+    first = _open(engine)
+    first.view.hud.best_at_start = 0
+    _take(first, 1)
+    engine.step(40, STEP)
+    assert not first.view.hud.beat_best, "the first run ever has nothing to beat"
+
+
+def _dead_end(g):
+    lv = g.level
+    end = next(c for c in lv.dead_ends() if c not in (lv.start, lv.exit))
+    x, y = next(lv.neighbors(*end))
+    g.px, g.py, g.ang = end[0] + 0.5, end[1] + 0.5, math.atan2(end[1] - y, end[0] - x)
+
+
+def test_hints_come_twice_and_go_when_they_are_learned(engine):
+    data = engine.storage.game_data("lantern_maze")
+    data.pop("tips", None)
+    for run in range(3):
+        g = _open(engine, seed=8)
+        g.input.last_device = "keyboard"
+        hud = g.view.hud
+        hud.tips_done |= set(hud3d.TIPS) - {"turn"}
+        engine.step(30, STEP)
+        assert hud.tip is None
+        g.crystals.clear()
+        _dead_end(g)
+        engine.step(4, STEP)
+        assert (hud.tip is not None and hud.tip[3] == "turn" and hud.tip[1] == "Space") == (run < 2)
+        assert data["tips"] == {"turn": min(2, run + 1)}
+        if run == 1:
+            engine.step(24, STEP)
+            g._turn_round()
+            engine.step(12, STEP)
+            assert hud.tip is None, "done: it has said enough"
+    data["tips"] = "nonsense"                                   # a damaged save starts again
+    g = _open(engine, seed=8)
+    hud = g.view.hud
+    hud.tips_done |= set(hud3d.TIPS) - {"low"}
+    engine.step(25, STEP)
+    g.fuel = 12.0
+    engine.step(3, STEP)
+    assert hud.tip[3] == "low" and data["tips"] == {"low": 1}
+
+
+def test_every_hint_has_its_moment(engine):
+    g = _open(engine, seed=8)
+    hud = g.view.hud
+    wants = lambda: {t for t in hud3d.TIPS if hud._wants(t)}  # noqa: E731
+    assert wants() == {"crystal"}
+    _take(g)
+    g.walked, g.exit_close = 20.0, 0.1
+    assert wants() == {"map"}
+    g.exit_close, hud.glow_a = 0.5, 0.6
+    assert wants() == {"map", "hum", "glow"}
+    g.show_map = False
+    g.fuel = 10.0
+    assert wants() == {"low", "hum", "glow"}
+    g = _open(engine, floor=DEEP)
+    assert {t for t in hud3d.TIPS if g.view.hud._wants(t)} == {"deep"}
+
+
+def test_the_start_panel_goes_with_the_first_step_and_leaves_the_way_open(engine):
+    g = _open(engine, started=False)
+    hud = g.view.hud
+    engine.step(4, STEP)
+    assert hud.start_a > 0.99 and hud.tip is None
+    g.started = True
+    engine.step(20, STEP)
+    assert hud.start_a < 0.02
+
+
+def test_a_touch_screen_can_pause_and_nobody_else_needs_to(engine):
+    g = _open(engine)
+    w, h = g.view_size
+    x, y, r = g.view.hud.pause_at()
+    assert r < x < w - r
+    _finger(pygame.FINGERDOWN, 1, x / w, y / h)
+    engine.step(1)
+    assert engine.top is not g and engine.top.role == "pause"
+    _finger(pygame.FINGERUP, 1, x / w, y / h)
+    engine.top.close()
+    engine.step(30, STEP)
+    assert engine.top is g and not g.fingers
+    g.input.last_device = "mouse"
+    assert not g.view.hud.on_pause((x, y))                      # a mouse has Esc beside it
+    engine.step(20, STEP)
+    assert g.view.hud.touch_a < 0.01
+
+
+def _go_dark(engine, g):
+    g.fuel = 0.001
+    _until(engine, lambda: g.state == "dying")
+
+
+def _press_space(engine):
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE, mod=0, unicode=" "))
+    engine.step(1, STEP)
+    pygame.event.post(pygame.event.Event(pygame.KEYUP, key=pygame.K_SPACE, mod=0))
+    engine.step(1, STEP)
+
+
+def test_the_map_comes_out_when_it_is_dark_and_a_press_moves_on(engine):
+    g = _open(engine, seed=12, floor=4)
+    g.daily = None
+    start = (g.px, g.py)
+    g._read_input = lambda: _bot(g)
+    engine.step(120, STEP)
+    hud = g.view.hud
+    assert hud.route[0] == start and len(hud.route) > 8
+    assert all(math.dist(a, b) < 0.9 for a, b in zip(hud.route, hud.route[1:], strict=False)), "no step is missing"
+    _go_dark(engine, g)
+    assert hud.words == g.ending() and hud.onward == g.onward()
+    _press_space(engine)
+    assert not g.over and hud.end_t < 0                         # a key still held from walking
+    _until(engine, lambda: hud.end_t > 0.2)
+    _press_space(engine)
+    assert not g.over, "too soon: nobody could have read it"
+    _until(engine, lambda: hud.end_t > lm.SKIP_AFTER)
+    came, on = hud.last.back
+    assert came.count > 5 and on.count == len(hud.onward) - 2
+    assert hud.route[-1] == (g.px, g.py)
+    _press_space(engine)
+    engine.step(2, STEP)
+    assert g.over and engine.top.role == "results"
+
+
+def test_the_look_back_ends_by_itself(engine):
+    g = _open(engine)
+    _go_dark(engine, g)
+    _until(engine, lambda: g.over)
+    assert g.state_t == pytest.approx(lm.DARK + lm.LOOK_BACK, abs=2 * STEP)
+    engine.step(2, STEP)
+    assert engine.top.role == "results"
+
+
+def test_a_daily_does_not_give_the_portal_away(engine):
+    g = _open(engine)
+    assert g.daily is not None and not g.explored[g.level.exit[1] * g.level.gw + g.level.exit[0]]
+    _go_dark(engine, g)
+    assert g.view.hud.onward == []
+    g = _open(engine)
+    g.explored[g.level.exit[1] * g.level.gw + g.level.exit[0]] = 1
+    _go_dark(engine, g)
+    assert g.view.hud.onward == g.onward(), "it had been seen"
+
+
+def test_new_ink_soaks_in_and_what_was_there_does_not_again(engine):
+    g = _open(engine, seed=12, floor=4)
+    m = g.view.hud.map
+    assert m.fresh and not m.ink.count
+    engine.step(12, STEP)
+    dry = m.ink.count
+    assert dry and not m.fresh
+    g._toggle_map()
+    engine.step(4, STEP)
+    g._toggle_map()
+    engine.step(20, STEP)
+    assert m.ink.count == dry and not m.fresh
+    c = next(c for c in g.crystals)
+    g.explored[int(c[1]) * g.level.gw + int(c[0])] = 1
+    engine.step(1, STEP)
+    assert m._pop((c[0], c[1]), 0.0) > 1.3                      # put down with a flourish
+    engine.step(12, STEP)
+    assert m._pop((c[0], c[1]), 0.0) == 1.0
+
+
+def test_strokes_follow_the_canvas(engine):
+    """Kept in one place and drawn in another, they look as if they had been drawn there; and more can be added there."""
+    gfx = engine.engine.gfx
+    c, kept = gfx.canvas, Strokes()
+    line = lambda i: c.line(200, 200 + 90 * i, 700, 260 + 90 * i, 12, (250, 200, 90))  # noqa: E731
+
+    def picture(how):
+        gfx.begin_ui()
+        c.rect(0, 0, *gfx.ui_size, (10, 20, 30))
+        if how == "kept":
+            with c.record(kept):
+                line(0)
+        with c.transform((120, 60)):
+            if how == "kept":
+                with c.record(kept):
+                    line(1)
+                c.replay(kept)
+            else:
+                line(0)
+                line(1)
+        c.end()
+        return engine.engine.read().astype(int)
+
+    live, moved = picture("live"), picture("kept")
+    assert kept.count == 2 and live.max() > 200 and np.abs(live - moved).max() <= 1
+
+
+def test_the_first_of_the_strokes_alone(engine):
+    gfx = engine.engine.gfx
+    c, kept = gfx.canvas, Strokes()
+    gfx.begin_ui()
+    with c.record(kept):
+        for i in range(5):
+            c.line(100, 100 + 40 * i, 900, 100 + 40 * i, 8, (250, 200, 90))
+    n = c.count
+    for upto, drawn in ((2, 2), (0, 0), (99, 5), (-3, 0), (None, 5)):
+        c.replay(kept, upto)
+        n += drawn
+        assert c.count == n
+    c.end()
+
+
+def test_nothing_flies_with_reduced_motion(engine):
+    g = _open(engine, seed=12, floor=4)
+    engine.settings["reduced_motion"] = True
+    try:
+        hud = g.view.hud
+        g.fuel = 40.0
+        engine.step(1, STEP)
+        _take(g)
+        engine.step(1, STEP)
+        assert hud.held == 0 and hud.score == g.score == 10 and hud.oil == pytest.approx(g.fuel, abs=0.01)
+        _into_the_portal(g)
+        _until(engine, lambda: g.floor == 5)
+        assert hud.held == 0 and not [n for n in hud.notes if n.label]
+        _until(engine, lambda: g.state == "play")
+        engine.step(20, STEP)
+        _go_dark(engine, g)
+        _until(engine, lambda: hud.end_t > 0.1)
+        engine.step(10, STEP)
+        assert hud.last.back is not None
+    finally:
+        engine.settings["reduced_motion"] = False

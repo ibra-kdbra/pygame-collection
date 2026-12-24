@@ -5,13 +5,18 @@
     python tools/lantern_maze_shots.py --headless           # offscreen (for checking the tool)
     python tools/lantern_maze_shots.py --only portal,dive   # just these; the sheet uses what is already in OUT
     python tools/lantern_maze_shots.py --feel               # the Feel phase's moments instead (feel.png)
+    python tools/lantern_maze_shots.py --interface          # the HUD's moments instead (interface.png)
+    python tools/lantern_maze_shots.py --cover              # remake the launcher's cover art
 
 The game is the real one, on real mazes: the first step, a floor of each of the five places, a crystal on its way into
 the lantern, the portal, the way through it and the floor on the other side, the last of the oil, Hardcore, the lantern
 going out, and the results. In a window it walks for two seconds at each and prints the frame rate, with the longest
 frame while the floors change. ``--feel`` stages the moments the motion and effects are for: the lantern flung round by
 a quick turn, a crystal that wakes and one that is caught, rings on the water, who else lives down there, stone dust,
-the portal's call and the rush into it, and a flame that smokes and is shaken. Uses a fresh save folder inside OUT, so
+the portal's call and the rush into it, and a flame that smokes and is shaken. ``--interface`` stages the start panel for
+each device, a hint, points and oil on their way to where they are counted, a floor cleared and the next one's title, a
+touch screen's buttons, the last of the oil, a new best, the look back at the end, and the results. ``--cover`` renders
+without the HUD into ``arcadium/assets/covers`` (use a size of 2560x1440 for it). Uses a fresh save folder inside OUT, so
 your own progress is never touched.
 """
 
@@ -21,6 +26,7 @@ import argparse
 import datetime
 import math
 import os
+import random
 import sys
 import time
 from pathlib import Path
@@ -29,6 +35,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("start", "cellars", "crystal", "cisterns", "deep", "portal", "dive", "next", "low", "hardcore", "out", "results")
 FEEL = ("turn", "wake", "caught", "moth", "mouse", "leaves", "rings", "bats", "dust", "rush", "smoke", "shaken")
+INTERFACE = ("start", "start_pad", "start_touch", "tip", "points", "flying", "cleared", "title", "touch", "low_oil", "best", "unroll", "look_back",
+             "look_back_daily", "results")
 CLOSE = {"moth": (0.66, 0.66), "mouse": (0.52, 0.75), "leaves": (0.46, 0.53), "dust": (0.52, 0.36)}   # small things: the sheet looks closer, round here
 STEP = 1 / 20
 
@@ -40,8 +48,11 @@ def main(argv=None) -> int:
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
+    p.add_argument("--interface", action="store_true", help="stage the HUD's moments (interface.png)")
+    p.add_argument("--cover", action="store_true", help="render the launcher's cover art into arcadium/assets/covers")
     args = p.parse_args(argv)
-    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "floors.png")
+    names, sheet = ((FEEL, "feel.png") if args.feel else (INTERFACE, "interface.png") if args.interface else
+                    (("cover",), None) if args.cover else (NAMES, "floors.png"))
     size = tuple(int(v) for v in args.size.lower().split("x"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
@@ -71,8 +82,17 @@ def main(argv=None) -> int:
         getattr(stage, name)()
         img = app.engine.read()
         shot = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
-        pygame.image.save(shot, str(out / f"{name}.png"))
-        print(f"{name}: {stage.rate()}saved {out / f'{name}.png'} ({time.perf_counter() - t0:.0f} s)", flush=True)
+        path = out / f"{name}.png"
+        if name == "cover":
+            from arcadium.gfx import covers
+
+            path = covers.path("lantern_maze")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shot = pygame.transform.smoothscale(shot, (960, 540))
+        pygame.image.save(shot, str(path))
+        print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
+    if sheet is None:
+        return 0
     done = [out / f"{n}.png" for n in names]
     if all(f.exists() for f in done):
         _sheet(pygame, [_closer(pygame.image.load(str(f)), CLOSE.get(f.stem)) for f in done], out / sheet)
@@ -93,14 +113,18 @@ class Stager:
         return fps if self.worst is None else f"{fps}longest frame {self.worst * 1000:.0f} ms, "
 
     # ------------------------------------------------------------------ helpers
-    def open(self, floor: int = 1, seed: int = 5, mode: str = "Explorer", fuel: float = 80.0, score: int = 0, got: int = 0) -> None:
+    def open(self, floor: int = 1, seed: int = 5, mode: str = "Explorer", fuel: float = 80.0, score: int = 0, got: int = 0,
+             daily: bool = False, device: str = "keyboard") -> None:
         """A run whose mazes come from ``seed``, already down to ``floor``."""
         from arcadium.core.progress import DailyChallenge
+        from arcadium.games.lantern_maze.hud3d import TIPS
 
         self.fps = self.worst = None
         self.app.launch(self.info, mode, daily=DailyChallenge(datetime.date(2026, 1, 1), self.info.id, mode, seed))
         g = self.g = self.app.current_game
-        g.input.last_device = "keyboard"                    # whatever the moment before was played with
+        g.input.last_device = device                        # whatever the moment before was played with
+        if not daily:
+            g.daily = None                                  # it only brought the seed
         self.app.step(1)
         while not g.view.loaded:
             self.app.step(1)
@@ -110,8 +134,8 @@ class Stager:
             g._new_floor()
             g.banner_t, g.started = 0.0, True
         g.fuel, g.score, g.crystals_got = fuel, score, got
-        g.view.hud.score = score
-        g.hints_done |= {"crystal", "hum", "map"}
+        g.view.hud.jump()
+        g.view.hud.tips_done |= set(TIPS)
 
     def run(self, seconds: float) -> None:
         """Play on (without rendering the 3D scene, when there is no window to show it in)."""
@@ -270,13 +294,13 @@ class Stager:
 
     def results(self) -> None:
         self.open(4, 3, fuel=0.01, score=930, got=8)
+        self.g.walked, self.g.best_chain = 214.0, 3
         self.until(lambda: self.app.top is not self.g)
         while not self.app.top.covers_below:                # drawn: the results blur what is behind them until they are open
             self.app.step(1, STEP)
         self.run(1.7)
         self.app.toasts.items.clear()
         self.app.step(2)
-
 
     # ------------------------------------------------------------------ the feel of it
     def play(self, seconds: float) -> None:
@@ -399,6 +423,151 @@ class Stager:
         self.g.fuel = 0.01
         self.play(0.62)
         self.shown()
+
+
+    # ------------------------------------------------------------------ the interface
+    def start_pad(self) -> None:
+        self.open(mode="Hardcore", seed=9, fuel=100.0, daily=True, device="gamepad")
+        self.play(0.8)
+        self.shown()
+
+    def start_touch(self) -> None:
+        self.app.storage.game_data("lantern_maze")["deepest"] = {"Explorer": 6}
+        self.open(seed=14, fuel=100.0, device="touch")
+        self.play(0.8)
+        self.shown()
+
+    def tip(self) -> None:
+        """At a dead end, for the first time."""
+        self.open(1, 8, fuel=83.0, score=20, got=2)
+        g = self.g
+        lv = g.level
+        end = max((c for c in lv.dead_ends() if c not in (lv.start, lv.exit)), key=lv.dist.__getitem__)
+        x, y = next(lv.neighbors(*end))
+        self.stand(end, math.atan2(end[1] - y, end[0] - x), ahead=-0.4)
+        g.view.hud.tips_done.discard("turn")
+        self.alone(1.6)
+        self.shown()
+
+    def _pick(self, n: int, wait: float) -> None:
+        """Pick up ``n`` crystals one after another."""
+        g = self.g
+        for i in range(n):
+            if i:
+                self.play(0.9)
+            target = self.crystals()[0]
+            self.stand(*self.before(target, 2))
+            if not i:
+                self.alone()
+            c = next(c for c in g.crystals if (int(c[0]), int(c[1])) == target)
+            g.px, g.py = c[0] - 0.54 * math.cos(g.ang), c[1] - 0.54 * math.sin(g.ang)
+        self.play(wait)
+        self.shown()
+
+    def points(self) -> None:
+        self.open(3, 9, fuel=52.0, score=560, got=6)
+        self._pick(1, 0.5)
+
+    def flying(self) -> None:
+        self.open(5, 9, fuel=41.0, score=1480, got=13)
+        self._pick(3, 0.7)
+
+    def _cross(self, met) -> None:
+        self._portal(3, 5, 2, fuel=47.0, score=840, got=9)
+        self.alone(0.4)
+        g = self.g
+        ex, ey = g.level.exit_pos()
+        g.px, g.py = ex - 0.59 * math.cos(g.ang), ey - 0.59 * math.sin(g.ang)
+        for _ in range(120):
+            self.play(1 / 30)
+            if met(g):
+                break
+        self.shown()
+
+    def cleared(self) -> None:
+        self._cross(lambda g: g.state == "cleared" and g.state_t > 1.0)
+
+    def title(self) -> None:
+        self._cross(lambda g: g.state == "play" and g.floor == 4 and g.banner_t < 1.5)
+
+    def touch(self) -> None:
+        self.open(6, 5, fuel=66.0, score=1730, got=15, device="touch")
+        self.stand(*self.before(self.crystals()[1], 4))
+        self.alone(1.0)
+        self.shown()
+
+    def low_oil(self) -> None:
+        self.open(4, 12, fuel=9.0, score=1210, got=10)
+        self.stand(*self.before(self.crystals()[0], 4))
+        self.g.view.hud.tips_done.discard("low")
+        self.alone(1.4)
+        self.g.fuel = 7.6
+        self.shown()
+
+    def best(self) -> None:
+        """Past the best score, with the floor's last crystal."""
+        self.app.storage.submit("lantern_maze", 1500, "Explorer", True)
+        self.open(5, 13, fuel=63.0, score=1495, got=12)
+        del self.g.crystals[1:]
+        self._pick(1, 1.5)
+
+    def _lost(self, floor: int, seed: int, steps: int, seconds: float, **kw) -> None:
+        """Wander about until the oil is gone, and wait for the map."""
+        self.open(floor, seed, **kw)
+        g, rng = self.g, random.Random(seed)
+        lv, hud = g.level, g.view.hud
+        at, trail, seen = lv.start, [lv.start], {lv.start}
+        while len(seen) < steps:                            # as one does: on into the dark, and back from every dead end
+            new = [n for n in lv.neighbors(*at) if n not in seen and n != lv.exit]
+            if new:
+                at = rng.choice(new)
+                trail.append(at)
+                seen.add(at)
+            else:
+                trail.pop()
+                at = trail[-1]
+            g.px, g.py = at[0] + 0.5, at[1] + 0.5
+            g._reveal()
+            hud.route.append((g.px, g.py))
+            for c in list(g.crystals):
+                if (int(c[0]), int(c[1])) == at:
+                    g.crystals.remove(c)
+        g.walked, g.best_chain = 2.0 * steps, 3
+        self.alone(0.3)
+        g.fuel = 0.01
+        while hud.end_t < seconds:
+            self.play(1 / 30)
+        self.shown()
+
+    def unroll(self) -> None:
+        self._lost(4, 6, 62, 1.15, score=1260, got=13)
+
+    def look_back(self) -> None:
+        self.app.storage.game_data("lantern_maze")["deepest"] = {"Explorer": 6}
+        self._lost(7, 4, 118, 3.2, score=2310, got=24)
+
+    def look_back_daily(self) -> None:
+        self._lost(6, 11, 74, 3.2, score=1890, got=17, daily=True, mode="Hardcore")
+
+    def cover(self) -> None:
+        """The portal in the halls the forest has got into, a crystal by the way and the lantern held up, without the
+        HUD; a little darker than the game, to stand out small."""
+        from dataclasses import replace
+
+        from arcadium.games.lantern_maze import art3d
+
+        self._portal(7, 4, 4, fuel=100.0)
+        g = self.g
+        g.view.show_hud = False
+        place = g.view.place
+        art3d.PLACES[place.key] = replace(place, post={**place.post, "exposure": 0.75, "vignette": 0.8, "bloom": 0.2, "contrast": 1.15})
+        c, s = math.cos(g.ang), math.sin(g.ang)
+        g.px, g.py = g.px + c * 1.95, g.py + s * 1.95
+        g.crystals = [[g.px + c * 0.72 + s * 0.36, g.py + s * 0.72 - c * 0.36, 0]]
+        g.ang -= 0.05
+        self.alone(1.2)
+        self.shown()
+        art3d.PLACES[place.key] = place
 
 
 def _closer(shot, at, k: float = 0.5):

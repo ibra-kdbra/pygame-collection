@@ -16,4 +16,5 @@ Nothing that needs a paid licence is used.
 | `covers/dune_runner.jpg` | Rendered by Arcadium's engine from Dune Runner itself (`python tools/dune_runner_shots.py --cover`) | Arcadium | Our own work |
 | `covers/spectre_hunter.jpg` | Rendered by Arcadium's engine from Spectre Hunter itself (`python tools/spectre_hunter_shots.py --cover`) | Arcadium | Our own work |
 | `covers/word_rescue.jpg` | Rendered by Arcadium's engine from Word Rescue itself (`python tools/word_rescue_shots.py --cover`) | Arcadium | Our own work |
+| `covers/lantern_maze.jpg` | Rendered by Arcadium's engine from Lantern Maze itself (`python tools/lantern_maze_shots.py --cover`) | Arcadium | Our own work |
 | `places/spectre_hunter/*.jpg` | The six stages, rendered by Arcadium's engine from Spectre Hunter itself (`python tools/spectre_hunter_shots.py --places`) | Arcadium | Our own work |

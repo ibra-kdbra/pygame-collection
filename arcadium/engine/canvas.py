@@ -22,6 +22,8 @@ import math
 from array import array
 from contextlib import contextmanager
 
+import numpy as np
+
 from .text import font_data
 
 VERSION = "#version 430\n"
@@ -171,11 +173,12 @@ class Strokes:
     """Shapes kept to be drawn again (``Canvas.record`` and ``Canvas.replay``): a map, a chart, anything with hundreds
     of lines that hardly change from one frame to the next."""
 
-    __slots__ = ("data", "count")
+    __slots__ = ("data", "count", "at")
 
     def __init__(self):
         self.data = array("f")
         self.count = 0
+        self.at = None                  # the canvas's offset they were drawn at
 
 
 class Canvas:
@@ -280,19 +283,33 @@ class Canvas:
     def record(self, strokes: Strokes):
         """What is drawn inside is added to ``strokes`` instead of the picture. Plain shapes only: no images, no text.
 
-        They keep the scale and offset they were drawn at, so record them again when those change.
+        They keep the scale they were drawn at, so record them again when that changes. They follow the offset.
         """
-        held, self.data, self.count = (self.data, self.count), strokes.data, strokes.count
+        if strokes.at is None:
+            strokes.at = self.offset
+        held, self.data, self.count, self.offset = (self.data, self.count, self.offset), strokes.data, strokes.count, strokes.at
         try:
             yield self
         finally:
             strokes.count = self.count
-            self.data, self.count = held
+            self.data, self.count, self.offset = held
 
-    def replay(self, strokes: Strokes) -> None:
-        """Draw everything recorded, in the order it was."""
-        self.data.extend(strokes.data)
-        self.count += strokes.count
+    def replay(self, strokes: Strokes, count: int | None = None) -> None:
+        """Draw everything recorded, in the order it was; or only the first ``count`` shapes, for a line that is still
+        being drawn."""
+        count = strokes.count if count is None else max(0, min(strokes.count, count))
+        if not count:
+            return
+        data = strokes.data if count == strokes.count else strokes.data[:count * FLOATS]
+        dx, dy = self.offset[0] - strokes.at[0], self.offset[1] - strokes.at[1]
+        if dx or dy:                                            # drawn somewhere else then: a shape's middle comes first
+            moved = np.array(data, np.float32).reshape(-1, FLOATS)
+            moved[:, 0] += dx
+            moved[:, 1] += dy
+            self.data.frombytes(moved.tobytes())
+        else:
+            self.data.extend(data)
+        self.count += count
 
     # ------------------------------------------------------------------ primitives
     def _push(self, cx, cy, hw, hh, rot, kind, radius, border, soft, extra, intensity, c1, c2, uv,

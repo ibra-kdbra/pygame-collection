@@ -1,7 +1,8 @@
 # Lantern Maze remake
 
-**Phase 3 (Feel) is ready for review** (see [below](#phase-3-feel)). Phases 1
-(Direction) and 2 ([Rebuild](#phase-2-rebuild)) are approved. This is the sixth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
+**Phase 4 (Interface) is ready for review** (see [below](#phase-4-interface)). Phases 1
+(Direction), 2 ([Rebuild](#phase-2-rebuild)) and 3 ([Feel](#phase-3-feel)) are
+approved. This is the sixth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md) and [Word Rescue](word-rescue.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -412,3 +413,127 @@ use their own random numbers, so a daily challenge still brings everyone the sam
 
 LOCAL_TESTING.md lists what to check. `python tools/lantern_maze_shots.py --feel` stages
 the moments above and saves the sheet at the top of this section.
+
+## Phase 4: Interface
+
+![Fifteen moments: the start panel for keyboard, gamepad and touch, a hint at a dead end, a crystal's points and oil, a chain, a floor cleared, a new floor's name, the touch controls, low oil, a new best, the map unrolling once it is dark, looking back at a whole floor, the same in a daily challenge, and the results](media/lantern-maze-interface.jpg)
+
+### The HUD moves
+
+`games/lantern_maze/hud3d.py`:
+
+- **Oil:** what a crystal gives is added to the bar as its light reaches the lantern, in
+  the crystal's colour, with the amount under it ("+10%", or "Full"). A mark on the bar
+  shows where the warning starts. Below it, the bar and the seconds left turn red.
+- **Crystals** are counted for the floor you are on: 3 of 10. The count turns gold when
+  you have them all.
+- **Points** start in the middle of the screen and fly to the score, which counts up to
+  them.
+- **A chain** shows how long you have left to reach the next crystal.
+- **The score** shows how far your best is with a thin bar, and turns gold with "New
+  best" as you pass it.
+- **A floor cleared** shows its points and oil while you are in the blue light. They fly
+  home once the next floor opens, under its name.
+
+### The map
+
+`games/lantern_maze/chart3d.py`:
+
+- **New ink soaks in** as you see more of the floor, and a crystal or the portal is put
+  down with a flourish the first time you see it.
+- **A crystal you took** leaves an empty mark, so you can tell where you have been.
+- **The sheet** has worn edges, slides away when you close it, and says which key opens it
+  again.
+
+### Hints
+
+Seven things are explained when they matter, twice at most in all: low oil, a dead end,
+the first crystal, the blue light at the edge, the hum, the map, and the first dim floor.
+A hint goes as soon as you have done what it says, and shows the key for the device in
+use.
+
+### Start panel
+
+It stands at the left, so the hall, the first crystal and the lantern stay in view. It has
+three facts (your light, the crystals, the portal), how deep you have been, and the
+controls for the device in use. In Hardcore the facts say how it differs, and a test holds
+them to the rules. No oil burns until your first step. Pressing a button on the screen,
+such as the map, no longer counts as one.
+
+### When it goes dark
+
+The map of the floor unrolls in the dark. Your way through it is drawn again in red, then
+the way you still had to go to the portal in blue, beside how the run went.
+
+- A press goes on to the results after about a second. It goes on by itself after six.
+- **In a daily challenge** the portal stays off the map unless you had seen it, because
+  everyone plays the same maze that day.
+
+| How it ended | Title | Tip |
+|---|---|---|
+| The portal within 24 m | So close | The portal was 24 m away. |
+| A crystal within 18 m | One crystal short | The nearest was 15 m away: 7 more seconds. |
+| Over half the floor's crystals left | Out of oil | 8 crystals were left here, each worth 9 seconds of light. |
+| Anything else | Lantern out | The portal was 186 m away. Its hum rises as you get closer. |
+
+Distances are along the halls, not through the walls.
+
+### Results
+
+In both windows, the title and tip are the ones above. The numbers are the floor reached,
+crystals, the longest chain and the distance walked. The longest chain is new, in place of
+the time.
+
+### Touch and gamepad
+
+- **Two thumbs:** one can hold the screen to walk while the other turns at the edge. Until
+  now only the first finger counted. This works in both windows.
+- **A pause button** appears at the top right on a touch screen, which has no Esc key, and
+  the turn arrows sit where the thumbs are.
+- **Gamepad:** Y opens and closes the map. No button did before.
+
+### Launcher
+
+The launcher's card, backdrop and preview show cover art the engine rendered from the game:
+the portal in the mossy halls of the Roots, a crystal beside it and the lantern held up
+(`arcadium/assets/covers/lantern_maze.jpg`, credited in `assets/CREDITS.md`). Without the
+file, the old drawing comes back.
+
+### Reduced motion
+
+Points and oil do not fly and the score shows at once. The panels, the map and your way
+through it appear without moving.
+
+### Fairness
+
+The rules and numbers of a run are unchanged. The four runs of over three minutes each from
+the Feel phase still go exactly as they did, step for step. The HUD never uses the game's
+random numbers.
+
+### Shared code
+
+- **`Canvas.replay`** can draw only the first few of the kept strokes, for a line that is
+  still being drawn, and kept strokes now move with the canvas. Sliding the biggest map in
+  and out used to cost about 10 ms a frame and now costs under 2 ms.
+
+### Performance
+
+The HUD's share of a frame on the development machine, in Python:
+
+| Moment | A frame |
+|---|---|
+| Walking | 0.6 to 1.4 ms, more on the deep floors with their big maps |
+| A chain of crystals | 1.0 ms |
+| The start panel | 1.4 ms |
+| The map sliding in and out, on floor 24 | 1.8 ms |
+| Looking back at the floor | 1.3 ms |
+
+### Not verified here
+
+- **Touch:** two fingers at once are tested with made-up touches, not on a touch screen.
+- **Gamepad:** tested with made-up button presses, not with a real one.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/lantern_maze_shots.py --interface`
+stages each moment above and saves the sheet at the top of this section; `--cover` renders
+the cover again.
