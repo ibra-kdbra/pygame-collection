@@ -316,9 +316,11 @@ def test_a_floor_draws_and_the_lantern_lights_it():
     r.lamp_shadow_size = 256
     frame = Frame(win.ctx, size)
     place = a.PLACES["cisterns"]
-    lv = Level(8, random.Random(2))                                # its portal stands at the end of a long hall
+    lv = Level(8, random.Random(7))                                # its portal stands at the end of a long hall
     h = a.Halls(kit, lv, place)
-    x, y, ang = 7.0, 17.64, math.radians(188)
+    ex, ey = lv.exit
+    assert all(lv.open(ex + k, ey) and not lv.open(ex + k, ey - 1) and not lv.open(ex + k, ey + 1) for k in range(5))
+    x, y, ang = ex + 4.0, ey + 0.64, math.radians(188)
 
     def shot(fuel, power):
         a.set_place(env, r, frame, place)

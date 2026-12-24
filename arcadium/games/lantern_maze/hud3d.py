@@ -16,7 +16,7 @@ from ...engine import textures
 from ...shell import kit
 from . import sound
 from .chart3d import PAINT, PORTAL_INK, ROUTE, UNROLL, WALK, Map, ease, parchment
-from .game import CHAIN_FOR, CLEAR_FOR, DARK, EDGE_SHARE, GLOW_RANGE, HUM_RANGE, LOW_OIL, SKIP_AFTER, SWAP_AT
+from .game import CHAIN_FOR, CLEAR_FOR, DARK, EDGE_SHARE, GLOW_RANGE, HUM_RANGE, SKIP_AFTER, SWAP_AT
 
 AMBER, RED, CYAN, GOLD, BLUE = (255, 196, 112), (255, 92, 92), (112, 224, 255), (255, 214, 92), (150, 200, 255)
 GAIN = (CYAN, AMBER)                                    # what a small and a large crystal bring
@@ -212,7 +212,7 @@ class Hud:
         self.start_a = kit.damp(self.start_a, 0.0 if g.started else 1.0, 7, dt)
         self.pointer_a = kit.damp(self.pointer_a, 1.0 if self._pointer() else 0.0, 8, dt)
         self.touch_a = kit.damp(self.touch_a, 1.0 if g.input.last_device == "touch" else 0.0, 10, dt)
-        self.low_a = kit.damp(self.low_a, 1.0 if g.fuel < 22 else 0.0, 8, dt)
+        self.low_a = kit.damp(self.low_a, 1.0 if g.fuel < g.low_at + 4 else 0.0, 8, dt)
         if g.combo >= 2:
             self.chain = g.combo
         self.chain_a = kit.damp(self.chain_a, 1.0 if g.combo >= 2 else 0.0, 12, dt)
@@ -278,7 +278,7 @@ class Hud:
     def _wants(self, tip: str) -> bool:
         g, lv = self.game, self.game.level
         if tip == "low":
-            return g.fuel < LOW_OIL
+            return g.fuel < g.low_at
         if tip == "turn":                               # face to face with the end of a hall
             me = (int(g.px), int(g.py))
             c, s = round(math.cos(g.ang)), round(math.sin(g.ang))
@@ -295,7 +295,7 @@ class Hud:
 
     def _learned(self, tip: str) -> bool:
         g = self.game
-        return {"low": g.fuel > LOW_OIL + 8, "turn": bool(g.spin), "crystal": g.crystals_got > 0, "map": not g.show_map}.get(tip, False)
+        return {"low": g.fuel > g.low_at + 8, "turn": bool(g.spin), "crystal": g.crystals_got > 0, "map": not g.show_map}.get(tip, False)
 
     # ------------------------------------------------------------------ drawing
     def draw(self, gfx, dt: float) -> None:
@@ -379,7 +379,7 @@ class Hud:
                 lo = max(0.0, start - bh / 2)
                 c.rect(bx + lo, by, w - lo, bh, kit.alpha(got, a * ease(fresh * 1.6)), radius=bh / 2, intensity=1.15)
             c.rect(bx + 7, by + 3.5, max(0.0, w - 14), 3, (255, 255, 255, int(70 * a)), radius=1.5)
-        mark = bx + BAR_W * LOW_OIL / 100.0             # below this the flame gutters
+        mark = bx + BAR_W * g.low_at / 100.0            # below this the flame gutters
         c.rect(mark - 1, by - 3, 2, bh + 6, (255, 255, 255, int((60 + 110 * self.low_a) * a)))
         self._label(c, f"{math.ceil(self.oil / g.drain - 1e-6)} s of light", bx, a, y=102, colour=kit.mix(kit.TEXT, colour, self.low_a))
         if fresh > 0.0 and oil > 0.0:

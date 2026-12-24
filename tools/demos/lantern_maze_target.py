@@ -25,16 +25,17 @@ from arcadium.engine import math3d as m3
 from arcadium.engine.renderer3d import Camera, PointLight, Renderer3D
 from arcadium.games.lantern_maze import art3d, cast3d
 from arcadium.games.lantern_maze import stone3d as st
+from arcadium.games.lantern_maze.game import drain_rate
 from arcadium.games.lantern_maze.maze import Level
 
-# each place: a floor of the game (its number and the seed it is made from), where the explorer stands, which way they
-# look (degrees), the oil left, and what the interface shows
+# each place: a floor of the game (its number, its size in cells and the seed it is made from), where the explorer stands,
+# which way they look (degrees), the oil left, and what the interface shows
 SCENES = {
-    "crypt": dict(floor=9, seed=61, at=(9.74, 10.2), turn=-119.0, fuel=78, score=4380, got=11),
-    "cellars": dict(floor=2, seed=2, at=(9.5, 7.72), turn=193.0, fuel=64, score=460, got=3),
-    "roots": dict(floor=3, seed=6, at=(13.28, 4.5), turn=-77.0, fuel=71, score=980, got=5),
-    "cisterns": dict(floor=8, seed=2, at=(7.0, 17.64), turn=188.0, fuel=52, score=3620, got=18),
-    "deep": dict(floor=16, seed=4, at=(17.72, 11.5), turn=-103.0, fuel=83, score=9240, got=31),
+    "crypt": dict(floor=9, cells=10, seed=61, at=(9.74, 10.2), turn=-119.0, fuel=78, score=4380, got=11),
+    "cellars": dict(floor=2, cells=6, seed=2, at=(9.5, 7.72), turn=193.0, fuel=64, score=460, got=3),
+    "roots": dict(floor=3, cells=7, seed=6, at=(13.28, 4.5), turn=-77.0, fuel=71, score=980, got=5),
+    "cisterns": dict(floor=8, cells=9, seed=2, at=(7.0, 17.64), turn=188.0, fuel=52, score=3620, got=18),
+    "deep": dict(floor=16, cells=13, seed=4, at=(17.72, 11.5), turn=-103.0, fuel=83, score=9240, got=31),
 }
 RADIUS, SPEED, TURN = 0.22, 3.0, 2.6            # as in the game: maze units, units and radians a second
 
@@ -42,6 +43,25 @@ RADIUS, SPEED, TURN = 0.22, 3.0, 2.6            # as in the game: maze units, un
 def reach(fuel: float, dim: bool) -> float:
     """How far the lantern shines, in metres: the game's own measure."""
     return (2.3 + 5.4 * (fuel / 100) ** 0.65) * (0.8 if dim else 1.0) * art3d.CELL
+
+
+class Floor(Level):
+    """A floor as they were when these scenes were composed: the Playtest phase has since made them smaller, with fewer
+    crystals spread more evenly."""
+
+    def _place_crystals(self, rng) -> list:
+        want = int((3 + self.cw * self.ch // 9) * (1.3 if self.dim else 1.0))
+        taken = {self.start, self.exit}
+        spots = [c for c in self.dead_ends() if c not in taken]
+        rng.shuffle(spots)
+        picked = spots[: int(want * 0.7)]
+        taken.update(picked)
+        rest = [c for c in self.dist if c not in taken and c[0] % 2 and c[1] % 2 and self.dist[c] > 4]
+        rng.shuffle(rest)
+        picked += rest[: want - len(picked)]
+        out = sorted(([x + 0.5, y + 0.5, 0] for x, y in picked), key=lambda c: self.dist[(int(c[0]), int(c[1]))])
+        out[-1 - rng.randrange(min(3, len(out)))][2] = 1
+        return out
 
 
 class Target(Demo):
@@ -65,7 +85,7 @@ class Target(Demo):
     def _open(self, key: str, seed: int | None = None) -> None:
         s = self.scene = SCENES[key]
         self.key = key
-        self.level = lv = Level(s["floor"], random.Random(s["seed"] if seed is None else seed))
+        self.level = lv = Floor(s["floor"], random.Random(s["seed"] if seed is None else seed), s["cells"])
         self.place = art3d.PLACES[key]
         self.halls = art3d.Halls(self.kit, lv, self.place)
         fixed = seed is None and s["at"]
@@ -253,8 +273,7 @@ class Target(Demo):
         stat("OIL", f"{round(self.fuel)}%", left, "left", red if low else amber)
         c.rect(left + 104, 60, 210, 14, (255, 255, 255, 34), radius=7)
         c.rect(left + 104, 60, max(14, 210 * f), 14, red if low else amber, radius=7, intensity=1.1)
-        drain = 1.0 + 0.015 * min(sc["floor"], 16)
-        c.text(f"{int(self.fuel / drain)} s of light", left + 104, 98, 17, kit.DIM, weight="semibold")
+        c.text(f"{int(self.fuel / drain_rate(sc['floor'], False))} s of light", left + 104, 98, 17, kit.DIM, weight="semibold")
         stat("CRYSTALS", str(sc["got"]), left + 366, "left")
         # middle: the score; right: the floor and its place
         c.text("SCORE", cx, 34, 15, kit.DIM, weight="semibold", align="center", tracking=0.14)

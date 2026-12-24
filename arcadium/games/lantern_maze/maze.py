@@ -14,10 +14,8 @@ from collections import deque
 
 
 def floor_size(floor: int) -> int:
-    """Cells per side: one more every two floors up to 17 (floor 24), then a slow creep to 21."""
-    if floor <= 24:
-        return 5 + (floor + 1) // 2
-    return min(21, 17 + (floor - 24) // 4)
+    """Cells per side: 6 on the first two floors, 7 on the third, then one more every four floors up to 21."""
+    return 6 if floor < 3 else min(21, 7 + (floor - 2) // 4)
 
 
 def braid_chance(floor: int) -> float:
@@ -27,6 +25,15 @@ def braid_chance(floor: int) -> float:
 
 def hall_count(floor: int) -> int:
     return 0 if floor < 9 else min(4, 1 + (floor - 9) // 3)
+
+
+SCATTER = 12                    # places looked at for each crystal; more spread them more evenly
+
+
+def crystal_count(floor: int) -> int:
+    """How many crystals a floor has: four or five on the first ones, and about one to every eight cells further down."""
+    want = max(4, floor_size(floor) ** 2 // 7 - 2)
+    return int(want * 1.3) if is_dim_floor(floor) else want         # dark floors pay back with more crystals
 
 
 def is_dim_floor(floor: int) -> bool:
@@ -43,15 +50,12 @@ def place_key(floor: int, dim: bool = False) -> str:
 
 
 class Level:
-    """One generated floor: walls, start, exit and crystal positions."""
+    """One generated floor: walls, start, exit and crystal positions. ``cells`` is its size, if not the floor's own."""
 
-    CRYSTAL_BASE = 3        # crystals on a floor = base + cells / divisor
-    CRYSTAL_DIV = 9
-
-    def __init__(self, floor: int, rng: random.Random | None = None):
+    def __init__(self, floor: int, rng: random.Random | None = None, cells: int = 0):
         rng = rng or random
         self.floor = floor
-        self.cw = self.ch = floor_size(floor)
+        self.cw = self.ch = cells or floor_size(floor)
         self.gw, self.gh = self.cw * 2 + 1, self.ch * 2 + 1
         self.grid = [1] * (self.gw * self.gh)
         self.dim = is_dim_floor(floor)
@@ -152,18 +156,15 @@ class Level:
 
         Each entry is [x, y, kind] with kind 0 = small, 1 = large.
         """
-        cells = self.cw * self.ch
-        want = int(self.CRYSTAL_BASE + cells / self.CRYSTAL_DIV)
-        if self.dim:
-            want = int(want * 1.3)      # dark floors pay back with more crystals
+        want = crystal_count(self.floor)
         taken = {self.start, self.exit}
         spots = [c for c in self.dead_ends() if c not in taken]
-        rng.shuffle(spots)
-        picked = spots[: int(want * 0.7)]
+        near: dict = {}
+        picked = self._spread(rng, spots, int(want * 0.7), near)
         taken.update(picked)
         rest = [c for c in self.dist if c not in taken and c[0] % 2 and c[1] % 2 and self.dist[c] > 4]
-        rng.shuffle(rest)
-        picked += rest[: want - len(picked)]
+        picked += self._spread(rng, rest, want - len(picked), near)
+        taken.update(picked)
         out = [[x + 0.5, y + 0.5, 0] for x, y in picked]
         if self.floor == 1:
             teach = self._teach_spot(taken)
@@ -173,6 +174,24 @@ class Level:
         out.sort(key=lambda c: self.dist[(int(c[0]), int(c[1]))])
         if out:
             out[-1 - rng.randrange(min(3, len(out)))][2] = 1
+        return out
+
+    def _spread(self, rng, spots: list, want: int, near: dict) -> list:
+        """Up to ``want`` of the ``spots``, scattered evenly: of a few picked at random, always the one furthest on foot from
+        the crystals there are, so that no part of a floor is without. ``near`` keeps how far every cell is from one."""
+        spots, out = list(spots), []
+        while spots and len(out) < want:
+            few = rng.sample(range(len(spots)), min(SCATTER, len(spots)))
+            c = spots.pop(max(few, key=lambda i: near.get(spots[i], 1 << 30)))
+            out.append(c)
+            near[c] = 0
+            q = deque([c])
+            while q:
+                at = q.popleft()
+                for n in self.neighbors(*at):
+                    if near.get(n, 1 << 30) > near[at] + 1:
+                        near[n] = near[at] + 1
+                        q.append(n)
         return out
 
     def _teach_spot(self, taken):

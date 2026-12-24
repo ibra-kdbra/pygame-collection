@@ -1046,7 +1046,7 @@ def test_water_answers_steps_and_drops(engine, monkeypatch):
         ears.clear()
         g._footfall(0, 1.0)
         assert ears.plays[0][0] == ("lm_step_wet" if stone else "lm_step_water") and len(fx.rings) == (0 if stone else 1)
-    fx.rings = []
+    fx.rings, fx.drops, g._far_t = [], [], 99.0                   # nothing else is falling meanwhile
     fx.drip(g.px * art3d.CELL, g.py * art3d.CELL)
     _pass_view(engine, g, 1.0)
     assert len(ears.named("lm_plink")) == 1 and len(fx.rings) == 2 and not fx.drops
@@ -1399,6 +1399,25 @@ def test_hints_come_twice_and_go_when_they_are_learned(engine):
     g.fuel = 12.0
     engine.step(3, STEP)
     assert hud.tip[3] == "low" and data["tips"] == {"low": 1}
+
+
+def test_low_on_oil_comes_sooner_where_it_burns_faster(engine):
+    for floor, low in ((1, False), (20, True)):                 # a fifth of the oil: 20 seconds of light, or 10
+        g = _open(engine, seed=8, floor=floor)
+        g.crystals.clear()
+        hud, v = g.view.hud, g.view
+        asked = []
+        lantern = v.kit.get("lantern")
+        pose = lantern.pose
+        lantern.pose = lambda *a, _pose=pose, _asked=asked, **kw: _asked.append((a[0], kw["short"])) or _pose(*a, **kw)
+        try:
+            g.fuel = 23.5
+            engine.step(12, STEP)
+        finally:
+            del lantern.pose
+        assert g.warned == low and hud._wants("low") == low
+        assert (hud.low_a > 0.9) == low and (g._gutter > 0.1) == low
+        assert all((oil < short) == low for oil, short in asked[2:]) and len(asked) > 5
 
 
 def test_every_hint_has_its_moment(engine):
