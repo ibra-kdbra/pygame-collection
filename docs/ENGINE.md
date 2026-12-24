@@ -346,6 +346,14 @@ Progress is recorded below as each phase lands.
   - Fixed, for every 3D game: normals and tangents are interpolated at a point inside each piece (`centroid`). With MSAA, slivers seen edge-on used to be shaded from outside themselves, which showed as thin bright lines.
 
   Tests: `tests/test_lantern_maze_3d.py`, `tests/test_engine_3d.py`. Screenshots of the places and moments: `python tools/lantern_maze_shots.py`.
+- **Lantern Maze, phase 3 (Feel)** ([remakes/lantern-maze.md](remakes/lantern-maze.md#phase-3-feel)):
+  - **Sound, in both windows** (`games/lantern_maze/sound.py`): an air for each of the five places, footsteps for each kind of ground, the flame, and a portal you can find by ear, in the key of the music.
+  - **Motion in the engine window** (`motion3d.py`): the lantern is a pendulum in your hand, and its light and shadows swing with it.
+  - **The places are alive** (`life3d.py`): a moth, a mouse, bats and falling leaves; rings on the water.
+  - **Gamepad rumble** for each moment.
+  - New for every game: `Shot` in `core/shotsynth.py` builds one-off sounds, and `Wobble` in `core/tween.py` is a spring for anything that is knocked (both moved out of Word Rescue).
+
+  Tests: `tests/test_lantern_maze_3d.py`. Screenshots of the moments: `python tools/lantern_maze_shots.py --feel`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

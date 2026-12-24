@@ -205,3 +205,27 @@ class Timer:
     @property
     def progress(self) -> float:
         return clamp(1 - self.left / self.period) if self.period > 0 else 1.0
+
+
+class Wobble:
+    """Something on a spring: it swings past its rest and settles. The value may be a number or an array."""
+
+    __slots__ = ("value", "velocity", "stiffness", "damping")
+
+    def __init__(self, stiffness: float, damping: float, value=0.0):
+        self.value, self.velocity = value, value * 0.0
+        self.stiffness, self.damping = stiffness, damping
+
+    def kick(self, v) -> None:
+        self.velocity = self.velocity + v
+
+    def update(self, dt: float):
+        steps = max(1, int(dt * 240 + 0.999))
+        h = dt / steps
+        for _ in range(steps):
+            self.velocity = self.velocity + (-self.stiffness * self.value - self.damping * self.velocity) * h
+            self.value = self.value + self.velocity * h
+        return self.value
+
+    def still(self) -> None:
+        self.value, self.velocity = self.value * 0.0, self.velocity * 0.0

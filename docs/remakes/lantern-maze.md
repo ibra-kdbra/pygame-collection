@@ -1,7 +1,7 @@
 # Lantern Maze remake
 
-**Phase 2 (Rebuild) is ready for review** (see [below](#phase-2-rebuild)). Phase 1
-(Direction) is approved. This is the sixth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
+**Phase 3 (Feel) is ready for review** (see [below](#phase-3-feel)). Phases 1
+(Direction) and 2 ([Rebuild](#phase-2-rebuild)) are approved. This is the sixth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md) and [Word Rescue](word-rescue.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -292,3 +292,123 @@ New tests, in `tests/test_lantern_maze_3d.py`:
 - **Interface:** the HUD's final design and motion, the start and end panels, and the
   launcher cover.
 - **Playtest:** how long the oil lasts against how long the mazes are, floor by floor.
+
+## Phase 3: Feel
+
+![Twelve moments: the lantern flung out by a quick turn, a crystal awake, one caught, a moth at the lamp, a mouse by the wall, leaves falling, rings on the water, bats, dust from the vault, the way into the portal, smoke from a lamp short of oil, and the lamp shaken. The moth, the mouse, the leaves and the dust are seen from closer](media/lantern-maze-feel.jpg)
+
+### Sound
+
+Both windows get the new sound, made in code (`games/lantern_maze/sound.py`) and tuned
+to the key of the game's music.
+
+- **Five places, five airs.** Each fades into the next as the floors change:
+
+  | Place | All the time | Now and then, far off | Underfoot |
+  |---|---|---|---|
+  | The Crypt | A draught that nearly whistles | A sigh, a slab shifting, a bell | Stone |
+  | The Cellars | Timbers settling, a slow drip | A beam, a cask | Brick |
+  | The Roots | Leaves, a trickle, crickets | An owl, frogs, a rustle | Earth |
+  | The Cisterns | Water lapping, drops that ring | A gurgle, a chain | Water, and wet stone on the dry slabs |
+  | The Deep | The mountain breathing | A groan in the rock, pebbles | Rock |
+
+- **Footsteps** land with each stride, left and right, and louder the faster you go. The
+  Rebuild notes promised wood as well, but none of the five places has a wooden floor.
+- **The lantern:** it is lit as the first floor opens, burns beside you, and its handle
+  creaks when it swings hard. Below 22% of the oil the flame sputters, and at 18% it
+  chokes once as a warning.
+- **The portal** calls a note higher the nearer you get. Within seven cells you also hear
+  the chord it hums, from its own side. The top of that chord sounds only when the portal
+  is ahead of you, so you can find it by turning round.
+- **Crystals** ring a note higher for each one in a chain, up to an octave, and the oil
+  is heard running into the lantern a moment later.
+- **Where things are:** a mouse, bats, falling dust and drops are heard from where they
+  happen.
+
+### The lantern and the walk
+
+- **It swings.** It hangs back as you set off, goes on when you stop, and a quick turn
+  throws it outwards. Its light and all the shadows swing with it. It behaves the same at
+  any frame rate.
+- **The oil** stays level in the tank while the lantern leans, and the flame trails
+  behind it.
+- **Low on oil,** the flame gulps and smokes. When it goes out, you shake the lamp, and
+  the wick glows a little longer than the flame.
+- **The hand** dips with each step and gives a little as a crystal lands in the lantern.
+
+### Camera
+
+- **Walking** lifts your eye by under 4 cm, lowest as the foot lands. That replaces the
+  Rebuild's smooth sway.
+- **Walls:** you stop short with a thud, once, however long you keep pushing. Sliding
+  along one is quiet.
+- **A new floor:** you land on it.
+- **Reduced motion:** the eye, the hand and the lantern hold still. Every sound stays.
+
+### The places are alive
+
+None of this shines, is in the way or means anything. Every light still belongs to the
+lantern, a crystal or the portal, and a test holds the game to it.
+
+- **The Crypt:** a moth finds the lamp when you stand still, and can't keep up when you
+  walk. Dust runs out of the vault.
+- **The Cellars:** a mouse runs along the wall, stops to sniff, and is gone.
+- **The Roots:** leaves come down, and moths.
+- **The Cisterns:** drops fall from the vault, and the water answers them and your steps
+  with rings.
+- **The Deep:** bats come over your head, and the lantern throws their shadows on the
+  rock.
+
+### Effects in the 3D world
+
+`games/lantern_maze/effects3d.py`, `life3d.py` and `motion3d.py`.
+
+| Moment | Effect |
+|---|---|
+| Near a crystal | It brightens and turns faster as you come |
+| The portal calling | It glows a little brighter with each call, and its rings go faster the nearer you are |
+| Stepping into the portal | Every loose spark is drawn in with you |
+| A new floor | Some of the blue light comes along and settles |
+| Walking into a wall | A puff of dust from where you hit it |
+| A drop meeting the water | A splash and two rings |
+| The oil low, and gone | The flame spits embers, then smoke |
+
+The Particles setting thins the dust, sparks, leaves and drops. The smoke stays, because it
+warns you.
+
+### Gamepad rumble
+
+- **Finds:** a light tick for a crystal, a firmer one for a cluster.
+- **The world:** a knock for a wall, a faint one for turning round, a long one for the
+  portal and a soft one for the landing.
+- **The oil:** a heartbeat when it is low, and a long shudder when the flame goes out.
+
+### Fairness
+
+No rule or number changed. Four runs of over three minutes each, in both modes, went
+exactly as they did before this phase, step for step. Sound, rumble, motion and visitors
+use their own random numbers, so a daily challenge still brings everyone the same mazes.
+
+### Shared code
+
+- **`core/shotsynth.py`** builds one-off sounds, and **`Wobble`** in `core/tween.py` is a
+  spring for anything that is knocked. Both moved out of Word Rescue, which now uses them
+  from there and sounds exactly as it did.
+
+### Performance
+
+- **CPU work:** 0.1 to 0.5 ms more a frame than the Rebuild, depending on the floor, on
+  the development machine. That leaves out what the renderer spends on the few extra
+  draws: at most five for a flock of bats, one for all the leaves.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The loops are tested for seams,
+  level and offset, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Comfort:** the walk and the swinging light have only been measured. Whether they feel
+  right, or make anyone unwell, needs a person.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/lantern_maze_shots.py --feel` stages
+the moments above and saves the sheet at the top of this section.

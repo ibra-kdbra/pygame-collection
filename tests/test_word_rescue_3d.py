@@ -10,6 +10,7 @@ import pygame
 import pytest
 
 from arcadium.core.progress import DailyChallenge
+from arcadium.core.tween import Wobble
 from arcadium.games.base import by_id
 from arcadium.games.word_rescue import art3d, cast3d, desk3d, hud3d, life3d, sound, view3d, words
 from arcadium.games.word_rescue import game as wr
@@ -678,7 +679,7 @@ def test_what_moves_on_a_page_stays_on_it():
 def test_a_wobble_swings_past_its_rest_and_settles_at_any_frame_rate():
     ends = []
     for dt in (1 / 240, 1 / 60, 1 / 20):
-        w = life3d.Wobble(60.0, 5.0)
+        w = Wobble(60.0, 5.0)
         w.kick(1.0)
         values = [w.update(dt) for _ in range(round(3.0 / dt))]
         assert max(values) > 0.05 and min(values) < -0.02 and abs(values[-1]) < 0.002

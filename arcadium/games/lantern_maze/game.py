@@ -13,13 +13,14 @@ import pygame
 
 from ...config import HEIGHT, WIDTH
 from ...core.input import PAD_DOWN, PAD_LB, PAD_LEFT, PAD_RB, PAD_RIGHT, PAD_UP, STICK_DEADZONE
-from ...core.tween import clamp, damp
+from ...core.tween import approach, clamp, damp
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_text, draw_vtext
 from ...ui import hud
 from ..base import GameScene
 from .art import lantern
-from .maze import Level
+from . import sound
+from .maze import Level, place_key
 from .render import Caster
 
 VW, VH = 320, 180            # internal view size (scaled 4x to the screen)
@@ -44,19 +45,13 @@ MAP_BOX = pygame.Rect(WIDTH - 32 - 210, 184, 210, 210)
 MAP_BTN = pygame.Rect(WIDTH - 32 - 150, 142, 150, 32)
 TURN_BTN = pygame.Rect(24, 140, 150, 32)
 
-SFX = {
-    "lm_drip": dict(wave="sine", freq=1700, freq_end=620, duration=0.12, attack=0.001, decay=0.06, sustain=0.0,
-                    release=0.05, volume=0.16),
-    "lm_rumble": dict(wave="noise", freq=90, freq_end=50, duration=1.5, attack=0.5, decay=0.4, sustain=0.5,
-                      release=0.5, volume=0.2, lowpass=0.03),
-    "lm_bump": dict(wave="noise", freq=140, freq_end=60, duration=0.09, attack=0.001, decay=0.05, sustain=0.1,
-                    release=0.03, volume=0.35, lowpass=0.12),
-    "lm_shimmer": dict(wave="sine", freq=2300, freq_end=3300, duration=0.22, attack=0.01, decay=0.1, sustain=0.2,
-                       release=0.1, volume=0.13, vibrato=0.3, vibrato_rate=14),
-    "lm_hum": dict(wave="sine", freq=196, freq_end=262, duration=0.45, attack=0.06, decay=0.15, sustain=0.4,
-                   release=0.2, volume=0.3, vibrato=0.25, vibrato_rate=5),
-    "lm_flame": dict(wave="noise", freq=800, freq_end=300, duration=0.5, attack=0.02, decay=0.2, sustain=0.2,
-                     release=0.25, volume=0.22, lowpass=0.1),
+LOW_OIL = 18                 # a heartbeat below this
+STRIDE = 2.7                 # how fast a stride goes by, in radians for each cell walked: a foot lands every pi
+
+# how the gamepad shakes: the slow motor, the fast one, for how many milliseconds
+RUMBLE = {
+    "bump": (0.28, 0.1, 70), "turn": (0.0, 0.14, 90), "crystal": (0.0, 0.34, 80), "cluster": (0.28, 0.5, 150), "portal": (0.55, 0.4, 420),
+    "arrive": (0.42, 0.0, 120), "heart": (0.2, 0.0, 60), "out": (0.5, 0.25, 520),
 }
 
 
@@ -89,9 +84,7 @@ class LanternMaze(GameScene):
         self.seed = random.getrandbits(48)
         host = getattr(app, "engine", None)
         self.caster = Caster(VW, VH) if host is None else None
-        for name, params in SFX.items():
-            self.audio.define(name, **params)
-        self.audio.warm("coin", "pickup", "step", "powerup", "heartbeat", "lose", *SFX)
+        self._make_sounds()
         self.floor = 0
         self.fuel = MAX_FUEL
         self.started = False
@@ -112,10 +105,10 @@ class LanternMaze(GameScene):
         self.walk_phase = 0.0
         self.combo_t = 0.0
         self.combo = 0
-        self.step_acc = 0.0
         self.reveal_t = 0.0
-        self.drip_t = random.uniform(3, 6)
-        self.rumble_t = random.uniform(6, 10)
+        self.awake = 0.0             # seconds since the first floor showed: the lantern is lit then
+        self.against = 9.0           # and since a wall was last in the way
+        self.warned = False          # the flame has been heard to run low
         self.heart_t = 0.0
         self.shimmer_t = 0.0
         self.banner_t = 0.0
@@ -157,6 +150,84 @@ class LanternMaze(GameScene):
             return False
         self.view.event(kind, **kw)
         return True
+
+    # ------------------------------------------------------------------ what moments sound and feel like
+    def _make_sounds(self) -> None:
+        a = self.audio
+        for name, recipe in sound.SHOTS.items():
+            a.define(name, recipe)
+        a.warm(*sound.SOON, "heartbeat")
+        self._loops = sound.loops()
+        first = (sound.air("crypt"), "lm_burn")
+        a.prepare_loops({k: self._loops[k] for k in sorted(self._loops, key=lambda k: k not in first)})      # what is heard first, first
+        self._ear = random.Random(self.seed + 0.25)     # what is heard has a chance of its own, never the mazes'
+        self._air: dict[str, float] = {}                # how loud each place is just now
+        self._gutter = 0.0                              # how far the flame has gone from burning to sputtering
+        self._far_t = self._ear.uniform(5.0, 9.0)
+        self._soon: list = []                           # sounds on their way: [seconds, name, volume, pitch, pan]
+
+    def feel(self, kind: str) -> None:
+        """Shake the gamepad for a moment."""
+        self.input.rumble(*RUMBLE[kind])
+
+    def hear(self, name: str, volume: float, pitch: float = 1.0, at: tuple | None = None, pan: float = 0.0, after: float = 0.0) -> None:
+        """Play a sound, now or ``after`` some seconds: from a spot in the maze (``at``), or else from ``pan``."""
+        if at is not None:
+            dx, dy = at[0] - self.px, at[1] - self.py
+            away = math.hypot(dx, dy)
+            pan = math.sin(math.atan2(dy, dx) - self.ang) * 0.8 * clamp(away)
+            volume /= 1.0 + (away / 3.0) ** 2
+        if after > 0.0:
+            self._soon.append([after, name, volume, pitch, pan])
+        else:
+            self.audio.play(name, volume, pitch=pitch, pan=pan)
+
+    def _ground(self) -> str:
+        """The sound of a foot where the explorer stands."""
+        place = place_key(self.floor, self.level.dim)
+        if place == "cisterns" and self.view is not None and self.view.dry(self.px, self.py):
+            return "lm_step_wet"
+        return sound.STEPS[place]
+
+    def _sounds(self, dt: float) -> None:
+        """What goes on and on: the place, the flame in your hand, the portal when it is near. Then something far off
+        now and then, and whatever was on its way."""
+        a, loops = self.audio, self._loops
+        place = place_key(self.floor, self.level.dim)
+        self._air.setdefault(place, 0.0)
+        for name, level in list(self._air.items()):
+            here = name == place
+            level = self._air[name] = approach(level, 1.0 if here else 0.0, dt * (0.8 if here else 1.2))
+            if level > 0.0:
+                a.loop(sound.air(name), loops[sound.air(name)], sound.BED_LEVEL[name] * level)
+            elif not here:
+                del self._air[name]
+        # the flame: next to you, on the side it is held
+        burning = clamp(1.0 - self.state_t / 1.25) if self.state == "dying" else clamp(self.awake / 1.0)
+        self._gutter = approach(self._gutter, 1.0 if self.fuel < 22 else 0.0, dt * 1.5)
+        for key, k in (("lm_burn", (1.0 - self._gutter) * (0.5 + 0.5 * self.fuel / MAX_FUEL)), ("lm_gutter", self._gutter * 1.15)):
+            if k * burning > 0.0:
+                a.loop(key, loops[key], sound.FLAME * k * burning, 0.22)
+        # the portal: the top of its chord only when it is ahead
+        near = clamp(1.0 - (1.0 - self.exit_close) * HUM_RANGE / sound.RING_RANGE) if self.started and self.state == "play" else 0.0
+        if near > 0.0:
+            pan = math.sin(self.exit_bearing) * 0.8
+            a.loop("lm_ring", loops["lm_ring"], sound.RING * near ** 1.6, pan)
+            ahead = clamp(math.cos(self.exit_bearing))
+            if ahead > 0.0:
+                a.loop("lm_gleam", loops["lm_gleam"], sound.GLEAM * near ** 1.6 * ahead ** 2, pan)
+        self._far_t -= dt
+        if self._far_t <= 0.0:
+            what, least, most = sound.FAR[place]
+            self._far_t = self._ear.uniform(least, most)
+            name, volume = self._ear.choice(what)
+            if self.state == "play":
+                a.play(name, volume, pitch=self._ear.uniform(0.94, 1.06), pan=self._ear.uniform(-0.8, 0.8))
+        for it in self._soon:
+            it[0] -= dt
+        for _t, name, volume, pitch, pan in [it for it in self._soon if it[0] <= 0.0]:
+            a.play(name, volume, pitch=pitch, pan=pan)
+        self._soon = [it for it in self._soon if it[0] > 0.0]
 
     # ------------------------------------------------------------------ floors
     def level_for(self, floor: int) -> Level:
@@ -287,7 +358,8 @@ class LanternMaze(GameScene):
             self._ptr_active = True
             if self.state == "play" and turn_btn.collidepoint(inp.mouse_pos) and inp.last_device in ("mouse", "touch"):
                 self._ptr_active = False
-                self.spin = math.pi if self.started else 0.0
+                if self.started:
+                    self._turn_round()
             elif not self.hard and map_btn.collidepoint(inp.mouse_pos):
                 self._ptr_active = False
                 self._toggle_map()
@@ -316,25 +388,36 @@ class LanternMaze(GameScene):
         if inp.key_pressed(pygame.K_TAB) or inp.key_pressed(pygame.K_m):
             self._toggle_map()
         if self.started and (inp.pressed("action") or inp.pressed("action2")) and not self.spin:
-            self.spin = math.pi              # quick 180 on Space / X / Shift / pad A or X
+            self._turn_round()               # Space / X / Shift / pad A or X
         length = math.hypot(move, strafe)
         if length > 1:
             move, strafe = move / length, strafe / length
         return clamp(turn, -1, 1), clamp(move, -1, 1), clamp(strafe, -1, 1), look
 
+    def _turn_round(self) -> None:
+        """The quick 180."""
+        self.spin = math.pi
+        if self.state == "play":
+            self.hear("lm_swish", 0.8, self._ear.uniform(0.94, 1.06))
+            self.feel("turn")
+
     def _toggle_map(self) -> None:
         if self.hard:
             return
         self.show_map = not self.show_map
-        self.audio.play("toggle", 0.7)
+        self.hear("lm_paper", 0.75, 1.0 if self.show_map else 0.88)
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
-        if self.frozen or self.over:
-            return
         if self.view is not None and not self.view.loaded:
             return                          # the first floor is still being built: no oil burns until it shows
+        if not self.awake:
+            self.hear("lm_light", 0.8, pan=0.2)
+        self.awake += dt
+        self._sounds(dt)
+        if self.frozen or self.over:
+            return
         turn, move, strafe, look = self._read_input()
         active_input = bool(turn or move or strafe)
         if not self.started and (active_input or self.input.tap()):
@@ -372,14 +455,16 @@ class LanternMaze(GameScene):
             want = math.hypot(mvx, mvy)
             got = self._move(mvx, mvy)
             self.walked += got
+            self.against += dt
             if want > 0.02 and got < want * 0.35:
-                self.audio.play("lm_bump", 0.8, pitch=random.uniform(0.9, 1.1), cooldown=0.3)
+                if self.against > 0.4:      # walked into it, and not just leaning on it still
+                    self._bump(clamp(math.hypot(self.fwd_v, self.str_v) / SPEED))
+                self.against = 0.0
                 self.fwd_v *= 0.6
-            self.walk_phase += got * 2.7
-            self.step_acc += got
-            if self.step_acc > 0.95:
-                self.step_acc = 0
-                self.audio.play("step", 0.45, pitch=random.uniform(0.7, 0.95), pan=random.choice((-0.2, 0.2)))
+            foot = int(self.walk_phase / math.pi)
+            self.walk_phase += got * STRIDE
+            if int(self.walk_phase / math.pi) != foot:
+                self._footfall(foot % 2, clamp(got / max(1e-6, dt) / SPEED))
 
         # --- the flame burns down
         if self.started:
@@ -387,14 +472,23 @@ class LanternMaze(GameScene):
         if self.fuel <= 0 and self.state == "play":
             self.state = "dying"
             self.state_t = 0.0
-            self.audio.play("lm_flame", 1.0)
-            self.audio.play("lose", 0.6)
+            self.hear("lm_out", 0.95, pan=0.15)
+            self.hear("lm_dark", 0.9, after=1.1)
+            self.feel("out")
+            self._tell("out")
             self.flash.trigger((255, 120, 60), 0.25)
-        elif self.fuel < 18 and self.started:
+        elif self.fuel < LOW_OIL and self.started:
+            if not self.warned:
+                self.warned = True
+                self.hear("lm_low", 0.8, pan=0.2)
+                self._tell("low")
             self.heart_t -= dt
             if self.heart_t <= 0:
-                self.heart_t = 0.55 + self.fuel / 18 * 0.6
+                self.heart_t = 0.55 + self.fuel / LOW_OIL * 0.6
                 self.audio.play("heartbeat", 0.9 - self.fuel / 40)
+                self.feel("heart")
+        elif self.fuel > LOW_OIL + 4:
+            self.warned = False
 
         # --- pickups and the exit
         for c in self.crystals:
@@ -410,7 +504,7 @@ class LanternMaze(GameScene):
         if self.reveal_t <= 0:
             self.reveal_t = 0.1
             self._reveal()
-        self._ambience(dt)
+        self._shimmer(dt)
         self._exit_cue(dt)
         self._update_hints(dt)
         self._animate_motes(dt)
@@ -427,7 +521,8 @@ class LanternMaze(GameScene):
         if self.hum_t <= 0:
             k = self.exit_close
             self.hum_t = 1.8 - 1.3 * k
-            self.audio.play("lm_hum", 0.18 + 0.7 * k, pitch=0.8 + 0.7 * k, pan=math.sin(self.exit_bearing) * 0.9)
+            self.audio.play("lm_hum", 0.18 + 0.7 * k, pitch=sound.called(k), pan=math.sin(self.exit_bearing) * 0.9)
+            self._tell("hum")
 
     def _update_hints(self, dt) -> None:
         """Short teaching lines on the first floors, each shown once."""
@@ -464,25 +559,27 @@ class LanternMaze(GameScene):
                     or self.level.grid[int(y) * gw + int(x)] or math.hypot(x - self.px, y - self.py) > R + 1.5):
                 self._respawn_mote(m)
 
-    def _ambience(self, dt) -> None:
-        self.drip_t -= dt
-        if self.drip_t <= 0:
-            self.drip_t = random.uniform(2.5, 7)
-            self.audio.play("lm_drip", random.uniform(0.5, 1.0), pitch=random.choice((0.8, 1.0, 1.25)),
-                            pan=random.uniform(-0.8, 0.8))
-        self.rumble_t -= dt
-        if self.rumble_t <= 0:
-            self.rumble_t = random.uniform(9, 16)
-            self.audio.play("lm_rumble", 0.8, pan=random.uniform(-0.5, 0.5))
-        # a faint chime hints that a crystal is nearby
+    def _footfall(self, side: int, speed: float) -> None:
+        """A foot comes down: the right one and the left one in turn."""
+        ear = self._ear
+        self.hear(self._ground(), 0.42 + 0.34 * speed, ear.uniform(0.92, 1.08) * (0.97 + 0.06 * side), pan=0.16 - 0.32 * side)
+        self._tell("step", side=side, speed=speed)
+
+    def _bump(self, speed: float) -> None:
+        """A shoulder meets a wall."""
+        self.hear("lm_bump", 0.45 + 0.4 * speed, self._ear.uniform(0.92, 1.08))
+        self.feel("bump")
+        self._tell("bump", speed=speed)
+
+    def _shimmer(self, dt) -> None:
+        """A faint ringing hints that a crystal is near, and which way."""
         self.shimmer_t -= dt
         if self.shimmer_t <= 0:
             for c in self.crystals:
                 d = math.hypot(c[0] - self.px, c[1] - self.py)
                 if d < self.light_radius() * 1.3:
                     a = math.atan2(c[1] - self.py, c[0] - self.px) - self.ang
-                    self.audio.play("lm_shimmer", 0.9 * (1 - d / 12), pitch=1.0 if c[2] == 0 else 0.8,
-                                    pan=math.sin(a) * 0.8)
+                    self.audio.play("lm_shimmer", 0.9 * (1 - d / 12), pitch=1.0 if c[2] == 0 else 0.75, pan=math.sin(a) * 0.8)
                     self.shimmer_t = 1.6
                     break
             else:
@@ -513,9 +610,9 @@ class LanternMaze(GameScene):
         if not shown:
             self.floaters.add(pos[0], pos[1] - 40, f"+{pts}", theme.WHITE, 26, 1.0, 60)
             self.floaters.add(pos[0], pos[1] - 12, f"Lantern +{int(gain_fuel)}", col, 14, 1.0, 40)
-        self.audio.play("coin", 0.9, pitch=1.0 + min(self.combo - 1, 6) * 0.06)
-        self.audio.play("pickup", 0.5, pitch=0.8 if big else 1.0)
-        self.audio.play("lm_flame", 0.5)
+        self.hear("lm_cluster" if big else "lm_crystal", 0.9, sound.chained(self.combo))
+        self.hear("lm_fill", 0.8, 0.88 if big else 1.0, pan=0.2, after=0.05 if self.reduced_motion or not shown else sound.FLIGHT)
+        self.feel("cluster" if big else "crystal")
         self.flash.trigger(col, 0.12)
 
     def _clear_floor(self) -> None:
@@ -528,8 +625,8 @@ class LanternMaze(GameScene):
         refuel = portal_fuel(self.hard)
         self.fuel = min(MAX_FUEL, self.fuel + refuel)
         self.clear_info = (f"Floor {self.floor} cleared", f"+{bonus} bonus  ·  Lantern +{int(refuel)}")
-        self.audio.play("win", 0.9)
-        self.audio.play("powerup", 0.5)
+        self.hear("lm_through", 0.95)
+        self.feel("portal")
         self.flash.trigger((150, 210, 255), 0.35)
         self.shake.add(0.15)
         self.hitstop(0.05)
@@ -556,6 +653,8 @@ class LanternMaze(GameScene):
             self._swap_done = True
             self._new_floor()
             self.banner_t = 2.4
+            self.hear("lm_arrive", 0.85)
+            self.feel("arrive")
         if self.state_t > CLEAR_FOR:
             self.state = "play"
             self.combo_t = 0
@@ -569,7 +668,6 @@ class LanternMaze(GameScene):
             stats=[("Floor reached", self.floor), ("Crystals", self.crystals_got),
                    ("Distance", f"{int(self.walked * 3)} m"), ("Time", f"{secs // 60}:{secs % 60:02d}")],
         )
-        self.audio.play("lose", 0.8)
 
     # ------------------------------------------------------------------ drawing
     def draw(self, surf):

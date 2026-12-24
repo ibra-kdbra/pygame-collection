@@ -91,6 +91,7 @@ class Lantern(Figure):
         self.heart = Material("flame_heart", base_color=(0, 0, 0), emissive=(255, 226, 168), emissive_strength=22.0, casts_shadow=False)
         self.grip = Material("grip", base_color=(158, 104, 62), roughness=0.55)
         self.wick = Material("wick", base_color=(40, 32, 28), roughness=0.9)
+        self.ember = Material("ember", base_color=(0, 0, 0), emissive=(255, 92, 26), emissive_strength=5.0, casts_shadow=False)
         self.leather = Material("glove", base_color=(168, 118, 80), roughness=0.62)
         self.wool = Material("sleeve", base_color=(128, 136, 108), roughness=0.95, base_color_tex=of(cloth[0]), normal_tex=of(cloth[1], srgb=False))
         self.hem = Material("hem", base_color=(188, 140, 70), roughness=0.8)
@@ -117,6 +118,7 @@ class Lantern(Figure):
         self.handle = self.mk(mesh.cylinder(0.0105, 0.088, 14).transformed(m3.rotate_z(math.pi / 2)))
         self.tongue = self.mk(mesh.tube([(0.0, 0.006, 0.006), (0.1, 0.0125, 0.0125), (0.3, 0.016, 0.016), (0.55, 0.0115, 0.0115), (0.8, 0.005, 0.005), (1.0, 0.0008, 0.0008)], 14))
         self.wickm = self.mk(mesh.tube([(-0.272, 0.005, 0.005), (-0.262, 0.004, 0.004)], 8))
+        self.tip = self.mk(mesh.tube([(-0.266, 0.0048, 0.0048), (-0.2605, 0.0046, 0.0046)], 8))
         self._hand()
 
     def _hand(self) -> None:
@@ -177,21 +179,30 @@ class Lantern(Figure):
         n, out = np.cross(p[1] - p[0], p[2] - p[0]), p[0] - line[0]
         return data if n @ out > 0 else mesh.MeshData(data.positions, None, data.uvs, data.indices.reshape(-1, 3)[:, ::-1].reshape(-1))
 
-    def pose(self, fuel: float = 1.0, t: float = 0.0, swing: float = 0.0, sway: float = 0.0, hand: bool = True, lit: float = 1.0) -> list:
-        """``fuel`` 0..1 is the oil left, ``swing`` and ``sway`` how far the lantern hangs out of true (ahead, aside), and
-        ``lit`` how much flame there is besides (0 puts it out)."""
+    def pose(self, fuel: float = 1.0, t: float = 0.0, swing: float = 0.0, sway: float = 0.0, hand: bool = True, lit: float = 1.0, rush: tuple = (0.0, 0.0), ember: float = 0.0) -> list:
+        """``fuel`` 0..1 is the oil left, ``swing`` and ``sway`` how far the lantern hangs out of true (ahead, to the
+        right) and ``rush`` how fast that is changing: the oil stays level and the flame trails behind. ``lit`` is how
+        much flame there is besides (0 puts it out), ``ember`` how much the wick still glows."""
         fuel = min(1.0, max(0.0, fuel))
         hang = m3.rotate_x(swing) @ m3.rotate_z(sway)
         out = [(m, mat, hang, None) for m, mat in ((self.foot, self.brass), (self.burner, self.brass), (self.cap, self.brass), (self.cage, self.brass), (self.bail, self.dark), (self.handle, self.grip), (self.wickm, self.wick))]
         if fuel > 0.004:
-            out.append((self.fill, self.oil, hang @ m3.translate(0, -0.396, 0) @ m3.scale(1, 0.066 * fuel, 1), None))
+            # level oil in a leaning tank: its top is cut askew, and so is its foot, down inside the brass
+            level = m3.identity()
+            level[1, 0], level[1, 2] = -math.tan(sway) * 0.9, math.tan(swing) * 0.9
+            under = min(0.024, 0.06 * math.hypot(level[1, 0], level[1, 2]))
+            out.append((self.fill, self.oil, hang @ m3.translate(0, -0.396 - under, 0) @ level @ m3.scale(1, 0.066 * fuel + under, 1), None))
         size = lit * (0.42 + 0.58 * fuel ** 0.6)
         if size > 0.02:
-            flick = 1 + 0.07 * math.sin(t * 13.1) + 0.05 * math.sin(t * 29.7 + 1)
-            lean = m3.rotate_z(0.07 * math.sin(t * 7.3) - sway * 0.8) @ m3.rotate_x(-swing * 0.8)
+            low = max(0.0, 1.0 - fuel / 0.2)                                      # with little oil left it gulps
+            flick = 1 + 0.07 * math.sin(t * 13.1) + 0.05 * math.sin(t * 29.7 + 1) + 0.3 * low * math.sin(t * 17.0) * math.sin(t * 5.3 + 1.0)
+            ahead, aside = (max(-0.7, min(0.7, 0.085 * v)) for v in rush)
+            lean = m3.rotate_z(0.07 * math.sin(t * 7.3) - sway * 0.8 + aside) @ m3.rotate_x(-swing * 0.8 + ahead)
             at = hang @ m3.translate(0, -0.265, 0) @ lean
             out.append((self.tongue, self.flame, at @ m3.scale(1.0 * size, 0.074 * size * flick, 1.0 * size), None))
             out.append((self.tongue, self.heart, at @ m3.translate(0, 0.004, 0) @ m3.scale(0.56 * size, 0.046 * size * flick, 0.56 * size), None))
+        if ember > 0.01:
+            out.append((self.tip, self.ember, hang, (ember, ember, ember, 1.0)))
         out += [(self.tank, self.glass, hang, None), (self.chimney, self.glass, hang, None)]
         if hand:
             out += [(self.fist, self.leather, m3.identity(), None), (self.cuff, self.leather, m3.identity(), None),
@@ -242,12 +253,15 @@ class Crystals(Figure):
                                        rim=pale, rim_strength=2.1, rim_power=2.2))
             self.core.append(Material("crystal_heart", base_color=(0, 0, 0), emissive=c, emissive_strength=2.1, casts_shadow=False))
 
-    def pose(self, kind: int, t: float = 0.0, seed: float = 0.0) -> list:
-        """``kind`` 0 is small and 1 large; ``seed`` sets where it is in its slow bob and turn."""
-        bob = m3.translate(0, 0.05 * math.sin(t * 1.9 + seed * 3), 0)
-        turn = bob @ m3.rotate_y(t * 0.55 + seed) @ m3.rotate_z(0.1)
-        chips = bob @ m3.rotate_y(-t * 0.9 + seed)
-        return [(self.hearts[kind], self.core[kind], turn, None), (self.chips, self.core[kind], chips, None), (self.shells[kind], self.shell[kind], turn, None)]
+    def pose(self, kind: int, t: float = 0.0, seed: float = 0.0, wake: float = 0.0, spun: float = 0.0) -> list:
+        """``kind`` 0 is small and 1 large; ``seed`` sets where it is in its slow bob and turn. One that has noticed
+        you (``wake``, 0 to 1) shines brighter and flings its chips out; ``spun`` is how far it has turned besides."""
+        bob = m3.translate(0, 0.05 * math.sin(t * 1.9 + seed * 3) + 0.04 * wake, 0)
+        turn = bob @ m3.rotate_y(t * 0.55 + seed + spun) @ m3.rotate_z(0.1)
+        chips = bob @ m3.rotate_y(-t * 0.9 + seed - spun * 1.6) @ m3.scale(1 + 0.3 * wake, 1.0, 1 + 0.3 * wake)
+        k = 1 + 0.55 * wake
+        glow = None if wake <= 0 else (k, k, k, 1.0)
+        return [(self.hearts[kind], self.core[kind], turn, glow), (self.chips, self.core[kind], chips, glow), (self.shells[kind], self.shell[kind], turn, None)]
 
 
 # ---------------------------------------------------------------------------- the portal
@@ -336,8 +350,8 @@ class Portal(Figure):
         c = b @ m3.rotate_z(t * 0.63 + 1.0)
         return [a, b, c]
 
-    def pose(self, t: float = 0.0, power: float = 1.0, opening: float = 0.0, toward: tuple = (1.0, 0.0)) -> list:
-        """``opening`` (0 to 1) turns the rings square to someone coming in along ``toward`` (x, z), and lets them grow
+    def pose(self, t: float = 0.0, power: float = 1.0, opening: float = 0.0, toward: tuple = (1.0, 0.0), pulse: float = 0.0) -> list:
+        """``pulse`` (0 to 1) is a breath of light, as it calls. ``opening`` (0 to 1) turns the rings square to someone coming in along ``toward`` (x, z), and lets them grow
         until there is room to go through."""
         up = m3.translate(0, CORE_Y, 0)
         out = [(self.dais, self.step, m3.identity(), None), (self.arms, self.bronze, m3.identity(), None)]
@@ -346,9 +360,9 @@ class Portal(Figure):
             grow = m3.scale(1 + 0.9 * opening)
             turns = [_lean(m, (toward[0], 0.0, toward[1]), opening) @ grow for m in turns]
         for ring, runes, m in zip(self.rings, self.runes, turns, strict=True):
-            out += [(ring, self.bronze, up @ m, None), (runes, self.rune, up @ m, None)]
-        k = power * (1 + 0.05 * math.sin(t * 2.3))
-        size = 1 + 0.02 * math.sin(t * 1.7)
+            out += [(ring, self.bronze, up @ m, None), (runes, self.rune, up @ m, None if pulse <= 0.01 else (1 + 0.8 * pulse,) * 3 + (1.0,))]
+        k = power * (1 + 0.05 * math.sin(t * 2.3) + 0.4 * pulse)
+        size = 1 + 0.02 * math.sin(t * 1.7) + 0.06 * pulse
         out.append((self.core, self.ball, up @ m3.rotate_x(0.4) @ m3.rotate_y(t * 0.8) @ m3.scale(size), (k, k, k, 1.0)))
         out.append((self.shell, self.veil, up @ m3.rotate_z(-0.5) @ m3.rotate_y(-t * 0.5) @ m3.scale(size), None))
         return out
