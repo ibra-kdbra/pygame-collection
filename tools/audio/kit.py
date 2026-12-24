@@ -149,6 +149,7 @@ def sweep(x: np.ndarray, cutoff: np.ndarray, res: float = 0.3) -> np.ndarray:
     out = np.zeros_like(y)
     f = np.fft.rfftfreq(n, 1 / SR)
     at = np.arange(0, len(y) - n, hop)
+    cutoff = np.broadcast_to(cutoff, len(x)) if np.ndim(cutoff) == 0 else cutoff
     c = cutoff[np.clip(at - n // 2, 0, len(cutoff) - 1)]
     s = 1j * f[None, :] / c[:, None]
     k = 4 * res * 0.9
@@ -187,7 +188,8 @@ class Sampler:
         self._turn[near] = t = self._turn.get(near, -1) + 1
         x = read(takes[t % len(takes)])
         ref = _loud(takes[t % len(takes)])
-        x = varispeed(x, 2 ** ((m - near) / 12))[: int((dur + self.release) * SR)]
+        ratio, n = 2 ** ((m - near) / 12), int((dur + self.release) * SR)
+        x = varispeed(x[: int(n * ratio) + 8], ratio)[:n]
         return fade(x, self.attack, min(self.release, len(x) / SR * 0.6)) * (0.12 / ref) * vel ** 1.5
 
 

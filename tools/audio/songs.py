@@ -407,18 +407,25 @@ def lantern_maze() -> tuple[Mix, dict]:
     return m, m.finish(room(2.8, 4500, 7), 4, -20, ("steps", "tune"))
 
 
+def _themes() -> dict:
+    from themes import THEMES, perform
+
+    return {name: (lambda t=t: perform(t)) for name, t in THEMES.items()}
+
+
 SONGS = {f.__name__: f for f in (arcadium, neon_highway, lantern_maze)}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("songs", nargs="*", default=list(SONGS))
+    ap.add_argument("songs", nargs="*")
     ap.add_argument("--wav", type=Path, help="also write each stem and the whole mix here, as WAV")
     args = ap.parse_args()
-    for name in args.songs:
-        m, stems = SONGS[name]()
+    songs = {**SONGS, **_themes()}
+    for name in args.songs or songs:
+        m, stems = songs[name]()
         for stem, x in stems.items():
-            kit.write_looped(OUT / name / f"{stem.replace(' ', '_')}.ogg", x)
+            kit.write_looped(OUT / name / f"{stem.replace(' ', '_')}.ogg", x, 0 if stem == "lift" else 1)
         if args.wav:
             args.wav.mkdir(parents=True, exist_ok=True)
             kit.write_wav(args.wav / f"{name}.wav", sum(stems.values()))

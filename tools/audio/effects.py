@@ -11,10 +11,12 @@ launcher's song, and Lantern Maze to D, like its own.
 from __future__ import annotations
 
 import argparse
+import ast
 import importlib
 import math
 import os
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -376,16 +378,32 @@ def lm_dark():
 
 
 # ---------------------------------------------------------------------------- finishing, and what goes on and on
+@lru_cache(maxsize=1)
+def _games() -> dict:
+    """The sounds the games make for themselves: their ``SHOTS``, and what they ``define`` or list as ``name: dict(...)``."""
+    out = {}
+    for p in sorted((Path(sfx.__file__).parents[1] / "games").glob("*/*.py")):
+        if p.name == "sound.py":
+            out.update(getattr(importlib.import_module(f"arcadium.games.{p.parent.name}.sound"), "SHOTS", {}))
+        for n in ast.walk(ast.parse(p.read_text())):
+            found = []
+            if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "define" and n.args:
+                found = [(n.args[0], n.keywords)]
+            elif isinstance(n, ast.Dict):
+                found = [(k, v.keywords) for k, v in zip(n.keys, n.values, strict=True) if isinstance(v, ast.Call) and getattr(v.func, "id", "") == "dict"]
+            for k, words in found:
+                try:
+                    out.setdefault(ast.literal_eval(k), sfx.Sfx(**{w.arg: ast.literal_eval(w.value) for w in words}))
+                except (TypeError, ValueError):          # not a sound, or not written out in full
+                    pass
+    return {k: sfx.Sfx(**v) if isinstance(v, dict) else v for k, v in out.items()}
+
+
 def previous(name: str) -> float:
     """How loud the synthesized sound of this name is."""
     if name in LOUD:
         return LOUD[name]
-    source = sfx.RECIPES.get(name)
-    if source is None:
-        if name.startswith("lm_"):
-            source = importlib.import_module("arcadium.games.lantern_maze.sound").SHOTS[name]
-        else:
-            source = sfx.Sfx(**importlib.import_module("arcadium.games.neon_highway.game").SFX[name])
+    source = sfx.RECIPES.get(name) or _games().get(name)
     return dsp.loudness(sfx.render(source, SR, 1.0, 0, name), SR)
 
 
@@ -407,14 +425,22 @@ def finish(x: np.ndarray, wet: float, size: float, loud: float) -> np.ndarray:
 
 BEDS = {            # loops that are recordings: (file, low cut, high cut, how much of the synthesized loop stays under it)
     "nh_rain": ("rain-1", 200, 0, 0.0), "lm_burn": ("fire-1", 150, 0, 0.15),
-    "lm_air_roots": ("crickets-1", 200, 7000, 0.6), "lm_air_cisterns": ("lake-1", 80, 5000, 0.5)}
+    "lm_air_roots": ("crickets-1", 200, 7000, 0.6), "lm_air_cisterns": ("lake-1", 80, 5000, 0.5),
+    "mt_air_meadow": ("birds-1", 150, 0, 0.35), "mt_air_dusk": ("lake-1", 60, 6000, 0.4), "mt_air_orchard": ("leaves-1", 120, 0, 0.4),
+    "mt_air_lantern": ("crickets-1", 200, 8000, 0.4), "mt_stream": ("lake-1", 300, 0, 0.6),
+    "sk_air_rooftops": ("breeze-1", 80, 0, 0.6), "sh_air_graveyard": ("crickets-1", 200, 7000, 0.4), "sh_air_roofs": ("breeze-1", 60, 0, 0.5),
+    "wr_air_nature": ("birds-1", 150, 0, 0.5), "wr_air_home": ("fire-1", 100, 0, 0.4), "wr_air_travel": ("lake-1", 60, 0, 0.5),
+    "dr_breeze": ("breeze-1", 100, 0, 0.3), "dr_crickets": ("crickets-1", 200, 9000, 0.2)}
 
 
 def beds() -> dict:
-    from arcadium.games.lantern_maze import sound as lm
-    from arcadium.games.neon_highway import sound as nh
-
-    made = {**lm.loops(), "nh_rain": nh.rain}
+    made = {}
+    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner"):
+        made.update(importlib.import_module(f"arcadium.games.{g}.sound").loops())
+    made["nh_rain"] = importlib.import_module("arcadium.games.neon_highway.sound").rain
+    missing = set(BEDS) - set(made)
+    if missing:
+        raise KeyError(f"no such loops: {sorted(missing)}; there are {sorted(made)}")
     out = {}
     for name, (file, lo, hi, under) in BEDS.items():
         old = np.asarray(made[name](SR), dtype=float)
@@ -434,6 +460,9 @@ def main() -> None:
     ap.add_argument("sounds", nargs="*")
     ap.add_argument("--wav", type=Path)
     args = ap.parse_args()
+    from effects import MADE        # this file runs as the main program; the others fill in the copy they import
+    from more_effects import add    # noqa: F401 - registers the rest
+
     for name, (make, wet, size) in MADE.items():
         if args.sounds and name not in args.sounds:
             continue

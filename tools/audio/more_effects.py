@@ -1,0 +1,301 @@
+"""The rest of the recorded effects: the other shared sounds, and those that belong to one game. See ``effects.py``.
+
+What is not here stays synthesized on purpose: animals, machines and voices heard far away, for which there is no
+recording to build from.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+from effects import FIELD, field, lay, low, play, rush, scale, sound
+from kit import SR, TAU, band, drive, fade, midi, noise, stereo, varispeed
+from songs import hit
+from themes import accordion, kalimba, musicbox, string, whistle
+
+
+def run(who, notes, gap=0.05, sec=0.4, vel=0.8, wide=0.5):
+    """Notes one after another, walking from left to right."""
+    n = scale(notes)
+    return [(gap * i, play(who, x, sec, vel), 1, wide * (2 * i / max(1, len(n) - 1) - 1)) for i, x in enumerate(n)]
+
+
+def syn(f, note, sec=0.3, vel=0.8):
+    return f(midi(note), sec, vel)
+
+
+def glide(sec, a, b, curve=1.0, wob=0.0):
+    """A slide whistle."""
+    n = int(sec * SR)
+    k = np.linspace(0, 1, n)
+    f = a * (b / a) ** (k ** curve) * (1 + wob * np.sin(TAU * 7 * k * sec))
+    return fade(stereo(np.sin(TAU * np.cumsum(f) / SR) + 0.15 * np.sin(TAU * 2 * np.cumsum(f) / SR)), 0.02, sec * 0.25) * 0.2
+
+
+def boing(hz=150, sec=0.5):
+    """A spring: a twang whose pitch shakes itself still."""
+    t = np.arange(int(sec * SR)) / SR
+    f = hz * (1 + 0.9 * np.minimum(1, t / 0.09)) * (1 + 0.14 * np.sin(TAU * 13 * t) * np.exp(-t / 0.16))
+    p = TAU * np.cumsum(f) / SR
+    return fade(stereo((np.sin(p) + 0.4 * np.sin(3 * p) + 0.2 * np.sin(5 * p)) * np.exp(-t / 0.17)), 0, 0.08) * 0.3
+
+
+def many(name, count, sec, lo, hi, seed, cut=0.2, late=1.0):
+    """A handful of something, landing all over the place."""
+    rng = np.random.default_rng(seed)
+    k = len(list(FIELD.glob(f"{name}-*.ogg")))
+    return [(float(sec * rng.uniform() ** late), field(f"{name}-{1 + i % min(k, 5)}", float(rng.uniform(lo, hi)), cut), float(rng.uniform(0.3, 1)) * (1 - 0.5 * i / count), float(rng.uniform(-0.8, 0.8))) for i in range(count)]
+
+
+def glass(count=16, sec=0.5, seed=1, lo=94, hi=114):
+    rng = np.random.default_rng(seed)
+    return [(float(t), play("glock", float(rng.uniform(lo, hi)), 0.15, 0.7), float(rng.uniform(0.15, 0.45)), float(rng.uniform(-0.8, 0.8))) for t in np.minimum(rng.exponential(sec / 3, count), sec)]
+
+
+def air(sec, a, b, peak=0.4, seed=1):
+    return rush(sec, a, b, peak, seed)
+
+
+def shut(k=1, speed=0.8):
+    return lay((0, field(f"thud-{k}", speed), 1), (0, field(f"knock-{k}", speed), 0.6), (0, low(0.15, 140, 60, 0.05), 0.6))
+
+
+def add(name, *takes, wet=0.08, size=0.5):
+    sound(name, wet, size)(lambda: [t() for t in takes])
+
+
+def each(name, make, over, wet=0.08, size=0.5):
+    sound(name, wet, size)(lambda: [make(x) for x in over])
+
+
+# ---------------------------------------------------------------------------- shared
+each("blip", lambda n: lay((0, play("xylo", n, 0.08, 0.6), 1), (0, play("marimba", n, 0.1, 0.6, -12), 0.6)), scale("C6 D6 F6"))
+each("bounce", lambda k: lay((0, boing(150 * k, 0.32), 0.8), (0, hit("Conga-HitN_v3", 0.2, k), 0.8)), (1, 1.12, 0.92))
+each("jump", lambda k: lay((0, glide(0.16, 300 * k, 780 * k, 0.8), 0.7), (0, play("violins_pizz", 72 + round(4 * k), 0.12), 0.6), (0, field("cloth-3", 1.6, 0.15), 0.4)), (1, 1.12, 0.9))
+each("drop", lambda k: lay((0, field(f"knock-{k}", 0.9), 1), (0, hit("LogDrumLo_MedM_v3", 0.25, 1 + 0.06 * k), 0.8), (0, low(0.12, 160, 70, 0.05), 0.6)), (1, 2, 3))
+each("step", lambda k: field(f"step-wood-{k}", 1.0), (1, 2, 3, 4, 5))
+each("rotate", lambda k: lay((0, hit("Ratchet1-Crank", 0.08, 1.3 * k), 0.4), (0, field("swing-3", 1.2 * k), 0.4), (0.03, hit("Claves1_Hit_v2", 0.08, 1.1 * k), 0.8)), (1, 1.08, 0.94))
+each("match", lambda s: lay(*run("marimba", s, 0.06, 0.25), *run("glock", s, 0.06, 0.4, 0.5)), ("F5 A5 C6", "A5 C6 F6", "C6 F6 A6"), wet=0.12)
+add("clear", lambda: lay(*run("harp", "F4 A4 C5 F5 A5 C6 F6", 0.035, 0.5), (0.05, air(0.4, 700, 5200, 0.6), 0.4), (0.22, hit("Triangle3-Hit_v1", 0.6), 0.3)), lambda: lay(*run("harp", "A4 C5 F5 A5 C6 F6 A6", 0.035, 0.5), (0.05, air(0.4, 700, 5600, 0.6, 2), 0.4), (0.22, hit("Triangle3-Hit_v1", 0.6), 0.3)), wet=0.16)
+each("shoot", lambda k: lay((0, hit("Snare2-HitNS_v3", 0.1, 1.4), 0.6), (0, glide(0.13, 1500 * k, 260 * k, 0.5), 0.9), (0, low(0.1, 260, 90, 0.04), 0.7)), (1, 1.1, 0.92))
+each("laser", lambda k: lay((0, drive(glide(0.24, 2600 * k, 300 * k, 0.45, 0.02), 3), 0.35), (0, stereo(string(60 + k, 0.2, 0.9, 1.0)), 0.8), (0, air(0.2, 6000, 900, 0.1, 4), 0.3)), (1, 1.12, 0.9), wet=0.12)
+add("charge", lambda: lay(*[(0.055 * i, play("harp", 53 + 2 * i, 0.12, 0.45 + 0.04 * i), 0.5 + 0.04 * i) for i in range(12)], (0, air(0.8, 200, 4200, 0.9), 0.7)))
+each("splash", lambda k: lay((0, field(f"splash-{k}", 1.0), 1), (0, low(0.2, 150, 60, 0.08), 0.4)), (1, 2))
+each("flap", lambda k: lay((0, field(f"cloth-{k}", 1.5, 0.18), 1), (0, air(0.14, 900, 300, 0.3, k), 0.7)), (1, 2, 3, 4))
+each("slice", lambda k: lay((0, field(f"draw-{k}", 1.3, 0.25), 0.9), (0, air(0.2, 1500, 6000, 0.35, k), 0.8)), (1, 2, 3))
+each("horn", lambda n: lay((0, drive(sum(accordion(m, 0.32) for m in n), 2.5), 1), (0, play("horn", n[0], 0.3, 0.95), 0.6)), ((65, 69), (64, 68)))
+# ---------------------------------------------------------------------------- one game each
+each("tb_thud", lambda k: lay((0, shut(k, 0.75), 1), (0, play("marimba", "D3", 0.25), 0.7)), (1, 2, 3), wet=0.12)
+each("tb_tick", lambda k: field(f"knock-{k}", 1.5, 0.1), (1, 2, 3))
+add("tb_slide", lambda: lay((0, field("draw-1", 0.6, 0.5), 0.8), (0, air(0.45, 400, 1500, 0.4), 0.5), (0.4, field("knock-2", 0.8), 0.6)))
+add("tb_fall", lambda: lay((0, glide(0.7, 620, 110, 1.3), 1), (0, air(0.7, 1800, 200, 0.3), 0.6)), wet=0.2, size=1.4)
+each("tb_crack", lambda k: lay((0, field(f"mine-{k}", 1.4, 0.25), 0.8), *glass(9, 0.15, k)), (1, 2, 3))
+add("hd_boost", lambda: lay(*run("harp", "B3 F#4 B4 D5 F#5 B5", 0.03, 0.6), (0, air(0.6, 400, 6500, 0.3), 1), (0, low(0.4, 110, 45, 0.2), 0.8)), wet=0.16)
+each("hd_near", lambda s: air(0.24, 900, 5200, 0.4, s), (1, 2, 3))
+add("hd_sector", lambda: lay(*run("glock", "B5 D6 F#6 B6", 0.07, 0.8), *run("horn", "B3 F#4", 0.14, 0.6)), wet=0.2, size=1.4)
+add("hd_warp", lambda: lay((0, air(1.5, 150, 7000, 0.75), 1), *[(0.09 * i, play("harp", 47 + 3 * i, 0.2, 0.5), 0.5) for i in range(12)], (1.1, hit("BDrumNewhit_v7", 0.8, 0.8), 1)), wet=0.18, size=1.2)
+each("pt_flip", lambda k: band(field(f"cloth-{k}", 2.4, 0.1), 1500, tilt=2), (1, 2, 3, 4), wet=0.03)
+each("pt_deal", lambda k: lay((0, band(field(f"cloth-{k}", 2.8, 0.07), 1500), 1), (0.03, field(f"knock-{k}", 1.8, 0.05), 0.4)), (1, 2, 3), wet=0.03)
+each("sa_shot", lambda k: lay((0, field(f"thud-{k}", 1.7, 0.1), 0.8), (0, hit("Snare2-HitNS_v5", 0.06, 1.3), 0.6)), (1, 2, 3), wet=0.03)
+each("sa_efire", lambda k: lay((0, glide(0.12, 800 * k, 330 * k, 0.6), 0.6), (0, hit("Quinto-HitN_v2", 0.1, 1.3), 0.6)), (1, 1.1))
+each("sa_hit", lambda k: field(f"clang-{k}", 1.5, 0.12), (1, 2, 3, 4), wet=0.04)
+add("sa_alarm", lambda: lay(*[(0.14 * i, play("horn", n, 0.1, 0.95), 1) for i, n in enumerate(("Bb4", "F4"))]))
+each("jl_crumble", lambda s: lay(*many("mine", 6, 0.22, 0.7, 1.3, s)), (1, 2, 3))
+each("kr_tick", lambda n: play("marimba", n, 0.1), ("C5",))
+add("kr_fail", lambda: lay((0, play("cello_pizz", "C3", 0.25, 0.95), 1), (0, play("cello_pizz", "C#3", 0.25, 0.95), 1), (0, field("clang-4", 0.6), 0.4)))
+add("fl_miss", lambda: play("cello_pizz", "Eb4", 0.15))
+add("bp_thud", lambda: lay((0, low(0.12, 320, 130, 0.04), 1), (0, field("flesh-2", 1.2, 0.1), 0.4)), wet=0.04)
+each("bp_snap", lambda n: lay((0, syn(kalimba, n), 1), (0, low(0.05, 500, 900, 0.02), 0.6)), scale("C6 E6 G6"))
+add("bp_row", lambda: lay(*many("knock", 7, 0.2, 0.7, 1.1, 2), (0, low(0.25, 110, 50, 0.1), 0.8)))
+each("gq_chime", lambda n: lay((0, play("glock", n, 0.8), 1), (0, play("harp", n, 0.6, 0.7, -12), 0.8)), ("G5", "D6"), wet=0.25, size=1.2)
+add("gq_dash", lambda: lay((0, air(0.22, 700, 3800, 0.3), 1), *many("step-forest", 3, 0.12, 1.2, 1.6, 1, 0.12)))
+each("pd_paddle", lambda k: lay((0, field(f"knock-{k}", 1.25, 0.12), 1), (0, play("marimba", "G4", 0.12), 0.6)), (1, 2, 3))
+each("pd_wall", lambda k: lay((0, field(f"knock-{k}", 0.9, 0.12), 0.8), (0, play("marimba", "D4", 0.12), 0.7)), (1, 2, 3))
+# ---------------------------------------------------------------------------- Dune Runner
+each("dr_step", lambda k: field(f"step-sand-{k}", 1.05, 0.2), (1, 2, 3, 4, 5, 6), wet=0)
+add("dr_slide", lambda: lay(*[(0.09 * i, field(f"step-sand-{i + 1}", 0.7, 0.3), 1 - 0.13 * i) for i in range(5)], (0, air(0.5, 900, 400, 0.2), 0.5)), wet=0)
+each("dr_thump", lambda k: lay((0, field(f"thud-{k}", 0.8), 0.8), (0, field(f"step-sand-{k}", 0.6, 0.3), 0.8), (0, low(0.2, 110, 45, 0.08), 0.8)), (1, 2, 3), wet=0)
+add("dr_sand", lambda: lay((0, air(1.0, 500, 2600, 0.3), 0.6), *many("step-sand", 12, 0.8, 0.8, 1.4, 3, 0.25)), wet=0)
+# ---------------------------------------------------------------------------- Marble Garden (in D)
+each("mt_tock", lambda k: lay((0, play("xylo", 98 + k, 0.08), 0.5), (0, field(f"step-rock-{k}", 1.5, 0.12), 0.8), (0, play("glock", 103 + k, 0.2, 0.6), 0.25)), (1, 2, 3), wet=0.12)
+each("mt_brush", lambda k: lay((0, field(f"step-grass-{k}", 0.9, 0.35), 1), (0.04, field(f"step-forest-{1 + k % 2}", 1.1, 0.35), 0.5)), (1, 2, 3))
+add("mt_slap", lambda: lay((0, field("splash-1", 1.4, 0.4), 1), (0, field("flesh-1", 1.3, 0.1), 0.4)))
+each("mt_rim", lambda k: field(f"clang-{k}", 2.0, 0.1), (1, 2, 3))
+add("mt_splash", lambda: lay((0, field("splash-2", 1.1), 1), (0.06, low(0.18, 300, 700, 0.06), 0.4)))
+each("mt_boing", lambda k: lay((0, boing(150 * k), 1), (0, play("violins_pizz", 62 + 12 * (k > 1), 0.2), 0.4)), (1, 1.122))
+add("mt_plate", lambda: lay((0, field("clang-2", 0.9, 0.3), 0.8), (0, air(0.5, 500, 5200, 0.2), 0.7), *run("glock", "D6 A6 D7", 0.04, 0.4)))
+each("mt_litter", lambda k: band(field(f"step-forest-{k}", 1.5, 0.15), 700), (1, 2), wet=0.03)
+each("mt_land", lambda k: lay((0, field(f"step-rock-{k}", 0.9, 0.2), 1), (0, low(0.12, 160, 70, 0.05), 0.7), (0.11, field(f"step-rock-{k + 1}", 1.4, 0.1), 0.35)), (1, 2, 3), wet=0.12)
+add("mt_fall", lambda: lay((0, glide(1.7, 1175, 147, 1.4), 1), (0, air(1.8, 2200, 250, 0.2), 0.5), (1.75, field("step-sand-2", 1.0, 0.2), 0.3)), wet=0.2, size=1.5)
+add("mt_back", lambda: lay((0, low(0.08, 300, 800, 0.03), 0.8), (0.06, play("glock", "A5", 0.5), 0.8), (0.14, play("glock", "D6", 0.5), 0.8)), wet=0.15)
+add("mt_cup", lambda: lay((0, field("knock-2", 1.3, 0.12), 0.8), *[(0.09 * i + 0.012 * i * i, field(f"step-rock-{1 + i % 6}", 1.7, 0.08), 0.5 - 0.05 * i, 0.7 * (-1) ** i) for i in range(8)], *[(0.1 + a, x, 0.7, p) for a, x, _, p in run("glock", "D6 F#6 A6", 0.12, 0.9)]), wet=0.16)
+add("mt_home", lambda: lay(*run("glock", "D5 F#5 A5 D6 F#6 A6 D7", 0.11, 1.4), *run("harp", "D3 A3 D4 F#4 A4 D5 A5", 0.11, 1.4), (0.66, play("violins", "F#5", 1.1, 0.7), 0.5), (0.66, play("violins", "A5", 1.1, 0.7), 0.5), (0.66, hit("Triangle3-HitFM_v1", 1.4), 0.3)), wet=0.25, size=1.6)
+add("mt_over", lambda: lay(*[(0.05 * i + 0.006 * i * i, hit("Ratchet1-Crank", 0.06, 1.2 - 0.04 * i), 0.35) for i in range(14)], (1.2, play("glock", "D5", 1.2, 0.8, -12), 1), (1.5, play("cello_pizz", "A2", 0.8), 0.9), (1.5, play("glock", "A4", 1.2, 0.8, -12), 0.8)), wet=0.18)
+each("mt_tick", lambda s: hit("Claves1_Hit_v1", 0.1, s), (0.8, 0.68))
+each("mt_gem", lambda s: lay(*run("glock", s, 0.07, 0.6), (0, syn(musicbox, s.split()[1], 0.5), 0.5)), ("A6 D7", "F#6 A6", "D7 F#7"), wet=0.2, size=1)
+add("mt_all", lambda: lay(*run("glock", "D6 F#6 A6 D7 F#7", 0.08, 0.9), *run("harp", "D4 A4 D5 F#5 A5", 0.08, 1.0), (0.3, hit("BellTree_Stroke2", 1), 0.3)), wet=0.22, size=1.2)
+add("mt_flag", lambda: lay((0, field("cloth-1", 1.1, 0.35), 1), (0.05, field("swing-2", 0.8), 0.4), *[(0.2 + a, x, 0.8, p) for a, x, _, p in run("marimba", "A5 D6 F#6 A6", 0.1, 0.3)]), wet=0.12)
+add("mt_rail", lambda: field("knock-3", 1.5, 0.12))
+each("mt_star", lambda n: lay((0, play("glock", n, 1.2), 1), (0, syn(musicbox, n, 1.0), 0.6), (0, hit("Triangle3-Hit_v1", 1.0), 0.3), (0, air(0.6, 2500, 7500, 0.2), 0.2)), ("D6", "F#6", "A6"), wet=0.25, size=1.4)
+add("mt_dim", lambda: lay((0, play("glock", "A5", 0.6, 0.5), 1), (0.12, play("glock", "F5", 0.6, 0.4), 0.8)), wet=0.15)
+add("mt_swish", lambda: lay((0, field("leaves-1", 1.0, 0.8), 0.8), (0, air(0.7, 700, 2400, 0.4), 0.4)))
+each("mt_creak", lambda k: field(f"creak-{k}", 0.65), (1, 2, 3))
+add("mt_rise", lambda: lay((0, air(1.4, 200, 1800, 0.6), 0.8), *run("harp", "D3 A3 D4 E4 A4 D5", 0.16, 0.9)), wet=0.25, size=1.5)
+add("mt_clouds", lambda: air(1.1, 1600, 250, 0.35, 5), wet=0.15, size=1.2)
+add("mt_gate", lambda: lay((0, field("clang-3", 0.75), 1), (0.13, field("clang-5", 0.8), 0.7), (0, field("knock-1", 0.7), 0.5)), wet=0.12)
+add("mt_apple", lambda: lay((0, field("step-forest-1", 1.3, 0.2), 0.5), (0.35, field("thud-2", 1.2), 1), (0.35, field("step-grass-2", 1.0, 0.25), 0.7)))
+each("mt_owl", lambda k: field(f"owl-{k}"), (1, 2, 3), wet=0.35, size=1.8)
+add("mt_chime", lambda: lay(*[(t, play("glock", n, 1.0, 0.6), g, p) for t, n, g, p in ((0, "A5", 1, -0.4), (0.3, "D6", 0.8, 0.2), (0.42, "F#6", 0.6, 0.5), (0.95, "B5", 0.8, -0.1), (1.3, "A6", 0.5, 0.3))]), wet=0.35, size=1.8)
+add("mt_slip", lambda: lay(*[(0.13 * i, field(f"step-snow-{1 + i % 5}", 0.6, 0.4), 0.5 + 0.1 * i) for i in range(5)], (0.75, field("thud-3", 0.7), 0.8)), wet=0.12)
+# ---------------------------------------------------------------------------- Skyline Stack (in D)
+each("sk_land", lambda k: lay((0, shut(k, 0.6), 1), (0, hit("BDrumNewhit_v5", 0.6), 0.8), (0.03, field(f"clang-{k}", 0.6), 0.25), *many("knock", 4, 0.25, 1.2, 1.7, k, 0.1)), (1, 2, 3), wet=0.14, size=0.8)
+each("sk_cut", lambda k: lay((0, field(f"draw-{k}", 1.0), 0.8), (0, field(f"clang-{k}", 1.4), 0.5), *glass(18, 0.5, k)), (1, 2, 3), wet=0.12)
+add("sk_bolts", lambda: lay(*[(0.055 * i, field(f"clang-{1 + i}", 1.1 + 0.08 * i, 0.12), 0.8, 0.5 - 0.33 * i) for i in range(4)], (0, shut(2, 0.8), 0.8)))
+add("sk_true", lambda: lay((0, play("glock", "D6", 1.1), 1), (0, play("glock", "D5", 1.1, 0.7), 0.6), (0, syn(musicbox, "D6", 1.0), 0.6)), wet=0.25, size=1.2)
+add("sk_grow", lambda: lay(*[(0.09 * i, field(f"knock-{1 + i}", 0.9 + 0.12 * i, 0.12), 0.8) for i in range(4)], *run("marimba", "D5 F#5 A5 D6", 0.09, 0.2)))
+add("sk_slack", lambda: lay(*run("marimba", "A4 F#4 D4", 0.13, 0.3)))
+each("sk_tumble", lambda s: lay(*many("clang", 8, 1.2, 0.5, 1.0, s, 0.2), *many("knock", 6, 1.2, 0.6, 1.0, s + 5, 0.2), (0, air(1.4, 1500, 250, 0.3, s), 0.8)), (1, 2), wet=0.2, size=1.2)
+each("sk_crash", lambda s: lay((0, hit("BDrumNewhit_v7", 1, 0.8), 1), (0, shut(4, 0.6), 0.8), *many("mine", 12, 0.8, 0.6, 1.3, s, 0.3, 1.8), *glass(12, 0.6, s)), (1, 2), wet=0.2, size=1.2)
+add("sk_ten", lambda: lay(*run("glock", "D5 A5 D6 F#6", 0.13, 1.4), *run("horn", "D4 A4", 0.26, 0.9)), wet=0.25, size=1.4)
+add("sk_height", lambda: lay(*run("harp", "D3 A3 D4 F#4 A4 D5 F#5 A5 D6 F#6", 0.09, 1.4), *[(0.7, play("violins", n, 1.8, 0.7), 0.5) for n in ("D5", "F#5", "A5")], (0, air(1.8, 200, 2600, 0.5), 0.5)), wet=0.28, size=1.8)
+add("sk_missed", lambda: lay((0, air(0.8, 1800, 200, 0.2), 1), (0, field("clang-1", 0.6), 0.4), (0.1, play("cello_pizz", "D3", 0.3), 0.7), (0.3, play("cello_pizz", "C#3", 0.4), 0.7)))
+add("sk_best", lambda: lay(*run("glock", "D6 A5 F#5 A5 D6 F#6 A6 D7", 0.1, 1.0), *run("horn", "D4 F#4 A4", 0.26, 0.8), (0.7, hit("cymbal-crash1_mf", 1.5), 0.3)), wet=0.24, size=1.4)
+add("sk_end", lambda: lay((0, hit("gongHit_mf", 2.6), 0.7), (0, hit("BDrumNewhit_v7", 1.4, 0.7), 1), (0.5, field("creak-2", 0.4), 0.3)), wet=0.2, size=1.8)
+add("sk_down", lambda: lay((0, glide(2.0, 880, 147, 1.0), 0.6), (0, air(2.2, 2600, 250, 0.3), 0.9)), wet=0.15)
+add("sk_lights", lambda: lay(*run("xylo", "D5 E5 F#5 A5 B5 D6 E6 F#6 A6 B6 D7", 0.12, 0.2)), wet=0.18, size=1.1)
+add("sk_top", lambda: lay(*run("glock", "D5 F#5 A5 D6 A5 D6 F#6 A6 D7", 0.13, 1.4), *run("horn", "D4 F#4 A4 D5", 0.27, 1.2), (1.1, hit("cymbal-crash1_ff", 2.0), 0.4), (1.1, hit("BDrumNewhit_v6", 0.9), 0.8)), wet=0.25, size=1.6)
+add("sk_pigeons", lambda: lay(*many("cloth", 18, 1.2, 1.5, 2.4, 4, 0.12)), wet=0.15, size=1)
+add("sk_clock", lambda: lay(*[(1.1 * i, varispeed(play("glock", "D5", 2.4, 0.8), 0.25)[: int(2.6 * SR)], 1) for i in range(3)]), wet=0.4, size=2.2)
+each("sk_thunder", lambda k: field(f"thunder-{k}", 0.9, 4.0), (1, 2, 3), wet=0.1)
+each("sk_gust", lambda k: field(f"gust-{k}", 0.85), (1, 2, 3))
+each("sk_steel", lambda k: field(f"creak-{k}", 0.35), (1, 2, 3), wet=0.3, size=1.8)
+# ---------------------------------------------------------------------------- Spectre Hunter
+each("sh_step_stone", lambda k: field(f"step-rock-{k}", 0.95), (1, 2, 3, 4, 5, 6), wet=0.14)
+each("sh_step_grass", lambda k: field(f"step-grass-{k}", 1.0), (1, 2, 3, 4, 5), wet=0)
+each("sh_step_rug", lambda k: lay((0, field(f"step-wood-{k}", 0.8), 0.7), (0, field(f"thud-{k}", 1.3, 0.12), 0.5)), (1, 2, 3, 4), wet=0.04)
+each("sh_step_slate", lambda k: lay((0, field(f"step-rock-{k}", 1.2), 1), (0.02, field(f"knock-{k}", 1.6, 0.06), 0.3)), (1, 3, 5), wet=0.05)
+each("sh_rung", lambda k: field(f"step-wood-{k}", 1.2), (1, 2, 3, 4))
+each("sh_thud", lambda k: lay((0, field(f"thud-{k}", 0.9), 1), (0, low(0.15, 120, 50, 0.06), 0.8)), (1, 2, 3))
+each("sh_ping", lambda n: lay((0, syn(musicbox, n, 0.3), 1), (0, play("xylo", n, 0.1), 0.5)), ("D6", "F6", "A6"))
+add("sh_full", lambda: lay(*run("glock", "D6 F6 A6", 0.04, 0.5)), wet=0.15)
+each("sh_snuff", lambda k: lay((0, air(0.35, 3200, 300, 0.05, k), 1), (0, play("cello_pizz", 50 + k, 0.2), 0.5)), (1, 2, 3), wet=0.12)
+add("sh_shade_out", lambda: lay((0, air(0.7, 2600, 200, 0.15), 1), (0, syn(whistle, "D5", 0.6), 0.5), (0.1, play("harp", "D4", 0.6), 0.7), (0.17, play("harp", "Ab3", 0.6), 0.7)), wet=0.2, size=1.2)
+each("sh_wail", lambda k: lay((0, glide(0.8, 520 * k, 240 * k, 1.6, 0.03), 1), (0, air(0.8, 1200, 500, 0.3), 0.4)), (1, 1.15), wet=0.25, size=1.4)
+each("sh_flap", lambda k: lay(*[(0.11 * i, field(f"cloth-{1 + (k + i) % 4}", 1.4, 0.15), 1 - 0.2 * i) for i in range(4)]), (0, 1))
+each("sh_slam", lambda k: lay((0, shut(k, 0.65), 1), (0.02, field("creak-1", 1.2, 0.2), 0.2)), (1, 2, 3), wet=0.2, size=1.2)
+each("sh_paper", lambda k: lay(*[(0.06 * i, band(field(f"cloth-{1 + (k + i) % 4}", 2.0, 0.15), 1200, tilt=2), 1) for i in range(4)]), (0, 1))
+each("sh_glass", lambda s: lay((0, field("clang-1", 2.0, 0.08), 0.5), *glass(24, 0.5, s)), (1, 2, 3))
+each("sh_clang", lambda k: lay((0, field(f"clang-{k}", 0.8), 1), (0, hit("Anvil_Hit1_v2", 0.5, 0.8), 0.4)), (1, 2, 3), wet=0.18, size=1)
+add("sh_toll", lambda: lay((0, varispeed(play("glock", "D5", 2.4, 0.9), 0.25)[: int(2.4 * SR)], 1), (0, play("glock", "D5", 2, 0.6, -12), 0.4)), wet=0.35, size=2)
+add("sh_bell", lambda: lay((0, varispeed(play("glock", "A5", 2.4, 0.9), 0.25)[: int(2.4 * SR)], 1)), wet=0.45, size=2.4)
+each("sh_pillar", lambda s: lay((0, field("dig-1", 0.7, 0.4), 0.8), *many("mine", 5, 0.3, 0.5, 0.9, s, 0.3)), (1, 2), wet=0.15)
+add("sh_gather", lambda: lay((0, air(0.75, 250, 4500, 0.9), 1), *[(0.07 * i, play("harp", 50 + 3 * i, 0.2, 0.5), 0.6) for i in range(9)]))
+add("sh_kindle", lambda: lay((0, air(0.35, 500, 4200, 0.25), 1), (0, field("fire-1", 1.3, 0.6), 0.5), (0.08, play("glock", "D6", 0.5), 0.5)))
+each("sh_owl", lambda k: field(f"owl-{k}"), (1, 2, 3), wet=0.35, size=1.8)
+each("sh_creak", lambda k: field(f"creak-{k}", 0.75), (1, 2, 3), wet=0.18)
+each("sh_drip", lambda k: lay((0, low(0.05, 900 * k, 1500 * k, 0.02), 1), (0, field("step-water-1", 2.4, 0.06), 0.15)), (1, 1.2, 0.85), wet=0.5, size=1.8)
+# ---------------------------------------------------------------------------- Word Rescue (in D)
+each("wr_key", lambda k: lay((0, field(f"knock-{1 + k % 5}", 1.7, 0.06), 0.8), (0.022, hit("Snare2-taps", 0.05, 1.3), 0.7), (0.022, field(f"clang-{1 + k % 5}", 2.4, 0.05), 0.2)), range(5), wet=0.03)
+each("wr_clunk", lambda k: lay((0, field(f"thud-{k}", 1.0), 1), (0, field(f"knock-{k}", 0.7), 0.6)), (1, 2, 3))
+each("wr_tile", lambda n: lay((0, field("knock-2", 1.2, 0.12), 0.7), (0.05, play("marimba", n, 0.3), 1)), ("D5", "F#5", "A5"))
+add("wr_blank", lambda: field("knock-3", 0.9, 0.15))
+add("wr_carriage", lambda: lay(*[(0.035 * i, hit("Ratchet1-Crank", 0.03, 1.5), 0.4, 0.8 - 0.08 * i) for i in range(20)], (0.72, field("clang-2", 1.2, 0.15), 0.8, -0.7)))
+add("wr_lamp", lambda: lay((0, field("knock-1", 2.0, 0.05), 0.5), (0.05, play("glock", "A6", 0.8), 1), (0.05, hit("Triangle3-Hit_v1", 0.8), 0.3)), wet=0.15)
+add("wr_solved", lambda: lay(*run("marimba", "D5 E5 F#5 A5 B5 D6", 0.055, 0.25), *run("violins_pizz", "D4 E4 F#4 A4 B4 D5", 0.055, 0.25), (0.36, hit("Triangle6-Hit_v1", 1.2, 1.3), 0.6), (0.36, play("glock", "D7", 1.2, 0.9), 1), (0.36, play("violins", "D5", 0.6), 0.5), (0.36, play("violins", "F#5", 0.6), 0.5)), wet=0.18, size=1)
+add("wr_life", lambda: lay(*run("harp", "D5 F#5 A5 D6", 0.08, 0.6), (0.24, play("glock", "D7", 0.6), 0.6)), wet=0.16)
+each("wr_fold", lambda k: lay(*[(0.08 * i, field(f"cloth-{1 + (i + k) % 4}", 1.2, 0.2), 1 - 0.15 * i) for i in range(4)], (0.3, field("knock-2", 0.7, 0.1), 0.5)), (0, 1))
+add("wr_leaf", lambda: lay((0, air(0.5, 300, 1600, 0.5), 1), (0.45, field("thud-1", 1.1), 0.7), (0.45, field("cloth-1", 1.0, 0.25), 0.6)))
+add("wr_rise", lambda: lay(*[(0.1 * i, field(f"knock-{1 + i % 5}", 0.9 + 0.1 * i, 0.12), 0.8) for i in range(5)], *run("marimba", "D4 F#4 A4 D5 F#5", 0.1, 0.2)))
+each("wr_pop", lambda k: lay((0, drive(fade(np.stack([band(noise(int(0.09 * SR), k + c), 300, 9000) for c in (0, 1)], 1), 0, 0.08), 3), 0.5), (0, low(0.09, 420, 110, 0.03), 1), (0, hit("Snare2-HitNS_v6", 0.08), 0.7)), (1, 2, 3))
+each("wr_creak", lambda k: field(f"creak-{k}", 0.9), (1, 2, 3))
+add("wr_fall", lambda: glide(0.65, 1175, 220, 1.2), wet=0.1)
+add("wr_lift", lambda: glide(0.65, 294, 1175, 1.0))
+add("wr_net", lambda: lay((0, field("thud-3", 0.8), 1), (0.02, boing(110, 0.6), 0.8), (0.05, stereo(string(50, 0.6, 0.9)), 0.4)))
+add("wr_pat", lambda: field("step-grass-1", 1.2, 0.15))
+add("wr_lost", lambda: lay(*[(0.17 * i, play("marimba", n, 0.4), 1) for i, n in enumerate(("A4", "F4", "D4"))], (0.34, play("cello_pizz", "D3", 0.5), 0.7)))
+add("wr_clink", lambda: lay((0, play("glock", "F#7", 0.7), 1), (0.015, play("glock", "A7", 0.7, 0.6), 0.7), (0, field("clang-1", 2.6, 0.05), 0.3)))
+add("wr_star", lambda: lay(*run("glock", "D7 B6 A6 F#6 E6 D6 B5 A5", 0.09, 0.8, 0.6), (0, air(1.0, 6500, 1500, 0.2), 0.3)), wet=0.25, size=1.6)
+add("wr_chime", lambda: lay((0, play("glock", "D5", 1.6), 1), (0.8, play("glock", "D5", 1.6), 0.9)), wet=0.25, size=1.2)
+# ---------------------------------------------------------------------------- the smaller games' own
+add("ad_beat1", lambda: hit("BDrumNewhit_v4", 0.3, 0.9), wet=0.04)
+add("ad_beat2", lambda: hit("BDrumNewhit_v4", 0.3, 0.78), wet=0.04)
+each("ad_fire", lambda k: lay((0, stereo(string(64 * 1.0 + 5 * k, 0.12, 0.9)), 0.8), (0, glide(0.12, 1300, 350, 0.5), 0.6), (0, field(f"thud-{k}", 1.8, 0.06), 0.5)), (1, 2, 3), wet=0.04)
+each("ad_efire", lambda k: lay((0, glide(0.14, 700 * k, 260 * k, 0.6), 0.8), (0, hit("Quinto-HitN_v3", 0.12, 0.9), 0.6)), (1, 1.12), wet=0.04)
+add("ad_jump", lambda: lay((0, air(0.45, 300, 7000, 0.6), 1), *run("harp", "E4 B4 E5 B5", 0.05, 0.5)), wet=0.18)
+each("ad_pop", lambda k: lay((0, field(f"mine-{k}", 0.8, 0.35), 1), (0, low(0.25, 140, 45, 0.09), 1), *many("mine", 4, 0.25, 1.2, 1.8, k, 0.12)), (1, 2, 3), wet=0.1)
+each("bk_brick", lambda k: lay((0, field(f"mine-{k}", 1.35, 0.14), 0.9), (0, hit("Claves1_Hit_v3", 0.08, 0.8 + 0.06 * k), 0.5)), (1, 2, 3, 4), wet=0.04)
+each("bk_tough", lambda k: lay((0, field(f"mine-{k}", 0.85, 0.2), 1), (0, field(f"thud-{k}", 1.1, 0.1), 0.6)), (1, 2, 3), wet=0.04)
+each("bk_metal", lambda k: lay((0, field(f"clang-{k}", 1.0, 0.2), 1), (0, hit("Anvil_Hit1_v1", 0.2, 1.2), 0.3)), (1, 2, 3, 4))
+each("bk_pad", lambda k: lay((0, field(f"knock-{k}", 1.0, 0.12), 1), (0, play("marimba", "E4", 0.15), 0.7)), (1, 2, 3), wet=0.04)
+each("bk_wall", lambda k: field(f"knock-{k}", 1.5, 0.08), (1, 2, 3), wet=0.04)
+each("bk_laser", lambda k: lay((0, stereo(string(76 + k, 0.12, 0.95)), 0.8), (0, glide(0.12, 2300, 500, 0.45), 0.5)), (1, 2), wet=0.06)
+each("db_p1", lambda k: lay((0, field(f"draw-{k}", 1.7, 0.16), 0.7), (0.05, play("marimba", "G5", 0.2), 0.9)), (1, 2, 3), wet=0.05)
+each("db_p2", lambda k: lay((0, field(f"draw-{k}", 1.5, 0.16), 0.7), (0.05, play("marimba", "D5", 0.2), 0.9)), (1, 2, 3), wet=0.05)
+add("dl_crit", lambda: lay((0, field("clang-2", 1.0, 0.3), 0.8), (0, field("flesh-3", 0.8), 1), (0, hit("Anvil_Hit1_v3", 0.4), 0.4), (0, low(0.25, 160, 50, 0.1), 0.9)), wet=0.18, size=1)
+add("dl_drink", lambda: lay(*[(0.13 * i, low(0.09, 260 + 60 * i, 480 + 70 * i, 0.04), 1) for i in range(3)], (0.42, play("glock", "Eb6", 0.5, 0.5), 0.5)), wet=0.12)
+each("dl_miss", lambda k: field(f"swing-{k}", 0.8), (1, 2, 3, 4), wet=0.1)
+each("fu_land", lambda k: lay((0, field(f"knock-{k}", 1.1, 0.12), 1), (0.07, field(f"knock-{k + 1}", 1.3, 0.08), 0.35), (0, play("marimba", "A3", 0.2), 0.6)), (1, 2, 3), wet=0.05)
+add("fu_start", lambda: lay(*run("marimba", "A4 C5 E5", 0.08, 0.3)))
+each("fu_tap", lambda k: field(f"knock-{k}", 1.7, 0.07), (1, 2, 3), wet=0.03)
+each("gc_swap", lambda s: lay((0, field("step-rock-1", 2.0, 0.06), 0.4), *run("glock", s, 0.05, 0.3, 0.5)), ("E6 A6", "C#6 F#6"))
+add("gc_bad", lambda: lay((0, play("violins_pizz", "Bb4", 0.12), 1), (0.09, play("violins_pizz", "A4", 0.15), 1)))
+add("gc_make", lambda: lay(*run("glock", "A6 C#7 E7", 0.05, 0.7), (0, air(0.4, 1500, 7000, 0.4), 0.3), (0, hit("Triangle3-Hit_v1", 0.7), 0.3)), wet=0.2, size=1)
+each("gc_thud", lambda k: lay((0, field(f"step-rock-{k}", 1.4, 0.1), 0.8), (0, low(0.08, 180, 80, 0.03), 0.6)), (1, 2, 3), wet=0.04)
+add("hex_start", lambda: lay((0, air(0.4, 300, 5000, 0.8), 0.8), *run("violins_spic", "F4 Ab4 C5 F5", 0.07, 0.15)))
+add("mf_open", lambda: field("dig-1", 1.8, 0.12), lambda: field("step-dirt-2", 1.5, 0.1), wet=0.03)
+add("mf_flag", lambda: lay((0, field("cloth-2", 1.7, 0.15), 0.8), (0.05, field("step-dirt-4", 1.3, 0.1), 0.7)), wet=0.04)
+add("mf_unflag", lambda: field("cloth-3", 1.4, 0.15), wet=0.04)
+each("nc_x", lambda k: lay((0, field(f"draw-{k}", 1.6, 0.1), 0.8), (0.1, field(f"draw-{k}", 1.8, 0.1), 0.8), (0.1, play("marimba", "E5", 0.15), 0.6)), (1, 2, 3), wet=0.05)
+each("nc_o", lambda k: lay((0, field(f"draw-{k}", 0.9, 0.24), 0.9), (0.14, play("marimba", "C5", 0.15), 0.6)), (1, 2, 3), wet=0.05)
+add("nc_local", lambda: lay(*run("marimba", "C5 E5 G5", 0.07, 0.25)))
+each("ne_shot", lambda k: lay((0, stereo(string(72 + 2 * k, 0.08, 0.95)), 0.8), (0, hit("Snare2-HitNS_v3", 0.05, 1.5), 0.5)), (1, 2, 3), wet=0.03)
+each("ne_pop", lambda k: lay((0, low(0.12, 420 * k, 90, 0.04), 1), *glass(6, 0.12, int(10 * k)), (0, field("mine-2", 1.6 * k, 0.1), 0.6)), (1, 1.12, 0.9), wet=0.06)
+each("ne_geom", lambda n: play("glock", n, 0.2, 0.6), scale("C7 Eb7 G7"), wet=0.06)
+each("ne_hit", lambda k: field(f"clang-{k}", 1.6, 0.1), (1, 2, 3), wet=0.04)
+add("ne_spawn", lambda: lay((0, air(0.3, 300, 2600, 0.7), 1), (0.12, play("violins_pizz", "C5", 0.15), 0.6)))
+add("ne_bomb", lambda: lay((0, hit("BDrumNewhit_v7", 1.3, 0.7), 1), (0, low(1.0, 120, 32, 0.35), 1), (0, air(0.9, 7000, 250, 0.05), 0.9), *glass(16, 0.7, 5)), wet=0.18, size=1.4)
+each("pr_jump", lambda k: lay((0, glide(0.12, 380 * k, 800 * k, 0.8), 0.7), (0, field("cloth-3", 1.8, 0.1), 0.4)), (1, 1.08), wet=0.04)
+each("pr_land", lambda k: lay((0, field(f"thud-{k}", 1.3, 0.1), 1), (0, low(0.08, 140, 70, 0.03), 0.6)), (1, 2, 3), wet=0.03)
+add("pr_pad", lambda: boing(190, 0.3), wet=0.05)
+add("pr_flip", lambda: lay((0, air(0.22, 600, 4200, 0.5), 1), (0.03, play("harp", "C5", 0.3), 0.5), (0.08, play("harp", "G5", 0.3), 0.5)))
+add("pr_cp", lambda: lay(*run("glock", "G6 C7", 0.08, 0.5)))
+add("pr_perfect", lambda: lay(*run("glock", "C6 E6 G6 C7", 0.05, 0.6), (0.1, hit("Triangle3-Hit_v1", 0.5), 0.3)), wet=0.15)
+add("pr_die", lambda: lay((0, field("mine-4", 0.8), 0.9), (0, low(0.3, 220, 45, 0.12), 1), *glass(10, 0.3, 8)), wet=0.1)
+each("rb_ring", lambda n: lay((0, play("glock", n, 0.4), 1), (0, hit("Triangle6-HitM_v1", 0.3), 0.3)), scale("A6 C#7 E7"), wet=0.12)
+add("rb_gate", lambda: lay((0, field("draw-2", 0.7, 0.4), 0.8), *run("glock", "A5 E6 A6", 0.07, 0.6)), wet=0.14)
+add("rb_spring", lambda: boing(170, 0.4), wet=0.05)
+add("rb_flag", lambda: lay((0, field("cloth-1", 1.2, 0.3), 1), *run("glock", "C#6 E6 A6", 0.07, 0.5)))
+each("rb_pop", lambda k: lay((0, low(0.1, 440, 130, 0.03), 1), (0, field(f"flesh-{k}", 1.4, 0.08), 0.4)), (1, 2), wet=0.05)
+each("rd_beat", lambda k: hit("BDrumNewhit_v3", 0.22, 1.0), (1,), wet=0.02)
+add("rd_go", lambda: lay(*run("marimba", "D5 A5", 0.08, 0.25)))
+each("rd_pick", lambda s: lay(*run("glock", s, 0.05, 0.35)), ("D6 A6", "F6 C7"), wet=0.12)
+add("tf_slide", lambda: lay((0, field("draw-1", 1.3, 0.12), 0.6), (0.06, field("knock-1", 1.3, 0.07), 0.8)), lambda: lay((0, field("draw-2", 1.3, 0.12), 0.6), (0.06, field("knock-2", 1.3, 0.07), 0.8)), wet=0.03)
+add("tf_spawn", lambda: lay((0, low(0.07, 400, 700, 0.03), 0.8), (0, play("marimba", "E5", 0.12, 0.5), 0.6)), wet=0.04)
+add("tf_bump", lambda: field("thud-2", 1.2, 0.12), wet=0.04)
+add("td_build", lambda: lay((0, field("clang-3", 1.1, 0.12), 0.8), (0.09, field("clang-4", 1.3, 0.12), 0.8), (0.18, play("glock", "D6", 0.4), 0.6)))
+each("td_pulse", lambda k: lay((0, stereo(string(69 + 3 * k, 0.1, 0.9)), 0.9), (0, low(0.07, 500, 180, 0.03), 0.6)), (1, 2, 3), wet=0.03)
+each("td_rail", lambda k: lay((0, drive(glide(0.2, 3200, 260, 0.35), 2.5), 0.35), (0, field(f"clang-{k}", 0.7, 0.25), 0.8), (0, hit("Snare2-HitNS_v6", 0.1), 0.6)), (1, 2), wet=0.12)
+each("td_mortar", lambda k: lay((0, hit("BDrumNewhit_v5", 0.35, 1.2), 1), (0, air(0.25, 900, 250, 0.1, k), 0.5)), (1, 2), wet=0.08)
+each("td_boom", lambda k: lay((0, hit("BDrumNewhit_v6", 0.7, 0.9), 1), *many("mine", 5, 0.3, 0.7, 1.3, k, 0.2)), (1, 2), wet=0.12)
+each("td_arc", lambda s: lay(*[(float(t), drive(band(noise(int(0.02 * SR), 9 * s + i), 1500, 9000)[:, None].repeat(2, 1), 3), 0.25) for i, t in enumerate(np.random.default_rng(s).uniform(0, 0.16, 9))], (0, stereo(string(45, 0.15, 0.95)), 0.6)), (1, 2, 3), wet=0.05)
+add("td_field", lambda: lay((0, air(0.6, 250, 1600, 0.4), 0.8), (0, play("cello", "D3", 0.4, 0.6), 0.6)), wet=0.12)
+# the maze and the haunted town, again
+add("lm_light", lambda: lay((0, air(0.35, 500, 3800, 0.25), 0.9), (0.05, field("fire-1", 1.2, 0.6), 0.5), (0.1, play("harp", "D5", 0.8), 0.6)), wet=0.16)
+add("lm_fill", lambda: lay(*[(0.1 * i, low(0.09, 240 + 45 * i, 420 + 60 * i, 0.04), 1) for i in range(5)], (0.5, play("glock", "D6", 0.6, 0.5), 0.5)), wet=0.14)
+add("lm_cask", lambda: lay((0, field("knock-4", 0.6), 1), (0.05, field("creak-3", 1.3, 0.25), 0.4), (0.2, low(0.2, 200, 420, 0.08), 0.5)), wet=0.18, size=1)
+add("lm_low", lambda: lay((0, play("cello_pizz", "D3", 0.4), 1), (0.3, play("cello_pizz", "C#3", 0.5), 1), (0, air(0.4, 1200, 300, 0.1), 0.4)), wet=0.18, size=1)
+each("lm_pebble", lambda k: lay(*[(0.11 * i * 0.9 ** i, field(f"step-rock-{1 + (i + k) % 6}", 2.2, 0.06), 1 - 0.17 * i, 0.2 * i - 0.4) for i in range(5)]), (0, 2, 4), wet=0.4, size=1.8)
+each("lm_grit", lambda k: field(f"step-sand-{k}", 1.4, 0.15), (1, 2, 3), wet=0.15)
+each("lm_groan", lambda k: field(f"creak-{k}", 0.4), (1, 2, 3), wet=0.35, size=2)
+each("lm_plink", lambda k: low(0.05, 900 * k, 1500 * k, 0.02), (1, 1.2, 0.85), wet=0.55, size=2)
+add("lm_shimmer", lambda: lay(*run("glock", "A6 D7 F#7", 0.09, 0.8, 0.5), (0, hit("BellTree_Stroke1", 1), 0.3)), wet=0.3, size=1.8)
+each("lm_rustle", lambda k: field(f"step-forest-{k}", 1.1, 0.4), (1, 2), wet=0.12)
+each("lm_wings", lambda k: lay(*[(0.08 * i, field(f"cloth-{1 + (k + i) % 4}", 1.9, 0.09), 1 - 0.12 * i, 0.25 * i - 0.7) for i in range(6)]), (0, 1, 2), wet=0.25, size=1.6)
+add("lm_scurry", lambda: lay(*[(0.055 * i, field(f"step-dirt-{1 + i % 8}", 2.2, 0.05), 1, 0.15 * i - 0.6) for i in range(9)]), wet=0.2, size=1.2)
+add("sh_bolt", lambda: lay((0, air(0.22, 5200, 700, 0.1), 0.8), (0, play("harp", "D5", 0.2), 0.7), (0, low(0.12, 300, 90, 0.04), 0.7)), lambda: lay((0, air(0.22, 5200, 700, 0.1, 2), 0.8), (0, play("harp", "F5", 0.2), 0.7), (0, low(0.12, 300, 90, 0.04), 0.7)), wet=0.05)
+add("sh_beam", lambda: lay((0, air(0.8, 4200, 1200, 0.1), 1), *run("harp", "D4 A4 D5 F5 A5 D6", 0.03, 0.6), (0, low(0.5, 130, 45, 0.2), 0.9)), wet=0.14)
+each("sh_orb", lambda n: lay((0, play("glock", n, 0.5), 1), (0, play("harp", n, 0.4, 0.6, -12), 0.6)), scale("D6 F6 A6"), wet=0.18)
+each("sh_mote", lambda n: play("glock", n, 0.2, 0.5), scale("D7 F7 A7"), wet=0.12)
+each("sh_crumble", lambda s: lay(*many("mine", 9, 0.45, 0.6, 1.4, s, 0.2)), (1, 2), wet=0.1)
+each("sh_dissolve", lambda s: lay((0, air(0.4, 1500, 6000, 0.3, s), 0.8), *glass(8, 0.3, s, 100, 114)), (1, 2), wet=0.15)
+add("sh_warn", lambda: lay(*[(0.13 * i, play("violins_spic", n, 0.12, 0.95), 1) for i, n in enumerate(("D5", "Ab5", "D5"))]))
+add("sk_go", lambda: lay(*[(0.03 * i, field(f"clang-{1 + i}", 1.5, 0.08), 0.8, 0.5 - 0.33 * i) for i in range(4)], (0.05, air(0.6, 1500, 300, 0.1), 0.5)))
