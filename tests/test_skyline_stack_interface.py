@@ -32,7 +32,7 @@ def engine(city):
     saved = city.storage.game("skyline_stack")
     for key in [k for k in saved if k.startswith("best")]:
         del saved[key]
-    for told in ("tips", "shown"):
+    for told in ("tips", "shown", "zen_perfect"):
         city.storage.game_data("skyline_stack").pop(told, None)
 
 
@@ -103,9 +103,9 @@ def test_a_run_says_how_it_went_and_what_would_help(app, how, title, tip):
 
 def test_zen_says_what_the_top_took(app):
     g = _tower(_play(app, "Zen"), rules.ZEN_FLOORS)
-    g.finished = True
-    assert g.ending() == ("Skyline complete", "50 floors, and not one miss.")
-    g.misses, g.perfects = 1, 31
+    g.finished, g.perfects = True, 31
+    assert g.ending() == ("Skyline complete", "31 perfect landings and not one miss.")
+    g.misses = 1
     assert g.ending() == ("Skyline complete", "31 perfect landings and 1 miss.")
 
 
@@ -270,8 +270,11 @@ def test_the_start_fits_every_window(engine, monkeypatch, ui):
         assert "FLOORS" in said.now(engine, 1 / 30, 40)
         _clear(said.boxes, ui)
         g.view.hud.cards, g.before = False, 41
-        said.now(engine, 1 / 30, 3)
+        if mode == "Zen":
+            g.record = 41
+        words = said.now(engine, 1 / 30, 3)
         _clear(said.boxes, ui)
+        assert mode == "Classic" or "0 perfect, best 41" in words
 
 
 @pytest.mark.parametrize("ui", WINDOWS)
@@ -368,6 +371,12 @@ def test_later_games_say_what_there_is_to_beat(engine, mode, best, words):
     if best is not None:
         engine.storage.game("skyline_stack")[f"best:{mode}"] = best
     assert _open(engine, mode).view.hud._goal() == words
+
+
+@pytest.mark.parametrize(("record", "words"), [(1, "50 floors to the top, and 1 perfect landing to beat"), (43, "50 floors to the top, and 43 perfect landings to beat")])
+def test_zen_has_something_to_beat_too(engine, record, words):
+    engine.storage.game_data("skyline_stack")["zen_perfect"] = record
+    assert _open(engine, "Zen").view.hud._goal() == words
 
 
 # ---------------------------------------------------------------- hints

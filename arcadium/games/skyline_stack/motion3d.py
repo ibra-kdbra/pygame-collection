@@ -27,7 +27,7 @@ BLOW = {"street": 0.35, "rooftops": 0.7, "clouds": 0.8, "high": 1.5, "space": 0.
 
 def lean(off: float, omega: float, most: float = TILT) -> float:
     """How far a slab leans, in radians, ``off`` from the middle of its swing (-1 to 1): the harder it is turned round, the more."""
-    return most * clamp(off, -1.0, 1.0) * (0.4 + 0.6 * min(1.0, omega / rules.omega(999)))
+    return most * clamp(off, -1.0, 1.0) * (0.4 + 0.6 * min(1.0, omega / rules.QUICK))
 
 
 def tipped(axis: int, angle: float) -> np.ndarray:

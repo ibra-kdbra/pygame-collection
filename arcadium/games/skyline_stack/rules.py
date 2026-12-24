@@ -18,8 +18,12 @@ PERFECT = 0.14         # nearer to the middle than this is perfect
 ZEN_PERFECT = 0.24
 ZEN_FLOORS = 50
 ZEN_MIN = 1.3          # in Zen a slab never gets thinner than this
-GROW = 0.22            # slab regrowth after a long perfect chain
+GROW = 0.22            # how much a floor grows back after a chain of perfect landings,
+GROW_HIGH = 0.2        # and what is left of that far above the edge of space,
+WANES = 104            # so many floors further up
 GROW_FROM = 3          # the chain it takes
+START = math.pi / 2 - 0.55             # where in its swing a slab comes in, on either side
+QUICK, FASTEST = 3.05, 4.6             # how fast it swings at floor 36 (radians a second), and in the end
 
 HEIGHTS = {"street": 0, "rooftops": 8, "clouds": 18, "high": 30, "space": 46}      # from which floor each height of the climb begins
 NAMES = {"street": "Street", "rooftops": "Rooftops", "clouds": "Clouds", "high": "High air", "space": "Edge of space"}
@@ -33,8 +37,16 @@ def tolerance(zen: bool = False) -> float:
 
 
 def omega(floors: int, zen: bool = False) -> float:
-    """How fast the slab swings (radians a second) above a tower of so many floors, not counting the ground floor."""
-    return min(3.05, 1.45 + 0.045 * floors) * (0.62 if zen else 1.0)
+    """How fast the slab swings (radians a second) above a tower of so many floors, not counting the ground floor: soon faster up
+    to floor 36, and slowly from there on, for whoever gets that far."""
+    quick = min(QUICK, 1.45 + 0.045 * floors)
+    return quick * 0.62 if zen else min(FASTEST, quick + 0.015 * max(0, floors - 36))
+
+
+def grow(floors: int) -> float:
+    """How much a floor grows back, on a tower of so many: less and less above the edge of space, so that a run ends for the
+    steadiest hands too."""
+    return GROW * (1.0 - (1.0 - GROW_HIGH) * min(1.0, max(0, floors - HEIGHTS["space"]) / WANES))
 
 
 def axis_of(floors: int) -> int:
@@ -94,8 +106,9 @@ class Drop:
     grew: bool = False
 
 
-def drop(centre, size, axis: int, at: float, chain: int, zen: bool = False) -> Drop:
-    """Let a slab go at ``at`` along ``axis``, over a floor with this ``centre`` and ``size``, after ``chain`` perfect drops."""
+def drop(centre, size, axis: int, at: float, chain: int, zen: bool = False, floors: int = 0) -> Drop:
+    """Let a slab go at ``at`` along ``axis``, over a floor with this ``centre`` and ``size``, after ``chain`` perfect drops, on a
+    tower of so many ``floors``."""
     middle, long = centre[axis], size[axis]
     off = at - middle
     far = abs(off)
@@ -105,7 +118,7 @@ def drop(centre, size, axis: int, at: float, chain: int, zen: bool = False) -> D
         if chain + 1 >= GROW_FROM:
             for k in (0, 1):
                 if d.size[k] < START_SIZE - 1e-6:
-                    d.size[k] = min(START_SIZE, d.size[k] + GROW)
+                    d.size[k] = min(START_SIZE, d.size[k] + (GROW if zen else grow(floors)))
                     d.grew = True
     elif far >= long - MIN_OVERLAP:
         d.kind = "miss"

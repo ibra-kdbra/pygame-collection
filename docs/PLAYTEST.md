@@ -316,7 +316,7 @@ Findings not acted on yet, kept so they are not lost:
 - **Sky Ace:** the first 20 s are harmless; two boss designs.
 - **Crate Courier:** most levels have three or four crates; there is no dead-position warning.
 - **Four Up:** no step between the standard and hard CPU; the score saturates at 3.
-- **Skyline Stack:** the 2.5 s pause before the result slows retries.
+- **Skyline Stack:** the 2.5 s pause before the result slows retries. (In the engine window any key goes on after a second, and R starts again at once, since the remake's [Interface phase](remakes/skyline-stack.md#phase-4-interface).)
 - **Hyperdrive:** orbs are almost worthless; the ramp ends around two minutes.
 - **Neon Arena:** dying refills smart bombs; the multiplier readout is small.
 - **Jungle Leap and Rebound:** the launcher best is one level's score, not campaign progress.

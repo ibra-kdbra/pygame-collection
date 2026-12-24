@@ -457,6 +457,14 @@ Progress is recorded below as each phase lands.
   - Shared: a scene can set `toast_low` to say how far over the lower edge trophy notices begin.
 
   Tests: `tests/test_skyline_stack_interface.py`, `tests/test_skyline_stack_3d.py`. Screenshots of the moments: `python tools/skyline_stack_shots.py --interface`.
+- **Skyline Stack, phase 5 (Playtest)** ([remakes/skyline-stack.md](remakes/skyline-stack.md#phase-5-playtest)):
+  - **Measured:** `tools/skyline_stack_playtest.py` (report in `remakes/skyline-stack-playtest.md`) plays the rules with three kinds of player, and with hands of every steadiness: how high towers get, what ends a run, how soon each height and trophy comes, what a slow picture costs, and Zen. It checks itself against the game, frame by frame.
+  - **Changes in both windows:** a slab that goes on getting faster after floor 36 and floors that grow back less in the thin air, so that a run has an end; a drop from where the last picture showed the slab; a slab that comes in again after a pause; a tip for whoever keeps letting go late or early; and a record of perfect landings in Zen.
+  - **For games with one button to press at the right moment:** act on the press before moving things on, or everything happens one picture later than the player saw it. `Scene.resume` is the place to undo what a pause gives away.
+
+  Tests: `tests/test_skyline_stack_playtest.py`. After changing a number in `rules.py`, run the tool again.
+
+  **Skyline Stack is the eighth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

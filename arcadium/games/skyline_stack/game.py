@@ -117,8 +117,8 @@ def _plate_mesh() -> T.Mesh:
 
 class Floor:
     """One placed slab. ``c``/``s`` are (x, z) centre and size so the drop code can work per axis. ``info`` says how it came to be:
-    its kind of landing, and the slab it was cut from (``at`` and ``of``: its centre and size) and how many perfect
-    ones in a row it makes (``chain``)."""
+    its kind of landing, the slab it was cut from (``at`` and ``of``: its centre and size), how many perfect ones in a row it
+    makes (``chain``), and how many seconds past the middle it was let go (``late``: less than nothing when early)."""
 
     __slots__ = ("c", "s", "idx", "drop", "vy", "landed", "t", "flash", "info")
 
@@ -179,6 +179,7 @@ class SkylineStack(GameScene):
         self.grown = 0                      # how often the floor grew back
         self.missed: tuple | None = None    # the slab that ended the run: seconds from the middle, whether it was past it, and how wide the tower was there
         self.before = self._best_before()   # what there is to beat
+        self.record = self._most_perfect() if self.zen else None      # in Zen everybody gets to the top: the most perfect landings on the way
         self.beaten = False
         self.view = None                    # the engine window's 3D scene (view3d)
         self.hint_t = 0.0
@@ -322,11 +323,24 @@ class SkylineStack(GameScene):
         top = self.top
         axis = rules.axis_of(len(self.floors) - 1)
         direction = self.sides.choice((-1, 1))
-        self.slab = dict(axis=axis, phase=direction * (math.pi / 2 - 0.55), size=list(top.s), spawn=0.0,
-                         pos=top.c[axis], idx=len(self.floors))
+        self.slab = dict(axis=axis, side=direction, phase=0.0, size=list(top.s), spawn=0.0, pos=top.c[axis], idx=len(self.floors))
+        self._bring()
+
+    def _bring(self):
+        """The slab comes in, from its side."""
+        s = self.slab
+        s["phase"], s["spawn"] = s["side"] * rules.START, 0.0
         self._place_slab()
         if self.started:
             self.hear("sk_bring", 0.6, at=self._slab_at(), after=0.12)
+
+    def resume(self) -> None:
+        """After a pause the slab comes in again. Left hanging where it was, it could be looked at for as long as anybody liked,
+        and dropped at once."""
+        super().resume()
+        if not self.over:
+            self._bring()
+            self.lock = 0.2                 # as after a drop: a second tap in a hurry doesn't let it go
 
     def _place_slab(self):
         s = self.slab
@@ -346,6 +360,10 @@ class SkylineStack(GameScene):
         best = (self.app.progress.day_entry(self.daily.key) or {}).get("best")
         return int(best) if isinstance(best, int | float) else None
 
+    def _most_perfect(self) -> int | None:
+        n = self.app.storage.game_data(self.info.id).get("zen_perfect")
+        return n if type(n) is int and n > 0 else None
+
     # ------------------------------------------------------------------ actions
     def _drop(self):
         s = self.slab
@@ -353,10 +371,11 @@ class SkylineStack(GameScene):
         a = s["axis"]
         idx = len(self.floors)
         drop_h = HOVER + (1.0 - clamp(s["spawn"])) ** 2 * 3.0
-        d = rules.drop(top.c, top.s, a, s["pos"], self.combo, self.zen)
+        d = rules.drop(top.c, top.s, a, s["pos"], self.combo, self.zen, idx - 1)
+        off = rules.aside(s["phase"], self._omega())
         at = list(top.c)
         at[a] = s["pos"]
-        info = {"kind": d.kind, "grew": d.grew, "piece": d.share, "at": tuple(at), "of": tuple(s["size"]), "drop": drop_h, "side": d.side, "axis": a}
+        info = {"kind": d.kind, "grew": d.grew, "piece": d.share, "at": tuple(at), "of": tuple(s["size"]), "drop": drop_h, "side": d.side, "axis": a, "late": off[0] if off[1] else -off[0]}
         self.hear("sk_go", 0.75, at=at)
         self.feel("go")
         if d.kind == "perfect":
@@ -401,7 +420,7 @@ class SkylineStack(GameScene):
                 self.feel("missed")
                 self._spawn_slab()
             else:
-                self.missed = (*rules.aside(s["phase"], self._omega()), self.top.s[s["axis"]])
+                self.missed = (*off, self.top.s[s["axis"]])
                 self._end_run()
             return
 
@@ -500,9 +519,16 @@ class SkylineStack(GameScene):
         n, before = self.score, self.before
         best = "today's best" if self.daily else "your best"
         if self.finished:
-            if not self.misses:
-                return "Skyline complete", f"{ZEN_FLOORS} floors, and not one miss."
-            return "Skyline complete", f"{count(self.perfects, 'perfect landing')} and {count(self.misses, 'miss', 'misses')}."
+            p, most = self.perfects, self.record
+            if p >= ZEN_FLOORS:
+                tip = f"{ZEN_FLOORS} floors, every one of them perfect."
+            elif not most:
+                tip = f"{count(p, 'perfect landing')} and {count(self.misses, 'miss', 'misses') if self.misses else 'not one miss'}."
+            elif p > most:
+                tip = f"{count(p, 'perfect landing')}, {p - most} more than ever."
+            else:
+                tip = f"{count(p, 'perfect landing')}, " + ("as many as ever." if p == most else f"{most - p} fewer than your best.")
+            return "Skyline complete", tip
         if n == 0:
             return "Straight past", "The shade on the roof shows what will stay."
         if before is not None and n > before > 0:
@@ -519,12 +545,24 @@ class SkylineStack(GameScene):
         cut = [f for f in self.floors if f.info.get("kind") == "cut"]
         return max(cut, key=lambda f: f.lost, default=None)
 
+    def _habit(self) -> str | None:
+        """"late" or "early", when most of the cuts were, and too many more than the other way for it to be chance."""
+        by = [f.info["late"] for f in self.floors if f.info.get("kind") == "cut" and "late" in f.info]
+        late = sum(t > 0 for t in by)
+        for what, n in (("late", late), ("early", len(by) - late)):
+            if len(by) >= 6 and n >= len(by) * 2 / 3 and 2 * n - len(by) >= 2 * math.sqrt(len(by)):
+                return what
+        return None
+
     def _advice(self) -> str:
         n, worst = self.score, self._worst()
         ahead = next(((k, first) for k, first in rules.HEIGHTS.items() if first > n), None)
         if ahead is not None and ahead[1] - n <= 2:
             what = {"rooftops": "the rooftops", "clouds": "the clouds", "high": "high air", "space": "the edge of space"}[ahead[0]]
             return f"{count(ahead[1] - n, 'floor')} short of {what}."
+        habit = self._habit()
+        if habit:
+            return f"Most cuts were {habit}: let go a little {'sooner' if habit == 'late' else 'later'}."
         if worst is not None and worst.lost >= 25:
             return f"The cut at floor {worst.idx} took {worst.lost}% of a full floor."
         if self.missed is not None and self.missed[0] >= 0.05 and self.missed[2] >= 0.4 * START_SIZE:     # (else it was too thin to hit)
@@ -587,6 +625,8 @@ class SkylineStack(GameScene):
         self._way_down()
         self.flash.trigger(GOLD, 0.25)
         title, tip = self.ending()
+        if self.perfects > (self.record or 0):
+            self.app.storage.game_data(self.info.id)["zen_perfect"] = self.perfects
         self.game_over(self.score, won=True, title=title, subtitle=tip, stats=self._stats(), delay=self._look_for(2.6))
 
     # ------------------------------------------------------------------ frame
@@ -607,12 +647,13 @@ class SkylineStack(GameScene):
             self.hint_t += dt
         tapped = self.input.tap()
         if not self.over:
-            s = self.slab
-            s["phase"] += self._omega() * dt
-            s["spawn"] = min(1.0, s["spawn"] + dt / 0.38)
-            self._place_slab()
             if tapped and self.lock <= 0:
-                self._drop()
+                self._drop()                # from where the last picture showed it, not from where it has got to since
+            else:
+                s = self.slab
+                s["phase"] += self._omega() * dt
+                s["spawn"] = min(1.0, s["spawn"] + dt / 0.38)
+                self._place_slab()
         self._update_floors(dt)
         self._update_pieces(dt)
         self._update_camera(dt)
@@ -822,7 +863,10 @@ class SkylineStack(GameScene):
 
     def _draw_hud(self, surf):
         self.draw_score(surf, self.score, size=56, label="floors")
-        self.draw_best(surf)
+        if self.record:
+            draw_vtext(surf, f"Most perfect  {max(self.record, self.perfects)}", (WIDTH - 28, 28), 14, theme.TEXT_DIM, anchor="topright", weight=1.05)
+        else:
+            self.draw_best(surf)
         if self.combo >= 2:
             # the banner is cached per text, so only a coarse pop size is used
             size = 16 + 3 * round(self.combo_pop * 2) / 2

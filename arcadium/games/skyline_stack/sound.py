@@ -134,8 +134,8 @@ def loops() -> dict:
 
 
 def pace(phase: float, omega: float) -> float:
-    """How fast the slab goes by, between 0 at either end of its swing and 1 over the middle at the highest speed there is."""
-    return abs(math.cos(phase)) * min(1.0, omega / rules.omega(999))
+    """How fast the slab goes by, between 0 at either end of its swing and 1 over the middle at floor 36 and up."""
+    return abs(math.cos(phase)) * min(1.0, omega / rules.QUICK)
 
 
 def nth(chain: int) -> float:
