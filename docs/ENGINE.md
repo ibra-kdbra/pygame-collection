@@ -444,6 +444,19 @@ Progress is recorded below as each phase lands.
   - **One set of numbers for every height** (`rules.HEIGHTS`, `rules.between`): the light, the clouds and the sound all change over the same floors.
 
   Tests: `tests/test_skyline_stack_3d.py`, `tests/test_skyline_stack_feel.py`, `tests/test_skyline_stack_art.py`, `tests/test_engine_3d.py`. Screenshots of the moments: `python tools/skyline_stack_shots.py`.
+- **Skyline Stack, phase 4 (Interface)** ([remakes/skyline-stack.md](remakes/skyline-stack.md#phase-4-interface)):
+  - an animated HUD (`games/skyline_stack/hud3d.py`):
+    - floors that roll over like the number in a lift, and a light for each perfect landing in a row;
+    - a lift shaft with the five heights and your best tower;
+    - a plan of the floor you have left, with what the last cut took;
+    - three moving drawings before the first games, and hints when they matter, twice at most;
+  - the finished tower is marked where things happened, beside a panel with a title and a tip;
+  - any button goes on from there, and R starts again at once;
+  - clouds that reach the sides of a 32:9 window;
+  - cover art for the launcher.
+  - Shared: a scene can set `toast_low` to say how far over the lower edge trophy notices begin.
+
+  Tests: `tests/test_skyline_stack_interface.py`, `tests/test_skyline_stack_3d.py`. Screenshots of the moments: `python tools/skyline_stack_shots.py --interface`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

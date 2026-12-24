@@ -1,7 +1,7 @@
 # Skyline Stack remake
 
-**Phase 3 (Feel) is ready for review** (see [below](#phase-3-feel)). Phases 1 (Direction)
-and 2 (Rebuild) are approved. This is the eighth remake on the Arcadium engine, after
+**Phase 4 (Interface) is ready for review** (see [below](#phase-4-interface)). Phases 1
+(Direction), 2 (Rebuild) and 3 (Feel) are approved. This is the eighth remake on the Arcadium engine, after
 [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md) and
@@ -116,7 +116,7 @@ The target frame shows a first HUD in the launcher's style:
   diamonds fill up, and once all are lit your floors grow back;
 - **left:** the climb, from the street to the edge of space, in the colours of your floors.
 
-This is a sketch. Phase 4 designs the final interface.
+This was a sketch. The final interface is in [phase 4](#phase-4-interface).
 
 ## Assets
 
@@ -268,8 +268,9 @@ New tests, in `tests/test_skyline_stack_3d.py`:
 
 - **Feel** (done, see [below](#phase-3-feel)): the sound of the lifters, of glass and
   concrete, an air for each height, how a floor lands, and rumble.
-- **Interface:** the final design and motion of the HUD, the start and end panels, a way to
-  skip the view of the whole tower, and the launcher cover.
+- **Interface** (done, see [below](#phase-4-interface)): the final design and motion of the
+  HUD, the start and end panels, a way to skip the view of the whole tower, and the launcher
+  cover.
 - **Playtest:** how fast the slabs should get, and how far from the middle still counts as
   perfect.
 
@@ -392,3 +393,131 @@ window. Every run came out the same, floor for floor.
 
 LOCAL_TESTING.md lists what to check. `python tools/skyline_stack_shots.py --feel` stages the
 moments above and saves the sheet at the top of this section.
+
+## Phase 4: Interface
+
+![Eighteen moments: the first game with its three drawings, a later game with a gamepad, the daily challenge with a mouse, playing on a touch screen, a cut on the plan, a floor growing back, a broken chain, a hint, a new height near, a new height reached, a new best, a miss in Zen, the light on its way up the finished tower, four runs that ended in different ways, and the results](media/skyline-stack-interface.jpg)
+
+The signs are the ones the building itself might have: dark glass with an edge of enamel, in
+the colour of the floor you are on (`games/skyline_stack/hud3d.py`).
+
+### While you play
+
+- **In the middle:** your floors, rolling over like the number in a lift. Under them a light
+  for each perfect landing in a row. When the chain breaks, its lights go out and fall.
+- **On the left:** a lift shaft with the five heights, your floor on its way up, and a line
+  where your best tower ended. The next height is counted down over its last eight floors. In
+  Zen the shaft ends at floor 50.
+- **On the right:** a plan of the floor you have left, turned the way you see it, in the
+  outline of a full one. What a cut took slides off on the side where it was cut, with its
+  share. When the floor grows back, the plan grows with it.
+- **Over the roof:** Perfect, Floor grown, and in Zen Missed, try again.
+- **For a moment, in large letters:** a new height, every tenth floor, and a new best the
+  moment you pass your old one. That has a sound of its own and a push on the gamepad.
+
+### Before the first drop
+
+- **Three small moving drawings** show all there is to know: what hangs over is cut off, three
+  perfect in a row make your floor grow, and a miss ends the run (in Zen it costs nothing).
+  They are there for the first three games of each mode.
+- **After that,** one line says what there is to beat and where the next height begins.
+- **What to press** is named for the device in use: Press Space, Click, Tap or Press A.
+
+### Hints
+
+Five things are said when they matter, twice at most in all:
+
+- one more perfect, and your floor grows back;
+- there is no hurry, the slab swings until you let it go;
+- the shade on the roof shows what will stay;
+- three perfect in a row make your floor grow back;
+- in Zen a floor never gets thinner than this.
+
+### When a run is over
+
+The tower tells how it went. It stands on the left, and as the light runs up it, marks appear
+where things happened: the heights it reached, your old best, a light for every perfect
+floor, the longest chain and the worst cut. If your best is only a little higher, it is drawn
+in the air above the roof.
+
+A panel beside it counts the floors with the light, then gives the run a title and a tip:
+
+| How it went | Title | Tip |
+|---|---|---|
+| Higher than ever | Taller than ever | 11 floors above your best so far. |
+| As high as your best | Level with your best | One more floor would have beaten it. |
+| Up to 3 floors below it | So close | 2 more floors to reach your best. |
+| The first slab missed | Straight past | The shade on the roof shows what will stay. |
+| All 50 floors of Zen | Skyline complete | 45 perfect landings and 2 misses. |
+| All 50 without a miss | Skyline complete | 50 floors, and not one miss. |
+| Any other run | Off the ground, Among the rooftops, Up in the clouds, Above the clouds or At the edge of space | The first of the tips below that fits |
+
+1. 2 floors short of the clouds.
+2. The cut at floor 19 took 34% of a full floor.
+3. You let go 0.3 s too late.
+4. One more perfect in a row, and your floor would have grown.
+5. Perfect landings grew your floor 3 times.
+6. Three perfect in a row make your floor grow back.
+
+- **The daily challenge** measures you by today's best instead.
+- **Going on:** any key, click, tap or button goes on after a second, and it goes on by itself
+  after about five. R (View on a gamepad) starts again at once, without the results. Until
+  now you had to wait for the results every time.
+
+### Every window
+
+Nothing overlaps from half a 16:9 screen (8:9) to 32:9. In a narrow window the panel is under
+the tower, and the shaft names only the height you are in and the next one. Up in the clouds
+and above them, the clouds now reach the sides of a 32:9 screen. They used to end a little
+beyond a 21:9 one.
+
+### What changed in the game logic
+
+No rule or number changed. The same made-up hands played 46 runs (1,597 floors) on the version
+approved last time and on this one, 40 in the classic window and 6 in the engine window. Every
+run came out the same, floor for floor.
+
+In both windows:
+
+- **The results** have the titles and tips above, and show the height you reached (misses in
+  Zen), perfect landings out of all, the best chain and the time.
+- **A new best** is marked as it happens.
+
+Only in the engine window: the longer look at the finished tower and the ways to skip it, and
+a pause button on touch screens. The classic window keeps its pace and its own look.
+
+### Launcher
+
+The launcher's card, backdrop and preview show cover art the engine rendered from the game: a
+cut piece tumbling off the tower up in the clouds, with the next floor on its way
+(`arcadium/assets/covers/skyline_stack.jpg`, credited in `assets/CREDITS.md`). Without the
+file, the old drawing comes back.
+
+### Reduced motion
+
+Nothing rolls, slides or falls: numbers change, the plan is simply smaller, the drawings stand
+still at their most telling moment, and the finished tower is there with all its marks at once.
+
+### Shared code
+
+- **Trophy notices** can be told how far over the lower edge of the window to begin
+  (`toast_low` on a scene). Here they stay clear of the hints, and in a narrow window of the
+  panel at the end.
+
+### Performance
+
+- **While you play,** drawing the interface takes 0.8 ms of a frame on the development machine,
+  where it was 0.3 before. At the start and the end it takes 1 to 1.8 ms, even for a tower of
+  150 floors. A frame has 16.7 ms at 60 fps.
+- **The 3D scene** costs what it did, with the same number of draws.
+
+New tests are in `tests/test_skyline_stack_interface.py`.
+
+### Not verified here
+
+- **Touch and gamepad:** tested with made-up taps and button presses, not with real ones.
+- **The new sound** for a best has been measured, but nobody has listened to it yet.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/skyline_stack_shots.py --interface`
+makes the pictures above.

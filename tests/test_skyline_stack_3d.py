@@ -416,7 +416,8 @@ def test_a_run_ends_with_the_whole_tower_in_the_city(engine, floors):
     assert max(a - b for a, b in zip([before, *path], path, strict=False)) < 0.075 * max(before, 9.0)
     w, h = v.ui_size
     top, foot = v.screen(0, (floors + 1) * rules.SLAB_H, 0), v.screen(0, 0, 0)
-    assert 150 < top[1] < foot[1] < h and abs(top[0] - w / 2) < 60                                 # all of it, under the count
+    assert 60 < top[1] < foot[1] < h - 40 and foot[1] - top[1] > 0.2 * h                           # all of it, and large enough to read
+    assert abs(top[0] - foot[0]) < 12 and 0.2 * w < top[0] < v.hud._panel()[0] - 90                # upright, beside what is said about it
 
 
 def test_the_tower_goes_on_below_until_the_city_has_come_up_to_it(engine):
@@ -535,6 +536,7 @@ class _Spy:
 def test_the_hud_says_what_the_classic_one_does(engine, monkeypatch):
     g = _open(engine)
     spy = _Spy(monkeypatch)
+    engine.step(40)                                                                                # until it has come up
     for device, how in (("keyboard", "Press Space"), ("touch", "Tap"), ("gamepad", "Press A"), ("mouse", "Click")):
         g.input.last_device = device
         spy.said.clear()
@@ -572,6 +574,8 @@ def test_everything_the_hud_says_stays_in_the_window(engine, monkeypatch, ui):
         _drop(engine, off, 0.3)
     assert spy.said
     for words, (x, y, w, h), _c in spy.said:
+        if words.isdigit() and h > 50:
+            continue                                                                               # the number rolls behind its sign
         assert x >= 0 and y >= 0 and x + w <= ui[0] + 1 and y + h <= ui[1] + 1, words
 
 

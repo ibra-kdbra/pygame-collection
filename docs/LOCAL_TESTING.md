@@ -202,7 +202,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden (the finished remakes);
-  - Skyline Stack (being remade; D37 and D38);
+  - Skyline Stack (being remade; D37 to D39);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -531,6 +531,19 @@ the monitor's refresh rate. Report any game that does not.
   - **The end:** did you notice the light running up the tower, and is it too long?
   - **Rumble:** with a gamepad, a clean landing, a cut and dead centre should each feel different. None should go on too long.
   - **Comfort:** the lightning should be soft. Say if it, or the flickering lights of a new floor, bothers you, and try reduced motion, which should stop both.
+- **D39** `python tools/skyline_stack_shots.py --interface`: stages eighteen moments of the interface and saves a sheet (`interface.png`). Attach it. Then play five runs of Classic and one of Zen up to floor 50, and say:
+  - **The first game:** did the three drawings tell you all you needed? Try it with a gamepad and with touch too: what to press should be named for what is in your hand.
+  - **The plan at the top right:** is it clear that it is your floor from above? Did you look at it at all while you played?
+  - **The shaft on the left:** did you notice how near the next height was, and where your best tower ended?
+  - **Large letters:** did a new height, a tenth floor or a new best ever hide something you needed to see?
+  - **When a run is over:** do the marks on the tower tell you something, and is there time to read them? Was the tip fair?
+  - **Going on:** any key should go on after a second, and R should start again at once. Did you ever skip it by accident?
+  - **Hints:** did one come at the right moment, or get in the way? None should come more than twice.
+  - **Windows:** tile the window to half the screen, then make it as wide as you can. Nothing should overlap, and above the rooftops the clouds should reach both sides.
+  - **Touch screen, if you have one:** the pause button is at the top right, and tapping it must not drop the floor.
+  - **Reduced motion:** with it on, nothing in the HUD should roll, slide or bounce.
+  - **The new sound:** listen for it when you pass your best. Does it fit the music?
+  - **Launcher:** find Skyline Stack and look at its card and the backdrop.
 
 ### 4.6 Automated tests (U)
 

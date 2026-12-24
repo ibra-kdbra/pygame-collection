@@ -51,23 +51,23 @@ class Look:
 
 LOOKS = {
     "street": Look(
-        "street", "Street", sun=(44.0, 112.0), sunlight=((255, 202, 172), 3.4),
+        "street", rules.NAMES["street"], sun=(44.0, 112.0), sunlight=((255, 202, 172), 3.4),
         sky=dict(zenith=(70, 92, 186), horizon=(236, 160, 170), glow=(255, 160, 120), brightness=2.2, stars=0.0), air=3.6,
         fog=((74, 70, 124), 0.006, 0.9), rooms=2.3, city=1.9, post=dict(exposure=1.05, saturation=1.08, contrast=1.05)),
     "rooftops": Look(
-        "rooftops", "Rooftops", sun=(40.0, 114.0), sunlight=((255, 196, 136), 5.6),
+        "rooftops", rules.NAMES["rooftops"], sun=(40.0, 114.0), sunlight=((255, 196, 136), 5.6),
         sky=dict(zenith=(48, 104, 184), horizon=(226, 172, 150), glow=(255, 164, 104), brightness=2.0, stars=0.0), air=3.2,
         fog=((72, 84, 146), 0.015, 0.86), rooms=2.3, city=1.8, post=dict(exposure=1.02, saturation=1.06, contrast=1.06)),
     "clouds": Look(
-        "clouds", "Clouds", sun=(38.0, 118.0), sunlight=((255, 180, 144), 5.6),
+        "clouds", rules.NAMES["clouds"], sun=(38.0, 118.0), sunlight=((255, 180, 144), 5.6),
         sky=dict(zenith=(70, 76, 178), horizon=(240, 146, 160), glow=(255, 140, 120), brightness=2.3, stars=0.0), air=3.0,
         fog=((78, 56, 118), 0.006, 0.93), clouds=((255, 188, 150), (112, 84, 160)), rooms=2.2, city=2.6, post=dict(exposure=1.03, saturation=1.08, contrast=1.06)),
     "high": Look(
-        "high", "High air", sun=(48.0, 116.0), sunlight=((206, 216, 255), 4.6),
+        "high", rules.NAMES["high"], sun=(48.0, 116.0), sunlight=((206, 216, 255), 4.6),
         sky=dict(zenith=(28, 34, 104), horizon=(92, 96, 190), glow=(120, 110, 200), brightness=2.0, stars=0.6), air=4.0,
         fog=((44, 52, 122), 0.0075, 0.9), clouds=((132, 154, 226), (18, 22, 70)), rooms=2.2, city=2.0, post=dict(exposure=1.1, saturation=1.08, contrast=1.05)),
     "space": Look(
-        "space", "Edge of space", sun=(42.0, 118.0), sunlight=((255, 250, 240), 5.6),
+        "space", rules.NAMES["space"], sun=(42.0, 118.0), sunlight=((255, 250, 240), 5.6),
         sky=dict(zenith=(5, 7, 20), horizon=(16, 28, 70), glow=(40, 80, 170), brightness=1.8, stars=1.0), air=10.0,
         fog=((6, 8, 22), 0.0, 0.0), rooms=2.2, post=dict(exposure=1.08, saturation=1.06, contrast=1.06)),
 }
@@ -77,7 +77,7 @@ POST = dict(bloom=0.08, threshold=1.0, vignette=0.3)
 
 def place_at(floors: int) -> Look:
     """Which of the five heights a tower of so many floors has reached."""
-    return [k for k in LOOKS.values() if k.floor <= max(0, floors)][-1]
+    return LOOKS[rules.place(floors)]
 
 
 def linear_to_srgb(v: float) -> float:

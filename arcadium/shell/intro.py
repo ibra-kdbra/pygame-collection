@@ -98,13 +98,14 @@ class IntroScene(EngineScene):
         c.end()
 
 
-def draw_toasts(gfx, toasts, corner: bool = False) -> None:
-    """The app's notifications (``hub.overlays.Toast``) as engine pills."""
+def draw_toasts(gfx, toasts, corner: bool = False, low: float = 40.0) -> None:
+    """The app's notifications (``hub.overlays.Toast``) as engine pills. ``low``: how far over the lower edge the trophy
+    notices begin."""
     if not toasts.items:
         return
     W, H = gfx.ui_size
     c = gfx.begin_ui()
-    y_top, y_low = 34.0, H - 40.0
+    y_top, y_low = 34.0, H - low
     for txt, color, icon, _left, _total, a, label in toasts.items:
         h = 86.0 if label else 62.0
         tw = max(c.measure(txt, 23), c.measure(label, 16, "semibold", tracking=0.08) if label else 0.0)

@@ -5,12 +5,17 @@
     python tools/skyline_stack_shots.py --headless           # offscreen (for checking the tool)
     python tools/skyline_stack_shots.py --only cut,clouds    # just these; the sheet uses what is already in OUT
     python tools/skyline_stack_shots.py --feel               # the Feel phase's moments instead (feel.png)
+    python tools/skyline_stack_shots.py --interface          # the interface's moments instead (interface.png)
+    python tools/skyline_stack_shots.py --cover              # remake the launcher's cover art
 
 The game is the real one: before the first drop, a cut, what was cut off hitting the square, a perfect landing, a chain
 that makes the floors grow, the five heights and the ways between them, Zen, and the whole tower when a run is over. In a
 window it draws two seconds of each and prints the frame rate. ``--feel`` stages the moments the motion, the life and the
-effects are for: small ones are cut out of the picture so that they can be seen. Uses a fresh save folder inside OUT, so your own progress
-is never touched.
+effects are for: small ones are cut out of the picture so that they can be seen. ``--interface`` stages what the interface has
+to say: what there is to know and to beat before the first drop, the floors rolling over, the plan after a cut, a chain that
+grows the floor and one that breaks, hints, a new height and a new best, and the finished tower with how the run went.
+``--cover`` renders the launcher's cover (use a size of 2560x1440 for it). Uses a fresh save folder inside OUT, so your own
+progress is never touched.
 """
 
 from __future__ import annotations
@@ -27,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("ready", "cut", "crash", "perfect", "grown", "rooftops", "arrival", "gathering", "clouds", "closing", "high", "opening", "space", "zen", "falling", "whole", "results")
 FEEL = ("pigeons", "scatter", "lean", "blade", "landing", "lights", "copter", "liner", "lightning", "jet", "probe", "run_up")
+INTERFACE = ("first", "again", "today", "touch", "slice", "growing", "broken", "hint", "ahead", "height", "best", "zen", "marking", "ended", "close", "record", "topped", "sheet")
 STEP = 1 / 30
 CLOSE = 0.42                    # small things: the sheet looks closer, at this much of the picture
 
@@ -38,8 +44,11 @@ def main(argv=None) -> int:
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
+    p.add_argument("--interface", action="store_true", help="stage the interface's moments (interface.png)")
+    p.add_argument("--cover", action="store_true", help="render the launcher's cover art into arcadium/assets/covers")
     args = p.parse_args(argv)
-    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "climb.png")
+    names, sheet = ((("cover",), None) if args.cover else (FEEL, "feel.png") if args.feel else
+                    (INTERFACE, "interface.png") if args.interface else (NAMES, "climb.png"))
     size = tuple(int(v) for v in args.size.lower().split("x"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
@@ -67,13 +76,19 @@ def main(argv=None) -> int:
     for name in only:
         t0 = time.perf_counter()
         stage.at = None
-        getattr(stage, name)()
+        getattr(stage, ("ui_" if args.interface else "") + name)()
         img = app.engine.read()
+        shot = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
         path = out / f"{name}.png"
-        pygame.image.save(_closer(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), stage.at), str(path))
+        if args.cover:
+            from arcadium.gfx import covers
+
+            path = covers.path("skyline_stack")
+            shot = pygame.transform.smoothscale(shot, (960, 540))
+        pygame.image.save(_closer(shot, stage.at), str(path))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
     done = [out / f"{n}.png" for n in names]
-    if all(f.exists() for f in done):
+    if sheet and all(f.exists() for f in done):
         _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
         print(f"sheet: {out / sheet}")
     return 0
@@ -92,31 +107,44 @@ class Stager:
         return "" if self.fps is None else f"{self.fps:.0f} fps, "
 
     # ------------------------------------------------------------------ helpers
-    def begin(self, floors: int = 0, mode: str = "Classic", seed: int = 5, skill: float = 0.72) -> None:
-        """A game with so many floors up, by somebody who plays well: mostly perfect, and a cut now and then."""
+    def begin(self, floors: int = 0, mode: str = "Classic", seed: int = 5, skill: float = 0.72, best: int | None = None, worst: int = 0,
+              daily=None, device: str = "keyboard") -> None:
+        """A game with so many floors up, by somebody who plays well: mostly perfect, and a cut now and then (a bad one at
+        floor ``worst``). ``best``: what there is to beat."""
         from arcadium.games.skyline_stack import rules
         from arcadium.games.skyline_stack.game import Floor
 
         self.fps = None
-        self.app.launch(self.info, mode)
+        saved = self.app.storage.game("skyline_stack")
+        for key in [k for k in saved if k.startswith("best")]:
+            del saved[key]
+        if best is not None:
+            self.app.storage.submit("skyline_stack", best, mode)
+        for told in ("tips", "shown"):
+            self.app.storage.game_data("skyline_stack").pop(told, None)
+        self.app.launch(self.info, mode, daily=daily)
         g = self.g = self.app.current_game
         random.seed(seed)
         rng = random.Random(seed)
-        g.input.last_device = "keyboard"
+        g.input.last_device = device
+        g.before = best
         while not g.view.loaded:
             self.app.step(1)
             time.sleep(0.005)
-        chain = 0
+        chain, g.play_time = 0, 1.9 * floors
         for n in range(1, floors + 1):
             top, axis = g.floors[-1], rules.axis_of(n - 1)
             at = list(top.c)
             at[axis] += 0.0 if rng.random() < skill else rng.choice((-1, 1)) * rng.uniform(0.15, 0.5)
+            if n == worst:
+                at[axis] = top.c[axis] + 0.42 * top.s[axis]
             d = rules.drop(top.c, top.s, axis, at[axis], chain, g.zen)
             chain = chain + 1 if d.kind == "perfect" else 0
-            info = {"kind": d.kind, "grew": d.grew, "piece": d.share, "at": tuple(at), "of": tuple(top.s), "drop": rules.HOVER, "side": d.side, "axis": axis}
+            g.perfects, g.best_combo, g.grown = g.perfects + (d.kind == "perfect"), max(g.best_combo, chain), g.grown + d.grew
+            info = {"kind": d.kind, "grew": d.grew, "piece": d.share, "at": tuple(at), "of": tuple(top.s), "drop": rules.HOVER, "side": d.side, "axis": axis, "chain": chain}
             g.floors.append(Floor(d.centre, d.size, n, 0.0, info))
         g.score, g.started, g.hint_t = floors, floors > 0, 9.0 * (floors > 2)
-        g.combo = 0
+        g.combo, g.beaten = 0, best is not None and floors > best
         g._spawn_slab()
         g._frame_camera(1.0)
         hud = g.view.hud
@@ -263,6 +291,9 @@ class Stager:
     def results(self) -> None:
         self.begin(27, seed=4)
         self.miss(2.4)
+        self.to_results()
+
+    def to_results(self) -> None:
         while self.app.top is self.g:
             self.run(STEP)
         while not self.app.top.covers_below:                # drawn: the results blur what is behind them until they are open
@@ -354,6 +385,148 @@ class Stager:
         self.begin(36, seed=4)
         self.miss(2.05)
         self.shown()
+
+
+    # ------------------------------------------------------------------ the interface
+    def ui_first(self) -> None:
+        """The very first game: what there is to know."""
+        self.begin()
+        self.run(1.2)
+        self.shown(-1.3)
+
+    def ui_again(self) -> None:
+        """Somebody who has been here before: what there is to beat."""
+        self.begin(best=27, device="gamepad")
+        self.g.view.hud.cards = False
+        self.run(1.0)
+        self.shown(1.4)
+
+    def ui_today(self) -> None:
+        import datetime
+
+        from arcadium.core.progress import DailyChallenge
+
+        self.begin(daily=DailyChallenge(datetime.date(2026, 1, 1), "skyline_stack", "Classic", 77), best=14, device="mouse")
+        self.g.view.hud.cards = False
+        self.run(1.0)
+        self.shown(-1.1)
+
+    def ui_touch(self) -> None:
+        """A touch screen gets a pause button."""
+        self.begin(5, seed=5, best=12, device="touch")
+        self.drop(0.03)
+        self.drop(0.03, 0.4)
+        self.shown(1.3)
+
+    def ui_slice(self) -> None:
+        """A floor lands: the count rolls over, and the plan shows what the cut took."""
+        self.begin(11, seed=6, best=27)
+        self.drop(1.15, 0.0)
+        while not self.g.top.landed:
+            self.run(STEP)
+        self.run(8 * STEP)
+        self.shown(-1.2)
+
+    def ui_growing(self) -> None:
+        self.begin(20, seed=3, skill=0.2, best=27)
+        for _ in range(3):
+            self.drop(0.03)
+        self.drop(0.03, 0.42)
+        self.shown(1.2)
+
+    def ui_broken(self) -> None:
+        """The chain is over."""
+        self.begin(12, seed=5, best=27)
+        for _ in range(3):
+            self.drop(0.03)
+        self.drop(-0.5, 0.42)
+        self.shown(1.2)
+
+    def ui_hint(self) -> None:
+        self.begin(21, seed=3, skill=0.2, best=33)
+        self.g.view.hud.tips_done.clear()
+        for _ in range(2):
+            self.drop(0.03)
+        self.run(0.4)
+        self.shown(-1.2)
+
+    def ui_ahead(self) -> None:
+        """The next height is near."""
+        self.begin(26, seed=9, best=28)
+        self.shown(1.2)
+
+    def ui_height(self) -> None:
+        self.begin(7, seed=8, best=27)
+        self.drop(0.04, 0.8)
+        self.shown(1.25)
+
+    def ui_best(self) -> None:
+        self.begin(32, seed=4, best=32)
+        self.drop(0.3, 0.9)
+        self.shown(-1.4)
+
+    def ui_zen(self) -> None:
+        self.begin(27, "Zen", seed=12)
+        self.miss(0.4)
+        self.shown(-1.1)
+
+    def ui_marking(self) -> None:
+        """The run is over: the light is on its way up, and marks what there was."""
+        self.begin(37, seed=4, worst=9, best=50)
+        self.miss(2.02)
+        self.shown()
+
+    def ui_ended(self) -> None:
+        self.begin(24, seed=11, worst=19, best=33)
+        self.miss(3.4)
+        self.shown()
+
+    def ui_close(self) -> None:
+        self.begin(25, seed=6, best=27, device="gamepad")
+        self.miss(3.4)
+        self.shown()
+
+    def ui_record(self) -> None:
+        self.begin(52, seed=4, best=41, device="mouse")
+        self.miss(3.4)
+        self.shown()
+
+    def ui_topped(self) -> None:
+        self.begin(49, "Zen", seed=12)
+        self.g.misses = 2
+        self.drop(0.05, 3.6)
+        self.shown()
+
+    def ui_sheet(self) -> None:
+        self.begin(24, seed=11, worst=19, best=33)
+        self.miss(3.4)
+        self.to_results()
+
+    def cover(self) -> None:
+        """A cut piece tumbles off the tower up in the clouds, with the next floor on its way: from a little lower than the
+        game shows it, and a little darker, to stand out small."""
+        from dataclasses import replace
+
+        from arcadium.games.skyline_stack import art3d, rules
+        from arcadium.games.skyline_stack import tower3d as t3
+
+        look, plain = art3d.LOOKS["clouds"], dict(art3d.POST)
+        art3d.LOOKS["clouds"] = replace(look, post={**look.post, "exposure": 0.9 * look.post["exposure"], "contrast": 1.14})
+        art3d.POST["vignette"] = 0.5
+        self.begin(22, seed=12)
+        g, v = self.g, self.g.view
+        v.show_hud = False
+
+        def eye():
+            v.whole, v.climb = 0.0, rules.climb(g.cam_ty)
+            v.cam = art3d.aimed(t3.place((g.cam_cx, g.cam_cz), g.cam_ty - 0.55), 16.5, -0.44, g.cam.yaw)
+
+        v.look = eye
+        self.drop(0.9, 0.34)
+        self.shown(1.5)
+        art3d.LOOKS["clouds"] = look
+        art3d.POST.clear()
+        art3d.POST.update(plain)
 
 
 def _closer(shot, at):
