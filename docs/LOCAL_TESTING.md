@@ -202,7 +202,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue (the finished remakes);
-  - Lantern Maze (being remade; D27, D28);
+  - Lantern Maze (being remade; D27 to D29);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -442,6 +442,16 @@ the monitor's refresh rate. Report any game that does not.
   - **Company:** did a mouse, a moth or the bats ever startle you, or look like something to collect or avoid?
   - **Low oil:** did you notice the flame's warning before the percentage?
   - **Rumble:** with a gamepad, a wall, a crystal, the portal and the flame going out should each feel different. None should go on too long.
+- **D29** `python tools/lantern_maze_shots.py --interface`: stages fifteen moments of the interface and saves a sheet (`interface.png`). Attach it. Then play an Explorer run and a Hardcore run, and say:
+  - **Start panel:** did you know what to do without help? Try it with a gamepad and with touch too: the controls named should be the ones in your hand.
+  - **Oil:** can you see at a glance how much is left, and what a crystal gave you?
+  - **The map:** can you read it at its size while walking? Does Tab, or Y on a gamepad, put it away and bring it back?
+  - **Hints:** did one come at the right moment, or get in the way? None should come more than twice.
+  - **A floor cleared:** can you read the points and the oil before the next floor opens?
+  - **When it goes dark:** is the red line the way you walked? Is six seconds too long, or too short? In a daily challenge, the portal must not be on the map unless you had seen it.
+  - **Touch screen, if you have one:** walk with one thumb and turn with the other, in the engine window and with `--classic`. Try the map, "Turn around" and the pause button.
+  - **Reduced motion:** with it on, nothing in the HUD should slide or fly.
+  - **Launcher:** find Lantern Maze and look at its card and the backdrop.
 
 ### 4.6 Automated tests (U)
 

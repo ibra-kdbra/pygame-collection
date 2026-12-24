@@ -354,6 +354,18 @@ Progress is recorded below as each phase lands.
   - New for every game: `Shot` in `core/shotsynth.py` builds one-off sounds, and `Wobble` in `core/tween.py` is a spring for anything that is knocked (both moved out of Word Rescue).
 
   Tests: `tests/test_lantern_maze_3d.py`. Screenshots of the moments: `python tools/lantern_maze_shots.py --feel`.
+- **Lantern Maze, phase 4 (Interface)** ([remakes/lantern-maze.md](remakes/lantern-maze.md#phase-4-interface)):
+  - an animated HUD (`games/lantern_maze/hud3d.py`):
+    - oil and points fly to where they are counted;
+    - a cleared floor's reward waits for the next one;
+    - hints come when they matter, with the key for the device in use;
+  - the inked map is its own file (`chart3d.py`), and unrolls when the light goes out to show the way you came and the way to the portal;
+  - a start panel, titles and tips from how the run ended, and the deepest floor kept for each mode;
+  - two thumbs can walk and turn at once, in both windows;
+  - cover art for the launcher.
+  - New in the engine: `Canvas.replay` can draw only the first strokes, and kept strokes move with the canvas.
+
+  Tests: `tests/test_lantern_maze_3d.py`. Screenshots of the moments: `python tools/lantern_maze_shots.py --interface`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.
