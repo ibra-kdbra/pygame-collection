@@ -18,6 +18,7 @@ from ...engine import math3d as m3
 from ...engine import mesh, procedural, textures
 from ...engine.figure import Figure
 from ...engine.material import Material
+from ...engine.mesh import revolve
 
 F32 = np.float32
 AMBER, CYAN = (255, 196, 70), (70, 214, 255)            # as in the classic window: large and small crystals
@@ -25,34 +26,6 @@ PORTAL = (118, 178, 255)
 FLAME = (255, 172, 84)
 FLAME_AT = (0.0, -0.232, 0.0)                           # the flame, below the grip
 HANGS = 0.43                                            # and how far the lantern reaches down from it
-
-
-def revolve(profile, seg: int = 64, crisp: float = 0.75):
-    """A ring turned round y from a closed outline of (radius, height) points, anticlockwise with y up. Edges that
-    meet at more than an angle of cosine ``crisp`` stay sharp."""
-    p = np.asarray(profile, np.float64)
-    n = len(p)
-    d = np.roll(p, -1, 0) - p
-    size = np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
-    normal = np.stack([d[:, 1], -d[:, 0]], axis=1) / size
-    a = np.linspace(0, math.tau, seg + 1)
-    ca, sa = np.cos(a), -np.sin(a)
-    pos, nor, uv, idx = [], [], [], []
-    run = np.concatenate([[0], np.cumsum(size[:, 0])])
-    for i in range(n):
-        ends = []
-        for j, k in ((i, i - 1), ((i + 1) % n, (i + 1) % n)):
-            v = normal[i] + normal[k] if normal[i] @ normal[k] > crisp else normal[i]
-            ends.append((p[j], v / np.linalg.norm(v)))
-        b = sum(len(q) for q in pos)
-        for (r, y), (nr, ny) in ends:
-            pos.append(np.stack([ca * r, np.full(seg + 1, y), sa * r], axis=1))
-            nor.append(np.stack([ca * nr, np.full(seg + 1, ny), sa * nr], axis=1))
-        for v in (run[i], run[i + 1]):
-            uv.append(np.stack([a * p[:, 0].mean() / 0.5, np.full(seg + 1, -v / 0.5)], axis=1))
-        s = np.arange(seg)
-        idx.append(np.stack([b + s, b + s + 1, b + s + seg + 2, b + s, b + s + seg + 2, b + s + seg + 1], axis=1).reshape(-1))
-    return mesh.MeshData(np.concatenate(pos), np.concatenate(nor), np.concatenate(uv), np.concatenate(idx))
 
 
 def _band(radius: float, wide: float, thick: float, edge: float = 0.012):

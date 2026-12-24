@@ -20,6 +20,15 @@ thin veils, whose own shadow would streak them; ``single_layer`` keeps a see-thr
 body's folds and far side from showing through its near side. ``shadow_only`` is never seen
 at all: a plain stand-in that casts the shadow of something too detailed to draw for every lamp.
 
+``refraction`` above 1 makes a blended surface the skin of something solid and clear, bending what is
+seen through it: 1.5 for glass, 1.33 for water, 2.4 for a diamond. ``thickness`` is how wide the thing
+is, in metres. It works for balls and for anything cut roughly as deep as it is wide. The base colour
+is what light turns into on its way through, roughness frosts it, and solid things inside it show too.
+
+``translucency`` (0-1) lets light through a thin thing to its other side: leaves, petals, paper, cloth.
+
+``uv_shift`` slides the material's pictures along, for water that flows.
+
 ``planar_reflection`` (0-1) makes a flat surface mirror the scene above it, when the
 renderer has a reflection plane at its height: wet roads, polished floors, water.
 """
@@ -53,6 +62,10 @@ class Material:
     alpha_cutoff: float = 0.5
     double_sided: bool = False
     uv_scale: tuple = (1.0, 1.0)
+    uv_shift: tuple = (0.0, 0.0)
+    refraction: float = 0.0              # 0: not a solid clear thing; or how strongly it bends light
+    thickness: float = 0.1
+    translucency: float = 0.0
     planar_reflection: float = 0.0
     casts_shadow: bool = True            # False: light passes through it (ghosts)
     shadow_only: bool = False            # a stand-in: casts a shadow, and is never seen itself
@@ -90,3 +103,8 @@ class Material:
     @property
     def transparent(self) -> bool:
         return self.alpha_mode in ("blend", "add")
+
+    @property
+    def clear(self) -> bool:
+        """Whether what is behind it is seen bent (``refraction``)."""
+        return self.refraction > 1.0 and self.alpha_mode == "blend"
