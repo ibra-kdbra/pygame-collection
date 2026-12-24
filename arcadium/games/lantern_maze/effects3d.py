@@ -1,5 +1,6 @@
-"""Lantern Maze's 3D effects: dust drifting through the lantern's light, sparks off a crystal, specks rising round the
-portal, and a crystal's flight into the lantern.
+"""Lantern Maze's 3D effects: dust drifting through the lantern's light, sparks off a crystal and its flight into the
+lantern, specks rising round the portal and rushing in with you, smoke from a flame that is short of oil, stone dust
+from the vault, and the drops and rings on the cisterns' water.
 
 Units are metres. Every effect uses its own random numbers, never the game's, so a daily challenge builds the same
 mazes for everyone.
@@ -14,12 +15,13 @@ import numpy as np
 from ...engine import math3d as m3
 from ...engine import mesh, textures
 from ...engine.figure import Figure
-from ...engine.fx3d import Pool, card_matrices
+from ...engine.fx3d import Pool, card_matrices, hoop
 from ...engine.material import Material, srgb_to_linear
 from ...engine.renderer3d import PointLight
-from . import cast3d
+from . import cast3d, sound
+from .stone3d import CROWN
 
-FLY = 0.34                      # seconds a crystal takes to reach the lantern
+FLY = sound.FLIGHT              # seconds a crystal takes to reach the lantern
 NEAR, FAR = 0.7, 5.5            # dust shows between these distances
 COLOURS = (cast3d.CYAN, cast3d.AMBER)
 
@@ -29,7 +31,7 @@ def lin(c, k: float = 1.0) -> tuple:
 
 
 class Bits(Figure):
-    """What the effects are made of: a soft speck of light on a card."""
+    """What the effects are made of: a soft speck of light on a card, and a ring of it."""
 
     def __init__(self, ctx=None):
         super().__init__(ctx)
@@ -40,6 +42,7 @@ class Bits(Figure):
             img = np.full((64, 64, 4), 255, np.uint8)
             img[..., 3] = 255 * d ** 2.2
             self.halo = textures.Later(ctx, img, bleed=False, name="speck")
+        self.ring = self.mk(hoop(48, 0.1).transformed(m3.rotate_x(-math.pi / 2)))          # lying on the water
         self.card = self.mk(mesh.plane(2.0, 2.0, 1, uv_scale=0.5).transformed(m3.rotate_x(math.pi / 2)))
         self.soft = Material("speck", base_color=(0, 0, 0), base_color_tex=self.halo, emissive=(255, 255, 255), alpha_mode="add", roughness=1.0,
                              double_sided=True, casts_shadow=False)
@@ -59,7 +62,12 @@ class Effects:
         self.dust = Pool(90, drag=0.05)                     # hangs in the air; only light makes it show
         self.sparks = Pool(220, gravity=1.6, drag=2.4)
         self.rise = Pool(60, gravity=-0.12, drag=0.4)       # round the portal
-        self.pools = (self.dust, self.sparks, self.rise)
+        self.grit = Pool(160, gravity=5.5, drag=0.5)        # sand and small stones out of the vault
+        self.haze = Pool(70, gravity=-0.05, drag=1.3)       # soft and wide: smoke, and the dust that follows the grit
+        self.pools = (self.dust, self.haze, self.sparks, self.rise, self.grit)
+        self.drops: list = []                               # [x, height, z, speed]: water on its way down
+        self.rings: list = []                               # [x, z, age, life, how wide it gets, how strong]
+        self.trickles: list = []                            # [x, z, seconds left]
         self.flying: list = []                              # [kind, seed, from, age]: crystals on their way to the lantern
         self.flashes: list = []                             # [position, colour, strength, reach, left, in all]
         self.owed = 0.0
@@ -67,7 +75,7 @@ class Effects:
     def clear(self) -> None:
         for pool in self.pools:
             pool.clear()
-        self.flying, self.flashes = [], []
+        self.flying, self.flashes, self.drops, self.rings, self.trickles = [], [], [], [], []
 
     def _many(self, n: float) -> int:
         return max(1, round(n * self.density))
@@ -85,14 +93,57 @@ class Effects:
         v *= speed * rng.uniform(0.3, 1.0, (n, 1)) / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-6)
         self.sparks.spawn(np.asarray(at) + v * 0.05, v + (0.0, 0.5, 0.0), rng.uniform(0.35, 0.9, n), rng.uniform(0.008, 0.02, n), lin(colour, 7.0), 0.02)
 
+    def scuff(self, at, way) -> None:
+        """A shoulder knocks dust out of a wall at ``at``; ``way`` points back out of it."""
+        rng, n = self.rng, self._many(12)
+        v = np.asarray(way) * rng.uniform(0.2, 0.9, (n, 1)) + rng.normal(0.0, 0.3, (n, 3))
+        self.grit.spawn(np.asarray(at) + rng.normal(0.0, 0.12, (n, 3)), v, rng.uniform(0.4, 0.9, n), rng.uniform(0.005, 0.011, n), (1, 1, 1, 1), 0.02)
+        self.haze.spawn(np.asarray(at), np.asarray(way) * 0.3, 0.8, 0.12, (0.05, 0.05, 0.05, 1), grow=0.3)
+
+    def embers(self, at, n: int = 7) -> None:
+        """The flame spits."""
+        rng, n = self.rng, self._many(n)
+        self.sparks.spawn(np.asarray(at) + rng.normal(0.0, 0.01, (n, 3)), rng.normal(0.0, 0.35, (n, 3)) + (0.0, 0.9, 0.0), rng.uniform(0.25, 0.6, n),
+                          rng.uniform(0.004, 0.008, n), lin(cast3d.FLAME, 9.0))
+
+    def smoke(self, at, strength: float) -> None:
+        """A wisp from the chimney."""
+        self.haze.spawn(np.asarray(at) + self.rng.normal(0.0, 0.006, 3), (float(self.rng.normal(0, 0.05)), 0.42, float(self.rng.normal(0, 0.05))), 1.3, 0.018,
+                        (strength, strength, strength, 1), grow=0.085)
+
+    def trickle(self, x: float, z: float) -> None:
+        """Stone dust runs out of the vault over ``x, z`` for a moment."""
+        self.trickles.append([x, z, 0.75])
+
+    def ripple(self, x: float, z: float, wide: float = 0.6, strength: float = 1.0, life: float = 1.5) -> None:
+        self.rings = [*self.rings[-19:], [x, z, 0.0, life, wide, strength]]
+
+    def drip(self, x: float, z: float, high: float = CROWN - 0.3) -> None:
+        self.drops.append([x, high, z, 0.0])
+
+    def rush(self, middle) -> None:
+        """Into the portal: everything loose goes with you."""
+        rng, n, middle = self.rng, self._many(46), np.asarray(middle, np.float64)
+        v = rng.normal(0.0, 1.0, (n, 3))
+        v /= np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-6)
+        far, sec = rng.uniform(1.0, 2.4, (n, 1)), rng.uniform(0.4, 0.75, n)
+        self.rise.spawn(middle + v * far, -v * far / sec[:, None], sec, rng.uniform(0.01, 0.022, n), lin(cast3d.PORTAL, 7.0))
+
+    def spill(self, eye, ang: float) -> None:
+        """And out on the other side, where some of the light has come along."""
+        rng, n = self.rng, self._many(34)
+        far, aside = rng.uniform(0.8, 3.2, n), rng.uniform(-1.1, 1.1, n)
+        at = np.stack([eye[0] + math.cos(ang) * far - math.sin(ang) * aside, eye[1] + rng.uniform(-0.8, 0.7, n), eye[2] + math.sin(ang) * far + math.cos(ang) * aside], axis=1)
+        self.rise.spawn(at, rng.normal(0.0, 0.16, (n, 3)) - (0.0, 0.1, 0.0), rng.uniform(1.4, 2.8, n), rng.uniform(0.008, 0.018, n), lin(cast3d.PORTAL, 5.0))
+
     def flash(self, at, colour, strength: float, reach: float = 4.0, life: float = 0.3) -> None:
         """A light that fades in ``life`` seconds."""
         self.flashes = [*self.flashes[-3:], [tuple(at), colour, strength, reach, life, life]]
 
     # ------------------------------------------------------------------ frame
-    def update(self, dt: float, eye, flame, is_open, portal=None) -> None:
+    def update(self, dt: float, eye, flame, is_open, portal=None) -> list:
         """``eye`` and ``flame`` are where they are now, ``is_open(x, z)`` tells the maze's air from its stone, and
-        ``portal`` is where one can be seen, if it can."""
+        ``portal`` is where one can be seen, if it can. Returns where drops have just met the water: (x, z)."""
         rng = self.rng
         eye, flame = np.asarray(eye, np.float64), np.asarray(flame, np.float64)
         for pool in self.pools:
@@ -130,6 +181,32 @@ class Effects:
         for it in self.flashes:
             it[4] -= dt
         self.flashes = [f for f in self.flashes if f[4] > 0]
+        for it in self.trickles:
+            n = min(10, rng.poisson(120 * dt * self.density))
+            if n:
+                at = np.stack([it[0] + rng.normal(0, 0.05, n), np.full(n, CROWN - 0.25), it[1] + rng.normal(0, 0.05, n)], axis=1)
+                self.grit.spawn(at, rng.normal(0.0, 0.1, (n, 3)) * (1, 0, 1), rng.uniform(1.0, 1.9, n), rng.uniform(0.008, 0.02, n), (1.7, 1.7, 1.7, 1), 0.02)
+            if rng.random() < 22 * dt * self.density:
+                self.haze.spawn((it[0], CROWN - 0.5, it[1]), (float(rng.normal(0, 0.08)), -1.1, float(rng.normal(0, 0.08))), 1.9, 0.1, (0.17, 0.17, 0.17, 1), grow=0.17)
+            it[2] -= dt
+        self.trickles = [it for it in self.trickles if it[2] > 0]
+        met = []
+        for d in self.drops:
+            d[3] += 9.81 * dt
+            d[1] -= d[3] * dt
+            if d[1] <= 0.0:
+                met.append((d[0], d[2]))
+                self.ripple(d[0], d[2])
+                self.ripple(d[0], d[2], 0.34, 0.8, 1.0)
+                n = self._many(5)
+                v = rng.normal(0.0, 0.45, (n, 3))
+                v[:, 1] = rng.uniform(0.8, 1.9, n)
+                self.grit.spawn(np.tile((d[0], 0.02, d[2]), (n, 1)), v, 0.4, 0.007, (1.6, 1.6, 1.6, 1), -1.0)
+        self.drops = [d for d in self.drops if d[1] > 0.0]
+        for it in self.rings:
+            it[2] += dt
+        self.rings = [it for it in self.rings if it[2] < it[3]]
+        return met
 
     @staticmethod
     def at(flight, flame) -> np.ndarray:
@@ -146,20 +223,45 @@ class Effects:
         turn = camera.view()[:3, :3]
         right, up, back = turn[0].astype(np.float64), turn[1].astype(np.float64), turn[2].astype(np.float64)
         eye, flame = np.asarray(camera.position, np.float64), np.asarray(flame, np.float64)
+        here = np.zeros(3)
+        shine = np.array(lin(lamp, 5.0)[:3])
+        lit = lambda at: glow / (0.6 + np.sum((at - flame) ** 2, axis=1))  # noqa: E731 - what doesn't glow shows by the lantern alone
         for pool in self.pools:
             idx = pool.alive
             if not len(idx):
                 continue
             tints = pool.color[idx].copy()
             k = pool.fade(idx)
-            if pool is self.dust:
+            if pool in (self.dust, self.haze, self.grit):
                 near = np.linalg.norm(pool.pos[idx] - eye, axis=1)
-                lit = np.linalg.norm(pool.pos[idx] - flame, axis=1)
-                k = np.sin(math.pi * k) * np.clip((near - NEAR) / 0.5, 0, 1) * np.clip((FAR + 1.0 - near) / 1.5, 0, 1) * glow / (0.6 + lit ** 2)
-                tints[:, :3] = np.array(lin(lamp, 5.0)[:3])
+                tints[:, :3] *= shine
+                if pool is self.dust:
+                    k = np.sin(math.pi * k) * np.clip((near - NEAR) / 0.5, 0, 1) * np.clip((FAR + 1.0 - near) / 1.5, 0, 1)
+                elif pool is self.haze:
+                    k = np.minimum(k, (1.0 - k) * 6.0) * np.clip(near / 0.5 - 0.6, 0, 1)
+                else:
+                    k = np.minimum(1.0, k * 3.0) * 1.6
+                k = k * lit(pool.pos[idx])
             elif pool is self.rise:
                 k = np.sin(math.pi * k)
             tints[:, :3] *= k[:, None]
-            shown = k > 0.01
+            shown = k > 0.003
             if shown.any():
-                r.draw_instanced(bits.card, bits.soft, card_matrices(pool.pos[idx][shown], pool.scale[idx][shown], right, up, back, np.zeros(3)), tints[shown])
+                r.draw_instanced(bits.card, bits.soft, card_matrices(pool.pos[idx][shown], pool.scale[idx][shown], right, up, back, here), tints[shown])
+        if self.drops:
+            at = np.array([d[:3] for d in self.drops])
+            m = card_matrices(at, np.full(len(at), 0.012), right, np.array([0.0, 1.0, 0.0]), back, here)
+            m[:, :3, 1] *= np.array([2.0 + 1.5 * d[3] for d in self.drops])[:, None]
+            tints = np.ones((len(at), 4), np.float32)
+            tints[:, :3] = shine * (lit(at) * 2.2)[:, None]
+            r.draw_instanced(bits.card, bits.soft, m, tints)
+        if self.rings:
+            q = np.array(self.rings)
+            k = q[:, 2] / q[:, 3]
+            m = np.zeros((len(q), 4, 4))
+            m[:, 0, 0] = m[:, 2, 2] = 0.03 + q[:, 4] * np.sqrt(k)
+            m[:, 1, 1] = m[:, 3, 3] = 1.0
+            m[:, 0, 3], m[:, 1, 3], m[:, 2, 3] = q[:, 0], 0.006, q[:, 1]
+            tints = np.ones((len(q), 4), np.float32)
+            tints[:, :3] = shine * (lit(m[:, :3, 3]) * (1.0 - k) ** 1.5 * q[:, 5] * 1.1)[:, None]
+            r.draw_instanced(bits.ring, bits.soft, m, tints)

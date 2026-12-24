@@ -4,11 +4,15 @@
     python tools/lantern_maze_shots.py --size 2560x1440 --out shots
     python tools/lantern_maze_shots.py --headless           # offscreen (for checking the tool)
     python tools/lantern_maze_shots.py --only portal,dive   # just these; the sheet uses what is already in OUT
+    python tools/lantern_maze_shots.py --feel               # the Feel phase's moments instead (feel.png)
 
 The game is the real one, on real mazes: the first step, a floor of each of the five places, a crystal on its way into
 the lantern, the portal, the way through it and the floor on the other side, the last of the oil, Hardcore, the lantern
 going out, and the results. In a window it walks for two seconds at each and prints the frame rate, with the longest
-frame while the floors change. Uses a fresh save folder inside OUT, so your own progress is never touched.
+frame while the floors change. ``--feel`` stages the moments the motion and effects are for: the lantern flung round by
+a quick turn, a crystal that wakes and one that is caught, rings on the water, who else lives down there, stone dust,
+the portal's call and the rush into it, and a flame that smokes and is shaken. Uses a fresh save folder inside OUT, so
+your own progress is never touched.
 """
 
 from __future__ import annotations
@@ -24,6 +28,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("start", "cellars", "crystal", "cisterns", "deep", "portal", "dive", "next", "low", "hardcore", "out", "results")
+FEEL = ("turn", "wake", "caught", "moth", "mouse", "leaves", "rings", "bats", "dust", "rush", "smoke", "shaken")
+CLOSE = {"moth": (0.66, 0.66), "mouse": (0.52, 0.75), "leaves": (0.46, 0.53), "dust": (0.52, 0.36)}   # small things: the sheet looks closer, round here
 STEP = 1 / 20
 
 
@@ -33,12 +39,14 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="lantern-maze-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     args = p.parse_args(argv)
+    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "floors.png")
     size = tuple(int(v) for v in args.size.lower().split("x"))
-    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else NAMES
-    unknown = set(only) - set(NAMES)
+    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
+    unknown = set(only) - set(names)
     if unknown:
-        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(NAMES)})")
+        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(names)})")
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     os.environ["ARCADIUM_SAVE_DIR"] = str(out / "save")
@@ -65,10 +73,10 @@ def main(argv=None) -> int:
         shot = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
         pygame.image.save(shot, str(out / f"{name}.png"))
         print(f"{name}: {stage.rate()}saved {out / f'{name}.png'} ({time.perf_counter() - t0:.0f} s)", flush=True)
-    done = [out / f"{n}.png" for n in NAMES]
+    done = [out / f"{n}.png" for n in names]
     if all(f.exists() for f in done):
-        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "floors.png")
-        print(f"sheet: {out / 'floors.png'}")
+        _sheet(pygame, [_closer(pygame.image.load(str(f)), CLOSE.get(f.stem)) for f in done], out / sheet)
+        print(f"sheet: {out / sheet}")
     return 0
 
 
@@ -268,6 +276,138 @@ class Stager:
         self.run(1.7)
         self.app.toasts.items.clear()
         self.app.step(2)
+
+
+    # ------------------------------------------------------------------ the feel of it
+    def play(self, seconds: float) -> None:
+        """Play on in small steps, whether they are shown or not: the lantern swings as it does in the game."""
+        r, step = self.g.view.r, 1 / 30 if self.headless else 1 / 60
+        if self.headless:
+            r.render = lambda _frame: None
+        self.app.step(round(seconds / step), step)
+        r.__dict__.pop("render", None)
+
+    def shown(self) -> None:
+        self.app.toasts.items.clear()
+        self.app.step(1, 1 / 60)
+
+    def alone(self, seconds: float = 0.6) -> None:
+        """Wait with nobody about, until the light has settled."""
+        self.g.started = True
+        self.play(seconds)
+        self.g.view.life.clear()
+        self.g.view.life.next = 99.0
+
+    def turn(self) -> None:
+        """Round on your heel: the lantern hasn't caught up."""
+        self.open(1, 21, fuel=92.0, score=120, got=1)
+        self.stand(*self.before(self.g.level.exit, 5))
+        self.g.ang += math.pi
+        self.alone()
+        self.g._turn_round()
+        self.play(0.2)
+        self.shown()
+
+    def wake(self) -> None:
+        self.open(1, 14, fuel=84.0, score=140, got=2)
+        self.stand(*self.before(self.crystals(1)[0], 2), ahead=0.95)
+        self.alone(1.4)
+        self.shown()
+
+    def caught(self) -> None:
+        self.open(9, 9, fuel=58.0, score=610, got=5)
+        target = self.crystals(1)[0]
+        self.stand(*self.before(target, 2))
+        self.alone()
+        c = next(c for c in self.g.crystals if (int(c[0]), int(c[1])) == target)
+        a = self.g.ang
+        self.g.px, self.g.py = c[0] - 0.54 * math.cos(a), c[1] - 0.54 * math.sin(a)
+        self.play(0.2)
+        self.shown()
+
+    def _visit(self, who: str, seconds: float, steps: int = 6) -> None:
+        g = self.g
+        self.alone()
+        for t in sorted((*self.crystals(), g.level.exit), key=lambda t: -math.dist(self.before(t, 7)[0], t)):
+            self.stand(*self.before(t, steps))
+            if g.view.life.visit(who, g.level, g.px, g.py, g.ang):
+                break
+        self.play(seconds)
+        self.shown()
+
+    def moth(self) -> None:
+        self.open(5, 3, fuel=77.0, score=1510, got=11)
+        self._visit("moth", 3.1)
+
+    def mouse(self) -> None:
+        self.open(2, 6, fuel=81.0, score=310, got=3)
+        self._visit("mouse", 0.75)
+
+    def leaves(self) -> None:
+        self.open(3, 5, fuel=86.0, score=560, got=6)
+        self.stand(*self.before(self.crystals()[0], 4))
+        self.alone(1.2)
+        self.shown()
+
+    def rings(self) -> None:
+        self.open(4, 7, fuel=83.0, score=870, got=8)
+        cell, ang = self.before(self.crystals()[0], 4)
+        self.stand(cell, ang)
+        self.alone(2.2)
+        g = self.g
+        fx = g.view.fx3d
+        for far, aside, wait in ((3.6, 0.5, 0.0), (5.4, -0.7, 0.12), (4.4, -0.2, 0.3)):
+            self.play(wait)
+            fx.drip((g.px * 3 + math.cos(ang) * far - math.sin(ang) * aside), (g.py * 3 + math.sin(ang) * far + math.cos(ang) * aside), 1.2)
+        fx.ripple(g.px * 3, g.py * 3, 3.4, 1.0)
+        self.play(0.62)
+        self.shown()
+
+    def bats(self) -> None:
+        self.open(16, 4, fuel=93.0, score=9210, got=37)
+        self._visit("bats", 2.1, 7)
+
+    def dust(self) -> None:
+        self.open(9, 6, fuel=90.0, score=2070, got=15)
+        self.stand(*self.before(self.crystals()[0], 4))
+        self.alone()
+        g = self.g
+        g.view.fx3d.trickle(g.px * 3 + math.cos(g.ang) * 4.6 - math.sin(g.ang) * 0.4, g.py * 3 + math.sin(g.ang) * 4.6 + math.cos(g.ang) * 0.4)
+        self.play(0.85)
+        self.shown()
+
+    def rush(self) -> None:
+        self._portal(6, 5, 2, fuel=52.0, score=1980, got=13)
+        self.alone(0.4)
+        g = self.g
+        ex, ey = g.level.exit_pos()
+        g.px, g.py = ex - 0.59 * math.cos(g.ang), ey - 0.59 * math.sin(g.ang)
+        self.play(0.3)
+        self.shown()
+
+    def smoke(self) -> None:
+        self.open(5, 8, fuel=5.0, score=1640, got=12)
+        self.stand(*self.before(self.crystals()[0], 3))
+        self.alone(1.6)
+        self.g.fuel = 4.0
+        self.shown()
+
+    def shaken(self) -> None:
+        self.open(1, 11, fuel=80.0, score=930, got=8)
+        self.stand(*self.before(self.crystals()[0], 3))
+        self.alone()
+        self.g.fuel = 0.01
+        self.play(0.62)
+        self.shown()
+
+
+def _closer(shot, at, k: float = 0.5):
+    """The part of a picture round ``at`` (0 to 1 across and down), ``k`` of its size; all of it without ``at``."""
+    if at is None:
+        return shot
+    w, h = shot.get_size()
+    cw, ch = round(w * k), round(h * k)
+    return shot.subsurface((max(0, min(w - cw, round(at[0] * w - cw / 2))), max(0, min(h - ch, round(at[1] * h - ch / 2))), cw, ch))
 
 
 def _sheet(pygame, shots, path, cols: int = 3) -> None:

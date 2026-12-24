@@ -64,8 +64,8 @@ Try it with `arcadium --game word_rescue`. How it was made:
 [docs/remakes/word-rescue.md](docs/remakes/word-rescue.md).
 
 **Lantern Maze** is next: vaults, cellars and flooded cisterns, all lit by the brass
-lantern in your hand. It is playable on the engine, with its feel and interface still to
-come. Try it with `arcadium --game lantern_maze`:
+lantern in your hand. It is playable on the engine, with its interface still to come.
+Try it with `arcadium --game lantern_maze`:
 [docs/remakes/lantern-maze.md](docs/remakes/lantern-maze.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with

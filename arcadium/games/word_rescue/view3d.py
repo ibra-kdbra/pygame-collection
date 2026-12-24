@@ -18,7 +18,7 @@ import time
 
 import numpy as np
 
-from ...core.tween import clamp, out_back
+from ...core.tween import Wobble, clamp, out_back
 from ...engine import math3d as m3
 from ...engine.ahead import Ahead
 from ...engine.frame import DEFAULT_POST
@@ -28,7 +28,7 @@ from . import art3d, cast3d, desk3d
 from .art import BALLOON_COLORS
 from .effects3d import GOLD, LEAF, WHITE, Effects
 from .hud3d import Hud
-from .life3d import Life, Wobble, flicker, stir
+from .life3d import Life, flicker, stir
 from .places3d import PLACES, build
 
 GROW = 1.15                     # the explorer and balloons are drawn a little larger than modelled

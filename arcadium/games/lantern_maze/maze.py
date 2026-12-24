@@ -34,6 +34,14 @@ def is_dim_floor(floor: int) -> bool:
     return floor > 12 and floor % 4 == 0
 
 
+CYCLE = ("crypt", "cellars", "roots", "cisterns")
+
+
+def place_key(floor: int, dim: bool = False) -> str:
+    """The place a floor is in: four that take turns, as the walls' kinds do, and the Deep for the dark floors."""
+    return "deep" if dim else CYCLE[(floor - 1) % 4]
+
+
 class Level:
     """One generated floor: walls, start, exit and crystal positions."""
 

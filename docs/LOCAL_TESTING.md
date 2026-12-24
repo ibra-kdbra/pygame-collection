@@ -202,7 +202,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue (the finished remakes);
-  - Lantern Maze (being remade; D27);
+  - Lantern Maze (being remade; D27, D28);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -433,6 +433,15 @@ the monitor's refresh rate. Report any game that does not.
   - **Every way in:** walk with the keyboard, with the mouse (hold the middle to walk, the edges to turn), and with a gamepad or touch screen if you have one. "Turn around" and the map button should be hit where you see them, also after resizing the window and in fullscreen.
   - **Edges:** look along walls while turning slowly. There should be no thin bright lines and no flicker.
   - **Comfort:** say if the walking sway or the dive through the portal makes you feel unwell, and try reduced motion too.
+- **D28** The feel of Lantern Maze. Compare with `docs/remakes/media/lantern-maze-feel.jpg`, or run `python tools/lantern_maze_shots.py --feel` and attach `feel.png`. Play down to floor 5, with headphones for part of it, and say:
+  - **The places:** does each floor sound like the place it is? Name any sound that grates, repeats too often, or drowns out the others. No loop should click where it repeats.
+  - **Footsteps:** do they land with the picture, and sound right on stone, brick, earth, water and the dry slabs in it?
+  - **Finding the portal by ear:** close your eyes near it and turn round. Can you tell when it is ahead?
+  - **The lantern:** walk, stop, turn quickly and use "Turn around". Does it hang and swing like a real one? Do the moving shadows help or annoy?
+  - **Comfort:** walk for five minutes. Say if the steps or the swinging light make you feel unwell, and try reduced motion, which should hold the picture still and keep every sound.
+  - **Company:** did a mouse, a moth or the bats ever startle you, or look like something to collect or avoid?
+  - **Low oil:** did you notice the flame's warning before the percentage?
+  - **Rumble:** with a gamepad, a wall, a crystal, the portal and the flame going out should each feel different. None should go on too long.
 
 ### 4.6 Automated tests (U)
 

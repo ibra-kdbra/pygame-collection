@@ -20,6 +20,7 @@ import numpy as np
 
 from ...core import dsp
 from ...core.loopsynth import Loop
+from ...core.shotsynth import Shot
 
 TAU = math.tau
 D5 = 587.33
@@ -135,58 +136,10 @@ def air(place: str) -> str:
 
 
 # ---------------------------------------------------------------------------- one-shots
-class _Shot:
-    """A one-shot in the making: things put one over another at their own times."""
-
-    def __init__(self, sr: int, rng, seconds: float):
-        self.sr, self.rng = sr, rng
-        self.out = np.zeros(dsp.samples(seconds, sr))
-
-    def put(self, x, at: float = 0.0, gain: float = 1.0) -> _Shot:
-        i = max(0, int(at * self.sr))
-        j = min(len(self.out), i + len(x))
-        if j > i:
-            self.out[i:j] += x[: j - i] * gain
-        return self
-
-    def knock(self, hz: float, at: float = 0.0, gain: float = 1.0, kind=dsp.WOOD, ring: float = 1.0, sec: float = 0.25) -> _Shot:
-        """Something struck: wood, glass, brass."""
-        return self.put(dsp.mallet(hz, dsp.samples(sec, self.sr), self.sr, kind, ring, self.rng), at, gain)
-
-    def click(self, hz: float, at: float = 0.0, gain: float = 1.0, sec: float = 0.008, q: float = 1.5) -> _Shot:
-        n = dsp.samples(sec, self.sr)
-        return self.put(dsp.bandpass(dsp.noise(n, self.rng) * np.exp(-np.arange(n) / (n / 5)), hz, self.sr, q) * 2.0, at, gain)
-
-    def rush(self, hz0: float, hz1: float, sec: float, at: float = 0.0, gain: float = 1.0, q: float = 1.2, peak: float = 0.5) -> _Shot:
-        """Air or paper moving: noise that swells to its ``peak`` (0..1 of the way) and dies again."""
-        n = dsp.samples(sec, self.sr)
-        k = np.linspace(0.0, 1.0, n)
-        env = np.where(k < peak, k / max(peak, 1e-3), (1.0 - k) / max(1.0 - peak, 1e-3)) ** 1.5
-        return self.put(dsp.bandpass(dsp.noise(n, self.rng, "pink") * 2.5, dsp.glide(hz0, hz1, n), self.sr, q) * env, at, gain)
-
-    def tone(self, hz, sec: float, at: float = 0.0, gain: float = 1.0, attack: float = 0.005, fall: float | None = None,
-             partials=((1, 1.0),)) -> _Shot:
-        """A note at ``hz`` (a number, or an array as long as the note). It rings away over ``fall`` seconds, or is held
-        and let go."""
-        n = dsp.samples(sec, self.sr)
-        v = dsp.additive(np.broadcast_to(hz, n) if np.ndim(hz) else np.full(n, float(hz)), n, self.sr, list(partials))
-        env = dsp.perc(n, self.sr, attack, fall) if fall else dsp.adsr(n, self.sr, attack, sec * 0.3, 0.75, min(0.12, sec * 0.35))
-        return self.put(v * env, at, gain)
-
-    def bend(self, hz0: float, hz1: float, sec: float, curve: float = 1.0, waver: float = 0.0, rate: float = 6.0) -> np.ndarray:
-        """A pitch sliding from one to the other, wavering by ``waver`` semitones."""
-        n = dsp.samples(sec, self.sr)
-        return dsp.glide(hz0, hz1, n, curve) * 2.0 ** (waver / 12.0 * np.sin(TAU * rate * dsp.tvec(n, self.sr)))
-
-    def dark(self, hz: float, order: int = 1) -> _Shot:
-        self.out = dsp.lowpass(self.out, hz, self.sr, order)
-        return self
-
-
 # the typewriter
 def _key(sr, rng, p):
     """A key goes down, the bar flies up and the letter hits the paper."""
-    s = _Shot(sr, rng, 0.2)
+    s = Shot(sr, rng, 0.2)
     s.click(1800 * p, 0.0, 0.25, 0.005)
     s.click(3100 * p, 0.024, 0.9, 0.009).knock(430 * p, 0.024, 0.55, dsp.WOOD, 0.7)
     s.tone(s.bend(170 * p, 95 * p, 0.09), 0.09, 0.024, 0.5, 0.001, 0.07)
@@ -197,7 +150,7 @@ def _key(sr, rng, p):
 
 def _clunk(sr, rng, p):
     """A letter that isn't there: the key goes down and stays down."""
-    s = _Shot(sr, rng, 0.32)
+    s = Shot(sr, rng, 0.32)
     s.knock(176 * p, 0.0, 1.0, dsp.WOOD, 1.8).tone(s.bend(118 * p, 66 * p, 0.16), 0.16, 0.0, 0.8, 0.002, 0.12)
     s.click(700 * p, 0.0, 0.7, 0.014).click(950 * p, 0.07, 0.22, 0.01).click(820 * p, 0.115, 0.12, 0.01)
     return s.dark(1900).out, -22, 0.07
@@ -205,21 +158,21 @@ def _clunk(sr, rng, p):
 
 def _tile(sr, rng, p):
     """A maple tile comes round and knocks against its ledge."""
-    s = _Shot(sr, rng, 0.5)
+    s = Shot(sr, rng, 0.5)
     s.knock(D5 * p, 0.0, 0.9, dsp.MARIMBA, 0.42, 0.48).click(2300, 0.0, 0.4, 0.007).knock(900, 0.0, 0.22, dsp.WOOD, 0.8)
     return s.out, -23, 0.12
 
 
 def _blank(sr, rng, p):
     """A tile comes round with a letter nobody found."""
-    s = _Shot(sr, rng, 0.3)
+    s = Shot(sr, rng, 0.3)
     s.knock(294 * p, 0.0, 0.8, dsp.MARIMBA, 0.2, 0.28).click(1200, 0.0, 0.35, 0.009)
     return s.dark(1700).out, -26, 0.1
 
 
 def _carriage(sr, rng, p):
     """The carriage runs back along its ratchet and stops, while the tiles turn their backs."""
-    s = _Shot(sr, rng, 0.75)
+    s = Shot(sr, rng, 0.75)
     at = 0.0
     for k in range(17):
         s.click(1500 * p * float(rng.uniform(0.9, 1.1)), at, 0.4 + 0.02 * k, 0.006)
@@ -232,7 +185,7 @@ def _carriage(sr, rng, p):
 
 def _lamp(sr, rng, p):
     """A hint: the bulb lights."""
-    s = _Shot(sr, rng, 0.9)
+    s = Shot(sr, rng, 0.9)
     s.click(1500, 0.0, 0.5, 0.008)
     for k, hz in enumerate((D5 * 2, D5 * 2.5, D5 * 3)):
         s.knock(hz * p, 0.03 + 0.055 * k, 0.6 + 0.15 * k, dsp.GLASS, 0.6, 0.75)
@@ -242,7 +195,7 @@ def _lamp(sr, rng, p):
 
 def _solved(sr, rng, p):
     """The word is whole: a run up the keys, and the typewriter's own bell."""
-    s = _Shot(sr, rng, 1.7)
+    s = Shot(sr, rng, 1.7)
     for k, step in enumerate((1.0, 1.25, 1.5, 2.0, 2.5)):
         s.put(dsp.pluck(D5 * step * p, dsp.samples(0.9, sr), sr, 0.55, 0.8, rng), 0.06 * k, 0.5 + 0.06 * k)
         s.knock(D5 * step * p, 0.06 * k, 0.32, dsp.MARIMBA, 0.6, 0.7)
@@ -254,7 +207,7 @@ def _solved(sr, rng, p):
 
 def _life(sr, rng, p):
     """A life comes back."""
-    s = _Shot(sr, rng, 1.0)
+    s = Shot(sr, rng, 1.0)
     for k, step in enumerate((1.5, 2.0, 3.0)):
         s.knock(D5 * step * p, 0.09 * k, 0.8, dsp.GLASS, 0.7, 0.8)
     return s.out, -25, 0.24
@@ -263,7 +216,7 @@ def _life(sr, rng, p):
 # paper
 def _fold(sr, rng, p):
     """The scenery lies down, one card after another."""
-    s = _Shot(sr, rng, 0.32)
+    s = Shot(sr, rng, 0.32)
     for k in range(4):
         at = 0.045 * k + float(rng.uniform(0, 0.012))
         s.rush(2600 * p, 1200 * p, 0.09, at, 0.6, 0.9, 0.25).click(1700 * p * float(rng.uniform(0.8, 1.2)), at + 0.05, 0.35, 0.01)
@@ -272,7 +225,7 @@ def _fold(sr, rng, p):
 
 def _leaf(sr, rng, p):
     """The leaf goes over: air under a big sheet of card, and the slap as it lies down."""
-    s = _Shot(sr, rng, 0.75)
+    s = Shot(sr, rng, 0.75)
     s.rush(420 * p, 2100 * p, 0.42, 0.0, 1.0, 0.9, 0.62)
     flutter = 0.6 + 0.4 * np.sin(TAU * dsp.phase(dsp.glide(17, 30, len(s.out)), len(s.out), sr))
     s.out *= flutter
@@ -283,7 +236,7 @@ def _leaf(sr, rng, p):
 
 def _rise(sr, rng, p):
     """The next place stands up: cards springing open from the back to the front."""
-    s = _Shot(sr, rng, 0.62)
+    s = Shot(sr, rng, 0.62)
     for k in range(6):
         at = 0.066 * k + float(rng.uniform(0, 0.015))
         s.rush(1100 * p, 2900 * p, 0.12, at, 0.5, 1.0, 0.7)
@@ -294,7 +247,7 @@ def _rise(sr, rng, p):
 # balloons, ropes and the net
 def _squeak(sr, rng, p):
     """Rubber stretched as far as it goes."""
-    s = _Shot(sr, rng, 0.12)
+    s = Shot(sr, rng, 0.12)
     n = dsp.samples(0.1, sr)
     f = dsp.glide(760 * p, 1500 * p, n, 1.4)
     grain = 0.55 + 0.45 * np.sin(TAU * dsp.phase(dsp.glide(90, 160, n), n, sr))
@@ -304,7 +257,7 @@ def _squeak(sr, rng, p):
 
 def _pop(sr, rng, p):
     """A balloon bursts, close by."""
-    s = _Shot(sr, rng, 0.42)
+    s = Shot(sr, rng, 0.42)
     n = dsp.samples(0.16, sr)
     s.put(dsp.lowpass(dsp.noise(n, rng), dsp.glide(9000, 700, n, 0.5), sr, 2) * dsp.perc(n, sr, 0.0005, 0.07) * 3.0)
     s.tone(s.bend(330 * p, 92 * p, 0.15, 0.6), 0.15, 0.0, 1.5, 0.0008, 0.1)
@@ -316,7 +269,7 @@ def _pop(sr, rng, p):
 
 def _creak(sr, rng, p):
     """Ropes taking the weight: a rope sticks and slips, faster and slower, against wood."""
-    s = _Shot(sr, rng, 0.62)
+    s = Shot(sr, rng, 0.62)
     at, last = 0.0, 0.5
     while at < last:
         k = at / last
@@ -326,7 +279,7 @@ def _creak(sr, rng, p):
 
 
 def _whistle(sr, rng, p, hz0: float, hz1: float, sec: float, curve: float, loud: float):
-    s = _Shot(sr, rng, sec + 0.05)
+    s = Shot(sr, rng, sec + 0.05)
     f = s.bend(hz0 * p, hz1 * p, sec, curve, 0.35, 7.5)
     s.tone(f, sec, 0.0, 0.8, 0.05, None, ((1, 1.0), (2, 0.12), (3, 0.05)))
     n = dsp.samples(sec, sr)
@@ -346,7 +299,7 @@ def _lift(sr, rng, p):
 
 def _net(sr, rng, p):
     """Into the net: a thump, and cords that twang as it gives."""
-    s = _Shot(sr, rng, 1.0)
+    s = Shot(sr, rng, 1.0)
     s.tone(s.bend(150 * p, 58 * p, 0.2, 1.5), 0.2, 0.0, 1.3, 0.002, 0.16).rush(500, 260, 0.16, 0.0, 0.8, 0.9, 0.1)
     n = dsp.samples(0.85, sr)
     t = dsp.tvec(n, sr)
@@ -358,14 +311,14 @@ def _net(sr, rng, p):
 
 def _pat(sr, rng, p):
     """A straw hat lands where it belongs."""
-    s = _Shot(sr, rng, 0.2)
+    s = Shot(sr, rng, 0.2)
     s.rush(1500 * p, 700 * p, 0.12, 0.0, 0.9, 0.8, 0.08).knock(330 * p, 0.0, 0.4, dsp.WOOD, 1.2)
     return s.out, -29, 0.08
 
 
 def _lost(sr, rng, p):
     """A life gone: three notes down, on something small and wooden."""
-    s = _Shot(sr, rng, 1.2)
+    s = Shot(sr, rng, 1.2)
     for k, (hz, ring) in enumerate(((D5 * 0.75, 0.5), (D5 * 0.6, 0.5), (D5 * 0.5, 1.0))):
         s.knock(hz * p, 0.17 * k, 0.9, dsp.MARIMBA, ring, 0.8).tone(hz * p, 0.35 + 0.3 * (k == 2), 0.17 * k, 0.3, 0.02, 0.4, ((1, 1.0), (2, 0.2)))
     return s.out, -23, 0.2
@@ -374,7 +327,7 @@ def _lost(sr, rng, p):
 # far off
 def _trumpet(sr, rng, p):
     """An elephant, over the hill."""
-    s = _Shot(sr, rng, 1.0)
+    s = Shot(sr, rng, 1.0)
     n = dsp.samples(0.9, sr)
     k = np.linspace(0, 1, n)
     f = (300 + 330 * np.sin(math.pi * np.minimum(1.0, k * 1.25)) ** 0.7) * p * (1 + 0.03 * np.sin(TAU * 27 * dsp.tvec(n, sr)))
@@ -384,7 +337,7 @@ def _trumpet(sr, rng, p):
 
 def _hoopoe(sr, rng, p):
     """Oop, oop, oop."""
-    s = _Shot(sr, rng, 0.9)
+    s = Shot(sr, rng, 0.9)
     for k in range(3):
         s.tone(s.bend(610 * p, 520 * p, 0.12), 0.12, 0.21 * k, 0.8, 0.02, None, ((1, 1.0), (2, 0.08)))
     return s.out, -27, 0.4
@@ -392,7 +345,7 @@ def _hoopoe(sr, rng, p):
 
 def _radio(sr, rng, p):
     """Mission control, a long way away: a beep, a word nobody can make out, a beep."""
-    s = _Shot(sr, rng, 1.1)
+    s = Shot(sr, rng, 1.1)
     s.tone(2525 * p, 0.17, 0.0, 0.5, 0.004).tone(2475 * p, 0.17, 0.85, 0.5, 0.004)
     n = dsp.samples(0.5, sr)
     t = dsp.tvec(n, sr)
@@ -404,7 +357,7 @@ def _radio(sr, rng, p):
 
 def _star(sr, rng, p):
     """A star, falling."""
-    s = _Shot(sr, rng, 1.6)
+    s = Shot(sr, rng, 1.6)
     for k, step in enumerate((6.0, 5.0, 4.0, 3.375, 3.0, 2.5)):
         s.knock(D5 * step * p, 0.07 * k, 0.8 - 0.1 * k, dsp.GLASS, 0.8, 1.0)
     return s.out, -28, 0.45
@@ -412,14 +365,14 @@ def _star(sr, rng, p):
 
 def _clink(sr, rng, p):
     """Two glasses."""
-    s = _Shot(sr, rng, 0.9)
+    s = Shot(sr, rng, 0.9)
     s.knock(2349 * p, 0.0, 0.8, dsp.GLASS, 0.8, 0.8).knock(2637 * p, 0.012, 0.6, dsp.GLASS, 0.7, 0.8).click(5200, 0.0, 0.4, 0.005)
     return s.out, -27, 0.2
 
 
 def _fizz(sr, rng, p):
     """A bottle opened, and what comes after."""
-    s = _Shot(sr, rng, 1.3)
+    s = Shot(sr, rng, 1.3)
     s.tone(s.bend(420 * p, 900 * p, 0.06), 0.06, 0.0, 1.0, 0.001, 0.05).click(1600, 0.0, 0.8, 0.012)
     n = dsp.samples(1.2, sr)
     s.put(dsp.highpass(dsp.noise(n, rng), 3600, sr, 2) * dsp.perc(n, sr, 0.02, 0.8) * (0.6 + 0.4 * rng.random(n)), 0.05, 0.35)
@@ -428,7 +381,7 @@ def _fizz(sr, rng, p):
 
 def _cuckoo(sr, rng, p):
     """A cuckoo: a third down, twice."""
-    s = _Shot(sr, rng, 1.9)
+    s = Shot(sr, rng, 1.9)
     for at in (0.0, 0.95):
         s.tone(740 * p, 0.17, at, 0.8, 0.02, None, ((1, 1.0), (2, 0.1))).tone(587 * p, 0.3, at + 0.27, 0.8, 0.02, None, ((1, 1.0), (2, 0.1)))
     return s.out, -28, 0.55
@@ -436,7 +389,7 @@ def _cuckoo(sr, rng, p):
 
 def _pecker(sr, rng, p):
     """A woodpecker at work."""
-    s = _Shot(sr, rng, 0.8)
+    s = Shot(sr, rng, 0.8)
     for k in range(13):
         s.knock(900 * p, 0.045 * k - 0.0006 * k * k, 0.4 + 0.6 * math.sin(math.pi * (k + 1) / 14), dsp.WOOD, 0.9, 0.08)
     return s.out, -28, 0.5
@@ -444,7 +397,7 @@ def _pecker(sr, rng, p):
 
 def _purr(sr, rng, p):
     """The cat by the fire: in, and out."""
-    s = _Shot(sr, rng, 1.9)
+    s = Shot(sr, rng, 1.9)
     for at, sec, hz, g in ((0.0, 0.8, 27.0, 0.8), (0.92, 0.9, 23.0, 1.0)):
         n = dsp.samples(sec, sr)
         beat = np.maximum(0.0, np.sin(TAU * hz * p * dsp.tvec(n, sr))) ** 3
@@ -455,7 +408,7 @@ def _purr(sr, rng, p):
 
 def _chime(sr, rng, p):
     """The clock on the mantel strikes."""
-    s = _Shot(sr, rng, 2.2)
+    s = Shot(sr, rng, 2.2)
     for k, step in enumerate((1.25, 1.0, 1.125, 0.75)):
         s.knock(D5 * step * p, 0.3 * k, 0.8, dsp.BELL, 0.45, 1.2)
     return s.out, -28, 0.3
@@ -463,7 +416,7 @@ def _chime(sr, rng, p):
 
 def _gull(sr, rng, p):
     """A gull, telling the others."""
-    s = _Shot(sr, rng, 1.3)
+    s = Shot(sr, rng, 1.3)
     for k, (at, sec, top) in enumerate(((0.0, 0.42, 1.0), (0.48, 0.24, 0.94), (0.75, 0.2, 0.9), (0.98, 0.18, 0.86))):
         n = dsp.samples(sec, sr)
         u = np.linspace(0, 1, n)
@@ -475,7 +428,7 @@ def _gull(sr, rng, p):
 
 def _horn(sr, rng, p):
     """A ship says goodbye."""
-    s = _Shot(sr, rng, 1.9)
+    s = Shot(sr, rng, 1.9)
     for hz, g in ((110.0, 0.9), (146.8, 0.7)):
         s.tone(hz * p, 1.7, 0.0, g, 0.12, None, tuple((k, 1.0 / k ** 1.2) for k in range(1, 8)))
     return s.dark(900, 2).out, -26, 0.6

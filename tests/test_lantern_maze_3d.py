@@ -12,8 +12,10 @@ import pytest
 from arcadium.core.progress import DailyChallenge
 from arcadium.engine.canvas import Canvas, Strokes
 from arcadium.games.base import by_id
-from arcadium.games.lantern_maze import art3d, cast3d, effects3d, hud3d, view3d
+from arcadium.games.lantern_maze import art3d, cast3d, effects3d, hud3d, life3d, sound, view3d
 from arcadium.games.lantern_maze import game as lm
+from arcadium.games.lantern_maze.maze import Level, is_dim_floor, place_key
+from arcadium.games.lantern_maze.motion3d import LIMIT, Motion
 
 from .conftest import close_engine
 
@@ -335,9 +337,7 @@ def test_reduced_motion_keeps_the_picture_still(engine):
     try:
         g._read_input = lambda: (0.0, 0.0, 0.0, 0.0)
         g.walk_phase = 1.0
-        g.view.pace = 1.0
-        x, y, ang, bob, height = g.view.stand()
-        assert (x, y, ang, bob, height) == (g.px, g.py, g.ang, 0.0, art3d.EYE)
+        assert g.view.stand() == (g.px, g.py, g.ang, art3d.EYE)
         c = g.crystals[0]
         g.px, g.py = c[0], c[1]
         engine.step(1)
@@ -593,3 +593,531 @@ def test_leaving_a_game_and_starting_another(engine):
     assert kit is first.view.kit and g.view.run == run + 1
     runs = [n[1] for n in kit.ahead._items if n[0] == "floor"]
     assert runs.count(run) == 0 and runs.count(run + 1) == 2, "the first one's floors are gone"
+
+
+# ---------------------------------------------------------------- feel: sound
+def test_the_loops_repeat_without_a_seam():
+    rate = 22050
+    for key, make in sound.loops().items():
+        x = make(rate)
+        step = np.abs(np.diff(x, axis=0)).mean(axis=0).max()
+        assert np.abs(x[0] - x[-1]).max() < step * 5 + 1e-3, key
+        assert x.dtype == np.float32 and 0.3 < np.abs(x).max() <= 0.55 and abs(x.mean()) < 0.01, key
+
+
+def test_every_sound_the_game_asks_for_exists_and_is_clean():
+    import re
+    from pathlib import Path
+
+    places = set(art3d.PLACES)
+    assert places == set(sound.BEDS) == set(sound.BED_LEVEL) == set(sound.FAR) == set(sound.STEPS) == set(life3d.VISITS)
+    asked = {name for what, _least, _most in sound.FAR.values() for name, _v in what} | set(sound.SOON) | set(sound.STEPS.values())
+    for name in ("game.py", "view3d.py", "life3d.py"):
+        asked |= set(re.findall(r'"(lm_\w+)"', (Path(lm.__file__).parent / name).read_text()))
+    assert asked - set(sound.loops()) - {"lm_portal_wash", "lm_black", "lm_white"} == set(sound.SHOTS)
+    for name, recipe in sound.SHOTS.items():
+        signal, loudness, room = recipe(22050, np.random.default_rng(1), 1.0)
+        assert np.isfinite(signal).all() and 0.03 < len(signal) / 22050 < 4.0 and np.abs(signal).max() > 0, name
+        assert -40.0 < loudness < 0.0 and 0.0 <= room <= 1.0, name
+
+
+class _Ears:
+    """Records what the game asks the audio and the gamepad for."""
+
+    def __init__(self, g, monkeypatch):
+        self.loops, self.plays, self.rumbles = {}, [], []
+        monkeypatch.setattr(g.app.audio, "loop", lambda key, make, volume, pan=0.0: self.loops.__setitem__(key, (volume, pan)))
+        monkeypatch.setattr(g.app.audio, "play", lambda name, volume=1.0, pitch=1.0, pan=0.0, cooldown=0.0:
+                            self.plays.append((name, volume, pitch, pan)))
+        monkeypatch.setattr(g.input, "rumble", lambda low, high, ms: self.rumbles.append((low, high, ms)))
+
+    def named(self, name):
+        return [p for p in self.plays if p[0] == name]
+
+    def clear(self):
+        self.loops, self.plays, self.rumbles = {}, [], []
+
+
+def _classic(app, floor=1, mode="Explorer", seed=5):
+    _launch(app, mode, seed)
+    g = app.current_game
+    if floor > 1:
+        g.floor = floor - 1
+        g._new_floor()
+    g.started = True
+    return g
+
+
+def _pass(g, seconds, move=0.0, turn=0.0):
+    g._read_input = lambda: (turn, move, 0.0, 0.0)
+    for _ in range(round(seconds * 60)):
+        g.update(1 / 60)
+
+
+def _hall(g, least=5):
+    """Stand at one end of the longest straight way on the floor, looking down it."""
+    lv, best = g.level, (0,)
+    for y in range(1, lv.gh - 1):
+        for x in range(1, lv.gw - 1):
+            for dx, dy in life3d.SIDES:
+                n = 0
+                while lv.open(x + dx * n, y + dy * n):
+                    n += 1
+                if n > best[0]:
+                    best = (n, x, y, dx, dy)
+    n, x, y, dx, dy = best
+    assert n >= least
+    g.px, g.py, g.ang = x + 0.5, y + 0.5, math.atan2(dy, dx)
+    return n
+
+
+def test_a_foot_lands_twice_in_a_stride_on_the_ground_that_is_there(app, monkeypatch):
+    for floor, step in ((1, "lm_step_stone"), (2, "lm_step_brick"), (3, "lm_step_earth"), (4, "lm_step_water"), (16, "lm_step_rock")):
+        g = _classic(app, floor)
+        _hall(g)
+        g.crystals.clear()
+        ears = _Ears(g, monkeypatch)
+        walked = g.walked
+        _pass(g, 1.2, move=1.0)
+        steps = ears.named(step)
+        assert abs(len(steps) - (g.walked - walked) * lm.STRIDE / math.pi) <= 1.0 and len(steps) >= 2, floor
+        assert all(a[3] * b[3] < 0 for a, b in zip(steps[:-1], steps[1:], strict=True)), "right, left, right"
+        assert steps[-1][1] > 0.6 and not ears.rumbles, "a step is not a knock"
+        ears.clear()
+        _pass(g, 1.0)
+        ears.clear()
+        _pass(g, 1.0)
+        assert not ears.named(step), "standing is quiet"
+        app.back_to_hub()
+
+
+def test_a_wall_is_met_once_however_long_you_lean_on_it(app, monkeypatch):
+    g = _classic(app)
+    (x, y), lv = g.level.start, g.level
+    dx, dy = next(d for d in life3d.SIDES if not lv.open(x + d[0], y + d[1]))
+    g.px, g.py, g.ang = x + 0.5, y + 0.5, math.atan2(dy, dx)
+    g.crystals.clear()
+    ears = _Ears(g, monkeypatch)
+    _pass(g, 2.0, move=1.0)
+    assert len(ears.named("lm_bump")) == 1 and ears.rumbles == [lm.RUMBLE["bump"]]
+    _pass(g, 0.5, move=-1.0)
+    _pass(g, 0.5, move=1.0)
+    assert len(ears.named("lm_bump")) == 2
+
+
+def test_the_call_climbs_a_scale_and_the_top_of_the_chord_is_ahead(app, monkeypatch):
+    pitches = [sound.called(k / 100) for k in range(101)]
+    assert pitches == sorted(pitches) and len(set(pitches)) == len(sound.SCALE) and pitches[0] == 1.0
+    assert [sound.chained(n) for n in range(9)] == sorted(sound.chained(n) for n in range(9)) and sound.chained(1) == 1.0 and sound.chained(99) == 2.0
+    g = _classic(app)
+    ears = _Ears(g, monkeypatch)
+    ex, ey = g.level.exit_pos()
+    g.px, g.py = ex - 2.0, ey
+    for g.ang, ahead in ((0.0, True), (math.pi, False)):
+        ears.clear()
+        g._exit_cue(0.0)
+        g._sounds(1 / 60)
+        assert ears.loops["lm_ring"][0] > 0.1 and ("lm_gleam" in ears.loops) == ahead
+    g.px = ex - sound.RING_RANGE - 0.5
+    ears.clear()
+    g._exit_cue(0.0)
+    g._sounds(1 / 60)
+    assert "lm_ring" not in ears.loops
+
+
+def test_a_place_fades_into_the_next_and_there_is_always_room_for_every_loop(app, monkeypatch):
+    from arcadium.core.audio import LOOP_CHANNELS
+
+    g = _classic(app)
+    ears = _Ears(g, monkeypatch)
+    _pass(g, 2.0)
+    assert ears.loops["lm_air_crypt"][0] == pytest.approx(sound.BED_LEVEL["crypt"])
+    g._new_floor()
+    ex, ey = g.level.exit_pos()
+    g.px, g.py, g.ang, g.fuel = ex - 1.0, ey, 0.0, 21.9
+    ears.clear()
+    g._exit_cue(0.0)
+    g._sounds(0.3)
+    assert set(ears.loops) == {"lm_air_crypt", "lm_air_cellars", "lm_burn", "lm_gutter", "lm_ring", "lm_gleam"} and len(ears.loops) <= LOOP_CHANNELS
+    for _ in range(20):
+        g._sounds(0.1)
+    ears.clear()
+    g._sounds(0.1)
+    assert "lm_air_crypt" not in ears.loops and ears.loops["lm_air_cellars"][0] == pytest.approx(sound.BED_LEVEL["cellars"])
+
+
+def test_far_sounds_keep_their_own_time_and_chance(app, monkeypatch):
+    g = _classic(app)
+    ears = _Ears(g, monkeypatch)
+    state = random.getstate()
+    for _ in range(60 * 60):
+        g._sounds(1 / 60)
+    assert {p[0] for p in ears.plays} <= {n for n, _v in sound.FAR["crypt"][0]} and 3 <= len(ears.plays) <= 10
+    assert random.getstate() == state, "the mazes' chance is left alone"
+
+
+def test_the_flame_is_heard_to_run_low_and_go_out(app, monkeypatch):
+    g = _classic(app)
+    ears = _Ears(g, monkeypatch)
+    g.crystals.clear()
+    g.fuel = 18.5
+    _pass(g, 3.0)
+    assert len(ears.named("lm_low")) == 1 and lm.RUMBLE["heart"] in ears.rumbles and ears.loops["lm_gutter"][0] > 0.1
+    assert len(ears.named("heartbeat")) == ears.rumbles.count(lm.RUMBLE["heart"])
+    g.fuel = 60.0
+    _pass(g, 0.1)
+    g.fuel = 17.0
+    _pass(g, 0.1)
+    assert len(ears.named("lm_low")) == 2, "and again, the next time"
+    g.fuel = 0.001
+    _pass(g, 1.0)
+    assert g.state == "dying" and len(ears.named("lm_out")) == 1 and not ears.named("lm_dark") and lm.RUMBLE["out"] in ears.rumbles
+    _pass(g, 1.0)
+    assert g.over and len(ears.named("lm_dark")) == 1
+    ears.clear()
+    _pass(g, 0.2)
+    assert not {"lm_burn", "lm_gutter"} & set(ears.loops), "nothing burns any more"
+
+
+def test_a_crystal_rings_higher_in_a_chain_and_then_fills_the_lantern(app, monkeypatch):
+    g = _classic(app)
+    ears = _Ears(g, monkeypatch)
+    for kind, name in ((0, "lm_crystal"), (1, "lm_cluster"), (0, "lm_crystal")):
+        g.crystals.insert(0, [g.px, g.py, kind])
+        g._collect(g.crystals[0])
+        assert ears.plays[-1][0] == name
+    rung = [p[2] for p in ears.plays if p[0] in ("lm_crystal", "lm_cluster")]
+    assert rung == sorted(set(rung)) and ears.rumbles == [lm.RUMBLE["crystal"], lm.RUMBLE["cluster"], lm.RUMBLE["crystal"]]
+    _pass(g, 0.2)
+    assert len(ears.named("lm_fill")) == 3
+
+
+def test_a_sound_comes_from_where_it_is(app, monkeypatch):
+    g = _classic(app)
+    ears = _Ears(g, monkeypatch)
+    g.ang = 0.0                                             # looking along x: y is to the right
+    g.hear("lm_plink", 1.0, at=(g.px, g.py + 2.0))
+    g.hear("lm_plink", 1.0, at=(g.px, g.py - 6.0))
+    g.hear("lm_plink", 1.0, at=(g.px, g.py))
+    near, far, here = ears.plays
+    assert near[3] > 0.7 and far[3] < -0.7 and here[3] == 0.0 and here[1] == 1.0 > near[1] > far[1] > 0.05
+
+
+# ---------------------------------------------------------------- feel: motion
+def test_the_lantern_swings_and_settles_at_any_frame_rate():
+    ends = []
+    for dt in (1 / 240, 1 / 60, 1 / 20):
+        m, v, ang, swings, sways = Motion(), 0.0, 0.0, [], []
+        for i in range(round(4.0 / dt)):
+            t = i * dt
+            v += ((3.0 if t < 1.0 else 0.0) - v) * (1.0 - math.exp(-11.0 * dt))
+            ang += (math.pi / 0.2 * dt) if 2.0 <= t < 2.2 else 0.0
+            m.update(dt, ang, v, 0.0)
+            swings.append(m.swing)
+            sways.append(m.sway)
+            assert math.hypot(m.swing, m.sway) <= LIMIT + 1e-6
+        k = round(1.0 / dt)
+        assert min(swings[:k]) < -0.1, "it hangs back as you set off"
+        assert max(swings[k:2 * k]) > 0.1, "and goes on when you stop"
+        assert max(np.abs(sways[2 * k:3 * k])) > 0.3 and abs(sways[-1]) < 0.12, "a quick turn flings it out"
+        ends.append((min(swings[:k]), max(np.abs(sways[2 * k:3 * k]))))
+        m.still()
+        assert m.swing == m.sway == 0.0 and not m.hand(0.0)[0] and m.hang(1.0) == (0.0, 0.0, 0.0, 0.0)
+    assert np.ptp(np.array(ends), axis=0).max() < 0.12
+
+
+def test_a_walk_lifts_the_eye_by_a_little_and_never_more():
+    m, phase = Motion(), 0.0
+    ups = []
+    for _ in range(600):
+        foot = int(phase / math.pi)
+        phase += 3.0 / 60 * lm.STRIDE
+        if int(phase / math.pi) != foot:
+            m.step(foot % 2, 1.0)
+        m.update(1 / 60, 0.0, 3.0, 0.0)
+        ahead, right, up = m.eye(phase, 0.0)
+        assert max(abs(ahead), abs(right), abs(up)) < 0.03
+        ups.append((up, abs(math.sin(phase))))
+    low = [u for u, k in ups[60:] if k < 0.15]
+    high = [u for u, k in ups[60:] if k > 0.98]
+    assert max(low) < min(high), "lowest as the foot lands"
+    for kick in (lambda: m.bump(1.0, 1.0, 0.0), m.land, lambda: m.lift(1.4)):
+        kick()
+        for _ in range(60):
+            m.update(1 / 60, 0.0, 0.0, 0.0)
+            assert max(map(abs, m.eye(0.0, 0.0))) < 0.05 and max(map(abs, m.hand(0.0))) < 0.1
+
+
+def test_the_oil_stays_level_in_a_leaning_tank():
+    lamp = cast3d.Lantern()
+    for swing, sway in ((0.3, 0.0), (0.0, -0.4), (0.2, 0.3)):
+        _m, _mat, at, _t = next(p for p in lamp.pose(0.6, swing=swing, sway=sway) if p[0] is lamp.fill)
+        top = lamp.fill.positions[lamp.fill.positions[:, 1] > 0.999]
+        y = (np.c_[top, np.ones(len(top))] @ at.T)[:, 1]
+        leaning = 2 * 0.049 * math.sin(math.hypot(swing, sway))
+        assert np.ptp(y) < 0.2 * leaning, "its surface, against a tank that leans that much"
+    glow = [p for p in lamp.pose(0.0, lit=0.0, ember=0.7) if p[0] is lamp.tip]
+    assert len(glow) == 1 and not [p for p in lamp.pose(0.0) if p[0] is lamp.tip]
+
+
+def test_the_light_swings_with_the_flame(engine):
+    g = _open(engine, seed=8)
+    _pass_view(engine, g, 1.2)
+    v, r = g.view, g.view.r
+    at = []
+    for v.motion.sway in (-0.4, 0.4):
+        v.motion.v_sway = 0.0
+        engine.step(1, 1e-4)
+        lamps = [light for light in r.lights if light.shadows]
+        assert lamps and lamps[0].position == pytest.approx(v.flame, abs=1e-4)
+        at.append(np.array(v.flame))
+    assert 0.1 < np.linalg.norm(at[1] - at[0]) < 0.2
+
+
+def _pass_view(app, g, seconds, move=0.0):
+    g._read_input = lambda: (0.0, move, 0.0, 0.0)
+    app.step(round(seconds * 60), 1 / 60)
+
+
+def test_the_lantern_is_lit_as_the_first_floor_opens(engine):
+    g = _open(engine, seed=8)
+    g.awake = 0.0
+    k = []
+    for _ in range(12):
+        engine.step(1, STEP * 2)
+        k.append(g.view._burning())
+    assert k[0] < 0.3 and k[-1] == 1.0
+    g._new_floor()
+    engine.step(1)
+    assert g.view._burning() == 1.0, "and stays lit"
+
+
+def test_a_crystal_wakes_as_you_come_near(engine):
+    g = _open(engine, seed=8)
+    c = g.crystals[0]
+    far = _stand(g, (int(c[0]), int(c[1])), 5)
+    assert far >= 2
+    key, a = (c[0], c[1]), g.ang
+    _pass_view(engine, g, 0.5)
+    asleep = g.view.awake[key][0]
+    g.px, g.py = c[0] - 1.0 * math.cos(a), c[1] - 1.0 * math.sin(a)
+    _pass_view(engine, g, 1.0)
+    wake, turned = g.view.awake[key]
+    assert wake > 0.9 > asleep and turned > 1.0
+    gems = cast3d.Crystals()
+    assert gems.pose(0, wake=1.0)[0][3][0] > 1.3 and gems.pose(0)[0][3] is None
+
+
+def test_the_portal_breathes_as_it_calls(engine):
+    g = _open(engine, seed=8)
+    _stand(g, g.level.exit, 2)
+    g.crystals.clear()
+    engine.step(2, 1 / 60)
+    v = g.view
+    g.hum_t, v.pulse = 0.0, 0.0
+    engine.step(1, 1 / 60)
+    assert v.pulse > 0.9
+    loud = max(light.intensity for light in v.r.lights if light.color == cast3d.PORTAL)
+    g.hum_t = 9.0
+    _pass_view(engine, g, 1.5)
+    assert v.pulse < 0.05 and max(light.intensity for light in v.r.lights if light.color == cast3d.PORTAL) < loud
+    t = v.portal_t
+    _pass_view(engine, g, 1.0)
+    near = v.portal_t - t
+    g.px, g.py = g.level.start_pos()
+    t = v.portal_t
+    _pass_view(engine, g, 1.0)
+    assert near > 1.2 * (v.portal_t - t), "its rings go faster with somebody by"
+
+
+# ---------------------------------------------------------------- feel: who else is there
+def _long_level(floor, least=6, seeds=60):
+    """A floor with a straight way of at least ``least`` cells, and where that begins: (level, x, y, ang)."""
+    class Spot:
+        pass
+
+    for seed in range(seeds):
+        g = Spot()
+        g.level = Level(floor, random.Random(seed))
+        try:
+            _hall(g, least)
+        except AssertionError:
+            continue
+        yield g.level, g.px, g.py, g.ang
+
+
+def test_a_mouse_keeps_to_the_wall_and_is_gone():
+    CELL, seen = art3d.CELL, 0
+    for level, x, y, ang in _long_level(2):
+        life = life3d.Life(seen)
+        if life.visit("mouse", level, x, y, ang) is None:
+            continue
+        seen += 1
+        was = life.mouse["at"].copy()
+        for _ in range(60 * 12):
+            life.update(1 / 60, "cellars", level, x, y, ang, (0, 0, 0), 0.0)
+            life.next = 9.0
+            if life.mouse is None:
+                break
+            at = life.mouse["at"]
+            assert level.open(int(at[0] / CELL), int(at[2] / CELL)), "never into a wall"
+            assert np.linalg.norm(at - was) < 0.2, "and never in a jump"
+            was = at.copy()
+        assert life.mouse is None
+    assert seen > 10
+
+
+def test_bats_need_room_and_come_overhead():
+    beasts, seen = life3d.Beasts(), 0
+    for level, x, y, ang in _long_level(16, 7):
+        life = life3d.Life(seen)
+        assert life.visit("bats", level, x, y, ang)
+        n = len(life.bats)
+        assert 5 <= n <= 7 and life.visit("bats", level, x, y, ang) is None, "one flock at a time"
+        closest = 9.0
+        for _ in range(60 * 8):
+            life.update(1 / 60, "deep", level, x, y, ang, (0, 0, 0), 0.0)
+            life.next = 9.0
+            for _part, _mat, mats, tints in life.flock(beasts)[:1]:
+                assert (mats[:, 1, 3] > art3d.EYE - 0.03).all() and (mats[:, 1, 3] < 2.75).all(), "over your head, under the rock"
+                closest = min(closest, np.hypot(mats[:, 0, 3] - x * art3d.CELL, mats[:, 2, 3] - y * art3d.CELL).min())
+                assert (tints[:, 3] <= 1.0).all()
+        assert closest < 1.5 and not life.bats
+        seen += 1
+        if seen >= 6:
+            break
+    assert seen
+    level = Level(1, random.Random(5))
+    x, y = level.start_pos()
+    assert life3d.Life(1).visit("bats", level, x, y, level.start_angle() + math.pi) is None, "none out of a wall"
+
+
+def test_a_moth_comes_to_a_lamp_that_keeps_still():
+    level = Level(1, random.Random(5))
+    x, y = level.start_pos()
+    life, flame = life3d.Life(3), np.array([x * art3d.CELL, 1.4, y * art3d.CELL])
+    go = lambda seconds, pace: [life.update(1 / 60, "crypt", level, x, y, 0.0, flame, pace) for _ in range(round(seconds * 60))]  # noqa: E731
+    life.visit("moth", level, x, y, 0.0)
+    life.next = 99.0
+    go(3.0, 0.0)
+    assert life.moth[1] == 1.0 and np.linalg.norm(life.moth[2] - flame) < 0.5
+    go(1.0, 1.0)
+    assert life.moth[1] < 0.1 and np.linalg.norm(life.moth[2] - flame) > 0.8, "it can't keep up"
+    go(3.0, 0.0)
+    assert life.moth[1] == 1.0, "and finds you again"
+    go(20.0, 0.0)
+    assert life.moth is None
+
+
+def test_nobody_down_there_shines():
+    """Every light belongs to the lantern, a crystal or the portal, so none of these may look like one."""
+    from arcadium.engine.material import Material
+
+    mats = [m for m in vars(life3d.Beasts()).values() if isinstance(m, Material)]
+    assert len(mats) >= 7 and all(max(m.emissive) == 0 for m in mats)
+
+
+def test_each_place_has_its_own_life(engine):
+    g = _open(engine, seed=8, floor=3)
+    _pass_view(engine, g, 0.2)
+    v = g.view
+    assert v.place.key == "roots" and len(v.life.leaves.alive) > 4
+    v.life.visit("moth", g.level, g.px, g.py, g.ang)
+    g._new_floor()
+    _pass_view(engine, g, 0.1)
+    assert v.place.key == "cisterns" and v.life.moth is None and not len(v.life.leaves.alive), "nobody has followed you"
+
+
+def test_water_answers_steps_and_drops(engine, monkeypatch):
+    g = _open(engine, seed=8, floor=4)
+    v, fx = g.view, g.view.fx3d
+    ears = _Ears(g, monkeypatch)
+    dry = sorted(v.halls.dry)
+    assert dry and all(g.level.open(*c) for c in dry) and g.level.exit not in dry
+    g.crystals.clear()
+    for stone in (True, False):
+        cell = next(c for c in ((x, y) for y in range(g.level.gh) for x in range(g.level.gw)) if g.level.open(*c) and (c in v.halls.dry) == stone and c != g.level.exit)
+        g.px, g.py = cell[0] + 0.5, cell[1] + 0.5
+        fx.rings, v.drip_t = [], 99.0
+        ears.clear()
+        g._footfall(0, 1.0)
+        assert ears.plays[0][0] == ("lm_step_wet" if stone else "lm_step_water") and len(fx.rings) == (0 if stone else 1)
+    fx.rings = []
+    fx.drip(g.px * art3d.CELL, g.py * art3d.CELL)
+    _pass_view(engine, g, 1.0)
+    assert len(ears.named("lm_plink")) == 1 and len(fx.rings) == 2 and not fx.drops
+    _pass_view(engine, g, 1.6)
+    assert not fx.rings
+
+
+def test_moments_leave_something_behind_and_it_clears(engine):
+    g = _open(engine, seed=8)
+    v, fx = g.view, g.view.fx3d
+    _pass_view(engine, g, 0.2)
+    v.life.next = 99.0
+    g.fwd_v = 3.0
+    g._bump(1.0)
+    assert len(fx.grit.alive) > 5 and abs(v.motion.knock.velocity).max() > 0
+    fx.trickle(g.px * art3d.CELL, g.py * art3d.CELL)
+    _pass_view(engine, g, 0.5)
+    assert len(fx.grit.alive) > 15 and len(fx.haze.alive) > 3
+    _pass_view(engine, g, 4.0)
+    assert not len(fx.grit.alive) and not len(fx.haze.alive) and not fx.trickles
+    g.crystals.clear()
+    g.fuel = 9.0
+    _pass_view(engine, g, 1.0)
+    assert len(fx.haze.alive) > 3, "a flame short of oil smokes"
+    g.fuel = 0.001
+    _pass_view(engine, g, 0.6)
+    assert g.state == "dying" and v.motion.shaken > 0.5
+    _pass_view(engine, g, 0.5)
+    assert v.motion.shaken == 0.0
+
+
+def test_the_portal_takes_you_and_what_is_loose(engine, monkeypatch):
+    g = _open(engine, seed=8)
+    ears = _Ears(g, monkeypatch)
+    fx = g.view.fx3d
+    _into_the_portal(g)
+    engine.step(2, 1 / 60)
+    assert g.state == "cleared" and len(ears.named("lm_through")) == 1 and lm.RUMBLE["portal"] in ears.rumbles
+    ex, ey = g.level.exit_pos()
+    middle = np.array([ex * art3d.CELL, cast3d.CORE_Y, ey * art3d.CELL])
+    far = np.linalg.norm(fx.rise.pos[fx.rise.alive] - middle, axis=1)
+    engine.step(12, 1 / 60)
+    assert len(far) > 20 and np.median(np.linalg.norm(fx.rise.pos[fx.rise.alive] - middle, axis=1)) < np.median(far)
+    while g.floor == 1:
+        engine.step(1, 1 / 60)
+    engine.step(1, 1 / 60)
+    assert len(ears.named("lm_arrive")) == 1 and ears.rumbles[-1] == lm.RUMBLE["arrive"]
+    assert len(fx.rise.alive) > 15 and g.view.motion.sink.velocity < 0, "some of the light comes along, and you land"
+
+
+def test_reduced_motion_keeps_the_place_still_but_not_silent(engine, monkeypatch):
+    g = _open(engine, seed=8, floor=3)
+    engine.settings["reduced_motion"] = True
+    try:
+        ears = _Ears(g, monkeypatch)
+        v = g.view
+        v.fx3d.clear()
+        v.life.clear()
+        _hall(g, 3)
+        g.crystals.clear()
+        rings = v.portal_t
+        _pass_view(engine, g, 0.8, move=1.0)
+        m = v.motion
+        assert (m.swing, m.sway, m.v_swing, m.shaken) == (0.0, 0.0, 0.0, 0.0) and v.portal_t == rings
+        assert not len(v.life.leaves.alive) and v.life.moth is None and not len(v.fx3d.haze.alive)
+        g._bump(1.0)
+        g._turn_round()
+        assert not len(v.fx3d.grit.alive)
+        assert ears.named("lm_step_earth") and ears.named("lm_bump") and ears.named("lm_swish") and "lm_air_roots" in ears.loops
+        assert v._burning() == 1.0
+    finally:
+        engine.settings["reduced_motion"] = False
+
+
+def test_places_are_named_the_same_for_the_eye_and_the_ear():
+    for floor in range(1, 41):
+        key = place_key(floor, is_dim_floor(floor))
+        assert art3d.place_for(floor, is_dim_floor(floor)).key == key and sound.air(key) in sound.loops()

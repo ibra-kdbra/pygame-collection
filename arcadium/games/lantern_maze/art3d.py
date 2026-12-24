@@ -24,6 +24,7 @@ from ...engine.material import Material
 from ...engine.renderer3d import Camera, PointLight
 from . import cast3d, props3d
 from . import stone3d as st
+from .maze import place_key
 
 CELL, HALF = st.CELL, st.HALF
 EYE = 1.62
@@ -82,12 +83,9 @@ PLACES = {p.key: p for p in (
           {"slate": (142, 152, 180), "ochre": (190, 156, 128), "calcite": (222, 214, 198)},
           props=(("stumps", 0.18), ("spires", 0.18)), air=0.075, dust=0.04),
 )}
-_CYCLE = ("crypt", "cellars", "roots", "cisterns")
-
-
 def place_for(floor: int, dim: bool = False) -> Place:
-    """The place a floor is in: four that take turns, as the walls' kinds do, and the Deep for the dark floors."""
-    return PLACES["deep" if dim else _CYCLE[(floor - 1) % 4]]
+    """The place a floor is in (see ``maze.place_key``)."""
+    return PLACES[place_key(floor, dim)]
 
 
 # ---------------------------------------------------------------------------- pieces and surfaces
@@ -229,6 +227,7 @@ class Halls:
         self.rng = np.random.default_rng(zlib.crc32(np.array(level.grid, np.uint8).tobytes()))
         self._rows: dict = {}
         self.wall_props = 0
+        self.dry: set = set()                                      # where the floor stands clear of the water
         with kit.lock:
             self._build()
         self.batches = []
@@ -272,6 +271,7 @@ class Halls:
             name, surface = p.floor
             if name == "sunk" and (cx, cy) != self.level.exit and rng.random() < 0.38:
                 name = "stepping"
+                self.dry.add((cx, cy))
             self._piece(name, surface, at @ quarter(), (me,), rng.uniform(0.9, 1.0))
             if p.water:
                 self._add(self.kit.piece("water"), self.kit.surface("water", p), at, (me,))
@@ -458,13 +458,14 @@ def drawn_in(level, x: float, y: float, ang: float) -> float:
     return 1.0
 
 
-def carry(x: float, y: float, ang: float, bob: float = 0.0, back: float = 0.0):
+def carry(x: float, y: float, ang: float, bob: float = 0.0, back: float = 0.0, off: tuple = (0.0, 0.0, 0.0), swing: float = 0.0, sway: float = 0.0):
     """Where the lantern is held: a matrix for ``Lantern.pose``, and the flame's place. ``back`` draws it in (0 to 1),
-    away from a wall that is close (see ``drawn_in``)."""
-    hx, hy, hz = _hold(back)
+    away from a wall that is close (see ``drawn_in``); the hand may be a little ``off`` its place (right, up, back),
+    and the lantern out of true (``swing``, ``sway``, as in ``Lantern.pose``)."""
+    hx, hy, hz = (a + b for a, b in zip(_hold(back), off, strict=True))
     m = m3.translate(x * CELL, EYE + bob * 0.6, y * CELL) @ m3.rotate_y(-ang - math.pi / 2) @ m3.translate(hx, hy, hz) @ m3.rotate_y(0.16) @ m3.scale(SMALL)
     fx, fy, fz = cast3d.FLAME_AT
-    at = m @ np.array([fx, fy, fz, 1.0], F32)
+    at = m @ m3.rotate_x(swing) @ m3.rotate_z(sway) @ np.array([fx, fy, fz, 1.0], F32)
     return m, tuple(float(v) for v in at[:3])
 
 
