@@ -92,8 +92,8 @@ def test_limbs_keep_their_lengths_and_pieces_reach_between_two_points():
 
 
 def test_a_poltergeist_throws_what_it_holds_up(app):
-    random.seed(3)
     app.launch(by_id("spectre_hunter"), "Story")
+    random.seed(3)                                                    # a launch shuffles, so only now
     g = app.current_game
     g.begin_stage(2)
     g.started = True
