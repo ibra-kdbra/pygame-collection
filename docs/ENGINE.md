@@ -429,6 +429,16 @@ Progress is recorded below as each phase lands.
   - `engine/painting.py`: noise that never repeats, soft steps and blends, and clouds with light in them, for pictures painted with numbers (moved here from Marble Garden).
 
   Tests: `tests/test_skyline_stack_art.py`.
+- **Skyline Stack, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/skyline-stack.md](remakes/skyline-stack.md#phase-2-rebuild)). The classic window keeps its own drawing, and both share the game logic.
+  - `games/skyline_stack/world3d.py` is everything round the tower as one long climb: one number, how many floors up the player's eye is, decides the light, the haze, what is there and how far the city has fallen away. Going up and coming back down are the same thing.
+  - `view3d.py` is the scene: the floors, the slab in the air, what falls, and the camera. Floors that have stood for a second are joined, eight to a piece. `effects3d.py` holds the glass, dust, gold and rubble, and `hud3d.py` a first HUD.
+  - The city is painted while the game waits for it, the clouds and the Earth while the first floors go up, all on a background thread.
+  - The game tells the scene of moments (`SkylineStack._tell`).
+  - New in the engine:
+    - `Material.soft`: see-through surfaces fade out where they meet something solid, instead of being cut off there in a hard line (clouds, mist, dust);
+    - the noise that the painted pictures are made of (`painting.rough`, `procedural.value_noise`) is worked out in strips, several times faster and with the same result.
+
+  Tests: `tests/test_skyline_stack_3d.py`, `tests/test_skyline_stack_art.py`, `tests/test_engine_3d.py`. Screenshots of the moments: `python tools/skyline_stack_shots.py`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

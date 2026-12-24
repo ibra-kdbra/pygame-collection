@@ -72,34 +72,56 @@ def _wall(side: str, w: float, d: float, back: float, u0: float, u1: float, y0: 
     return [p(u0, y0), p(u1, y0), p(u1, y1), p(u0, y1)], n
 
 
-def _slab(w: float, d: float, y0: float, y1: float, sides=tuple(SIDES), under: bool = True) -> list:
+def _slab(q: Quads, w: float, d: float, y0: float, y1: float, sides=tuple(SIDES), under: bool = True) -> None:
     """The four sides and the underside of a flat block."""
-    out = []
     for s in sides:
         long = d if SIDES[s][0] == 0 else w
         c, n = _wall(s, w, d, 0.0, 0.0, long, y0, y1)
-        out.append(_quad(c, [(0, 1), (long, 1), (long, 0), (0, 0)], n))
+        q.add(c, n, [(0, 1), (long, 1), (long, 0), (0, 0)])
     if under:
-        out.append(_quad([(-w / 2, y0, -d / 2), (w / 2, y0, -d / 2), (w / 2, y0, d / 2), (-w / 2, y0, d / 2)], [(0, 0), (w, 0), (w, d), (0, d)], (0, -1, 0)))
-    return out
+        q.add([(-w / 2, y0, -d / 2), (w / 2, y0, -d / 2), (w / 2, y0, d / 2), (-w / 2, y0, d / 2)], (0, -1, 0), [(0, 0), (w, 0), (w, d), (0, d)])
 
 
-def _frame(w: float, d: float, y: float, wide: float, low: float) -> list:
-    """The border round a roof: its top, and the step down to what lies inside."""
+def _border(q: Quads, w: float, d: float, y: float, wide: float) -> None:
+    """The border round a roof, seen from above."""
     x, z, i, j = w / 2, d / 2, max(w / 2 - wide, 0.0), max(d / 2 - wide, 0.0)
-    flat = lambda a, b, c, e: _quad([(a, y, e), (c, y, e), (c, y, b), (a, y, b)], [(0, 1), (1, 1), (1, 0), (0, 0)], (0, 1, 0))  # noqa: E731
-    out = [flat(-x, j, x, z), flat(-x, -z, x, -j), flat(-x, -j, -i, j), flat(i, -j, x, j)]
-    if low and i and j:
-        for s, back in (("+x", w - wide), ("-x", w - wide), ("+z", d - wide), ("-z", d - wide)):           # seen from inside
-            c, n = _wall(s, w, d, back, *((wide, d - wide) if SIDES[s][0] == 0 else (wide, w - wide)), y - low, y)
-            out.append(_quad(c, [(0, 1), (1, 1), (1, 0), (0, 0)], n))
-    return out
+    q.add([[(a, y, e), (c, y, e), (c, y, b), (a, y, b)] for a, b, c, e in ((-x, j, x, z), (-x, -z, x, -j), (-x, -j, -i, j), (i, -j, x, j))], (0, 1, 0))
+
+
+class Quads:
+    """Flat four-cornered pieces, gathered and then joined in one go: a floor is made while the game runs."""
+
+    FLAT = F32([(0, 1), (1, 1), (1, 0), (0, 0)])
+
+    def __init__(self):
+        self.corners, self.uvs, self.normals = [], [], []
+
+    def add(self, corners, normal, uv=FLAT) -> None:
+        """One quad (4 x 3) or many (N x 4 x 3) that face the same way, or each its own way (N x 3)."""
+        c = np.asarray(corners, F32).reshape(-1, 4, 3)
+        self.corners.append(c)
+        self.uvs.append(np.broadcast_to(np.asarray(uv, F32), (len(c), 4, 2)))
+        self.normals.append(np.broadcast_to(np.asarray(normal, F32).reshape(-1, 1, 3), (len(c), 4, 3)))
+
+    def block(self, w: float, h: float, d: float, at) -> None:
+        """An upright post round ``at``: its four sides."""
+        x, y, z = w / 2, h / 2, d / 2
+        self.add(F32([[(x, -y, z), (x, -y, -z), (x, y, -z), (x, y, z)], [(-x, -y, -z), (-x, -y, z), (-x, y, z), (-x, y, -z)],
+                      [(-x, -y, z), (x, -y, z), (x, y, z), (-x, y, z)], [(x, -y, -z), (-x, -y, -z), (-x, y, -z), (x, y, -z)]]) + F32(at),
+                 [(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)])
+
+    def mesh(self):
+        if not self.corners:
+            return None
+        pos = np.concatenate(self.corners).reshape(-1, 3)
+        idx = np.arange(0, len(pos), 4, dtype=np.uint32)[:, None] + np.uint32([0, 1, 2, 0, 2, 3])
+        return mesh.MeshData(pos, np.concatenate(self.normals).reshape(-1, 3), np.concatenate(self.uvs).reshape(-1, 2), idx)
 
 
 def storey(plan: Plan) -> dict:
     """The meshes of one floor (``PARTS``), standing on y = 0 round its own middle."""
     w, d = plan.w, plan.d
-    out = {k: [] for k in PARTS}
+    out = {k: Quads() for k in PARTS}
     top = SLAB_H - LEDGE
     rng = np.random.default_rng(plan.seed)
     row, shift = int(rng.integers(sf.ROOMS[1])), int(rng.integers(sf.ROOMS[0]))
@@ -117,26 +139,25 @@ def storey(plan: Plan) -> dict:
             a, b = 1 - a, 1 - b
         r = (row + (3 if axis else 0)) % sf.ROOMS[1]
         v0, v1 = (r + 1 - 0.004) / sf.ROOMS[1], (r + 0.004) / sf.ROOMS[1]
-        out["glass"].append(_quad(c, [(a, v0), (b, v0), (b, v1), (a, v1)], n))
+        out["glass"].add(c, n, [(a, v0), (b, v0), (b, v1), (a, v1)])
         # the bars between the windows, out to the edge, and a sturdier one at each corner
-        first = math.ceil((start + 0.07) / sf.BAY)
-        for k in range(first, math.floor((start + long - 0.07) / sf.BAY) + 1):
-            u, thick = k * sf.BAY - start, 0.016 if k % 2 else 0.026
-            out["frame"] += _bar(s, w, d, u, thick, FOOT, top - STRIP, SET_BACK, 0.008)
+        k = np.arange(math.ceil((start + 0.07) / sf.BAY), math.floor((start + long - 0.07) / sf.BAY) + 1)
+        if len(k):
+            _bars(out["frame"], s, w, d, k * sf.BAY - start, np.where(k % 2, 0.016, 0.026), FOOT, top - STRIP, SET_BACK, 0.008)
         c, n = _wall(s, w, d, 0.004, 0.004, long - 0.004, top - STRIP, top)
-        out["light"].append(_quad(c, [(0, 1), (1, 1), (1, 0), (0, 0)], n))
+        out["light"].add(c, n)
         c, n = _wall(s, w, d, SET_BACK, SET_BACK, long - SET_BACK, FOOT + 0.16, FOOT + 0.168)     # a rail across the glass
-        out["frame"].append(_quad([tuple(p) for p in np.asarray(c) + np.asarray(n) * 0.006], [(0, 1), (1, 1), (1, 0), (0, 0)], n))
+        out["frame"].add(np.asarray(c) + np.asarray(n) * 0.006, n)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            out["frame"].append(mesh.box(0.05, top - STRIP - FOOT, 0.05).transformed(m3.translate(sx * (w / 2 - 0.026), (top - STRIP + FOOT) / 2, sz * (d / 2 - 0.026))))
-    out["frame"] += [m.transformed(m3.translate(0, 0, 0)) for m in _slab(w, d, 0.0, FOOT, closed)]
-    out["band"] += _slab(w, d, top, SLAB_H, closed)
-    out["band"] += _frame(w, d, SLAB_H, BORDER, 0.0)
+            out["frame"].block(0.05, top - STRIP - FOOT, 0.05, (sx * (w / 2 - 0.026), (top - STRIP + FOOT) / 2, sz * (d / 2 - 0.026)))
+    _slab(out["frame"], w, d, 0.0, FOOT, closed)
+    _slab(out["band"], w, d, top, SLAB_H, closed)
+    _border(out["band"], w, d, SLAB_H, BORDER)
     i, j = max(w / 2 - BORDER, 0.0), max(d / 2 - BORDER, 0.0)
     if i and j:
         at = lambda x, z: ((x + plan.dx) / 2, (z + plan.dz) / 2)  # noqa: E731
-        out["deck"].append(_quad([(-i, SLAB_H, j), (i, SLAB_H, j), (i, SLAB_H, -j), (-i, SLAB_H, -j)], [at(-i, j), at(i, j), at(i, -j), at(-i, -j)], (0, 1, 0)))
+        out["deck"].add([(-i, SLAB_H, j), (i, SLAB_H, j), (i, SLAB_H, -j), (-i, SLAB_H, -j)], (0, 1, 0), [at(-i, j), at(i, j), at(i, -j), at(-i, -j)])
     for s in plan.cuts:                                                  # a cut runs from the foot to the roof
         axis, sign = SIDES[s]
         long = d if axis == 0 else w
@@ -145,18 +166,21 @@ def storey(plan: Plan) -> dict:
         a, b = start / 4, (start + long) / 4
         if s in ("+x", "-x"):
             a, b = 1 - a, 1 - b
-        out["open"].append(_quad(c, [(a, 1), (b, 1), (b, 0), (a, 0)], n))
-    return {k: mesh.merge(v) for k, v in out.items() if v}
+        out["open"].add(c, n, [(a, 1), (b, 1), (b, 0), (a, 0)])
+    return {k: q.mesh() for k, q in out.items() if q.corners}
 
 
-def _bar(side: str, w: float, d: float, u: float, thick: float, y0: float, y1: float, deep: float, gap: float) -> list:
-    """An upright bar on a wall: its front and its two sides, ``gap`` short of the edge."""
+def _bars(q: Quads, side: str, w: float, d: float, u, thick, y0: float, y1: float, deep: float, gap: float) -> None:
+    """Upright bars on a wall, one at each ``u``: their fronts and their two sides, ``gap`` short of the edge."""
+    one = np.zeros_like(u)
     c, n = _wall(side, w, d, gap, u - thick / 2, u + thick / 2, y0, y1)
-    c, n = np.asarray(c, F32), np.asarray(n, F32)
-    uv = [(0, 1), (1, 1), (1, 0), (0, 0)]
-    along = (c[1] - c[0]) / thick
+    c = np.stack([np.stack([np.broadcast_to(v, u.shape) for v in p], axis=-1) for p in c], axis=1).astype(F32)
+    n = np.asarray(n, F32)
+    along = (c[:, 1] - c[:, 0]) / F32(thick + one)[:, None]
     inner = c - n * (deep - gap)
-    return [_quad(c, uv, n), _quad([inner[0], c[0], c[3], inner[3]], uv, -along), _quad([c[1], inner[1], inner[2], c[2]], uv, along)]
+    q.add(c, n)
+    q.add(np.stack([inner[:, 0], c[:, 0], c[:, 3], inner[:, 3]], axis=1), -along)
+    q.add(np.stack([c[:, 1], inner[:, 1], inner[:, 2], c[:, 2]], axis=1), along)
 
 
 # ---------------------------------------------------------------------------- what carries a floor in

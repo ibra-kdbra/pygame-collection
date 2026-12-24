@@ -41,27 +41,44 @@ def mix(a, b, k):
     return a * (1 - k) + b * k
 
 
+def in_strips(rows: int, paint, each: int = 64):
+    """A big picture painted a few rows at a time: ``paint(first, last)`` gives the rows from one to before the other, as an array
+    or as several. It is quicker, as each strip fits the processor's cache, and a game that runs meanwhile is never held up for long."""
+    out = [paint(a, min(rows, a + each)) for a in range(0, rows, each)]
+    if isinstance(out[0], tuple):
+        return tuple(np.concatenate(part) for part in zip(*out, strict=True))
+    return np.concatenate(out)
+
+
 def rough(w: int, h: int, cells: float, octaves: int, seed: int, ridged: bool = False, gain: float = 0.5) -> np.ndarray:
     """Fractal noise (0..1) with each octave turned its own way, so that no grid shows. It doesn't repeat. ``ridged``
     folds it into sharp crests."""
     rng = np.random.default_rng(seed)
-    y, x = np.mgrid[0:h, 0:w].astype(F32) / w
-    out, amp, total = np.zeros((h, w), F32), 1.0, 0.0
-    for o in range(octaves):
-        g = rng.random((64, 64), dtype=F32)
-        a = 0.6 + o * 1.13
-        f = cells * 2.03 ** o
-        u, v = (x * math.cos(a) - y * math.sin(a)) * f + 7.3, (x * math.sin(a) + y * math.cos(a)) * f + 3.1
-        i, j = np.floor(u).astype(int), np.floor(v).astype(int)
-        s, t = u - i, v - j
-        s, t = s * s * (3 - 2 * s), t * t * (3 - 2 * t)
-        i, j, i1, j1 = i & 63, j & 63, (i + 1) & 63, (j + 1) & 63
-        n = (g[j, i] * (1 - s) + g[j, i1] * s) * (1 - t) + (g[j1, i] * (1 - s) + g[j1, i1] * s) * t
-        if ridged:
-            n = (1 - np.abs(n * 2 - 1)) ** 2
-        out += n * amp
-        total += amp
-        amp *= gain
+    lattice = [np.pad(rng.random((64, 64), dtype=F32), (0, 1), mode="wrap").ravel() for _ in range(octaves)]
+    x = np.arange(w, dtype=F32)[None] / w
+    total = sum(gain ** o for o in range(octaves))
+
+    def paint(y0: int, y1: int) -> np.ndarray:
+        y = np.arange(y0, y1, dtype=F32)[:, None] / w
+        out = np.zeros((y1 - y0, w), F32)
+        for o, g in enumerate(lattice):
+            a = 0.6 + o * 1.13
+            f = cells * 2.03 ** o
+            u, v = (x * math.cos(a) - y * math.sin(a)) * f + 7.3, (x * math.sin(a) + y * math.cos(a)) * f + 3.1
+            i, j = np.floor(u), np.floor(v)
+            s, t = u - i, v - j
+            s, t = s * s * (3 - 2 * s), t * t * (3 - 2 * t)
+            k = (j.astype(np.int32) & 63) * 65 + (i.astype(np.int32) & 63)
+            top, low = g.take(k), g.take(k + 65)
+            top += (g.take(k + 1) - top) * s
+            low += (g.take(k + 66) - low) * s
+            n = top + (low - top) * t
+            if ridged:
+                n = (1 - np.abs(n * 2 - 1)) ** 2
+            out += n * gain ** o
+        return out
+
+    out = in_strips(h, paint)
     out /= total
     lo, hi = float(out.min()), float(out.max())
     return (out - lo) / max(hi - lo, 1e-6)
