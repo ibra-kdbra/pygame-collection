@@ -269,6 +269,7 @@ def test_a_still_view_stays_equally_bright_frame_after_frame():
     if app.engine is None:
         pytest.skip("no OpenGL 4.3")
     app.launch(by_id("neon_highway"), "Arcade")
+    random.seed(11)                                     # the liveliest start of the first twelve
     app.step(2)
     g = app.current_game
     g.started = True
@@ -289,10 +290,10 @@ def test_a_still_view_stays_equally_bright_frame_after_frame():
         g.flash.alpha = 0.0
         g.banner = None
         app.step(1)
-        if i in (60, 119):                              # after the camera and the car's springs have settled
+        if i in (90, 119):                              # after the camera, the car's springs and all that was in the air have settled
             means.append(app.engine.read().mean())
     app.running = False
-    assert abs(means[1] - means[0]) < 2.0
+    assert abs(means[1] - means[0]) < 1.0
 
 
 # ---------------------------------------------------------------- feel: sound, traffic, effects
