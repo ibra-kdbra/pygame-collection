@@ -326,6 +326,14 @@ def _billows(key: str) -> list:
         for k in range(8):                                            # and some between the player and the foot of the picture
             x, y, far, size, _d = rng.uniform(-9, 9), -rng.uniform(8.5, 12), rng.uniform(-7, 4), rng.uniform(7, 12), rng.uniform(-1, 1)
             out.append((x, y, far, size, k % 4, 0.92))
+        for k in range(60):                                           # and on to either side, for the widest windows
+            far = 10 + 190 * rng.random() ** 1.1
+            x = rng.choice((-1, 1)) * rng.uniform(0.62, 1.16) * (19 + far)
+            out.append((x, -(19 + far) * rng.uniform(0.2, 0.95) * 0.62 - 6, far, rng.uniform(14, 28) * (0.8 + far / 80), k % 4, rng.uniform(0.7, 1.0)))
+        for k in range(30):
+            far = rng.uniform(150, 260)
+            x = rng.choice((-1, 1)) * rng.uniform(0.62, 1.16) * far
+            out.append((x, 10 - (16 + far) * rng.uniform(0.27, 0.62), far, rng.uniform(80, 130), k % 4, rng.uniform(0.62, 0.9)))
     else:                                                             # a sea of them: a dark swell, and the crests the moon catches
         for k in range(70):
             far = rng.uniform(0, 250)
@@ -336,6 +344,11 @@ def _billows(key: str) -> list:
             crest = rng.random() < 0.3
             x, y, size, _d = rng.uniform(-1, 1) * (34 + far) * 0.62, -52 + rng.normal(0, 2) + 5 * crest, rng.uniform(22, 40) * (1.25 if crest else 1.0), rng.uniform(-1, 1)
             out.append((x, y, far, size, k % 4, rng.uniform(0.62, 0.8) + 0.25 * crest))
+        for k in range(130):                                          # and on to either side, for the widest windows
+            swell, far, crest = k < 56, rng.uniform(0, 240), rng.random() < 0.3
+            x, y = rng.choice((-1, 1)) * rng.uniform(0.64, 1.2) * (37 + far), (-62 if swell else -52 + 5 * crest) + rng.normal(0, 2)
+            size = rng.uniform(56, 96) if swell else rng.uniform(22, 40) * (1.25 if crest else 1.0)
+            out.append((x, y, far, size, k % 4, rng.uniform(0.3, 0.5) if swell else rng.uniform(0.62, 0.8) + 0.25 * crest))
     return out
 
 

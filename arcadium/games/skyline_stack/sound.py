@@ -266,6 +266,15 @@ def _height(sr, rng, p):
     return s.out, -25, 0.6
 
 
+def _best(sr, rng, p):
+    """Higher than ever: the bells turn round and climb."""
+    s = Shot(sr, rng, 2.4)
+    for k, step in enumerate((1.5, 2.0, 2.5, 3.0)):
+        s.knock(D4 * step * p, 0.09 * k, 0.6 + 0.08 * k, dsp.BELL, 0.7, 1.5).knock(D5 * step * p, 0.09 * k + 0.012, 0.3, dsp.GLASS, 0.8, 1.0)
+    s.tone(D4 * 1.5 * p, 1.5, 0.2, 0.1, 0.1, 1.2, ((1, 1.0), (2, 0.4)))
+    return s.out, -23, 0.4
+
+
 def _missed(sr, rng, p):
     """Not a slice of it: the whole floor."""
     s = Shot(sr, rng, 1.0)
@@ -465,7 +474,7 @@ def _cooling(sr, rng, p):
 
 SHOTS = {
     "sk_bring": _bring, "sk_go": _go, "sk_land": _land, "sk_cut": _cut, "sk_bolts": _bolts, "sk_true": _true, "sk_grow": _grow, "sk_slack": _slack,
-    "sk_tumble": _tumble, "sk_crash": _crash, "sk_ten": _ten, "sk_height": _height, "sk_missed": _missed, "sk_end": _end, "sk_down": _down,
+    "sk_tumble": _tumble, "sk_crash": _crash, "sk_ten": _ten, "sk_height": _height, "sk_missed": _missed, "sk_best": _best, "sk_end": _end, "sk_down": _down,
     "sk_lights": _lights, "sk_top": _top,
     "sk_horn": _horn, "sk_tram": _tram, "sk_siren": _siren, "sk_pigeons": _pigeons, "sk_clock": _clock, "sk_copter": _copter,
     "sk_thunder": _thunder, "sk_liner": _liner, "sk_swifts": _swifts, "sk_gust": _gust, "sk_steel": _steel, "sk_jet": _jet,

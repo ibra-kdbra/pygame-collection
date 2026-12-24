@@ -78,8 +78,9 @@ still within reach, at a mark that was measured for each course. Try it with
 
 **Skyline Stack** is next: a tower of glass with lit rooms behind every window, built from a
 wet city square up through the clouds to the edge of space. Every height has a sound of its
-own, and you hear the slab go by just when it is time to let go. It is playable on the
-engine, with its interface still to come. Try it with `arcadium --game skyline_stack`:
+own, and you hear the slab go by just when it is time to let go. When a run is over, the
+finished tower shows how it went, floor by floor. All of it is on the engine; what is left is
+the playtest. Try it with `arcadium --game skyline_stack`:
 [docs/remakes/skyline-stack.md](docs/remakes/skyline-stack.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with

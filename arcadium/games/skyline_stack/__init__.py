@@ -5,9 +5,10 @@ import math
 
 import pygame
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ..base import Achievement, GameInfo
 
+COVER = covers.path("skyline_stack")
 _HUES: dict[int, tuple] = {}
 
 
@@ -38,6 +39,14 @@ def _iso_box(surf, ox, oy, u, x0, x1, y0, y1, z0, z1, color):
 
 
 def thumbnail(surf, t):
+    """The cover: a cut piece tumbling off the tower, rendered by the engine (``tools/skyline_stack_shots.py --cover``)."""
+    art = covers.scaled(COVER, surf.get_size())
+    if art is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art, t)
+
+
+def _drawn(surf, t):
     w, h = surf.get_size()
     surf.blit(draw.vgradient((w, h), (26, 30, 78), (92, 70, 150)), (0, 0))
     u = min(w / 7.0, h / 4.4)
@@ -93,7 +102,7 @@ INFO = GameInfo(
     post_fx={'bloom': 0.4, 'threshold': 0.78, 'white': 0.1},
     daily=True,
     entry="game:SkylineStack",
-    controls=[("Space / Enter / Click / Tap", "Drop the slab"), ("Esc / P", "Pause")],
+    controls=[("Space / Enter / Click / Tap / Pad A", "Drop the slab"), ("Esc / P", "Pause")],
     color=theme.CYAN,
     thumbnail=thumbnail,
     modes=["Classic", "Zen"],

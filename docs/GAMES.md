@@ -66,7 +66,7 @@ Games marked with a legacy title replace an older prototype that used to live in
 | Game | What it is | Modes | Controls | Replaces |
 |---|---|---|---|---|
 | **Lantern Maze** | Walk the dark halls before your lantern dies. | Explorer, Hardcore | W / S / Up / Down: Walk; A / D: Strafe; Left / Right / Q / E: Turn; Space / X: Turn around; Hold mouse or touch: Walk; drag sideways to steer; Screen edges: Turn; Right mouse drag: Look around; Tab / M / Pad Y: Open or close the map | new |
-| **Skyline Stack** | Stack the slabs. Slice what overhangs. | Classic, Zen | Space / Enter / Click / Tap: Drop the slab | new |
+| **Skyline Stack** | Stack the slabs. Slice what overhangs. | Classic, Zen | Space / Enter / Click / Tap / Pad A: Drop the slab | new |
 | **Hyperdrive** | Race a neon grid and weave through the fog. | Normal, Insane | ← → / A D: Steer; Mouse: Move to steer; Touch: Hold left or right half | new |
 | **Neon Highway** | Race the clock through a synthwave sunset. | Arcade, Endless | Up / W: Accelerate; Down / S: Brake; Left / Right: Steer; C: Toggle auto-throttle; Hold mouse or touch: Drive; move sideways to steer | new |
 | **Tumble Block** | Tip the block home across floating tiles. | — | Arrows / WASD: Roll the block; Swipe / drag: Roll toward the swipe; Q / E: Turn the camera; Tab: Switch cube; U / Z: Undo; R: Restart level; H: Show a hint | new |

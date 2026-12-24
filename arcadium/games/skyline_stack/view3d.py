@@ -15,6 +15,7 @@ at a time. A floor takes under two milliseconds to make, and the one that is car
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
@@ -196,9 +197,16 @@ class TowerView:
         """Where a point is in the picture, in UI pixels (x and z as the game has them)."""
         if self.cam is None:
             return None
+        u, v = self.screens([(x, y, z)])[0]
+        return None if u != u else (float(u), float(v))
+
+    def screens(self, points) -> np.ndarray:
+        """Where many points (x, y, z) are at once: one row of two each, and not a number for what is behind the camera."""
         w, h = self.ui_size
-        q = self.cam.projection(w / h) @ self.cam.view() @ np.array([*t3.place((x, z), y), 1.0])
-        return None if q[3] <= 0 else ((q[0] / q[3] * 0.5 + 0.5) * w, (0.5 - q[1] / q[3] * 0.5) * h)
+        p = np.asarray(points, dtype=float).reshape(-1, 3)
+        q = np.column_stack((p[:, 0], p[:, 1], -p[:, 2], np.ones(len(p)))) @ np.asarray(self.cam.projection(w / h) @ self.cam.view(), float).T
+        deep = np.where(q[:, 3] > 0, q[:, 3], np.nan)
+        return np.column_stack(((q[:, 0] / deep * 0.5 + 0.5) * w, (0.5 - q[:, 1] / deep * 0.5) * h))
 
     # ------------------------------------------------------------------ frame
     def draw(self, gfx) -> None:
@@ -314,15 +322,23 @@ class TowerView:
             if back < DARK and self.cam is not None:
                 return
             self.whole, self.climb = 1.0, min(self.from_, world3d.HOME)
-            self.cam = art3d.tower_view(len(g.floors))
+            self.cam = self._aside(art3d.tower_view(len(g.floors)))
             return
         if g.pull:
             self.whole = ease(back / HOME_FOR)
             self.climb = self.from_ + (min(self.from_, world3d.HOME) - self.from_) * self.whole
         else:
             self.climb = rules.climb(g.cam_ty)
-        far = g.cam_dist * (1.0 + 0.08 * self.whole)    # with room for the count over the roof
-        self.cam = art3d.aimed(t3.place((g.cam_cx, g.cam_cz), g.cam_ty + 0.022 * far * self.whole), far, g.cam_pitch, g.cam.yaw)
+        cam = art3d.aimed(t3.place((g.cam_cx, g.cam_cz), g.cam_ty), g.cam_dist, g.cam_pitch, g.cam.yaw)
+        self.cam = self._aside(cam) if g.pull else cam
+
+    def _aside(self, cam: Camera) -> Camera:
+        """The finished tower makes room for how the run went: the lens slides (the eye stays on its line, so nothing comes in
+        between), and the camera steps back a little further."""
+        (dx, dy), more = self.hud.room()
+        k, (w, h) = self.whole, self.ui_size
+        eye, to = np.asarray(cam.position, float), np.asarray(cam.target, float)
+        return replace(cam, position=tuple(to + (eye - to) * (1.0 + (more - 1.0) * k)), shift=(-2.0 * dx / w * k, 2.0 * dy / h * k))
 
     # ------------------------------------------------------------------ the picture
     def shoot(self, gfx, t: float) -> None:

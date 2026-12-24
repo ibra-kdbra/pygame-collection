@@ -22,6 +22,7 @@ GROW = 0.22            # slab regrowth after a long perfect chain
 GROW_FROM = 3          # the chain it takes
 
 HEIGHTS = {"street": 0, "rooftops": 8, "clouds": 18, "high": 30, "space": 46}      # from which floor each height of the climb begins
+NAMES = {"street": "Street", "rooftops": "Rooftops", "clouds": "Clouds", "high": "High air", "space": "Edge of space"}
 BEFORE, AFTER = 3.0, 1.0                                                           # the change to one starts so many floors before it, and ends so many after
 ABOVE = 1.25           # how far above the roof the player looks
 LIT_FROM, LIT_FOR = 1.5, 0.88          # when a run is over, light runs up the whole tower: so many seconds after, and for so long (engine window)
@@ -43,6 +44,22 @@ def axis_of(floors: int) -> int:
 
 def swing(middle: float, phase: float) -> float:
     return middle + AMP * math.sin(phase)
+
+
+def share(size) -> float:
+    """How much of a full floor there is (0-1)."""
+    return size[0] * size[1] / START_SIZE ** 2
+
+
+def place(floors: int) -> str:
+    """The height a tower of so many floors has reached."""
+    return [k for k, first in HEIGHTS.items() if first <= max(0, floors)][-1]
+
+
+def aside(phase: float, speed: float) -> tuple[float, bool]:
+    """How many seconds a swinging slab is from the middle, and whether it has been there already (or is still on its way)."""
+    s, c = math.sin(phase), math.cos(phase)
+    return math.asin(min(1.0, abs(s))) / speed, s * c > 0
 
 
 def climb(aim: float) -> float:

@@ -506,7 +506,7 @@ class App:
 
         def on_top(gfx):
             # trophy notices go to the corner on the results screen, and over games that ask for it
-            draw_toasts(gfx, self.toasts, corner=role(self.top) == "results" or getattr(self.top, "toast_corner", False))
+            draw_toasts(gfx, self.toasts, corner=role(self.top) == "results" or getattr(self.top, "toast_corner", False), low=getattr(self.top, "toast_low", 40.0))
             if self.settings["show_fps"]:
                 draw_fps(gfx, self.fps)
 

@@ -27,17 +27,31 @@ PIECE_LIFE = 1.5       # ... for this long
 SLOW_FALL = 0.2        # in the engine window it takes its time, so that there is something to watch,
 SLOW_LIFE = 3.0        # and is out of sight only later
 SQUARE = 7.0           # half the width of the square a piece can land on
+LOOK_FOR = 4.8         # seconds the engine window shows the finished tower and how the run went, before the results,
+LOOK_CALM = 3.8        # (with reduced motion there is no way down to wait for)
+SKIP_AFTER = 1.0       # unless a button is pressed after this much of it; R starts again without the results
+CLOSE = 3              # this near to your best is close
 GOLD = (255, 224, 120)
 FLOOR_PX = 56          # rough pixels per floor, only used for background parallax
 RUMBLE = {                          # what each moment does to a gamepad: (low, high, ms)
     "go": (0.0, 0.14, 40), "land": (0.7, 0.3, 120), "cut": (0.4, 0.75, 130), "bolts": (0.25, 0.6, 90), "grow": (0.2, 0.45, 150),
     "crash": (0.4, 0.1, 180), "ten": (0.3, 0.5, 220), "height": (0.28, 0.16, 380), "missed": (0.5, 0.2, 200), "end": (0.95, 0.5, 450),
-    "top": (0.6, 0.6, 650)}
+    "top": (0.6, 0.6, 650), "best": (0.35, 0.6, 260)}
 
 # Sky colour by altitude in floors: twilight at street level, deep space above.
 SKY_KEYS = [(0, (86, 110, 190)), (8, (118, 84, 170)), (18, (74, 54, 138)), (30, (34, 32, 94)),
             (46, (14, 14, 46)), (70, (6, 7, 22))]
 SKY_SPAN = 13.0
+
+
+def count(n: int, what: str, many: str = "") -> str:
+    return f"{n} {what if n == 1 else many or what + 's'}"
+
+
+def clock(seconds: float) -> str:
+    """A time with its unit: "48 s", or "1:05"."""
+    m, s = divmod(int(seconds), 60)
+    return f"{m}:{s:02d}" if m else f"{s} s"
 
 
 def _build_ramp():
@@ -103,7 +117,8 @@ def _plate_mesh() -> T.Mesh:
 
 class Floor:
     """One placed slab. ``c``/``s`` are (x, z) centre and size so the drop code can work per axis. ``info`` says how it came to be:
-    its kind of landing, and the slab it was cut from (``at`` and ``of``: its centre and size)."""
+    its kind of landing, and the slab it was cut from (``at`` and ``of``: its centre and size) and how many perfect
+    ones in a row it makes (``chain``)."""
 
     __slots__ = ("c", "s", "idx", "drop", "vy", "landed", "t", "flash", "info")
 
@@ -117,6 +132,12 @@ class Floor:
         self.t = 9.0          # seconds since landing (drives the squash)
         self.flash = 0.0
         self.info = info or {}
+
+    @property
+    def lost(self) -> int:
+        """What its cut took, in percent of a full floor, as the plan in the engine window counts it down."""
+        of = self.info["of"] if self.info.get("kind") == "cut" else self.s
+        return round(rules.share(of) * 100) - round(rules.share(self.s) * 100)
 
 
 class Piece:
@@ -154,6 +175,11 @@ class SkylineStack(GameScene):
         self.pull = False
         self.pull_t = 0.0                   # seconds since the camera began to step back
         self.finished = False
+        self.misses = 0                     # Zen: how often a slab went past
+        self.grown = 0                      # how often the floor grew back
+        self.missed: tuple | None = None    # the slab that ended the run: seconds from the middle, whether it was past it, and how wide the tower was there
+        self.before = self._best_before()   # what there is to beat
+        self.beaten = False
         self.view = None                    # the engine window's 3D scene (view3d)
         self.hint_t = 0.0
         self.combo_pop = 0.0
@@ -190,6 +216,7 @@ class SkylineStack(GameScene):
             from .view3d import TowerView
 
             self.native = True
+            self.toast_corner = True        # trophy notices bottom-left, clear of the tower and the hints
             self.view = TowerView(host, self)
             self.particles.limit = 0        # dust, splinters and sparks are in the 3D scene instead
         self._make_sounds()
@@ -312,6 +339,13 @@ class SkylineStack(GameScene):
         p = self.r3d.project((x, y, z))
         return None if p is None else (p[0], p[1])
 
+    def _best_before(self) -> int | None:
+        """The best so far as this run begins: today's, in the daily challenge."""
+        if self.daily is None:
+            return self.best
+        best = (self.app.progress.day_entry(self.daily.key) or {}).get("best")
+        return int(best) if isinstance(best, int | float) else None
+
     # ------------------------------------------------------------------ actions
     def _drop(self):
         s = self.slab
@@ -335,6 +369,7 @@ class SkylineStack(GameScene):
             if self.combo >= rules.GROW_FROM:
                 self.hear("sk_slack", 0.8, after=0.16)
             self.combo = 0
+        info["chain"] = self.combo
         self.combo_pop = 1.0
         self.lock = 0.2
         self.started = True
@@ -358,6 +393,7 @@ class SkylineStack(GameScene):
         self._tell("drop", drop=d, at=tuple(at), size=tuple(s["size"]), y=idx * SLAB_H + drop_h, floor=idx)
 
         if info["kind"] == "miss":
+            self.misses += 1
             if self.zen:
                 if self.view is None and not any(f[2] == "Missed, try again" for f in self.floaters.items):
                     self.floaters.add(WIDTH / 2, HEIGHT * 0.26, "Missed, try again", theme.AMBER, 18, 1.2, 24)
@@ -365,9 +401,11 @@ class SkylineStack(GameScene):
                 self.feel("missed")
                 self._spawn_slab()
             else:
+                self.missed = (*rules.aside(s["phase"], self._omega()), self.top.s[s["axis"]])
                 self._end_run()
             return
 
+        self.grown += d.grew
         f = Floor(d.centre, d.size, idx, drop_h, info)
         self.floors.append(f)
         self._spawn_slab()
@@ -442,13 +480,82 @@ class SkylineStack(GameScene):
             if pop:
                 self.floaters.add(WIDTH / 2, HEIGHT * 0.38, f"Floor {f.idx}", theme.WHITE, 26, 1.5, 24)
                 self.particles.burst(pop[0], pop[1], col, 16, 1.0, colors=[col, GOLD, theme.WHITE])
+        if self.before and f.idx > self.before and not self.beaten:
+            self.beaten = True
+            self.hear("sk_best", 0.8, after=0.3)
+            self.feel("best")
+            if not self._tell("best", floor=f):
+                self.floaters.add(WIDTH / 2, HEIGHT * 0.32, "New best", GOLD, 24, 1.5, 24)
         if self.zen and f.idx >= ZEN_FLOORS:
             self.unlock("zen_summit")
             self._finish(won=True)
 
+    # ------------------------------------------------------------------ the end of a run
     def _stats(self):
-        return [("Floors", self.score), ("Perfect drops", self.perfects), ("Best chain", self.best_combo),
-                ("Time", f"{int(self.play_time)}s")]
+        first = ("Misses", self.misses) if self.zen else ("Reached", rules.NAMES[rules.place(self.score)])
+        return [first, ("Perfect", f"{self.perfects} of {len(self.floors) - 1}"), ("Best chain", self.best_combo), ("Time", clock(self.play_time))]
+
+    def ending(self) -> tuple[str, str]:
+        """How the run went, in a few words, and what would make the next tower taller."""
+        n, before = self.score, self.before
+        best = "today's best" if self.daily else "your best"
+        if self.finished:
+            if not self.misses:
+                return "Skyline complete", f"{ZEN_FLOORS} floors, and not one miss."
+            return "Skyline complete", f"{count(self.perfects, 'perfect landing')} and {count(self.misses, 'miss', 'misses')}."
+        if n == 0:
+            return "Straight past", "The shade on the roof shows what will stay."
+        if before is not None and n > before > 0:
+            return "Taller than ever" if self.daily is None else "Today's tallest", f"{count(n - before, 'floor')} above {best} so far."
+        if before is not None and n >= 5 and before - n <= CLOSE:
+            if n == before:
+                return f"Level with {best}", "One more floor would have beaten it."
+            return "So close", f"{count(before - n, 'more floor')} to reach {best}."
+        title = {"street": "Off the ground", "rooftops": "Among the rooftops", "clouds": "Up in the clouds", "high": "Above the clouds", "space": "At the edge of space"}
+        return title[rules.place(n)], self._advice()
+
+    def _worst(self) -> Floor | None:
+        """The floor that lost most when it landed."""
+        cut = [f for f in self.floors if f.info.get("kind") == "cut"]
+        return max(cut, key=lambda f: f.lost, default=None)
+
+    def _advice(self) -> str:
+        n, worst = self.score, self._worst()
+        ahead = next(((k, first) for k, first in rules.HEIGHTS.items() if first > n), None)
+        if ahead is not None and ahead[1] - n <= 2:
+            what = {"rooftops": "the rooftops", "clouds": "the clouds", "high": "high air", "space": "the edge of space"}[ahead[0]]
+            return f"{count(ahead[1] - n, 'floor')} short of {what}."
+        if worst is not None and worst.lost >= 25:
+            return f"The cut at floor {worst.idx} took {worst.lost}% of a full floor."
+        if self.missed is not None and self.missed[0] >= 0.05 and self.missed[2] >= 0.4 * START_SIZE:     # (else it was too thin to hit)
+            return f"You let go {self.missed[0]:.1f} s too {'late' if self.missed[1] else 'early'}."
+        if self.best_combo == rules.GROW_FROM - 1:
+            return "One more perfect in a row, and your floor would have grown."
+        if self.grown:
+            return f"Perfect landings grew your floor {count(self.grown, 'time')}."
+        return "Three perfect in a row make your floor grow back."
+
+    def _look_on(self) -> bool:
+        """The finished tower is up for a look, in the engine window: a press goes on to the results, and R starts again
+        without them. True when this scene is done."""
+        if self.view is None or self._results is None:
+            return False
+        if self.pull_t > 0.35 and self.input.pressed("restart"):
+            self.input.consume()
+            self.restart()
+            return True
+        if self.pull_t > SKIP_AFTER and (self.input.any_pressed() or self.input.pressed("pause")):
+            self._results_delay = 0.0
+        return False
+
+    @property
+    def toast_low(self) -> float:
+        """How far over the lower edge of the engine window trophy notices begin: clear of what else is said there."""
+        return 40.0 if self.view is None else self.view.hud.low
+
+    def _look_for(self, classic: float) -> float:
+        """Seconds until the results."""
+        return classic if self.view is None else LOOK_CALM if self.reduced_motion else LOOK_FOR
 
     def _end_run(self):
         self.pull = True
@@ -459,7 +566,8 @@ class SkylineStack(GameScene):
         self.hear("sk_end", 0.9)
         self.feel("end")
         self._way_down()
-        self.game_over(stats=self._stats(), delay=2.5)
+        title, tip = self.ending()
+        self.game_over(title=title, subtitle=tip, stats=self._stats(), delay=self._look_for(2.5))
 
     def _way_down(self) -> None:
         """The view steps back to show the whole tower, and light runs up it."""
@@ -478,8 +586,8 @@ class SkylineStack(GameScene):
         self.feel("top")
         self._way_down()
         self.flash.trigger(GOLD, 0.25)
-        self.game_over(self.score, won=True, title="Skyline complete", subtitle="You topped out at floor 50",
-                       stats=self._stats(), delay=2.6)
+        title, tip = self.ending()
+        self.game_over(self.score, won=True, title=title, subtitle=tip, stats=self._stats(), delay=self._look_for(2.6))
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
@@ -488,7 +596,10 @@ class SkylineStack(GameScene):
             self.play_time = 0.0
             return                          # the city is still being built: the first floor waits until it shows
         self._sounds(dt)
-        if self.frozen:
+        if self.frozen or self._look_on():
+            return
+        if self.view is not None and self.input.clicked(1) and self.view.hud.on_pause(self.input.mouse_pos):
+            self.app.auto_pause()
             return
         self.lock = max(0.0, self.lock - dt)
         self.combo_pop = damp(self.combo_pop, 0.0, 6, dt)
