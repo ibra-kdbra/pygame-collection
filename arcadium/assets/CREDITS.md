@@ -28,13 +28,16 @@ Nothing that needs a paid licence is used.
 The songs and effects in `audio/` were composed and built for Arcadium by `tools/audio`, from these CC0 recordings:
 
 - `audio/music`, `audio/sfx`: instruments from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian
-  Studios, and Upright Piano KW from [FreePats](https://github.com/freepats/upright-piano-KW). Both CC0.
+  Studios, and Upright Piano KW and Synthesizer Percussion from [FreePats](https://github.com/freepats). All CC0.
 - `audio/sfx`: knocks, thuds, metal, cloth, creaks and footsteps from [Kenney](https://kenney.nl) "Impact Sounds" and "RPG
   Audio"; footsteps by TinyWorlds ("Different steps on wood, stone, leaves, gravel and mud") and Fantozzi ("Fantozzi's
   Footsteps"), "Swishes Sound Pack", "Shovel Sound" and "Water Splash and sand footsteps", all from
   [OpenGameArt](https://opengameart.org). All CC0.
 - From [Freesound](https://freesound.org), each CC0: "Step into water puddle / wade" by Breviceps (#450621), "cut and drag
-  grass with knife and sickle" by hadescolossus (#705228), "thunder6" by nednednerb (#38249), "Bird - Tawny owl, female" by
+  grass with knife and sickle" by hadescolossus (#705228), "thunder6" by nednednerb (#38249),
+  "THunder_recorded_2021_Summer_02" by benmerrill328 (#613276), "thunder9" by saha213131 (#696548), "Strong Wind" by
+  florianreichelt (#459981), "Bird - Tawny owl, female" by
   Vrymaa (#735744), and the loops: "Rain light 2 (rural)" by jmbphilmes (#200273), "Tree crickets insects talking night
   summer" by TRP (#574431), "Water-lap-against-rocks-lake.wav" by salilnair (#524688), "fire small campfire crackling short
-  +air tone" by kyles (#637523).
+  +air tone" by kyles (#637523), "Morning in the forest.wav" by IlMotografo (#679109), "a gentle breeze, wind 2" by
+  mario1298 (#181251), "Leaves rustle in the wind" by Cinetony (#575380).

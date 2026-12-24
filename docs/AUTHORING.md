@@ -200,6 +200,19 @@ Music (`music=` in `GameInfo`) is composed in `arcadium/core/music.py`: chord ch
 drum and bass patterns and melodies, rendered a bar at a time while it plays. To add a
 song, add a `Song` to `SONGS` and listen with `python tools/audio_report.py OUT --music --wav`.
 
+**Recorded themes and effects.** Every game has a theme of its own, named after it (`music="<game id>"`), and most effects
+are built from CC0 recordings. Both are made by the scripts in `tools/audio` and ship in `arcadium/assets/audio`:
+
+- a theme: add a `theme("<game id>", ...)` to `tools/audio/themes.py`, then `python tools/audio/songs.py <game id>`;
+- an effect: add it to `tools/audio/more_effects.py`, then `python tools/audio/effects.py <name>`. A recording replaces the
+  synthesized sound of the same name at the same loudness, unless a game has defined one of the shared names itself.
+
+A theme gets fuller when many sounds are playing. A scene with a better idea of how exciting things are can set
+`self.audio.intensity` (0 to 1) every frame instead.
+
+The recordings themselves are not in the repository. Unpack VSCO 2 CE to `~/.cache/arcadium-audio-src/vsco`, the FreePats piano and
+percussion to `piano` and `synthperc` beside it, and the field recordings listed in `assets/CREDITS.md` to `field`.
+
 Presets: `hover click back toggle tick open error coin pickup score jump flap land
 shoot laser hit hurt explode boom powerup lose win whoosh pop blip swap match clear
 drop rotate step bounce zap charge heartbeat slice splash engine horn bell`.

@@ -17,6 +17,7 @@ becomes a silent no-op, so games never need to guard audio code.
 
 from __future__ import annotations
 
+import math
 import random
 import threading
 import time
@@ -60,9 +61,9 @@ class _Music:
         self.channel = channel
         self.audio = audio
         if recorded.has_song(name) and not IS_WEB:        # they are read on a thread
-            self.gen = recorded.stream(name, audio.rate, lambda: audio.intensity)
+            self.gen = recorded.stream(name, audio.rate, lambda: audio.heat if audio.intensity is None else audio.intensity)
         else:
-            self.gen = music.stream(recorded.INSTEAD.get(name, name), audio.rate, seed=random.Random().randrange(1 << 30))
+            self.gen = music.stream(name if name in music.SONGS else recorded.INSTEAD.get(name, "arcade"), audio.rate, seed=random.Random().randrange(1 << 30))
         self.ready: deque = deque()
         self.started = False
         self.level = 0.0
@@ -134,7 +135,8 @@ class Audio:
         self._loop_making: dict = {}        # key -> its samples once made on the background thread, None until then
         self._loops: dict = {}              # key -> [channel, touched this frame]
         self.time = 0.0
-        self.intensity = 0.0                # how much is going on, 0..1: a scene sets it, and songs with layers follow
+        self.intensity = None               # how much is going on, 0..1: a scene may set it, and songs with layers follow
+        self.heat = 0.0                     # and if it does not, this does: how much has been heard lately
         self.ducked = 0.0                   # how far the music is turned down just now, under something important
         if enabled:
             self._init_mixer()
@@ -348,6 +350,7 @@ class Audio:
             if snd is None:
                 return None
             ch = snd.play()
+            self.heat = min(1.0, self.heat + 0.07 * min(1.0, volume))
             self.ducked = max(self.ducked, DUCK.get(name, 0.0) * min(1.0, volume))
             if ch is not None:
                 v = max(0.0, min(1.0, volume * self.sfx_volume))
@@ -465,7 +468,7 @@ class Audio:
         from . import music, recorded
 
         self._music_name = name
-        self.intensity = 0.0
+        self.intensity, self.heat = None, 0.0
         old = self._music
         self._music = None
         if old is not None:
@@ -474,7 +477,7 @@ class Audio:
                 self._fading.append(old)
             else:
                 self.halt(old.channel)
-        if name is None or (name not in music.SONGS and name not in recorded.SONGS):
+        if name is None or (name not in music.SONGS and name not in recorded.INSTEAD and name not in recorded.SONGS):
             return
         busy = {id(m.channel) for m in self._fading}
         free = [c for c in self._music_channels if id(c) not in busy]
@@ -493,6 +496,7 @@ class Audio:
             return
         self._update_loops()
         self.ducked = max(0.0, self.ducked - dt / DUCK_SECONDS)
+        self.heat *= math.exp(-dt / 6.0)
         try:
             self._fading = [m for m in self._fading if m.update(dt)]
             if self._music is not None:

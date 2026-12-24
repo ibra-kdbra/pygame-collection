@@ -304,7 +304,28 @@ def test_missing_recordings_fall_back_to_the_composed_song(monkeypatch, tmp_path
 
     monkeypatch.setattr(recorded, "ROOT", tmp_path)
     assert not recorded.has_song("neon_highway")
-    assert set(recorded.INSTEAD) == set(recorded.SONGS) and set(recorded.INSTEAD.values()) <= set(music.SONGS)
+    assert set(recorded.INSTEAD) <= set(recorded.SONGS) and set(recorded.INSTEAD.values()) <= set(music.SONGS)
+
+
+def test_every_game_has_a_theme_of_its_own():
+    from arcadium.core import recorded
+    from arcadium.games.base import discover
+
+    themes = {g.id: g.music for g in discover()}
+    assert {k for k, v in themes.items() if v is None} == {"key_rush", "pulse_runner"}      # they play their own, on the beat
+    assert all(v == k and recorded.has_song(v) for k, v in themes.items() if v), themes
+
+
+def test_music_livens_up_when_there_is_a_lot_going_on(watched_mixer):
+    from arcadium.core.audio import Audio
+
+    a = Audio({"master": 0.8, "music": 0.6, "sfx": 0.8})
+    for _ in range(12):
+        a.play("coin")
+    busy = a.heat
+    for _ in range(600):
+        a.update(1 / 60)
+    assert busy > 0.6 and a.heat < busy / 3
 
 
 def test_recorded_effects_are_clean(watched_mixer):

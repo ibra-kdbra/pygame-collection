@@ -29,7 +29,15 @@ SONGS: dict[str, dict] = {
     "neon_highway": {"road": ALWAYS, "drive": ((0.18, 0.0), (0.45, 1.0)), "flat_out": ((0.62, 0.0), (0.82, 1.0))},
     "lantern_maze": {"steps": ALWAYS, "tune": ((0.3, 1.0), (0.75, 0.0)), "dread": ((0.1, 0.0), (0.7, 1.0))},
 }
-INSTEAD = {"arcadium": "menu", "neon_highway": "retro", "lantern_maze": "calm"}    # composed songs, if the files are missing
+# every other game's theme is named after the game, and livens up when there is a lot going on
+SONGS.update({p.name: {"base": ALWAYS, "lift": ((0.0, 0.35), (0.4, 1.0))} for p in sorted((ROOT / "music").glob("*")) if p.name not in SONGS})
+# the composed song to play if the files are missing: "arcade" unless it says otherwise here
+INSTEAD = {"arcadium": "menu", "hyperdrive": "space",
+           **dict.fromkeys(("neon_highway", "blockfall", "dune_runner", "rush_hour", "serpent"), "retro"),
+           **dict.fromkeys(("astro_drift", "brickstorm", "grid_defense", "hex_pulse", "neon_arena", "sky_ace", "spectre_hunter"), "action"),
+           **dict.fromkeys(("lantern_maze", "block_roll", "bubble_pop", "crate_pusher", "depths", "dots_boxes", "flutter", "four_up",
+                            "gem_cascade", "grove_quest", "marble_tilt", "minefield", "noughts", "pair_up", "patience",
+                            "rps_duel", "skyline_stack", "tile_slide", "twofold", "word_rescue"), "calm")}
 
 _decoded: dict[tuple, list] = {}
 
