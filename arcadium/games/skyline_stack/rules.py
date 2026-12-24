@@ -21,6 +21,11 @@ ZEN_MIN = 1.3          # in Zen a slab never gets thinner than this
 GROW = 0.22            # slab regrowth after a long perfect chain
 GROW_FROM = 3          # the chain it takes
 
+HEIGHTS = {"street": 0, "rooftops": 8, "clouds": 18, "high": 30, "space": 46}      # from which floor each height of the climb begins
+BEFORE, AFTER = 3.0, 1.0                                                           # the change to one starts so many floors before it, and ends so many after
+ABOVE = 1.25           # how far above the roof the player looks
+LIT_FROM, LIT_FOR = 1.5, 0.88          # when a run is over, light runs up the whole tower: so many seconds after, and for so long (engine window)
+
 
 def tolerance(zen: bool = False) -> float:
     return ZEN_PERFECT if zen else PERFECT
@@ -38,6 +43,22 @@ def axis_of(floors: int) -> int:
 
 def swing(middle: float, phase: float) -> float:
     return middle + AMP * math.sin(phase)
+
+
+def climb(aim: float) -> float:
+    """How many floors up the player's eye is, by the height it looks at."""
+    return (aim - ABOVE) / SLAB_H - 1.0
+
+
+def between(climb: float) -> tuple:
+    """Where in the five heights a climb of so many floors is: the height it leaves, the next one, and how far the way between
+    them has come (0-1, smoothly)."""
+    names = list(HEIGHTS)
+    for a, b in zip(names, names[1:], strict=False):
+        if climb < HEIGHTS[b] + AFTER:
+            x = min(1.0, max(0.0, (climb - HEIGHTS[b] + BEFORE) / (BEFORE + AFTER)))
+            return a, b, x * x * (3 - 2 * x)
+    return names[-1], names[-1], 0.0
 
 
 @dataclass

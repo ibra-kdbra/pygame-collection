@@ -13,7 +13,7 @@ import pytest
 from arcadium.engine import math3d as m3
 from arcadium.engine.canvas import Canvas
 from arcadium.games.base import by_id
-from arcadium.games.skyline_stack import art3d, effects3d, hud3d, rules, view3d, world3d
+from arcadium.games.skyline_stack import art3d, effects3d, hud3d, rules, world3d
 from arcadium.games.skyline_stack import game as sg
 from arcadium.games.skyline_stack import surfaces3d as sf
 
@@ -394,7 +394,7 @@ def test_the_climb_follows_the_camera_up(engine):
     last = -1.0
     for n in (0, 3, 12, 25, 40, 60):
         g = _open(engine, floors=n)
-        assert g.view.climb == pytest.approx(max(n, view3d.climb_of(g.cam_ty)), abs=1.5) and g.view.climb > last
+        assert g.view.climb == pytest.approx(max(n, rules.climb(g.cam_ty)), abs=1.5) and g.view.climb > last
         last = g.view.climb
         assert g.view.grounded == (n < 9)
 

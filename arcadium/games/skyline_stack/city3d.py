@@ -48,7 +48,7 @@ def _shape(kind: str, *args) -> mesh.MeshData:
     return getattr(mesh, kind)(*args)
 
 
-class _Parts:
+class Parts:
     """Small things gathered for one mesh. There are thousands, so each kind of shape is copied to all its places at once."""
 
     def __init__(self):
@@ -146,7 +146,7 @@ def hash_of(x: float, z: float) -> int:
     return int(abs(math.sin(x * 12.9898 + z * 78.233) * 43758.5453) * 1000) % 1000
 
 
-def _roof(parts: _Parts, greens: list, b, rng, detailed: bool) -> None:
+def _roof(parts: Parts, greens: list, b, rng, detailed: bool) -> None:
     x, z, w, d, h, _style, _ring = b
     kind = ("tar", "gravel", "concrete")[hash_of(x, z) % 3]
     parts.slab(x, h - 0.02, z, w - 0.1, d - 0.1, kind)
@@ -221,7 +221,7 @@ def _roof(parts: _Parts, greens: list, b, rng, detailed: bool) -> None:
 # ---------------------------------------------------------------------------- small things
 def lamp_post() -> mesh.MeshData:
     """A street lamp: it leans out over the street, towards +x."""
-    q = _Parts()
+    q = Parts()
     q.add(mesh.tube([(0, 0.03, 0.03), (0.06, 0.016, 0.016), (0.86, 0.011, 0.011)], 8), "steel")
     q.box(0.09, 0.85, 0, 0.2, 0.014, 0.018, "steel")
     q.box(0.17, 0.835, 0, 0.11, 0.016, 0.04, "lamp")
@@ -234,13 +234,13 @@ def car() -> tuple:
         return mesh.loft([[(x, y, z * k) for z, y, k in ((0.15, lo, 1), (0.165, (lo + hi) / 2, 1), (0.15, hi, 1), (-0.15, hi, 1), (-0.165, (lo + hi) / 2, 1), (-0.15, lo, 1))] for x, lo, hi in ys])
     body = shape([(-0.4, 0.07, 0.13), (-0.37, 0.05, 0.165), (0.1, 0.05, 0.16), (0.36, 0.05, 0.135), (0.4, 0.07, 0.11)])
     top = mesh.loft([[(x, y, z) for z, y in ((0.14, 0.15), (0.115 * k, 0.15 + 0.095 * k), (-0.115 * k, 0.15 + 0.095 * k), (-0.14, 0.15))] for x, k in ((-0.32, 0.12), (-0.21, 0.96), (0.04, 1.0), (0.17, 0.12))])
-    dark = _Parts()
+    dark = Parts()
     dark.add(top, "black")
     for x in (-0.25, 0.25):
         for z in (-0.145, 0.145):
             dark.add(mesh.cylinder(0.062, 0.05, 12).transformed(m3.rotate_x(math.pi / 2)), "black", x, 0.062, z)
     dark.box(-0.08, 0.243, 0, 0.2, 0.004, 0.19, "steel")
-    glow = _Parts()
+    glow = Parts()
     for z in (-0.11, 0.11):
         glow.box(0.392, 0.095, z, 0.02, 0.03, 0.06, "head")
         glow.box(-0.395, 0.105, z, 0.02, 0.03, 0.07, "tail")
@@ -253,38 +253,69 @@ UMBRELLAS = ((206, 48, 52), (36, 44, 62), (240, 186, 62), (52, 118, 168), (226, 
 
 def walker() -> tuple:
     """Somebody out in the rain: (coat and shoes, the umbrella)."""
-    q = _Parts()
+    q = Parts()
     q.add(mesh.tube([(0.0, 0.022, 0.022), (0.1, 0.034, 0.026), (0.2, 0.042, 0.03), (0.235, 0.018, 0.018)], 8), "black")
     q.add(mesh.sphere(0.026, 8, 6), "wood", 0, 0.255, 0)
     dome = mesh.tube([(0.27, 0.125, 0.125), (0.3, 0.1, 0.1), (0.322, 0.058, 0.058), (0.332, 0.006, 0.006)], 8)
     return q.mesh(), dome
 
 
-class Traffic:
-    """The cars: every street in reach has lanes both ways, and a car keeps its speed for good. (In the Rebuild phase they
-    stop at the lights.)"""
+CYCLE = 18.0                                         # seconds from one green light to the next
+DRIVE = 7.0                                          # and how long a car takes from its crossing to the next one
+STARTS = 0.42                                        # each car in a queue sets off this much after the one before it
+CAR = 1.12                                           # how much of the street a waiting car takes up
+STOP = 2.75                                          # where the first of them waits, from the middle of the crossing
 
-    def __init__(self, seed: int = 5, reach: int = 4, each: int = 9):
+
+def green(i, j) -> np.ndarray:
+    """When the light at crossing (i, j) turns green for those who drive along x, in seconds from the start of a cycle; those
+    who drive along z have theirs half a cycle later. Neighbours differ so little that nobody runs into the queue ahead."""
+    return 3.4 + 1.6 * np.sin(1.1 * i + 0.7) + 1.6 * np.sin(1.1 * j + 2.0)
+
+
+def rolled(t) -> np.ndarray:
+    """How much of the way to the next crossing a car has come, ``t`` seconds after it set off: it pulls away, and brakes."""
+    x = np.clip(np.asarray(t, np.float64) / DRIVE, 0.0, 1.0)
+    k = 0.25                                         # the share of the time it takes to reach its speed, and to lose it
+    fast = 1.0 / (1.0 - k)
+    return np.where(x < k, fast * x * x / (2 * k), np.where(x > 1 - k, 1.0 - fast * (1 - x) ** 2 / (2 * k), fast * (x - k / 2)))
+
+
+class Traffic:
+    """The cars. Every street in reach has two lanes each way and a light at every crossing: a queue sets off when it turns
+    green, one car after the other, and waits again at the next. Where a car is follows from the time alone."""
+
+    def __init__(self, seed: int = 5, reach: int = 4):
         rng = np.random.default_rng(seed)
+        self.count = 2 * reach + 4                   # crossings along a street
+        self.first = -reach - 3
         rows = []
-        for k in range(-reach - 3, reach):
+        for k in range(-reach - 3, reach):           # the street between block k and block k + 1
             for along_x in (True, False):
                 for lane, way in ((-1.45, 1), (-0.5, 1), (0.5, -1), (1.45, -1)):
-                    n = each if -4 < k < 3 else each // 2
-                    offs = np.sort(rng.uniform(0, 1, n)) * 0.6 + np.arange(n) / n * 0.4 + rng.uniform()
-                    pace = rng.uniform(1.5, 2.4)
-                    rows += [((k + 0.5) * P, lane, way if along_x else -way, along_x, o % 1.0, pace, rng.integers(1 << 30)) for o in offs]
-        self.rows = rows
-        self.at = np.array([(c, lane, way, a, o, p) for c, lane, way, a, o, p, _s in rows], np.float64)
+                    for n in range(self.count):
+                        waiting = int(rng.choice((0, 1, 2, 3), p=(0.38, 0.34, 0.2, 0.08) if -4 < k < 3 else (0.66, 0.24, 0.1, 0.0)))
+                        rows += [(k, lane, way if along_x else -way, along_x, n, q, rng.uniform(-0.09, 0.09)) for q in range(waiting)]
+        self.at = np.array(rows, np.float64)
         weights = np.array([w for _c, w in CARS], float)
         self.kind = rng.choice(len(CARS), len(rows), p=weights / weights.sum())
-        self.span = (2 * reach + 4) * P
+
+    def places(self, t: float) -> tuple:
+        """Where every car is: along its street, and whether that runs along x; the middle of its street is ``(k + 0.5) * P``."""
+        k, _lane, way, a, n, q, loose = self.at.T
+        along = a > 0.5
+        leg = math.floor(t / CYCLE)
+        n = (n + way * leg) % self.count + self.first                        # the crossing it waits at in this cycle
+        sets_off = lambda n, leg: leg * CYCLE + np.where(along, green(n, k), green(k, n) + CYCLE / 2) + q * STARTS  # noqa: E731
+        since = t - sets_off(n, leg)
+        come = np.where(since < 0.0, rolled(t - sets_off(n - way, leg - 1)) - 1.0, rolled(since))       # (it may still be on its way there)
+        return (n + 0.5) * P - way * (STOP + q * CAR + loose) + way * P * come, along
 
     def matrices(self, t: float) -> np.ndarray:
-        c, lane, way, a, o, p = self.at.T
-        s = ((o * self.span + way * p * t) % self.span) - self.span * 0.62
-        along = a > 0.5
-        x, z = np.where(along, s, c + lane), np.where(along, c + lane, s)
+        k, lane, way = self.at.T[:3]
+        s, along = self.places(t)
+        c = (k + 0.5) * P + lane
+        x, z = np.where(along, s, c), np.where(along, c, s)
         # heading: +x, -x, or along z
         cs, sn = np.where(along, way, 0.0), np.where(along, 0.0, way)
         m = np.zeros((len(x), 4, 4), F32)
@@ -292,6 +323,35 @@ class Traffic:
         m[:, 1, 1] = m[:, 3, 3] = 1
         m[:, 0, 3], m[:, 2, 3], m[:, 1, 3] = x, z, 0.005
         return m
+
+
+class Walkers:
+    """The people: each goes round a block for good, one way or the other, under an umbrella. A few wait at a corner."""
+
+    def __init__(self, folk: list, seed: int = 6):
+        rng = np.random.default_rng(seed)
+        q = np.array(folk, np.float64).reshape(-1, 4)
+        self.block = np.round(q[:, [0, 2]] / P) * P
+        x, z = (q[:, [0, 2]] - self.block).T
+        side = np.where(np.abs(x) > np.abs(z), np.where(x > 0, 0, 2), np.where(z > 0, 1, 3))       # +x, +z, -x, -z
+        u = np.select([side == 0, side == 1, side == 2], [z, -x, -z], x)                           # how far along it, going round
+        self.far = np.maximum(np.abs(x), np.abs(z))                          # some keep to the wall, some to the kerb
+        self.start = (side + 0.5) * 2 * self.far + u
+        self.pace = rng.uniform(0.17, 0.27, len(q)) * rng.choice((-1.0, 1.0), len(q)) * (rng.random(len(q)) > 0.12)
+        self.size = rng.uniform(0.9, 1.05, len(q))
+        self.own = rng.uniform(0, math.tau, len(q))
+
+    def matrices(self, t: float) -> np.ndarray:
+        d = self.far
+        s = (self.start + self.pace * t) % (8 * d)
+        side = (s // (2 * d)).astype(int) % 4
+        u = s % (2 * d) - d
+        x = np.select([side == 0, side == 1, side == 2], [d, -u, -d], u)
+        z = np.select([side == 0, side == 1, side == 2], [u, d, -u], -d)
+        going = np.abs(self.pace) > 0
+        turn = np.where(going, side * -math.pi / 2 + np.where(self.pace < 0, math.pi, 0.0), self.own)
+        step = np.where(going, 0.006 * np.abs(np.sin(t * 7.5 + self.own)), 0.0)
+        return turned(np.stack([x + self.block[:, 0], step, z + self.block[:, 1], self.size, turn], axis=1))
 
 
 def _spots(seed: int = 8):
@@ -323,7 +383,7 @@ def _spots(seed: int = 8):
 
 
 def tree_trunk() -> mesh.MeshData:
-    q = _Parts()
+    q = Parts()
     q.add(mesh.tube([(0, 0.035, 0.035), (0.3, 0.022, 0.022), (0.62, 0.012, 0.012)], 7), "wood")
     return q.mesh()
 
@@ -331,7 +391,7 @@ def tree_trunk() -> mesh.MeshData:
 def square(seed: int = 4) -> tuple:
     """What stands round the edge of the tower's square: planters with their bushes, benches, and low lights that keep people
     off the site. (small things, bushes, trees)"""
-    q, greens, trees = _Parts(), [], []
+    q, greens, trees = Parts(), [], []
     rng = np.random.default_rng(seed)
     for s, axis in ((1, 0), (-1, 0), (1, 1), (-1, 1)):
         for k in (-1, 0, 1):
@@ -359,7 +419,7 @@ class Plan:
         rng = np.random.default_rng(seed + 50)
         self.buildings = buildings(seed)
         walls = {s: t3.Quads() for s in sf.STYLES}
-        parts, self.greens = _Parts(), []
+        parts, self.greens = Parts(), []
         for b in self.buildings:
             _walls(walls[b[5]], b)
             _roof(parts, self.greens, b, rng, b[6] <= NEAR)

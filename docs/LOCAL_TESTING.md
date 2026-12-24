@@ -202,7 +202,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden (the finished remakes);
-  - Skyline Stack (being remade; D37);
+  - Skyline Stack (being remade; D37 and D38);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -520,6 +520,17 @@ the monitor's refresh rate. Report any game that does not.
   - **Every way in:** Space, a click, a tap, and A on a gamepad if you have one. The line at the bottom should name what you used last.
   - **Window shapes:** try a narrow and a very wide window, and fullscreen.
   - **Reduced motion:** the view should no longer sway, shake or fly down at the end.
+- **D38** `python tools/skyline_stack_shots.py --feel`: stages twelve moments of how Skyline Stack feels and saves a sheet (`feel.png`). Attach it. Then play a few runs of Classic and one of Zen up to floor 50 with headphones, and say:
+  - **The slab:** can you hear it go by, and does that help you let go at the right time, or put you off?
+  - **Landings:** with your eyes shut, could you tell dead centre from a clean landing and a big cut from a small one?
+  - **The five heights:** which one sounds best, and does any sound annoy you after five minutes? Did you hear a loop start again?
+  - **Weight:** do the floors feel heavy when they land? The view itself should hold perfectly still.
+  - **The lean:** a slab leans a little at the ends of its swing. Did it ever make it harder to see where the slab was?
+  - **Company:** did a helicopter, a plane, a bird or lightning ever pull your eye away just as you wanted to let go?
+  - **The street:** watch the traffic over the first few floors. Say if a car drives through another, jumps, or stands on a crossing.
+  - **The end:** did you notice the light running up the tower, and is it too long?
+  - **Rumble:** with a gamepad, a clean landing, a cut and dead centre should each feel different. None should go on too long.
+  - **Comfort:** the lightning should be soft. Say if it, or the flickering lights of a new floor, bothers you, and try reduced motion, which should stop both.
 
 ### 4.6 Automated tests (U)
 

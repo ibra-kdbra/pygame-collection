@@ -22,13 +22,12 @@ from ...engine import mesh
 from ...engine.ahead import Ahead
 from ...engine.material import Material
 from ...engine.renderer3d import Camera, Fog, PointLight
-from . import art3d, city3d
+from . import art3d, city3d, rules
 from . import surfaces3d as sf
 from . import tower3d as t3
 from .art3d import LOOKS, Look, lin, linear_to_srgb
 
 F32 = np.float32
-BEFORE, AFTER = 3.0, 1.0                             # the change to a height begins so many floors before it, and ends so many after
 HOME = 9.0                                           # the climb at which a finished tower is shown whole: the city at its foot, by the last sun
 STANDS = 9.0                                         # up to here the city stands still
 CLOSE = 24.0                                         # what grows further from the square than this has fewer leaves
@@ -90,11 +89,8 @@ class Air:
 
 def air(climb: float) -> Air:
     """Where in the five heights a climb of so many floors is."""
-    looks = list(LOOKS.values())
-    for a, b in zip(looks, looks[1:], strict=False):
-        if climb < b.floor + AFTER:
-            return Air(a, b, smooth((climb - b.floor + BEFORE) / (BEFORE + AFTER)))
-    return Air(looks[-1], looks[-1], 0.0)
+    a, b, t = rules.between(climb)
+    return Air(LOOKS[a], LOOKS[b], t)
 
 
 def fog(now: Air, cam: Camera, climb: float = 0.0) -> Fog:
@@ -181,7 +177,7 @@ class City(Part):
         coat, dome = city3d.walker()
         self.coat, self.dome = obj(coat), obj(dome)
         rng = np.random.default_rng(6)
-        self.folk = city3d.turned([(x, y, z, rng.uniform(0.9, 1.05), a) for x, y, z, a in plan.folk])
+        self.folk = city3d.Walkers(plan.folk)
         self.folk_tints = F32([(*lin(city3d.UMBRELLAS[k]), 1.0) for k in rng.integers(len(city3d.UMBRELLAS), size=len(plan.folk))])
         self.cloth = Material("umbrella", base_color=(255, 255, 255), roughness=0.4, double_sided=True)
         self.traffic = city3d.Traffic()
@@ -223,8 +219,9 @@ class City(Part):
             put(data, self.kit.leaf, mats)
         put(self.post, self.paint, self.lamps)
         if down < 30:
-            put(self.coat, self.paint, self.folk)
-            put(self.dome, self.cloth, self.folk, self.folk_tints)
+            folk = self.folk.matrices(t)
+            put(self.coat, self.paint, folk)
+            put(self.dome, self.cloth, folk, self.folk_tints)
 
 
 def _seer(cam: Camera, aspect: float, down: float, spare: float = 4.0):
@@ -254,6 +251,7 @@ BANKS = {"clouds": (24.0, 0.2, 1.75), "high": (36.0, 0.35, 1.15)}     # the clim
 FALL = 1.2                                           # how far the clouds sink with every floor
 SOFT = 9.0                                           # and how far off a wall they begin to thin out
 SLICES = (30.0, 90.0, 170.0)                         # they are drawn in layers, by how far beyond the tower they are
+BOLT = 1.15                                          # how much brighter lightning makes one of them
 
 
 class Clouds(Part):
@@ -285,7 +283,8 @@ class Clouds(Part):
             rows.append(np.concatenate(row, axis=1))
         return np.concatenate(rows)
 
-    def draw(self, r, now: Air, climb: float, cam: Camera, t: float) -> None:
+    def draw(self, r, now: Air, climb: float, cam: Camera, t: float, bolt: tuple | None = None) -> None:
+        """``bolt``: lightning, as the layer it is in and how bright it is."""
         for key, (mat, layers) in self.banks.items():
             much = now.share(key)
             if much <= 0.0:
@@ -295,7 +294,8 @@ class Clouds(Part):
             for low, i, data in layers:
                 # those between the player and the foot of the picture may sink out of it, but never rise into it
                 m = _frame(cam, min(0.0, up) if low else up, math.sin(t * 0.05 + i * 1.3) * (0.8 + i * 0.7))
-                r.draw(data, mat, m, (1.0, 1.0, 1.0, much))
+                lit = BOLT * bolt[1] if bolt is not None and bolt[0] == i and not low else 0.0
+                r.draw(data, mat, m, (1.0 + 0.8 * lit, 1.0 + 0.86 * lit, 1.0 + 1.1 * lit, much))
 
 
 def _frame(cam: Camera, up: float = 0.0, across: float = 0.0) -> np.ndarray:
@@ -591,14 +591,14 @@ class World:
         self._sent.add(name)
         return True
 
-    def draw(self, r, climb: float, cam: Camera, t: float, aspect: float = 16 / 9, whole: bool = False) -> None:
+    def draw(self, r, climb: float, cam: Camera, t: float, aspect: float = 16 / 9, whole: bool = False, bolt: tuple | None = None) -> None:
         """The world from ``climb`` floors up. What isn't there yet is left out: it never makes the game wait."""
         r.reflection_plane = None
         now = air(climb)
         if now.a.key in ("street", "rooftops", "clouds") and self.sent("city"):
             self.part("city").draw(r, now, climb, cam, t, aspect, whole)
         if now.share("clouds") + now.share("high") > 0 and self.sent("clouds"):
-            self.part("clouds").draw(r, now, climb, cam, t)
+            self.part("clouds").draw(r, now, climb, cam, t, bolt)
         if now.share("space") > 0 and self.sent("earth"):
             self.part("earth").draw(r, now, climb, cam)
 

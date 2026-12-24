@@ -12,13 +12,13 @@ import random
 import pygame
 
 from ...config import HEIGHT, WIDTH
-from ...core.tween import clamp, damp, lerp, lerp_color
+from ...core.tween import approach, clamp, damp, lerp, lerp_color
 from ...gfx import draw, theme
 from ...gfx import three as T
 from ...gfx.text import draw_text, draw_vtext
 from ...ui import hud
 from ..base import GameScene
-from . import floor_color, rules
+from . import floor_color, rules, sound
 from .rules import HOVER, SLAB_H, START_SIZE, ZEN_FLOORS
 
 GRAVITY = 95.0         # drop gravity for the slab and the sliced pieces
@@ -29,6 +29,10 @@ SLOW_LIFE = 3.0        # and is out of sight only later
 SQUARE = 7.0           # half the width of the square a piece can land on
 GOLD = (255, 224, 120)
 FLOOR_PX = 56          # rough pixels per floor, only used for background parallax
+RUMBLE = {                          # what each moment does to a gamepad: (low, high, ms)
+    "go": (0.0, 0.14, 40), "land": (0.7, 0.3, 120), "cut": (0.4, 0.75, 130), "bolts": (0.25, 0.6, 90), "grow": (0.2, 0.45, 150),
+    "crash": (0.4, 0.1, 180), "ten": (0.3, 0.5, 220), "height": (0.28, 0.16, 380), "missed": (0.5, 0.2, 200), "end": (0.95, 0.5, 450),
+    "top": (0.6, 0.6, 650)}
 
 # Sky colour by altitude in floors: twilight at street level, deep space above.
 SKY_KEYS = [(0, (86, 110, 190)), (8, (118, 84, 170)), (18, (74, 54, 138)), (30, (34, 32, 94)),
@@ -188,13 +192,7 @@ class SkylineStack(GameScene):
             self.native = True
             self.view = TowerView(host, self)
             self.particles.limit = 0        # dust, splinters and sparks are in the 3D scene instead
-        self.audio.define("ss_thud", wave="sine", freq=190, freq_end=62, duration=0.2, attack=0.001, decay=0.12,
-                          sustain=0.0, release=0.05, volume=0.55)
-        self.audio.define("ss_swish", wave="noise", freq=2200, freq_end=900, duration=0.1, attack=0.01, decay=0.06,
-                          sustain=0.0, release=0.03, volume=0.13, lowpass=0.3)
-        self.audio.define("ss_tumble", wave="noise", freq=500, freq_end=140, duration=0.45, attack=0.01, decay=0.3,
-                          sustain=0.0, release=0.1, volume=0.2, lowpass=0.12)
-        self.audio.warm("ss_thud", "ss_swish", "ss_tumble", "slice", "lose", "clear")
+        self._make_sounds()
         if self.view is None:
             draw.glow_surface(150, GOLD, 0.8)
 
@@ -215,6 +213,76 @@ class SkylineStack(GameScene):
         self.view.event(kind, **kw)
         return True
 
+    # ------------------------------------------------------------------ what it sounds and feels like
+    def _make_sounds(self) -> None:
+        a = self.audio
+        for name, recipe in sound.SHOTS.items():
+            a.define(name, recipe)
+        a.warm(*sound.SOON)
+        self._loops = sound.loops()
+        first = (sound.air("street"), "sk_fans", "sk_rush", sound.air("rooftops"))
+        a.prepare_loops({k: self._loops[k] for k in sorted(self._loops, key=lambda k: k not in first)})      # what is heard first, first
+        self._ear = random.Random(random.random())      # what is heard has a chance of its own
+        self._far_t = self._ear.uniform(5.0, 9.0)
+        self._soon: list = []                           # sounds on their way: [seconds, name, volume, pitch, pan]
+        self._fans = 0.0                                # how loud the lifters are just now
+        self._birds = True                              # pigeons on the square, until something lands there
+
+    def feel(self, kind: str, k: float = 1.0) -> None:
+        """Shake the gamepad for a moment, ``k`` as hard as it can be."""
+        low, high, ms = RUMBLE[kind]
+        self.input.rumble(low * k, high * k, ms)
+
+    def hear(self, name: str, volume: float, pitch: float = 1.0, at=None, after: float = 0.0, cooldown: float = 0.0) -> None:
+        """Play a sound, now or ``after`` some seconds, from where ``at`` (x, z) is in the picture."""
+        pan = 0.0 if at is None else self._pan(at)
+        if after > 0.0:
+            self._soon.append([after, name, volume, pitch, pan])
+        else:
+            self.audio.play(name, volume, pitch=pitch, pan=pan, cooldown=cooldown)
+
+    def _pan(self, at) -> float:
+        """How far to the left (-1) or the right (1) a place is heard."""
+        yaw = self.cam.yaw
+        return clamp(((at[0] - self.cam_cx) * math.cos(yaw) - (at[1] - self.cam_cz) * math.sin(yaw)) / 5.0, -0.5, 0.5)
+
+    @property
+    def climb(self) -> float:
+        """How many floors up the player is, for the ear: where the picture is."""
+        return rules.climb(self.cam_ty) if self.view is None else self.view.climb
+
+    def _slab_at(self) -> list:
+        at = list(self.top.c)
+        at[self.slab["axis"]] = self.slab["pos"]
+        return at
+
+    def _sounds(self, dt: float) -> None:
+        """What goes on and on: the air of each height, and the slab as it swings. Then something far off now and then, and
+        whatever was on its way."""
+        a = self.audio
+        low, up, t = rules.between(self.climb)
+        for place, share in ((low, 1.0 - t), (up, t)):
+            if share > 0.0:
+                a.loop(sound.air(place), self._loops[sound.air(place)], sound.BED_LEVEL[place] * math.sqrt(share))
+        self._fans = approach(self._fans, 0.0 if self.over else 1.0, dt * 3.0)
+        if self._fans > 0.0:
+            s, pan = self.slab, self._pan(self._slab_at())
+            a.loop("sk_fans", self._loops["sk_fans"], sound.FANS * self._fans * (0.4 + 0.6 * s["spawn"]), pan)
+            a.loop("sk_rush", self._loops["sk_rush"], sound.RUSH * self._fans * s["spawn"] * sound.pace(s["phase"], self._omega()) ** 1.6, pan)
+        self._far_t -= dt
+        if self._far_t <= 0.0 and not self.over:
+            what, least, most = sound.FAR[up if t > 0.5 else low]
+            self._far_t = self._ear.uniform(least, most)
+            name, volume = self._ear.choice(what)
+            pan = self._ear.uniform(-0.8, 0.8)
+            after = 1.1 if self._tell("heard", what=name, side=1 if pan > 0 else -1) and name == "sk_thunder" else 0.0     # first the light
+            self._soon.append([after, name, volume, self._ear.uniform(0.95, 1.05), pan])
+        for it in self._soon:
+            it[0] -= dt
+        for _t, name, volume, pitch, pan in [it for it in self._soon if it[0] <= 0.0]:
+            a.play(name, volume, pitch=pitch, pan=pan)
+        self._soon = [it for it in self._soon if it[0] > 0.0]
+
     # ------------------------------------------------------------------ helpers
     @property
     def top(self) -> Floor:
@@ -230,6 +298,8 @@ class SkylineStack(GameScene):
         self.slab = dict(axis=axis, phase=direction * (math.pi / 2 - 0.55), size=list(top.s), spawn=0.0,
                          pos=top.c[axis], idx=len(self.floors))
         self._place_slab()
+        if self.started:
+            self.hear("sk_bring", 0.6, at=self._slab_at(), after=0.12)
 
     def _place_slab(self):
         s = self.slab
@@ -253,6 +323,8 @@ class SkylineStack(GameScene):
         at = list(top.c)
         at[a] = s["pos"]
         info = {"kind": d.kind, "grew": d.grew, "piece": d.share, "at": tuple(at), "of": tuple(s["size"]), "drop": drop_h, "side": d.side, "axis": a}
+        self.hear("sk_go", 0.75, at=at)
+        self.feel("go")
         if d.kind == "perfect":
             self.combo += 1
             self.perfects += 1
@@ -260,11 +332,12 @@ class SkylineStack(GameScene):
             if not self.zen and self.combo >= 5:
                 self.unlock("perfect_five")
         else:
+            if self.combo >= rules.GROW_FROM:
+                self.hear("sk_slack", 0.8, after=0.16)
             self.combo = 0
         self.combo_pop = 1.0
         self.lock = 0.2
         self.started = True
-        self.audio.play("ss_swish", pitch=1.0 + 0.02 * min(len(self.floors), 20))
 
         if d.piece_at is not None:
             ps = list(top.s)
@@ -277,13 +350,19 @@ class SkylineStack(GameScene):
             if self.view is not None:
                 pv[2 * a] = d.side * max(abs(pv[2 * a]), self._clear(a, d.side, idx))
             self.pieces.append(Piece((pc[0], y, pc[1]), ps, pv, a, d.side, idx, (pc[0] - at[0], pc[1] - at[1]), d.kind != "miss"))
+            if d.kind == "cut":
+                k = clamp(0.3 + 1.6 * d.share) * (0.55 + 0.45 * ps[1 - a] / START_SIZE)          # the longer the cut and the more of it, the louder
+                self.hear("sk_cut", k, sound.bulk(ps) ** 0.5, at=pc)
+                self.feel("cut", k)
+            self.hear("sk_tumble", clamp(0.35 + 1.2 * d.share), sound.bulk(ps), at=pc, after=0.09)
         self._tell("drop", drop=d, at=tuple(at), size=tuple(s["size"]), y=idx * SLAB_H + drop_h, floor=idx)
 
         if info["kind"] == "miss":
             if self.zen:
                 if self.view is None and not any(f[2] == "Missed, try again" for f in self.floaters.items):
                     self.floaters.add(WIDTH / 2, HEIGHT * 0.26, "Missed, try again", theme.AMBER, 18, 1.2, 24)
-                self.audio.play("ss_tumble", 0.8)
+                self.hear("sk_missed", 0.8)
+                self.feel("missed")
                 self._spawn_slab()
             else:
                 self._end_run()
@@ -324,10 +403,9 @@ class SkylineStack(GameScene):
             self.ripples.append([0.0, f.c[0], f.c[1], w, d, y_top, 0.0])
             if self.combo >= 3:
                 self.ripples.append([0.0, f.c[0], f.c[1], w, d, y_top, 0.12])
-            scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21]
-            step = scale[min(self.combo - 1, len(scale) - 1)]
-            self.audio.note(72 + step, duration=0.7, wave="bell", volume=0.42)
-            self.audio.play("ss_thud", 0.45, pitch=1.25)
+            self.hear("sk_bolts", 0.9, sound.bulk(f.s) ** 0.6, at=f.c)
+            self.hear("sk_true", 0.8, sound.nth(self.combo), at=f.c)
+            self.feel("bolts", 0.7 + 0.06 * min(5, self.combo))
             self.shake.add(0.04)
             self.kick = -0.05
             if pop:
@@ -337,21 +415,30 @@ class SkylineStack(GameScene):
                                     angle=(200, 340), life=(0.4, 0.9), size=(2, 4.5), gravity=420, drag=2.0,
                                     kind="spark", glow=False, spread=40)
             if info.get("grew"):
-                self.audio.play("powerup", 0.45, pitch=1.2)
+                self.hear("sk_grow", 0.8, at=f.c, after=0.05)
+                self.feel("grow")
                 if pop:
                     self.floaters.add(pop[0], pop[1] - 18, "Slab grown", theme.CYAN, 16, 1.1, 30)
         else:
             frac = info.get("piece", 0.0)
-            self.audio.play("ss_thud", 0.8 + 0.4 * frac, pitch=0.95 + 0.1 * random.random())
-            self.audio.play("slice", 0.35, pitch=0.9, cooldown=0.05)
+            self.hear("sk_land", 0.75 + 0.25 * frac, sound.bulk(f.s) ** 0.6 * self._ear.uniform(0.96, 1.04), at=f.c)
+            self.feel("land", 0.65 + 0.35 * frac)
             self.shake.add(0.07 + 0.2 * frac)
             self.kick = -0.1 - 0.12 * frac
             if pop:
                 self.particles.emit(pop[0], pop[1] + 8, 6 + int(8 * frac), theme.mix(col, theme.WHITE, 0.4),
                                     speed=(60, 220), angle=(180, 360), life=(0.3, 0.7), size=(2, 4), gravity=380,
                                     drag=2.5, kind="square", spread=60)
+        if self._birds:                                 # that was too much for the pigeons on the square
+            self._birds = False
+            self.hear("sk_pigeons", 0.55, after=0.1)
+        place = next((k for k, first in rules.HEIGHTS.items() if first == f.idx), None)
+        if place is not None:
+            self.hear("sk_height", 0.8, sound.CHORDS[place], after=0.12)
+            self.feel("height")
         if f.idx % 10 == 0 and f.idx > 0:
-            self.audio.play("clear", 0.6)
+            self.hear("sk_ten", 0.7, after=0.1)
+            self.feel("ten")
             if pop:
                 self.floaters.add(WIDTH / 2, HEIGHT * 0.38, f"Floor {f.idx}", theme.WHITE, 26, 1.5, 24)
                 self.particles.burst(pop[0], pop[1], col, 16, 1.0, colors=[col, GOLD, theme.WHITE])
@@ -369,9 +456,17 @@ class SkylineStack(GameScene):
         self.shake.add(0.4)
         self.hitstop(0.05)
         self.flash.trigger(theme.RED, 0.18)
-        self.audio.play("lose", 0.7)
-        self.audio.play("ss_tumble", 0.9)
+        self.hear("sk_end", 0.9)
+        self.feel("end")
+        self._way_down()
         self.game_over(stats=self._stats(), delay=2.5)
+
+    def _way_down(self) -> None:
+        """The view steps back to show the whole tower, and light runs up it."""
+        if not self.reduced_motion:
+            self.hear("sk_down", 0.8, after=0.2)
+            if self.view is not None:
+                self.hear("sk_lights", 0.75, after=rules.LIT_FROM)
 
     def _finish(self, won=True):
         if self.finished:
@@ -379,7 +474,9 @@ class SkylineStack(GameScene):
         self.finished = True
         self.pull = True
         self._tell("end", won=True)
-        self.audio.play("win", 0.8)
+        self.hear("sk_top", 0.85)
+        self.feel("top")
+        self._way_down()
         self.flash.trigger(GOLD, 0.25)
         self.game_over(self.score, won=True, title="Skyline complete", subtitle="You topped out at floor 50",
                        stats=self._stats(), delay=2.6)
@@ -390,6 +487,7 @@ class SkylineStack(GameScene):
         if self.view is not None and not self.view.loaded:
             self.play_time = 0.0
             return                          # the city is still being built: the first floor waits until it shows
+        self._sounds(dt)
         if self.frozen:
             return
         self.lock = max(0.0, self.lock - dt)
@@ -450,7 +548,9 @@ class SkylineStack(GameScene):
         if sp:
             self.particles.emit(sp[0], sp[1], 8, theme.mix(floor_color(p.idx), theme.WHITE, 0.3), speed=(40, 160),
                                 angle=(190, 350), life=(0.25, 0.55), size=(2, 4), gravity=300, drag=3.0, kind="square")
-        self.audio.play("ss_thud", 0.25, pitch=1.4, cooldown=0.1)
+        k = clamp(0.35 + 0.65 * p.s[0] * p.s[1] / START_SIZE ** 2 * 3.0)
+        self.hear("sk_crash", k, sound.bulk(p.s), at=(p.p[0], p.p[2]), cooldown=0.1)
+        self.feel("crash", k)
 
     def _frame_camera(self, k):
         """Aim at the tower top (or the whole tower after the run ends); ``k`` = 1 snaps instantly."""

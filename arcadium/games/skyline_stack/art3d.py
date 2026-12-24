@@ -29,11 +29,10 @@ F32 = np.float32
 
 @dataclass(frozen=True)
 class Look:
-    """One height of the climb: from which floor, its light and its air."""
+    """One height of the climb: its light and its air."""
 
     key: str
     name: str
-    floor: int                                       # where it begins
     sun: tuple                                       # height and direction in degrees (0: from the right, 90: from the left, towards the player)
     sunlight: tuple                                  # colour, strength
     sky: dict                                        # how the night sky that lights everything is made
@@ -44,26 +43,31 @@ class Look:
     city: float = 1.0                                # and the city's windows
     post: dict = field(default_factory=dict)
 
+    @property
+    def floor(self) -> int:
+        """Where it begins."""
+        return rules.HEIGHTS[self.key]
+
 
 LOOKS = {
     "street": Look(
-        "street", "Street", 0, sun=(44.0, 112.0), sunlight=((255, 202, 172), 3.4),
+        "street", "Street", sun=(44.0, 112.0), sunlight=((255, 202, 172), 3.4),
         sky=dict(zenith=(70, 92, 186), horizon=(236, 160, 170), glow=(255, 160, 120), brightness=2.2, stars=0.0), air=3.6,
         fog=((74, 70, 124), 0.006, 0.9), rooms=2.3, city=1.9, post=dict(exposure=1.05, saturation=1.08, contrast=1.05)),
     "rooftops": Look(
-        "rooftops", "Rooftops", 8, sun=(40.0, 114.0), sunlight=((255, 196, 136), 5.6),
+        "rooftops", "Rooftops", sun=(40.0, 114.0), sunlight=((255, 196, 136), 5.6),
         sky=dict(zenith=(48, 104, 184), horizon=(226, 172, 150), glow=(255, 164, 104), brightness=2.0, stars=0.0), air=3.2,
         fog=((72, 84, 146), 0.015, 0.86), rooms=2.3, city=1.8, post=dict(exposure=1.02, saturation=1.06, contrast=1.06)),
     "clouds": Look(
-        "clouds", "Clouds", 18, sun=(38.0, 118.0), sunlight=((255, 180, 144), 5.6),
+        "clouds", "Clouds", sun=(38.0, 118.0), sunlight=((255, 180, 144), 5.6),
         sky=dict(zenith=(70, 76, 178), horizon=(240, 146, 160), glow=(255, 140, 120), brightness=2.3, stars=0.0), air=3.0,
         fog=((78, 56, 118), 0.006, 0.93), clouds=((255, 188, 150), (112, 84, 160)), rooms=2.2, city=2.6, post=dict(exposure=1.03, saturation=1.08, contrast=1.06)),
     "high": Look(
-        "high", "High air", 30, sun=(48.0, 116.0), sunlight=((206, 216, 255), 4.6),
+        "high", "High air", sun=(48.0, 116.0), sunlight=((206, 216, 255), 4.6),
         sky=dict(zenith=(28, 34, 104), horizon=(92, 96, 190), glow=(120, 110, 200), brightness=2.0, stars=0.6), air=4.0,
         fog=((44, 52, 122), 0.0075, 0.9), clouds=((132, 154, 226), (18, 22, 70)), rooms=2.2, city=2.0, post=dict(exposure=1.1, saturation=1.08, contrast=1.05)),
     "space": Look(
-        "space", "Edge of space", 46, sun=(42.0, 118.0), sunlight=((255, 250, 240), 5.6),
+        "space", "Edge of space", sun=(42.0, 118.0), sunlight=((255, 250, 240), 5.6),
         sky=dict(zenith=(5, 7, 20), horizon=(16, 28, 70), glow=(40, 80, 170), brightness=1.8, stars=1.0), air=10.0,
         fog=((6, 8, 22), 0.0, 0.0), rooms=2.2, post=dict(exposure=1.08, saturation=1.06, contrast=1.06)),
 }
@@ -98,12 +102,11 @@ def environment(ctx, look: Look, size=(512, 256), samples: int = 64):
 # ---------------------------------------------------------------------------- the camera: the classic game's own
 FOV, DISTANCE, PITCH, YAW = 30.0, 19.0, -0.56, -math.pi / 4
 FOLLOW = 0.55                                        # how much of the top floor's drift the view follows
-ABOVE = 1.25                                         # how far above the roof it aims
 
 
 def camera(top_y: float, centre=(0.0, 0.0), sway: float = 0.0, distance: float = DISTANCE, pitch: float = PITCH) -> Camera:
     """The view of a tower whose roof is at ``top_y`` and whose top floor has its middle at ``centre``."""
-    target = np.array(t3.place((centre[0] * FOLLOW, centre[1] * FOLLOW), top_y + ABOVE))
+    target = np.array(t3.place((centre[0] * FOLLOW, centre[1] * FOLLOW), top_y + rules.ABOVE))
     return aimed(target, distance, pitch, YAW + sway)
 
 
@@ -142,7 +145,7 @@ class Kit:
         self.open = Material("open", roughness=0.9, base_color_tex=tex(cut), emissive=(255, 255, 255), emissive_strength=1.3, emissive_tex=tex(inside))
         self.shade = Material("shade", base_color=(0, 0, 0), alpha=0.5, roughness=1.0, alpha_mode="blend", casts_shadow=False)
         self.gold = Material("gold", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 212, 110), emissive_strength=3.2, casts_shadow=False)
-        self.leaf = Material("leaves", roughness=0.7, translucency=0.35, base_color_tex=tex(_leaves(), repeat=False, mipmaps=False), double_sided=True)
+        self.leaf = Material("leaves", roughness=0.7, translucency=0.35, base_color_tex=tex(_leaves(), repeat=False, mipmaps=False), double_sided=True, sway=0.085)
         self.body = Material("lifter", base_color=(236, 238, 242), roughness=0.32, metallic=0.1)
         self.trim = Material("lifter_trim", base_color=(38, 42, 52), roughness=0.45, metallic=0.5)
         self.lamp = Material("lifter_lamp", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), emissive_strength=4.0, casts_shadow=False)
@@ -170,19 +173,24 @@ class Kit:
             x, _y, z = t3.place(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2))
             r.draw(self.square, self.shade, m3.translate(x, y + 0.004, z) @ m3.scale(hi[0] - lo[0], 1.0, hi[1] - lo[1]))
 
-    def draw_lifters(self, r, at, size, y: float, t: float, colour, lift: float = 0.0, away: float = 0.0) -> None:
-        """The four lifters of a floor whose foot is at ``y``; ``lift`` and ``away``: how far they have let go and flown off."""
+    def draw_lifters(self, r, at, size, y: float, t: float, colour, lift: float = 0.0, away: float = 0.0, frame=None, bank=None) -> None:
+        """The four lifters of a floor whose foot is at ``y``; ``lift`` and ``away``: how far they have let go and flown off.
+        ``frame``: where the floor is instead, if it leans, and ``bank`` how far they lean more than it does (both matrices)."""
         x, _y, z = t3.place(at)
-        mats, fans = [], []
+        frame = m3.translate(x, y, z) if frame is None else frame
+        mats = []
         for k, (lx, ly, lz, turn) in enumerate(t3.lifters(*size)):
             bob = 0.012 * math.sin(t * 5.1 + k * 1.7)
-            m = m3.translate(x + lx * (1 + away), y + ly + lift + bob, z + lz * (1 + away)) @ m3.rotate_y(turn) @ m3.rotate_z(0.05 * math.sin(t * 2.3 + k))
-            mats.append(m)
-            fans.append(m)
+            m = frame @ m3.translate(lx * (1 + away), ly + lift + bob, lz * (1 + away))
+            if bank is not None:
+                m = m @ bank
+            if away:                                     # they bank to get away from one another
+                m = m @ m3.rotate_z(-math.copysign(min(0.5, 2.4 * away), lx)) @ m3.rotate_x(math.copysign(min(0.5, 2.4 * away), lz))
+            mats.append(m @ m3.rotate_y(turn) @ m3.rotate_z(0.05 * math.sin(t * 2.3 + k)))
         for part, mat in (("body", self.body), ("trim", self.trim)):
             r.draw_instanced(self.lifter[part], mat, mats)
         r.draw_instanced(self.lifter["lamp"], self.lamp, mats, np.tile(F32([(*lin(colour), 1.0)]), (4, 1)))
-        r.draw_instanced(self.fan, self.blur, fans)
+        r.draw_instanced(self.fan, self.blur, mats)
 
     def draw_bushes(self, r, gardens: list, far: bool = False) -> None:
         """The bushes of many floors, each floor's as three lists of matrices (or None), one for each kind of bush. ``far``: from so
@@ -194,12 +202,19 @@ class Kit:
 
     def draw_ripple(self, r, at, size, y: float, k: float) -> None:
         """A square ring of light running outwards from a perfect landing: ``k`` runs from 0 to 1."""
-        x, _y, z = t3.place(at)
-        e = 0.12 + 2.6 * (1 - (1 - k) ** 2)
-        w, d, thick = size[0] + 2 * e, size[1] + 2 * e, 0.05 * (1 - k) + 0.008
-        mats = [m3.translate(x, y, z + s * d / 2) @ m3.scale(w, 0.012, thick) for s in (-1, 1)]
-        mats += [m3.translate(x + s * w / 2, y, z) @ m3.scale(thick, 0.012, d) for s in (-1, 1)]
-        r.draw_instanced(self.rod, self.gold, mats, np.tile(F32([(1 - k, 1 - k, 1 - k, 1.0)]), (4, 1)))
+        self.draw_rings(r, [(at, size, y, 0.12 + 2.6 * (1 - (1 - k) ** 2), 0.05 * (1 - k) + 0.008, 0.012, (1 - k, 1 - k, 1 - k))])
+
+    def draw_rings(self, r, rings) -> None:
+        """Square rings of light round floors: (its centre and size, how high, how far out, how thick, how tall, how bright)."""
+        mats, tints = [], []
+        for at, size, y, e, thick, tall, tint in rings:
+            x, _y, z = t3.place(at)
+            w, d = size[0] + 2 * e, size[1] + 2 * e
+            mats += [m3.translate(x, y, z + s * d / 2) @ m3.scale(w, tall, thick) for s in (-1, 1)]
+            mats += [m3.translate(x + s * w / 2, y, z) @ m3.scale(thick, tall, d) for s in (-1, 1)]
+            tints += [(*tint, 1.0)] * 4
+        if mats:
+            r.draw_instanced(self.rod, self.gold, mats, F32(tints))
 
     @property
     def things(self) -> list:
@@ -264,10 +279,13 @@ class Block:
         rows = t3.garden(t3.ledges((self.centre, self.size), above), y, self.floor + 1)
         self.bushes = [city3d.turned([r[:5] for r in rows if r[5] == k]) if any(r[5] == k for r in rows) else None for k in range(3)]
 
-    def draw(self, r, matrix=None, flash: float = 0.0) -> None:
+    def draw(self, r, matrix=None, flash: float = 0.0, lit: float = 1.0) -> None:
+        """``lit``: how bright its lights are (0-1), the ones in its rooms and the strips round them."""
         m = self.matrix() if matrix is None else matrix
         for part, data in self.meshes.items():
             tint = self.tints.get(part, (1.0, 1.0, 1.0, 1.0))
+            if lit < 1.0 and part in ("glass", "light", "open"):
+                tint = (*(c * lit for c in tint[:3]), 1.0)
             if flash and part != "open":
                 tint = (*(c + (1.6 - c) * flash * 0.7 for c in tint[:3]), 1.0)
             r.draw(data, self.kit.parts[part], m, tint)

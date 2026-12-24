@@ -387,7 +387,7 @@ def test_the_climb_is_one_way_up_without_a_jump():
         seen.add((now.a.key, now.b.key))
     assert len(seen) == 5
     for look in a.LOOKS.values():                                    # each is all there soon after it has been reached
-        assert w3.air(look.floor + w3.AFTER).share(look.key) == 1.0
+        assert w3.air(look.floor + rules.AFTER).share(look.key) == 1.0
     assert w3.air(w3.HOME).share("rooftops") == 1.0 and w3.sink(w3.HOME) == 0.0                                  # and a finished tower stands in the city
 
 
@@ -473,16 +473,44 @@ def test_buildings_keep_to_their_blocks_and_parks_stay_open(plan):
 
 def test_cars_drive_on_their_side_and_the_way_they_face():
     t = city3d.Traffic()
-    a0, a1 = t.matrices(3.0), t.matrices(3.05)
-    step = (a1 - a0)[:, :3, 3]
-    moved = np.linalg.norm(step, axis=1) < 1                         # all but those that come round again at the end of the street
-    assert moved.mean() > 0.99
-    ahead = a0[:, :3, 0]
-    assert ((step * ahead).sum(axis=1)[moved] > 0).all()
-    off = np.array([min(abs(p[k] - (i + 0.5) * sf.PITCH) for k in (0, 2) for i in range(-9, 9)) for p in a0[:, :3, 3]])
-    assert off.max() < 1.6                                           # in a lane, never on the pavement
-    for m in a0[:, :3, 3]:
-        assert max(abs(m[0]), abs(m[2])) > city3d.SITE               # nor across the square
+    drove = np.zeros(len(t.at), bool)
+    for now in np.arange(0.0, 2 * city3d.CYCLE, 1.5):
+        a0, a1 = t.matrices(now), t.matrices(now + 0.05)
+        step = (a1 - a0)[:, :3, 3]
+        far = np.linalg.norm(step, axis=1)
+        moved = (far > 1e-6) & (far < 1)                             # all but those that come round again at the end of the street
+        drove |= moved
+        assert ((step * a0[:, :3, 0]).sum(axis=1)[moved] > 0).all() and far[moved].max() < 0.2
+        off = np.min([np.abs(a0[:, k, 3, None] - (np.arange(-9, 9) + 0.5) * sf.PITCH).min(axis=1) for k in (0, 2)], axis=0)
+        assert off.max() < 1.6                                       # in a lane, never on the pavement
+        assert np.abs(a0[:, [0, 2], 3]).max(axis=1).min() > city3d.SITE              # nor across the square
+    assert drove.all(), "nobody waits for ever"
+
+
+def test_cars_wait_at_the_lights_and_never_run_into_one_another():
+    t = city3d.Traffic()
+    k, lane, _way, a, *_ = t.at.T
+    lanes = np.unique(np.stack([k, lane, a], axis=1), axis=0, return_inverse=True)[1].reshape(-1)
+    ends = (t.first + 1.5) * sf.PITCH, (t.first + t.count - 1.5) * sf.PITCH                      # (there they come round again, out of sight)
+    waited = np.zeros(len(t.at), bool)
+    last = None
+    for now in np.arange(0.0, 2 * city3d.CYCLE, 0.1):
+        s, along = t.places(now)
+        order = np.lexsort((s, lanes))
+        q = s[order]
+        same = (np.diff(lanes[order]) == 0) & (q[1:] < ends[1]) & (q[:-1] > ends[0])
+        assert np.diff(q)[same].min() > 0.85                         # a car is 0.8 long
+        c = (k + 0.5) * sf.PITCH + lane
+        x, z = np.where(along, s, c), np.where(along, c, s)
+        gap = np.maximum(np.abs(x[along][:, None] - x[~along]), np.abs(z[along][:, None] - z[~along]))
+        assert gap.min() > 0.6, now                                  # nor do those who drive across
+        if last is not None:
+            waited |= np.abs(s - last) < 1e-9
+            still = np.abs(s - last) < 1e-9
+            from_crossing = np.abs((s[still] / sf.PITCH) % 1.0 - 0.5) * sf.PITCH
+            assert from_crossing.min() > 2.4                         # they wait before the stripes, not on them
+        last = s
+    assert waited.all()
 
 
 def test_the_city_is_sound(plan, world):
@@ -585,7 +613,7 @@ def test_the_haze_is_as_bright_as_the_look_says():
 
     cam = a.camera(3.0)
     for look in a.LOOKS.values():
-        fog = w3.fog(w3.air(look.floor + w3.AFTER), cam)
+        fog = w3.fog(w3.air(look.floor + rules.AFTER), cam)
         assert np.allclose([srgb_to_linear(c) * look.air for c in fog.color], [srgb_to_linear(c) for c in look.fog[0]], atol=1e-3)
         assert fog.start > a.DISTANCE + 2                            # it never lies on the tower
 

@@ -437,8 +437,13 @@ Progress is recorded below as each phase lands.
   - New in the engine:
     - `Material.soft`: see-through surfaces fade out where they meet something solid, instead of being cut off there in a hard line (clouds, mist, dust);
     - the noise that the painted pictures are made of (`painting.rough`, `procedural.value_noise`) is worked out in strips, several times faster and with the same result.
+- **Skyline Stack, phase 3 (Feel)** ([remakes/skyline-stack.md](remakes/skyline-stack.md#phase-3-feel)):
+  - **Sound, in both windows** (`games/skyline_stack/sound.py`): an air for each of the five heights, lifters you hear go by, and landings that sound of concrete, glass or bolts, in the key of the music.
+  - **Motion in the engine window** (`motion3d.py`): slabs lean at the ends of their swing and are level over the middle, the tower gives on a spring, and lights flicker as floors land. None of it touches the rules, and the camera no longer moves for a landing.
+  - **The city and the sky are alive** (`life3d.py`, and `city3d.Traffic` and `Walkers`): traffic lights, people on their way round the block, pigeons, and whoever is heard flying past.
+  - **One set of numbers for every height** (`rules.HEIGHTS`, `rules.between`): the light, the clouds and the sound all change over the same floors.
 
-  Tests: `tests/test_skyline_stack_3d.py`, `tests/test_skyline_stack_art.py`, `tests/test_engine_3d.py`. Screenshots of the moments: `python tools/skyline_stack_shots.py`.
+  Tests: `tests/test_skyline_stack_3d.py`, `tests/test_skyline_stack_feel.py`, `tests/test_skyline_stack_art.py`, `tests/test_engine_3d.py`. Screenshots of the moments: `python tools/skyline_stack_shots.py`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.
