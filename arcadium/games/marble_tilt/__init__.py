@@ -148,7 +148,7 @@ INFO = GameInfo(
     title="Marble Garden",
     tagline="Tilt the garden, roll the marble home.",
     description="Tilt a floating garden maze to roll a glossy marble to the golden exit before the clock runs out. "
-                "Gems add time, flags are checkpoints, holes cost four seconds, and bumpers, ramps and speed pads "
+                "Gems add time, flags are checkpoints, holes cost four seconds, and bumpers, streams and speed pads "
                 "keep the ride lively. Twelve handmade courses with star ratings and best times, plus a Time Attack "
                 "mode that chains all twelve for a total time.",
     category="3d",

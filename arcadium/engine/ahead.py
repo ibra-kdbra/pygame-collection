@@ -36,16 +36,25 @@ class Ahead:
         self._lock = threading.Lock()
         self._worker = None
 
-    def ask(self, name, make) -> None:
-        """Queue ``make()`` under ``name``, unless it has been asked for already."""
+    def ask(self, name, make, first: bool = False) -> None:
+        """Queue ``make()`` under ``name``, unless it has been asked for already. ``first``: before everything else that
+        is still waiting, even if it was asked for long ago."""
         with self._lock:
             if name in self._items:
+                if first and self._items[name].state == WAITING and name in self._queue:
+                    self._queue.remove(name)
+                    self._queue.insert(0, name)
                 return
             self._items[name] = _Item(make)
-            self._queue.append(name)
+            self._queue.insert(0 if first else len(self._queue), name)
             if self.threaded and self._worker is None:
                 self._worker = threading.Thread(target=self._work, name="arcadium-ahead", daemon=True)
                 self._worker.start()
+
+    def idle(self) -> bool:
+        """Whether nothing is waiting and nothing is being made."""
+        with self._lock:
+            return self._worker is None and not self._queue
 
     def ready(self, name) -> bool:
         """Whether ``get(name)`` would return without a wait (always, when nothing is threaded)."""
@@ -72,6 +81,17 @@ class Ahead:
         if item.error is not None:
             raise item.error
         return item.value
+
+    def cancel(self, name) -> bool:
+        """Forget a thing whose turn hasn't come yet; False if it is made, being made or was never asked for."""
+        with self._lock:
+            item = self._items.get(name)
+            if item is None or item.state != WAITING:
+                return False
+            del self._items[name]
+            if name in self._queue:
+                self._queue.remove(name)
+            return True
 
     def drop(self, name):
         """Forget a thing and return it (None if it was never made), so the owner can release it."""

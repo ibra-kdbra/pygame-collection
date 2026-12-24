@@ -20,19 +20,32 @@ LEANS = [(x, z) for x in (-1, 0, 1) for z in (-1, 0, 1)]
 WET = [i for i in COURSES if levels.COURSES[i].ramps]
 
 
-@pytest.fixture(scope="module")
-def cast():
-    return {"marble": c3.Marble(), "gem": c3.Gem(), "toadstool": c3.Toadstool(), "flags": c3.Flags(), "cup": c3.Cup(), "plates": c3.Plates()}
+COUNTRY = ("valley", "coast", "woods", "lake", "peaks")
 
 
 @pytest.fixture(scope="module")
-def plots(cast):
-    """Every course in its own garden, thinly planted: without a window it is all plain data."""
-    small = {name: getattr(sf, name) for name in ("valley", "coast", "woods", "lake", "peaks", "cloud")}
-    for name in small:                                             # the painted country has a test of its own
-        setattr(sf, name, (lambda *_a: (np.zeros((8, 8)), np.ones((8, 8)))) if name == "cloud" else (lambda *_a: np.zeros((8, 8, 4), np.uint8)))
+def common():
+    """What the gardens share, but for the clouds: they take a second each, and the country has a test of its own."""
+    real, sf.cloud = sf.cloud, lambda *_a: (np.zeros((8, 8)), np.ones((8, 8)))
     try:
-        kits = [a.Kit(None, a.LOOKS[key], cast) for key in a.WORLDS]
+        return a.Common(None)
+    finally:
+        sf.cloud = real
+
+
+@pytest.fixture(scope="module")
+def cast(common):
+    return common.cast
+
+
+@pytest.fixture(scope="module")
+def plots(common):
+    """Every course in its own garden, thinly planted: without a window it is all plain data."""
+    small = {name: getattr(sf, name) for name in COUNTRY}
+    for name in small:
+        setattr(sf, name, lambda *_a: np.zeros((8, 8, 4), np.uint8))
+    try:
+        kits = [a.Kit(None, a.LOOKS[key], common) for key in a.WORLDS]
     finally:
         for name, make in small.items():
             setattr(sf, name, make)
@@ -256,7 +269,19 @@ def test_every_course_fits_the_window_whichever_way_it_leans(aspect):
             p = m3.transform_points(m, pts)
             assert np.abs(p[:, :2]).max() < 0.99, (c.name, tx, tz)
         flat = m3.transform_points(vp, [(x * c.w / 2, 0, z * c.h / 2) for x in (-1, 1) for z in (-1, 1)])
-        assert flat[:, 1].max() < 0.83 or aspect < 1.7               # clear of the clock at the top
+        assert flat[:, 1].max() < 0.83                               # clear of the clock at the top
+        assert np.ptp(flat[:, 0]) > 1.55 or np.ptp(flat[:, 1]) > 1.2  # and no smaller than it has to be
+
+
+@pytest.mark.parametrize("aspect", [16 / 9, 4 / 3, 21 / 9])
+def test_the_garden_can_stand_beside_the_middle(aspect):
+    """The course select shows it on the right, with the cards on the left."""
+    for c in levels.COURSES[::3]:
+        cam = a.camera(c, aspect, (960.0, 340.0, 480.0, 320.0))
+        p = m3.transform_points(cam.projection(aspect) @ cam.view(), [(x * (c.w / 2 + gd.KERB), y, z * (c.h / 2 + gd.KERB)) for x in (-1, 1) for z in (-1, 1) for y in (0.0, 0.3)])
+        across, up = (p[:, 0].min() + p[:, 0].max()) / 4 + 0.5, 0.5 - (p[:, 1].min() + p[:, 1].max()) / 4
+        assert across == pytest.approx(0.75, abs=0.01) and up == pytest.approx(340 / 720, abs=0.02)
+        assert np.ptp(p[:, 0]) / 2 * min(1.0, aspect / (16 / 9)) <= 0.38 and p[:, 0].max() < 0.98
 
 
 @pytest.mark.parametrize("i", COURSES)

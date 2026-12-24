@@ -1,4 +1,8 @@
-"""Marble Garden: tilt a floating garden to roll the marble home before the clock runs out."""
+"""Marble Garden: tilt a floating garden to roll the marble home before the clock runs out.
+
+The rules live here and in ``physics`` and are the same in both windows. The classic window draws itself below; the
+engine window's scene (``view3d``) reads the same state and is told of moments through ``_tell``.
+"""
 
 from __future__ import annotations
 
@@ -28,6 +32,7 @@ DRAG_SCALE = 110.0                 # pixels of drag for full tilt
 STICK = (1146, 582)                # on-screen stick (touch)
 STICK_R = 70
 INTRO = 0.95
+NEXT_AFTER = 1.5                   # Time Attack: seconds between a course and the next
 BODY = (226, 56, 84)
 BODY_DARK = (128, 28, 58)
 BODY_LIGHT = (255, 120, 132)
@@ -46,6 +51,13 @@ def stars_for(time_left, limit, got, total):
     if time_left < limit * STAR2_LEFT:
         return 1
     return 3 if got >= total else 2
+
+
+def features(c) -> str:
+    """What is on a course's lawns, in words."""
+    there = [name for name, what in (("holes", c.holes), ("bumpers", c.bumper_defs), ("streams", c.ramps), ("speed pads", c.pads), ("checkpoints", c.flags)) if what]
+    line = ", ".join(there) or "open lawn and hedges"
+    return line[0].upper() + line[1:]
 
 
 def rodrigues(axis, th):
@@ -82,6 +94,9 @@ class MarbleGarden(GameScene):
         super().__init__(app, info, mode)
         self.ta = mode == "Time Attack"
         self.screen = "select"
+        self.view = None                    # the engine window's 3D scene (view3d)
+        self.view_size = (WIDTH, HEIGHT)    # pointer coordinates: the classic frame or UI pixels
+        host = getattr(app, "engine", None)
         self.r3d = T.Renderer(light=(0.4, -1.0, 0.5), ambient=0.5, diffuse=0.64)
         self.cam = T.Camera((0, 10, -10), fov=FOV)
         self.gem = gem_mesh()
@@ -111,6 +126,13 @@ class MarbleGarden(GameScene):
         self.ta_total_gems = 0
         self._warm_audio()
         self.data.setdefault("courses", {})
+        if host is not None:
+            from .view3d import GardenView
+
+            self.native = True
+            self.view_size = host.gfx.ui_size
+            self.view = GardenView(host, self)
+            self.particles.limit = 0        # sparks, leaves and petals are in the 3D scene instead
         self.sel = min(NCOURSES - 1, int(self.data.get("last", 0)))
         if self.sel > 0 and not self._unlocked(self.sel):
             self.sel = max(i for i in range(NCOURSES) if self._unlocked(i))
@@ -121,6 +143,19 @@ class MarbleGarden(GameScene):
             self.load_course(res[1])
         else:
             self._enter_select()
+
+    # ------------------------------------------------------------------ the engine window
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the garden and the HUD, or the course select (``view3d``)."""
+        self.view_size = gfx.ui_size
+        self.view.draw(gfx)
+
+    def _tell(self, kind: str, **kw) -> bool:
+        """Let the engine window's scene react to a moment; False in the classic window, which shows its own."""
+        if self.view is None:
+            return False
+        self.view.event(kind, **kw)
+        return True
 
     # ------------------------------------------------------------------ setup helpers
     def _warm_audio(self):
@@ -142,7 +177,10 @@ class MarbleGarden(GameScene):
         a.warm("mt_roll", "mt_hit", "mt_bump", "mt_pad", "mt_fall", "mt_tick", "mt_drop", "pickup", "win",
                "powerup", "toggle")
 
-    def _view(self, i) -> CourseView:
+    def _board(self, i) -> CourseView | None:
+        """The classic window's picture of a course (the engine window makes its own)."""
+        if self.view is not None:
+            return None
         v = self._views.get(i)
         if v is None:
             v = self._views[i] = CourseView(COURSES[i], i)
@@ -172,6 +210,8 @@ class MarbleGarden(GameScene):
     # ------------------------------------------------------------------ screens
     def _enter_select(self):
         self.screen = "select"
+        if self.view is not None:
+            self.view.browse()
         self.menu_t = 0.0
         MarbleGarden._resume = None
         self.particles.clear()
@@ -191,6 +231,8 @@ class MarbleGarden(GameScene):
             MarbleGarden._resume = None
             MarbleGarden._owner = None
         super().exit()
+        if self.view is not None:
+            self.view.release()
 
     def load_course(self, i):
         self.screen = "play"
@@ -198,7 +240,7 @@ class MarbleGarden(GameScene):
         self._results = None
         self.idx = i
         self.course = COURSES[i]
-        self.view = self._view(i)
+        self.board = self._board(i)
         self.marble = Marble(self.course)
         self.limit = float(self.course.time_limit)
         self.time_left = self.limit
@@ -224,7 +266,8 @@ class MarbleGarden(GameScene):
         self.banner = None
         self.toast = ""
         self.toast_t = 0.0
-        self.dist = self._fit_dist(self.view, 1150, 470)
+        if self.board is not None:
+            self.dist = self._fit_dist(self.board, 1150, 470)
         if not self.ta:
             self.data["last"] = i
             MarbleGarden._resume = (id(self.app), i)
@@ -235,6 +278,8 @@ class MarbleGarden(GameScene):
             self.phase_t = INTRO
             self.rise = 1.0
             self.drop_y = 0.0
+        if self.view is not None:
+            self.view.enter(i)
 
     # ------------------------------------------------------------------ camera
     @staticmethod
@@ -258,6 +303,9 @@ class MarbleGarden(GameScene):
         return (x + self.org[0], y + self.org[1], z + self.org[2])
 
     def _screen_of(self, lx, ly, lz):
+        """Where a point of the board is in the classic window (None in the engine window: its effects are 3D)."""
+        if self.view is not None:
+            return None
         p = self.r3d.project(self._wpos(lx, ly, lz))
         return (p[0], p[1]) if p else None
 
@@ -269,6 +317,8 @@ class MarbleGarden(GameScene):
         self.sel_t += dt
         if self.screen == "select":
             self._update_select(dt)
+        elif self.view is not None and not self.view.loaded:
+            return                          # the garden is still being made: the clock waits until it shows
         else:
             self._update_play(min(dt, 0.05))
 
@@ -296,6 +346,8 @@ class MarbleGarden(GameScene):
                 self.audio.play("hover", 0.5, cooldown=0.04)
         if inp.clicked(1):
             i = self._card_at(inp.mouse_pos)
+            if i is None and self.view is not None and self.view.menu.play_rect().collidepoint(inp.mouse_pos):
+                i = self.sel
             if i is not None:
                 self.sel = i
                 self._start_selected()
@@ -311,6 +363,8 @@ class MarbleGarden(GameScene):
         self.preview.step(dt, (0.0, 0.0))
 
     def _card_rect(self, i):
+        if self.view is not None:
+            return self.view.menu.press_rect(i)
         row, col = divmod(i, 4)
         return pygame.Rect(56 + col * 158, 176 + row * 136, 148, 124)
 
@@ -324,6 +378,7 @@ class MarbleGarden(GameScene):
         if not self._unlocked(self.sel):
             self.audio.play("error", 0.5)
             self.shake.add(0.06)
+            self._tell("locked", course=self.sel)
             self._say("Clear the previous course first")
             return
         self.audio.play("click", 0.8)
@@ -381,8 +436,11 @@ class MarbleGarden(GameScene):
             mb.step(dt, (0.0, 0.0))
             if self.phase_t > 1.0 and not self.over:
                 self._finish_lose()
-        elif ph == "next" and self.phase_t > 1.5:
-            self.load_course(self.ta_idx)
+        elif ph == "next" and self.phase_t > NEXT_AFTER:
+            if self.view is None or self.view.ready_for(self.ta_idx):
+                self.load_course(self.ta_idx)
+            else:
+                self.phase_t = NEXT_AFTER   # it is still being made: the clouds stay a moment longer
         self._roll_visual(dt)
         self._update_roll_sound(dt)
         self._dust(dt)
@@ -422,10 +480,12 @@ class MarbleGarden(GameScene):
         if mb.state != "play" or sp < 3.8 or self.dust_t > 0 or self.drop_y > 0:
             return
         self.dust_t = 0.07
-        lx, lz = self.view.local(mb.x, mb.z)
+        if self.view is not None:
+            return                          # the 3D scene has its own
+        lx, lz = self.board.local(mb.x, mb.z)
         p = self._screen_of(lx, 0.02, lz)
         if p:
-            light = mix(self.view.pal["floor"][0], (255, 255, 255), 0.55)
+            light = mix(self.board.pal["floor"][0], (255, 255, 255), 0.55)
             self.particles.burst(p[0], p[1], light, 2, 0.22, glow=False)
 
     def _timer_tick(self):
@@ -453,12 +513,14 @@ class MarbleGarden(GameScene):
         ax, ay = inp.axis()
         pos = inp.mouse_pos
         if inp.clicked(1):
-            hit = next((b for b in self._active_buttons() if b.rect.collidepoint(pos)), None)
+            hit = next((b for b in self._active_buttons() if self._button_rect(b).collidepoint(pos)), None)
             if hit is not None:
                 self._press_button(hit)
                 self.drag = None
                 return (0.0, 0.0)
-            if inp.last_device == "touch" and math.hypot(pos[0] - STICK[0], pos[1] - STICK[1]) < STICK_R * 1.5:
+            if self.view is not None:
+                self.drag = [pos, DRAG_SCALE * self.view_size[1] / HEIGHT]
+            elif inp.last_device == "touch" and math.hypot(pos[0] - STICK[0], pos[1] - STICK[1]) < STICK_R * 1.5:
                 self.drag = [STICK, STICK_R]
             else:
                 self.drag = [pos, DRAG_SCALE]
@@ -483,6 +545,9 @@ class MarbleGarden(GameScene):
     def _active_buttons(self):
         return [b for b in self.buttons if b.key != "levels" or not self.ta]
 
+    def _button_rect(self, b):
+        return b.rect if self.view is None else self.view.hud.button_rect(b.key)
+
     def _press_button(self, b):
         b.press = 1.0
         self.audio.play("click", 0.5)
@@ -502,15 +567,14 @@ class MarbleGarden(GameScene):
     # -- events
     def _handle(self, events):
         mb = self.marble
-        view = self.view
         for ev in events:
             kind = ev[0]
             if kind == "gem":
                 self.time_left += GEM_BONUS
                 self.gem_pulse = 1.0
-                gx, gz = view.cell_centre(ev[1])
-                sp = self._screen_of(gx, 0.45, gz)
                 self.audio.play("pickup", 0.8, pitch=1.0 + 0.12 * min(mb.collected, 5))
+                self._tell("gem", cell=ev[1])
+                sp = self._over_cell(ev[1], 0.45)
                 if sp:
                     self.particles.burst(sp[0], sp[1], (90, 226, 246), 9, 0.7, glow=False,
                                          colors=[(90, 226, 246), (255, 255, 255), (150, 240, 255)])
@@ -519,8 +583,8 @@ class MarbleGarden(GameScene):
                 self.audio.play("toggle", 0.8)
                 for k, n in enumerate((72, 76, 79)):
                     self.audio.note(n, duration=0.35, wave="bell", volume=0.2 + 0.03 * k)
-                fx, fz = view.cell_centre(ev[1])
-                sp = self._screen_of(fx, 0.6, fz)
+                self._tell("flag", cell=ev[1])
+                sp = self._over_cell(ev[1], 0.6)
                 if sp:
                     self.particles.burst(sp[0], sp[1], (110, 236, 150), 10, 0.8, glow=False)
                     self.floaters.add(sp[0], sp[1] - 18, "Checkpoint", (150, 244, 180), 18, 1.2, 40)
@@ -531,30 +595,37 @@ class MarbleGarden(GameScene):
                 self.time_left -= FALL_PENALTY
                 self.audio.play("mt_fall", 0.9)
                 self.shake.add(0.12)
-                self.floaters.add(WIDTH // 2 + 120, 58, f"-{FALL_PENALTY:g}s", (255, 110, 120), 28, 1.1, 36)
+                if not self._tell("fall", cell=ev[1]):
+                    self.floaters.add(WIDTH // 2 + 120, 58, f"-{FALL_PENALTY:g}s", (255, 110, 120), 28, 1.1, 36)
                 self.low_pulse = 0.5
             elif kind == "exit":
                 self._begin_win()
             elif kind == "pad":
                 self.audio.play("mt_pad", 0.8)
-                sp = self._screen_of(*self._cell_local(ev[1]))
+                self._tell("pad", cell=ev[1])
+                sp = self._over_cell(ev[1], 0.05)
                 if sp:
                     self.particles.sparks(sp[0], sp[1], (255, 196, 90), 8, 270.0, 90.0, 0.6)
             elif kind == "bump":
                 self.audio.play("mt_bump", 0.8, pitch=1.0, cooldown=0.05)
                 self.shake.add(0.06)
+                self._tell("bump", at=ev[1])
             elif kind == "hit":
                 power = ev[1]
                 self.audio.play("mt_hit", clamp(power / 8.0, 0.18, 0.8), cooldown=0.06)
-                if power > 3.5:
-                    lx, lz = view.local(mb.x, mb.z)
+                self._tell("hit", power=power)
+                if power > 3.5 and self.view is None:
+                    lx, lz = self.board.local(mb.x, mb.z)
                     sp = self._screen_of(lx, R, lz)
                     if sp:
                         self.particles.burst(sp[0], sp[1] + 8, (230, 240, 210), 5, 0.35, glow=False)
 
-    def _cell_local(self, cell):
-        x, z = self.view.cell_centre(cell)
-        return (x, 0.05, z)
+    def _over_cell(self, cell, y):
+        """A point above the middle of a cell, in the classic window (None in the engine window)."""
+        if self.view is not None:
+            return None
+        x, z = self.board.cell_centre(cell)
+        return self._screen_of(x, y, z)
 
     def _respawn(self):
         mb = self.marble
@@ -569,6 +640,7 @@ class MarbleGarden(GameScene):
         self.phase = "run"
         self.phase_t = 0.0
         self.audio.play("mt_drop", 0.6)
+        self._tell("respawn")
 
     def _begin_win(self):
         self.phase = "win"
@@ -580,16 +652,17 @@ class MarbleGarden(GameScene):
         self.audio.play("win", 0.7)
         for k, n in enumerate((72, 76, 79, 84)):
             self.audio.note(n, duration=0.7, wave="bell", volume=0.25 if k else 0.3)
-        ex, ez = self.view.cell_centre(self.course.exit)
-        sp = self._screen_of(ex, 0.3, ez)
+        self._tell("exit")
+        sp = self._over_cell(self.course.exit, 0.3)
         if sp:
             self.particles.burst(sp[0], sp[1], (255, 214, 100), 22, 1.0, glow=False,
-                                 colors=[(255, 214, 100), (255, 255, 255), self.view.pal["accent"]])
+                                 colors=[(255, 214, 100), (255, 255, 255), self.board.pal["accent"]])
         self.flash.trigger((255, 232, 170), 0.16)
 
     def _begin_lose(self):
         self.phase = "lose"
         self.phase_t = 0.0
+        self._tell("lose")
         self.audio.play("lose", 0.6)
 
     # -- results
@@ -831,7 +904,7 @@ class MarbleGarden(GameScene):
 
     def _draw_play(self, surf):
         ox, oy = self.shake.offset
-        view = self.view
+        view = self.board
         pal = view.pal
         self._draw_bg(surf, pal)
         mb = self.marble
@@ -860,7 +933,7 @@ class MarbleGarden(GameScene):
         surf.blit(tmp, (cx - c, cy - c))
 
     def _draw_hud(self, surf):
-        view = self.view
+        view = self.board
         pal = view.pal
         # course name, top left
         left = pygame.Rect(24, 20, 232, 94 if self.ta else 72)
@@ -965,7 +1038,7 @@ class MarbleGarden(GameScene):
         return {0: "Roll the marble into the golden hole.",
                 2: "Holes send you back to the last checkpoint and cost 4 seconds.",
                 3: "Bumpers bounce you away; gems add time.",
-                4: "Ramps push one way. You cannot climb back up.",
+                4: "Streams push one way. You cannot roll back up.",
                 5: "Speed pads kick the marble forward.",
                 7: "Flags are checkpoints: you restart there after a fall."}.get(self.idx, "")
 
@@ -995,7 +1068,7 @@ class MarbleGarden(GameScene):
     def _draw_select(self, surf):
         i = self.sel
         c = COURSES[i]
-        view = self._view(i)
+        view = self._board(i)
         pal = view.pal
         self._draw_bg(surf, pal)
         mb = self.preview or Marble(c)
@@ -1016,7 +1089,7 @@ class MarbleGarden(GameScene):
         bt = self._best_time(i)
         info = f"Limit {int(c.time_limit)}s   Gems {len(c.gems)}" + (f"   Best {fmt_time(bt)}s" if bt is not None else "")
         draw_text(surf, info, (700, 116), 15, theme.TEXT_DIM)
-        draw_text(surf, self._features(c), (700, 142), 14, theme.TEXT_DIM)
+        draw_text(surf, features(c), (700, 142), 14, theme.TEXT_DIM)
         if not self._unlocked(i):
             icons.draw_icon(surf, "lock", (960, 392), 56, theme.TEXT_FAINT)
         else:
@@ -1025,21 +1098,6 @@ class MarbleGarden(GameScene):
         if self.toast_t > 0:
             draw_text(surf, self.toast, (960, HEIGHT - 100), 15, theme.AMBER, anchor="center")
         self.draw_fx(surf)
-
-    @staticmethod
-    def _features(c):
-        names = []
-        if c.holes:
-            names.append("holes")
-        if c.bumper_defs:
-            names.append("bumpers")
-        if c.ramps:
-            names.append("ramps")
-        if c.pads:
-            names.append("speed pads")
-        if c.flags:
-            names.append("checkpoints")
-        return ("Features: " + ", ".join(names)) if names else "Features: open lawn and hedges"
 
     def _draw_card(self, surf, n):
         rect = self._card_rect(n)
