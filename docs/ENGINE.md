@@ -366,6 +366,13 @@ Progress is recorded below as each phase lands.
   - New in the engine: `Canvas.replay` can draw only the first strokes, and kept strokes move with the canvas.
 
   Tests: `tests/test_lantern_maze_3d.py`. Screenshots of the moments: `python tools/lantern_maze_shots.py --interface`.
+- **Lantern Maze, phase 5 (Playtest)** ([remakes/lantern-maze.md](remakes/lantern-maze.md#phase-5-playtest)):
+  - **Measured:** `tools/lantern_maze_playtest.py` (report in `remakes/lantern-maze-playtest.md`) plays the game with three kinds of explorer: how long the oil lasts on each floor, how a run goes, what the map and the hum are worth, ways to play, and dailies against each other.
+  - **Changes in both windows:** oil that burns faster the deeper you go; smaller floors with about half the crystals, spread over the whole floor; and a warning that always leaves 12 seconds.
+
+  Tests: `tests/test_rework_lantern_maze.py`, `tests/test_lantern_maze_3d.py`.
+
+  **Lantern Maze is the sixth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

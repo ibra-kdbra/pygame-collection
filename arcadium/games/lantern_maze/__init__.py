@@ -71,7 +71,7 @@ INFO = GameInfo(
     title="Lantern Maze",
     tagline="Walk the dark halls before your lantern dies.",
     description="Explore a fresh maze on every floor in first person, lit only by your lantern. The light shrinks "
-                "as the oil burns: walk into glowing crystals to refuel and follow the portal's hum to the exit. "
+                "as the oil burns, faster the deeper you go: walk into glowing crystals to refuel and follow the portal's hum to the exit. "
                 "Mazes grow, then gain loops, pillared halls and dark floors. Hardcore burns oil 20% faster, "
                 "gives 10% less from crystals, and removes the map and the portal glow.",
     category="3d",

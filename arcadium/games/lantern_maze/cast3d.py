@@ -179,10 +179,10 @@ class Lantern(Figure):
         n, out = np.cross(p[1] - p[0], p[2] - p[0]), p[0] - line[0]
         return data if n @ out > 0 else mesh.MeshData(data.positions, None, data.uvs, data.indices.reshape(-1, 3)[:, ::-1].reshape(-1))
 
-    def pose(self, fuel: float = 1.0, t: float = 0.0, swing: float = 0.0, sway: float = 0.0, hand: bool = True, lit: float = 1.0, rush: tuple = (0.0, 0.0), ember: float = 0.0) -> list:
+    def pose(self, fuel: float = 1.0, t: float = 0.0, swing: float = 0.0, sway: float = 0.0, hand: bool = True, lit: float = 1.0, rush: tuple = (0.0, 0.0), ember: float = 0.0, short: float = 0.2) -> list:
         """``fuel`` 0..1 is the oil left, ``swing`` and ``sway`` how far the lantern hangs out of true (ahead, to the
         right) and ``rush`` how fast that is changing: the oil stays level and the flame trails behind. ``lit`` is how
-        much flame there is besides (0 puts it out), ``ember`` how much the wick still glows."""
+        much flame there is besides (0 puts it out), ``ember`` how much the wick still glows. With less oil than ``short`` it gulps."""
         fuel = min(1.0, max(0.0, fuel))
         hang = m3.rotate_x(swing) @ m3.rotate_z(sway)
         out = [(m, mat, hang, None) for m, mat in ((self.foot, self.brass), (self.burner, self.brass), (self.cap, self.brass), (self.cage, self.brass), (self.bail, self.dark), (self.handle, self.grip), (self.wickm, self.wick))]
@@ -194,7 +194,7 @@ class Lantern(Figure):
             out.append((self.fill, self.oil, hang @ m3.translate(0, -0.396 - under, 0) @ level @ m3.scale(1, 0.066 * fuel + under, 1), None))
         size = lit * (0.42 + 0.58 * fuel ** 0.6)
         if size > 0.02:
-            low = max(0.0, 1.0 - fuel / 0.2)                                      # with little oil left it gulps
+            low = max(0.0, 1.0 - fuel / short)
             flick = 1 + 0.07 * math.sin(t * 13.1) + 0.05 * math.sin(t * 29.7 + 1) + 0.3 * low * math.sin(t * 17.0) * math.sin(t * 5.3 + 1.0)
             ahead, aside = (max(-0.7, min(0.7, 0.085 * v)) for v in rush)
             lean = m3.rotate_z(0.07 * math.sin(t * 7.3) - sway * 0.8 + aside) @ m3.rotate_x(-swing * 0.8 + ahead)

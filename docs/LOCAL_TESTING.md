@@ -201,8 +201,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 ### 4.3 Games inside the engine window (C)
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
-  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue (the finished remakes);
-  - Lantern Maze (being remade; D27 to D29);
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze (the finished remakes);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -452,6 +451,13 @@ the monitor's refresh rate. Report any game that does not.
   - **Touch screen, if you have one:** walk with one thumb and turn with the other, in the engine window and with `--classic`. Try the map, "Turn around" and the pause button.
   - **Reduced motion:** with it on, nothing in the HUD should slide or fly.
   - **Launcher:** find Lantern Maze and look at its card and the backdrop.
+- **D30** Lantern Maze's new oil rules, which only made-up explorers have tried. Play three Explorer runs and two Hardcore runs, and say:
+  - **Floor reached** and how long each run took. Made-up explorers reach floor 8 (new), 18 (average) and 26 (expert) in Explorer, and 6, 10 and 18 in Hardcore.
+  - **The first floors:** were 1 to 4 easy enough to learn on, and did they bore you?
+  - **Oil:** on which floor did you first worry about it? Did you ever leave a crystal lying because the way was too long?
+  - **The warning:** when the heart began to beat, was there still time to do something about it?
+  - **Losing the light:** did it feel like your own doing, or like bad luck?
+  - **The map and the hum:** which helped you more? Try a run with the map put away.
 
 ### 4.6 Automated tests (U)
 

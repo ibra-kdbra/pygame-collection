@@ -49,7 +49,8 @@ MAP_BTN = pygame.Rect(WIDTH - 32 - 150, 142, 150, 32)
 TURN_BTN = pygame.Rect(24, 140, 150, 32)
 
 CHAIN_FOR = 4.0              # seconds from one crystal to the next for a chain
-LOW_OIL = 18                 # a heartbeat below this
+LOW_OIL = 18                 # a heartbeat below this much oil
+LOW_FOR = 12.0               # or below this many seconds of light, deep down where the oil burns faster
 STEP_M = 3                   # metres a cell is long
 CLOSE_BY, WITHIN_REACH = 8, 6                           # cells: how near the portal, or a crystal, was when it went dark
 STRIDE = 2.7                 # how fast a stride goes by, in radians for each cell walked: a foot lands every pi
@@ -67,15 +68,16 @@ def lerp_edge(k: float) -> float:
 
 
 def drain_rate(floor: int, hard: bool) -> float:
-    """Oil burned per second. It creeps up for 16 floors, then stays put so late floors test skill, not a fixed floor."""
-    return (1.0 + 0.015 * min(floor, 16)) * (1.2 if hard else 1.0)
+    """Oil burned per second. It creeps up for eight floors, then twice as fast: how deep you get is how well you explore,
+    and no lantern burns for ever."""
+    return min(3.2, 1.05 + 0.03 * min(floor, 8) + 0.06 * max(0, floor - 8)) * (1.2 if hard else 1.0)
 
 
 def crystal_fuel(big: bool, hard: bool) -> float:
     return (24 if big else 10) * (0.9 if hard else 1.0)
 
 
-def portal_fuel(hard: bool, floor: int = 1) -> float:
+def portal_fuel(hard: bool) -> float:
     return 25 * (0.9 if hard else 1.0)
 
 
@@ -229,7 +231,7 @@ class LanternMaze(GameScene):
                 del self._air[name]
         # the flame: next to you, on the side it is held
         burning = clamp(1.0 - self.state_t / 1.25) if self.state == "dying" else clamp(self.awake / 1.0)
-        self._gutter = approach(self._gutter, 1.0 if self.fuel < 22 else 0.0, dt * 1.5)
+        self._gutter = approach(self._gutter, 1.0 if self.fuel < self.low_at + 4 else 0.0, dt * 1.5)
         for key, k in (("lm_burn", (1.0 - self._gutter) * (0.5 + 0.5 * self.fuel / MAX_FUEL)), ("lm_gutter", self._gutter * 1.15)):
             if k * burning > 0.0:
                 a.loop(key, loops[key], sound.FLAME * k * burning, 0.22)
@@ -302,10 +304,15 @@ class LanternMaze(GameScene):
     def drain(self) -> float:
         return drain_rate(self.floor, self.hard)
 
+    @property
+    def low_at(self) -> float:
+        """The oil below which the lantern is running low: down here that comes sooner, so there is still time to act."""
+        return max(LOW_OIL, LOW_FOR * self.drain)
+
     def light_radius(self) -> float:
         f = clamp(self.fuel / MAX_FUEL)
         r = 2.3 + 5.4 * f ** 0.65 + self.flare * 1.6
-        if self.fuel < 22 or self.state == "dying":
+        if self.fuel < self.low_at + 4 or self.state == "dying":
             # a failing flame stutters
             r *= 1 + 0.1 * math.sin(self.time * 31) * (1 - f) + 0.06 * math.sin(self.time * 17.3)
         else:
@@ -559,17 +566,17 @@ class LanternMaze(GameScene):
             self.feel("out")
             self._tell("out")
             self.flash.trigger((255, 120, 60), 0.25)
-        elif self.fuel < LOW_OIL and self.started:
+        elif self.fuel < self.low_at and self.started:
             if not self.warned:
                 self.warned = True
                 self.hear("lm_low", 0.8, pan=0.2)
                 self._tell("low")
             self.heart_t -= dt
             if self.heart_t <= 0:
-                self.heart_t = 0.55 + self.fuel / LOW_OIL * 0.6
-                self.audio.play("heartbeat", 0.9 - self.fuel / 40)
+                self.heart_t = 0.55 + self.fuel / self.low_at * 0.6
+                self.audio.play("heartbeat", 0.9 - 0.45 * self.fuel / self.low_at)
                 self.feel("heart")
-        elif self.fuel > LOW_OIL + 4:
+        elif self.fuel > self.low_at + 4:
             self.warned = False
 
         # --- pickups and the exit
@@ -861,7 +868,7 @@ class LanternMaze(GameScene):
         surf.blit(img, img.get_rect(midbottom=(x, y + 70)))
 
     def _draw_hud(self, surf) -> None:
-        low = self.fuel < 22
+        low = self.fuel < self.low_at + 4
         pulse = 0.5 + 0.5 * math.sin(self.time * 8)
         # lantern gauge on a tile so it reads against any wall colour
         tile = hud.tile(surf, (24, 24, 292, 66))

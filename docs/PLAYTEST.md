@@ -155,7 +155,8 @@ did not match the hitboxes, and the game had nothing new after a minute.
 
 A and D turned instead of strafing, turning was slow, and the maze stopped
 growing at floor 12 while the oil drain kept rising, so bot runs almost
-always ended within one floor of each other.
+always ended within one floor of each other. (The numbers below changed again in the
+remake's [Playtest phase](remakes/lantern-maze.md#phase-5-playtest).)
 
 - A/D strafe, the arrows or Q/E turn faster, and Space turns around. Mouse
   and touch walk on hold, steer by dragging and turn at the screen edges.

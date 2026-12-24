@@ -373,7 +373,7 @@ class MazeView:
         if not dive or g.state_t < 0.3:
             fuel = g.fuel / 100.0
             ember = clamp(min(g.state_t / 0.3, (1.9 - g.state_t) / 0.9)) if g.state == "dying" else 0.0
-            self._put(kit.get("lantern").pose(fuel, t, swing=swing, sway=sway, lit=burning, rush=tuple(rush), ember=ember), held)
+            self._put(kit.get("lantern").pose(fuel, t, swing=swing, sway=sway, lit=burning, rush=tuple(rush), ember=ember, short=(g.low_at + 2) / 100), held)
         fx = self.fx3d
         landed = len(fx.flying)
         is_open = lambda px, pz: g.level.open(int(px / CELL), int(pz / CELL))  # noqa: E731
@@ -427,7 +427,7 @@ class MazeView:
                     px, pz = x * CELL + math.cos(ang) * far - math.sin(ang) * aside, y * CELL + math.sin(ang) * far + math.cos(ang) * aside
                     if is_open(px, pz) and not self.dry(px / CELL, pz / CELL):
                         fx.drip(px, pz)
-        low = 1.0 if g.state == "dying" else clamp(1.0 - g.fuel / 18.0)
+        low = 1.0 if g.state == "dying" else clamp(1.0 - g.fuel / g.low_at)
         self.smoke_t -= dt
         if low > 0.0 and self.smoke_t <= 0.0 and self.entered is None:
             self.smoke_t = 0.09

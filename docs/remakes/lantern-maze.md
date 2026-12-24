@@ -1,8 +1,8 @@
 # Lantern Maze remake
 
-**Phase 4 (Interface) is ready for review** (see [below](#phase-4-interface)). Phases 1
-(Direction), 2 ([Rebuild](#phase-2-rebuild)) and 3 ([Feel](#phase-3-feel)) are
-approved. This is the sixth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
+**Phase 5 (Playtest) is ready for review** (see [the end](#phase-5-playtest)). Phases 1
+(Direction), 2 ([Rebuild](#phase-2-rebuild)), 3 ([Feel](#phase-3-feel)) and 4
+([Interface](#phase-4-interface)) are approved. This is the sixth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md) and [Word Rescue](word-rescue.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -10,7 +10,7 @@ approved. This is the sixth remake on the Arcadium engine, after [Neon Highway](
 ![Target frame: the Crypt, rendered by the engine](media/lantern-maze-target.jpg)
 
 The target frame is rendered by the engine from code. It is one of the game's own
-floors, and `python tools/demos/lantern_maze_target.py` lets you walk through it:
+floors, as they were before the [playtest](#phase-5-playtest) made them smaller, and `python tools/demos/lantern_maze_target.py` lets you walk through it:
 
 - W, A, S, D walk; the arrow keys turn, and so does dragging the mouse.
 - Page Up and Page Down pour oil into the lantern and out of it.
@@ -44,9 +44,12 @@ picture.
 | Your lantern lights it all | One flame gives nearly all the light there is, and everything it meets throws a shadow. When the oil runs low, the world itself gets smaller. |
 | Oil you can see burning | The oil stands in the lantern's glass and the flame shrinks with it, so a glance at your hand says how long you have. |
 | Every light has a meaning | Warm is you, cyan is a little oil, amber is a lot, blue is the way out. Nothing else in the maze glows. |
-| Same maze, real stone | The mazes, the rules, the oil and the scoring are unchanged. Only the picture moves to 3D. |
+| Same maze, real stone | The mazes, the rules, the oil and the scoring are unchanged. Only the picture moves to 3D. (The [playtest](#phase-5-playtest) then changed a few, in both windows.) |
 
 ## What carries over unchanged
+
+This was the plan for phases 1 to 4. The [playtest](#phase-5-playtest) then changed how fast
+the oil burns, how large the floors are and how many crystals they hold.
 
 - **Mazes:** the same generator, with its loops from floor 7, pillared halls from
   floor 9 and dark floors every fourth one after 12.
@@ -537,3 +540,125 @@ The HUD's share of a frame on the development machine, in Python:
 LOCAL_TESTING.md lists what to check. `python tools/lantern_maze_shots.py --interface`
 stages each moment above and saves the sheet at the top of this section; `--cover` renders
 the cover again.
+
+## Phase 5: Playtest
+
+![How much oil is left at the portal, floor by floor, before and after, and three moments: the map of a floor with its crystals, a large crystal in the Cellars, and the warning on floor 19 with 11 seconds of light left](media/lantern-maze-playtest.jpg)
+
+### How it was measured
+
+`tools/lantern_maze_playtest.py` plays the real game on every core, in about three minutes.
+The full tables are in [lantern-maze-playtest.md](lantern-maze-playtest.md).
+
+Three made-up explorers know only what the game shows them: what the lantern lights, the
+map, a glow down a hall, the blue light at the edge of the picture, the portal's hum and the
+ringing of a crystal near by.
+
+| Explorer | Stops to think at a fork | Takes a wrong turn | Goes for a crystal |
+|---|---|---|---|
+| Expert | 0.15 s | 3 times in 100 | when it is worth its oil |
+| Average | 0.5 s | 12 | when it is near |
+| Novice | 1 s | 25 | nearly always |
+
+They answered five questions:
+
+- **How long does the oil last** against the length of the mazes? 40 runs for each explorer
+  in each mode.
+- **Can you recover** if you reach the portal on the last drop?
+- **What are the map and the hum worth?** With and without each.
+- **How is it best played?** As they do, straight for the portal, or every crystal first.
+- **Is a daily as hard as another?** 20 days, eight runs each.
+
+### What it found, and what changed
+
+Everything here changed in both windows.
+
+1. **For anybody good, the oil never ran out.** The expert still had 88 % at the portal on
+   floors 25 to 32, and seven Explorer runs in ten were still going after an hour. About half
+   of the oil a portal gave the expert and the average explorer found no room in the lantern.
+   - **Change:** the oil burns faster the deeper you go, and no longer levels off at floor 16.
+     A full lantern lasts 93 seconds on floor 1, 78 on floor 8 and 50 on floor 20.
+   - **Change:** floors hold about half as many crystals: 5 instead of 10 on floor 5, and 9
+     instead of 16 on floor 12.
+   - **Result:** every run ends, the expert's after about 18 minutes.
+2. **Deep floors were a long walk.** An average explorer spent two and a half minutes on each
+   floor past the 20th.
+   - **Change:** floors grow half as fast: 9 x 9 rooms on floor 12 instead of 11 x 11, and
+     12 x 12 on floor 24 instead of 17 x 17.
+   - **Result:** a floor takes the average explorer less than a minute, all the way down.
+3. **Whether there was a crystal near was luck.** On one floor in twenty, some hall was 126 m
+   or more from the nearest one.
+   - **Change:** crystals are spread over the whole floor.
+   - **Result:** 72 m on floor 5, with half as many crystals.
+4. **With oil burning faster, the warning would have come too late:** nine seconds before the
+   end on floor 20.
+   - **Change:** the heartbeat, the red gauge and the smoking flame begin with at least 12
+     seconds of light left. The mark on the gauge moves with them.
+5. **One trophy came by itself.** Nearly every run earned Magpie, for three crystals in a row.
+   - **Result:** with fewer crystals, further apart, the expert still earns it in 95 runs of
+     100, the average explorer in 18, and the novice in none.
+
+Two things are as they should be:
+
+- **Choosing pays.** Heading straight for the portal takes the average explorer six floors less
+  deep. Taking every crystal first brings nothing, and costs the expert two floors.
+- **One daily is about as hard as another.** They are 1.9 floors apart as a rule, no more than
+  two runs of the same one.
+
+### Difficulty
+
+Before and after, the middle of 40 runs:
+
+| | Expert | Average | Novice |
+|---|---|---|---|
+| Floor reached, Explorer | 37 → 26 | 23 → 18 | 10 → 8 |
+| Floor reached, Hardcore | 26 → 18 | 14 → 10 | 7 → 6 |
+| Length of a run, Explorer | over 60 → 18 min | 34 → 15 min | 13 → 8 min |
+| Length of a run, Hardcore | 29 → 12 min | 14 → 7 min | 8 → 5 min |
+| Score, Explorer | 24,610 → 11,580 | 10,310 → 6,045 | 2,450 → 1,630 |
+| Runs that reach floor 10 in Explorer (Deep delver) | all | all | 57 → 10 in 100 |
+| Runs that reach floor 6 in Hardcore (Blind descent) | all | all | 98 → 50 in 100 |
+
+- **Nobody loses the light on floors 1 to 4 in Explorer.** They are for learning.
+- **Old best scores stay.** A very high one can be out of reach now.
+- **Not modelled:** losing your bearings. The made-up explorers remember every hall they have
+  walked for a while, so the map was worth nothing to them, and the hum up to three floors to
+  the expert and little to the others. How much either helps a person, only people can say.
+
+### Found in review
+
+An independent review of the code found these, all fixed:
+
+- on 3 or 4 first floors in 100, two crystals lay in the same place, and looked like one. It
+  happened before this phase too, on about 1 in 100;
+- the flame in the lantern began to gulp later than the rest of the warning;
+- the made-up explorers didn't use the blue light at the edge or the ringing of the crystals.
+  The tables were measured again with both, before and after.
+
+The first scene of this remake, `lantern_maze_target.py`, keeps the five floors it was composed
+in, so it still matches the target frame.
+
+### Frame cost
+
+On the development machine, Python's share of a frame:
+
+| | A frame (one in twenty takes longer than) |
+|---|---|
+| Floor 1, the Crypt | 4.8 ms (5.4 ms) |
+| Floor 3, the Roots | 5.2 ms (6.0 ms) |
+| Floor 16, the Deep | 5.1 ms (5.9 ms) |
+
+It is the same as before this phase, measured on the same machine. At 60 fps a frame has
+16.7 ms. The development machine has no GPU, so 60 fps still has to be confirmed on real
+hardware.
+
+### Status against the Rebuild criteria
+
+| Criterion | Status |
+|---|---|
+| Both modes playable end to end on the engine, with daily challenges, trophies and saves | Done; covered by tests, and the rules played through by the made-up explorers |
+| The five places look like their mood-board frames | Done |
+| Same balance, and light that reaches as far as before | Done, with measured changes in both windows: the list above |
+| Walls, crystals and the portal can be told apart down to the last drops of oil | Done; measured in the [Rebuild phase](#never-lost-for-a-silly-reason) |
+| Going down a floor never pauses the game | Done on the development machine |
+| 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D25 to D30 |

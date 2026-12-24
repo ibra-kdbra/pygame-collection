@@ -175,15 +175,64 @@ def test_crystal_and_hum_hints_are_taught_on_floor_one(app):
 
 
 # ---------------------------------------------------------------- difficulty curve
-def test_drain_stops_growing_and_stays_gentle():
-    assert lm.drain_rate(16, False) == lm.drain_rate(40, False)
-    assert lm.drain_rate(40, False) < 1.3
+def test_oil_burns_faster_the_deeper_you_go():
+    rates = [lm.drain_rate(f, False) for f in range(1, 80)]
+    steps = [b - a for a, b in zip(rates, rates[1:], strict=False)]
+    assert rates[0] < 1.1 and all(s >= 0 for s in steps)
+    assert max(steps[:7]) < min(steps[7:30]), "gently at first, and never standing still while anybody gets this far"
+    assert rates[-1] == max(rates) <= 3.2, "but there is an end to it"
     assert lm.drain_rate(5, True) > lm.drain_rate(5, False)
-    assert all(lm.drain_rate(f + 1, False) >= lm.drain_rate(f, False) for f in range(1, 30))
+
+
+def test_the_warning_leaves_time_to_act_however_fast_the_oil_burns(app):
+    for mode in ("Explorer", "Hardcore"):
+        g = _scene(app, mode)
+        for floor in (1, 8, 14, 20, 30):
+            g.floor = floor
+            assert g.low_at >= lm.LOW_OIL and g.low_at / g.drain >= lm.LOW_FOR - 1e-9
+            assert g.low_at < 50, "it is still a warning"
+
+
+def test_floors_hold_enough_crystals_spread_all_over():
+    counts = [maze.crystal_count(f) for f in range(1, 60) if not maze.is_dim_floor(f)]
+    assert counts[0] == 4 and counts == sorted(counts)
+    assert maze.crystal_count(16) > maze.crystal_count(17), "the dark floors pay back"
+    for floor in (2, 5, 8, 12, 16, 22):
+        for seed in range(12):
+            lv = maze.Level(floor, random.Random(seed))
+            assert len(lv.crystals) == maze.crystal_count(floor) and sum(c[2] for c in lv.crystals) == 1
+            near = {(int(c[0]), int(c[1])): 0 for c in lv.crystals}
+            assert len(near) == len(lv.crystals) and lv.start not in near and lv.exit not in near
+            queue = list(near)
+            for at in queue:
+                for n in lv.neighbors(*at):
+                    if n not in near:
+                        near[n] = near[at] + 1
+                        queue.append(n)
+            assert max(near.values()) <= 30, "nowhere is more than 30 cells from the next crystal"
+
+
+def test_no_two_crystals_lie_in_one_place():
+    for floor in (1, 2, 16):
+        for seed in range(150):
+            lv = maze.Level(floor, random.Random(seed))
+            at = [(int(c[0]), int(c[1])) for c in lv.crystals]
+            assert len(set(at)) == len(at) >= maze.crystal_count(floor)
+
+
+def test_deep_down_the_lantern_warns_sooner(app):
+    """Eighteen per cent of the oil is a quarter of a minute's light on the first floor, and eight seconds on the twentieth."""
+    for floor, warned in ((1, False), (20, True)):
+        g = _scene(app)
+        g.crystals.clear()
+        g.started, g.floor, g.fuel = True, floor, 21.0
+        g._read_input = lambda: (0.0, 0.0, 0.0, 0.0)
+        g.update(1 / 60)
+        assert g.state == "play" and g.warned == warned, floor
 
 
 def test_mazes_keep_growing_and_gain_structure_past_the_old_cap():
-    assert maze.floor_size(12) < maze.floor_size(24) <= 17 < maze.floor_size(40) <= 21
+    assert maze.floor_size(1) == 6 < maze.floor_size(12) < maze.floor_size(24) < maze.floor_size(40) < maze.floor_size(80) == 21
     early = maze.Level(4, random.Random(1))
     late = maze.Level(16, random.Random(1))
 
@@ -256,7 +305,7 @@ def _run_floors(explore: float, seed: int, hard: bool = False) -> int:
         fuel += path_f + explore * (sweep_f - path_f) - lm.drain_rate(floor, hard) * t
         if fuel <= 0:
             return floor
-        fuel = min(100.0, fuel + lm.portal_fuel(hard, floor))
+        fuel = min(100.0, fuel + lm.portal_fuel(hard))
         floor += 1
     return floor
 
@@ -306,3 +355,43 @@ def test_frame_stays_in_budget(app):
         g.update(1 / 60)
         g.draw(surf)
     assert (time.perf_counter() - t0) / 40 < 0.012      # generous: the target is 5 ms on a quiet desktop
+
+
+# ---------------------------------------------------------------- the made-up explorers
+def _playtest_tool(app):
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("lantern_maze_playtest", Path(__file__).parents[1] / "tools" / "lantern_maze_playtest.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    tool._APP = app
+    return tool
+
+
+def test_explorers_get_as_deep_as_they_are_good_and_every_run_ends(app):
+    pt = _playtest_tool(app)
+    runs = {name: [pt.play(name, "Explorer", seed, 60.0) for seed in range(4)] for name in ("average", "novice")}
+    assert all(r["ended"] for rs in runs.values() for r in rs)
+    floors = {name: sorted(r["floor"] for r in rs) for name, rs in runs.items()}
+    assert floors["novice"][0] >= 4 and floors["average"][0] >= 9, "the first floors are for learning"
+    assert floors["average"][1] > floors["novice"][-1] and floors["average"][-1] <= 28, floors
+    hard = [pt.play("average", "Hardcore", seed, 60.0)["floor"] for seed in range(4)]
+    assert sum(hard) < sum(floors["average"]) - 8, "Hardcore is harder"
+
+
+def test_a_made_up_explorer_only_knows_what_it_has_seen(app):
+    pt = _playtest_tool(app)
+    g = _scene(app)
+    g.seed, g.floor = 99, 8
+    g._new_floor()
+    bot = pt.Explorer(g, "average", 1)
+    bot.cell = (int(g.px), int(g.py))
+    bot.look()
+    known = set(bot.seen)
+    assert known and all(g.level.open(*c) for c in known) and len(known) < len(g.level.dist) / 3
+    assert g.level.exit not in known and not bot.portal
+    assert bot.gems <= known
+    g.exit_close = 0.0
+    g.px, g.py = min(((x + 0.5, y + 0.5) for x, y in g.level.dist), key=lambda p: -math.hypot(p[0] - g.level.exit[0], p[1] - g.level.exit[1]))
+    assert bot._guess() is None, "out of earshot"
