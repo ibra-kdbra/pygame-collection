@@ -89,6 +89,7 @@ class Course:
                 elif ch == "X":
                     self.exit = (x, z)
         self.bumper_defs = list(bumpers)
+        self._way: dict | None = None               # see way_left
 
     def is_wall(self, c):
         return c in self.walls or not (0 <= c[0] < self.w and 0 <= c[1] < self.h)
@@ -106,6 +107,33 @@ def touching(course, x: float, z: float) -> tuple | None:
         if course.is_wall(cell):
             return x + dx * R, z + dz * R, cell in course.walls
     return None
+
+
+def way_left(course) -> dict:
+    """How many cells it is to the cup from every cell the marble can get home from: round hedges and holes, and never
+    up a stream."""
+    if course._way is None:
+        course._way = way = {course.exit: 0}
+        edge = [course.exit]
+        while edge:
+            nearer, edge = edge, []
+            for x, z in nearer:
+                for dx, dz in DIRS.values():
+                    came = (x - dx, z - dz)                 # a step (dx, dz) leads from there to (x, z)
+                    against = any(course.ramps.get(c) == (-dx, -dz) for c in (came, (x, z)))
+                    if came not in way and not against and not course.is_wall(came) and came not in course.holes:
+                        way[came] = way[x, z] + 1
+                        edge.append(came)
+    return course._way
+
+
+def way_home(course, x: float, z: float) -> float:
+    """How much of the way from the start to the cup is behind a marble at (x, z), 0 to 1."""
+    way = way_left(course)
+    cell = (math.floor(x), math.floor(z))
+    if cell not in way:                                     # over a hole: as from the nearest lawn
+        cell = min(way, key=lambda c: (math.dist(centre(c), (x, z)), way[c]))
+    return max(0.0, 1.0 - way[cell] / max(1, way.get(course.start, 1)))
 
 
 SLAB, LIP, PLATE = 0.4, 0.475, 0.44              # how far a flagstone, the cup's rim and (square) a plate reach from the middle of their cell

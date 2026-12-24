@@ -402,6 +402,19 @@ Progress is recorded below as each phase lands.
     - `Material.trodden` lets them lie down and darken where `Renderer3D.tread`, a small picture of the ground, says that something has been. Both cost nothing for materials that don't use them, and shadows ignore them.
 
   Tests: `tests/test_marble_garden_feel.py`, `tests/test_marble_garden_3d.py`, `tests/test_engine_3d.py`. Screenshots of the moments: `python tools/marble_garden_shots.py --feel`.
+- **Marble Garden, phase 4 (Interface)** ([remakes/marble-garden.md](remakes/marble-garden.md#phase-4-interface)):
+  - an animated HUD (`games/marble_tilt/hud3d.py`):
+    - a brass stopwatch whose ring runs out, with marks for the second star and for your best time;
+    - gems and seconds fly to where they are counted;
+    - labels point at whatever is new on a course, until you have cleared it;
+    - hints come when they matter, twice at most;
+  - stars awarded one by one, and titles and tips from how the course ended;
+  - new stars and courses arrive in the course select (`menu3d.py`), which now fits half a screen too;
+  - a clear is saved the moment the marble is home, in both windows;
+  - cover art for the launcher.
+  - New in the engine: `Canvas.arc` draws a part of a ring with round ends, and `Canvas.ring` keeps its width in proportion at every window size.
+
+  Tests: `tests/test_marble_garden_interface.py`, `tests/test_marble_garden_3d.py`, `tests/test_engine_2d.py`. Screenshots of the moments: `python tools/marble_garden_shots.py --interface`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.
