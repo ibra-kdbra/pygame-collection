@@ -603,6 +603,24 @@ def test_a_single_layer_ghost_hides_its_own_far_side_and_casts_no_shadow(gpu):
     assert (clear[1].astype(int) - clear[0].astype(int)).max() > 25
 
 
+def test_a_soft_surface_fades_where_it_meets_a_wall(gpu):
+    """A cloud on a card leans into a wall: without ``soft`` it ends there in a line, with it there is nothing left to end."""
+    wall = _mesh(gpu, "back_wall", mesh.box(8, 8, 0.1))
+    card = _mesh(gpu, "leaning_card", mesh.plane(4, 4).transformed(m3.rotate_x(math.radians(45))))       # half of it behind the wall
+    cam = _cam(position=(0, 0, 8), target=(0, 0, 0))
+    grey = Material(base_color=(90, 90, 90), roughness=1.0)
+    kw = {"base_color": (0, 0, 0), "emissive": (255, 255, 255), "alpha_mode": "blend", "roughness": 1.0, "double_sided": True, "casts_shadow": False}
+    bare = _render(gpu, cam, [lambda r: r.draw(wall, grey)], ssao=False)
+    step, reach = [], []
+    for soft in (0.0, 1.6):
+        img = _render(gpu, cam, [lambda r: r.draw(wall, grey), lambda r, m=Material(**kw, soft=soft): r.draw(card, m)], ssao=False)
+        line = np.abs(img - bare)[:, SIZE[0] // 2].max(axis=1).astype(float)
+        step.append(np.abs(np.diff(line))[SIZE[1] // 2 - 6:SIZE[1] // 2 + 7].max())
+        reach.append(line.max())
+    assert step[0] > 60 and step[1] < step[0] / 3
+    assert reach[1] > reach[0] - 14                                    # far enough off the wall it is all there
+
+
 def test_added_light_brightens_what_is_behind_and_dims_in_the_fog(gpu):
     from arcadium.engine.renderer3d import Fog
 

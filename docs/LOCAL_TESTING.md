@@ -53,7 +53,7 @@ should look are in [docs/media/engine/](media/engine/):
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
 - The 3D games other than Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Lantern
-  Maze and Marble Garden (the others in the 3D row) use their classic renderer
+  Maze, Marble Garden and Skyline Stack (the others in the 3D row) use their classic renderer
   inside the engine window. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
@@ -202,6 +202,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden (the finished remakes);
+  - Skyline Stack (being remade; D37);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -510,6 +511,15 @@ the monitor's refresh rate. Report any game that does not.
   - **Sharpness:** windows, bars and far buildings should stand still, with no shimmer or crawling while the view follows the tower.
   - **Reading it:** do the clouds, the city's windows or the towns below ever pull your eye from the floor in the air?
   - **Waiting:** the first step into each height is slow in this demo, as its pictures are made on the spot. Note how many seconds it takes.
+- **D37** `python tools/skyline_stack_shots.py`: stages seventeen moments of Skyline Stack in the engine window, from the first floor to the results, and saves a picture of each and a sheet (`climb.png`) in `skyline-stack-shots/`. Attach the sheet and the frame rates it prints. Then play `arcadium --game skyline_stack`, a few runs of Classic and one of Zen up to floor 50:
+  - **Loading:** say how long "Raising the city" showed before the first game, and whether you ever saw it again after that.
+  - **The climb:** watch floors 4 to 9, 15 to 19, 27 to 31 and 43 to 47. Does each height turn into the next without a jump or a hitch? Say at which floor if not.
+  - **Cuts:** does the piece that falls look like what you missed, and does it ever pass through the tower?
+  - **The end of a run:** the view comes down through the clouds to the whole tower. Say whether it feels like one flight, and whether you wanted to skip it.
+  - **Reading it:** could you always tell the floor in the air, its shade and the roof's edge apart, in the clouds too?
+  - **Every way in:** Space, a click, a tap, and A on a gamepad if you have one. The line at the bottom should name what you used last.
+  - **Window shapes:** try a narrow and a very wide window, and fullscreen.
+  - **Reduced motion:** the view should no longer sway, shake or fly down at the end.
 
 ### 4.6 Automated tests (U)
 

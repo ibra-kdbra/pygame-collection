@@ -13,6 +13,7 @@ from arcadium.games.skyline_stack import art3d as a
 from arcadium.games.skyline_stack import city3d, floor_color, rules
 from arcadium.games.skyline_stack import surfaces3d as sf
 from arcadium.games.skyline_stack import tower3d as t3
+from arcadium.games.skyline_stack import world3d as w3
 
 WALLS = {"+x": (1, 0, 0), "-x": (-1, 0, 0), "+z": (0, 0, 1), "-z": (0, 0, -1)}
 ASPECTS = (16 / 9, 16 / 10, 4 / 3, 21 / 9)
@@ -44,14 +45,15 @@ def kit():
 @pytest.fixture(scope="module")
 def world(kit):
     """Everything round the tower. The big pictures take seconds each and are not looked at here: small ones stand in."""
-    w = a.World(None, kit)
+    w = w3.World(kit)
     globe, flat = sf.earth(256), np.zeros((8, 8, 4), np.uint8)
     small = {"cloud": lambda *_a, **_k: (np.zeros((8, 8)), np.ones((8, 8))), "earth": lambda: globe, "street": lambda: (flat,) * 3, "plaza": lambda: (flat,) * 3}
     real = {name: getattr(sf, name) for name in small}
     try:
         for name, make in small.items():
             setattr(sf, name, make)
-        w.need("city", "clouds", "earth")
+        for name in w3.PARTS:
+            w.part(name)
     finally:
         for name, make in real.items():
             setattr(sf, name, make)
@@ -60,7 +62,7 @@ def world(kit):
 
 @pytest.fixture(scope="module")
 def plan(world):
-    return world.plan
+    return world.part("city").plan
 
 
 def _sound(data):
@@ -355,47 +357,76 @@ def test_the_climb_goes_through_five_heights_in_order():
     assert [a.place_at(n).key for n in (0, starts[1] - 1, starts[1], starts[-1], 500)] == ["street", "street", "rooftops", "space", "space"]
     for look in a.LOOKS.values():
         assert 30 < look.sun[0] < 60 and 90 < look.sun[1] < 130     # light from the left, so the two walls in sight differ
-    city = [a.sink(n) for n in range(60)]
+    city = [w3.sink(n) for n in range(60)]
     assert city[:10] == [0] * 10 and all(x <= y for x, y in zip(city, city[1:], strict=False))                  # the foot stays put while it can be seen
-    dips = [a.horizon(n) for n in range(46, 100)]
+    dips = [w3.horizon(n) for n in range(46, 100)]
     assert dips == sorted(dips)
 
 
 def test_the_edge_of_the_earth_shows_over_the_tower():
     for n in (46, 60, 120):
         cam = a.camera(n * rules.SLAB_H)
-        eye, dip = np.asarray(cam.position), a.horizon(n)
+        eye, dip = np.asarray(cam.position), w3.horizon(n)
         rim = eye + 500 * np.array((-math.sqrt(0.5) * math.cos(dip), -math.sin(dip), -math.sqrt(0.5) * math.cos(dip)))
         high = _screen(cam, 16 / 9, [rim])[0][1]
         roof = _screen(cam, 16 / 9, [(x, n * rules.SLAB_H + 1.2, z) for x in (-2, 2) for z in (-2, 2)])[:, 1].max()
         assert roof + 0.1 < high < 0.95
 
 
+def test_the_climb_is_one_way_up_without_a_jump():
+    """From one height to the next everything changes bit by bit: the light, the haze, what is there, and how far down the city is."""
+    seen, last = set(), None
+    for n in np.arange(0, 70, 0.1):
+        now = w3.air(n)
+        shares = np.array([now.share(k) for k in a.PLACES])
+        assert shares.sum() == pytest.approx(1.0) and shares.min() >= 0
+        values = np.array([*shares, *now.fog[0], now.fog[1] * 50, now.fog[2], *now.post.values(), now.mix("rooms")])
+        if last is not None:
+            assert np.abs(values - last).max() < 0.07, n
+        last = values
+        seen.add((now.a.key, now.b.key))
+    assert len(seen) == 5
+    for look in a.LOOKS.values():                                    # each is all there soon after it has been reached
+        assert w3.air(look.floor + w3.AFTER).share(look.key) == 1.0
+    assert w3.air(w3.HOME).share("rooftops") == 1.0 and w3.sink(w3.HOME) == 0.0                                  # and a finished tower stands in the city
+
+
 @pytest.mark.parametrize("key", ["clouds", "high"])
-def test_no_cloud_drifts_in_front_of_what_the_player_is_doing(key):
-    top = a.LOOKS[key].floor * rules.SLAB_H
-    cam = a.camera(top)
-    eye, to = np.asarray(cam.position, float), np.asarray(cam.target, float)
-    ahead = (to - eye) / np.linalg.norm(to - eye)
-    right = np.cross(ahead, (0, 1, 0))
-    right /= np.linalg.norm(right)
-    up = np.cross(right, ahead)
-    flat = np.array((ahead[0], 0, ahead[2])) / math.hypot(ahead[0], ahead[2])
-    # the top three floors, and the slab in the air from one end of its swing to the other
+def test_no_cloud_drifts_in_front_of_what_the_player_is_doing(world, key):
+    """At every floor at which they can be seen, wherever they have drifted to."""
     edge = np.linspace(-2, 2, 9)
-    seen = [t3.place((x, z), top - k * rules.SLAB_H) for k in range(4) for x in edge for z in edge]
-    seen += [t3.place((x + o * (1 - k), z + o * k), top + h) for k in (0, 1) for o in np.linspace(-rules.AMP, rules.AMP, 9) for x in edge for z in edge for h in (rules.HOVER, rules.HOVER + rules.SLAB_H)]
-    rel = np.asarray(seen) - eye
-    depth, across, high = rel @ ahead, rel @ right, rel @ up
-    for x, y, far, size, _pic, drift, _lit in a._billows(key):
-        for sway in (-2, 0, 2):
-            q = to + flat * far + right * (x + drift * sway) + (0, y, 0) - eye
-            d = q @ ahead
-            if d < 1:
-                continue
-            k = d / depth                                            # everything as seen on the cloud's own card
-            over = (np.abs(across * k - q @ right) < size / 2) & (np.abs(high * k - q @ up) < size * 0.65 / 2)
-            assert not (over & (depth > d)).any(), (x, y, far, size)
+    drawn = 0
+    for n in range(10, 48):
+        climb = n + 0.4
+        if w3.air(climb).share(key) < 0.02:
+            continue
+        top = n * rules.SLAB_H
+        cam = a.camera(top)
+        # the top three floors, and the slab in the air from one end of its swing to the other
+        spots = [t3.place((x, z), top - k * rules.SLAB_H) for k in range(4) for x in edge for z in edge]
+        spots += [t3.place((x + o * (1 - k), z + o * k), top + h) for k in (0, 1) for o in np.linspace(-rules.AMP, rules.AMP, 9) for x in edge for z in edge for h in (rules.HOVER, rules.HOVER + rules.SLAB_H)]
+        view, proj = np.asarray(cam.view(), float), np.asarray(cam.projection(16 / 9), float)
+
+        def eyes(pts, view=view, proj=proj):
+            """Where points are in the picture, and how far off."""
+            q = np.c_[np.asarray(pts, float), np.ones(len(pts))] @ view.T
+            far = -q[:, 2]
+            return q[:, 0] * proj[0, 0] / far, q[:, 1] * proj[1, 1] / far, far
+
+        x, y, far = eyes(spots)
+        for t in (0.0, 31.4, 94.2):                                  # (they sway to and fro)
+            rec = Recorder()
+            world.part("clouds").draw(rec, w3.air(climb), climb, cam, t)
+            for (_n, data, (m,), tint) in rec.calls:
+                if tint[3] != pytest.approx(w3.air(climb).share(key)) or tint[3] == 0.5:
+                    continue
+                cards = m3.transform_points(m, data.positions)
+                cx, cy, cf = (v.reshape(-1, 4) for v in eyes(cards))
+                for k in np.nonzero(cf.min(axis=1) > 1.0)[0]:
+                    drawn += 1
+                    over = (x > cx[k].min()) & (x < cx[k].max()) & (y > cy[k].min()) & (y < cy[k].max())
+                    assert not (over & (far > cf[k].min())).any(), (n, t, k)
+    assert drawn > 1000
 
 
 # ---------------------------------------------------------------------------- the city
@@ -421,7 +452,7 @@ def test_no_building_ever_stands_before_the_tower(plan):
     for n in range(0, 26):
         top = n * rules.SLAB_H
         ends = [t3.place(q, y) for y in (max(0.0, top - 6), top, top + 1.2) for q in ((-2, -2), (2, 2), (-2, 2), (2, -2), (5.4, 0), (-5.4, 0), (0, 5.4), (0, -5.4))]
-        assert not _hidden(plan, np.asarray(a.camera(top).position), ends, a.sink(n)), n
+        assert not _hidden(plan, np.asarray(a.camera(top).position), ends, w3.sink(n)), n
     for n in (4, 12, 25, 60):                                        # ... and from all round it when a run is over
         ends = [(x, y, z) for y in np.linspace(0.3, n * rules.SLAB_H, 6) for x, z in ((-2, 0), (2, 0), (0, -2), (0, 2))]
         for turn in range(12):
@@ -455,38 +486,97 @@ def test_cars_drive_on_their_side_and_the_way_they_face():
 
 
 def test_the_city_is_sound(plan, world):
-    for data in [*plan.walls.values(), plan.parts, *city3d.car(), *city3d.walker(), city3d.lamp_post(), city3d.tree_trunk(), a._ground(), a._cap(), a._beam_card()]:
+    for data in [*plan.walls.values(), plan.parts, *city3d.car(), *city3d.walker(), city3d.lamp_post(), city3d.tree_trunk(), w3._ground(), w3._cap(), w3._beam_card()]:
         _sound(data)
     for data in plan.walls.values():
         assert _facing(data).min() > 0
-    assert _facing(world.ground).min() > 0 and _facing(world.globe).min() > 0
+    assert _facing(world.part("city").ground).min() > 0 and _facing(world.part("earth").globe).min() > 0
 
 
 def test_each_height_draws_what_belongs_to_it(world):
     seen = {}
     for key, look in a.LOOKS.items():
-        rec = Recorder()
-        world.draw(rec, look, a.camera(look.floor * rules.SLAB_H), look.floor, 1.0)
+        rec, climb = Recorder(), look.floor + 2.0
+        world.draw(rec, climb, a.camera(climb * rules.SLAB_H), 1.0)
         seen[key] = rec.names()
         assert (rec.reflection_plane is not None) == (key in ("street", "rooftops"))
         assert all(np.isfinite(m).all() for c in rec.calls for m in c[2])
-        assert len(world.lights(look)) == (12 if key == "street" else 0)
+        assert len(w3.lights(w3.air(climb))) == (12 if key == "street" else 0)
     assert {"road", "plaza", "umbrella", "lacquer"} <= seen["street"] and "cloud" not in seen["street"]
     assert {"road", "cloud"} <= seen["clouds"] and seen["high"] == {"cloud"}
     assert seen["space"] == {"earth", "air", "spark"}
     rec = Recorder()
-    world.draw(rec, a.LOOKS["rooftops"], a.tower_view(80), 80, 1.0, whole=True)
+    world.draw(rec, w3.HOME, a.tower_view(80), 1.0, whole=True)
     assert "road" in rec.names() and "cloud" not in rec.names() and rec.reflection_plane == 0.0
 
 
-def test_the_world_is_painted_only_when_it_is_needed(kit):
-    w = a.World(None, kit)
+def test_the_earth_lies_behind_every_cloud(world):
+    """While one gives way to the other both are there: seen from the same place, no cloud may cut into the ground."""
+    climb = 45.0
+    cam = a.camera(climb * rules.SLAB_H)
+    rec = Recorder()
+    world.draw(rec, climb, cam, 0.0)
+    eye = np.asarray(cam.position, float)
+    clouds = [m3.transform_points(m, d.positions) for n, d, ms, _t in rec.calls if n == "cloud" for m in ms]
+    dip = w3.horizon(climb)
+    middle, wide = eye - (0, w3.RADIUS * w3.AWAY / math.cos(dip), 0), w3.RADIUS * w3.AWAY
+    ahead = np.asarray(cam.target) - eye
+    ahead /= np.linalg.norm(ahead)
+    for pts in clouds:
+        shown = (pts - eye) @ ahead > 1.0
+        assert (np.linalg.norm(pts - middle, axis=1)[shown] > wide).all()
+    towns, = (m3.transform_points(ms[0], d.positions) for _n, d, ms, _t in rec.calls if d is world.part("earth").towns)
+    towns = towns[np.linalg.norm(towns - eye, axis=1) < 0.9 * wide * math.tan(dip)]                              # (this side of its edge)
+    assert len(towns) > 1000 and (np.linalg.norm(towns - middle, axis=1) > wide).all()                           # they shine on it, not from inside it
+
+
+def test_the_city_sinks_with_the_step_back_at_the_end():
+    """Seen from far off the clouds lie further apart, so the city has to be deeper to stay under them."""
+    near, far = a.camera(30 * rules.SLAB_H), a.tower_view(80)
+    assert w3.wide(near) == pytest.approx(1.0, abs=0.02) and w3.wide(far) > 3
+    assert w3.depth(25, near) == pytest.approx(w3.sink(25), rel=0.02) and w3.depth(25, far) == pytest.approx(w3.sink(25) * w3.wide(far))
+    assert w3.depth(w3.HOME, far) == 0.0                             # and at its foot again when the view has arrived
+    assert w3.fog(w3.air(25), far, 25).max_opacity == 1.0 and w3.fog(w3.air(w3.HOME), far, w3.HOME).max_opacity < 0.95
+
+
+def test_the_world_is_made_only_when_it_is_needed(kit):
     made = []
-    for part in ("city", "clouds", "earth"):
-        setattr(w, "_make_" + part, lambda part=part: made.append(part))
-    w.need("city")
-    w.need("city", "earth")
-    assert made == ["city", "earth"]
+
+    class Part:
+        def __init__(self, name):
+            made.append(name)
+            self.things = []
+
+        def draw(self, *_a, **_k):
+            pass
+
+        def release(self):
+            made.append("gone")
+
+    class World(w3.World):
+        MAKERS = {name: lambda _kit, name=name: Part(name) for name in w3.PARTS}
+
+    w = World(lambda: kit)
+    for climb in (1.0, 5.0, 40.0, 60.0):
+        w.draw(Recorder(), climb, a.camera(climb * rules.SLAB_H), 0.0)
+    assert made == ["city", "clouds", "earth"]
+    w.release()
+    assert made[3:] == ["gone"] * 3
+
+
+def test_what_is_not_there_yet_is_left_out():
+    """The game never waits for a painting while it is played."""
+    from arcadium.engine.ahead import Ahead
+
+    ahead = Ahead(threaded=True)
+    try:
+        w = w3.World(None, ahead)                                    # (nothing could be made from this)
+        rec = Recorder()
+        for climb in (1.0, 20.0, 40.0, 60.0):
+            w.draw(rec, climb, a.camera(climb * rules.SLAB_H), 0.0)
+        assert not rec.calls
+    finally:
+        ahead.release()
 
 
 def test_the_haze_is_as_bright_as_the_look_says():
@@ -495,9 +585,34 @@ def test_the_haze_is_as_bright_as_the_look_says():
 
     cam = a.camera(3.0)
     for look in a.LOOKS.values():
-        fog = a.World.fog(None, look, cam)
+        fog = w3.fog(w3.air(look.floor + w3.AFTER), cam)
         assert np.allclose([srgb_to_linear(c) * look.air for c in fog.color], [srgb_to_linear(c) for c in look.fog[0]], atol=1e-3)
         assert fog.start > a.DISTANCE + 2                            # it never lies on the tower
+
+
+# ---------------------------------------------------------------------------- a tall tower
+def test_floors_that_have_stood_for_a_while_are_joined_into_one_piece(kit):
+    """Eight floors in as many draws as one, looking exactly as they did."""
+    blocks = [a.Block(kit, (0.1 * n, 0), (4 - 0.2 * n, 4), n) for n in range(a.JOINED)]
+    for one, above in zip(blocks, blocks[1:], strict=False):
+        one.grow((above.centre, above.size))
+    section = a.Section(kit, blocks)
+    assert (section.first, section.count) == (0, a.JOINED)
+    alone, joined = Recorder(), Recorder()
+    for b in blocks:
+        b.draw(alone, b.matrix())
+    section.draw(joined)
+    assert len(joined.calls) <= 3 < len(alone.calls)
+    tris = lambda rec: sum(len(d.indices) * len(ms) for _n, d, ms, _t in rec.calls)  # noqa: E731
+    box = lambda rec: np.concatenate([m3.transform_points(m, d.positions) for _n, d, ms, _t in rec.calls for m in ms])  # noqa: E731
+    assert tris(alone) == tris(joined)
+    for end in (np.min, np.max):
+        assert np.allclose(end(box(alone), axis=0), end(box(joined), axis=0), atol=1e-5)
+    assert sum(len(b) for b in section.bushes if b is not None) == sum(len(k) for b in blocks if b.bushes for k in b.bushes if k is not None)
+    under = Recorder()
+    section.draw_under(under, 12.0)
+    pts = box(under)
+    assert pts[:, 1].max() == pytest.approx(0.0, abs=0.05) and pts[:, 1].min() < -12.0                           # it goes on below, without a gap
 
 
 # ---------------------------------------------------------------------------- the pictures
@@ -563,7 +678,7 @@ def test_a_tower_draws_with_lit_rooms_and_the_shade_of_the_next_floor():
         pytest.skip(f"no headless OpenGL 4.3: {exc}")
     kit = a.Kit(win.ctx)
     look = a.LOOKS["street"]
-    kit.set_look(look)
+    kit.set_light(look.rooms)
     env = a.environment(win.ctx, look, size=(128, 64), samples=16)
     r = Renderer3D(win.ctx, size, shadow_size=1024, cascades=2)
     r.ssao = False

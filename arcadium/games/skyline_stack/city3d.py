@@ -11,6 +11,7 @@ coordinates.
 from __future__ import annotations
 
 import math
+from functools import cache
 
 import numpy as np
 
@@ -41,31 +42,40 @@ def paint_pictures() -> tuple:
     return tuple(np.repeat(np.repeat(a, 4, axis=0), 4, axis=1) for a in (base, glow))
 
 
-def painted(data: mesh.MeshData, name: str) -> mesh.MeshData:
-    uv = np.full((data.vertex_count, 2), 0.5, F32)
-    uv[:, 0] = _AT[name]
-    return mesh.MeshData(data.positions, data.normals, uv, data.indices, data.tangents)
-
-
-def _at(data, x, y, z, turn: float = 0.0):
-    return data.transformed(m3.translate(x, y, z) @ m3.rotate_y(turn) if turn else m3.translate(x, y, z))
+@cache
+def _shape(kind: str, *args) -> mesh.MeshData:
+    """A shape of ``mesh``, made once however often it stands in the city."""
+    return getattr(mesh, kind)(*args)
 
 
 class _Parts:
-    """Small things gathered for one mesh."""
+    """Small things gathered for one mesh. There are thousands, so each kind of shape is copied to all its places at once."""
 
     def __init__(self):
-        self.out = []
+        self.kinds: dict = {}
 
-    def box(self, x, y, z, w, h, d, name, turn: float = 0.0) -> None:
+    def add(self, data, name, x=0.0, y=0.0, z=0.0, w=1.0, h=1.0, d=1.0) -> None:
+        """A shape in one of the ``PAINTS``, moved, and stretched along its axes (its normals stay as they are)."""
+        self.kinds.setdefault(id(data), (data, []))[1].append((x, y, z, w, h, d, _AT[name]))
+
+    def box(self, x, y, z, w, h, d, name) -> None:
         """A box standing on ``y``."""
-        self.out.append(_at(painted(mesh.box(w, h, d), name), x, y + h / 2, z, turn))
+        self.add(_shape("box"), name, x, y + h / 2, z, w, h, d)
 
-    def add(self, data, name, x=0.0, y=0.0, z=0.0, turn: float = 0.0) -> None:
-        self.out.append(_at(painted(data, name), x, y, z, turn))
+    def slab(self, x, y, z, w, d, name) -> None:
+        """A flat piece lying at ``y``."""
+        self.add(_shape("plane"), name, x, y, z, w, 1.0, d)
 
-    def mesh(self):
-        return mesh.merge(self.out) if self.out else None
+    def mesh(self) -> mesh.MeshData | None:
+        out = []
+        for data, rows in self.kinds.values():
+            rows = np.asarray(rows, F32)
+            n, m = len(rows), data.vertex_count
+            pos = (data.positions[None] * rows[:, None, 3:6] + rows[:, None, :3]).reshape(-1, 3)
+            uv = np.stack([np.repeat(rows[:, 6], m), np.full(n * m, 0.5, F32)], axis=1)
+            idx = (data.indices[None] + np.arange(0, n * m, m, dtype=np.uint32)[:, None]).reshape(-1)
+            out.append(mesh.MeshData(pos, np.tile(data.normals, (n, 1)), uv, idx, np.tile(data.tangents, (n, 1))))
+        return mesh.merge(out) if out else None
 
 
 # ---------------------------------------------------------------------------- the plan
@@ -120,17 +130,15 @@ def _lots(rng, busy: bool) -> list:
 PARKS = ((-2, -1), (1, 1), (-1, 2), (2, -2), (-4, -2), (-3, 1), (0, -4), (1, -5), (-6, -5))
 
 
-def _walls(b) -> list:
-    x, z, w, d, h, style, _ring = b
-    out = []
+def _walls(q: t3.Quads, b) -> None:
+    x, z, w, d, h, _style, _ring = b
     shift = (hash_of(x, z) % 8) / 8
     for s in t3.SIDES:
         long = d if t3.SIDES[s][0] == 0 else w
         count = max(2, round(long / 0.42))                           # whole windows only
         c, normal = t3._wall(s, w, d, 0.0, 0.0, long, 0.0, h)
         u = count / 8
-        out.append(t3._quad([(px + x, py, pz + z) for px, py, pz in c], [(shift, 0), (shift + u, 0), (shift + u, -h / FLOOR / 8), (shift, -h / FLOOR / 8)], normal))
-    return out
+        q.add([(px + x, py, pz + z) for px, py, pz in c], normal, [(shift, 0), (shift + u, 0), (shift + u, -h / FLOOR / 8), (shift, -h / FLOOR / 8)])
 
 
 def hash_of(x: float, z: float) -> int:
@@ -141,13 +149,13 @@ def hash_of(x: float, z: float) -> int:
 def _roof(parts: _Parts, greens: list, b, rng, detailed: bool) -> None:
     x, z, w, d, h, _style, _ring = b
     kind = ("tar", "gravel", "concrete")[hash_of(x, z) % 3]
-    parts.add(mesh.plane(w - 0.1, d - 0.1), kind, x, h - 0.02, z)
+    parts.slab(x, h - 0.02, z, w - 0.1, d - 0.1, kind)
     edge = "concrete" if kind != "concrete" else "stone"
     for sx, sz, ww, dd in ((0, 1, w, 0.09), (0, -1, w, 0.09), (1, 0, 0.09, d), (-1, 0, 0.09, d)):
         parts.box(x + sx * (w / 2 - 0.045), h - 0.02, z + sz * (d / 2 - 0.045), ww, 0.11, dd, edge)
     if h > 15:                                                       # a light that warns aircraft
         parts.box(x, h, z, 0.05, h * 0.1, 0.05, "steel")
-        parts.add(mesh.sphere(0.09, 8, 6), "red", x, h * 1.1 + 0.05, z)
+        parts.add(_shape("sphere", 0.09, 8, 6), "red", x, h * 1.1 + 0.05, z)
     if not detailed:
         if min(w, d) > 2:
             parts.box(x + rng.uniform(-0.2, 0.2) * w, h, z + rng.uniform(-0.2, 0.2) * d, rng.uniform(0.7, 1.4), 0.4, rng.uniform(0.7, 1.4), "concrete")
@@ -164,8 +172,8 @@ def _roof(parts: _Parts, greens: list, b, rng, detailed: bool) -> None:
         for sx in (-1, 1):
             for sz in (-1, 1):
                 parts.box(tx + sx * 0.24, h, tz + sz * 0.24, 0.035, 0.42, 0.035, "steel")
-        parts.add(mesh.tube([(0, 0.36, 0.36), (0.62, 0.38, 0.38)], 14), "wood", tx, h + 0.42, tz)
-        parts.add(mesh.tube([(0, 0.42, 0.42), (0.24, 0.02, 0.02)], 14), "steel", tx, h + 1.04, tz)
+        parts.add(_shape("tube", ((0, 0.36, 0.36), (0.62, 0.38, 0.38)), 14), "wood", tx, h + 0.42, tz)
+        parts.add(_shape("tube", ((0, 0.42, 0.42), (0.24, 0.02, 0.02)), 14), "steel", tx, h + 1.04, tz)
     if what == "garden":
         parts.box(x + 0.3, h, z + 0.3, w * 0.62, 0.05, d * 0.56, "wood")
         for sx, sz, ww, dd in ((0, 1, w * 0.62, 0.3), (1, 0, 0.3, d * 0.56), (0, -1, w * 0.4, 0.3)):
@@ -177,7 +185,7 @@ def _roof(parts: _Parts, greens: list, b, rng, detailed: bool) -> None:
                 greens.append((px + (u * ww if ww > dd else 0), h + 0.13, pz + (u * dd if dd > ww else 0), rng.uniform(0.3, 0.46), rng.uniform(0, 6.28)))
         for k in range(7):                                           # a string of bulbs across it
             u = k / 6 - 0.5
-            parts.add(mesh.sphere(0.032, 6, 4), "lamp", x + 0.3 + u * w * 0.5, h + 0.62 - 0.14 * (1 - 4 * u * u), z + 0.3 + u * d * 0.3)
+            parts.add(_shape("sphere", 0.032, 6, 4), "lamp", x + 0.3 + u * w * 0.5, h + 0.62 - 0.14 * (1 - 4 * u * u), z + 0.3 + u * d * 0.3)
     elif what == "pool":
         parts.box(x + 0.2, h, z + 0.3, w * 0.6, 0.07, d * 0.5, "wood")
         parts.box(x + 0.2, h + 0.03, z + 0.3, w * 0.4, 0.05, d * 0.26, "pool")
@@ -191,7 +199,7 @@ def _roof(parts: _Parts, greens: list, b, rng, detailed: bool) -> None:
             parts.box(x + ox, h + 0.075, z, ww, 0.012, dd, "white")
         for k in range(8):
             a = k * math.tau / 8
-            parts.add(mesh.sphere(0.035, 6, 4), "cyan", x + r * math.cos(a), h + 0.1, z + r * math.sin(a))
+            parts.add(_shape("sphere", 0.035, 6, 4), "cyan", x + r * math.cos(a), h + 0.1, z + r * math.sin(a))
     elif what == "glass":
         for k in range(3):
             parts.box(x + (k - 1) * min(1.0, w * 0.24), h, z + d * 0.1, min(0.8, w * 0.2), 0.14, d * 0.34, "steel")
@@ -204,7 +212,7 @@ def _roof(parts: _Parts, greens: list, b, rng, detailed: bool) -> None:
             continue
         s = rng.uniform(0.26, 0.5)
         parts.box(ax, h, az, s, s * 0.62, s * 0.8, "steel")
-        parts.add(mesh.tube([(0, s * 0.26, s * 0.26), (0.02, s * 0.26, s * 0.26)], 10), "black", ax, h + s * 0.62, az)
+        parts.add(_shape("tube", ((0, 0.26, 0.26), (0.02, 0.26, 0.26)), 10), "black", ax, h + s * 0.62, az, s, 1.0, s)
     if what == "plant":
         parts.box(x + w * 0.1, h + 0.1, z + d * 0.24, w * 0.6, 0.12, 0.14, "steel")
         parts.box(x + w * 0.24, h + 0.1, z, 0.14, 0.12, d * 0.46, "steel")
@@ -339,8 +347,8 @@ def square(seed: int = 4) -> tuple:
         for k in range(-4, 5):
             u, v = k * 1.1, s * 4.75
             px, pz = (v, u) if axis == 0 else (u, v)
-            q.add(mesh.tube([(0, 0.03, 0.03), (0.13, 0.024, 0.024)], 8), "steel", px, 0, pz)
-            q.add(mesh.tube([(0.13, 0.026, 0.026), (0.16, 0.024, 0.024), (0.17, 0.01, 0.01)], 8), "amber", px, 0, pz)
+            q.add(_shape("tube", ((0, 0.03, 0.03), (0.13, 0.024, 0.024)), 8), "steel", px, 0, pz)
+            q.add(_shape("tube", ((0.13, 0.026, 0.026), (0.16, 0.024, 0.024), (0.17, 0.01, 0.01)), 8), "amber", px, 0, pz)
     return q.mesh(), greens, trees
 
 
@@ -350,17 +358,17 @@ class Plan:
     def __init__(self, seed: int = 3):
         rng = np.random.default_rng(seed + 50)
         self.buildings = buildings(seed)
-        walls = {s: [] for s in sf.STYLES}
+        walls = {s: t3.Quads() for s in sf.STYLES}
         parts, self.greens = _Parts(), []
         for b in self.buildings:
-            walls[b[5]] += _walls(b)
+            _walls(walls[b[5]], b)
             _roof(parts, self.greens, b, rng, b[6] <= NEAR)
         for i, j in PARKS:
-            parts.add(mesh.plane(12.4, 12.4), "leaf", i * P, 0.012, j * P)
-            parts.add(mesh.plane(0.7, 12.4), "stone", i * P, 0.016, j * P)
-            parts.add(mesh.plane(12.4, 0.7), "stone", i * P, 0.016, j * P)
+            parts.slab(i * P, 0.012, j * P, 12.4, 12.4, "leaf")
+            parts.slab(i * P, 0.016, j * P, 0.7, 12.4, "stone")
+            parts.slab(i * P, 0.016, j * P, 12.4, 0.7, "stone")
         small, greens, trees = square()
-        self.walls = {s: mesh.merge(q) for s, q in walls.items() if q}
+        self.walls = {s: q.mesh() for s, q in walls.items() if q.corners}
         self.parts = mesh.merge([parts.mesh(), small])
         self.greens += greens
         self.lamps, more, self.folk = _spots()

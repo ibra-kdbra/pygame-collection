@@ -260,6 +260,7 @@ uniform vec2 uv_scale;
 uniform vec2 uv_shift;
 uniform vec3 glass;          // a clear body: index of refraction (0: not one), its width, mip levels of what is behind
 uniform float translucency;  // light coming through a thin thing from its other side
+uniform float soft;          // how far off a solid thing a see-through surface begins to fade, or 0
 uniform sampler2D behind_tex;        // the solid scene and the sky, for seeing through clear bodies
 uniform sampler2D behind_depth;
 out vec4 out_color;
@@ -512,6 +513,8 @@ void main() {
     float alpha = mode >= 2 ? base_c.a : 1.0;
     // a see-through body turns solid towards its glowing edge, as a soap bubble or a ghost does
     if (mode == 2 && edge > 0.0) alpha = min(alpha * mix(1.0, 1.0 / max(base_factor.a, 0.05), edge), 1.0);
+    if (soft > 0.0 && mode >= 2)
+        alpha *= clamp((eye_distance(texture(behind_depth, gl_FragCoord.xy * viewport.zw).r) - v_depth) / soft, 0.0, 1.0);
     out_color = vec4(color * alpha, mode == 3 ? 0.0 : alpha);        // 3 (add): light on top of what is behind
 }
 """
@@ -1098,7 +1101,8 @@ class Renderer3D:
             self._lamp_pass()
         # 2. pre-pass + ambient occlusion
         see_through = any(it.material.clear for it in clear)
-        if self.ssao or self.dust > 0 or see_through:
+        soft = any(it.material.soft > 0.0 for it in clear)
+        if self.ssao or self.dust > 0 or see_through or soft:
             self._prepass(opaque)
         if self.ssao:
             self._ssao_pass()
@@ -1142,6 +1146,8 @@ class Renderer3D:
             ctx.blend_func = ctx.ONE, ctx.ONE_MINUS_SRC_ALPHA
             _write(fbo, colour=True, depth=False)
             self._bind_shared()
+            if soft:
+                self.pre_depth.use(16)
             for it in clear:
                 if it.material.single_layer:
                     # its depth alone first, so only the nearest surface of the body is painted
@@ -1336,6 +1342,7 @@ class Renderer3D:
             put("glass", (float(mat.refraction), float(mat.thickness), float(self._behind[2]))
                 if mat.clear and self._behind else (0.0, 1.0, 0.0))
             put("translucency", float(mat.translucency))
+            put("soft", float(mat.soft) if mat.transparent else 0.0)
             put("plant", (float(mat.sway), float(mat.trodden)))
 
     def _draw_item(self, prog, it: _Item, textures: bool, count: bool = True) -> None:

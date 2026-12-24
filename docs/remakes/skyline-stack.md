@@ -1,7 +1,7 @@
 # Skyline Stack remake
 
-**Phase 1 (Direction) is ready for review.** This is the eighth remake on the Arcadium
-engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
+**Phase 2 (Rebuild) is ready for review** (see [below](#phase-2-rebuild)). Phase 1
+(Direction) is approved. This is the eighth remake on the Arcadium engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md) and
 [Marble Garden](marble-garden.md). See [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -165,3 +165,109 @@ No real GPU has run any of it yet.
   told apart at every height.
 - **No stalls:** starting a run or reaching a new height never freezes the game.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![Before the first drop, a cut, rubble on the square, a perfect landing, a floor that grows back; the rooftops, the clouds, the high air and space, and the ways between them; Zen, the view coming back down, the whole tower and the results, played in the engine window](media/skyline-stack-rebuild.jpg)
+
+The game now runs on the engine in the engine window, from the first floor to the results,
+in Classic, Zen and the daily challenge:
+
+- floors of the exact size the game says, cut where the game cuts them, straight through the
+  rooms;
+- the climb from the wet square to the edge of space, without a break;
+- the whole tower in its city when a run is over;
+- a first version of the HUD.
+
+The classic window (`arcadium --classic`) keeps its own drawing. Both windows run the same
+game logic, so best scores, trophies and saves are shared.
+
+### What you see
+
+| Moment | What you see |
+|---|---|
+| A floor in the air | Four lifters carry it in with its lights on. Its shade lies on the roof, exactly over what will stay |
+| Letting go | The lifters let go and fly off, and the floor drops |
+| A cut | Glass and dust along the cut, and the piece that missed tumbles past the tower with its rooms open |
+| The square | Low down, pieces break up on the paving. Higher up they fall out of sight |
+| Dead centre | The floor slides the last bit to the middle as it falls, and a gold ring runs outwards |
+| Three in a row | The floor grows back as it lands |
+| A floor below | Bushes come up on whatever part of its roof stays open |
+| A new height | Its name and the floor, for two and a half seconds |
+| A miss in Zen | "Missed, try again", and the next slab comes in |
+| The end | The view steps back and comes down through every height it climbed, until the whole tower stands in the city |
+
+### The climb
+
+- **One number decides everything round the tower:** how many floors up your eye is. The
+  light, the haze, the clouds and how far down the city lies all follow from it, so nothing
+  can switch from one floor to the next. A test goes up in steps of a tenth of a floor and
+  checks that no step is a jump.
+- **Each change takes four floors.** The first clouds drift between the roofs at floor 15. The
+  city shows through the gaps until the sea of cloud closes over it, between 27 and 31. From
+  43 that thins out in turn, and the Earth appears behind it.
+- **Coming down** when a run is over is the same climb backwards, in two seconds.
+- **Clouds have no hard edges.** They fade out where they meet a wall, instead of ending
+  there in a straight line.
+- **Reduced motion:** the view doesn't sway or shake. At the end the picture goes dark for a
+  moment, and the whole tower is there.
+
+### Clear at a glance
+
+- Tests look at the finished picture at all five heights. The floor in the air, its shade and
+  the edge of the roof below each have to stand out from what is next to them.
+- No cloud ever drifts in front of the top floors or the floor in the air. A test follows
+  every cloud over the whole climb, wherever the wind takes it.
+
+### Loading
+
+- **The first game** after the launcher opens took about 3 seconds to begin on the
+  development machine, behind a small tower that goes up while you wait. The clock doesn't
+  run meanwhile. Later games begin at once.
+- **New heights are ready before you are.** The clouds and the Earth are painted while the
+  first floors go up, and were done 9 seconds after the start. Reaching the clouds takes 15
+  floors. If they were ever late the game would go on without them, not wait.
+
+### What changed in the game logic
+
+No rule or number changed. In both windows:
+
+- **The daily challenge is now the same for everybody.** Every cut used to draw from the same
+  dice that decide which side the next slab comes in from. Two players of the same day got
+  different slabs as soon as one of them made a cut that the other did not.
+- **The end of a run** no longer jerks the view round before it begins to turn.
+
+In the engine window only, a piece that is cut off falls more slowly, so that there is time
+to see it, and clears the floors that stand out below it. That changes nothing in the game.
+
+New tests, in `tests/test_skyline_stack_3d.py`:
+
+- the same hand in both windows, in Classic and Zen, giving the same tower to the last
+  decimal, and Zen from the first floor to the fiftieth;
+- the daily challenge, in either window and however well it is played;
+- every floor, and every piece that is cut off, drawn where the game has it;
+- a hundred floors costing no more to draw than twenty;
+- the way back down, from floor 4 to floor 70;
+- the wait for the city, and a second game that finds it there;
+- the HUD, from a tall narrow window to 21:9, and reduced motion.
+
+### Performance
+
+- **Draws while playing:** 34 to 83 at every height, and 49 at floor 100 against 64 at floor
+  20, now that floors are joined.
+- **The whole tower at the end:** 90 draws and 267 into the shadow maps, for 100 floors. In
+  the Direction phase it was 293 and 876 for 44 floors.
+- **CPU work:** getting a frame ready to draw took 1.5 to 5 ms on the development machine,
+  and about 6 ms for the whole tower.
+- **A drop** makes one or two new floors, which adds up to 4 ms to one frame.
+- **Not yet measured on real hardware.** The 60 fps target still has to be checked on a real
+  GPU; LOCAL_TESTING.md has the steps.
+
+### Left for later phases
+
+- **Feel:** the sound of the lifters, of glass and concrete, an air for each height, how a
+  floor lands, and rumble.
+- **Interface:** the final design and motion of the HUD, the start and end panels, a way to
+  skip the view of the whole tower, and the launcher cover.
+- **Playtest:** how fast the slabs should get, and how far from the middle still counts as
+  perfect.

@@ -23,7 +23,7 @@ from common import Demo, run
 from arcadium.engine import Frame
 from arcadium.engine import math3d as m3
 from arcadium.engine.renderer3d import Camera, Renderer3D
-from arcadium.games.skyline_stack import art3d, floor_color, rules
+from arcadium.games.skyline_stack import art3d, floor_color, rules, world3d
 from arcadium.games.skyline_stack import tower3d as t3
 
 # each scene: how tall the tower is, how it was built (a seed), where the floor in the air is (from the middle, in units),
@@ -53,7 +53,7 @@ class Target(Demo):
         r.ssao_radius, r.ssao_strength = 0.4, 1.3
         r.shadow_softness = 1.2
         self.kit = art3d.Kit(ctx)
-        self.world = None if self.line_up else art3d.World(ctx, self.kit)
+        self.world = None if self.line_up else world3d.World(self.kit)
         self.envs: dict = {}
         self.floors: list = []
         self.air = None
@@ -105,7 +105,7 @@ class Target(Demo):
         if look.key not in self.envs:
             self.envs[look.key] = art3d.environment(self.ctx, look)
         self.env = self.envs[look.key]
-        self.kit.set_look(look)
+        self.kit.set_light(look.rooms)
         self.frame.post.update(**{**art3d.POST, "exposure": 1.0, "saturation": 1.0, "contrast": 1.0, "tint": (1.0, 1.0, 1.0), **look.post})
 
     def _land(self, centre, size, offset=(0.0, 0.0), cuts=()) -> None:
@@ -218,8 +218,10 @@ class Target(Demo):
             cam = art3d.camera(self.view[2], self.view[:2], sway)
         far = math.dist(cam.position, cam.target)
         r.shadow_near, r.shadow_distance = max(1.0, far * 0.5), far + (90.0 if self.whole else 60.0)
-        r.begin(cam, self.env, lights=[] if self.whole else self.world.lights(self.look), fog=self.world.fog(self.look, cam, self.whole), time=t)
-        self.world.draw(r, self.look, cam, float(n), t, whole=self.whole)
+        climb = world3d.HOME if self.whole else float(n)
+        now = world3d.air(climb)
+        r.begin(cam, self.env, lights=world3d.lights(now), fog=world3d.fog(now, cam), time=t)
+        self.world.draw(r, climb, cam, t, self.size[0] / self.size[1], whole=self.whole)
         lo = 0 if self.whole else max(0, n - 13)
         for f in self.floors[lo:]:
             q = math.exp(-9 * f.age) * math.cos(24 * f.age) * 0.2 if f.age < 0.7 else 0.0

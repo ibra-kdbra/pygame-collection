@@ -13,7 +13,7 @@ import math
 import numpy as np
 
 from ...engine import procedural, textures
-from ...engine.painting import cloud, cloud_picture, colour, mix, rgba, rough, step  # noqa: F401 - cloud: for the skies
+from ...engine.painting import cloud, cloud_picture, colour, in_strips, mix, rgba, rough, step  # noqa: F401 - cloud: for the skies
 
 F32 = np.float32
 LOOKING = (-0.599, -0.531, 0.599)                    # how the player looks into a window: along the wall, down, and in
@@ -24,12 +24,12 @@ ROOMS = (8, 8)                                       # rooms in the picture: acr
 
 # ---------------------------------------------------------------------------- the rooms behind the windows
 def _box(o, d, lo, hi):
-    """Where rays from ``o`` along ``d`` enter a box: how far, and through which of its sides (0-2 along x, y, z)."""
-    with np.errstate(divide="ignore", invalid="ignore"):
-        a, b = (np.asarray(lo, F32) - o) / d, (np.asarray(hi, F32) - o) / d
-    near, far = np.minimum(a, b), np.maximum(a, b)
-    t0, t1 = near.max(axis=-1), far.min(axis=-1)
-    return np.where((t0 < t1) & (t0 > 0), t0, np.inf), near.argmax(axis=-1)
+    """Where rays from ``o`` (its x, y and z, as arrays that broadcast) along ``d`` enter a box: how far, and through which of its
+    sides (0-2 along x, y, z)."""
+    a, b = zip(*(((F32(lo[k]) - o[k]) / d[k], (F32(hi[k]) - o[k]) / d[k]) for k in range(3)), strict=True)
+    (nx, ny, nz), (fx, fy, fz) = (tuple(np.minimum(p, q) for p, q in zip(a, b, strict=True)), tuple(np.maximum(p, q) for p, q in zip(a, b, strict=True)))
+    t0, t1 = np.maximum(np.maximum(nx, ny), nz), np.minimum(np.minimum(fx, fy), fz)
+    return np.where((t0 < t1) & (t0 > 0), t0, F32(np.inf)), np.where(nx >= np.maximum(ny, nz), 0, np.where(ny >= nz, 1, 2))
 
 
 WALLS = ((236, 222, 200), (206, 216, 222), (222, 204, 190), (198, 212, 196), (232, 214, 172), (214, 200, 220))
@@ -67,18 +67,19 @@ def _furniture(rng, kind: str, w: float, h: float, deep: float) -> list:
     return out
 
 
-def rooms(seed: int = 0, bay_px: int = 64, high_px: int = 96, lit: float = 0.86):
+def rooms(seed: int = 0, bay_px: int = 64, high_px: int = 96, lit: float = 0.86, down: int = ROOMS[1]):
     """Rooms seen through the tower's windows, furnished and lit: (what the glass looks like, the light coming out).
 
     The game always looks at the tower from the same corner, so each room is drawn in true perspective for that one
     direction. The picture is for a wall whose right-hand end is the near one; the other wall shows it mirrored."""
     rng = np.random.default_rng(seed + 40)
-    across, down = ROOMS
+    across = ROOMS[0]
     w, h, deep = 2 * BAY, GLASS, 0.56
     pw, ph = 2 * bay_px, high_px
     y, x = np.mgrid[0:ph, 0:pw].astype(F32)
     o = np.stack([(x + 0.5) / pw * w, (1 - (y + 0.5) / ph) * h, np.zeros_like(x)], axis=-1)
     d = np.asarray(LOOKING, F32)
+    ray = (o[:1, :, 0], o[:, :1, 1], F32(0.0))
     light = np.zeros((down * ph, across * pw, 3), F32)
     kinds = ("living", "bed", "office", "library", "garden", "dining", "office", "living")
     for r in range(down):
@@ -97,7 +98,7 @@ def rooms(seed: int = 0, bay_px: int = 64, high_px: int = 96, lit: float = 0.86)
                 c = np.where(on_rug[..., None], colour(CLOTH[rng.integers(len(CLOTH))]), c)
             glow = np.zeros((ph, pw), F32)
             for lo, hi, tone, g in _furniture(rng, kinds[rng.integers(len(kinds))], w, h, deep):
-                far, s = _box(o, d, lo, hi)
+                far, s = _box(ray, d, lo, hi)
                 near = far < t
                 t, side = np.where(near, far, t), np.where(near, s, side)
                 c = np.where(near[..., None], colour(tone), c)
@@ -132,7 +133,7 @@ def opened(seed: int = 3, px: int = 96):
     (colour, light)"""
     wide = int(4 * px / 0.62) * 1
     high = px
-    _glass, light = rooms(seed + 7, bay_px=round(wide / 12), high_px=round(px * 0.73), lit=1.0)
+    _glass, light = rooms(seed + 7, bay_px=round(wide / 12), high_px=round(px * 0.73), lit=1.0, down=1)
     row = light[: round(px * 0.73), :, :3].astype(F32) / 255
     reps = math.ceil(wide / row.shape[1])
     row = np.tile(row, (1, reps, 1))[:, :wide]
@@ -202,7 +203,7 @@ def facade(style: str, seed: int = 0, cell: int = 64):
                 light[at] = tint * (inside * rng.uniform(0.35, 1.0))[..., None]
     light *= pane[..., None]
     rough_ = np.where(pane, 0.12, 0.85)
-    return rgba(rgb), rgba(light), rgba(np.stack([np.ones_like(rough_), rough_, np.zeros_like(rough_)], axis=-1))
+    return rgba(rgb), rgba(light), _roughness(rough_)
 
 
 PITCH = 18.0                                         # from one block of the city to the next
@@ -212,34 +213,42 @@ BLOCK = 7.0                                          # half of the ground betwee
 def street(size: int = 1536, seed: int = 0):
     """One block's ground with half of each street round it, seen from above: the middle of the picture is the middle of the
     block. (colour, light of the lamps, roughness: the ground is wet)"""
-    y, x = np.mgrid[0:size, 0:size].astype(F32)
-    x, z = (x + 0.5) / size * PITCH - PITCH / 2, (y + 0.5) / size * PITCH - PITCH / 2
-    ax, az = np.abs(x), np.abs(z)
-    out = np.maximum(ax, az)
     grit, stain = procedural.fbm(size, size, 200, 2, 0.6, seed + 1), procedural.fbm(size, size, 9, 5, 0.55, seed + 2)
-    asphalt = colour((44, 46, 52)) * (0.7 + 0.45 * grit + 0.3 * (stain - 0.5))[..., None]
-    slab = ((np.abs((x * 2.2) % 1 - 0.5) > 0.47) | (np.abs((z * 2.2) % 1 - 0.5) > 0.47))
-    walk = colour((132, 130, 128)) * (0.75 + 0.25 * grit + 0.35 * (stain - 0.5) - 0.24 * slab)[..., None]
-    rgb = np.where((out > BLOCK)[..., None], asphalt, walk)
-    rgb = np.where((np.abs(out - BLOCK) < 0.035)[..., None], colour((176, 172, 166)), rgb)             # the kerb
-    paint, yellow = colour((214, 214, 208)), colour((226, 176, 60))
-    road_x, road_z = (ax > BLOCK) & (az <= BLOCK), (az > BLOCK) & (ax <= BLOCK)
-    worn = (stain * 0.5 + grit * 0.6 > 0.36)[..., None]
-    for road, across, along in ((road_x, ax, z), (road_z, az, x)):
-        line = road & (np.abs(across - (PITCH / 2 - 0.07)) < 0.022) & (np.abs(along) < BLOCK - 0.95)
-        rgb = np.where(line[..., None] & worn, yellow, rgb)
-        dash = road & (np.abs(across - 8.0) < 0.018) & ((along * 0.8) % 1 < 0.45) & (np.abs(along) < BLOCK - 1.0)
-        rgb = np.where(dash[..., None] & worn, paint, rgb)
-        zebra = road & (np.abs(np.abs(along) - (BLOCK - 0.45)) < 0.26) & ((across * 3.6) % 1 < 0.5) & (across > BLOCK + 0.1)
-        rgb = np.where(zebra[..., None] & worn, paint, rgb)
-    light = np.zeros((size, size, 3), F32)
-    for k in range(-2, 3):                                                                          # a lamp every few metres of kerb
-        for px, pz in ((BLOCK - 0.25, k * 2.8), (-BLOCK + 0.25, k * 2.8), (k * 2.8, BLOCK - 0.25), (k * 2.8, -BLOCK + 0.25)):
-            d2 = (x - px) ** 2 + (z - pz) ** 2
-            light += np.exp(-d2 / 0.5)[..., None] * np.array((1.0, 0.66, 0.34), F32) * 0.55 + np.exp(-d2 / 3.2)[..., None] * np.array((1.0, 0.56, 0.28), F32) * 0.16
-    wet = step(0.42, 0.62, stain + 0.12 * grit)
-    rough_ = np.where(out > BLOCK, 0.5, 0.62) * (1 - 0.78 * wet) + 0.05
-    return rgba(np.clip(rgb * (1 - 0.35 * wet[..., None]), 0, 1)), rgba(np.clip(light * (0.35 + rgb * 1.6), 0, 1)), rgba(np.stack([np.ones_like(rough_), rough_, np.zeros_like(rough_)], axis=-1))
+    at = (np.arange(size, dtype=F32) + 0.5) / size * PITCH - PITCH / 2
+    paint_, yellow, kerb = colour((214, 214, 208)), colour((226, 176, 60)), colour((176, 172, 166))
+    lamps = [(p, q) for k in range(-2, 3) for p, q in ((BLOCK - 0.25, k * 2.8), (-BLOCK + 0.25, k * 2.8), (k * 2.8, BLOCK - 0.25), (k * 2.8, -BLOCK + 0.25))]
+    pools = []                                                                                       # each lamp's light is the same along x as along z
+    for spread, tone in ((0.5, np.array((1.0, 0.66, 0.34), F32) * 0.55), (3.2, np.array((1.0, 0.56, 0.28), F32) * 0.16)):
+        falls = lambda c, spread=spread: np.exp(-(at[:, None] - F32(c)) ** 2 / spread)  # noqa: E731
+        pools.append((falls([q for _p, q in lamps]), falls([p for p, _q in lamps]).T, tone))
+
+    def paint(y0: int, y1: int) -> tuple:
+        x, z, dirt, damp = at[None], at[y0:y1, None], grit[y0:y1], stain[y0:y1]
+        ax, az = np.abs(x), np.abs(z)
+        out = np.maximum(ax, az)
+        asphalt = colour((44, 46, 52)) * (0.7 + 0.45 * dirt + 0.3 * (damp - 0.5))[..., None]
+        slab = ((np.abs((x * 2.2) % 1 - 0.5) > 0.47) | (np.abs((z * 2.2) % 1 - 0.5) > 0.47))
+        walk = colour((132, 130, 128)) * (0.75 + 0.25 * dirt + 0.35 * (damp - 0.5) - 0.24 * slab)[..., None]
+        rgb = np.where((out > BLOCK)[..., None], asphalt, walk)
+        rgb[np.abs(out - BLOCK) < 0.035] = kerb
+        road_x, road_z = (ax > BLOCK) & (az <= BLOCK), (az > BLOCK) & (ax <= BLOCK)
+        worn = damp * 0.5 + dirt * 0.6 > 0.36
+        for road, across, along in ((road_x, ax, z), (road_z, az, x)):
+            road = road & worn
+            rgb[road & (np.abs(across - (PITCH / 2 - 0.07)) < 0.022) & (np.abs(along) < BLOCK - 0.95)] = yellow
+            rgb[road & (np.abs(across - 8.0) < 0.018) & ((along * 0.8) % 1 < 0.45) & (np.abs(along) < BLOCK - 1.0)] = paint_
+            rgb[road & (np.abs(np.abs(along) - (BLOCK - 0.45)) < 0.26) & ((across * 3.6) % 1 < 0.5) & (across > BLOCK + 0.1)] = paint_
+        light = sum((a[y0:y1] @ b)[..., None] * tone for a, b, tone in pools)                       # a lamp every few metres of kerb
+        wet = step(0.42, 0.62, damp + 0.12 * dirt)
+        rough_ = np.where(out > BLOCK, F32(0.5), F32(0.62)) * (1 - 0.78 * wet) + 0.05
+        return rgba(rgb * (1 - 0.35 * wet[..., None])), rgba(light * (0.35 + rgb * 1.6)), _roughness(rough_)
+
+    return in_strips(size, paint)
+
+
+def _roughness(k) -> np.ndarray:
+    """A picture of how rough a surface is, as the renderer reads it."""
+    return rgba(np.stack([np.ones_like(k), k, np.zeros_like(k)], axis=-1))
 
 
 SITE = 6.5                                           # half of the square the tower stands on, inside its pavement
@@ -248,25 +257,29 @@ SITE = 6.5                                           # half of the square the to
 def plaza(size: int = 2048, seed: int = 9):
     """The square the tower stands on: rings of paving that open out from its foot, wet from the rain.
     (colour, normals, roughness)"""
-    y, x = np.mgrid[0:size, 0:size].astype(F32)
-    x, z = ((x + 0.5) / size * 2 - 1) * SITE, ((y + 0.5) / size * 2 - 1) * SITE
-    r = np.maximum(np.abs(x), np.abs(z))                                                            # square rings, like the tower
-    along = np.where(np.abs(x) > np.abs(z), z, x)
-    ring = np.floor(r / 0.5)
-    joint = np.minimum((r / 0.5) % 1, 1 - (r / 0.5) % 1) * 0.5
-    cut = ((along + ring * 0.37) / 0.8) % 1
-    side = np.minimum(cut, 1 - cut) * 0.8
-    gap = step(0.0, 0.02, np.minimum(joint, side))
-    stone = np.floor((along + ring * 0.37) / 0.8)
-    tone = (np.sin(ring * 12.9898 + stone * 78.233) * 43758.5453) % 1
     grit, stain = procedural.fbm(size, size, 220, 2, 0.6, seed + 1), procedural.fbm(size, size, 6, 5, 0.55, seed + 2)
-    dark = ring % 4 == 3
-    base = np.where(dark[..., None], colour((74, 78, 90)), colour((150, 146, 142)))
-    k = (0.72 + 0.22 * tone + 0.16 * grit + 0.26 * (stain - 0.5)) * (0.42 + 0.58 * gap)
-    wet = step(0.45, 0.62, stain + 0.1 * grit)
-    rough_ = (0.5 - 0.1 * tone) * (1 - 0.86 * wet) + 0.04
-    normals = textures.normal_map_from_height((gap * 0.5 + grit * 0.1) * (1 - 0.8 * wet), 1.6)
-    return rgba(np.clip(base * (k * (1 - 0.32 * wet))[..., None], 0, 1)), normals, rgba(np.stack([np.ones_like(rough_), rough_, np.zeros_like(rough_)], axis=-1))
+    at = ((np.arange(size, dtype=F32) + 0.5) / size * 2 - 1) * SITE
+    height = np.empty((size, size), F32)
+
+    def paint(y0: int, y1: int) -> tuple:
+        x, z, dirt, damp = at[None], at[y0:y1, None], grit[y0:y1], stain[y0:y1]
+        r = np.maximum(np.abs(x), np.abs(z))                                                        # square rings, like the tower
+        along = np.where(np.abs(x) > np.abs(z), z, x)
+        ring = np.floor(r / 0.5)
+        joint = np.minimum((r / 0.5) % 1, 1 - (r / 0.5) % 1) * 0.5
+        cut = ((along + ring * 0.37) / 0.8) % 1
+        side = np.minimum(cut, 1 - cut) * 0.8
+        gap = step(0.0, 0.02, np.minimum(joint, side))
+        stone = np.floor((along + ring * 0.37) / 0.8)
+        tone = (np.sin(ring * 12.9898 + stone * 78.233) * 43758.5453) % 1
+        base = np.where((ring % 4 == 3)[..., None], colour((74, 78, 90)), colour((150, 146, 142)))
+        k = (0.72 + 0.22 * tone + 0.16 * dirt + 0.26 * (damp - 0.5)) * (0.42 + 0.58 * gap)
+        wet = step(0.45, 0.62, damp + 0.1 * dirt)
+        height[y0:y1] = (gap * 0.5 + dirt * 0.1) * (1 - 0.8 * wet)
+        return rgba(base * (k * (1 - 0.32 * wet))[..., None]), _roughness((0.5 - 0.1 * tone) * (1 - 0.86 * wet) + 0.04)
+
+    colours, rough_ = in_strips(size, paint)
+    return colours, textures.normal_map_from_height(height, 1.6), rough_
 
 
 # ---------------------------------------------------------------------------- lights and far things

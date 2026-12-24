@@ -32,7 +32,13 @@ def value_noise(w: int, h: int, cells: int, seed: int = 0) -> np.ndarray:
     x1 = (x0 + 1) % cx
     y1 = (y0 + 1) % cy
     rows = grid[y0] * (1 - fy) + grid[y1] * fy              # down first: only the lattice's columns wide
-    return rows[:, x0] * (1 - fx) + rows[:, x1] * fx
+    out, gx = np.empty((h, w), np.float32), 1 - fx
+    for a in range(0, h, 64):                               # then across, in strips that fit the processor's cache
+        left, right = rows[a:a + 64].take(x0, axis=1), rows[a:a + 64].take(x1, axis=1)
+        left *= gx
+        right *= fx
+        np.add(left, right, out=out[a:a + 64])
+    return out
 
 
 def fbm(w: int, h: int, cells: int = 4, octaves: int = 5, gain: float = 0.5, seed: int = 0) -> np.ndarray:

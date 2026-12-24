@@ -1,4 +1,8 @@
-"""Skyline Stack gameplay: slide, drop, slice, climb."""
+"""Skyline Stack gameplay: slide, drop, slice, climb.
+
+The rules live in ``rules`` and here, and are the same in both windows. The classic window draws itself below; the engine
+window's scene (``view3d``) reads the same state and is told of moments through ``_tell``.
+"""
 
 from __future__ import annotations
 
@@ -18,6 +22,11 @@ from . import floor_color, rules
 from .rules import HOVER, SLAB_H, START_SIZE, ZEN_FLOORS
 
 GRAVITY = 95.0         # drop gravity for the slab and the sliced pieces
+PIECE_FALL = 0.55      # a sliced piece falls with this much of it ...
+PIECE_LIFE = 1.5       # ... for this long
+SLOW_FALL = 0.2        # in the engine window it takes its time, so that there is something to watch,
+SLOW_LIFE = 3.0        # and is out of sight only later
+SQUARE = 7.0           # half the width of the square a piece can land on
 GOLD = (255, 224, 120)
 FLOOR_PX = 56          # rough pixels per floor, only used for background parallax
 
@@ -89,7 +98,8 @@ def _plate_mesh() -> T.Mesh:
 
 
 class Floor:
-    """One placed slab. ``c``/``s`` are (x, z) centre and size so the drop code can work per axis."""
+    """One placed slab. ``c``/``s`` are (x, z) centre and size so the drop code can work per axis. ``info`` says how it came to be:
+    its kind of landing, and the slab it was cut from (``at`` and ``of``: its centre and size)."""
 
     __slots__ = ("c", "s", "idx", "drop", "vy", "landed", "t", "flash", "info")
 
@@ -106,11 +116,12 @@ class Floor:
 
 
 class Piece:
-    """A sliced-off chunk tumbling away."""
+    """A sliced-off chunk tumbling away. ``off``: how far its middle was from the middle of the slab, and ``cut``: whether it was
+    sliced at all (a slab that missed falls whole)."""
 
-    __slots__ = ("p", "s", "v", "axis", "side", "ang", "angv", "age", "idx")
+    __slots__ = ("p", "s", "v", "axis", "side", "ang", "angv", "age", "idx", "off", "cut")
 
-    def __init__(self, p, s, v, axis, side, idx):
+    def __init__(self, p, s, v, axis, side, idx, off=(0.0, 0.0), cut=True):
         self.p = list(p)
         self.s = s
         self.v = list(v)
@@ -120,6 +131,8 @@ class Piece:
         self.angv = side * random.uniform(2.0, 3.2)
         self.age = 0.0
         self.idx = idx
+        self.off = off
+        self.cut = cut
 
 
 class SkylineStack(GameScene):
@@ -135,10 +148,13 @@ class SkylineStack(GameScene):
         self.perfects = 0
         self.lock = 0.0
         self.pull = False
+        self.pull_t = 0.0                   # seconds since the camera began to step back
         self.finished = False
+        self.view = None                    # the engine window's 3D scene (view3d)
         self.hint_t = 0.0
         self.combo_pop = 0.0
         self.slab: dict = {}
+        self.sides = random.Random(random.random())     # which side each slab comes in from: the same for all who play the same day
 
         # meshes are built once
         self.m_bands = _slab_mesh(True)
@@ -165,6 +181,13 @@ class SkylineStack(GameScene):
 
         self._spawn_slab()
         self._frame_camera(1.0)
+        host = getattr(app, "engine", None)
+        if host is not None:
+            from .view3d import TowerView
+
+            self.native = True
+            self.view = TowerView(host, self)
+            self.particles.limit = 0        # dust, splinters and sparks are in the 3D scene instead
         self.audio.define("ss_thud", wave="sine", freq=190, freq_end=62, duration=0.2, attack=0.001, decay=0.12,
                           sustain=0.0, release=0.05, volume=0.55)
         self.audio.define("ss_swish", wave="noise", freq=2200, freq_end=900, duration=0.1, attack=0.01, decay=0.06,
@@ -172,7 +195,25 @@ class SkylineStack(GameScene):
         self.audio.define("ss_tumble", wave="noise", freq=500, freq_end=140, duration=0.45, attack=0.01, decay=0.3,
                           sustain=0.0, release=0.1, volume=0.2, lowpass=0.12)
         self.audio.warm("ss_thud", "ss_swish", "ss_tumble", "slice", "lose", "clear")
-        draw.glow_surface(150, GOLD, 0.8)
+        if self.view is None:
+            draw.glow_surface(150, GOLD, 0.8)
+
+    # ------------------------------------------------------------------ the engine window
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the tower, its world and the HUD (``view3d``)."""
+        self.view.draw(gfx)
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def _tell(self, kind: str, **kw) -> bool:
+        """Let the engine window's scene react to a moment; False in the classic window, which shows its own."""
+        if self.view is None:
+            return False
+        self.view.event(kind, **kw)
+        return True
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -185,7 +226,7 @@ class SkylineStack(GameScene):
     def _spawn_slab(self):
         top = self.top
         axis = rules.axis_of(len(self.floors) - 1)
-        direction = random.choice((-1, 1))
+        direction = self.sides.choice((-1, 1))
         self.slab = dict(axis=axis, phase=direction * (math.pi / 2 - 0.55), size=list(top.s), spawn=0.0,
                          pos=top.c[axis], idx=len(self.floors))
         self._place_slab()
@@ -195,6 +236,9 @@ class SkylineStack(GameScene):
         s["pos"] = rules.swing(self.top.c[s["axis"]], s["phase"])
 
     def _screen(self, x, y, z):
+        """Where a point is in the classic window (None in the engine window: its effects are 3D)."""
+        if self.view is not None:
+            return None
         p = self.r3d.project((x, y, z))
         return None if p is None else (p[0], p[1])
 
@@ -206,7 +250,9 @@ class SkylineStack(GameScene):
         idx = len(self.floors)
         drop_h = HOVER + (1.0 - clamp(s["spawn"])) ** 2 * 3.0
         d = rules.drop(top.c, top.s, a, s["pos"], self.combo, self.zen)
-        info = {"kind": d.kind, "grew": d.grew, "piece": d.share}
+        at = list(top.c)
+        at[a] = s["pos"]
+        info = {"kind": d.kind, "grew": d.grew, "piece": d.share, "at": tuple(at), "of": tuple(s["size"]), "drop": drop_h, "side": d.side, "axis": a}
         if d.kind == "perfect":
             self.combo += 1
             self.perfects += 1
@@ -228,11 +274,14 @@ class SkylineStack(GameScene):
             y = idx * SLAB_H + SLAB_H / 2 + drop_h
             pv = [0.0, 0.0, 0.0]
             pv[2 * a] = d.side * random.uniform(1.0, 1.7)   # a == 0 -> x velocity, a == 1 -> z velocity
-            self.pieces.append(Piece((pc[0], y, pc[1]), ps, pv, a, d.side, idx))
+            if self.view is not None:
+                pv[2 * a] = d.side * max(abs(pv[2 * a]), self._clear(a, d.side, idx))
+            self.pieces.append(Piece((pc[0], y, pc[1]), ps, pv, a, d.side, idx, (pc[0] - at[0], pc[1] - at[1]), d.kind != "miss"))
+        self._tell("drop", drop=d, at=tuple(at), size=tuple(s["size"]), y=idx * SLAB_H + drop_h, floor=idx)
 
         if info["kind"] == "miss":
             if self.zen:
-                if not any(f[2] == "Missed, try again" for f in self.floaters.items):
+                if self.view is None and not any(f[2] == "Missed, try again" for f in self.floaters.items):
                     self.floaters.add(WIDTH / 2, HEIGHT * 0.26, "Missed, try again", theme.AMBER, 18, 1.2, 24)
                 self.audio.play("ss_tumble", 0.8)
                 self._spawn_slab()
@@ -244,12 +293,22 @@ class SkylineStack(GameScene):
         self.floors.append(f)
         self._spawn_slab()
 
+    def _clear(self, axis: int, side: int, idx: int) -> float:
+        """How fast a piece has to go sideways so that it falls past the floors under it that stand out further."""
+        edge = lambda f: side * f.c[axis] + f.s[axis] / 2  # noqa: E731
+        out, fast = edge(self.top), 0.0
+        for f in self.floors[-14:-1]:
+            fall = (idx - f.idx - 1) * SLAB_H + HOVER
+            fast = max(fast, (edge(f) - out) / math.sqrt(2 * fall / (GRAVITY * SLOW_FALL)))
+        return min(4.5, fast * 1.15)
+
     def _land(self, f: Floor):
         f.landed = True
         f.drop = 0.0
         f.t = 0.0
         info = f.info
         self.score = f.idx
+        self._tell("land", floor=f, chain=self.combo)
         w, d = f.s
         y_top = (f.idx + 1) * SLAB_H
         col = floor_color(f.idx)
@@ -306,6 +365,7 @@ class SkylineStack(GameScene):
 
     def _end_run(self):
         self.pull = True
+        self._tell("end", won=False)
         self.shake.add(0.4)
         self.hitstop(0.05)
         self.flash.trigger(theme.RED, 0.18)
@@ -318,6 +378,7 @@ class SkylineStack(GameScene):
             return
         self.finished = True
         self.pull = True
+        self._tell("end", won=True)
         self.audio.play("win", 0.8)
         self.flash.trigger(GOLD, 0.25)
         self.game_over(self.score, won=True, title="Skyline complete", subtitle="You topped out at floor 50",
@@ -326,6 +387,9 @@ class SkylineStack(GameScene):
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
+        if self.view is not None and not self.view.loaded:
+            self.play_time = 0.0
+            return                          # the city is still being built: the first floor waits until it shows
         if self.frozen:
             return
         self.lock = max(0.0, self.lock - dt)
@@ -361,24 +425,27 @@ class SkylineStack(GameScene):
 
     def _update_pieces(self, dt):
         keep = []
+        pull, life = (PIECE_FALL, PIECE_LIFE) if self.view is None else (SLOW_FALL, SLOW_LIFE)
+        ground = self.view is None or self.view.grounded         # high up, the square is far below the foot of the tower
         for p in self.pieces:
             p.age += dt
-            p.v[1] -= GRAVITY * 0.55 * dt
+            p.v[1] -= GRAVITY * pull * dt
             p.p[0] += p.v[0] * dt
             p.p[1] += p.v[1] * dt
             p.p[2] += p.v[2] * dt
             p.ang += p.angv * dt
             # pieces that land on the plaza stop there (with a little dust); the rest fall out of sight
-            if p.p[1] < 0.35 and abs(p.p[0]) < 7 and abs(p.p[2]) < 7:
+            if ground and p.p[1] < 0.35 and abs(p.p[0]) < SQUARE and abs(p.p[2]) < SQUARE:
                 self._piece_lands(p)
                 continue
-            if p.age < 1.5:
+            if p.age < life:
                 keep.append(p)
         self.pieces = keep
 
     def _piece_lands(self, p: Piece):
         if self.cam_ty > 9:
             return          # the plaza is off screen by now
+        self._tell("crash", piece=p)
         sp = self._screen(p.p[0], 0.1, p.p[2])
         if sp:
             self.particles.emit(sp[0], sp[1], 8, theme.mix(floor_color(p.idx), theme.WHITE, 0.3), speed=(40, 160),
@@ -409,7 +476,9 @@ class SkylineStack(GameScene):
         self._frame_camera(1 - math.exp(-rate * dt))
         self.kick = damp(self.kick, 0.0, 7, dt)
         sway = 0.0 if self.reduced_motion else math.sin(self.time * 0.35) * 0.05
-        yaw = -math.pi / 4 + sway + (self.time * 0.05 if self.pull and not self.reduced_motion else 0.0)
+        if self.pull:
+            self.pull_t += dt
+        yaw = -math.pi / 4 + sway + (0.0 if self.reduced_motion else self.pull_t * 0.05)
         cam = self.cam
         cam.yaw = yaw
         cam.pitch = self.cam_pitch

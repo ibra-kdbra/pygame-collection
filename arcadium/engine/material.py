@@ -33,6 +33,9 @@ is what light turns into on its way through, roughness frosts it, and solid thin
 ``uv.y`` is 1 at the root, which holds still, and 0 at the tip. ``trodden`` (0-1) is how much darker it is
 where something has rolled over it (``Renderer3D.tread``); a plant that nothing rolls over has none.
 
+``soft`` lets a see-through surface fade out over so many metres where it comes up against something
+solid, instead of being cut off there in a hard line: clouds, mist, smoke and dust on cards.
+
 ``planar_reflection`` (0-1) makes a flat surface mirror the scene above it, when the
 renderer has a reflection plane at its height: wet roads, polished floors, water.
 """
@@ -72,6 +75,7 @@ class Material:
     translucency: float = 0.0
     sway: float = 0.0                    # 0: stiff; or how far a full wind moves the tips, in metres
     trodden: float = 0.0
+    soft: float = 0.0                    # 0: cut off where it meets something solid; or how far off that it begins to fade
     planar_reflection: float = 0.0
     casts_shadow: bool = True            # False: light passes through it (ghosts)
     shadow_only: bool = False            # a stand-in: casts a shadow, and is never seen itself
