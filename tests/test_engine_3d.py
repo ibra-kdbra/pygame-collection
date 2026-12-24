@@ -84,11 +84,12 @@ def test_things_are_made_once_ahead_of_time():
 
     from arcadium.engine.ahead import Ahead
 
-    made, gate = [], threading.Event()
+    made, gate, begun = [], threading.Event(), threading.Event()
 
     def make(name, wait=False):
         def go():
             if wait:
+                begun.set()
                 gate.wait(20)
             made.append(name)
             return name.upper()
@@ -115,9 +116,12 @@ def test_things_are_made_once_ahead_of_time():
         ahead.get("a")
 
     gate.clear()                                                   # something urgent goes before what was asked for earlier
+    begun.clear()
     made.clear()
-    for name in ("slow", "x", "y"):
-        ahead.ask(name, make(name, wait=name == "slow"))
+    ahead.ask("slow", make("slow", wait=True))
+    assert begun.wait(20)                                          # it is under way, and can't be overtaken any more
+    for name in ("x", "y"):
+        ahead.ask(name, make(name))
     ahead.ask("urgent", make("urgent"), first=True)
     ahead.ask("no longer", make("no longer"))
     assert ahead.cancel("no longer") and not ahead.cancel("no longer") and not ahead.cancel("b")
