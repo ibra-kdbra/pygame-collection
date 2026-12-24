@@ -341,6 +341,23 @@ def _tick(sr, rng, p):
 
 
 # ---------------------------------------------------------------------------- on the lawns
+def _star(sr, rng, p):
+    """A star is yours: a bell, and the light it throws."""
+    s = Shot(sr, rng, 1.5)
+    s.knock(D5 * p, 0.0, 0.9, dsp.BELL, 0.5, 1.2).knock(D5 * 2 * p, 0.0, 0.55, dsp.GLASS, 1.0, 1.0).click(4600, 0.0, 0.35, 0.005)
+    s.rush(3000, 8200, 0.35, 0.0, 0.22, 0.5, 0.2)
+    return s.out, -22, 0.34
+
+
+def _dim(sr, rng, p):
+    """And one goes out."""
+    s = Shot(sr, rng, 0.8)
+    for at, step in ((0.0, 1.5), (0.13, 1.125)):
+        s.knock(D4 * step * p, at, 0.7, dsp.GLASS, 0.35, 0.6)
+    s.rush(1900, 500, 0.3, 0.02, 0.2, 0.6, 0.3)
+    return s.out, -28, 0.24
+
+
 def _gem(sr, rng, p):
     """A gem: two notes of glass, and a breath of light."""
     s = Shot(sr, rng, 0.95)
@@ -557,7 +574,7 @@ def _lights(sr, rng, p):
 SHOTS = {
     "mt_tock": _tock, "mt_brush": _brush, "mt_slap": _slap, "mt_rim": _rim, "mt_splash": _splash, "mt_boing": _boing, "mt_plate": _plate, "mt_litter": _litter,
     "mt_land": _land, "mt_fall": _fall, "mt_back": _back, "mt_cup": _cup, "mt_home": _home, "mt_over": _over, "mt_tick": _tick,
-    "mt_gem": _gem, "mt_all": _all, "mt_flag": _flag, "mt_rail": _rail,
+    "mt_gem": _gem, "mt_all": _all, "mt_flag": _flag, "mt_rail": _rail, "mt_star": _star, "mt_dim": _dim,
     "mt_swish": _swish, "mt_creak": _creak, "mt_rise": _rise, "mt_clouds": _clouds, "mt_gate": _gate,
     "mt_cuckoo": _cuckoo, "mt_sheep": _sheep, "mt_swift": _swift, "mt_gull": _gull, "mt_breaker": _breaker, "mt_buoy": _buoy,
     "mt_crow": _crow, "mt_apple": _apple, "mt_geese": _geese, "mt_owl": _owl, "mt_frogs": _frogs, "mt_chime": _chime,

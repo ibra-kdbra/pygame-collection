@@ -4,9 +4,10 @@ import math
 
 import pygame
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ..base import Achievement, GameInfo
 
+COVER = covers.path("marble_tilt")
 _SKY = ((28, 66, 120), (150, 212, 222))
 _FLOOR = ((126, 204, 98), (112, 190, 88))
 _HEDGE_TOP = (72, 160, 88)
@@ -49,7 +50,15 @@ def _along(s):
 
 
 def thumbnail(surf, t):
-    """Hand-projected garden board that tilts while a marble rolls to the exit (cheap at any size)."""
+    """The cover: the marble almost home, rendered by the engine (``tools/marble_garden_shots.py --cover``)."""
+    art = covers.scaled(COVER, surf.get_size())
+    if art is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art, t)
+
+
+def _drawn(surf, t):
+    """Without the cover's file: a hand-projected garden board that tilts while a marble rolls to the exit."""
     w, h = surf.get_size()
     surf.blit(draw.vgradient((w, h), _SKY[0], _SKY[1]), (0, 0))
     u = min(w * 0.86 / _W, h * 0.74 / (_H * 0.66 + 1.1))
@@ -155,7 +164,7 @@ INFO = GameInfo(
     post_fx={'bloom': 0.3, 'threshold': 0.9, 'white': 0.05, 'vignette': 0.18},
     entry="game:MarbleGarden",
     controls=[("Arrows / WASD", "Tilt the board"), ("Drag mouse or finger", "Tilt toward the drag"),
-              ("Left stick", "Tilt (gamepad)"), ("R", "Restart course"), ("L", "Course select"),
+              ("Left stick", "Tilt (gamepad)"), ("R / View", "Restart course"), ("L / Y", "Course select"),
               ("Esc / P", "Pause")],
     color=theme.GREEN,
     thumbnail=thumbnail,

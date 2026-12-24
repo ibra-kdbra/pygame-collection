@@ -1,7 +1,7 @@
 # Marble Garden remake
 
-**Phase 3 (Feel) is ready for review** (see [below](#phase-3-feel)). Phases 1 (Direction)
-and 2 (Rebuild) are approved. This is the seventh remake on the Arcadium engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
+**Phase 4 (Interface) is ready for review** (see [below](#phase-4-interface)). Phases 1
+(Direction), 2 (Rebuild) and 3 (Feel) are approved. This is the seventh remake on the Arcadium engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md) and [Lantern Maze](lantern-maze.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -117,8 +117,7 @@ The target frame shows a first HUD in the launcher's style:
 - **right:** the gems, one for each on the course;
 - **below:** a round brass level whose ball shows how you are leaning the garden.
 
-This is a sketch for the Interface phase, which designs the HUD, the course select, the
-start and end panels and the launcher cover.
+This was a sketch. [Phase 4](#phase-4-interface) designed the final interface.
 
 ## Assets
 
@@ -268,8 +267,7 @@ picture.
 
 ### Left for later phases
 
-- **Interface:** the final design and motion of the HUD and the course select, the start
-  and end panels, and the launcher cover.
+- **Interface:** done, see [phase 4](#phase-4-interface).
 - **Playtest:** the time limits. A careful pilot with every gem needs between a fifth and a
   half of the time, so stars may come too easily.
 
@@ -377,3 +375,137 @@ phase, step for step.
 
 LOCAL_TESTING.md lists what to check. `python tools/marble_garden_shots.py --feel` stages
 the moments above and saves the sheet at the top of this section.
+
+## Phase 4: Interface
+
+![Eighteen moments: new stars and a new course arriving in the course select, a locked course, a course's name in the middle, what is new on the first course, the same on the third with a touch screen, a gem and its seconds on their way, a fall, the second star lost, a hint, the last seconds, every gem home, Time Attack with a gamepad, three, two and one star, time up on the way, a Time Attack course done, and the results](media/marble-garden-interface.jpg)
+
+The instruments are brass and dark enamel, like something a gardener would own
+(`games/marble_tilt/hud3d.py`).
+
+### The stopwatch
+
+- **The ring runs out** clockwise as the time does. The seconds stand in the middle.
+- **A star on the ring** marks where the second star is lost. When the hand reaches it, the
+  star drops off with a small sound. If a gem gives you enough time back, it returns.
+- **A white mark** shows where your best run was home, so you can race it.
+- **A gem's 1.5 seconds** fly to the stopwatch and count when they land. The part they added
+  lights up. With less than six seconds left they count at once, so the clock is never late
+  when it matters.
+- **A fall** shows its 4 seconds in red, on the ring and where the marble fell.
+- **The last ten seconds** turn everything red, beating with the ticks.
+
+### Course, gems and stars
+
+- **Left:** the course and your best time. In Time Attack, the twelve courses as dots and the
+  total so far. A new course's name first stands in the middle, then flies to its plate.
+- **Right:** a gem lights up for each one you have. Beside them, **On track for** shows the
+  stars you would get if you were home now.
+- **Below:** the round level, and the buttons with the key for the device in use.
+
+### Before you tilt
+
+- **What the stars are for**, with this course's own numbers: reach the cup, 10.5 s left, all
+  3 gems.
+- **Labels point at what is new:** the cup and the gems on course 1, holes on 3, toadstools
+  on 4, streams on 5, plates on 6, checkpoints on 8. They stay away once you have cleared
+  the course.
+- **The controls** for the device in use. The clock waits for your first tilt, as before.
+
+### Hints
+
+Five things are said when they matter, twice at most in all: the star on the stopwatch, the
+gems you are about to leave behind, leaning less near holes, streams that only go one way,
+and starting over once the stars are gone.
+
+### When a course ends
+
+The stars are awarded one by one, each a note higher, over what it was for. A star you
+missed says what was needed. Then your time, beside your best.
+
+| How it went | Title | Tip |
+|---|---|---|
+| Three stars, no falls | Flawless | 5.6 s faster than ever before. |
+| Three stars, with falls | Every star | 0.8 s behind your best. |
+| Two stars | Nice roll | 2 more gems for the third star. |
+| One star | Home at last | 3.3 s faster keeps the second star. |
+| One star, lost by falling | Home at last | Without the falls, that was three stars. |
+| One star, under 5 seconds left | Just in time | The same tips as above. |
+| Time up near the cup | So close | The cup was just ahead. |
+| Time up during a fall | Time's up | That fall took the last 4 seconds. |
+| Time up after many falls | Time's up | 3 falls took 12 seconds. Lean less near the edges. |
+| Time up, gems left behind | Time's up | The 4 gems left behind were worth 6 seconds. |
+| Any other time up | Time's up | You were 35% of the way to the cup. |
+
+- **Time up** also shows how far you got: the way to the cup laid out straight, with the gems
+  along it.
+- **A press goes on** after a second, and it goes on by itself after about four. R starts the
+  course over at once, without the results in between.
+- **Time Attack** shows a short card between two courses: this course, the total, and how
+  many are done.
+
+### Course select
+
+`games/marble_tilt/menu3d.py`:
+
+- **New stars arrive** on their cards one by one when you come back, then the lock comes off
+  the course they opened.
+- **The chosen course** shows what each star is for and which you have, your best time, and
+  its time limit. A locked one names the course to clear.
+- **Ways out:** Esc, B and a button at the top left leave. Esc used to open the pause menu
+  there, although the screen said it would leave.
+- **On a touch screen** the first tap shows a course and the second plays it.
+
+### Every window
+
+Nothing overlaps from half a 16:9 screen (8:9) to 32:9. In a narrow window the course select
+puts what there is to know under the cards, and the instruments move closer together.
+
+### What changed in the game logic
+
+No rule or number changed, and the same hands still play every course exactly as before in
+both windows. In both windows:
+
+- **A clear is saved the moment the marble is home.** It used to be saved with the results,
+  so quitting right after the cup could lose it.
+- **The results** have the titles and tips above. They show all your stars, then this
+  course's stars, time, gems and falls. Times always carry their unit.
+- **After the last course** the results lead back to the course select.
+- **Losing the second star** has a sound, and so has getting it back.
+
+Only in the engine window: the longer end of a course, the gamepad's Y for the course select,
+and a pause button on touch screens. The classic window keeps its pace and its own look.
+
+### Launcher
+
+The launcher's card, backdrop and preview show cover art the engine rendered from the game:
+the marble beside the last gem, almost home (`arcadium/assets/covers/marble_tilt.jpg`,
+credited in `assets/CREDITS.md`). Without the file, the old drawing comes back.
+
+### Reduced motion
+
+Nothing flies, slides or bounces: a course's name is on its plate from the start, gems and
+seconds count at once, and stars are simply there.
+
+### Shared code
+
+- **`Canvas.arc`** draws a part of a ring with round ends.
+- **`Canvas.ring`** now keeps its width in proportion. It was a fixed number of screen pixels,
+  so rings were too thin on a 4K screen and too thick in a small window. This shows wherever
+  a game or a menu draws one.
+
+### Performance
+
+The new HUD costs no more than the old one: half of all frames took 7 to 10 ms on the
+development machine, both before and after, without the GPU's own work.
+
+New tests are in `tests/test_marble_garden_interface.py`, with the ring and the arc in
+`tests/test_engine_2d.py`.
+
+### Not verified here
+
+- **Touch and gamepad:** tested with made-up taps and button presses, not with real ones.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/marble_garden_shots.py --interface`
+makes the pictures above.

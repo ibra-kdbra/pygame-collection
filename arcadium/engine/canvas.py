@@ -131,6 +131,11 @@ void main() {
         }
         col = t * v_c1;
         d = round_box(v_local, v_half, radius);
+    } else if (kind == 7) {                            // part of a ring of thickness `extra`, `flags` = half its angle
+        vec2 p = vec2(v_local.x, abs(v_local.y));
+        float mid = v_half.x - extra * 0.5;
+        float over = atan(p.y, p.x) - v_a2.w;
+        d = (over > 0.0 ? length(p - mid * vec2(cos(v_a2.w), sin(v_a2.w))) : abs(length(p) - mid)) - extra * 0.5;
     } else {                                           // linear gradient, `extra` = angle
         vec2 dir = vec2(cos(extra), sin(extra));
         float span = abs(dir.x) * v_half.x + abs(dir.y) * v_half.y;
@@ -158,7 +163,7 @@ void main() {
 }
 """
 
-RECT, CIRCLE, RING, CAPSULE, GLYPH, IMAGE, GRADIENT = range(7)
+RECT, CIRCLE, RING, CAPSULE, GLYPH, IMAGE, GRADIENT, ARC = range(8)
 
 
 def _rgba(c) -> tuple:
@@ -347,8 +352,16 @@ class Canvas:
                    _rgba(color), _rgba(border_color or color), (0.0, 0.0, 1.0, 1.0))
 
     def ring(self, cx, cy, r, thickness, color, intensity=1.0):
-        self._push(cx, cy, r, r, 0.0, RING, 0.0, 0.0, 0.0, thickness, intensity,
+        self._push(cx, cy, r, r, 0.0, RING, 0.0, 0.0, 0.0, thickness * self.scale, intensity,
                    _rgba(color), _rgba(color), (0.0, 0.0, 1.0, 1.0))
+
+    def arc(self, cx, cy, r, thickness, start, end, color, intensity=1.0):
+        """Part of a ring with round ends, clockwise from ``start`` to ``end`` (radians, 0 is to the right)."""
+        half = min(math.pi, (end - start) / 2)
+        if half <= 0:
+            return
+        self._push(cx, cy, r, r, (start + end) / 2, ARC, 0.0, 0.0, 0.0, thickness * self.scale, intensity,
+                   _rgba(color), _rgba(color), (0.0, 0.0, 1.0, 1.0), half)
 
     def line(self, x0, y0, x1, y1, width, color, intensity=1.0, soft=0.0):
         """Line with round caps."""

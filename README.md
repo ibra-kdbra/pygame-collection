@@ -71,8 +71,8 @@ and the oil burns faster the deeper you go, at a pace that was measured. Try it 
 
 **Marble Garden** is next: five formal gardens hanging above the clouds, with a glass marble
 to roll through them and holes you can see right through. You hear what the marble rolls
-on, and each garden has an air of its own. It is playable on the engine, with its final
-interface still to come. Try it with `arcadium --game marble_tilt`:
+on, and each garden has an air of its own. A brass stopwatch shows how long your stars are
+still within reach. Try it with `arcadium --game marble_tilt`:
 [docs/remakes/marble-garden.md](docs/remakes/marble-garden.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with

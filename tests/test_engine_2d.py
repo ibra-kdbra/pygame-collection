@@ -103,6 +103,38 @@ def _solid(w, h, color):
     return a
 
 
+def _ring_part(win, canvas, draw, scale=1.0):
+    """How much of each eighth of a circle is lit, clockwise from the right."""
+    win.screen.clear(0, 0, 0)
+    canvas.begin(win.screen, SIZE, scale=scale)
+    draw(canvas)
+    canvas.end()
+    img = _screen(win)[..., 0] / 255
+    y, x = np.mgrid[0:SIZE[1], 0:SIZE[0]]
+    turn = np.degrees(np.arctan2(y + 0.5 - SIZE[1] / 2, x + 0.5 - SIZE[0] / 2)) % 360
+    return [img[(turn >= k * 45) & (turn < k * 45 + 45)].sum() for k in range(8)]
+
+
+def test_an_arc_is_the_part_of_a_ring_it_says(win, canvas):
+    cx, cy, r = SIZE[0] / 2, SIZE[1] / 2, SIZE[1] * 0.4
+    white = (255, 255, 255)
+    whole = _ring_part(win, canvas, lambda c: c.ring(cx, cy, r, 6, white))
+    assert min(whole) > 0.9 * max(whole) > 0
+    part = _ring_part(win, canvas, lambda c: c.arc(cx, cy, r, 6, 0.0, math.pi / 2, white))      # down and to the left of "right": clockwise
+    assert part[:2] == pytest.approx(whole[:2], rel=0.12) and sum(part[2:]) < 0.25 * whole[0], "with a little over at its round ends"
+    over = _ring_part(win, canvas, lambda c: c.arc(cx, cy, r, 6, math.radians(-90), math.radians(180), white))      # three quarters, through the seam
+    assert over[6:] + over[:4] == pytest.approx([whole[0]] * 6, rel=0.12) and sum(over[4:6]) < 0.25 * whole[0]
+    assert sum(_ring_part(win, canvas, lambda c: c.arc(cx, cy, r, 6, 1.0, 1.0, white))) == 0.0, "nothing from here to here"
+
+
+def test_a_rings_width_grows_with_the_interface(win, canvas):
+    """Twice the pixels to a unit: twice the ring, not a thinner one."""
+    W, H = SIZE
+    one = sum(_ring_part(win, canvas, lambda c: c.ring(W / 2, H / 2, H * 0.4, 6, (255, 255, 255))))
+    same = sum(_ring_part(win, canvas, lambda c: c.ring(W / 4, H / 4, H * 0.2, 3, (255, 255, 255)), scale=2.0))
+    assert same == pytest.approx(one, rel=0.03)
+
+
 def test_atlas_packs_sprites_without_overlap_and_draws_each(win, canvas):
     atlas = Atlas(win.ctx)
     atlas.add("red", _solid(20, 20, (255, 0, 0)))

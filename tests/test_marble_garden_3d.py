@@ -212,7 +212,8 @@ def _state(g):
 
 @pytest.mark.parametrize(("mode", "course"), [("Courses", 3), ("Courses", 7), ("Courses", 11), ("Time Attack", 0)])
 def test_both_windows_play_the_same_game(app, engine, mode, course):
-    """The same hand on the same course gives the same run, to the last decimal."""
+    """The same hand on the same course gives the same run, to the last decimal. (What follows the cup takes longer in
+    the engine window: the stars are awarded one by one.)"""
     runs = []
     for a in (app, engine):
         if a is engine:
@@ -237,7 +238,7 @@ def test_both_windows_play_the_same_game(app, engine, mode, course):
         for _ in range(60):
             a.step(10, 1 / 30)
             seen.append(_state(g))
-            if a.current_game is not a.top:
+            if a.current_game is not a.top or (g.phase == "win" and mode == "Courses"):
                 break
         runs.append(seen)
     assert runs[0] == runs[1]
@@ -674,35 +675,43 @@ def test_the_hud_says_what_the_classic_one_does(engine, monkeypatch):
 
     _until(engine, lambda: g.phase == "ready" and g.drop_y == 0)
     engine.step(40)
-    now("COURSE 8", "Checkpoint Run", "Not cleared yet", "0 OF 6 GEMS", "Flags are checkpoints: you restart there after a fall.")
-    for device, words in (("keyboard", "Tilt with the arrows or WASD, or drag the mouse"), ("touch", "Drag to tilt the garden"), ("gamepad", "Tilt with the left stick")):
+    now("COURSE 8   ·   ORCHARD", "Checkpoint Run", "Not cleared yet", "0 OF 6 GEMS", "Reach the cup", "22.8 s left", "All 6 gems", "The clock starts when you tilt",
+        "Fall after this, and you start here")
+    for device, words in (("keyboard", ("Arrows", "WASD", "L", "R")), ("touch", ("Drag", "Tilt: further leans more")), ("gamepad", ("Left stick", "Y", "View"))):
         g.input.last_device = device
-        now(words)
+        engine.step(20)
+        now(*words)
     g.phase = "run"
     _put(g, *centre(g.course.gems[0]))
     engine.step(1)
-    now("+1.5s", "1 OF 6 GEMS")
+    now("+1.5 s")
+    engine.step(20, 1 / 20)
+    now("1 OF 6 GEMS")
     _put(g, *centre(g.course.flags[0]))
     engine.step(1)
     now("Checkpoint")
     g.marble.grace = 0.0
     _put(g, *centre(sorted(g.course.holes)[0]))
     engine.step(1)
-    now("-4s")
+    now("-4 s")
     _until(engine, lambda: g.phase == "run")
     g.time_left = 0.01
     engine.step(1)
-    now("Time's up")
+    _until(engine, lambda: g.phase_t > 0.8)
+    now("Time's up", "1 of 6 gems      1 fall")
     g.load_course(0)
     engine.step(40)
     g.phase = "run"
     _put(g, *centre(g.course.exit))
     engine.step(1)
-    now("Nice roll")
+    _until(engine, lambda: g.win_t > 2.4)
+    now("Nice roll", "3 more gems for the third star.", "Home", "0 of 3 gems", "All needed", "New best")
     g = _open(engine, 1, mode="Time Attack")
     now("COURSE 2 OF 12")
-    g.phase, g.phase_t, g.banner = "next", 0.5, ("Hedge Bend", 21.5)
-    now("Hedge Bend clear")
+    g.phase = "run"
+    _put(g, *centre(g.course.exit))
+    _until(engine, lambda: g.phase == "next")
+    now("Hedge Bend clear", "This course", "Total")
 
 
 def test_dragging_shows_where_you_took_hold(engine):

@@ -202,7 +202,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze (the finished remakes);
-  - Marble Garden (being remade; D32, D33);
+  - Marble Garden (being remade; D32, D33, D34);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -483,6 +483,19 @@ the monitor's refresh rate. Report any game that does not.
   - **The cup:** once you had every gem, did you notice it calling?
   - **Rumble:** with a gamepad, a wall, a hedge, a toadstool, water and a gem should each feel different. None should go on too long.
   - **Comfort:** say if the swinging ever makes you feel unwell, and try reduced motion, which should leave only the lean and keep every sound.
+- **D34** `python tools/marble_garden_shots.py --interface`: stages eighteen moments of the interface and saves a sheet (`interface.png`). Attach it. Then play the first five courses in Courses and a few in Time Attack, and say:
+  - **The first course:** did you know what to do without help? Try it with a gamepad and with touch too: the controls named should be the ones in your hand.
+  - **The stopwatch:** can you see at a glance how much time is left, and did you notice the moment the star dropped off it?
+  - **On track for:** is it clear that these are the stars you would get if you were home now?
+  - **Labels:** did they point at the right thing, and did any cover something you needed to see?
+  - **When a course ends:** are the stars awarded too slowly, or too fast? Does R start over at once, and does any other key go on?
+  - **The course select:** clear a course, go back to the cards, and watch its new stars arrive and the next lock come off. Esc should leave the game from there.
+  - **Hints:** did one come at the right moment, or get in the way? None should come more than twice.
+  - **Windows:** tile the window to half the screen, then make it as wide as you can. Nothing should overlap.
+  - **Touch screen, if you have one:** one tap shows a course and a second plays it, and the pause button is at the top right.
+  - **Reduced motion:** with it on, nothing in the HUD should fly, slide or bounce.
+  - **Launcher:** find Marble Garden and look at its card and the backdrop.
+  - **Rings everywhere:** on a 4K screen, the thin rings in the launcher and in other games are now a little thicker. Say if one looks wrong.
 
 ### 4.6 Automated tests (U)
 

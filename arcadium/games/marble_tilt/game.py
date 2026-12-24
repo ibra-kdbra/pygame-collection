@@ -20,7 +20,7 @@ from ...ui import hud
 from ..base import GameScene
 from . import sound
 from .levels import COURSES, WORLDS
-from .physics import FALL_PENALTY, GEM_BONUS, R, Marble, centre, ground, touching
+from .physics import FALL_PENALTY, GEM_BONUS, R, Marble, centre, ground, touching, way_home
 from .view import CHEVRON_PHASES, PALETTES, CourseView, bumper_mesh, gem_mesh, mix
 
 FOV = 38.0
@@ -34,6 +34,10 @@ STICK = (1146, 582)                # on-screen stick (touch)
 STICK_R = 70
 INTRO = 0.95
 NEXT_AFTER = 1.5                   # Time Attack: seconds between a course and the next
+WIN_FOR, LOSE_FOR = 1.15, 1.0      # seconds from the end of a course to its results
+STARS_AT = (0.75, 1.2, 1.65)       # the engine window awards the stars one by one first, and says why a course was lost:
+WIN_PANEL, LOSE_PANEL = 4.4, 3.6   # that takes this long,
+SKIP_AFTER = 1.0                   # unless a button is pressed after this much of it
 BODY = (226, 56, 84)
 BODY_DARK = (128, 28, 58)
 BODY_LIGHT = (255, 120, 132)
@@ -55,10 +59,30 @@ def fmt_time(sec):
     return f"{int(m)}:{s:04.1f}" if m >= 1 else f"{s:.1f}"
 
 
+def seconds(sec) -> str:
+    """A time with its unit: "38.4 s", or "1:05.2"."""
+    return fmt_time(sec) + (" s" if sec < 60 else "")
+
+
 def stars_for(time_left, limit, got, total):
     if time_left < limit * STAR2_LEFT:
         return 1
     return 3 if got >= total else 2
+
+
+def star_time(limit: float) -> float:
+    """The seconds that must be left for a second star, rounded up to what the clock can show."""
+    return math.ceil(limit * STAR2_LEFT * 10 - 1e-6) / 10
+
+
+def goals(c) -> tuple[str, str, str]:
+    """What each of a course's stars is for."""
+    n = len(c.gems)
+    return "Reach the cup", f"{star_time(c.time_limit):g} s left", f"All {n} gems" if n != 1 else "The gem"
+
+
+def count(n: int, what: str) -> str:
+    return f"{n} {what}" + ("" if n == 1 else "s")
 
 
 def features(c) -> str:
@@ -132,6 +156,7 @@ class MarbleGarden(GameScene):
         self.ta_gems = 0
         self.ta_falls = 0
         self.ta_total_gems = 0
+        self.done: dict | None = None       # how the course that was just finished went
         self.data.setdefault("courses", {})
         if host is not None:
             from .view3d import GardenView
@@ -335,6 +360,11 @@ class MarbleGarden(GameScene):
         self.screen = "select"
         if self.view is not None:
             self.view.browse()
+            stars, locks = self.view.menu.enter()
+            for n, after in enumerate(stars[:9]):
+                self.hear("mt_star", 0.5, sound.SCALE[n], after=after)
+            for after in locks[:1]:
+                self.hear("mt_flag", 0.55, after=after)
         self.menu_t = 0.0
         self._up = None
         MarbleGarden._resume = None
@@ -345,9 +375,17 @@ class MarbleGarden(GameScene):
             return [("Course select", "grid", self._to_select)]
         return []
 
+    def on_pause_request(self) -> bool:
+        """Esc in the course select leaves the game: there is nothing to pause."""
+        if self.screen == "select":
+            self.quit_to_menu()
+            return True
+        return False
+
     def _to_select(self):
         self.over = False
         self._results = None
+        self.sel, self.sel_t = self.idx, 0.0
         self._enter_select()
 
     def exit(self):
@@ -387,6 +425,8 @@ class MarbleGarden(GameScene):
         self.bump_cd = 0.0
         self.win_t = 0.0
         self.banner = None
+        self.done = None
+        self.in_time = True                 # the second star is still to be had
         self.toast = ""
         self.toast_t = 0.0
         if self.board is not None:
@@ -463,16 +503,25 @@ class MarbleGarden(GameScene):
         if moved:
             self.audio.play("tick", 0.6)
             self.sel_t = 0.0
-        if inp.mouse_moved:
+        touch = self.view is not None and inp.last_device == "touch"
+        if inp.mouse_moved and not touch:
             i = self._card_at(inp.mouse_pos)
             if i is not None and i != self.sel:
                 self.sel = i
                 self.sel_t = 0.0
                 self.audio.play("hover", 0.5, cooldown=0.04)
+        if inp.pressed("back") or (inp.clicked(1) and self.view is not None and self.view.menu.back_rect().collidepoint(inp.mouse_pos)):
+            self.audio.play("click", 0.5)
+            self.quit_to_menu()
+            return
         if inp.clicked(1):
             i = self._card_at(inp.mouse_pos)
             if i is None and self.view is not None and self.view.menu.play_rect().collidepoint(inp.mouse_pos):
                 i = self.sel
+            elif touch and i is not None and i != self.sel:     # a finger can't hover: the first tap only shows the course
+                self.sel, self.sel_t = i, 0.0
+                self.audio.play("tick", 0.6)
+                i = None
             if i is not None:
                 self.sel = i
                 self._start_selected()
@@ -505,7 +554,7 @@ class MarbleGarden(GameScene):
             self.feel("locked")
             self.shake.add(0.06)
             self._tell("locked", course=self.sel)
-            self._say("Clear the previous course first")
+            self._say(f"Clear {COURSES[self.sel - 1].name} first")
             return
         self.audio.play("click", 0.8)
         self.load_course(self.sel)
@@ -549,6 +598,7 @@ class MarbleGarden(GameScene):
                 self.time_left -= dt
                 self.run_time += dt
                 self._timer_tick()
+                self._star_watch()
                 if self.time_left <= 0 and self.phase == "run":
                     self.time_left = 0.0
                     self._begin_lose()
@@ -558,12 +608,14 @@ class MarbleGarden(GameScene):
                 self._respawn()
         elif ph == "win":
             mb.step(dt, (0.0, 0.0))
-            self.win_t += dt
-            if self.win_t > 1.15 and not self.over:
+            was, self.win_t = self.win_t, self.win_t + dt
+            if self.view is not None and not self.ta:
+                self._award(was, self.win_t)
+            if self._shown_long_enough(self.win_t, WIN_FOR, WIN_PANEL):
                 self._finish_course()
         elif ph == "lose":
             mb.step(dt, (0.0, 0.0))
-            if self.phase_t > 1.0 and not self.over:
+            if self._shown_long_enough(self.phase_t, LOSE_FOR, LOSE_PANEL):
                 self._finish_lose()
         elif ph == "next" and self.phase_t > NEXT_AFTER:
             if self.view is None or self.view.ready_for(self.ta_idx):
@@ -622,6 +674,37 @@ class MarbleGarden(GameScene):
                 if s <= 5:
                     self.feel("beat", 1.0 - 0.12 * s)
 
+    def _star_watch(self):
+        """The second star goes when the clock runs past its mark, and a gem can bring it back."""
+        now = self.time_left >= self.limit * STAR2_LEFT
+        if now != self.in_time:
+            self.in_time = now
+            if not self.ta:
+                self.hear("mt_star" if now else "mt_dim", 0.5 if now else 0.7)
+                self._tell("star", on=now)
+
+    # -- the end of a course
+    def _award(self, was, now):
+        """A bell for each star as it lights up."""
+        for i, at in enumerate(STARS_AT[:self.done["stars"]]):
+            if was < at <= now:
+                self.hear("mt_star", 0.75, sound.SCALE[2 * i])
+                self.feel("gem", 1.0 + 0.5 * i)
+
+    def _shown_long_enough(self, t, plain, panel) -> bool:
+        """Whether the results may follow what ended the course: at once in the classic window, after the panel (or a
+        press) in the engine window. R starts the course over without them."""
+        if self.over:
+            return False
+        if self.view is None or (self.ta and self.phase == "win"):
+            return t > plain
+        if t > 0.35 and self.input.pressed("restart"):
+            (self._finish_course if self.phase == "win" else self._finish_lose)()
+            self.input.consume()
+            self.restart() if self.ta else self._next(self.idx)
+            return False
+        return t > panel or (t > SKIP_AFTER and self.input.any_pressed())
+
     # -- input
     def _read_input(self):
         inp = self.input
@@ -632,11 +715,15 @@ class MarbleGarden(GameScene):
         if inp.pressed("restart"):
             self._restart_course()
             return (0.0, 0.0)
-        if (inp.key_pressed(pygame.K_l) or inp.key_pressed(pygame.K_BACKSPACE)) and not self.ta:
+        if (inp.key_pressed(pygame.K_l) or inp.key_pressed(pygame.K_BACKSPACE) or (inp.pressed("action3") and inp.last_device == "gamepad")) and not self.ta:
             self._to_select()
             return (0.0, 0.0)
         ax, ay = inp.axis()
         pos = inp.mouse_pos
+        if inp.clicked(1) and self.view is not None and self.view.hud.on_pause(pos):
+            self.drag = None
+            self.app.auto_pause()
+            return (0.0, 0.0)
         if inp.clicked(1):
             hit = next((b for b in self._active_buttons() if self._button_rect(b).collidepoint(pos)), None)
             if hit is not None:
@@ -783,6 +870,7 @@ class MarbleGarden(GameScene):
         self.unlock("first_exit")
         if self.total_gems and self.marble.collected >= self.total_gems:
             self.unlock("gem_hunter")
+        self._record()
         self.hear("mt_cup", 0.9, x=self.marble.x)
         self.hear("mt_home", 0.8, after=0.34)
         self.feel("home")
@@ -801,52 +889,87 @@ class MarbleGarden(GameScene):
         self.feel("over")
 
     # -- results
-    def _finish_course(self):
-        i = self.idx
+    def _record(self):
+        """The marble is home: what it was worth is saved there and then, whatever happens next."""
+        i, got = self.idx, self.marble.collected
         used = max(0.5, self.limit - self.time_left)
-        got = self.marble.collected
         stars = stars_for(self.time_left, self.limit, got, self.total_gems)
+        before = self._best_time(i)
+        self.done = dict(used=used, stars=stars, got=got, before=before, new_best=before is None or used < before, score=int(max(0.0, self.time_left) * 10) + got * 100)
         if self.ta:
-            self._ta_done(used, got)
             return
-        score = int(max(0.0, self.time_left) * 10) + got * 100
-        e = self._entry(i)
-        old_t = e.get("time")
-        new_best = old_t is None or used < float(old_t)
-        self._prog()[str(i)] = dict(stars=max(int(e.get("stars", 0)), stars),
-                                    time=round(min(used, float(old_t)) if old_t is not None else used, 2),
-                                    score=max(int(e.get("score", 0)), score))
+        self._prog()[str(i)] = dict(stars=max(self._stars(i), stars), time=round(used if before is None else min(used, before), 2),
+                                    score=max(int(self._entry(i).get("score", 0)), self.done["score"]))
         self.save()
+
+    def ending(self) -> tuple[str, str]:
+        """How the course ended, in a few words, and what would make the next try better."""
+        return self._lost() if self.done is None else self._won()
+
+    def _won(self) -> tuple[str, str]:
+        d, n = self.done, self.total_gems - self.marble.collected
+        if d["stars"] == 3:
+            title = "Every star" if self.falls else "Flawless"
+            if d["before"] is None:
+                return title, "Nothing left to win here but a faster time."
+            by = abs(d["used"] - d["before"])
+            if by < 0.05:
+                return title, "Exactly as fast as your best."
+            return title, f"{by:.1f} s {'faster than ever before.' if d['new_best'] else 'behind your best.'}"
+        if d["stars"] == 2:
+            return "Nice roll", f"{count(n, 'more gem')} for the third star."
+        short = self.limit * STAR2_LEFT - self.time_left
+        title = "Just in time" if self.time_left < 5 else "Home at last"
+        if self.falls and self.falls * FALL_PENALTY >= short:
+            return title, f"Without the {'fall' if self.falls == 1 else 'falls'}, that was {'two' if n else 'three'} stars."
+        return title, f"{max(0.1, short):.1f} s faster keeps the second star."
+
+    def _lost(self) -> tuple[str, str]:
+        mb, n = self.marble, self.total_gems - self.marble.collected
+        way = way_home(self.course, mb.x, mb.z)
+        if mb.state == "falling":
+            return "Time's up", f"That fall took the last {FALL_PENALTY:g} seconds."
+        if way >= 0.85:
+            return "So close", "The cup was just ahead."
+        if self.falls * FALL_PENALTY >= max(8.0, 0.15 * self.limit):
+            return "Time's up", f"{count(self.falls, 'fall')} took {self.falls * FALL_PENALTY:g} seconds. Lean less near the edges."
+        if n >= 2:
+            return "Time's up", f"The {n} gems left behind were worth {n * GEM_BONUS:g} seconds."
+        return "Time's up", f"You were {round(way * 100)}% of the way to the cup."
+
+    def _finish_course(self):
+        i, d = self.idx, self.done
+        if self.ta:
+            self._ta_done(d["used"], d["got"])
+            return
         total = self._total_stars()
         self.score = total
-        if stars == 3 and self.falls == 0:
+        if d["stars"] == 3 and self.falls == 0:
             self.unlock("steady_hands")
         if all(self._stars(n) > 0 for n in range(NCOURSES)):
             self.unlock("all_courses")
         nxt = i + 1 if i + 1 < NCOURSES else None
-        sub = f"{self.course.name} - {stars} star{'s' if stars != 1 else ''}" + (" - new best time" if new_best else "")
-        self.game_over(total, won=True, title="Course clear" if nxt is not None else "All courses clear",
-                       subtitle=sub,
-                       stats=[("Time", fmt_time(used) + "s"), ("Gems", f"{got}/{self.total_gems}"),
-                              ("Falls", self.falls), ("Score", score)],
-                       next_action=(lambda: self._next(nxt)) if nxt is not None else None,
-                       next_label="Next course", delay=0.4)
+        title, tip = self.ending()
+        self.result_label = "Stars in all"
+        self.game_over(total, won=True, title=title if nxt is not None else f"{title}: all courses clear", subtitle=tip,
+                       stats=[(self.course.name, count(d["stars"], "star")), ("New best time" if d["new_best"] and d["before"] is not None else "Time", seconds(d["used"])),
+                              ("Gems", f"{d['got']}/{self.total_gems}"), ("Falls", self.falls)],
+                       next_action=(lambda: self._next(nxt)) if nxt is not None else self._to_select,
+                       next_label="Next course" if nxt is not None else "Courses", delay=0.4 if self.view is None else 0.15)
 
     def _finish_lose(self):
-        name = self.course.name
-        got = self.marble.collected
+        title, tip = self.ending()
+        got, delay = self.marble.collected, 0.3 if self.view is None else 0.15
         if self.ta:
-            self.game_over(f"{self.ta_idx}/{NCOURSES}", won=False, title="Time's up", submit=False,
-                           subtitle=f"Course {self.ta_idx + 1}: {name}",
-                           stats=[("Cleared", f"{self.ta_idx}/{NCOURSES}"),
-                                  ("Gems", self.ta_gems + got), ("Falls", self.ta_falls + self.falls),
-                                  ("Time", fmt_time((self.ta_ms + self.run_time * 1000) / 1000.0) + "s")],
-                           delay=0.3)
+            self.result_label = "Courses cleared"
+            self.game_over(f"{self.ta_idx}/{NCOURSES}", won=False, title=title, submit=False, subtitle=f"{self.course.name}: {tip[0].lower() + tip[1:]}",
+                           stats=[("Out on course", self.ta_idx + 1), ("Gems", self.ta_gems + got), ("Falls", self.ta_falls + self.falls),
+                                  ("Time", seconds((self.ta_ms + self.run_time * 1000) / 1000.0))], delay=delay)
             return
-        self.game_over(self._total_stars(), won=False, title="Time's up", submit=False,
-                       subtitle=f"{name}: the clock ran out",
-                       stats=[("Gems", f"{got}/{self.total_gems}"), ("Falls", self.falls),
-                              ("Limit", f"{int(self.limit)}s")], delay=0.3)
+        self.result_label = "Stars in all"
+        self.game_over(self._total_stars(), won=False, title=title, submit=False, subtitle=tip,
+                       stats=[(self.course.name, f"{round(way_home(self.course, self.marble.x, self.marble.z) * 100)}% of the way"), ("Gems", f"{got}/{self.total_gems}"),
+                              ("Falls", self.falls), ("Limit", seconds(self.limit))], delay=delay)
 
     def _next(self, i):
         self.over = False
@@ -864,9 +987,10 @@ class MarbleGarden(GameScene):
             score = total_ms
             self.score = score
             self.unlock("time_attack")
+            self.result_label = "Total time"
             self.game_over(score, won=True, title="Time attack clear",
                            subtitle="All twelve courses in a row",
-                           stats=[("Total", fmt_time(total_ms / 1000.0)), ("Courses", f"{NCOURSES}/{NCOURSES}"),
+                           stats=[("Courses", f"{NCOURSES}/{NCOURSES}"),
                                   ("Gems", f"{self.ta_gems}/{self.ta_total_gems}"), ("Falls", self.ta_falls)],
                            delay=0.4)
             return
