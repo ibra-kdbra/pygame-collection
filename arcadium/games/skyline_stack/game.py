@@ -14,17 +14,10 @@ from ...gfx import three as T
 from ...gfx.text import draw_text, draw_vtext
 from ...ui import hud
 from ..base import GameScene
-from . import floor_color
+from . import floor_color, rules
+from .rules import HOVER, SLAB_H, START_SIZE, ZEN_FLOORS
 
-SLAB_H = 0.62          # height of one floor
-START_SIZE = 4.0       # footprint of the first slab (and the cap when slabs grow back)
-AMP = 3.4              # how far the sliding slab swings either side of the tower
-HOVER = 0.5            # gap between the sliding slab and the tower top
 GRAVITY = 95.0         # drop gravity for the slab and the sliced pieces
-MIN_OVERLAP = 0.14     # less overlap than this counts as a miss
-ZEN_FLOORS = 50
-ZEN_MIN = 1.3          # in Zen a slab never gets thinner than this
-GROW = 0.22            # slab regrowth after a long perfect chain
 GOLD = (255, 224, 120)
 FLOOR_PX = 56          # rough pixels per floor, only used for background parallax
 
@@ -134,8 +127,6 @@ class SkylineStack(GameScene):
         super().__init__(app, info, mode)
         self.zen = mode == "Zen"
         self.started = False
-        self.tol = 0.24 if self.zen else 0.14
-        self.omega_scale = 0.62 if self.zen else 1.0
         self.floors: list[Floor] = [Floor([0.0, 0.0], [START_SIZE, START_SIZE], 0)]
         self.pieces: list[Piece] = []
         self.ripples: list[list] = []
@@ -189,12 +180,11 @@ class SkylineStack(GameScene):
         return self.floors[-1]
 
     def _omega(self) -> float:
-        n = len(self.floors) - 1
-        return min(3.05, 1.45 + 0.045 * n) * self.omega_scale
+        return rules.omega(len(self.floors) - 1, self.zen)
 
     def _spawn_slab(self):
         top = self.top
-        axis = (len(self.floors) - 1) % 2          # floor 1 slides along x, floor 2 along z, ...
+        axis = rules.axis_of(len(self.floors) - 1)
         direction = random.choice((-1, 1))
         self.slab = dict(axis=axis, phase=direction * (math.pi / 2 - 0.55), size=list(top.s), spawn=0.0,
                          pos=top.c[axis], idx=len(self.floors))
@@ -202,8 +192,7 @@ class SkylineStack(GameScene):
 
     def _place_slab(self):
         s = self.slab
-        top = self.top
-        s["pos"] = top.c[s["axis"]] + AMP * math.sin(s["phase"])
+        s["pos"] = rules.swing(self.top.c[s["axis"]], s["phase"])
 
     def _screen(self, x, y, z):
         p = self.r3d.project((x, y, z))
@@ -214,56 +203,32 @@ class SkylineStack(GameScene):
         s = self.slab
         top = self.top
         a = s["axis"]
-        c_top = top.c[a]
-        size = top.s[a]
-        off = s["pos"] - c_top
-        ad = abs(off)
         idx = len(self.floors)
         drop_h = HOVER + (1.0 - clamp(s["spawn"])) ** 2 * 3.0
-        new_c = list(top.c)
-        new_s = list(top.s)
-        info = {"kind": "cut", "grew": False, "piece": 0.0}
-        piece_axis_c = piece_size = None
-        side = 1 if off >= 0 else -1
-        if ad <= self.tol:
-            info["kind"] = "perfect"
+        d = rules.drop(top.c, top.s, a, s["pos"], self.combo, self.zen)
+        info = {"kind": d.kind, "grew": d.grew, "piece": d.share}
+        if d.kind == "perfect":
             self.combo += 1
             self.perfects += 1
             self.best_combo = max(self.best_combo, self.combo)
             if not self.zen and self.combo >= 5:
                 self.unlock("perfect_five")
-            if self.combo >= 3:
-                for k in (0, 1):
-                    if new_s[k] < START_SIZE - 1e-6:
-                        new_s[k] = min(START_SIZE, new_s[k] + GROW)
-                        info["grew"] = True
-        elif ad >= size - MIN_OVERLAP:
-            info["kind"] = "miss"
-            self.combo = 0
-            piece_axis_c, piece_size = s["pos"], size
         else:
             self.combo = 0
-            new_s[a] = size - ad
-            new_c[a] = c_top + off / 2
-            if self.zen and new_s[a] < ZEN_MIN:
-                new_s[a] = ZEN_MIN
-            piece_axis_c = c_top + side * size / 2 + off / 2
-            piece_size = ad
-            info["piece"] = ad / size
         self.combo_pop = 1.0
         self.lock = 0.2
         self.started = True
         self.audio.play("ss_swish", pitch=1.0 + 0.02 * min(len(self.floors), 20))
 
-        if piece_size is not None:
+        if d.piece_at is not None:
             ps = list(top.s)
-            ps[a] = piece_size
+            ps[a] = d.piece
             pc = list(top.c)
-            pc[a] = piece_axis_c
+            pc[a] = d.piece_at
             y = idx * SLAB_H + SLAB_H / 2 + drop_h
             pv = [0.0, 0.0, 0.0]
-            pv[2 * a] = side * random.uniform(1.0, 1.7)   # a == 0 -> x velocity, a == 1 -> z velocity
-            self.pieces.append(Piece((pc[0], y, pc[1]), ps, pv, a, side, idx))
+            pv[2 * a] = d.side * random.uniform(1.0, 1.7)   # a == 0 -> x velocity, a == 1 -> z velocity
+            self.pieces.append(Piece((pc[0], y, pc[1]), ps, pv, a, d.side, idx))
 
         if info["kind"] == "miss":
             if self.zen:
@@ -275,7 +240,7 @@ class SkylineStack(GameScene):
                 self._end_run()
             return
 
-        f = Floor(new_c, new_s, idx, drop_h, info)
+        f = Floor(d.centre, d.size, idx, drop_h, info)
         self.floors.append(f)
         self._spawn_slab()
 

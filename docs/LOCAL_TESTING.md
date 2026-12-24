@@ -503,6 +503,13 @@ the monitor's refresh rate. Report any game that does not.
   - **Gems:** did you ever leave one behind on purpose?
   - **Time Attack:** how far did you get, and what total? Made-up average players finish in 2.5 minutes, and experts in 1.4.
   - **Old saves:** if you had best times from before, they should be a little higher than you remember, and your stars unchanged.
+- **D36** `python tools/demos/skyline_stack_target.py`: the Skyline Stack target scene. Compare with `docs/remakes/media/skyline-stack-target.jpg`, build a few floors at each height (1 to 5), look at the whole tower with V, and note the frame rate at 1080p in each. The street, the clouds and the whole tower should be the slowest. Also try `--look cast`:
+  - **Timing:** can you see at once when to let go? Look at the edges of the two floors and at the shade on the roof, and say which one you go by.
+  - **Cuts:** does the piece that falls look like what you missed? Do the open rooms match on both sides?
+  - **The climb:** does it feel high by the rooftops, and higher again at each step? Say where it stops getting higher.
+  - **Sharpness:** windows, bars and far buildings should stand still, with no shimmer or crawling while the view follows the tower.
+  - **Reading it:** do the clouds, the city's windows or the towns below ever pull your eye from the floor in the air?
+  - **Waiting:** the first step into each height is slow in this demo, as its pictures are made on the spot. Note how many seconds it takes.
 
 ### 4.6 Automated tests (U)
 

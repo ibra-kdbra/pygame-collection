@@ -76,6 +76,10 @@ still within reach, at a mark that was measured for each course. Try it with
 `arcadium --game marble_tilt`. How it was made:
 [docs/remakes/marble-garden.md](docs/remakes/marble-garden.md).
 
+**Skyline Stack** is next: a tower of glass with lit rooms behind every window, built from a
+wet city square up through the clouds to the edge of space. Its direction is ready, with a
+target scene you can play: [docs/remakes/skyline-stack.md](docs/remakes/skyline-stack.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

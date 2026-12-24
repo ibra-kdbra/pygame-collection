@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze and Marble Garden, then the rest. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden and Skyline Stack, then the rest. |
 
 ## Why a new engine
 
@@ -422,6 +422,13 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_marble_garden_playtest.py`, `tests/test_marble_garden_3d.py`. After changing a course, run the tool again and set its two times (`levels.py`) by what it says.
 
   **Marble Garden is the seventh game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Skyline Stack, phase 1 (Direction)**: [remakes/skyline-stack.md](remakes/skyline-stack.md).
+  - A target frame you can play with the game's own rules, from the street to the edge of space, a line-up of the tower's parts, and a mood board, rendered by the engine (`tools/demos/skyline_stack_target.py`, `tools/demos/skyline_stack_moodboard.py`).
+  - Art made in code, in `games/skyline_stack/`: floors of any size cut anywhere, the lifters and the gardens (`tower3d.py`), the city (`city3d.py`), the pictures on all of it, with the rooms, the clouds and the Earth (`surfaces3d.py`), and the five heights, their light and the camera (`art3d.py`).
+  - The game's rules are plain numbers in a file of their own (`rules.py`). The classic window plays by it too, floor for floor as before.
+  - `engine/painting.py`: noise that never repeats, soft steps and blends, and clouds with light in them, for pictures painted with numbers (moved here from Marble Garden).
+
+  Tests: `tests/test_skyline_stack_art.py`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.
