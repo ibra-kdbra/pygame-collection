@@ -37,7 +37,8 @@ where something has rolled over it (``Renderer3D.tread``); a plant that nothing 
 solid, instead of being cut off there in a hard line: clouds, mist, smoke and dust on cards.
 
 ``planar_reflection`` (0-1) makes a flat surface mirror the scene above it, when the
-renderer has a reflection plane at its height: wet roads, polished floors, water.
+renderer has a reflection plane at its height: wet roads, polished floors, water. Clear water can have both: ``blend``
+with a ``soft`` of a few metres is clear at the shore and thickens with its depth.
 """
 
 from __future__ import annotations

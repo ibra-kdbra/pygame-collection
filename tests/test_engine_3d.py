@@ -445,19 +445,21 @@ def test_wet_floor_mirrors_what_stands_on_it(gpu):
     glow = Material(base_color=(0, 0, 0), emissive=(255, 40, 40), emissive_strength=3.0)
     cam = _cam(position=(0, 1.0, 8), target=(0, 0.2, 0), fov=55)
 
-    def shot(reflective):
+    def shot(reflective, **kw):
         floor = Material(base_color=(20, 20, 24), roughness=0.08, metallic=0.0, planar_reflection=1.0 if reflective
-                         else 0.0)
+                         else 0.0, **kw)
         gpu["r"].reflection_plane = 0.0
         return _render(gpu, cam, [lambda r: r.draw(ground, floor),
                                   lambda r: r.draw(pillar, glow, m3.translate(0, 1.5, 0))], env=dark, ssao=False)
 
     plain, wet = shot(False), shot(True)
+    water = shot(True, alpha_mode="blend", alpha=0.9)
     gpu["r"].reflection_plane = None
     # the pillar's mirror image lies just below where it meets the floor
     base = m3.transform_points(_proj_view(cam), [(0, -0.6, 0.6)])[0]
     x, y = int((base[0] * 0.5 + 0.5) * SIZE[0]), int((0.5 - base[1] * 0.5) * SIZE[1])
     assert wet[y, x][0] > plain[y, x][0] + 25 and wet[y, x][0] > wet[y, x][2]
+    assert water[y, x][0] > plain[y, x][0] + 20 and water[y, x][0] > water[y, x][2]      # see-through water mirrors as well
     assert gpu["r"].stats.get("reflected")
     dark.release()
 
