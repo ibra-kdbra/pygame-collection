@@ -4,6 +4,9 @@ The view only reads the game's state; the rules stay in ``game.py`` and ``rules.
 Moments it should react to (a drop, a landing, the end) arrive through ``event``. The camera is the classic game's own, and
 how high it is decides where in the climb the world is (``world3d``).
 
+The camera never shakes or dips, since it is what you aim with: what has weight gives instead (``motion3d``), and the place
+is busy by itself (``life3d``). With reduced motion all of that rests.
+
 Nothing big is made while you play. ``Kit`` belongs to the window: a background thread paints the city while the game
 waits for it, then the clouds and the Earth while the first floors go up, and they are sent to the GPU a few milliseconds
 at a time. A floor takes under two milliseconds to make, and the one that is carried in next is made a frame after the drop.
@@ -24,6 +27,8 @@ from . import art3d, floor_color, rules, world3d
 from . import tower3d as t3
 from .effects3d import Bits, Effects
 from .hud3d import Hud, ease
+from .life3d import Fauna, Life
+from .motion3d import BANK, Sway, dying, lean, tipped, woken
 
 SEEN = 14                       # floors of the tower that can be in the picture while you play
 STILL = 1.0                     # seconds a floor has to have stood before it is joined to its neighbours
@@ -31,7 +36,7 @@ GROWS = 0.6                     # seconds a new bush takes to come up
 LET_GO = 1.1                    # seconds the lifters are seen after they have let go
 HOME_FOR = 2.1                  # seconds the climb takes to come back down to the city, when a run is over
 DARK = 0.28                     # with reduced motion the picture goes dark in this long instead, and comes back
-SHAKE = 0.0142                  # units of camera for a pixel of the classic window's shake
+RINGS = 7                       # rings of light that run up a finished tower, one behind the other
 
 
 class Kit:
@@ -49,6 +54,7 @@ class Kit:
         self.world = world3d.World(lambda: self.tower, self.ahead)
         self.ahead.ask("tower", lambda: art3d.Kit(self.ctx))
         self.ahead.ask("bits", lambda: Bits(self.ctx))
+        self.ahead.ask("fauna", lambda: Fauna(self.ctx))
         self.world.ask("city", "clouds", "earth")
 
     @property
@@ -58,6 +64,10 @@ class Kit:
     @property
     def bits(self) -> Bits:
         return self.ahead.get("bits", lambda: Bits(self.ctx))
+
+    @property
+    def fauna(self) -> Fauna:
+        return self.ahead.get("fauna", lambda: Fauna(self.ctx))
 
     def env(self, now: world3d.Air):
         """The light at one point of the climb."""
@@ -74,7 +84,7 @@ class Kit:
         if self.ready:
             return True
         slow = self.ahead.threaded                      # (when nothing is threaded, all at once: tests and screenshots go by frames)
-        for name in ("tower", "bits"):
+        for name in ("tower", "bits", "fauna"):
             if not self.ahead.ready(name) or not world3d.send(getattr(self, name).things, seconds if slow else math.inf):
                 return False
         if slow:
@@ -98,11 +108,6 @@ class Kit:
             env.release()
 
 
-def climb_of(cam_ty: float) -> float:
-    """How many floors up the player's eye is, by the height the game's camera aims at."""
-    return (cam_ty - art3d.ABOVE) / rules.SLAB_H - 1.0
-
-
 class TowerView:
     """Draws one game, from the first floor to the last results."""
 
@@ -112,6 +117,9 @@ class TowerView:
         self.r = self.kit.r
         self.ui_size = host.gfx.ui_size
         self.fx3d = Effects(31, game.app.settings["particles"])
+        self.life = Life(37, game.app.settings["particles"])
+        self.sway = Sway()
+        self.topped = False                             # light has run all the way up the finished tower
         self.hud = Hud(self, host)
         self.show_hud = True
         self.last, self.dt = None, 1 / 60
@@ -124,7 +132,7 @@ class TowerView:
         self.wait = False                               # its successor is made in the next frame
         self.falling: dict[int, tuple] = {}             # pieces on their way down: (the game's, its block)
         self.flown: list = []                           # lifters that have let go: [seconds, at, size, y, floor]
-        self.climb = climb_of(game.cam_ty)
+        self.climb = rules.climb(game.cam_ty)
         self.from_ = self.climb                         # where the climb was when the run was over
         self.cam: Camera | None = None
 
@@ -165,11 +173,21 @@ class TowerView:
                     fx.grow(f.c, f.s, y, f.idx)
             else:
                 fx.land(f.c, f.s, f.idx * rules.SLAB_H, f.info.get("piece", 0.0))
+            if not self.calm:
+                self.sway.land(f.s[0] * f.s[1] / rules.START_SIZE ** 2 * (0.6 if f.info.get("kind") == "perfect" else 1.0))
+            if f.idx == 1:
+                self.life.scatter()
             if f.idx % 10 == 0:
                 fx.ten(f.c, f.s, y, f.idx)
         elif kind == "crash":
             p = kw["piece"]
             fx.crash((p.p[0], p.p[2]), p.s, p.idx)
+        elif kind == "heard":
+            if kw["what"] == "sk_gust":
+                self.sway.blow()
+            elif not self.calm:
+                self.life.heard(kw["what"], self.climb, self.cam, kw["side"])
+            return
         elif kind == "end":
             self.from_ = self.climb
         self.hud.event(kind, **kw)
@@ -196,6 +214,8 @@ class TowerView:
         self.build(dt)
         self.fx3d.update(dt)
         self.look()
+        self.sway.update(dt, self.calm)
+        self.life.update(dt, self.climb, self.calm)
         self.shoot(gfx, 0.0 if self.calm else g.time)
         if self.show_hud:
             self.hud.draw(gfx, dt)
@@ -207,6 +227,7 @@ class TowerView:
             thing.release()
         self.blocks, self.sections, self.falling, self.carried = {}, [], {}, None
         self.fx3d.clear()
+        self.r.wind = self.r.lean = (0.0, 0.0)
 
     # ------------------------------------------------------------------ the tower, as the game has it
     def build(self, dt: float) -> None:
@@ -299,14 +320,9 @@ class TowerView:
             self.whole = ease(back / HOME_FOR)
             self.climb = self.from_ + (min(self.from_, world3d.HOME) - self.from_) * self.whole
         else:
-            self.climb = climb_of(g.cam_ty)
+            self.climb = rules.climb(g.cam_ty)
         far = g.cam_dist * (1.0 + 0.08 * self.whole)    # with room for the count over the roof
-        self.cam = art3d.aimed(t3.place((g.cam_cx, g.cam_cz), g.cam_ty + g.kick + 0.022 * far * self.whole), far, g.cam_pitch, g.cam.yaw)
-        if not self.calm:
-            view = np.asarray(self.cam.view(), float)
-            ox, oy = (v * SHAKE * g.cam_dist / art3d.DISTANCE for v in g.shake.offset)
-            move = view[0, :3] * ox - view[1, :3] * oy
-            self.cam.position, self.cam.target = (tuple(np.add(p, move)) for p in (self.cam.position, self.cam.target))
+        self.cam = art3d.aimed(t3.place((g.cam_cx, g.cam_cz), g.cam_ty + 0.022 * far * self.whole), far, g.cam_pitch, g.cam.yaw)
 
     # ------------------------------------------------------------------ the picture
     def shoot(self, gfx, t: float) -> None:
@@ -318,7 +334,9 @@ class TowerView:
         r.shadow_near, r.shadow_distance = max(1.0, far * 0.5), far + 60.0 + 30.0 * self.whole
         kit.tower.set_light(now.mix("rooms"))
         r.begin(cam, kit.env(now), lights=world3d.lights(now) + self.fx3d.lights(), fog=world3d.fog(now, cam, self.climb), time=t)
-        kit.world.draw(r, self.climb, cam, t, self.ui_size[0] / self.ui_size[1], whole=self.whole > 0.5)
+        r.wind, r.lean = ((0.0, 0.0), (0.0, 0.0)) if self.calm else (self.sway.wind(self.climb), self.sway.lean())
+        kit.world.draw(r, self.climb, cam, t, self.ui_size[0] / self.ui_size[1], whole=self.whole > 0.5, bolt=self.life.lightning())
+        self.life.draw(r, kit.fauna, kit.bits, cam, self.climb, self.calm)
         self.draw_tower(r)
         if not g.over:
             self.draw_carried(r, t)
@@ -330,6 +348,8 @@ class TowerView:
         for age, cx, cz, w, d, y, delay in g.ripples:
             if age > delay and age - delay < 0.7:
                 kit.tower.draw_ripple(r, (cx, cz), (w, d), y - 0.02, (age - delay) / 0.7)
+        if g.pull and not self.calm:
+            self.draw_run(r, (g.pull_t - rules.LIT_FROM) / rules.LIT_FOR)
         self.fx3d.draw(r, kit.bits, cam)
         frame.begin()
         r.render(frame)
@@ -348,14 +368,54 @@ class TowerView:
             b = self.blocks.get(f.idx)
             if b is None:
                 continue
-            b.draw(r, self.stand(f, b), f.flash)
+            m, up = self.stand(f, b), 0.0
+            if f.landed:                                # it gives with the rest of the tower
+                foot, up = self.give(f.idx), self.give(f.idx + 1)
+                if up:
+                    y = f.idx * rules.SLAB_H
+                    m = m3.translate(0, y + foot, 0) @ m3.scale(1.0, 1.0 + (up - foot) / rules.SLAB_H, 1.0) @ m3.translate(0, -y, 0) @ m
+            b.draw(r, m, f.flash, woken(f.t) if f.landed and not self.calm else 1.0)
             age = self.planted.get(f.idx)
             if age is not None and b.bushes:
-                gardens.append(b.bushes if age >= GROWS or self.calm else [self._sprout(m, ease(age / GROWS)) for m in b.bushes])
+                mats = b.bushes if age >= GROWS or self.calm else [self._sprout(m, ease(age / GROWS)) for m in b.bushes]
+                gardens.append([self._lifted(m, up) for m in mats] if up else mats)
         self.kit.tower.draw_bushes(r, gardens, far=self.whole > 0.5 and len(g.floors) > 20)
         deep = world3d.depth(self.climb, self.cam)
         if g.pull and deep > 0.0 and self.sections:     # while the city is still coming up to meet its foot, it goes on below
             self.sections[0].draw_under(r, deep)
+
+    def give(self, level: int) -> float:
+        """How far the edge between two storeys is out of its place just now: the tower below what is joined never moves."""
+        g = self.game
+        top = len(g.floors) if g.top.landed else len(g.floors) - 1
+        return self.sway.at(min(level, top), len(self.sections) * art3d.JOINED, top)
+
+    def draw_run(self, r, k: float) -> None:
+        """Light runs up the finished tower, ``k`` of the way (0 to 1), and leaves it at the top."""
+        g = self.game
+        n = len(g.floors)
+        far = math.dist(self.cam.position, self.cam.target) / art3d.DISTANCE
+        if k >= 1.0 and not self.topped:
+            self.topped = True
+            self.fx3d.topped(g.top.c, g.top.s, n * rules.SLAB_H, far)
+        if not 0.0 < k < 1.35:
+            return
+        rings = []
+        for i in range(RINGS):
+            at = k * (n + 1) - i * max(0.5, n / 34)
+            if 0.0 <= at < n:
+                f = g.floors[int(at)]
+                dim = (1.0 - i / RINGS) ** 2 * 1.6
+                rings.append((f.c, f.s, at * rules.SLAB_H, 0.03 * far, 0.022 * far, 0.05 * far, (dim, dim, dim)))
+        self.kit.tower.draw_rings(r, rings)
+
+    @staticmethod
+    def _lifted(mats, up: float):
+        if mats is None:
+            return None
+        out = mats.copy()
+        out[:, 1, 3] += up
+        return out
 
     @staticmethod
     def _sprout(mats, k: float):
@@ -393,15 +453,31 @@ class TowerView:
         at = list(top.c)
         at[s["axis"]] = s["pos"]
         y = s["idx"] * rules.SLAB_H + rules.HOVER + (1.0 - min(1.0, max(0.0, s["spawn"]))) ** 2 * 3.0
-        x, _y, z = t3.place(at)
-        b.draw(r, m3.translate(x, y, z))
-        self.kit.tower.draw_lifters(r, at, b.size, y, t, floor_color(b.floor))
+        m, bank = self.hang(at, y), None
+        if not self.calm:
+            bank = tipped(s["axis"], lean(self.off, g._omega(), BANK))
+        b.draw(r, m)
+        self.kit.tower.draw_lifters(r, at, b.size, y, t, floor_color(b.floor), frame=m, bank=bank)
         if top.landed:
-            self.kit.tower.draw_shade(r, (top.c, top.s), at, b.size, (top.idx + 1) * rules.SLAB_H)
+            self.kit.tower.draw_shade(r, (top.c, top.s), at, b.size, (top.idx + 1) * rules.SLAB_H + self.give(top.idx + 1))
+
+    @property
+    def off(self) -> float:
+        """How far the slab is from the middle of its swing (-1 to 1)."""
+        s = self.game.slab
+        return (s["pos"] - self.game.top.c[s["axis"]]) / rules.AMP
+
+    def hang(self, at, y: float) -> np.ndarray:
+        """Where the slab hangs: it leans into its swing, and is level over the middle."""
+        x, _y, z = t3.place(at)
+        m, half = m3.translate(x, y, z), rules.SLAB_H / 2
+        if self.calm:
+            return m
+        return m @ m3.translate(0, half, 0) @ tipped(self.game.slab["axis"], lean(self.off, self.game._omega())) @ m3.translate(0, -half, 0)
 
     def draw_pieces(self, r) -> None:
         for p, b in self.falling.values():
             x, y, z = t3.place((p.p[0], p.p[2]), p.p[1])
             spin = m3.rotate_z(-p.side * p.ang) if p.axis == 0 else m3.rotate_x(-p.side * p.ang)
             twist = m3.rotate_y(0.12 * p.ang * (1 if p.idx % 2 else -1))
-            b.draw(r, m3.translate(x, y, z) @ twist @ spin @ m3.translate(0, -rules.SLAB_H / 2, 0))
+            b.draw(r, m3.translate(x, y, z) @ twist @ spin @ m3.translate(0, -rules.SLAB_H / 2, 0), lit=1.0 if self.calm else dying(p.age))

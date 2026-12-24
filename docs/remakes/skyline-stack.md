@@ -1,7 +1,8 @@
 # Skyline Stack remake
 
-**Phase 2 (Rebuild) is ready for review** (see [below](#phase-2-rebuild)). Phase 1
-(Direction) is approved. This is the eighth remake on the Arcadium engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
+**Phase 3 (Feel) is ready for review** (see [below](#phase-3-feel)). Phases 1 (Direction)
+and 2 (Rebuild) are approved. This is the eighth remake on the Arcadium engine, after
+[Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md) and
 [Marble Garden](marble-garden.md). See [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -265,9 +266,129 @@ New tests, in `tests/test_skyline_stack_3d.py`:
 
 ### Left for later phases
 
-- **Feel:** the sound of the lifters, of glass and concrete, an air for each height, how a
-  floor lands, and rumble.
+- **Feel** (done, see [below](#phase-3-feel)): the sound of the lifters, of glass and
+  concrete, an air for each height, how a floor lands, and rumble.
 - **Interface:** the final design and motion of the HUD, the start and end panels, a way to
   skip the view of the whole tower, and the launcher cover.
 - **Playtest:** how fast the slabs should get, and how far from the middle still counts as
   perfect.
+
+## Phase 3: Feel
+
+![Twelve moments: pigeons on the square, the pigeons gone as the first floor lands, a slab leaning at the end of its swing, the bright line of a cut, dust blown out as a floor lands with its lights out, cars waiting at the lights, a helicopter over the roofs, an airliner level with you, lightning in a cloud, a jet and its trail, a satellite, and light running up the finished tower. Six of them are seen from closer](media/skyline-stack-feel.jpg)
+
+### Sound
+
+Both windows get the new sound, made in code (`games/skyline_stack/sound.py`) and tuned to
+the key of the game's music.
+
+- **Five heights, five airs.** They fade into each other over the same four floors as the
+  light does:
+
+  | Height | All the time | Now and then, far off |
+  |---|---|---|
+  | Street | The city, tyres on wet asphalt, dripping gutters | A car horn, a tram's bell, a siren |
+  | Rooftops | A steady wind, ventilators, a rope tapping its flagpole | Pigeons, a church clock, a helicopter |
+  | Clouds | Soft wind, the cables humming | Thunder, an airliner, swifts |
+  | High air | A thin wind whistling round the corners | A gust, the steel answering it, a jet |
+  | Edge of space | The hum of the tower itself | A satellite's beep, a radio reading numbers, metal cooling |
+
+- **The slab in the air** hums on its four lifters, and you hear it go by. It is loudest over
+  the middle, which is where you want to let go, and it comes from the side it is on.
+- **A landing** is concrete first, then everything on the shelves. A small floor sounds
+  higher than a big one.
+- **A cut** is steel and glass, louder the more is cut off. The piece tumbles past, and is
+  heard once more when it reaches the ground.
+- **Dead centre** sounds different: four bolts go home and the floor rings like a bell, a note
+  higher for each in a row. When a row of three or more ends, you hear it run out.
+- **Heights and tens:** a bell for every ten floors, and a chord for each new height.
+- **The end** is one deep blow. In the engine window you also hear the way down, and the
+  light running up the tower.
+
+### How floors swing and land
+
+`games/skyline_stack/motion3d.py`. The rules still decide where everything is. What is added
+is only for the eye:
+
+- **A slab leans** back towards the middle at each end of its swing, by two degrees at most,
+  and its lifters bank a little more. Over the middle it is exactly level, so the lean never
+  makes it harder to aim. A test checks that.
+- **The tower gives** when a floor lands: the top sinks by up to an eighth of a floor, the
+  floors below it less and less, and it settles within about a second.
+- **The lights** of a new floor go out as it lands, flicker, and stay on. Those of a piece
+  that was cut off die as it falls.
+- **The wind** moves the bushes on the ledges, harder at each height up to the high air.
+  There is none in space.
+
+### Camera and reduced motion
+
+- **The camera never shakes or dips.** The Rebuild did both on every landing. You aim with
+  this picture, so now the tower takes the blow and the view holds still. The classic window
+  keeps its shake.
+- **Reduced motion:** nothing leans, gives, flickers or flies past, and the wind drops. Every
+  sound stays except the way down, because with this setting there isn't one.
+
+### The city and the sky are alive
+
+`games/skyline_stack/life3d.py` and `city3d.py`. Whoever you hear, you also see:
+
+- **Pigeons** walk about the square until the first floor lands. Then they are gone for good.
+- **Traffic** has lights to wait for. Cars queue before the crossings, set off one after
+  another, and never run into each other.
+- **People** walk round their blocks under umbrellas, and stay on the pavement.
+- **Going by:** a helicopter and pigeons over the roofs, swifts and an airliner in the clouds,
+  a jet with its trail, a satellite in space. All of them pass behind the tower, high in the
+  picture, and never in front of the slab.
+- **Lightning** lights up a cloud from inside, with two soft flickers and never more, and the
+  thunder follows about a second later.
+- **In the air:** drizzle, fluff, mist, ice, and at the edge of space dust and now and then a
+  shooting star.
+
+### Effects in the 3D world
+
+`games/skyline_stack/effects3d.py`.
+
+| Moment | Effect |
+|---|---|
+| A cut | A bright line where the floor was cut, glass, dust, and papers from the desks |
+| A landing | Dust blown out from under the floor on all sides, more for a heavier one |
+| The run is over | Light runs up the tower floor by floor and ends in sparks at the top |
+
+The Particles setting thins the glass, dust, papers and sparks, the pigeons and what drifts in
+the air.
+
+### Gamepad rumble
+
+- **Every drop:** a tick as the lifters let go, then a thump for a landing or a short, firm
+  buzz for dead centre.
+- **A cut:** a sharp rattle, stronger the more is cut off, and a faint one when the piece hits
+  the ground.
+- **Good news:** a soft push when a floor grows back, a firm one every ten floors, a long low
+  one for a new height, and the longest for the fiftieth floor in Zen.
+- **Bad news:** a dull knock for a miss in Zen, and a heavy blow at the end of a run.
+
+### Fairness
+
+No rule or number changed. The same made-up hands played 46 runs (1,597 floors) on the version
+approved last time and on this one, 40 of them in the classic window and 6 in the engine
+window. Every run came out the same, floor for floor.
+
+### Performance
+
+- **CPU work:** about 4.2 ms a frame at the street, where it was 2.5 before, and about half a
+  millisecond more than before at every other height, on the development machine. A frame has
+  16.7 ms at 60 fps. The street costs the most because of its drizzle, pigeons and traffic.
+- **Draws:** one or two more, and a few on top while somebody flies past.
+- **Loops:** at most four play at once, of the six the game has channels for.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The loops are tested for seams,
+  level and offset, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Comfort:** the lean, the give and the lightning have only been measured. Whether they feel
+  right needs a person.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/skyline_stack_shots.py --feel` stages the
+moments above and saves the sheet at the top of this section.

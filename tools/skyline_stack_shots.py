@@ -4,10 +4,12 @@
     python tools/skyline_stack_shots.py --size 2560x1440 --out shots
     python tools/skyline_stack_shots.py --headless           # offscreen (for checking the tool)
     python tools/skyline_stack_shots.py --only cut,clouds    # just these; the sheet uses what is already in OUT
+    python tools/skyline_stack_shots.py --feel               # the Feel phase's moments instead (feel.png)
 
 The game is the real one: before the first drop, a cut, what was cut off hitting the square, a perfect landing, a chain
 that makes the floors grow, the five heights and the ways between them, Zen, and the whole tower when a run is over. In a
-window it draws two seconds of each and prints the frame rate. Uses a fresh save folder inside OUT, so your own progress
+window it draws two seconds of each and prints the frame rate. ``--feel`` stages the moments the motion, the life and the
+effects are for: small ones are cut out of the picture so that they can be seen. Uses a fresh save folder inside OUT, so your own progress
 is never touched.
 """
 
@@ -24,7 +26,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("ready", "cut", "crash", "perfect", "grown", "rooftops", "arrival", "gathering", "clouds", "closing", "high", "opening", "space", "zen", "falling", "whole", "results")
+FEEL = ("pigeons", "scatter", "lean", "blade", "landing", "lights", "copter", "liner", "lightning", "jet", "probe", "run_up")
 STEP = 1 / 30
+CLOSE = 0.42                    # small things: the sheet looks closer, at this much of the picture
 
 
 def main(argv=None) -> int:
@@ -33,12 +37,14 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="skyline-stack-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     args = p.parse_args(argv)
+    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "climb.png")
     size = tuple(int(v) for v in args.size.lower().split("x"))
-    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else NAMES
-    unknown = set(only) - set(NAMES)
+    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
+    unknown = set(only) - set(names)
     if unknown:
-        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(NAMES)})")
+        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(names)})")
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     os.environ["ARCADIUM_SAVE_DIR"] = str(out / "save")
@@ -60,15 +66,16 @@ def main(argv=None) -> int:
     stage = Stager(app, by_id("skyline_stack"), args.headless)
     for name in only:
         t0 = time.perf_counter()
+        stage.at = None
         getattr(stage, name)()
         img = app.engine.read()
         path = out / f"{name}.png"
-        pygame.image.save(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), str(path))
+        pygame.image.save(_closer(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), stage.at), str(path))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
-    done = [out / f"{n}.png" for n in NAMES]
+    done = [out / f"{n}.png" for n in names]
     if all(f.exists() for f in done):
-        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "climb.png")
-        print(f"sheet: {out / 'climb.png'}")
+        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
+        print(f"sheet: {out / sheet}")
     return 0
 
 
@@ -79,6 +86,7 @@ class Stager:
         self.app, self.info, self.headless = app, info, headless
         self.g = None
         self.fps = None
+        self.at = None                                      # what the feel sheet looks closer at (0 to 1 across and down)
 
     def rate(self) -> str:
         return "" if self.fps is None else f"{self.fps:.0f} fps, "
@@ -262,6 +270,98 @@ class Stager:
         self.app.step(50, STEP)
         self.app.toasts.items.clear()
         self.app.step(2)
+
+
+    # ------------------------------------------------------------------ the feel of it
+    def closer(self, x: float, y: float, z: float, off: float | None = None) -> None:
+        """A last frame, and a closer look at a place (x and z as the game has them)."""
+        self.shown(off)
+        u, v = self.g.view.screen(x, y, z)
+        w, h = self.g.view.ui_size
+        self.at = (u / w, v / h)
+
+    def passing(self, what: str, wait: float, side: int = 1) -> None:
+        """Somebody is heard, and comes by."""
+        self.g._tell("heard", what=what, side=side)
+        self.run(wait)
+
+    def pigeons(self) -> None:
+        """The square, before anything heavy has landed on it."""
+        self.begin()
+        self.run(1.2)
+        self.g.view.show_hud = False                 # the hint would be in front of them
+        self.closer(0.5, 0.0, -3.9, 1.6)
+
+    def scatter(self) -> None:
+        self.begin()
+        self.run(0.5)
+        self.drop(0.1, 0.42)
+        self.closer(-2.6, 0.6, -2.0, -1.8)
+
+    def lean(self) -> None:
+        """At the end of its swing a slab is turned round, and leans; over the middle it is level."""
+        self.begin(40, seed=3)
+        self.closer(2.0, 41.8 * 0.62, 0.0, 3.3)
+
+    def blade(self) -> None:
+        self.begin(12, seed=6)
+        self.drop(0.9, 0.0)
+        self.run(3 * STEP)
+        self.closer(0.6, 13.4 * 0.62, 0.0)
+
+    def landing(self) -> None:
+        """The storeys give, dust comes out from under it, and its lights go out for a moment."""
+        self.begin(10, seed=5)
+        self.drop(-0.35, 0.0)
+        while not self.g.top.landed:
+            self.run(STEP)
+        self.run(2 * STEP)
+        self.closer(0.0, 10.4 * 0.62, 0.0)
+
+    def lights(self) -> None:
+        """The crossing behind the square: some wait, some drive."""
+        self.begin(3, seed=5)
+        self.run(1.0)
+        self.closer(-8.0, 0.0, 8.0, 1.0)
+
+    def copter(self) -> None:
+        self.begin(12, seed=5)
+        self.passing("sk_copter", 2.6)
+        self.shown(-1.3)
+
+    def liner(self) -> None:
+        self.begin(24, seed=9)
+        self.passing("sk_liner", 2.6)
+        self.shown(1.1)
+
+    def lightning(self) -> None:
+        self.begin(26, seed=9)
+        self.passing("sk_thunder", 0.34)
+        self.shown(-1.1)
+
+    def jet(self) -> None:
+        self.begin(37, seed=4)
+        self.passing("sk_jet", 4.3)
+        self.shown(1.2)
+
+    def probe(self) -> None:
+        self.begin(60, seed=7)
+        self.passing("sk_beep", 4.9)
+        self.shown(-1.2)
+
+    def run_up(self) -> None:
+        """A run is over: light runs up the whole tower."""
+        self.begin(36, seed=4)
+        self.miss(2.05)
+        self.shown()
+
+
+def _closer(shot, at):
+    if at is None:
+        return shot
+    w, h = shot.get_size()
+    cw, ch = round(w * CLOSE), round(h * CLOSE)
+    return shot.subsurface((max(0, min(w - cw, round(at[0] * w - cw / 2))), max(0, min(h - ch, round(at[1] * h - ch / 2))), cw, ch))
 
 
 def _sheet(pygame, shots, path, cols: int = 3) -> None:
