@@ -12,8 +12,8 @@ INFO = by_id("word_rescue")
 
 
 def _scene(app, mode="Mixed"):
-    random.seed(5)
     app.launch(INFO, mode)
+    random.seed(5)                      # a launch shuffles, so only now
     app.step(2)
     return app.current_game
 
