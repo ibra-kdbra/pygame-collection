@@ -173,14 +173,45 @@ centroid out vec4 v_tangent;        // centroid: kept inside its triangle, or a 
 out vec2 v_uv;
 out vec4 v_tint;
 out float v_depth;
+uniform vec2 plant;          // how far the wind carries its tips in metres (0: not a plant), how much darker it is trodden down
+uniform vec4 wind;           // which way it blows, and how hard (x, z); how far everything leans just now (x, z)
+uniform vec4 tread;          // the ground the trodden places are mapped over: its corner and one over its size, in the mesh's own frame
+uniform sampler2D tread_tex; // which way and how far down (rg: way, b: how far)
+
+// gusts travel over the ground, and every blade trembles a little in time of its own
+float gust(vec2 at, vec2 way, float t) {
+    float along = dot(at, way), across = dot(at, vec2(-way.y, way.x));
+    float g = sin(along * 0.85 - t * 1.9 + 1.3 * sin(across * 0.45 + t * 0.21)) + 0.8 * sin(along * 0.31 - t * 0.8 + across * 0.24);
+    return smoothstep(0.0, 1.7, g) + 0.22 * sin(t * 7.0 + dot(at, vec2(12.9, 7.3))) * smoothstep(-0.6, 1.2, g);
+}
 
 void main() {
     Instance inst = instances[base + gl_InstanceID];
-    vec4 w = inst.model * vec4(in_position, 1.0);
+    vec3 at = in_position;
+    vec3 n = in_normal;
+    float dark = 1.0;
+    if (plant.x > 0.0) {
+        float tip = 1.0 - in_uv.y;
+        vec2 map = (at.xz - tread.xy) * tread.zw;
+        if (plant.y > 0.0 && tread.z > 0.0 && map == clamp(map, 0.0, 1.0)) {
+            vec3 k = textureLod(tread_tex, map, 0.0).rgb;
+            vec2 way = k.rg * 2.0 - 1.0;
+            at.xz += way * k.b * tip * plant.x * 2.0;
+            at.y *= 1.0 - 0.7 * k.b * tip;
+            n.xz += way * k.b * 0.45;
+            dark = 1.0 - plant.y * k.b;
+        }
+        vec2 push = wind.zw;
+        float hard = length(wind.xy);
+        if (hard > 0.0) push += wind.xy * gust((inst.model * vec4(at, 1.0)).xz, wind.xy / hard, camera.w);
+        at.xz += push * tip * plant.x;
+        n.xz += push * 0.3;
+    }
+    vec4 w = inst.model * vec4(at, 1.0);
     mat3 nm = transpose(inverse(mat3(inst.model)));
     v_world = w.xyz;
-    v_normal = normalize(nm * in_normal);
-    v_tangent = vec4(normalize(mat3(inst.model) * in_tangent.xyz + vec3(1e-9)), in_tangent.w);
+    v_normal = normalize(nm * n);
+    v_tangent = vec4(normalize(mat3(inst.model) * in_tangent.xyz + vec3(1e-9)), in_tangent.w * dark);
     v_uv = in_uv;
     v_tint = inst.tint;
     vec4 vp = view * w;
@@ -861,6 +892,9 @@ class Renderer3D:
         self.lamp_shadow_size = 1024     # texels along each of the six views of a light that casts shadows
         self.dust = 0.0                  # how much the air shows the light of the lamps (0: clear air)
         self.time = 0.0
+        self.wind = (0.0, 0.0)           # which way and how hard it blows (x, z), for plants (``Material.sway``)
+        self.lean = (0.0, 0.0)           # how far every plant leans just now, wind or no wind: whatever it stands on was moved
+        self.tread = None                # what has been rolled over: (picture, (x, z, width, depth)), the place it covers in the plants' own frame
         self.reflection_plane = None     # mirror plane: a height (y up), a plane (nx, ny, nz, d) with n.p + d = 0, or None
         self.reflection_scale = 0.5      # reflection resolution as a share of the frame
         self._refl = None
@@ -887,6 +921,8 @@ class Renderer3D:
                 _set(prog, name, unit)
         _set(self.main, "behind_tex", 15)
         _set(self.main, "behind_depth", 16)
+        for prog in (self.main, self.prepass):
+            _set(prog, "tread_tex", 17)
         for prog in (self.main, self.dust_prog):
             _set(prog, "lamp_shadow", 13)
             _set(prog, "lamp_depth", 14)
@@ -1165,6 +1201,10 @@ class Renderer3D:
         self.instance_ssbo.bind_to_storage_buffer(2)
         self.env.brdf.use(5)
         self.env.specular.use(6)
+        _set(self.main, "wind", (*(float(v) for v in self.wind), *(float(v) for v in self.lean)))
+        picture, (x, z, w, d) = self.tread or (self.black, (0.0, 0.0, 0.0, 0.0))
+        picture.use(17)
+        _set(self.main, "tread", (float(x), float(z), 1.0 / w if w else 0.0, 1.0 / d if d else 0.0))
         second, mix = self._env_mix()
         second.specular.use(11)
         _set(self.main, "env_spec2", 11)
@@ -1296,6 +1336,7 @@ class Renderer3D:
             put("glass", (float(mat.refraction), float(mat.thickness), float(self._behind[2]))
                 if mat.clear and self._behind else (0.0, 1.0, 0.0))
             put("translucency", float(mat.translucency))
+            put("plant", (float(mat.sway), float(mat.trodden)))
 
     def _draw_item(self, prog, it: _Item, textures: bool, count: bool = True) -> None:
         ctx = self.ctx

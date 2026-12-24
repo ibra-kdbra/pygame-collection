@@ -202,7 +202,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze (the finished remakes);
-  - Marble Garden (being remade; D32);
+  - Marble Garden (being remade; D32, D33);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -474,6 +474,15 @@ the monitor's refresh rate. Report any game that does not.
   - **Every way in:** tilt with the keyboard, by dragging with the mouse, and with a gamepad or touch screen if you have one. The cards, Play and the two round buttons should be hit where you see them, also after resizing the window and in fullscreen.
   - **Window shapes:** try a narrow and a very wide window. No garden should be cut off, and there should be country all the way to the edges.
   - **Reduced motion:** gardens should no longer rise or swing over, and the camera should stay still. The garden still leans with your hand.
+- **D33** `python tools/marble_garden_shots.py --feel`: stages twelve moments of how Marble Garden feels and saves a sheet (`feel.png`). Attach it. Then play courses 1, 4, 5, 8 and 12 with headphones, and say:
+  - **The marble:** with your eyes shut, could you tell grass, stone, water and frost apart? Does it sound like heavy glass, and does it get louder with speed the way you expect?
+  - **The five gardens:** which one sounds best, and does any sound annoy you after five minutes? Did you hear a loop start again?
+  - **The swing:** tilt hard from one side to the other. Does the garden feel heavy, or does it wobble? It must never look as if the marble goes somewhere you didn't send it.
+  - **Tracks:** does the line in the frost help, or get in the way?
+  - **Company:** did a butterfly, a bird or a falling leaf ever look like something to collect or avoid?
+  - **The cup:** once you had every gem, did you notice it calling?
+  - **Rumble:** with a gamepad, a wall, a hedge, a toadstool, water and a gem should each feel different. None should go on too long.
+  - **Comfort:** say if the swinging ever makes you feel unwell, and try reduced motion, which should leave only the lean and keep every sound.
 
 ### 4.6 Automated tests (U)
 

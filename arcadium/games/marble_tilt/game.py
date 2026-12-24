@@ -12,14 +12,15 @@ import random
 import pygame
 
 from ...config import HEIGHT, WIDTH
-from ...core.tween import clamp, out_back, out_cubic
+from ...core.tween import approach, clamp, out_back, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx import three as T
 from ...gfx.text import draw_text, draw_vtext, fit_vtext
 from ...ui import hud
 from ..base import GameScene
-from .levels import COURSES
-from .physics import FALL_PENALTY, GEM_BONUS, R, Marble
+from . import sound
+from .levels import COURSES, WORLDS
+from .physics import FALL_PENALTY, GEM_BONUS, R, Marble, centre, ground, touching
 from .view import CHEVRON_PHASES, PALETTES, CourseView, bumper_mesh, gem_mesh, mix
 
 FOV = 38.0
@@ -39,6 +40,13 @@ BODY_LIGHT = (255, 120, 132)
 SPOT = (255, 236, 206)
 _SPOTS = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 _I3 = T.IDENTITY
+# what each moment does to a gamepad: the heavy motor, the light one, milliseconds
+RUMBLE = {
+    "land": (0.42, 0.12, 90), "wall": (0.3, 0.45, 70), "hedge": (0.34, 0.08, 90), "rim": (0.0, 0.14, 30), "splash": (0.12, 0.2, 110), "bump": (0.5, 0.4, 120),
+    "plate": (0.18, 0.6, 170), "gem": (0.0, 0.34, 70), "flag": (0.18, 0.36, 170), "fall": (0.6, 0.2, 360), "beat": (0.24, 0.0, 60), "home": (0.5, 0.5, 460),
+    "over": (0.5, 0.25, 500), "locked": (0.0, 0.26, 90),
+}
+SWING = 3.4                        # how fast the garden has to lean (full leans a second) for its leaves to be heard
 
 
 def fmt_time(sec):
@@ -124,7 +132,6 @@ class MarbleGarden(GameScene):
         self.ta_gems = 0
         self.ta_falls = 0
         self.ta_total_gems = 0
-        self._warm_audio()
         self.data.setdefault("courses", {})
         if host is not None:
             from .view3d import GardenView
@@ -136,6 +143,7 @@ class MarbleGarden(GameScene):
         self.sel = min(NCOURSES - 1, int(self.data.get("last", 0)))
         if self.sel > 0 and not self._unlocked(self.sel):
             self.sel = max(i for i in range(NCOURSES) if self._unlocked(i))
+        self._make_sounds()
         res = MarbleGarden._resume
         if self.ta:
             self.load_course(0)
@@ -158,24 +166,139 @@ class MarbleGarden(GameScene):
         return True
 
     # ------------------------------------------------------------------ setup helpers
-    def _warm_audio(self):
+    def _make_sounds(self) -> None:
         a = self.audio
-        a.define("mt_roll", wave="noise", freq=380, freq_end=260, duration=0.11, attack=0.012, decay=0.05,
-                 sustain=0.15, release=0.04, volume=0.2, lowpass=0.09)
-        a.define("mt_hit", wave="sine", freq=210, freq_end=95, duration=0.14, attack=0.001, decay=0.08,
-                 sustain=0.0, release=0.04, volume=0.5)
-        a.define("mt_bump", wave="triangle", freq=300, freq_end=760, duration=0.16, attack=0.002, decay=0.08,
-                 sustain=0.2, release=0.06, volume=0.42)
-        a.define("mt_pad", wave="noise", freq=500, freq_end=2200, duration=0.3, attack=0.01, decay=0.16,
-                 sustain=0.2, release=0.08, volume=0.22, lowpass=0.25)
-        a.define("mt_fall", wave="sine", freq=620, freq_end=70, duration=0.7, attack=0.002, decay=0.4,
-                 sustain=0.1, release=0.2, volume=0.32)
-        a.define("mt_tick", wave="square", freq=1040, duration=0.04, attack=0.001, decay=0.02, sustain=0.0,
-                 release=0.01, volume=0.12)
-        a.define("mt_drop", wave="sine", freq=240, freq_end=110, duration=0.12, attack=0.001, decay=0.07,
-                 sustain=0.0, release=0.03, volume=0.3)
-        a.warm("mt_roll", "mt_hit", "mt_bump", "mt_pad", "mt_fall", "mt_tick", "mt_drop", "pickup", "win",
-               "powerup", "toggle")
+        for name, recipe in sound.SHOTS.items():
+            a.define(name, recipe)
+        a.warm(*sound.SOON)
+        self._loops = sound.loops()
+        first = (sound.air(self.garden()), "mt_roll_lawn", "mt_hum")
+        a.prepare_loops({k: self._loops[k] for k in sorted(self._loops, key=lambda k: k not in first)})      # what is heard first, first
+        self._ear = random.Random(random.random())      # what is heard has a chance of its own
+        self._air: dict[str, float] = {}                # how loud each garden is just now
+        self._under: dict[str, float] = {}              # how much of the marble is on each kind of ground
+        self._far_t = self._ear.uniform(5.0, 9.0)
+        self._soon: list = []                           # sounds on their way: [seconds, name, volume, pitch, pan]
+        self._up = None                                 # the course that has come up through the clouds
+        self._quiet()
+
+    def _quiet(self) -> None:
+        """A new start: nothing has moved yet."""
+        self._on = "stone"                              # what the marble was on
+        self._leant = (0.0, 0.0)
+        self._leaf = 2.0                                # how far it rolls until the next dry leaf
+        self._rails: list = []                          # which way each toadstool was going
+
+    def garden(self) -> str:
+        """The garden that is up: the course's, or the one looked at in the course select."""
+        return WORLDS[COURSES[self.sel if self.screen == "select" else self.idx].world].lower()
+
+    # ------------------------------------------------------------------ what moments sound and feel like
+    def feel(self, kind: str, k: float = 1.0) -> None:
+        """Shake the gamepad for a moment, ``k`` as hard as it can be."""
+        low, high, ms = RUMBLE[kind]
+        self.input.rumble(low * k, high * k, ms)
+
+    def hear(self, name: str, volume: float, pitch: float = 1.0, x: float | None = None, after: float = 0.0, cooldown: float = 0.0) -> None:
+        """Play a sound, now or ``after`` some seconds, from where ``x`` (cells from the left) is on the board."""
+        pan = 0.0 if x is None else self._pan(x)
+        if after > 0.0:
+            self._soon.append([after, name, volume, pitch, pan])
+        else:
+            self.audio.play(name, volume, pitch=pitch, pan=pan, cooldown=cooldown)
+
+    def _pan(self, x: float) -> float:
+        return clamp(x / self.course.w * 2.0 - 1.0, -1.0, 1.0) * 0.5
+
+    def _sounds(self, dt: float) -> None:
+        """What goes on and on: the garden, the marble, a stream. Then something far off now and then, and whatever was
+        on its way."""
+        a = self.audio
+        place = self.garden()
+        self._air.setdefault(place, 0.0)
+        for name, level in list(self._air.items()):
+            here = name == place
+            level = self._air[name] = approach(level, 1.0 if here else 0.0, dt * (0.8 if here else 1.2))
+            if level > 0.0:
+                a.loop(sound.air(name), self._loops[sound.air(name)], sound.BED_LEVEL[name] * level)
+            elif not here:
+                del self._air[name]
+        if self.screen == "play" and (self.view is None or self.view.loaded):
+            self._marble_sounds(dt, place)
+        self._far_t -= dt
+        if self._far_t <= 0.0:
+            what, least, most = sound.FAR[place]
+            self._far_t = self._ear.uniform(least, most)
+            name, volume = self._ear.choice(what)
+            a.play(name, volume, pitch=self._ear.uniform(0.95, 1.05), pan=self._ear.uniform(-0.8, 0.8))
+            self._tell("heard", what=name)
+        for it in self._soon:
+            it[0] -= dt
+        for _t, name, volume, pitch, pan in [it for it in self._soon if it[0] <= 0.0]:
+            a.play(name, volume, pitch=pitch, pan=pan)
+        self._soon = [it for it in self._soon if it[0] > 0.0]
+
+    def _marble_sounds(self, dt: float, place: str) -> None:
+        """The marble on whatever it rolls over, the stream it is near, and the garden as it is swung about."""
+        a, c, mb = self.audio, self.course, self.marble
+        rolls = mb.state == "play" and self.drop_y <= 0
+        speed = math.hypot(mb.vx, mb.vz) if rolls else 0.0
+        k, pan = sound.pace(speed), self._pan(mb.x)
+        on = ground(c, mb.x, mb.z)
+        if rolls and on != self._on:
+            if on == "water":
+                self.hear("mt_splash", clamp(0.25 + speed / 8.0), x=mb.x, cooldown=0.25)
+                self.feel("splash")
+            elif on == "stone" and speed > 0.8 and (math.floor(mb.x), math.floor(mb.z)) not in c.pads:
+                self.hear("mt_rim", clamp(0.2 + speed / 8.0), x=mb.x, cooldown=0.1)
+                self.feel("rim")
+        self._on = on
+        kind = "frost" if on == "lawn" and place == "aurora" else on
+        self._under.setdefault(kind, 0.0)
+        for name, level in list(self._under.items()):
+            level = self._under[name] = approach(level, 1.0 if name == kind else 0.0, dt * 12.0)
+            if level * k > 0.0:
+                a.loop(sound.roll(name), self._loops[sound.roll(name)], sound.ROLL_LEVEL[name] * level * k, pan)
+            if level <= 0.0:
+                del self._under[name]
+        if speed > 2.0:
+            a.loop("mt_hum", self._loops["mt_hum"], sound.HUM * clamp((speed - 2.0) / 6.0), pan)
+        if place == "orchard" and on == "lawn":
+            self._leaf -= speed * dt
+            if self._leaf <= 0.0:                       # over one of the leaves that have come down
+                self._leaf = self._ear.uniform(0.9, 3.2)
+                self.hear("mt_litter", clamp(0.3 + speed / 7.0), self._ear.uniform(0.85, 1.2), x=mb.x)
+        if c.ramps:
+            x, z = min((centre(q) for q in c.ramps), key=lambda q: math.dist(q, (mb.x, mb.z)))
+            near = clamp(1.0 - math.dist((x, z), (mb.x, mb.z)) / sound.STREAM_RANGE)
+            a.loop("mt_stream", self._loops["mt_stream"], sound.STREAM * (0.25 + 0.75 * near ** 1.5), self._pan(x))
+        # the garden goes over to the other side
+        lean = tuple(mb.tilt)
+        fast = math.dist(lean, self._leant) / dt if dt > 0 else 0.0
+        if fast > SWING:
+            self.hear("mt_swish", clamp(fast / 9.0, 0.3, 1.0), self._ear.uniform(0.9, 1.12), cooldown=0.4)
+        if math.hypot(*lean) > 0.86 >= math.hypot(*self._leant):
+            self.hear("mt_creak", 0.7, self._ear.uniform(0.88, 1.14), cooldown=2.4)
+        self._leant = lean
+        # each walking toadstool, as it gets to the end of its rail
+        ways = [math.cos(mb.t * math.tau / b.period + b.phase) > 0.0 if b.axis else None for b in mb.bumpers]
+        if len(self._rails) == len(ways) and self.phase in ("ready", "run"):
+            for b, was, now in zip(mb.bumpers, self._rails, ways, strict=True):
+                if was != now:
+                    self.hear("mt_rail", 1.0 / (1.0 + (math.dist((b.x, b.z), (mb.x, mb.z)) / 5.0) ** 2), 1.0 if now else 0.92, x=b.x)
+        self._rails = ways
+
+    def _hit(self, power: float) -> None:
+        """The marble ran into something that isn't a toadstool."""
+        mb, k = self.marble, clamp(power / 8.0, 0.16, 1.0)
+        there = touching(self.course, mb.x, mb.z)
+        if there is None:
+            self.hear("mt_slap", k, x=mb.x, cooldown=0.12)
+            self.feel("splash", 0.5 + 0.5 * k)
+        else:
+            what = "hedge" if there[2] else "wall"
+            self.hear("mt_brush" if there[2] else "mt_tock", k, x=mb.x, cooldown=0.06)
+            self.feel(what, k)
 
     def _board(self, i) -> CourseView | None:
         """The classic window's picture of a course (the engine window makes its own)."""
@@ -213,6 +336,7 @@ class MarbleGarden(GameScene):
         if self.view is not None:
             self.view.browse()
         self.menu_t = 0.0
+        self._up = None
         MarbleGarden._resume = None
         self.particles.clear()
 
@@ -256,7 +380,6 @@ class MarbleGarden(GameScene):
         self.want = (0.0, 0.0)
         self.orient = _I3
         self.started = False
-        self.roll_t = 0.0
         self.dust_t = 0.0
         self.tick_sec = -1
         self.low_pulse = 0.0
@@ -278,6 +401,7 @@ class MarbleGarden(GameScene):
             self.phase_t = INTRO
             self.rise = 1.0
             self.drop_y = 0.0
+        self._quiet()
         if self.view is not None:
             self.view.enter(i)
 
@@ -315,6 +439,7 @@ class MarbleGarden(GameScene):
         if self.frozen:
             return
         self.sel_t += dt
+        self._sounds(dt)
         if self.screen == "select":
             self._update_select(dt)
         elif self.view is not None and not self.view.loaded:
@@ -376,7 +501,8 @@ class MarbleGarden(GameScene):
 
     def _start_selected(self):
         if not self._unlocked(self.sel):
-            self.audio.play("error", 0.5)
+            self.hear("mt_gate", 0.8)
+            self.feel("locked")
             self.shake.add(0.06)
             self._tell("locked", course=self.sel)
             self._say("Clear the previous course first")
@@ -400,6 +526,9 @@ class MarbleGarden(GameScene):
         want = self._read_input()
         ph = self.phase
         if ph == "intro":
+            if self._up != self.idx:                    # it has come up through the clouds, and not only been put level
+                self._up = self.idx
+                self.hear("mt_rise", 0.8)
             self.rise = out_cubic(clamp(self.phase_t / 0.7))
             if not self.reduced_motion:
                 if self.phase_t > 0.45:
@@ -442,7 +571,6 @@ class MarbleGarden(GameScene):
             else:
                 self.phase_t = NEXT_AFTER   # it is still being made: the clouds stay a moment longer
         self._roll_visual(dt)
-        self._update_roll_sound(dt)
         self._dust(dt)
 
     def _update_drop(self, dt):
@@ -451,9 +579,13 @@ class MarbleGarden(GameScene):
             self.drop_y += self.drop_v * dt
             if self.drop_y <= 0:
                 self.drop_y = 0.0
+                if self.drop_v < -2.0:
+                    k = clamp(-self.drop_v / 10.0)
+                    self.hear("mt_land", 0.15 + 0.75 * k, 1.0 + 0.12 * (1.0 - k), x=self.marble.x)
+                    self.feel("land", k)
+                    self._tell("land", k=k)
                 if self.drop_v < -3.0:
                     self.drop_v = -self.drop_v * 0.32
-                    self.audio.play("mt_drop", 0.8, cooldown=0.1)
                 else:
                     self.drop_v = 0.0
 
@@ -463,15 +595,6 @@ class MarbleGarden(GameScene):
         if sp > 1e-3 and mb.state == "play":
             axis = (-mb.vz / sp, 0.0, -mb.vx / sp)
             self.orient = orthonormal(T.mat_mul(rodrigues(axis, sp * dt / R), self.orient))
-
-    def _update_roll_sound(self, dt):
-        mb = self.marble
-        sp = math.hypot(mb.vx, mb.vz)
-        self.roll_t -= dt
-        if mb.state == "play" and sp > 0.9 and self.roll_t <= 0 and self.drop_y <= 0:
-            self.roll_t = 0.12
-            pitch = 0.85 if sp < 2.5 else (1.0 if sp < 5 else 1.2)
-            self.audio.play("mt_roll", min(0.9, 0.25 + sp * 0.07), pitch=pitch)
 
     def _dust(self, dt):
         mb = self.marble
@@ -495,7 +618,9 @@ class MarbleGarden(GameScene):
             if s != self.tick_sec and s > 0:
                 self.tick_sec = s
                 self.low_pulse = 0.3
-                self.audio.play("mt_tick", 0.6 + 0.04 * (10 - s))
+                self.hear("mt_tick", 0.6 + 0.04 * (10 - s), 1.0 if s % 2 else 0.84)
+                if s <= 5:
+                    self.feel("beat", 1.0 - 0.12 * s)
 
     # -- input
     def _read_input(self):
@@ -561,18 +686,22 @@ class MarbleGarden(GameScene):
             return
         if self.ta:
             self.ta_ms += int(self.run_time * 1000)
-        self.audio.play("whoosh", 0.3, pitch=1.2, cooldown=0.1)
+        self.hear("mt_back", 0.9)
         self.load_course(self.idx if not self.ta else self.ta_idx)
 
     # -- events
     def _handle(self, events):
         mb = self.marble
+        bumped = any(ev[0] == "bump" for ev in events)
         for ev in events:
             kind = ev[0]
             if kind == "gem":
                 self.time_left += GEM_BONUS
                 self.gem_pulse = 1.0
-                self.audio.play("pickup", 0.8, pitch=1.0 + 0.12 * min(mb.collected, 5))
+                self.hear("mt_gem", 0.85, sound.nth(mb.collected), x=mb.x)
+                if not mb.gems:
+                    self.hear("mt_all", 0.8, after=0.32)
+                self.feel("gem")
                 self._tell("gem", cell=ev[1])
                 sp = self._over_cell(ev[1], 0.45)
                 if sp:
@@ -580,9 +709,8 @@ class MarbleGarden(GameScene):
                                          colors=[(90, 226, 246), (255, 255, 255), (150, 240, 255)])
                     self.floaters.add(sp[0], sp[1] - 14, f"+{GEM_BONUS:g}s", (130, 236, 255), 22, 0.9, 50)
             elif kind == "flag":
-                self.audio.play("toggle", 0.8)
-                for k, n in enumerate((72, 76, 79)):
-                    self.audio.note(n, duration=0.35, wave="bell", volume=0.2 + 0.03 * k)
+                self.hear("mt_flag", 0.85, x=mb.x)
+                self.feel("flag")
                 self._tell("flag", cell=ev[1])
                 sp = self._over_cell(ev[1], 0.6)
                 if sp:
@@ -593,7 +721,8 @@ class MarbleGarden(GameScene):
                 self.phase_t = 0.0
                 self.falls += 1
                 self.time_left -= FALL_PENALTY
-                self.audio.play("mt_fall", 0.9)
+                self.hear("mt_fall", 0.9, x=mb.x)
+                self.feel("fall")
                 self.shake.add(0.12)
                 if not self._tell("fall", cell=ev[1]):
                     self.floaters.add(WIDTH // 2 + 120, 58, f"-{FALL_PENALTY:g}s", (255, 110, 120), 28, 1.1, 36)
@@ -601,18 +730,22 @@ class MarbleGarden(GameScene):
             elif kind == "exit":
                 self._begin_win()
             elif kind == "pad":
-                self.audio.play("mt_pad", 0.8)
+                self.hear("mt_plate", 0.85, x=mb.x)
+                self.feel("plate")
                 self._tell("pad", cell=ev[1])
                 sp = self._over_cell(ev[1], 0.05)
                 if sp:
                     self.particles.sparks(sp[0], sp[1], (255, 196, 90), 8, 270.0, 90.0, 0.6)
             elif kind == "bump":
-                self.audio.play("mt_bump", 0.8, pitch=1.0, cooldown=0.05)
+                n = min(range(len(mb.bumpers)), key=lambda k: math.dist((mb.bumpers[k].x, mb.bumpers[k].z), ev[1]))
+                self.hear("mt_boing", 0.85, sound.SCALE[n % 5], x=ev[1][0], cooldown=0.05)       # each has a note of its own
+                self.feel("bump")
                 self.shake.add(0.06)
                 self._tell("bump", at=ev[1])
             elif kind == "hit":
                 power = ev[1]
-                self.audio.play("mt_hit", clamp(power / 8.0, 0.18, 0.8), cooldown=0.06)
+                if not bumped:
+                    self._hit(power)
                 self._tell("hit", power=power)
                 if power > 3.5 and self.view is None:
                     lx, lz = self.board.local(mb.x, mb.z)
@@ -639,7 +772,8 @@ class MarbleGarden(GameScene):
         self.drop_v = 0.0
         self.phase = "run"
         self.phase_t = 0.0
-        self.audio.play("mt_drop", 0.6)
+        self._on = "stone"
+        self.hear("mt_back", 0.8, x=mb.x)
         self._tell("respawn")
 
     def _begin_win(self):
@@ -649,9 +783,9 @@ class MarbleGarden(GameScene):
         self.unlock("first_exit")
         if self.total_gems and self.marble.collected >= self.total_gems:
             self.unlock("gem_hunter")
-        self.audio.play("win", 0.7)
-        for k, n in enumerate((72, 76, 79, 84)):
-            self.audio.note(n, duration=0.7, wave="bell", volume=0.25 if k else 0.3)
+        self.hear("mt_cup", 0.9, x=self.marble.x)
+        self.hear("mt_home", 0.8, after=0.34)
+        self.feel("home")
         self._tell("exit")
         sp = self._over_cell(self.course.exit, 0.3)
         if sp:
@@ -663,7 +797,8 @@ class MarbleGarden(GameScene):
         self.phase = "lose"
         self.phase_t = 0.0
         self._tell("lose")
-        self.audio.play("lose", 0.6)
+        self.hear("mt_over", 0.85)
+        self.feel("over")
 
     # -- results
     def _finish_course(self):
@@ -738,7 +873,7 @@ class MarbleGarden(GameScene):
         self.phase = "next"
         self.phase_t = 0.0
         self.banner = (self.course.name, used)
-        self.audio.play("powerup", 0.5)
+        self.hear("mt_clouds", 0.8, after=0.5)
 
     # ------------------------------------------------------------------ drawing
     def draw(self, surf):

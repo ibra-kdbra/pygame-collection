@@ -273,9 +273,9 @@ class Flags(Figure):
         out.append((self.pool, self.glow, m3.translate(0, 0.055, 0), (*glow, 1.0)))
         return out
 
-    def cup(self, t: float = 0.0) -> list:
+    def cup(self, t: float = 0.0, bend=(0.0, 0.0)) -> list:
         """The gold pennant on its pin at the back of the cup."""
-        at = m3.translate(0, 0, -0.52) @ m3.rotate_x(-BACK)
+        at = m3.translate(0, 0, -0.52) @ m3.rotate_x(bend[1] - BACK) @ m3.rotate_z(-bend[0])
         frame, mat, m, _ = self._flag(self.large, self.gold, t, PIN, 0.62, -0.14 + 0.05 * math.sin(t * 1.1))
         return [(self.pin, self.wood, at, None), (self.knob, self.brass, at @ m3.translate(0, PIN + 0.02, 0) @ m3.scale(1.25), None), (frame, mat, at @ m, None)]
 
@@ -311,8 +311,9 @@ class Cup(Figure):
         self.bowl = self.mk(mesh.MeshData(pos, nor, None, _facing(pos, nor, idx)))
         self.pool = self.mk(disc(0.95))
 
-    def pose(self, t: float = 0.0) -> list:
-        k = 0.85 + 0.15 * math.sin(t * 2.4)
+    def pose(self, t: float = 0.0, home: float = 0.0) -> list:
+        """``home``: 1 when there is nothing left to do but come here."""
+        k = 0.85 + 0.15 * math.sin(t * 2.4) + home * (0.9 + 0.5 * math.sin(t * 4.8))
         return [(self.lip, self.gold, m3.identity(), None), (self.bowl, self.inside, m3.identity(), None),
                 (self.pool, self.glow, m3.translate(0, 0.06, 0), (k, k, k, 1.0))]
 

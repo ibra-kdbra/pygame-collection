@@ -52,6 +52,9 @@ class Look:
     curtains: tuple = ()                             # the colours of the northern lights and where they fall
     water: tuple = ((70, 156, 178), 0.42)            # its colour, and how much of the bed it hides
     tall: float = 0.055                              # how high the lawn is left standing
+    wind: tuple = (0.5, 0.15)                        # which way it blows over the garden (x, z), and how hard (1: a full wind)
+    springs: float = 3.2                             # seconds until the grass has stood up again behind the marble
+    trail: tuple = (34, 62, 20, 0.5)                 # and what shows between its blades until then, how much
     post: dict = field(default_factory=dict)
 
 
@@ -63,7 +66,7 @@ LOOKS = {
         flowers=(((255, 255, 250), (255, 208, 70), 5), ((255, 214, 72), (214, 140, 40), 3), ((232, 64, 60), (60, 30, 30), 2), ((126, 140, 240), (250, 240, 180), 2)),
         sun=(47.0, -146.0), sunlight=((255, 244, 220), 7.6), sky=dict(kind="sky", haze=1.0), air=1.7,
         land="valley", haze=((170, 206, 234), 0.36, 0.95), clouds=((255, 253, 246), (150, 178, 214), 13, 0.96),
-        litter=(((255, 255, 250),), 1.4), post=dict(exposure=1.0, saturation=1.06, contrast=1.04)),
+        litter=(((255, 255, 250),), 1.4), wind=(0.5, 0.16), post=dict(exposure=1.0, saturation=1.06, contrast=1.04)),
     "dusk": Look(
         "dusk", "Dusk",
         grass=(((146, 148, 158), 5), ((180, 160, 204), 4), ((126, 134, 142), 3), ((214, 178, 210), 2)), soil=(152, 148, 166),
@@ -71,7 +74,7 @@ LOOKS = {
         flowers=(((178, 128, 236), (240, 220, 255), 6), ((244, 156, 190), (255, 230, 160), 3), ((255, 236, 214), (240, 170, 90), 2)),
         sun=(29.0, -150.0), sunlight=((255, 188, 144), 7.5), sky=dict(kind="night", zenith=(74, 70, 150), horizon=(255, 170, 160), glow=(255, 150, 110), brightness=3.0, stars=0.0), air=2.6,
         land="coast", haze=((232, 158, 156), 0.2, 1.1), clouds=((255, 190, 164), (118, 84, 150), 12, 0.94), stone=(236, 212, 206),
-        bits=(((182, 122, 244), 90, 0.055), ((222, 178, 255), 40, 0.05)), water=((30, 104, 196), 0.52), post=dict(exposure=1.0, saturation=1.08, tint=(1.03, 0.98, 1.02))),
+        bits=(((182, 122, 244), 90, 0.055), ((222, 178, 255), 40, 0.05)), water=((30, 104, 196), 0.52), wind=(0.7, 0.1), trail=(74, 68, 96, 0.5), post=dict(exposure=1.0, saturation=1.08, tint=(1.03, 0.98, 1.02))),
     "orchard": Look(
         "orchard", "Orchard",
         grass=(((152, 160, 66), 5), ((178, 174, 80), 4), ((128, 146, 60), 3), ((212, 190, 104), 2)), soil=(164, 162, 74),
@@ -79,7 +82,7 @@ LOOKS = {
         flowers=(((255, 150, 60), (120, 60, 30), 4), ((206, 70, 62), (250, 200, 80), 3), ((255, 224, 130), (190, 110, 40), 3)),
         sun=(36.0, -148.0), sunlight=((255, 212, 152), 8.4), sky=dict(kind="sky", haze=2.2), air=1.6,
         land="woods", haze=((246, 214, 180), 0.2, 1.0), clouds=((255, 240, 216), (196, 164, 158), 13, 0.92), stone=(238, 222, 198),
-        bits=(((206, 34, 30), 9, 0.1),), litter=(((226, 112, 36), (196, 62, 34), (240, 178, 60)), 5.0),
+        bits=(((206, 34, 30), 9, 0.1),), litter=(((226, 112, 36), (196, 62, 34), (240, 178, 60)), 5.0), wind=(0.8, 0.24), trail=(78, 74, 24, 0.5),
         post=dict(exposure=1.0, saturation=1.05, tint=(1.03, 1.0, 0.95))),
     "lantern": Look(
         "lantern", "Lantern",
@@ -88,7 +91,7 @@ LOOKS = {
         flowers=(((226, 236, 255), (190, 220, 255), 5), ((150, 176, 255), (230, 240, 255), 3)),
         sun=(50.0, -140.0), sunlight=((168, 192, 255), 4.4), sky=dict(kind="night", zenith=(10, 14, 40), horizon=(30, 40, 90), glow=(60, 60, 120), brightness=1.4, stars=1.0), air=2.4,
         land="lake", haze=((34, 48, 100), 0.16, 0.9), clouds=((92, 112, 176), (26, 34, 74), 9, 0.86), stone=(196, 204, 226),
-        lanterns=True, post=dict(exposure=1.25, saturation=1.06, bloom=0.12)),
+        lanterns=True, wind=(0.3, 0.1), trail=(18, 46, 46, 0.55), post=dict(exposure=1.25, saturation=1.06, bloom=0.12)),
     "aurora": Look(
         "aurora", "Aurora",
         grass=(((178, 182, 204), 5), ((202, 206, 224), 4), ((152, 156, 186), 3), ((226, 230, 242), 2)), soil=(186, 190, 210),
@@ -97,7 +100,7 @@ LOOKS = {
         sun=(58.0, -138.0), sunlight=((222, 220, 255), 3.6), sky=dict(kind="night", zenith=(84, 112, 176), horizon=(86, 84, 170), glow=(90, 210, 180), brightness=2.0, stars=1.0), air=1.25,
         land="peaks", haze=((66, 88, 144), 0.18, 0.62), clouds=((150, 206, 214), (52, 62, 122), 9, 0.84), stone=(206, 218, 236), snow=True,
         curtains=(((60, 255, 160), -0.42, -0.3), ((150, 90, 255), 0.46, 0.2), ((70, 230, 220), 0.02, 0.6)),
-        water=((16, 92, 132), 0.62), tall=0.045, post=dict(exposure=1.1, saturation=1.05, bloom=0.09)),
+        water=((16, 92, 132), 0.62), tall=0.045, wind=(0.6, -0.16), springs=45.0, trail=(70, 88, 108, 0.75), post=dict(exposure=1.1, saturation=1.05, bloom=0.09)),
 }
 WORLDS = tuple(LOOKS)                                # in the order of the courses' ``world``
 
@@ -227,9 +230,9 @@ class Kit:
         self.core = Material("hedge_core", base_color=tuple(int(c * 0.42) for c in look.hedge[2][0]), roughness=1.0, casts_shadow=False)
         self.shade = Material("hedge_shade", shadow_only=True)
         blades, leaves = tex(sf.shades(look.grass, 1, root=0.72), mipmaps=False), tex(sf.shades(look.hedge, 2, root=0.7), mipmaps=False)
-        self.grass = Material("grass", roughness=0.75, translucency=0.35, casts_shadow=False, base_color_tex=blades)
-        self.leaf = Material("leaves", roughness=0.62, translucency=0.35, casts_shadow=False, base_color_tex=leaves)
-        self.petal = Material("petals", roughness=0.75, translucency=0.4, casts_shadow=False)
+        self.grass = Material("grass", roughness=0.75, translucency=0.35, casts_shadow=False, base_color_tex=blades, sway=0.035, trodden=0.3 if look.snow else 0.16)
+        self.leaf = Material("leaves", roughness=0.62, translucency=0.35, casts_shadow=False, base_color_tex=leaves, sway=0.014)
+        self.petal = Material("petals", roughness=0.75, translucency=0.4, casts_shadow=False, sway=0.03)
         self.snow = Material("snow", base_color=(236, 244, 255), roughness=0.6, casts_shadow=False, normal_tex=self.turf.normal_tex, normal_scale=0.9)
         self.paper = Material("paper", base_color=(255, 196, 120), roughness=0.8, emissive=(255, 150, 62), emissive_strength=3.4, casts_shadow=False)
         self.iron = Material("iron", base_color=(52, 48, 52), metallic=0.7, roughness=0.5)
@@ -373,7 +376,7 @@ class Plot:
             pos, out = gd.hedge_skin(self.plan, many, rng)
             if size > 0.06:                                          # fruit
                 ball = mesh.sphere(size / 2, 10, 7)
-                add(_scatter(ball, pos + out * size * 0.25, rng, turn=False), _coloured(kit.petal, colour, roughness=0.3, casts=True))
+                add(_scatter(ball, pos + out * size * 0.25, rng, turn=False), replace(_coloured(kit.petal, colour, roughness=0.3, casts=True), sway=0.0))
             else:
                 add(gd.leaves(pos, out, rng, size=(size, size * 0.8), stand=0.035), _coloured(kit.petal, colour))
         if look.snow:
@@ -530,25 +533,27 @@ class Plot:
         """Every mesh of the course, to send to the GPU ahead of time."""
         return [part for part, _mat in self.parts] + [part for part, _way in self.streams]
 
-    def lights(self, board, t: float = 0.0) -> list:
-        """The lamps of the garden and the glow of the cup."""
+    def lights(self, board, t: float = 0.0, home: float = 0.0, flare: float = 0.0) -> list:
+        """The lamps of the garden and the glow of the cup, brighter when it is time to go ``home``. ``flare``: how much
+        brighter the northern lights are just now."""
         ex, ez = self.plan.at(self.course.exit)
         put = lambda p: tuple(float(v) for v in (board @ np.array([*p, 1.0]))[:3])  # noqa: E731
         k = 1.0 if self.look.lanterns or self.look.snow else 0.6
-        out = [PointLight(put((ex, 0.35, ez)), cast3d.CUP, 1.6 * k, 2.6, soft=0.4)]
+        out = [PointLight(put((ex, 0.35, ez)), cast3d.CUP, 1.6 * k * (1.0 + 2.0 * home), 2.6 + 0.8 * home, soft=0.4)]
         for colour, x, z in self.look.curtains:                      # the northern lights sweep over the snow
             sway = math.sin(t * 0.31 + x)
-            out.append(PointLight((x * self.plan.W + 1.5 * sway, 5.5, z * self.plan.H), colour, 46.0, 14.0, soft=4.0))
+            out.append(PointLight((x * self.plan.W + 1.5 * sway, 5.5, z * self.plan.H), colour, 46.0 * (1.0 + flare), 14.0, soft=4.0))
         for i, p in enumerate(self.lamps):
             flick = 1 + 0.05 * math.sin(t * 7.0 + i * 2.1) + 0.03 * math.sin(t * 13.0 + i)
             out.append(PointLight(put((p[0], p[1] + 0.42, p[2])), (255, 160, 84), 9.0 * flick, 5.0, soft=0.8))
         return out
 
-    def draw(self, r, board, t: float = 0.0, gems=None, lit=None, marble=None, sun=(0.0, 1.0, 0.0), bumpers=None, taken=None) -> None:
+    def draw(self, r, board, t: float = 0.0, gems=None, lit=None, marble=None, sun=(0.0, 1.0, 0.0), bumpers=None, taken=None, bend=(0.0, 0.0), home: float = 0.0) -> None:
         """Queue the course. ``gems``: cells still holding one (default: all), and ``taken``: how far each of the others
         has gone (cell: 0..1). ``lit``: how open each checkpoint's buds are (cell: 0..1). ``marble``: its matrix in the
         board's frame, how it has rolled and how bright the light in its shadow is, or None. ``bumpers``: (x, z, squash,
-        lean) in the course's own coordinates."""
+        lean) in the course's own coordinates. ``bend``: how far the masts and the lanterns lean (radians: x, z).
+        ``home``: how much the cup calls."""
         kit, c, at = self.kit, self.course, self.plan.at
         put = lambda pieces, m: [r.draw(p, mat, board @ m @ q, **({} if tint is None else {"tint": tint})) for p, mat, q, tint in pieces]  # noqa: E731
         for part, mat in self.parts:
@@ -573,16 +578,18 @@ class Plot:
                 put(cast["gem"].pose(t, i * 1.7, gone), m3.translate(x, 0, z))
         for cell in c.flags:
             x, z = at(cell)
-            put(cast["flags"].checkpoint(t + cell[0], (lit or {}).get(cell, 0.0)), m3.translate(x, 0, z))
+            put(cast["flags"].checkpoint(t + cell[0], (lit or {}).get(cell, 0.0), bend), m3.translate(x, 0, z))
         x, z = at(c.exit)
-        put(cast["cup"].pose(t), m3.translate(x, 0, z))
-        put(cast["flags"].cup(t), m3.translate(x, 0, z))
+        put(cast["cup"].pose(t, home), m3.translate(x, 0, z))
+        put(cast["flags"].cup(t, bend), m3.translate(x, 0, z))
         x, z = at(c.start)
         put([(cast["flags"].slab, cast["flags"].stone, m3.translate(0, -0.012, 0), None)], m3.translate(x, 0, z))
         for x, z, squash, push in (bumpers if bumpers is not None else [(b[0], b[1], 0.0, (0, 0)) for b in c.bumper_defs]):
             put(cast["toadstool"].pose(squash, push), m3.translate(x - self.plan.W / 2, 0, z - self.plan.H / 2))
-        for x, y, z in self.lamps:
-            m = board @ m3.translate(x, y, z)
+        for i, (x, y, z) in enumerate(self.lamps):               # paper: the least breath rocks them, each in its own time
+            k = 0.5 + 0.06 * (i % 4)
+            stir = 0.05 * math.sin(t * (1.1 + 0.13 * (i % 5)) + i) if t else 0.0
+            m = board @ m3.translate(x, y, z) @ m3.rotate_x(bend[1] * k + 0.5 * stir) @ m3.rotate_z(-bend[0] * k - stir)
             ball, ends, pool = kit.lamp
             r.draw(ball, kit.paper, m)
             r.draw(ends, kit.iron, m)
