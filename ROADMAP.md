@@ -24,7 +24,7 @@ a screenshot review of every screen it touched, fixes, and then a commit.
    shapes, pooled particles, GPU-scaled presentation, no per-frame allocations
    in hot paths.
 3. **Original work only.** No third-party code or assets. Everything visual is
-   drawn in code, every sound is synthesized, names are our own.
+   drawn in code, every sound is synthesized or built from CC0 recordings, names are our own.
 4. **Secure by default.** JSON only, validated and size-limited, no dynamic
    code execution, no network access.
 

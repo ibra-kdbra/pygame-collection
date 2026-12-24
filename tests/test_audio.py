@@ -275,3 +275,57 @@ def test_a_loop_made_on_a_thread_stays_silent_until_it_is_ready(watched_mixer):
     audio.update(1 / 60)
     audio.update(1 / 60)                                   # not asked for any more: it fades out
     assert not audio.loops_playing()
+
+
+# ---------------------------------------------------------------------------- recorded songs and effects
+def test_recorded_songs_loop_in_layers_that_follow_the_play(watched_mixer):
+    import pygame
+
+    from arcadium.core import recorded
+
+    watched_mixer.init(SR, -16, 2)
+    for song, stems in recorded.SONGS.items():
+        assert recorded.has_song(song), song
+        lengths = {len(recorded.read(recorded.stem_path(song, s))) for s in stems}
+        assert max(lengths) - min(lengths) <= 64, (song, lengths)            # or the layers would drift apart
+    now = [0.0]
+    gen = recorded.stream("neon_highway", pygame.mixer.get_init()[0], lambda: now[0])
+    first = next(c for c in gen if c is not False)
+    now[0] = 1.0
+    glide, full = next(gen), next(gen)
+    assert first.shape[1] == 2 and np.isfinite(full).all() and np.abs(full).max() <= 1.0
+    assert np.abs(glide[0] - first[-1]).max() < 0.3
+    rms = lambda x: float(np.sqrt((x ** 2).mean()))  # noqa: E731
+    assert rms(full) > rms(first) * 1.1                                       # flat out, more of the band is playing
+
+
+def test_missing_recordings_fall_back_to_the_composed_song(monkeypatch, tmp_path):
+    from arcadium.core import recorded
+
+    monkeypatch.setattr(recorded, "ROOT", tmp_path)
+    assert not recorded.has_song("neon_highway")
+    assert set(recorded.INSTEAD) == set(recorded.SONGS) and set(recorded.INSTEAD.values()) <= set(music.SONGS)
+
+
+def test_recorded_effects_are_clean(watched_mixer):
+    import pygame
+
+    from arcadium.core import recorded
+
+    watched_mixer.init(SR, -16, 2)
+    takes = recorded.effects()
+    assert {"hover", "click", "nh_crash", "lm_step_stone"} <= set(takes)
+    for name, files in takes.items():
+        for f in files:
+            x = pygame.sndarray.array(pygame.mixer.Sound(str(f))).astype(float) / 32768
+            assert 0.02 * SR < len(x) < 6 * SR and np.abs(x).max() < 0.99, f
+            assert np.abs(x[-1]).max() < 0.02, f                              # no click at the end
+
+
+def test_a_game_that_redefines_a_shared_sound_keeps_its_own(watched_mixer):
+    from arcadium.core.audio import Audio
+
+    a = Audio({"master": 0.8, "music": 0.6, "sfx": 0.8})
+    assert a._takes("hit")
+    a.define("hit", Sfx(wave="sine", freq=300, duration=0.1))
+    assert a._takes("hit") == []

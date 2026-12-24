@@ -88,7 +88,7 @@ def fmt_time(seconds: float) -> str:
 
 
 class HomeScene(Scene):
-    music = "menu"
+    music = "arcadium"
 
     def __init__(self, app):
         super().__init__(app)

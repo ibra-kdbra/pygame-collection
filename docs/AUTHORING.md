@@ -247,7 +247,8 @@ from ...config import WIDTH, HEIGHT, CENTER        # logical canvas is 1280x720
 ## 6. Design rules (non-negotiable)
 
 **Look**
-- Everything is drawn in code. **No image, font or audio files.** Build sprites procedurally
+- Everything is drawn in code. **No image or font files.** Sound may be synthesized, or recorded:
+  see `tools/audio` and `arcadium/core/recorded.py`. Build sprites procedurally
   (shapes, gradients, glows), pre-render them once into cached surfaces.
 - Dark backgrounds from the theme, one accent colour per game plus 2-3 supporting colours.
   Never use colour alone to convey state: pair it with shape, icon or text.

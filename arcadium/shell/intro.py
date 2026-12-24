@@ -18,7 +18,7 @@ WORD = "Arcadium"
 
 
 class IntroScene(EngineScene):
-    music = "menu"
+    music = "arcadium"
     role = "intro"
 
     def __init__(self, app):

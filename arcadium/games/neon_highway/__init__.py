@@ -115,7 +115,7 @@ INFO = GameInfo(
     modes=["Arcade", "Endless"],
     score_label="Score",
     format_mode_score=lambda v, mode: f"{v:.1f} km" if mode == "Arcade" else f"{int(v):,}",
-    music="retro",
+    music="neon_highway",
     order=20,
     year_style="Pseudo-3D arcade racer",
     achievements=[

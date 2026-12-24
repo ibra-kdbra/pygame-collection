@@ -5,8 +5,9 @@ takes that play in turn, so repeated sounds never machine-gun) and cached;
 other pitches are resampled from those takes. Sounds a game defines are
 pre-rendered a few per frame so their first use never hitches.
 
-Music is composed and rendered while it plays (see :mod:`arcadium.core.music`):
-a few milliseconds of work per frame keep a couple of bars ready, which are
+Recorded effects and songs (:mod:`arcadium.core.recorded`) come first where there
+are any. Other music is composed and rendered while it plays (see
+:mod:`arcadium.core.music`): a few milliseconds of work per frame keep a couple of bars ready, which are
 queued back to back on a reserved channel. Changing songs crossfades between
 two reserved channels.
 
@@ -34,6 +35,8 @@ MUSIC_BUDGET = 0.004         # seconds per frame spent rendering music once a li
 MUSIC_AHEAD = 2              # finished chunks (about a bar each) kept ready behind the queued one
 LOOP_CHANNELS = 6            # channels kept for looping sounds (engines, wind, rain)
 LOOP_FADE_MS = 160           # a loop nobody refreshed this frame fades out over this long
+DUCK = {"nh_crash": 0.6, "explode": 0.35, "boom": 0.35, "win": 0.45, "lose": 0.6, "lm_out": 0.6, "lm_through": 0.4}
+DUCK_SECONDS = 1.4           # how long the music takes to come back after one of those
 TRACK_CHANNELS = 2           # channels kept for a soundtrack a game plays itself (one can fade as the next starts)
 
 # Legacy wave names used by ``note()`` callers -> instrument in the music module.
@@ -51,12 +54,15 @@ class _Music:
     """
 
     def __init__(self, name: str, channel, audio: Audio):
-        from . import music
+        from . import music, recorded
 
         self.name = name
         self.channel = channel
         self.audio = audio
-        self.gen = music.stream(name, audio.rate, seed=random.Random().randrange(1 << 30))
+        if recorded.has_song(name) and not IS_WEB:        # they are read on a thread
+            self.gen = recorded.stream(name, audio.rate, lambda: audio.intensity)
+        else:
+            self.gen = music.stream(recorded.INSTEAD.get(name, name), audio.rate, seed=random.Random().randrange(1 << 30))
         self.ready: deque = deque()
         self.started = False
         self.level = 0.0
@@ -66,6 +72,8 @@ class _Music:
         end = time.perf_counter() + budget
         while len(self.ready) < MUSIC_AHEAD and time.perf_counter() < end:
             item = next(self.gen)
+            if item is False:       # still being read from disk
+                return
             if item is not None:
                 self.ready.append(self.audio.make_sound(item))
 
@@ -99,7 +107,7 @@ class _Music:
             self.pump(0.012 if self.urgent() else MUSIC_BUDGET)
             self.feed()
         if self.started:
-            self.channel.set_volume(self.level * self.audio.music_volume)
+            self.channel.set_volume(self.level * self.audio.music_volume * (1.0 - self.audio.ducked))
         return True
 
 
@@ -126,12 +134,14 @@ class Audio:
         self._loop_making: dict = {}        # key -> its samples once made on the background thread, None until then
         self._loops: dict = {}              # key -> [channel, touched this frame]
         self.time = 0.0
+        self.intensity = 0.0                # how much is going on, 0..1: a scene sets it, and songs with layers follow
+        self.ducked = 0.0                   # how far the music is turned down just now, under something important
         if enabled:
             self._init_mixer()
 
     def _init_mixer(self) -> None:
         try:
-            from . import music, sfx  # noqa: F401 - needs NumPy; without it the game runs silent
+            from . import music, recorded, sfx  # noqa: F401 - needs NumPy; without it the game runs silent
         except ImportError:
             return
         try:
@@ -234,16 +244,29 @@ class Audio:
 
         return self._custom.get(name) or sfx.RECIPES.get(name)
 
+    def _takes(self, name: str) -> list:
+        """The recordings of ``name``, unless a game has made one of the shared sounds its own."""
+        from . import recorded, sfx
+
+        return [] if name in self._custom and name in sfx.RECIPES else recorded.effects().get(name, [])
+
     def _variants(self, name: str) -> int:
         from . import sfx
 
+        takes = self._takes(name)
+        if takes:
+            return len(takes)
         return 1 if (name in sfx.NO_VARIANTS or name.startswith("note:")) else 3
 
     def _render(self, name: str, variant: int):
         """The take ``variant`` of ``name`` at its own pitch, cached."""
         key = (name, variant, 1.0)
         snd = self._sounds.get(key)
-        if snd is None:
+        takes = self._takes(name) if snd is None else []
+        if takes:
+            snd = pygame.mixer.Sound(str(takes[variant % len(takes)]))
+            self._store(key, snd)
+        elif snd is None:
             source = self._source(name)
             if source is None:
                 return None
@@ -325,6 +348,7 @@ class Audio:
             if snd is None:
                 return None
             ch = snd.play()
+            self.ducked = max(self.ducked, DUCK.get(name, 0.0) * min(1.0, volume))
             if ch is not None:
                 v = max(0.0, min(1.0, volume * self.sfx_volume))
                 if pan:
@@ -359,13 +383,17 @@ class Audio:
         """Render a looping sound now: ``make(rate)`` returns a float stereo array in -1..1 with no seam."""
         if self.enabled and key not in self._loop_sounds:
             try:
-                self._loop_sounds[key] = self.make_sound(make(self.rate))
+                from . import recorded
+
+                self._loop_sounds[key] = self.make_sound(recorded.loop(key, make, self.rate))
             except Exception:  # a broken loop only silences itself
                 self._loop_sounds[key] = None
 
     def prepare_loops(self, loops: dict) -> None:
         """Make looping sounds on a background thread, one after another; until its turn has come a loop stays silent
         instead of holding the game up. ``loops`` is {key: make}, as for ``warm_loop``."""
+        from . import recorded
+
         new = {k: make for k, make in loops.items() if k not in self._loop_sounds and k not in self._loop_making}
         if not self.enabled or not new or IS_WEB:           # without threads a loop is made when it is first heard
             return
@@ -375,7 +403,7 @@ class Audio:
         def work() -> None:
             for key, make in new.items():
                 try:
-                    making[key] = make(rate)
+                    making[key] = recorded.loop(key, make, rate)
                 except Exception:  # a broken loop only silences itself
                     making[key] = False
 
@@ -434,9 +462,10 @@ class Audio:
     def play_music(self, name: str | None) -> None:
         if not self.enabled or name == self._music_name:
             return
-        from . import music
+        from . import music, recorded
 
         self._music_name = name
+        self.intensity = 0.0
         old = self._music
         self._music = None
         if old is not None:
@@ -445,7 +474,7 @@ class Audio:
                 self._fading.append(old)
             else:
                 self.halt(old.channel)
-        if name is None or name not in music.SONGS:
+        if name is None or (name not in music.SONGS and name not in recorded.SONGS):
             return
         busy = {id(m.channel) for m in self._fading}
         free = [c for c in self._music_channels if id(c) not in busy]
@@ -463,6 +492,7 @@ class Audio:
         if not self.enabled:
             return
         self._update_loops()
+        self.ducked = max(0.0, self.ducked - dt / DUCK_SECONDS)
         try:
             self._fading = [m for m in self._fading if m.update(dt)]
             if self._music is not None:
