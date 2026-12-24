@@ -128,11 +128,12 @@ class Stager:
     def begin(self, mode: str = "Courses", cleared: int = 7) -> None:
         """A game with the first ``cleared`` courses done."""
         self.fps = None
-        stars, over = (3, 2, 3, 1, 2, 3, 2, 3, 1, 2, 3), (0.42, 0.55, 0.61, 0.7, 0.58, 0.4, 0.64, 0.6, 0.8, 0.5, 0.45)
+        stars, over = (3, 2, 3, 1, 2, 3, 2, 3, 1, 2, 3), (0.72, 0.95, 0.81, 1.4, 0.98, 0.8, 0.94, 0.9, 1.6, 0.96, 0.85)       # of what the second star allows
         from arcadium.games.marble_tilt.levels import COURSES
 
         data = self.app.storage.game_data("marble_tilt")
-        data["courses"] = {str(i): {"stars": stars[i], "time": round(COURSES[i].time_limit * over[i], 2), "score": 500} for i in range(cleared)}
+        data.clear()                                        # nothing left from the last picture, such as hints that have been seen
+        data["courses"] = {str(i): {"stars": stars[i], "time": round((COURSES[i].time_limit - COURSES[i].star) * over[i], 2), "score": 500} for i in range(cleared)}
         data["last"] = min(cleared, 11)
         self.app.launch(self.info, mode)
         self.g = self.app.current_game
@@ -259,7 +260,7 @@ class Stager:
         self.open(2, 0.64, got=1)
         g = self.g
         g.marble.grace = 0.0
-        self.put(6.9, 5.4, 2.4, 0.1, (0.8, 0.1))
+        self.put(7.9, 5.4, 2.4, 0.1, (0.8, 0.1))
         self.until(lambda: g.phase == "fall", (1.0, 0.1))
         self.run(0.2)
         self.shown()
@@ -310,13 +311,13 @@ class Stager:
 
     def low(self) -> None:
         """Seconds left, in the snail shell."""
-        self.open(9, 7.6 / 80, got=4)
+        self.open(9, 7.6 / 75, got=4)
         self.put(15.4, 7.9, 0.2, -4.6, (0.0, -0.9))
         self.run(0.32, (0.0, -0.9))
         self.shown()
 
     def home(self) -> None:
-        self.open(4, 0.44, got=5)
+        self.open(4, 0.72, got=5)
         g = self.g
         ex, ez = g.course.exit
         self.put(ex - 0.8, ez + 0.4, 3.0, 0.2, (0.8, 0.0))
@@ -336,7 +337,7 @@ class Stager:
         self.shown()
 
     def results(self) -> None:
-        self.open(4, 0.44, got=5)
+        self.open(4, 0.72, got=5)
         g = self.g
         ex, ez = g.course.exit
         self.put(ex - 0.8, ez + 0.4, 3.0, 0.2, (0.8, 0.0))
@@ -447,7 +448,7 @@ class Stager:
         self.closer(4.4, 6.8)
 
     def rattle(self) -> None:
-        self.open(4, 0.44, got=5)
+        self.open(4, 0.72, got=5)
         g = self.g
         ex, ez = g.course.exit
         self.put(ex - 0.8, ez + 0.4, 3.0, 0.2, (0.8, 0.0))
@@ -505,7 +506,7 @@ class Stager:
     def ui_flying(self) -> None:
         self.open(1, 0.72, got=1)
         g = self.g
-        g._prog()["1"] = {"stars": 2, "time": 19.0, "score": 100}
+        g._prog()["1"] = {"stars": 2, "time": 17.0, "score": 100}
         cell = min(g.marble.gems, key=lambda c: abs(c[0] - 11))
         self.put(cell[0] + 0.5 - 0.95, cell[1] + 0.5, 3.6, 0.0, (0.7, 0.0))
         self.until(lambda: cell not in g.marble.gems, (0.9, 0.0))
@@ -517,16 +518,18 @@ class Stager:
 
     def ui_starless(self) -> None:
         """The hand has just passed the star."""
-        self.open(4, 0.355, got=3)
+        self.open(4, got=3)
+        self.g.time_left = self.g.star + 0.3
         self.put(9.0, 4.4, 3.0, 0.2, (0.6, 0.1))
         self.until(lambda: not self.g.in_time, (0.3, 0.0))
         self.run(0.26, (0.3, 0.0))
         self.shown()
 
     def ui_hint(self) -> None:
-        self.open(8, 0.31, got=2)
+        self.open(8, got=2)
         g = self.g
-        g._prog()["8"] = {"stars": 2, "time": 31.0, "score": 100}
+        g.time_left = g.star - 6.0
+        g._prog()["8"] = {"stars": 2, "time": 14.0, "score": 100}
         self.put(9.6, 6.0, 1.0, 0.3)
         g.in_time = g.view.hud.mark_on = False
         g.view.hud.tip_wait = 0.0
@@ -538,7 +541,7 @@ class Stager:
 
     def ui_full(self) -> None:
         """Every gem is in, and the third star with them."""
-        self.open(6, 0.66, got=7)
+        self.open(6, 0.78, got=7)
         g = self.g
         cell = next(iter(g.marble.gems))
         self.put(cell[0] + 0.5 - 0.7, cell[1] + 0.5, 3.0, 0.0, (0.7, 0.0))
@@ -555,13 +558,13 @@ class Stager:
         self.shown()
 
     def ui_three(self) -> None:
-        self.won(4, 0.44, 4, best=36.4)
+        self.won(4, 0.72, 4, best=20.8)
 
     def ui_two(self) -> None:
-        self.won(9, 0.5, 6, falls=1, best=38.0)
+        self.won(9, 0.78, 6, falls=1, best=15.2)
 
     def ui_one(self) -> None:
-        self.won(7, 0.3, 6, falls=2, seconds=1.5)
+        self.won(7, 0.78, 6, falls=2, seconds=1.5)
 
     def ui_late(self) -> None:
         """The clock ran out most of the way there."""

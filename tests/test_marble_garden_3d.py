@@ -16,7 +16,7 @@ from arcadium.games.marble_tilt import art3d, effects3d, hud3d, menu3d, view3d
 from arcadium.games.marble_tilt import game as mg
 from arcadium.games.marble_tilt import surfaces3d as sf
 from arcadium.games.marble_tilt.levels import COURSES
-from arcadium.games.marble_tilt.physics import R, Marble, centre, touching
+from arcadium.games.marble_tilt.physics import GEM_BONUS, R, Marble, centre, touching
 
 from .conftest import close_engine
 
@@ -90,14 +90,14 @@ class Pilot:
 
 @pytest.mark.parametrize("i", range(len(COURSES)))
 def test_every_course_can_be_finished_with_every_gem(i):
-    """Three stars are there to be had: all gems in one go, without a fall, with more than a third of the time left."""
+    """A careful player who never falls gets every gem home with half of the time left."""
     c = COURSES[i]
     mb, pilot, t = Marble(c), Pilot(c), 0.0
     while mb.state != "won" and t < c.time_limit:
         assert not [e for e in mb.step(1 / 60, pilot.lean(mb)) if e[0] == "fall"]
         t += 1 / 60
     assert mb.state == "won" and not mb.gems
-    assert mg.stars_for(c.time_limit - t, c.time_limit, mb.collected, len(c.gems)) == 3
+    assert c.time_limit - t + mb.collected * GEM_BONUS > c.time_limit / 2
 
 
 # ---------------------------------------------------------------- the classic window
@@ -675,7 +675,7 @@ def test_the_hud_says_what_the_classic_one_does(engine, monkeypatch):
 
     _until(engine, lambda: g.phase == "ready" and g.drop_y == 0)
     engine.step(40)
-    now("COURSE 8   ·   ORCHARD", "Checkpoint Run", "Not cleared yet", "0 OF 6 GEMS", "Reach the cup", "22.8 s left", "All 6 gems", "The clock starts when you tilt",
+    now("COURSE 8   ·   ORCHARD", "Checkpoint Run", "Not cleared yet", "0 OF 6 GEMS", "Reach the cup", "56 s left", "All 6 gems", "The clock starts when you tilt",
         "Fall after this, and you start here")
     for device, words in (("keyboard", ("Arrows", "WASD", "L", "R")), ("touch", ("Drag", "Tilt: further leans more")), ("gamepad", ("Left stick", "Y", "View"))):
         g.input.last_device = device
@@ -684,7 +684,7 @@ def test_the_hud_says_what_the_classic_one_does(engine, monkeypatch):
     g.phase = "run"
     _put(g, *centre(g.course.gems[0]))
     engine.step(1)
-    now("+1.5 s")
+    now("+1 s")
     engine.step(20, 1 / 20)
     now("1 OF 6 GEMS")
     _put(g, *centre(g.course.flags[0]))

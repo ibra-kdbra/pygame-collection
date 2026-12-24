@@ -47,7 +47,7 @@ reworked; confirmed bugs in the others were fixed (see the notes below).
 | Pair Up | 21 | 4 | 3 | 4 | 4 | 4 | 2 | |
 | Gem Cascade | 21 | 4 | 2 | 4 | 4 | 4 | 3 | |
 | Hand Duel | 21 | 4 | 3 | 4 | 4 | 4 | 2 | Bug fixed |
-| Marble Garden | 21 | 4 | 2 | 4 | 4 | 4 | 3 | |
+| Marble Garden | 21 | 4 | 2 | 4 | 4 | 4 | 3 | Rebalanced |
 | Astro Drift | 21 | 4 | 3 | 4 | 4 | 3 | 3 | Clarified |
 | Circuit Siege | 21 | 4 | 2 | 4 | 4 | 4 | 3 | Rebalanced |
 | Pulse Runner | 22 | 4 | 4 | 4 | 4 | 3 | 3 | |
@@ -304,7 +304,6 @@ Findings not acted on yet, kept so they are not lost:
 - **Key Rush:** speed caps at tile 93 in Classic; only five songs and lanes ignore the melody.
 - **Pair Up:** no pressure (no move limit), and the score ignores moves.
 - **Gem Cascade:** levels only add time; a random-swap bot matches a greedy one.
-- **Marble Garden:** time limits are 3-8x what a path-following bot needs, so stars are nearly guaranteed.
 - **Pulse Runner:** level 1's timing window is tight for a first level, and the game opens on a level list.
 - **Hex Pulse:** the player triangle is hard to find on the dim start screen.
 - **Rush Hour:** holding a lane key repeats and can sweep several lanes.

@@ -23,7 +23,7 @@ HOLE_PULL = 0.62
 EXIT_R = 0.3
 GEM_R = 0.46
 FALL_PENALTY = 4.0
-GEM_BONUS = 1.5
+GEM_BONUS = 1.0
 STEP = 1 / 180
 
 DIRS = {"^": (0, -1), "v": (0, 1), "<": (-1, 0), ">": (1, 0)}
@@ -52,9 +52,9 @@ class Bumper:
 
 
 class Course:
-    """A parsed course: walls, holes, ramps, pads, gems, checkpoints, bumpers and the time limit."""
+    """A parsed course: walls, holes, ramps, pads, gems, checkpoints, bumpers, the time limit and what the second star asks for."""
 
-    def __init__(self, name, grid, time_limit, bumpers=(), world=0):
+    def __init__(self, name, grid, time_limit, bumpers=(), world=0, star=0.0):
         rows = textwrap.dedent(grid).strip("\n").split("\n")
         self.name = name
         self.world = world
@@ -62,6 +62,7 @@ class Course:
         self.h = len(rows)
         self.w = max(len(r) for r in rows)
         self.time_limit = time_limit
+        self.star = star                            # the seconds that must be left for a second star
         self.walls: set = set()
         self.holes: set = set()
         self.ramps: dict = {}

@@ -28,7 +28,6 @@ PITCH = -1.0                       # looking down at about 57 degrees
 TILT_MAX = math.radians(10.0)
 CENTER = (WIDTH // 2, 408)
 NCOURSES = len(COURSES)
-STAR2_LEFT = 0.35                  # fraction of the limit that must remain for a second star
 DRAG_SCALE = 110.0                 # pixels of drag for full tilt
 STICK = (1146, 582)                # on-screen stick (touch)
 STICK_R = 70
@@ -64,25 +63,25 @@ def seconds(sec) -> str:
     return fmt_time(sec) + (" s" if sec < 60 else "")
 
 
-def stars_for(time_left, limit, got, total):
-    if time_left < limit * STAR2_LEFT:
+def in_time(time_left: float, star: float) -> bool:
+    """Whether there is still a second star to be had, going by what the clock shows."""
+    return round(time_left, 1) >= star
+
+
+def stars_for(time_left, star, got, total):
+    if not in_time(time_left, star):
         return 1
     return 3 if got >= total else 2
-
-
-def star_time(limit: float) -> float:
-    """The seconds that must be left for a second star, rounded up to what the clock can show."""
-    return math.ceil(limit * STAR2_LEFT * 10 - 1e-6) / 10
 
 
 def goals(c) -> tuple[str, str, str]:
     """What each of a course's stars is for."""
     n = len(c.gems)
-    return "Reach the cup", f"{star_time(c.time_limit):g} s left", f"All {n} gems" if n != 1 else "The gem"
+    return "Reach the cup", f"{c.star:g} s left", f"All {n} gems" if n != 1 else "The gem"
 
 
-def count(n: int, what: str) -> str:
-    return f"{n} {what}" + ("" if n == 1 else "s")
+def count(n: float, what: str) -> str:
+    return f"{n:g} {what}" + ("" if n == 1 else "s")
 
 
 def features(c) -> str:
@@ -158,6 +157,7 @@ class MarbleGarden(GameScene):
         self.ta_total_gems = 0
         self.done: dict | None = None       # how the course that was just finished went
         self.data.setdefault("courses", {})
+        self._convert_times()
         if host is not None:
             from .view3d import GardenView
 
@@ -342,6 +342,19 @@ class MarbleGarden(GameScene):
         e = self._prog().get(str(i))
         return e if isinstance(e, dict) else {}
 
+    def _convert_times(self) -> None:
+        """Best times from when a gem gave back 1.5 s are written as they would be now, so that they can be beaten."""
+        if self.data.get("gem") == GEM_BONUS:
+            return
+        self.data["gem"], more = GEM_BONUS, 1.5 - GEM_BONUS
+        for i, c in enumerate(COURSES):
+            if self._best_time(i) is not None:
+                self._entry(i)["time"] = round(self._best_time(i) + more * len(c.gems), 2)
+        total = self.app.storage.best(self.info.id, "Time Attack")
+        if total is not None:
+            self.app.storage.game(self.info.id)["best:Time Attack"] = total + int(more * 1000) * sum(len(c.gems) for c in COURSES)
+        self.save()
+
     def _stars(self, i):
         return int(self._entry(i).get("stars", 0))
 
@@ -405,6 +418,7 @@ class MarbleGarden(GameScene):
         self.board = self._board(i)
         self.marble = Marble(self.course)
         self.limit = float(self.course.time_limit)
+        self.star = float(self.course.star)
         self.time_left = self.limit
         self.total_gems = len(self.course.gems)
         self.falls = 0
@@ -676,12 +690,16 @@ class MarbleGarden(GameScene):
 
     def _star_watch(self):
         """The second star goes when the clock runs past its mark, and a gem can bring it back."""
-        now = self.time_left >= self.limit * STAR2_LEFT
+        now = in_time(self.time_left, self.star)
         if now != self.in_time:
             self.in_time = now
             if not self.ta:
                 self.hear("mt_star" if now else "mt_dim", 0.5 if now else 0.7)
                 self._tell("star", on=now)
+
+    def ta_total(self) -> float:
+        """Time Attack: the seconds so far, as the clock counts them. A gem takes one off and a fall adds four."""
+        return max(0.0, self.ta_ms / 1000.0 + (0.0 if self.phase == "next" else self.limit - self.time_left))
 
     # -- the end of a course
     def _award(self, was, now):
@@ -769,10 +787,10 @@ class MarbleGarden(GameScene):
             self._to_select()
 
     def _restart_course(self):
-        if self.over:
+        if self.over or (self.ta and self.time_left <= 0):      # a fall took the last seconds: that is the end of the run
             return
         if self.ta:
-            self.ta_ms += int(self.run_time * 1000)
+            self.ta_ms += int((self.run_time + self.falls * FALL_PENALTY) * 1000)       # what a fall cost is not given back
         self.hear("mt_back", 0.9)
         self.load_course(self.idx if not self.ta else self.ta_idx)
 
@@ -893,7 +911,7 @@ class MarbleGarden(GameScene):
         """The marble is home: what it was worth is saved there and then, whatever happens next."""
         i, got = self.idx, self.marble.collected
         used = max(0.5, self.limit - self.time_left)
-        stars = stars_for(self.time_left, self.limit, got, self.total_gems)
+        stars = stars_for(self.time_left, self.star, got, self.total_gems)
         before = self._best_time(i)
         self.done = dict(used=used, stars=stars, got=got, before=before, new_best=before is None or used < before, score=int(max(0.0, self.time_left) * 10) + got * 100)
         if self.ta:
@@ -918,7 +936,7 @@ class MarbleGarden(GameScene):
             return title, f"{by:.1f} s {'faster than ever before.' if d['new_best'] else 'behind your best.'}"
         if d["stars"] == 2:
             return "Nice roll", f"{count(n, 'more gem')} for the third star."
-        short = self.limit * STAR2_LEFT - self.time_left
+        short = self.star - self.time_left
         title = "Just in time" if self.time_left < 5 else "Home at last"
         if self.falls and self.falls * FALL_PENALTY >= short:
             return title, f"Without the {'fall' if self.falls == 1 else 'falls'}, that was {'two' if n else 'three'} stars."
@@ -933,7 +951,7 @@ class MarbleGarden(GameScene):
             return "So close", "The cup was just ahead."
         if self.falls * FALL_PENALTY >= max(8.0, 0.15 * self.limit):
             return "Time's up", f"{count(self.falls, 'fall')} took {self.falls * FALL_PENALTY:g} seconds. Lean less near the edges."
-        if n >= 2:
+        if n * GEM_BONUS >= 3:
             return "Time's up", f"The {n} gems left behind were worth {n * GEM_BONUS:g} seconds."
         return "Time's up", f"You were {round(way * 100)}% of the way to the cup."
 
@@ -964,7 +982,7 @@ class MarbleGarden(GameScene):
             self.result_label = "Courses cleared"
             self.game_over(f"{self.ta_idx}/{NCOURSES}", won=False, title=title, submit=False, subtitle=f"{self.course.name}: {tip[0].lower() + tip[1:]}",
                            stats=[("Out on course", self.ta_idx + 1), ("Gems", self.ta_gems + got), ("Falls", self.ta_falls + self.falls),
-                                  ("Time", seconds((self.ta_ms + self.run_time * 1000) / 1000.0))], delay=delay)
+                                  ("Time", seconds(self.ta_total()))], delay=delay)
             return
         self.result_label = "Stars in all"
         self.game_over(self._total_stars(), won=False, title=title, submit=False, subtitle=tip,
@@ -1203,7 +1221,7 @@ class MarbleGarden(GameScene):
         name, nsize = fit_vtext(self.course.name, 20, left.w - 32, min_size=12, weight=1.2)
         draw_vtext(surf, name, (left.x + 16, left.y + 38), nsize, theme.TEXT, weight=1.2)
         if self.ta:
-            tot = (self.ta_ms + self.run_time * 1000) / 1000.0
+            tot = self.ta_total()
             draw_text(surf, f"Total {fmt_time(tot)}", (left.x + 16, left.y + 74), 13, theme.TEXT_DIM, anchor="midleft")
         # timer, time bar and gems share one tile, top centre
         t = max(0.0, self.time_left)
@@ -1222,11 +1240,11 @@ class MarbleGarden(GameScene):
         frac = clamp(t / self.limit)
         bar = pygame.Rect(0, 0, 176, 6)
         bar.center = (WIDTH // 2, box.y + 70)
-        bc = theme.GREEN if frac > 0.5 else (theme.AMBER if frac > STAR2_LEFT * 0.6 else theme.RED)
+        bc = theme.RED if t <= 10 else theme.GREEN if self.ta or in_time(t, self.star) else theme.AMBER
         hud.bar(surf, bar, frac, color=bc)
-        # 2-star line on the bar
-        mark = bar.x + int(bar.w * STAR2_LEFT)
-        pygame.draw.line(surf, theme.TEXT, (mark, bar.y - 3), (mark, bar.bottom + 2), 2)
+        if not self.ta:                     # where the second star is lost
+            mark = bar.x + int(bar.w * self.star / self.limit)
+            pygame.draw.line(surf, theme.TEXT, (mark, bar.y - 3), (mark, bar.bottom + 2), 2)
         # gems
         n = self.total_gems
         got = self.marble.collected

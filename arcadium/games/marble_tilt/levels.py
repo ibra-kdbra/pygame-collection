@@ -1,14 +1,16 @@
 """The twelve garden courses.
 
 Grid legend: # hedge, o hole, * gem, c checkpoint, S start, X exit, ^ v < > one-way ramps,
-u d l r speed pads. Bumpers are (x, z, options) in cell units. Every course was cleared by a
-scripted run on the real physics well inside its limit.
+u d l r speed pads. Bumpers are (x, z, options) in cell units.
+
+The times are measured, not guessed (``tools/marble_garden_playtest.py``): the limit lets most beginners get home, and
+the second star asks for what an average player does on a run without a fall, a little more of it from course to course.
 """
 from .physics import Course
 WORLDS = ("Meadow", "Dusk", "Orchard", "Lantern", "Aurora")
-# (name, world, seconds, grid, bumpers)
+# (name, world, the time limit, the seconds left that a second star asks for, grid, bumpers)
 _RAW = [
-    ('First Lawn', 0, 30,
+    ('First Lawn', 0, 30, 18,
      """
 S...........
 ............
@@ -20,7 +22,7 @@ S...........
 ...........X
 """,
      []),
-    ('Hedge Bend', 0, 40,
+    ('Hedge Bend', 0, 40, 20,
      """
 S...#...........
 ....#......*.#..
@@ -33,20 +35,20 @@ S...#...........
 ......*..#.....X
 """,
      []),
-    ('Pond Hop', 0, 55,
+    ('Pond Hop', 0, 55, 38,
      """
-.....o.....o....
-..*..o....*o....
-.....o..o..o....
-.....o..o..o....
-S..o....o..o....
-...o....o..o.*..
-...o....o..o....
-...o...*o.......
-...o....o......X
+......o.....o...
+..*...o...*.o...
+......o.....o...
+......o..o..o...
+S.....o..o..o...
+...o.....o......
+...o.....o....*.
+...o..*..o......
+...o.....o.....X
 """,
      []),
-    ('Bumper Alley', 1, 50,
+    ('Bumper Alley', 1, 35, 20,
      """
 S..........#....
 ...........#....
@@ -59,7 +61,7 @@ S..........#....
 ......#........X
 """,
      [(4.5, 3.5, {}), (8.5, 2.5, {'axis': 'z', 'amp': 2.0, 'period': 3.4}), (13.5, 5.5, {'axis': 'x', 'amp': 1.5, 'period': 2.8}), (9.5, 7.5, {'axis': 'x', 'amp': 1.2, 'period': 2.2})]),
-    ('Slope Garden', 1, 55,
+    ('Slope Garden', 1, 55, 37,
      """
 S....>>>...*....
 .....>>>........
@@ -72,7 +74,7 @@ S....>>>...*....
 ....>>>........X
 """,
      []),
-    ('Speed Lane', 1, 55,
+    ('Speed Lane', 1, 60, 44,
      """
 S..r...r...o....
 ...r...r..*.....
@@ -85,7 +87,7 @@ S..r...r...o....
 ...r....r..o...X
 """,
      []),
-    ('Gem Orchard', 2, 60,
+    ('Gem Orchard', 2, 45, 31,
      """
 S.....*..........
 ........##.......
@@ -99,7 +101,7 @@ S.....*..........
 ..........o.....X
 """,
      []),
-    ('Checkpoint Run', 2, 65,
+    ('Checkpoint Run', 2, 65, 56,
      """
 S...oooooooooooooo
 ...coooooooooooooo
@@ -113,7 +115,7 @@ ooooooo.....c.oooo
 ooooooo...*...oooo
 """,
      []),
-    ('Pinball Lawn', 3, 60,
+    ('Pinball Lawn', 3, 40, 25,
      """
 S....#...........
 .....#..*.....*..
@@ -127,7 +129,7 @@ S....#...........
 ...........#....X
 """,
      [(8.5, 3.5, {'axis': 'z', 'amp': 2.5, 'period': 3.0}), (8.5, 7.5, {'axis': 'x', 'amp': 1.8, 'period': 3.4, 'phase': 1.5}), (3, 4, {}), (14, 5, {'axis': 'z', 'amp': 2.5, 'period': 2.6}), (13.5, 1.5, {'axis': 'x', 'amp': 1.5, 'period': 2.4})]),
-    ('Snail Shell', 3, 80,
+    ('Snail Shell', 3, 75, 57,
      """
 S....*......*....
 ##............o..
@@ -142,7 +144,7 @@ S....*......*....
 .................
 """,
      []),
-    ('Hedge Maze', 3, 70,
+    ('Hedge Maze', 3, 40, 26,
      """
 ###################
 #S.#......*......*#
@@ -156,7 +158,7 @@ S....*......*....
 ###################
 """,
      []),
-    ('Grand Finale', 4, 90,
+    ('Grand Finale', 4, 60, 48,
      """
 S.....#...r.......
 ......#...r..*....
@@ -172,4 +174,4 @@ S.....#...r.......
      [(14.5, 2.5, {'axis': 'x', 'amp': 2.0, 'period': 2.6}), (14.5, 7.5, {'axis': 'x', 'amp': 1.5, 'period': 3.0, 'phase': 1.2}), (16.5, 5.5, {'axis': 'z', 'amp': 1.0, 'period': 2.0})]),
 ]
 
-COURSES = [Course(n, g, t, b, w) for n, w, t, g, b in _RAW]
+COURSES = [Course(n, g, t, b, w, star) for n, w, t, star, g, b in _RAW]
