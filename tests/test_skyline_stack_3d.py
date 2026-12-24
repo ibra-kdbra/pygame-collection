@@ -109,7 +109,7 @@ def _open(app, mode="Classic", floors=0, seed=3, draw=False, calm=False):
         top, axis = g.floors[-1], rules.axis_of(n - 1)
         at = list(top.c)
         at[axis] += off
-        d = rules.drop(top.c, top.s, axis, at[axis], chain, g.zen)
+        d = rules.drop(top.c, top.s, axis, at[axis], chain, g.zen, len(g.floors) - 1)
         chain = chain + 1 if d.kind == "perfect" else 0
         g.floors.append(sg.Floor(d.centre, d.size, n, 0.0, dict(kind=d.kind, grew=d.grew, piece=d.share, at=tuple(at), of=tuple(top.s), drop=rules.HOVER, side=d.side, axis=axis)))
     if floors:
@@ -547,10 +547,14 @@ def test_the_hud_says_what_the_classic_one_does(engine, monkeypatch):
     spy.said.clear()
     engine.step(1)
     assert "1" in spy.words() and "FLOOR" in spy.words() and "Perfect" in spy.words()
-    _open(engine, "Zen", floors=21)
-    spy.said.clear()
-    engine.step(1)
-    assert {"21", "21 of 50", "Zen"} <= set(spy.words()) and all(look.name in spy.words() for look in art3d.LOOKS.values())
+    for record, words in ((None, "21 of 50"), (40, "12 perfect, best 40"), (11, "12 perfect, new best")):
+        engine.storage.game_data("skyline_stack")["zen_perfect"] = record
+        g = _open(engine, "Zen", floors=21)
+        g.perfects = 12
+        spy.said.clear()
+        engine.step(1)
+        assert {"21", words, "Zen"} <= set(spy.words()) and all(look.name in spy.words() for look in art3d.LOOKS.values())
+    del engine.storage.game_data("skyline_stack")["zen_perfect"]
 
 
 def test_a_new_height_is_announced_once(engine, monkeypatch):

@@ -444,8 +444,10 @@ class Hud:
         g = self.game
         name = self.mode
         best = "Today's best" if g.daily else "Best"
+        ahead = g.beaten
         if g.zen:
-            low = f"{g.score} of {rules.ZEN_FLOORS}"
+            ahead = bool(g.record) and g.perfects > g.record
+            low = (f"{g.perfects} perfect, " + ("new best" if ahead else f"best {g.record}")) if g.record else f"{g.score} of {rules.ZEN_FLOORS}"
         else:
             low = "New best" if g.beaten else f"{best} {g.before}" if g.before else "Nothing to beat yet"
         room = 238.0 if self.narrow else 340.0
@@ -458,7 +460,7 @@ class Hud:
             self.icons.draw(c, "flag", x + 32, y + 73, 21, kit.alpha(GOLD, a))
         elif mark:                                                                # as it is on the shaft
             c.line(x + 24, y + 73, x + 32, y + 73, 4, kit.alpha(kit.TEXT, a))
-        c.text(low, x + 22 + mark, y + 73, 20, kit.alpha(GOLD if g.beaten else SOFT, a), weight="semibold", anchor="middle")
+        c.text(low, x + 22 + mark, y + 73, 20, kit.alpha(GOLD if ahead else SOFT, a), weight="semibold", anchor="middle")
 
     # -- the way up
     def _climb(self, c, left: float, a: float) -> None:
@@ -642,7 +644,7 @@ class Hud:
     def _goal(self) -> str:
         g = self.game
         if g.zen:
-            return f"{rules.ZEN_FLOORS} floors to the top. A miss costs nothing."
+            return f"{rules.ZEN_FLOORS} floors to the top, and {count(g.record, 'perfect landing')} to beat" if g.record else f"{rules.ZEN_FLOORS} floors to the top. A miss costs nothing."
         if g.daily:
             return f"{g.before} floors to beat today" if g.before else "Today everybody gets the same slabs"
         if not g.before:

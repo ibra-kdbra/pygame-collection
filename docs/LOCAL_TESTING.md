@@ -201,8 +201,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 ### 4.3 Games inside the engine window (C)
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
-  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden (the finished remakes);
-  - Skyline Stack (being remade; D37 to D39);
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack (the finished remakes);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -544,6 +543,13 @@ the monitor's refresh rate. Report any game that does not.
   - **Reduced motion:** with it on, nothing in the HUD should roll, slide or bounce.
   - **The new sound:** listen for it when you pass your best. Does it fit the music?
   - **Launcher:** find Skyline Stack and look at its card and the backdrop.
+- **D40** Skyline Stack's new numbers, which only made-up players have tried. Play ten runs of Classic and two of Zen, and say:
+  - **How high:** write down the floors of each run. Made-up beginners get about 24, average players 50, and experts 128, in about a minute (experts 1:45).
+  - **Late or early:** did your cuts fall mostly on the far side? Did the tip at the end say so, and did it help?
+  - **From floor 36 on,** if you get there: does the slab getting faster feel fair? Above floor 46 floors grow back less and less. Did you notice, and did it annoy you?
+  - **Letting go:** does the floor fall from exactly where you saw it? If you can, try it at 30 pictures a second too, or in a window on a slow computer.
+  - **Pausing:** pause in the middle of a swing and go on. The slab should come in again, from the same side. Does that feel right, or odd?
+  - **Zen:** is the most perfect landings worth playing for?
 
 ### 4.6 Automated tests (U)
 

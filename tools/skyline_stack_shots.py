@@ -120,7 +120,7 @@ class Stager:
             del saved[key]
         if best is not None:
             self.app.storage.submit("skyline_stack", best, mode)
-        for told in ("tips", "shown"):
+        for told in ("tips", "shown", "zen_perfect"):
             self.app.storage.game_data("skyline_stack").pop(told, None)
         self.app.launch(self.info, mode, daily=daily)
         g = self.g = self.app.current_game
@@ -138,7 +138,7 @@ class Stager:
             at[axis] += 0.0 if rng.random() < skill else rng.choice((-1, 1)) * rng.uniform(0.15, 0.5)
             if n == worst:
                 at[axis] = top.c[axis] + 0.42 * top.s[axis]
-            d = rules.drop(top.c, top.s, axis, at[axis], chain, g.zen)
+            d = rules.drop(top.c, top.s, axis, at[axis], chain, g.zen, len(g.floors) - 1)
             chain = chain + 1 if d.kind == "perfect" else 0
             g.perfects, g.best_combo, g.grown = g.perfects + (d.kind == "perfect"), max(g.best_combo, chain), g.grown + d.grew
             info = {"kind": d.kind, "grew": d.grew, "piece": d.share, "at": tuple(at), "of": tuple(top.s), "drop": rules.HOVER, "side": d.side, "axis": axis, "chain": chain}

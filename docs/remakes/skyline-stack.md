@@ -1,7 +1,7 @@
 # Skyline Stack remake
 
-**Phase 4 (Interface) is ready for review** (see [below](#phase-4-interface)). Phases 1
-(Direction), 2 (Rebuild) and 3 (Feel) are approved. This is the eighth remake on the Arcadium engine, after
+**Phase 5 (Playtest), the last one, is ready for review** (see [below](#phase-5-playtest)).
+Phases 1 (Direction), 2 (Rebuild), 3 (Feel) and 4 (Interface) are approved. This is the eighth remake on the Arcadium engine, after
 [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md) and
@@ -271,8 +271,8 @@ New tests, in `tests/test_skyline_stack_3d.py`:
 - **Interface** (done, see [below](#phase-4-interface)): the final design and motion of the
   HUD, the start and end panels, a way to skip the view of the whole tower, and the launcher
   cover.
-- **Playtest:** how fast the slabs should get, and how far from the middle still counts as
-  perfect.
+- **Playtest** (done, see [below](#phase-5-playtest)): how fast the slabs should get, and how
+  far from the middle still counts as perfect.
 
 ## Phase 3: Feel
 
@@ -448,8 +448,7 @@ A panel beside it counts the floors with the light, then gives the run a title a
 | As high as your best | Level with your best | One more floor would have beaten it. |
 | Up to 3 floors below it | So close | 2 more floors to reach your best. |
 | The first slab missed | Straight past | The shade on the roof shows what will stay. |
-| All 50 floors of Zen | Skyline complete | 45 perfect landings and 2 misses. |
-| All 50 without a miss | Skyline complete | 50 floors, and not one miss. |
+| All 50 floors of Zen | Skyline complete | 45 perfect landings and 2 misses. (Since [phase 5](#phase-5-playtest) it is compared with your best.) |
 | Any other run | Off the ground, Among the rooftops, Up in the clouds, Above the clouds or At the edge of space | The first of the tips below that fits |
 
 1. 2 floors short of the clouds.
@@ -521,3 +520,118 @@ New tests are in `tests/test_skyline_stack_interface.py`.
 
 LOCAL_TESTING.md lists what to check. `python tools/skyline_stack_shots.py --interface`
 makes the pictures above.
+
+## Phase 5: Playtest
+
+![How high towers get before and after, by how exactly a hand can time it: before, the three steadiest had no end in sight, now they end at 388, 207 and 135 floors, and from 25 milliseconds on nothing changes. First goes on a slow computer: an average player gets 45 floors instead of 41, a beginner 22 instead of 18. Below, the end of a run of 128 floors, a tip for somebody who keeps letting go late, and Zen finished with more perfect landings than ever](media/skyline-stack-playtest.jpg)
+
+### How it was measured
+
+`tools/skyline_stack_playtest.py` plays the game's own rules, one drop at a time, on every
+core, in a quarter of a minute. It also plays 48 of its towers again in the game itself, frame
+by frame, and all of them come out the same. The full tables are in
+[skyline-stack-playtest.md](skyline-stack-playtest.md).
+
+Three made-up players press when the slab looks right to them:
+
+| Player | A press is off by about | Used to the delay of the picture | Learns from a late cut | Waits for another pass |
+|---|---|---|---|---|
+| Expert | 12 ms | mostly | quickly | hardly ever |
+| Average | 25 ms | a little | in time | 1 time in 10 |
+| Beginner | 50 ms | not at all | slowly | 1 time in 4 |
+
+Every picture is a little old by the time it is seen: it is worked out, sent to the screen and
+shown, and the press waits for the next frame. The players press as if it were not. They see on
+which side their cut falls, and allow for it a little more each time.
+
+How steady a hand can be is an assumption, so the tables also go through the whole range, from
+5 to 80 milliseconds.
+
+### What it found, and what changed
+
+Everything here changed in both windows.
+
+1. **A very steady hand never came to an end.** The slab stopped getting faster at floor 36,
+   while floors went on growing back. In 6 goes of 10 the expert reached 400 floors, where the
+   tool stops. The best score then measured patience.
+   - **Change:** after floor 36 the slab goes on getting faster, slowly, up to floor 139. Above
+     the edge of space floors grow back less and less, down to a fifth.
+   - **Result:** the expert's run in the middle ends at 128 floors, after 1 minute 45. A hand
+     that is off by only 5 ms gets to about 390 floors, and one that is off by 4 ms to about
+     700. Below that a run still has no end, but we assume that no hand is that steady. For
+     average players and beginners nothing changes: up to floor 36 every number is what it was.
+2. **A slab fell from where nobody had seen it.** The game moved it on by one more picture
+   before letting it go. On a first go, 73 of a beginner's 100 cuts were on the far side.
+   - **Change:** it falls from exactly where the last picture showed it.
+   - **Result:** 64 of 100. Players learn to allow for a delay, so on a fast computer it is
+     worth a single floor, and only at first. On one that draws 30 pictures a second, a
+     beginner's first tower has 22 floors instead of 18, and an average player's 45 instead of 41.
+3. **Whoever kept letting go late was never told.** The side a cut falls on shows it, if you know
+   to look.
+   - **Change:** when far more cuts were late than early, or the other way round, the end of
+     the run says so: "Most cuts were late: let go a little sooner."
+4. **A pause was a free look.** The slab hung still behind the pause menu, and could be dropped
+   the moment you came back. Pausing until it hung right made every landing perfect.
+   - **Change:** after a pause the slab comes in again, from the side it came from, the very
+     first one too. The daily challenge still has the same slabs for everybody.
+5. **Zen had nothing to beat.** Everybody reaches floor 50 on the first go, and hardly anybody
+   misses. The best was 50 for good.
+   - **Change:** Zen remembers your most perfect landings. They stand beside the count as you
+     play, and the end compares: "45 perfect landings, 5 more than ever."
+
+Four things are as they should be:
+
+- **How near the middle counts as perfect** stays. It is what tells players apart: an average
+  player lands 46 of 100 perfect, a beginner 28, an expert 62. A little wider (0.18
+  instead of 0.14) gives the average player 57 floors instead of 50 and hardly helps the
+  beginner.
+- **Losing is gradual.** About nine runs of ten end on a tower that had become thin.
+  Only 1 or 2 of 100 end with one bad press on a tower that was still wide.
+- **The five heights come at a good pace.** A beginner is among the rooftops and up in the
+  clouds on the first go, above them after about five, and hardly ever at the edge of space. An
+  average player sees all five within a minute or two.
+- **Zen takes one to two minutes,** and nobody is shut out of the view from the top.
+
+### How far players get
+
+Floors in the run in the middle, before and after:
+
+| | Expert | Average | Beginner |
+|---|---|---|---|
+| First go | 400 or more → 127 | 47 → 48 | 22 → 23 |
+| After twenty goes | 400 or more → 128 | 50 → 50 | 24 → 24 |
+| Seconds, after twenty goes | no end → 105 | 60 → 60 | 48 → 49 |
+| First go at 30 pictures a second | 170 → 104 | 41 → 45 | 18 → 22 |
+
+- **Best towers you have stay,** also those that would be hard to build today.
+- **Not modelled:** getting tired, being distracted by the view, and how hard it is to judge
+  the middle on a very thin tower. Real runs may end sooner.
+
+### Found in review
+
+An independent review of the code found these, all fixed:
+
+- a second tap in a hurry, right after a pause, let the slab go beside the tower and ended the
+  run. It now has to come in first, as after a drop;
+- the very first slab could still be paused over the middle;
+- Zen's sign went on showing the old best after it had been passed;
+- in the measurements, players who were used to the old delay were taken to be used to the new
+  one, and the hands of a given steadiness also had an unsteady eye. Both versions were
+  measured again.
+
+### Frame cost
+
+Nothing changed. On the development machine Python's share of the 3D scene is 1 to 5 ms a
+frame, with the same number of draws as before this phase, and the interface takes half a
+millisecond while you play and up to 2 when a run is over. At 60 fps a frame has 16.7 ms. The
+development machine has no GPU, so 60 fps still has to be confirmed on real hardware.
+
+### Status against the Rebuild criteria
+
+| Criterion | Status |
+|---|---|
+| Classic, Zen and the daily challenge playable end to end on the engine, with trophies and saves | Done; covered by tests, and the rules played through by the made-up players |
+| The five heights look like their mood-board frames | Done |
+| Same rules and numbers | Done, with measured changes in both windows: the list above |
+| The floor in the air, its shade and the roof's edge can be told apart at every height | Done; measured in the [Rebuild phase](#clear-at-a-glance) |
+| 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D36 to D40 |
