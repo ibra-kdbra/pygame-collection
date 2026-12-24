@@ -117,11 +117,14 @@ export ARCADIUM_SAVE_DIR="$PWD/test-save"
 | Run Arcadium (engine window, the default) | `arcadium` or `python -m arcadium` |
 | Run the classic window, to compare | `arcadium --classic` |
 | Open one game directly | `arcadium --game neon_highway` (ids: `arcadium --list`) |
-| Print frame rate and timings every 4 s | set `ARCADIUM_STATS=1`, then run `arcadium` |
+| Print frame rate and timings every 4 s | set `ARCADIUM_STATS=1`, then run `python -m arcadium` from a terminal |
 | 2D engine demo | `python tools/demos/lit_room.py` |
 | 3D engine demo | `python tools/demos/pbr_scene.py` |
 | Automatic tour of all games | `python tools/engine_tour.py` (see 4.4) |
 | Automated tests | `python -m pytest -q -p no:cacheprovider` (about 15 minutes) |
+
+On Windows, plain `arcadium` starts without a console, so nothing it prints can be
+seen. Use `python -m arcadium` whenever a test asks for printed output.
 
 In the app: F11 fullscreen, F12 screenshot (saved in the `screenshots` folder
 inside the save folder), F3 frame-rate counter. In the demos: F3 stats overlay,
@@ -133,7 +136,7 @@ Give every result a test id (A1, B4, ...) so findings can be matched up.
 
 ### 4.1 Window and start-up (A)
 
-- **A1** `arcadium` prints `Engine on: <your GPU> / <OpenGL version>` in the console and opens a 16:9 window filling most of the screen, with the Arcadium icon.
+- **A1** `python -m arcadium`, run from a terminal, prints `Engine on: <your GPU> / <OpenGL version>` there and opens a 16:9 window filling most of the screen, with the Arcadium icon.
 - **A2** The intro plays, then the new launcher appears. It looks like `docs/media/engine/launcher.jpg`: sharp text, no jagged edges, no banding in the background gradients.
 - **A3** Resize the window by dragging its edge. The launcher reflows smoothly; nothing stretches or goes black.
 - **A4** F11 enters and leaves fullscreen. Do it in the launcher and inside a game. The picture stays correct and the mouse still lines up.
@@ -550,6 +553,13 @@ the monitor's refresh rate. Report any game that does not.
   - **Letting go:** does the floor fall from exactly where you saw it? If you can, try it at 30 pictures a second too, or in a window on a slow computer.
   - **Pausing:** pause in the middle of a swing and go on. The slab should come in again, from the same side. Does that feel right, or odd?
   - **Zen:** is the most perfect landings worth playing for?
+- **D41** `python tools/demos/tumble_block_target.py`: the Tumble Block target scene. Compare with `docs/remakes/media/tumble-block-target.jpg`, play a few levels (N opens the next one), look at each of the four places (1 to 4), and note the frame rate at 1080p in each. Meadow and Dusk should be the slowest. Also try `--look cast`, `--look bridge` and `--look twins`:
+  - **Reading it:** can you tell at once where the floor ends, from all four sides (Q and E)? Name the level and the side if not.
+  - **What floors do:** before you roll onto them, say what you expect of a round plate, a square plate, cracked clay and the violet ring. Which one was a surprise?
+  - **Bridges:** in `--look bridge`, can you see that something waits below, and which plate brings it up?
+  - **Split in two:** in `--look twins`, do you know which cube you are moving?
+  - **The lakes:** does anything out on the water pull your eye from the path? Lanterns, crystals and the lights in the ice are the ones to watch.
+  - **Sharpness:** leaves, grass, carved lines and the threads of light in Neon should stand still while the view turns, with no shimmer or crawling.
 
 ### 4.6 Automated tests (U)
 

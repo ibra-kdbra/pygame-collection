@@ -1,8 +1,8 @@
 # Skyline Stack remake
 
-**Phase 5 (Playtest), the last one, is ready for review** (see [below](#phase-5-playtest)).
-Phases 1 (Direction), 2 (Rebuild), 3 (Feel) and 4 (Interface) are approved. This is the eighth remake on the Arcadium engine, after
-[Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
+**All five phases (Direction, Rebuild, Feel, Interface, Playtest) are approved**
+(see [Playtest](#phase-5-playtest) at the end). This is the eighth remake on the Arcadium
+engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md) and
 [Marble Garden](marble-garden.md). See [ENGINE.md](../ENGINE.md) for how every remake runs.

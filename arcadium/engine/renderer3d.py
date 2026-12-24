@@ -1107,7 +1107,7 @@ class Renderer3D:
         if self.ssao:
             self._ssao_pass()
         # 3. the scene mirrored in the reflection plane, for wet roads and polished floors
-        mirrors = self.reflection_plane is not None and any(it.material.planar_reflection > 0 for it in opaque)
+        mirrors = self.reflection_plane is not None and any(it.material.planar_reflection > 0 for it in visible)
         self._mirror_on = False
         if mirrors:
             self._reflection_pass(view, proj, cascades)

@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden and Skyline Stack, then the rest. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the rest. |
 
 ## Why a new engine
 
@@ -465,6 +465,12 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_skyline_stack_playtest.py`. After changing a number in `rules.py`, run the tool again.
 
   **Skyline Stack is the eighth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Tumble Block, phase 1 (Direction)**: [remakes/tumble-block.md](remakes/tumble-block.md).
+  - A target frame you can play with the game's own rules, any of the 24 levels in any of the four places, a line-up of the block and every floor that does something, and a mood board, rendered by the engine (`tools/demos/tumble_block_target.py`, `tools/demos/tumble_block_moodboard.py`).
+  - Art made in code, in `games/block_roll/`: pillars, floors, plates, bridges, the goal and the block (`temple3d.py`), the lakes and what grows and drifts there (`lake3d.py`), the pictures on all of it (`surfaces3d.py`), and the four places, their light and the camera (`art3d.py`).
+  - New in the engine: see-through water can mirror the scene (`Material.planar_reflection` with `alpha_mode="blend"`). With a `soft` of a few metres it is clear at the shore and thickens with its depth.
+
+  Tests: `tests/test_tumble_block_art.py`, `tests/test_engine_3d.py`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

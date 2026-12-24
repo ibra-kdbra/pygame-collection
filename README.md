@@ -83,6 +83,10 @@ finished tower shows how it went, floor by floor. Try it with
 `arcadium --game skyline_stack`. How it was made:
 [docs/remakes/skyline-stack.md](docs/remakes/skyline-stack.md).
 
+**Tumble Block** is next, and the last of the 3D games: a block of amber in a golden case, rolled
+along the tops of old pillars that stand in four lakes. Its direction is ready, with a target
+scene you can play: [docs/remakes/tumble-block.md](docs/remakes/tumble-block.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.
