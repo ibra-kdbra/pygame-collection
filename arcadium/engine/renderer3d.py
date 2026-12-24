@@ -14,7 +14,8 @@ Each frame:
      lights, plus image-based light from the environment (pre-filtered
      reflections, spherical-harmonic diffuse), occlusion, emissive light and
      height fog;
-   * the sky, then see-through surfaces sorted back to front;
+   * the sky, then see-through surfaces sorted back to front, with the finished
+     solid scene bent through those that are clear bodies (``Material.refraction``);
    * with ``dust``, the light of every lamp hanging in the air.
 
 Up to four point lights can cast shadows (``PointLight.shadows``), all round
@@ -225,6 +226,11 @@ uniform vec4 mparams;      // metallic, roughness, normal scale, occlusion stren
 uniform vec4 mflags;         // alpha cutoff, alpha mode (2 blend, 3 add), double sided, single layer
 uniform vec4 rim;            // a glow along the silhouette: linear colour, how tightly it hugs the edge
 uniform vec2 uv_scale;
+uniform vec2 uv_shift;
+uniform vec3 glass;          // a clear body: index of refraction (0: not one), its width, mip levels of what is behind
+uniform float translucency;  // light coming through a thin thing from its other side
+uniform sampler2D behind_tex;        // the solid scene and the sky, for seeing through clear bodies
+uniform sampler2D behind_depth;
 out vec4 out_color;
 
 float d_ggx(float ndh, float a) {
@@ -320,9 +326,66 @@ float lamp_seen(int slot, vec3 lamp, vec3 world, vec3 ng, float far, float size)
     return lit / 16.0;
 }
 
+// where a point is in the picture (uv, distance in front of the eye)
+vec3 in_picture(vec3 p) {
+    vec4 q = view_proj * vec4(p, 1.0);
+    return vec3(q.xy / max(q.w, 1e-4) * 0.5 + 0.5, q.w);
+}
+
+float eye_distance(float d) {
+    float z = d * 2.0 - 1.0;
+    return proj[3][2] / (z + proj[2][2]);
+}
+
+// follows a ray through the picture until it goes behind something solid; w: 1 if it did
+vec4 follow(vec3 from, vec3 dir, float reach, int steps, float lod) {
+    float before = 0.0;
+    for (int i = 1; i <= steps; i++) {
+        float t = reach * float(i) / float(steps);
+        vec3 q = in_picture(from + dir * t);
+        if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 || q.z < 0.0) break;
+        float under = q.z - eye_distance(textureLod(behind_depth, q.xy, 0.0).r);
+        if (under > 0.0 && under < reach / float(steps) * 2.0) {   // deeper than that, it passes behind the thing
+            float lo = before, hi = t;                             // between the last two points: closer still
+            for (int k = 0; k < 4; k++) {
+                float mid = (lo + hi) * 0.5;
+                vec3 m = in_picture(from + dir * mid);
+                if (m.z > eye_distance(textureLod(behind_depth, m.xy, 0.0).r)) { hi = mid; q = m; } else lo = mid;
+            }
+            return vec4(textureLod(behind_tex, q.xy, lod).rgb, 1.0);
+        }
+        before = t;
+    }
+    return vec4(0.0);
+}
+
+// what is seen through a clear body, whose far side is taken to curve back as a ball's does
+vec3 seen_through(vec3 n, vec3 ng, vec3 v, vec3 tint, float rough) {
+    float lod = rough * glass.z;
+    float r = glass.y * 0.5;
+    vec3 d = refract(-v, n, 1.0 / glass.x);
+    float way = max(-2.0 * r * dot(ng, d), 0.0);
+    vec3 dye = pow(max(tint, vec3(1e-3)), vec3(way / glass.y));
+    vec4 hit = follow(v_world, d, way, 16, lod);                    // something inside it
+    if (hit.w < 0.5) {
+        vec3 out_n = normalize(ng * r + d * way);
+        vec3 p = v_world + d * way;
+        vec3 o = refract(d, -out_n, glass.x);
+        if (dot(o, o) < 0.5) o = reflect(d, -out_n);
+        hit = follow(p, o, glass.y * 6.0, 14, lod);
+        if (hit.w < 0.5) {                                          // nothing near: what is far away that way
+            vec3 q = in_picture(p + o * 500.0);
+            bool shown = q.z > 0.0 && q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0;
+            hit.rgb = shown ? textureLod(behind_tex, q.xy, lod).rgb
+                            : textureLod(env_spec, env_uv(o), rough * env.x).rgb * sun_color.w;
+        }
+    }
+    return hit.rgb * dye;
+}
+
 void main() {
     if (clip_on == 1 && dot(vec4(v_world, 1.0), clip_plane) < 0.0) discard;
-    vec2 uv = v_uv * uv_scale;
+    vec2 uv = v_uv * uv_scale + uv_shift;
     vec4 base_c = texture(base_tex, uv) * base_factor * v_tint;
     int mode = int(mflags.y + 0.5);
     if (mode == 1 && base_c.a < mflags.x) discard;
@@ -347,8 +410,16 @@ void main() {
     float ndv = max(dot(n, v), 1e-4);
     vec3 diffuse = base_c.rgb * (1.0 - metallic);
     vec3 f0 = mix(vec3(0.04), base_c.rgb, metallic);
+    bool clear_body = glass.x > 1.0 && mode == 2;
+    if (clear_body) {
+        diffuse = vec3(0.0);
+        f0 = vec3(pow((glass.x - 1.0) / (glass.x + 1.0), 2.0));
+    }
 
     vec3 color = shade(n, v, sun_dir.xyz, diffuse, f0, a) * sun_color.rgb * shadow_at(v_world, ng, v_depth);
+    float behind = max(-dot(n, sun_dir.xyz), 0.0);
+    if (translucency > 0.0 && behind > 0.0)
+        color += diffuse / PI * translucency * behind * sun_color.rgb * shadow_at(v_world, -ng, v_depth);
 
     int count = int(counts.x + 0.5);
     for (int i = 0; i < count; i++) {
@@ -372,6 +443,7 @@ void main() {
         // a lamp whose glowing body is in the scene: a mirror shows that body, and no highlight on top of it
         bool shown = lc.w < 0.5 && refl_strength > 0.0 && lights[i * 4 + 2].y > 0.5;
         vec3 light = (shown ? diffuse / PI * max(dot(n, l), 0.0) : shade(n, v, l, diffuse, f0, a)) * lc.rgb * att;
+        if (translucency > 0.0) light += diffuse / PI * translucency * max(-dot(n, l), 0.0) * lc.rgb * att;
         if (le.z > 0.5 && dot(light, light) > 0.0)
             light *= lamp_seen(int(le.z + 0.5) - 1, lp.xyz, v_world, ng, range, le.w);
         color += light;
@@ -394,6 +466,7 @@ void main() {
     vec3 diff_ibl = sh_eval(n) * diffuse * (1.0 - fr);
     float spec_occ = clamp(pow(ndv + ao, exp2(-16.0 * a - 1.0)) - 1.0 + ao, 0.0, 1.0);
     color += (diff_ibl * ao + spec_ibl * spec_occ) * sun_color.w;
+    if (clear_body) color += seen_through(n, ng, v, base_c.rgb, rough) * (1.0 - fr);
     color *= abs(v_tangent.w);               // shade baked into the vertices (MeshData.shaded)
     color += emissive_factor * texture(emissive_tex, uv).rgb * v_tint.rgb;     // tints colour the glow too
     float edge = rim.w > 0.0 ? pow(1.0 - clamp(dot(n, v), 0.0, 1.0), rim.w) : 0.0;
@@ -419,8 +492,9 @@ uniform sampler2D base_tex;
 uniform vec4 base_factor;
 uniform vec4 mflags;
 uniform vec2 uv_scale;
+uniform vec2 uv_shift;
 void main() {
-    if (int(mflags.y + 0.5) == 1 && texture(base_tex, v_uv * uv_scale).a * base_factor.a * v_tint.a < mflags.x) discard;
+    if (int(mflags.y + 0.5) == 1 && texture(base_tex, v_uv * uv_scale + uv_shift).a * base_factor.a * v_tint.a < mflags.x) discard;
     if (int(mflags.y + 0.5) < 2 && dissolved(v_tint.a)) discard;
 }
 """
@@ -447,9 +521,10 @@ uniform sampler2D base_tex;
 uniform vec4 base_factor;
 uniform vec4 mflags;
 uniform vec2 uv_scale;
+uniform vec2 uv_shift;
 out vec4 out_normal;
 void main() {
-    if (int(mflags.y + 0.5) == 1 && texture(base_tex, v_uv * uv_scale).a * base_factor.a * v_tint.a < mflags.x) discard;
+    if (int(mflags.y + 0.5) == 1 && texture(base_tex, v_uv * uv_scale + uv_shift).a * base_factor.a * v_tint.a < mflags.x) discard;
     if (int(mflags.y + 0.5) < 2 && dissolved(v_tint.a)) discard;
     vec3 n = normalize(mat3(view) * normalize(v_normal));
     if (mflags.z > 0.5 && !gl_FrontFacing) n = -n;
@@ -789,6 +864,7 @@ class Renderer3D:
         self.reflection_plane = None     # mirror plane: a height (y up), a plane (nx, ny, nz, d) with n.p + d = 0, or None
         self.reflection_scale = 0.5      # reflection resolution as a share of the frame
         self._refl = None
+        self._behind = None              # what clear bodies show: (picture, framebuffer, mip levels), made when needed
         self._mirror_on = False          # the reflection texture holds this frame's mirror image
         self._values: dict = {}          # what each program's material uniforms were last set to
         self._forget()
@@ -809,6 +885,8 @@ class Renderer3D:
                             (self.prepass, ("base_tex",)), (self.depth, ("base_tex",))):
             for unit, name in enumerate(names):
                 _set(prog, name, unit)
+        _set(self.main, "behind_tex", 15)
+        _set(self.main, "behind_depth", 16)
         for prog in (self.main, self.dust_prog):
             _set(prog, "lamp_shadow", 13)
             _set(prog, "lamp_depth", 14)
@@ -877,6 +955,9 @@ class Renderer3D:
         for obj in getattr(self, "_dust_targets", None) or ():
             obj.release()
         self._dust_targets = None        # made when there is dust to draw
+        for obj in (getattr(self, "_behind", None) or ())[:2]:
+            obj.release()
+        self._behind = None
 
     # ------------------------------------------------------------------ queue
     def begin(self, camera: Camera, environment, lights=(), fog: Fog | None = None, time: float = 0.0) -> None:
@@ -980,7 +1061,8 @@ class Renderer3D:
         if self._lamps:
             self._lamp_pass()
         # 2. pre-pass + ambient occlusion
-        if self.ssao or self.dust > 0:
+        see_through = any(it.material.clear for it in clear)
+        if self.ssao or self.dust > 0 or see_through:
             self._prepass(opaque)
         if self.ssao:
             self._ssao_pass()
@@ -1016,6 +1098,10 @@ class Renderer3D:
         self._forget()
         # 6. see-through surfaces, back to front
         if clear:
+            if see_through:
+                self._copy_behind(fbo)
+                fbo.use()
+                ctx.viewport = (0, 0, w, h)
             ctx.enable(ctx.BLEND)
             ctx.blend_func = ctx.ONE, ctx.ONE_MINUS_SRC_ALPHA
             _write(fbo, colour=True, depth=False)
@@ -1041,6 +1127,22 @@ class Renderer3D:
         self._mirror_on = False
 
     # ------------------------------------------------------------------ passes
+    def _copy_behind(self, fbo) -> None:
+        """Keeps the solid scene as a picture, with blurred copies for frosted glass."""
+        ctx = self.ctx
+        if self._behind is None:
+            tex = ctx.texture(self.size, 4, dtype="f2")
+            tex.repeat_x = tex.repeat_y = False
+            levels = max(1, int(math.log2(max(self.size))) - 2)
+            tex.build_mipmaps(0, levels)
+            tex.filter = (ctx.LINEAR_MIPMAP_LINEAR, ctx.LINEAR)
+            self._behind = (tex, ctx.framebuffer(color_attachments=[tex]), levels)
+        tex, copy, levels = self._behind
+        ctx.copy_framebuffer(copy, fbo)
+        tex.build_mipmaps(0, levels)
+        tex.use(15)
+        self.pre_depth.use(16)
+
     def _env_mix(self) -> tuple:
         """The environment cross-faded with this one (an EnvironmentBlend's second) and how far, or itself and 0."""
         second = getattr(self.env, "second", None)
@@ -1178,6 +1280,7 @@ class Renderer3D:
         if plain:
             return
         put("uv_scale", (float(mat.uv_scale[0]), float(mat.uv_scale[1])))
+        put("uv_shift", (float(mat.uv_shift[0]), float(mat.uv_shift[1])))
         self._texture(0, mat.base_color_tex, self.white)
         if prog is self.main:
             put("emissive_factor", mat.emissive_linear)
@@ -1190,6 +1293,9 @@ class Renderer3D:
             put("refl_strength", float(mat.planar_reflection) if self._mirror_on else 0.0)
             put("fog_amount", float(mat.fog))
             put("rim", (*mat.rim_linear, float(mat.rim_power)))
+            put("glass", (float(mat.refraction), float(mat.thickness), float(self._behind[2]))
+                if mat.clear and self._behind else (0.0, 1.0, 0.0))
+            put("translucency", float(mat.translucency))
 
     def _draw_item(self, prog, it: _Item, textures: bool, count: bool = True) -> None:
         ctx = self.ctx

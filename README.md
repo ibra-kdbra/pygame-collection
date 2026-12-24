@@ -69,6 +69,10 @@ and the oil burns faster the deeper you go, at a pace that was measured. Try it 
 `arcadium --game lantern_maze`. How it was made:
 [docs/remakes/lantern-maze.md](docs/remakes/lantern-maze.md).
 
+**Marble Garden** is next: five formal gardens hanging above the clouds, with a glass marble
+to roll through them and holes you can see right through. Its direction is ready, with a
+target scene you can play: [docs/remakes/marble-garden.md](docs/remakes/marble-garden.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

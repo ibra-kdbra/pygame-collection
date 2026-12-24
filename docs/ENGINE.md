@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue and Lantern Maze, then the rest. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze and Marble Garden, then the rest. |
 
 ## Why a new engine
 
@@ -373,6 +373,16 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_rework_lantern_maze.py`, `tests/test_lantern_maze_3d.py`.
 
   **Lantern Maze is the sixth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Marble Garden, phase 1 (Direction)**: [remakes/marble-garden.md](remakes/marble-garden.md).
+  - A target frame you can play with the game's own physics, all twelve courses in their five gardens, a line-up of everything on the lawns, and a mood board, rendered by the engine (`tools/demos/marble_garden_target.py`, `tools/demos/marble_garden_moodboard.py`).
+  - Art made in code, in `games/marble_tilt/`: the ground, cut out of the game's own courses (`ground3d.py`), the pictures on it and the countries below (`surfaces3d.py`), the marble and the rest of the cast (`cast3d.py`), and the five gardens, their light and the camera (`art3d.py`).
+  - New engine features for it:
+    - clear solid bodies (`Material.refraction`, and `thickness` for how far light runs through them). Light is bent going in and coming out, then followed across the finished picture to whatever it meets, inside the body or behind it. Where it leaves the picture it falls back to the sky;
+    - `Material.translucency` lets light through leaves, grass and petals;
+    - `Material.uv_shift` runs a picture over a surface, as flowing water needs;
+    - `mesh.revolve` turns an outline into a ring or a bowl (moved here from Lantern Maze).
+
+  Tests: `tests/test_marble_garden_art.py`, `tests/test_engine_3d.py`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.

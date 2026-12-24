@@ -1,8 +1,8 @@
 # Lantern Maze remake
 
-**Phase 5 (Playtest) is ready for review** (see [the end](#phase-5-playtest)). Phases 1
-(Direction), 2 ([Rebuild](#phase-2-rebuild)), 3 ([Feel](#phase-3-feel)) and 4
-([Interface](#phase-4-interface)) are approved. This is the sixth remake on the Arcadium engine, after [Neon Highway](neon-highway.md),
+**All five phases (Direction, Rebuild, Feel, Interface, Playtest) are approved**
+(see [Playtest](#phase-5-playtest) at the end). This is the sixth remake on the Arcadium
+engine, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md) and [Word Rescue](word-rescue.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.

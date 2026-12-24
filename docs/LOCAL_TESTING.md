@@ -458,6 +458,13 @@ the monitor's refresh rate. Report any game that does not.
   - **The warning:** when the heart began to beat, was there still time to do something about it?
   - **Losing the light:** did it feel like your own doing, or like bad luck?
   - **The map and the hum:** which helped you more? Try a run with the map put away.
+- **D31** `python tools/demos/marble_garden_target.py`: the Marble Garden target scene (Hedge Bend). Compare with `docs/remakes/media/marble-garden-target.jpg`, play a few courses (N and B change them), see all five gardens with 1 to 5, and note the frame rate at 1080p in each. The Lantern Night courses (4) should be the slowest. Also try `--look cast`:
+  - **The marble:** roll it slowly over the stripes and past a hedge. Its glass should bend what is behind it with no flicker, streaks or black edges, and its swirl should turn the way it rolls.
+  - **Holes:** in Pond Hop and Checkpoint Run, could you ever take a hole for a shadow, or a shadow for a hole? Does anything but sky, cloud and country show through one, however you lean the garden?
+  - **Reading it:** can you find the marble, the gems and the way out at once in every garden, above all by lantern light and on the snow?
+  - **Water and plates:** can you tell which way they will push you before you touch them?
+  - **Grass and leaves:** they should stand still and look sharp, with no shimmer while the garden leans.
+  - **Comfort:** say if the leaning ever makes you feel unwell.
 
 ### 4.6 Automated tests (U)
 

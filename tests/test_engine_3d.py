@@ -374,6 +374,16 @@ def test_loft_makes_a_closed_outward_body():
         mesh.loft([ring(0, 1), [(0, 0, 0), (1, 0, 0), (0, 1, 0)]])
 
 
+def test_revolve_makes_a_closed_ring_that_faces_out():
+    m = mesh.revolve([(0.8, -0.1), (1.2, -0.1), (1.2, 0.1), (0.8, 0.1)], 48)
+    tri = m.positions[m.indices.reshape(-1, 3)].astype(float)
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    keep = np.linalg.norm(n, axis=1) > 1e-9
+    assert ((n * m.normals[m.indices.reshape(-1, 3)[:, 0]]).sum(axis=1)[keep] > 0).all()
+    volume = np.einsum("ij,ij->i", tri[:, 0], np.cross(tri[:, 1], tri[:, 2])).sum() / 6
+    assert volume == pytest.approx(math.pi * (1.2 ** 2 - 0.8 ** 2) * 0.2, rel=0.01)
+
+
 def test_night_sky_is_dark_with_a_glowing_horizon_and_a_cool_moon(gpu):
     from arcadium.engine.environment import Environment
 
@@ -828,3 +838,69 @@ def _column(i):
     if i == 4:
         mask |= cols >= round(x)
     return mask[None, :, None]
+
+
+def _striped(g):
+    """A wall that is red on the left and blue on the right, glowing so that no light matters."""
+    from arcadium.engine import textures
+
+    paint = np.zeros((4, 64, 4), np.uint8)
+    paint[..., 3] = 255
+    paint[:, :32, 0] = paint[:, 32:, 2] = 230
+    tex = textures.from_array(g["win"].ctx, paint, name="striped", repeat=True, mipmaps=False)
+    wall = mesh.MeshData([(-6, -4, 0), (6, -4, 0), (6, 4, 0), (-6, 4, 0)], [(0, 0, 1)] * 4, [(0, 1), (1, 1), (1, 0), (0, 0)], [0, 1, 2, 0, 2, 3])
+    return tex, _mesh(g, "striped_wall", wall), Material(base_color=(0, 0, 0), emissive=(255, 255, 255), emissive_strength=1.0, emissive_tex=tex, casts_shadow=False)
+
+
+def test_a_clear_ball_turns_what_is_behind_it_over(gpu):
+    tex, wall, paint = _striped(gpu)
+    ball = _mesh(gpu, "ball", mesh.sphere(1.0, 48, 24))
+    cam = _cam(position=(0, 0, 6), target=(0, 0, 0), fov=45)
+    glass = Material(base_color=(255, 255, 255), alpha_mode="blend", roughness=0.03, refraction=1.5, thickness=2.0, casts_shadow=False)
+    film = Material(base_color=(255, 255, 255), alpha_mode="blend", alpha=0.05, roughness=0.9, casts_shadow=False)
+    behind = lambda r: r.draw(wall, paint, m3.translate(0, 0, -4))  # noqa: E731
+    seen = {k: _render(gpu, cam, [behind, lambda r, m=m: r.draw(ball, m)], ssao=False) for k, m in (("glass", glass), ("film", film))}
+    y, x = _pixel(cam, (-0.45, 0, 0))[::-1]
+    y2, x2 = _pixel(cam, (0.45, 0, 0))[::-1]
+    redder = lambda img, a, b: img[a, b, 0] - img[a, b, 2]  # noqa: E731
+    assert redder(seen["film"], y, x) > 60 and redder(seen["film"], y2, x2) < -60          # through a film: as it is
+    assert redder(seen["glass"], y, x) < -60 and redder(seen["glass"], y2, x2) > 60        # through a glass ball: turned over
+    tex.release()
+
+
+def test_a_heart_inside_a_clear_ball_is_seen_and_a_faded_ball_is_gone(gpu):
+    ball = _mesh(gpu, "ball", mesh.sphere(1.0, 48, 24))
+    cam = _cam(position=(0, 0, 6), target=(0, 0, 0), fov=45)
+    glass = Material(base_color=(255, 255, 255), alpha_mode="blend", roughness=0.03, refraction=1.5, thickness=2.0, casts_shadow=False)
+    heart = Material(base_color=(0, 0, 0), emissive=(40, 230, 40), casts_shadow=False)
+    inside = lambda r: r.draw(ball, heart, m3.scale(0.45))  # noqa: E731
+    bare, clear = _render(gpu, cam, [inside], ssao=False), _render(gpu, cam, [inside, lambda r: r.draw(ball, glass)], ssao=False)
+    y, x = _pixel(cam, (0, 0, 0))[::-1]
+    assert clear[y, x, 1] > clear[y, x, 0] + 90
+    green = lambda img: int((img[..., 1] > img[..., 0] + 60).sum())  # noqa: E731
+    assert green(clear) > green(bare) * 1.2                         # the glass makes it look bigger, as in a real marble
+    nothing = _render(gpu, cam, [inside, lambda r: r.draw(ball, glass, tint=(1, 1, 1, 0.0))], ssao=False)
+    assert np.abs(nothing - bare).max() < 12
+    empty = _render(gpu, cam, [], ssao=False)
+    after = _render(gpu, cam, [lambda r: r.draw(ball, Material(base_color=(0, 0, 0), alpha=0.0, alpha_mode="blend", roughness=1.0))], ssao=False)
+    assert np.abs(after - empty).max() < 12                          # and the next see-through thing isn't left as glass
+
+
+def test_light_comes_through_a_thin_leaf(gpu):
+    card = _mesh(gpu, "card", mesh.plane(3, 3))
+    cam = _cam(position=(0, -5, 0.01), target=(0, 0, 0), fov=45)   # from below, with the sun above it
+    shot = lambda k: _render(gpu, cam, [lambda r: r.draw(card, Material(base_color=(80, 200, 60), roughness=0.9, translucency=k, double_sided=True, casts_shadow=False))],  # noqa: E731
+                             ssao=False)[SIZE[1] // 2, SIZE[0] // 2]
+    solid, thin = shot(0.0), shot(0.6)
+    assert thin[1] > solid[1] + 15 and thin[1] - solid[1] > thin[2] - solid[2]
+
+
+def test_a_picture_can_run_over_a_surface(gpu):
+    tex, wall, paint = _striped(gpu)
+    cam = _cam(position=(0, 0, 10), target=(0, 0, 0), fov=45)
+    look = lambda shift: _render(gpu, cam, [lambda r: r.draw(wall, Material(**{**{k: getattr(paint, k) for k in paint.__dataclass_fields__}, "uv_shift": shift}))], ssao=False)  # noqa: E731
+    still, half, whole = look((0.0, 0.0)), look((0.5, 0.0)), look((1.0, 0.0))
+    y, x = _pixel(cam, (-3, 0, 0))[::-1]
+    assert still[y, x, 0] > still[y, x, 2] + 100 and half[y, x, 2] > half[y, x, 0] + 100
+    assert np.abs(whole - still).mean() < 1.0
+    tex.release()
