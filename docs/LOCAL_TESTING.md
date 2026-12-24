@@ -201,8 +201,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 ### 4.3 Games inside the engine window (C)
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
-  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze (the finished remakes);
-  - Marble Garden (being remade; D32, D33, D34);
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden (the finished remakes);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -496,6 +495,14 @@ the monitor's refresh rate. Report any game that does not.
   - **Reduced motion:** with it on, nothing in the HUD should fly, slide or bounce.
   - **Launcher:** find Marble Garden and look at its card and the backdrop.
   - **Rings everywhere:** on a 4K screen, the thin rings in the launcher and in other games are now a little thicker. Say if one looks wrong.
+- **D35** Marble Garden's new times, which only made-up players have tried. Play all twelve courses once, then go back for the stars you missed, and say:
+  - **Getting home:** on which courses did the clock run out, and how often? Made-up beginners get home in 7 to 8 goes of 10 on courses 3, 5, 6 and 12, and nearly always on the others.
+  - **Stars:** how many of the 36 did you have after one go at each course, and which took the most goes? Made-up average players need about 15 goes for all of them, most of the extra ones on Grand Finale.
+  - **The mark on the stopwatch:** did it feel earned, or out of reach? Name the course either way.
+  - **Pond Hop:** it is new. Is it still the course where you learn to be careful?
+  - **Gems:** did you ever leave one behind on purpose?
+  - **Time Attack:** how far did you get, and what total? Made-up average players finish in 2.5 minutes, and experts in 1.4.
+  - **Old saves:** if you had best times from before, they should be a little higher than you remember, and your stars unchanged.
 
 ### 4.6 Automated tests (U)
 

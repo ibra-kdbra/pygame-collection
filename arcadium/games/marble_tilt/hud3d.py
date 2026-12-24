@@ -18,7 +18,7 @@ import pygame
 from ...shell import kit
 from . import art3d, physics
 from .cast3d import CUP, GEM
-from .game import NCOURSES, SKIP_AFTER, STAR2_LEFT, STARS_AT, fmt_time, goals, seconds, star_time, stars_for
+from .game import NCOURSES, SKIP_AFTER, STARS_AT, count, fmt_time, goals, in_time, seconds, stars_for
 
 MARGIN = 44.0
 GOLD, CYAN, RED, GREEN = (255, 210, 104), (98, 228, 248), (255, 112, 92), (150, 244, 180)
@@ -34,7 +34,7 @@ FLY, HOLD = 0.5, 0.16                                   # what you win shows whe
 TITLE_FOR = 0.85                                        # a new course's name stands this long before it goes to its corner
 
 # what is new on a course, said where it lies, until the course has been cleared once
-CALLS = {0: (("cup", "Roll the marble in here"), ("gem", f"Gems add {physics.GEM_BONUS:g} seconds")), 2: (("hole", f"Holes cost {physics.FALL_PENALTY:g} seconds"),),
+CALLS = {0: (("cup", "Roll the marble in here"), ("gem", f"Gems add {count(physics.GEM_BONUS, 'second')}")), 2: (("hole", f"Holes cost {physics.FALL_PENALTY:g} seconds"),),
          3: (("stool", "Toadstools bounce you away"),), 4: (("stream", "Streams only go one way"),), 5: (("plate", "Plates kick you on"),),
          7: (("flag", "Fall after this, and you start here"),)}
 # and hints for when they matter, each shown twice at most, ever
@@ -199,7 +199,7 @@ class Hud:
     def _held(self) -> int:
         """The stars you would get, were you home now."""
         g = self.game
-        return stars_for(self.clock, g.limit, self.lit, g.total_gems)
+        return stars_for(self.clock, g.star, self.lit, g.total_gems)
 
     def update(self, dt: float) -> None:
         g, calm = self.game, self.view.calm
@@ -277,12 +277,12 @@ class Hud:
             return self.uphill > 0.9
         if g.ta:
             return False                                # no stars there, and starting over costs time
-        share = g.time_left / g.limit
+        spare = g.time_left - g.star                    # seconds until the second star goes
         if tip == "mark":
-            return g._stars(g.idx) < 2 and STAR2_LEFT < share < STAR2_LEFT + 0.12
+            return g._stars(g.idx) < 2 and 0.0 < spare < 4.0
         if tip == "all":
-            return g._stars(g.idx) < 3 and bool(mb.gems) and share > STAR2_LEFT + 0.15 and physics.way_home(g.course, mb.x, mb.z) > 0.8
-        return share < STAR2_LEFT - 0.03 and g._stars(g.idx) > 0
+            return g._stars(g.idx) < 3 and bool(mb.gems) and spare > 4.0 and physics.way_home(g.course, mb.x, mb.z) > 0.8
+        return spare < -1.5 and g._stars(g.idx) > 0
 
     # ------------------------------------------------------------------ drawing
     def draw(self, gfx, dt: float) -> None:
@@ -354,7 +354,7 @@ class Hud:
         label, name = self._label(), g.course.name
         best = None if g.ta else g._best_time(g.idx)
         if g.ta:
-            low = f"Total {fmt_time((g.ta_ms + (0 if g.phase == 'next' else g.run_time * 1000)) / 1000.0)}"
+            low = f"Total {fmt_time(g.ta_total())}"
         else:
             low = "Not cleared yet" if best is None else f"Best {seconds(best)}"
         room = max(c.measure(label, 15, "semibold", 0.12), c.measure(low, 20, "semibold") + (190 if g.ta else 18), 190)
@@ -427,7 +427,7 @@ class Hud:
         self._brass(c, x, y, DIAL)
         c.ring(x, y, r + 4.5, 9, (255, 255, 255, 30))
         hand, top = self._turn(left), math.radians(270)
-        tint = GOLD if g.ta or left >= g.limit * STAR2_LEFT else (255, 158, 84)
+        tint = GOLD if g.ta or in_time(left, g.star) else (255, 158, 84)
         tint = kit.mix(tint, RED, low)
         if left > 0:
             c.arc(x, y, r + 4.5, 9, hand, top - 0.03, tint)
@@ -459,7 +459,7 @@ class Hud:
 
     def _mark(self, c, x: float, y: float, r: float) -> None:
         """The second star, on the ring for as long as it can be had. When the hand gets there it falls."""
-        turn = self._turn(self.game.limit * STAR2_LEFT)
+        turn = self._turn(self.game.star)
         sx, sy = x + math.cos(turn) * r, y + math.sin(turn) * r
         c.circle(sx, sy, 15, (*GLASS[:3], 255))
         t, calm = self.mark_t, self.view.calm
@@ -751,7 +751,7 @@ class Hud:
     def _award(self, c, cx: float, y: float, t: float, a: float) -> None:
         """The three stars, one after another, with what each was for; then your time."""
         g, d, calm = self.game, self.game.done, self.view.calm
-        need, total = star_time(g.limit), g.total_gems
+        need, total = g.star, g.total_gems
         words = (("Home", ""), (f"{g.time_left:.1f} s left", "" if d["stars"] > 1 else f"{need:g} s needed"),
                  ("Every gem" if d["got"] >= total else f"{d['got']} of {total} gems", "" if d["stars"] > 2 else "All needed" if d["got"] < total else "Only with the second star"))
         for i, (what, short) in enumerate(words):
@@ -806,7 +806,7 @@ class Hud:
         got, n = mb.collected, g.total_gems
         facts = [f"{got} of {n} gems", "No falls" if not g.falls else f"{g.falls} fall{'s' if g.falls > 1 else ''}"]
         if g.ta:
-            facts.append(f"Total {seconds((g.ta_ms + g.run_time * 1000) / 1000.0)}")
+            facts.append(f"Total {seconds(g.ta_total())}")
         c.text("      ".join(facts), cx, y + 358, 22, kit.alpha(kit.DIM, a), weight="semibold", align="center", anchor="middle")
 
     def _lap(self, c, W: float, H: float) -> None:
@@ -817,7 +817,7 @@ class Hud:
         if a <= 0.004 or g.done is None:
             return
         used = g.done["used"]
-        total = g.ta_ms / 1000.0 + (used if g.phase == "win" else 0.0)
+        total = g.ta_total()
         name = f"{g.course.name} clear"
         w = max(c.measure(name, 58, "bold") + 120, 560.0)
         y = H * 0.46 - 120 + (0 if self.view.calm else 24 * (1.0 - a))

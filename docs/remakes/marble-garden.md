@@ -1,7 +1,8 @@
 # Marble Garden remake
 
-**Phase 4 (Interface) is ready for review** (see [below](#phase-4-interface)). Phases 1
-(Direction), 2 (Rebuild) and 3 (Feel) are approved. This is the seventh remake on the Arcadium engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
+**Phase 5 (Playtest), the last one, is ready for review** (see [below](#phase-5-playtest)).
+Phases 1 (Direction), 2 (Rebuild), 3 (Feel) and 4 (Interface) are approved. This is the seventh
+remake on the Arcadium engine, after [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md) and [Lantern Maze](lantern-maze.md). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
@@ -268,8 +269,8 @@ picture.
 ### Left for later phases
 
 - **Interface:** done, see [phase 4](#phase-4-interface).
-- **Playtest:** the time limits. A careful pilot with every gem needs between a fifth and a
-  half of the time, so stars may come too easily.
+- **Playtest:** the time limits, done, see [phase 5](#phase-5-playtest). A careful pilot with
+  every gem needed between a fifth and a half of the time, so stars came too easily.
 
 ## Phase 3: Feel
 
@@ -389,9 +390,9 @@ The instruments are brass and dark enamel, like something a gardener would own
 - **A star on the ring** marks where the second star is lost. When the hand reaches it, the
   star drops off with a small sound. If a gem gives you enough time back, it returns.
 - **A white mark** shows where your best run was home, so you can race it.
-- **A gem's 1.5 seconds** fly to the stopwatch and count when they land. The part they added
-  lights up. With less than six seconds left they count at once, so the clock is never late
-  when it matters.
+- **A gem's second** flies to the stopwatch and counts when it lands. The part it added
+  lights up. With less than six seconds left it counts at once, so the clock is never late
+  when it matters. (It was 1.5 seconds until [phase 5](#phase-5-playtest).)
 - **A fall** shows its 4 seconds in red, on the ring and where the marble fell.
 - **The last ten seconds** turn everything red, beating with the ticks.
 
@@ -405,7 +406,7 @@ The instruments are brass and dark enamel, like something a gardener would own
 
 ### Before you tilt
 
-- **What the stars are for**, with this course's own numbers: reach the cup, 10.5 s left, all
+- **What the stars are for**, with this course's own numbers: reach the cup, 18 s left, all
   3 gems.
 - **Labels point at what is new:** the cup and the gems on course 1, holes on 3, toadstools
   on 4, streams on 5, plates on 6, checkpoints on 8. They stay away once you have cleared
@@ -434,7 +435,7 @@ missed says what was needed. Then your time, beside your best.
 | Time up near the cup | So close | The cup was just ahead. |
 | Time up during a fall | Time's up | That fall took the last 4 seconds. |
 | Time up after many falls | Time's up | 3 falls took 12 seconds. Lean less near the edges. |
-| Time up, gems left behind | Time's up | The 4 gems left behind were worth 6 seconds. |
+| Time up, gems left behind | Time's up | The 4 gems left behind were worth 4 seconds. |
 | Any other time up | Time's up | You were 35% of the way to the cup. |
 
 - **Time up** also shows how far you got: the way to the cup laid out straight, with the gems
@@ -509,3 +510,146 @@ New tests are in `tests/test_marble_garden_interface.py`, with the ring and the 
 
 LOCAL_TESTING.md lists what to check. `python tools/marble_garden_shots.py --interface`
 makes the pictures above.
+
+## Phase 5: Playtest
+
+![How often a go wins all three stars on each course, before and after, for an average player and a beginner; Pond Hop before and after; and a finished Checkpoint Run that needed 56 seconds left for its second star](media/marble-garden-playtest.jpg)
+
+### How it was measured
+
+`tools/marble_garden_playtest.py` plays the game's own rules without a window, on every core,
+in about a minute. The full tables are in
+[marble-garden-playtest.md](marble-garden-playtest.md).
+
+Three made-up players see the marble a moment late, press arrow keys no faster than a hand
+can, and slip now and then:
+
+| Player | Sees the marble | Presses again after | Rolls at up to | Slips |
+|---|---|---|---|---|
+| Expert | 0.18 s late | 0.08 s | 5 cells a second | once a minute |
+| Average | 0.27 s | 0.13 s | 3.5 | 4 times |
+| Beginner | 0.35 s | 0.19 s | 2.5 | 8 times |
+
+They answered five questions:
+
+- **Does everybody get home**, and how much is left on the clock? 40 goes for each player on
+  each course.
+- **What do the stars ask for?** The same goes, counted by stars.
+- **Are the gems worth it?** Every gem first, against straight for the cup.
+- **Are keys a handicap** against a stick or a finger?
+- **How does a Time Attack go**, and where does it end?
+
+### What it found, and what changed
+
+Everything here changed in both windows.
+
+1. **Stars came by themselves.** The second star needed 35 % of the time left on every course,
+   and the average player had 69 to 92 %. They won all 36 stars in 12 goes, one for each
+   course. Even beginners won all three stars in 68 goes of 100.
+   - **Change:** every course has a time limit and a mark for the second star of its own. The
+     limit leaves a beginner time to get home, and the mark is near what a clean average run
+     leaves.
+   - **Result:** the average player wins three stars in 84 goes of 100, and in 45 on Grand
+     Finale. A beginner wins them on the first courses and has to get better for the rest.
+2. **On Checkpoint Run the clock could not show a better time.** Six gems gave back nine
+   seconds, all that a good run takes, so its best time stopped at the lowest one there is.
+   - **Change:** a gem gives back 1 second instead of 1.5.
+   - **Result:** a good run is written down as about 3 seconds, and can be beaten.
+3. **Pond Hop, the third course, was the hardest one for beginners.** 30 goes of 100 got home,
+   with 4.5 falls in each. The way round two of its ponds was two cells wide, straight after
+   another pond.
+   - **Change:** the ponds are further apart, and every way round is at least three cells wide.
+   - **Result:** 70 of 100 get home, with 1.8 falls. It is a little quicker for the others too.
+4. **In Time Attack, R after a fall was faster than playing on.** Starting over kept the time
+   spent rolling, but forgot the 4 seconds of each fall. With no time left after a fall, it even
+   saved the run.
+   - **Change:** falls are added to the total, and a run that is lost stays lost.
+   - **Change:** the total on the way is the one that counts in the end, with gems and falls in it.
+
+Three things are as they should be:
+
+- **Gems are a choice.** On five courses the average player is 3 to 5 seconds quicker going
+  straight for the cup. On Checkpoint Run, Snail Shell and Hedge Maze fetching them is 2 to 3
+  seconds quicker, and the second star is hard to get without them.
+- **Arrow keys are enough.** With a stick or a finger beginners get home more often, 99 goes
+  of 100 against 88. For the average player it makes no difference.
+- **The marble never gets stuck**, and the game plays the same at 30, 60 and 144 frames a
+  second.
+
+### The new times
+
+| Course | Limit, s | Left for the second star, s |
+|---|---|---|
+| 1 First Lawn | 30 | 10.5 → 18 |
+| 2 Hedge Bend | 40 | 14 → 20 |
+| 3 Pond Hop | 55 | 19.3 → 38 |
+| 4 Bumper Alley | 50 → 35 | 17.5 → 20 |
+| 5 Slope Garden | 55 | 19.3 → 37 |
+| 6 Speed Lane | 55 → 60 | 19.3 → 44 |
+| 7 Gem Orchard | 60 → 45 | 21 → 31 |
+| 8 Checkpoint Run | 65 | 22.8 → 56 |
+| 9 Pinball Lawn | 60 → 40 | 21 → 25 |
+| 10 Snail Shell | 80 → 75 | 28 → 57 |
+| 11 Hedge Maze | 70 → 40 | 24.5 → 26 |
+| 12 Grand Finale | 90 → 60 | 31.5 → 48 |
+
+### Difficulty
+
+Before and after, for goes at every gem:
+
+| | Expert | Average | Beginner |
+|---|---|---|---|
+| Gets home | all | all | 88 → 88 in 100 |
+| Gets home on Pond Hop | all | all | 30 → 70 in 100 |
+| Three stars | all → nearly all | 99 → 84 in 100 | 68 → 11 in 100 |
+| Goes to win all 36 stars | 12 → 12 | 12 → 15 | 25 → only with practice |
+| Finishes a Time Attack | all | all | 25 → 25 in 100 |
+| Time Attack total | 1.0 → 1.4 min | 2.2 → 2.5 min | 5.7 → 6.4 min |
+
+- **Grand Finale is harder for beginners:** 75 goes of 100 get home, where all of them did. It is
+  the last course, and it had 90 seconds for a run that takes the average
+  player 18.
+- **Stars you have stay.** Best times and the best Time Attack total are written as they would be
+  with today's gems, once, so they can still be beaten. That assumes every gem was taken; a time
+  without them gets easier to beat.
+- **Not modelled:** seeing a course for the first time. The made-up players know the way and never
+  hesitate. How long a person looks before the first tilt doesn't count, but how the marks feel on
+  a first go only people can say.
+
+### Found in review
+
+An independent review of the code found these, all fixed:
+
+- after a fall the made-up players believed for a moment that they were still at the hole, and
+  some fell again at once. The tables were measured again, before and after;
+- the old Time Attack record had not been brought up to date with the best times;
+- the report showed a time of 0 where nobody had got home;
+- a damaged save with an empty best time would have kept the game from starting.
+
+The first scene of this remake, `marble_garden_target.py`, keeps the star where it was on its clock,
+so it still matches the target frame.
+
+### Frame cost
+
+On the development machine, Python's share of a frame:
+
+| | A frame (one in twenty takes longer than) |
+|---|---|
+| Course 3, Pond Hop | 8.7 ms (10.7 ms) |
+| Course 8, Checkpoint Run | 11.3 ms (13.2 ms) |
+| Course 12, Grand Finale | 10.0 ms (12.5 ms) |
+
+It is within 1 ms of what it was before this phase, measured on the same machine with the same
+number of things in the picture. At 60 fps a frame has 16.7 ms. The development machine has no
+GPU, so 60 fps still has to be confirmed on real hardware.
+
+### Status against the Rebuild criteria
+
+| Criterion | Status |
+|---|---|
+| Both modes playable end to end on the engine, with course select, trophies and saves | Done; covered by tests, and the rules played through by the made-up players |
+| The five gardens look like their mood-board frames | Done |
+| Same courses, physics and numbers | Done, with measured changes in both windows: the list above |
+| Marble, gems, holes, water and plates can be told apart in all five gardens | Done; measured in the [Rebuild phase](#clear-at-a-glance) |
+| Opening a course or going on to the next never freezes the game | Done on the development machine |
+| 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D31 to D35 |

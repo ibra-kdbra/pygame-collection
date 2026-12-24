@@ -290,6 +290,24 @@ def test_metal_reflects_its_colour_and_plastic_stays_white_in_highlights(gpu):
     assert c[0] > c[2] + 30                                  # tinted reflections
 
 
+def test_blending_left_on_by_the_interface_changes_nothing(gpu):
+    """The canvas leaves blending on. A 3D frame that begins with it must not build on what is there already."""
+    floor, ball = _mesh(gpu, "blend_floor", mesh.plane(8, 8)), _mesh(gpu, "blend_ball", mesh.sphere(1.0))
+    grey = Material(base_color=(150, 150, 150), roughness=0.8)
+    items = [lambda r: r.draw(floor, grey), lambda r: r.draw(ball, grey, m3.translate(0, 1.0, 0))]
+    cam, r = _cam(position=(0, 4, 6), target=(0, 0.5, 0)), gpu["r"]
+    ctx, sun = r.ctx, r.cascades
+    try:
+        for ssao, r.cascades in ((True, sun), (False, sun), (False, 0)):       # shadows and shade switch it off for themselves
+            ctx.disable(ctx.BLEND)
+            clean = _render(gpu, cam, items, ssao=ssao)
+            ctx.enable(ctx.BLEND)
+            ctx.blend_func = ctx.ONE, ctx.ONE
+            assert np.abs(_render(gpu, cam, items, ssao=ssao) - clean).max() <= 1
+    finally:
+        r.cascades = sun
+
+
 def test_transparent_surface_lets_the_back_show_through(gpu):
     quad = _mesh(gpu, "wall", mesh.box(3, 3, 0.1))
     cam = _cam(position=(0, 0, 5), target=(0, 0, 0))

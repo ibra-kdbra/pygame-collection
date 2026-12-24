@@ -69,10 +69,11 @@ and the oil burns faster the deeper you go, at a pace that was measured. Try it 
 `arcadium --game lantern_maze`. How it was made:
 [docs/remakes/lantern-maze.md](docs/remakes/lantern-maze.md).
 
-**Marble Garden** is next: five formal gardens hanging above the clouds, with a glass marble
+**Marble Garden** is the seventh: five formal gardens hanging above the clouds, with a glass marble
 to roll through them and holes you can see right through. You hear what the marble rolls
 on, and each garden has an air of its own. A brass stopwatch shows how long your stars are
-still within reach. Try it with `arcadium --game marble_tilt`:
+still within reach, at a mark that was measured for each course. Try it with
+`arcadium --game marble_tilt`. How it was made:
 [docs/remakes/marble-garden.md](docs/remakes/marble-garden.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with

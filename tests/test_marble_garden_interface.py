@@ -35,10 +35,10 @@ def _put(g, x, z):
 def test_times_and_goals_are_written_as_the_clock_shows_them():
     assert [mg.seconds(t) for t in (9.04, 38.4, 60.0, 65.2)] == ["9.0 s", "38.4 s", "1:00.0", "1:05.2"]
     for c in COURSES:
-        need = mg.star_time(c.time_limit)
-        assert mg.stars_for(need, c.time_limit, 0, 1) == 2 and need - c.time_limit * mg.STAR2_LEFT < 0.1, c.name
+        assert mg.stars_for(c.star, c.star, 0, 1) == 2 and mg.stars_for(c.star - 0.1, c.star, 1, 1) == 1, c.name
+        assert mg.in_time(c.star - 0.04, c.star), "it is what the clock shows that counts"
         home, left, gems = mg.goals(c)
-        assert home == "Reach the cup" and left == f"{need:g} s left" and str(len(c.gems)) in gems
+        assert home == "Reach the cup" and left == f"{c.star} s left" and str(len(c.gems)) in gems
 
 
 @pytest.mark.parametrize("i", range(len(COURSES)))
@@ -73,7 +73,7 @@ ENDINGS = [                                             # seconds over the star'
 def test_a_clear_says_what_it_was_and_what_would_make_it_better(app, how, title, tip):
     over, missing, falls, best = how
     g = _play(app, 6)
-    g.time_left, g.falls = g.limit * mg.STAR2_LEFT + over, falls
+    g.time_left, g.falls = g.star + over, falls
     for cell in list(g.marble.gems)[missing:]:
         g.marble.gems.discard(cell)
     g.marble.collected = g.total_gems - missing
@@ -108,7 +108,7 @@ def test_a_loss_says_why(app):
     assert ends[0] == ("So close", "The cup was just ahead.")
     assert ends[1] == ("Time's up", "3 falls took 12 seconds. Lean less near the edges.")
     assert ends[2] == ("Time's up", "That fall took the last 4 seconds.")
-    assert ends[3] == ("Time's up", "The 4 gems left behind were worth 6 seconds.")
+    assert ends[3] == ("Time's up", "The 4 gems left behind were worth 4 seconds.")
     assert ends[4][1].startswith("You were ") and ends[4][1].endswith("% of the way to the cup.")
 
 
@@ -116,16 +116,16 @@ def test_a_loss_says_why(app):
 def test_a_clear_counts_from_the_moment_the_marble_is_home(app):
     g = _play(app, 2)
     g.phase = "run"
-    g.time_left = 30.0
+    g.time_left = 40.0
     _put(g, *centre(g.course.exit))
     g.update(1 / 60)
-    assert g.phase == "win" and g._stars(2) == 2 and g._best_time(2) == pytest.approx(g.limit - 30.0, abs=0.1), "saved before a word is said"
+    assert g.phase == "win" and g._stars(2) == 2 and g._best_time(2) == pytest.approx(g.limit - 40.0, abs=0.1), "saved before a word is said"
     g.load_course(2)
     g.phase = "run"
     g.time_left = 10.0
     _put(g, *centre(g.course.exit))
     g.update(1 / 60)
-    assert g.done["stars"] == 1 and g._stars(2) == 2 and g._best_time(2) == pytest.approx(g.limit - 30.0, abs=0.1), "a worse run takes nothing away"
+    assert g.done["stars"] == 1 and g._stars(2) == 2 and g._best_time(2) == pytest.approx(g.limit - 40.0, abs=0.1), "a worse run takes nothing away"
 
 
 def test_the_classic_window_keeps_its_pace_and_says_the_same(app):
@@ -159,7 +159,7 @@ def test_the_second_star_is_missed_and_can_come_back(app, monkeypatch):
     g = _play(app, 1)
     ears = _Ears(g, monkeypatch)
     g._read_input = lambda: (0.0, 0.0)
-    g.phase, mark = "run", g.limit * mg.STAR2_LEFT
+    g.phase, mark = "run", g.star - 0.05
     g.time_left = mark + 0.01
     g.update(1 / 60)
     assert not g.in_time and len(ears.named("mt_dim")) == 1 and not ears.named("mt_star")
@@ -173,7 +173,7 @@ def test_the_second_star_is_missed_and_can_come_back(app, monkeypatch):
     t = _play(app, 1, mode="Time Attack")
     quiet = _Ears(t, monkeypatch)
     t._read_input = lambda: (0.0, 0.0)
-    t.phase, t.time_left = "run", t.limit * mg.STAR2_LEFT + 0.01
+    t.phase, t.time_left = "run", t.star - 0.04
     t.update(1 / 60)
     assert not t.in_time and not quiet.named("mt_dim"), "there are no stars to lose in a Time Attack"
 
@@ -320,8 +320,8 @@ def test_with_reduced_motion_everything_is_simply_there(engine, monkeypatch):
         _put(g, *centre(g.course.gems[0]))
         engine.step(1, 1 / 60)
         assert g.view.hud.clock == g.time_left and g.view.hud.lit == 1
-        at = said.now(engine)["+1.5 s"]
-        assert said.now(engine, 1 / 10)["+1.5 s"] == at, "it does not fly"
+        at = said.now(engine)["+1 s"]
+        assert said.now(engine, 1 / 10)["+1 s"] == at, "it does not fly"
         g._to_select()
         assert g.view.menu._in(9.0) == 1.0, "new stars are there from the start"
     finally:
@@ -339,7 +339,7 @@ def test_a_hint_comes_when_it_helps_and_twice_at_most(engine, monkeypatch):
         g.phase = "run"
         engine.step(1, 1 / 60)
         hud.tip_wait = 0.0
-        g.time_left = g.limit * (mg.STAR2_LEFT + 0.05)
+        g.time_left = g.star + 2.0
         engine.step(1, 1 / 60)
         shown.append(hud.tip[0] if hud.tip else None)
 

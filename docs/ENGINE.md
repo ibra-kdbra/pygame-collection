@@ -415,6 +415,13 @@ Progress is recorded below as each phase lands.
   - New in the engine: `Canvas.arc` draws a part of a ring with round ends, and `Canvas.ring` keeps its width in proportion at every window size.
 
   Tests: `tests/test_marble_garden_interface.py`, `tests/test_marble_garden_3d.py`, `tests/test_engine_2d.py`. Screenshots of the moments: `python tools/marble_garden_shots.py --interface`.
+- **Marble Garden, phase 5 (Playtest)** ([remakes/marble-garden.md](remakes/marble-garden.md#phase-5-playtest)):
+  - **Measured:** `tools/marble_garden_playtest.py` (report in `remakes/marble-garden-playtest.md`) plays the courses with three kinds of player: who gets home, what the stars ask for, what the gems are worth, keys against a stick, where the falls happen, and Time Attack.
+  - **Changes in both windows:** a time limit and a mark for the second star measured for each course, gems that give back 1 second, a wider Pond Hop, and a Time Attack in which starting over no longer wipes out a fall.
+
+  Tests: `tests/test_marble_garden_playtest.py`, `tests/test_marble_garden_3d.py`. After changing a course, run the tool again and set its two times (`levels.py`) by what it says.
+
+  **Marble Garden is the seventh game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.
