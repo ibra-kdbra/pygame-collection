@@ -178,21 +178,15 @@ class CircuitSiege(GameScene):
         n = len(maps.MAPS)
         if inp.nav("right"):
             self.sel_idx = (self.sel_idx + 1) % n
-            self.audio.play("tick")
         if inp.nav("left"):
             self.sel_idx = (self.sel_idx - 1) % n
-            self.audio.play("tick")
         if inp.nav("down"):
             self.sel_idx = (self.sel_idx + 3) % n
-            self.audio.play("tick")
         if inp.nav("up"):
             self.sel_idx = (self.sel_idx - 3) % n
-            self.audio.play("tick")
         if inp.mouse_moved or inp.clicked(1):
             for i in range(n):
                 if self._card_rect(i).collidepoint(inp.mouse_pos):
-                    if self.card_hover != i:
-                        self.audio.play("hover", 0.5)
                     self.card_hover = i
                     self.sel_idx = i
                     break
@@ -202,7 +196,6 @@ class CircuitSiege(GameScene):
         if inp.clicked(1) and self._card_rect(self.sel_idx).collidepoint(inp.mouse_pos):
             go = True
         if go:
-            self.audio.play("click")
             self._start(maps.MAPS[self.sel_idx])
 
     # ------------------------------------------------------------------ input

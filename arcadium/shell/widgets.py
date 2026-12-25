@@ -65,7 +65,6 @@ class Button(Widget):
 
     def activate(self, form):
         if self.action is not None and self.enabled:
-            form.sound("ui_choose")
             self.action()
 
     def draw(self, c, icons, ox, oy, a, show_focus):
@@ -117,7 +116,6 @@ class Switch(Widget):
     def activate(self, form):
         self.value = not self.value
         self.on_change(self.value)
-        form.sound("ui_switch")
 
     def adjust(self, form, direction):
         if (direction > 0) != self.value:
@@ -164,7 +162,6 @@ class Slider(Widget):
         if abs(v - self.value) > 1e-6:
             self.value = v
             self.on_change(v)
-            form.sound("ui_move", cooldown=0.03)
 
     def adjust(self, form, direction):
         self.set(form, self.value + self.step * direction)
@@ -201,12 +198,6 @@ class Form:
         self.focus = focus if widgets else -1
         self._drag: Slider | None = None
 
-    def sound(self, name: str, cooldown: float = 0.0) -> None:
-        try:
-            self.app.audio.play(name, cooldown=cooldown)
-        except TypeError:
-            self.app.audio.play(name)
-
     @property
     def focused(self) -> Widget | None:
         if 0 <= self.focus < len(self.widgets):
@@ -240,7 +231,6 @@ class Form:
                 best, score = i, s
         if best is not None:
             self.focus = best
-            self.sound("ui_move")
             return True
         return False
 
@@ -267,7 +257,6 @@ class Form:
                 hovered = w
         if mouse and hovered is not None and hovered is not cur:
             self.set_focus(hovered)
-            self.sound("ui_move")
         if 1 in inp.mouse_pressed and isinstance(hovered, Slider):
             self._drag = hovered
             hovered.dragging = True

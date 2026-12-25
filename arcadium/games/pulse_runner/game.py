@@ -248,10 +248,8 @@ class PulseRunner(GameScene):
         n = len(levels.LEVELS)
         if inp.nav("up"):
             self.sel = (self.sel - 1) % n
-            self.audio.play("tick", 0.5)
         if inp.nav("down"):
             self.sel = (self.sel + 1) % n
-            self.audio.play("tick", 0.5)
         if inp.last_device in ("mouse", "touch"):
             for i in range(n):
                 if _rect_for(i).collidepoint(inp.mouse_pos) and i != self.last_hover:
@@ -262,11 +260,9 @@ class PulseRunner(GameScene):
             for i in range(n):
                 if _rect_for(i).collidepoint(inp.mouse_pos):
                     self.sel = i
-                    self.audio.play("click", 0.6)
                     self.start_level(levels.LEVELS[i].id)
                     return
         if inp.pressed("confirm") or inp.pressed("action"):
-            self.audio.play("click", 0.6)
             self.start_level(levels.LEVELS[self.sel].id)
 
     # ------------------------------------------------------------------ run loop

@@ -335,14 +335,12 @@ class NeonHighway(GameScene):
         self.save()
         self._note("auto", "Auto-throttle on" if self.auto else "Auto-throttle off", theme.TEXT, WIDTH // 2,
                    HEIGHT // 2 + 20, 18, 1.0, 30)
-        self.audio.play("toggle", 0.7)
 
     def _toggle_camera(self) -> None:
         """The engine window's chase camera: close behind the car, or further back and higher."""
         self.camera_far = not self.camera_far
         self.data["camera_far"] = self.camera_far
         self.save()
-        self.audio.play("toggle", 0.7)
 
     def pause_actions(self) -> list:
         actions = [(f"Auto-throttle: {'on' if self.auto else 'off'}", "bolt", self._toggle_auto)]

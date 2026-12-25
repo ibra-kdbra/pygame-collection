@@ -361,7 +361,7 @@ def test_steps_keep_a_pace_and_a_tune_is_left_alone(watched_mixer):
 
 def test_loudness_follows_the_role():
     loud = {r: mix.gain(r, -20.0, 1.0) for r in mix.ROLES}
-    assert loud["alarm"] > loud["reward"] > loud["action"] > loud["menu"] > loud["routine"] == loud["place"]
+    assert loud["alarm"] > loud["reward"] > loud["action"] > loud["routine"] == loud["place"]
     assert mix.gain("action", -40.0, 1.0) == 1.0                                 # a quiet recording is not turned up
     assert 0 < mix.gain("action", -20.0, 0.2) < mix.gain("action", -20.0, 1.0)
     assert mix.gain("action", -20.0, 0.0) == 0.0

@@ -474,14 +474,12 @@ class TumbleBlock(GameScene):
                     self.sel = i
                     moved = True
         if moved:
-            self.audio.play("tick", 0.6)
             self.sel_t = 0.0
         if inp.mouse_moved:
             i = self._card_at(inp.mouse_pos)
             if i is not None and i != self.sel:
                 self.sel = i
                 self.sel_t = 0.0
-                self.audio.play("hover", 0.5, cooldown=0.04)
         if inp.clicked(1):
             i = self._card_at(inp.mouse_pos)
             if i is None and self.view is not None and self.view.menu.play_rect().collidepoint(inp.mouse_pos):
@@ -507,12 +505,10 @@ class TumbleBlock(GameScene):
 
     def _start_selected(self):
         if not self._unlocked(self.sel):
-            self.audio.play("error", 0.5)
             self.shake.add(0.06)
             self._tell("locked", level=self.sel)
             self._say("Clear the previous level first")
             return
-        self.audio.play("click", 0.8)
         self.load_level(self.sel)
 
     def _say(self, text, secs=1.8):

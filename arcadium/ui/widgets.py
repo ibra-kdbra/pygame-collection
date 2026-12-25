@@ -43,7 +43,6 @@ class Widget:
     def activate(self, ui: UI) -> None:
         if self.enabled and self.on_activate:
             self.press = 1.0
-            ui.sound("ui_choose")
             self.on_activate()
 
     def adjust(self, ui: UI, direction: int) -> bool:
@@ -183,7 +182,6 @@ class Slider(Widget):
         if abs(v - self.value) > 1e-6:
             self.value = v
             self.on_change(v)
-            ui.sound("ui_move", cooldown=0.03)
 
     def adjust(self, ui, direction):
         self.set(self.value + self.step * direction, ui)
@@ -228,7 +226,6 @@ class Toggle(Widget):
     def activate(self, ui):
         self.value = not self.value
         self.on_change(self.value)
-        ui.sound("ui_switch")
 
     def adjust(self, ui, direction):
         want = direction > 0
@@ -276,7 +273,6 @@ class Choice(Widget):
             self.index = (self.index + direction) % len(self.options)
             self.nudge = direction
             self.on_change(self.index)
-            ui.sound("ui_move")
         return True
 
     def activate(self, ui):
@@ -317,7 +313,6 @@ class UI:
         self.widgets: list[Widget] = widgets or []
         self.focus_index = 0
         self.dragging: Widget | None = None
-        self._last_hovered: Widget | None = None
         self.enabled = True
         # Screens with their own keyboard controls (editors, boards) turn this
         # off so arrow keys do not also move widget focus.
@@ -330,9 +325,6 @@ class UI:
     def add(self, w: Widget) -> Widget:
         self.widgets.append(w)
         return w
-
-    def sound(self, name: str, cooldown: float = 0.0) -> None:
-        self.app.audio.play(name, cooldown=cooldown)
 
     @property
     def focused(self) -> Widget | None:
@@ -371,7 +363,6 @@ class UI:
                 best, best_score = w, score
         if best:
             self.set_focus(best)
-            self.sound("ui_move")
 
     def update(self, dt: float) -> None:
         inp = self.app.input
@@ -385,11 +376,8 @@ class UI:
                     hovered = w
             if hovered:
                 hovered.hovered = True
-                if hovered is not self._last_hovered and inp.mouse_moved:
-                    self.sound("ui_move", cooldown=0.04)
                 if hovered.focusable:
                     self.set_focus(hovered)
-            self._last_hovered = hovered
             if inp.clicked(1) and hovered:
                 if isinstance(hovered, Slider):
                     self.dragging = hovered

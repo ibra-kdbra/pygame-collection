@@ -76,7 +76,7 @@ class ShareOverlay(Overlay):
             self.done_btn = Button((0, 0, 150, 50), "Done", self.close, "primary", "check")
             self.ui = UI(app, [self.copy_btn, self.done_btn])
             self.ui.set_focus(self.done_btn)
-            self.copy(sound=False)
+            self.copy()
         else:
             self.paste_btn = Button((0, 0, 136, 50), "Paste", self.paste, "secondary", "paste")
             self.cancel_btn = Button((0, 0, 124, 50), "Cancel", self.close, "secondary")
@@ -94,20 +94,16 @@ class ShareOverlay(Overlay):
             self._check()
 
     # ------------------------------------------------------------------ actions
-    def copy(self, sound: bool = True):
+    def copy(self):
         self.ok = sharecode.copy_text(self.text)
         self.message = ("Copied to the clipboard. Paste it anywhere to share the level." if self.ok
                         else "The clipboard is not available here. Copy the code from this screen.")
-        if sound:
-            self.app.audio.play("confirm" if self.ok else "ui_no")
 
     def paste(self):
         got = sharecode.paste_text()
         if got:
             self.set_text(got)
-            self.app.audio.play("confirm" if self.level is not None else "ui_no")
         else:
-            self.app.audio.play("ui_no")
             self.message, self.ok = "The clipboard is empty. Copy a level code first.", False
 
     def set_text(self, text: str):
@@ -140,7 +136,6 @@ class ShareOverlay(Overlay):
 
     def confirm_import(self):
         if self.level is None:
-            self.app.audio.play("ui_no")
             return
         level, slot = self.level, self.slot_index
 
@@ -164,7 +159,6 @@ class ShareOverlay(Overlay):
         inp = self.input
         if inp.key_pressed(pygame.K_ESCAPE) or (self.mode == "copy" and inp.pressed("back")):
             inp.consume()
-            self.app.audio.play("ui_close")
             self.close()
             return
         if self.mode == "copy":

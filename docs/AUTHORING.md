@@ -212,7 +212,7 @@ A theme has a second layer, which stays low until the scene sets `self.audio.int
 when the stack is high.
 
 **What is heard when several things sound at once** is decided in `arcadium/core/mix.py`. Every effect has a role: `alarm`,
-`reward`, `action`, `routine`, `menu` or `place`. The role sets how loud it is, how many of its kind may sound together and who
+`reward`, `action`, `routine` or `place`. The role sets how loud it is, how many of its kind may sound together and who
 gives way. At most three effects are heard at once, a sound never plays over its own last copy, and sounds that start within
 0.05 s of each other count as one moment, of which only the most important is heard. A name that is not listed is an `action`.
 
@@ -221,7 +221,7 @@ To give a game its sounds:
 1. List what can happen, and give each event *one* sound. Don't layer several `play()` calls for more weight: make one better sound.
 2. Make the set together, from the same few materials, with every pitched sound in the key of the game's theme.
 3. Give each name a role in `mix.py`, and a preset in `STAND_IN` if the web version has nothing for it.
-4. Leave the `ui_` sounds to the menus. The presets below are for prototypes: a finished game has its own.
+4. Menus, panels, settings and level pickers are silent: only the music plays there, and trophies and results are heard. The presets below are for prototypes: a finished game has its own.
 
 The recordings themselves are not in the repository. Unpack VSCO 2 CE to `~/.cache/arcadium-audio-src/vsco`, the FreePats piano and
 percussion to `piano` and `synthperc` beside it, and the field recordings listed in `assets/CREDITS.md` to `field`.

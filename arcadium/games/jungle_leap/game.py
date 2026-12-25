@@ -123,7 +123,6 @@ class JungleEditor(TileEditor):
         if self.tool in ("erase", "pan"):
             self.tool = "paint"
         self._purge()
-        self.app.audio.play("toggle")
 
     def select(self, index: int):
         n = len(self.palette)
@@ -698,16 +697,12 @@ class JungleLeap(GameScene):
         n = len(LEVELS)
         if inp.nav("left"):
             self.sel = (self.sel - 1) % n
-            self.audio.play("hover")
         if inp.nav("right"):
             self.sel = (self.sel + 1) % n
-            self.audio.play("hover")
         if inp.nav("down"):
             self.sel = (self.sel + 4) % n if self.sel + 4 < n else self.sel % 4
-            self.audio.play("hover")
         if inp.nav("up"):
             self.sel = self.sel - 4 if self.sel - 4 >= 0 else min(n - 1, self.sel + 4)
-            self.audio.play("hover")
         mx, my = inp.mouse_pos
         pointer = inp.last_device in ("mouse", "touch")
         clicked = None
@@ -716,7 +711,6 @@ class JungleLeap(GameScene):
             over = pointer and r.collidepoint(mx, my)
             if over and inp.mouse_moved and self.sel != i:
                 self.sel = i
-                self.audio.play("hover", cooldown=0.05)
             self.hover[i] = damp(self.hover[i], 1.0 if i == self.sel else 0.0, 14, dt)
             if over and inp.clicked(1):
                 clicked = i
@@ -730,10 +724,8 @@ class JungleLeap(GameScene):
 
     def _choose(self, i: int):
         if i + 1 > self._unlocked():
-            self.audio.play("error")
             self.app.toasts.show(f"Finish {LEVELS[i - 1].name} to unlock this level", theme.AMBER, "lock")
             return
-        self.audio.play("open")
         self._start_adventure(i)
 
     def _draw_select(self, surf):

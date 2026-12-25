@@ -60,26 +60,20 @@ class LevelSelect:
 
     def pick(self, i):
         if not self.unlocked_at(i):
-            self.app.audio.play("error")
             self.app.toasts.show(f"Finish level {i} to unlock this one", theme.AMBER, "lock")
             return
-        self.app.audio.play("open")
         self.on_pick(i)
 
     def update(self, dt):
         self.time += dt
         inp = self.app.input
         n = len(self.levels)
-        moved = False
         if inp.nav("left"):
             self.sel = (self.sel - 1) % n
-            moved = True
         if inp.nav("right"):
             self.sel = (self.sel + 1) % n
-            moved = True
         if inp.nav("down"):
             self.sel = self.sel + COLS if self.sel + COLS < n else self.sel % COLS
-            moved = True
         if inp.nav("up"):
             col = self.sel % COLS
             nxt = self.sel - COLS
@@ -87,9 +81,6 @@ class LevelSelect:
                 last_row = (n - 1) // COLS
                 nxt = min(n - 1, last_row * COLS + col)
             self.sel = nxt
-            moved = True
-        if moved:
-            self.app.audio.play("hover")
         mx, my = inp.mouse_pos
         pointer = inp.last_device in ("mouse", "touch")
         for i in range(n):
@@ -97,7 +88,6 @@ class LevelSelect:
             over = pointer and r.collidepoint(mx, my)
             if over and inp.mouse_moved and self.sel != i:
                 self.sel = i
-                self.app.audio.play("hover", cooldown=0.05)
             self.hover[i] = damp(self.hover[i], 1.0 if i == self.sel else 0.0, 14, dt)
             if over and inp.clicked(1):
                 inp.consume()

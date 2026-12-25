@@ -95,7 +95,6 @@ class ProfileOverlay(Overlay):
         inp = self.input
         if inp.pressed("back"):
             inp.consume()
-            self.app.audio.play("ui_close")
             self.close()
             return
         if inp.pressed("tab_prev") or inp.key_pressed(pygame.K_LEFT):
@@ -126,7 +125,6 @@ class ProfileOverlay(Overlay):
         if index != self.tab:
             self.tab = index
             self.scroll = self.scroll_target = 0.0
-            self.app.audio.play("ui_switch")
 
     def _view_rect(self, rect: pygame.Rect) -> pygame.Rect:
         return pygame.Rect(rect.x + PAD, rect.y + 182, rect.w - PAD * 2, rect.h - 182 - 56)

@@ -34,6 +34,27 @@ def shell():
     close_engine(app)
 
 
+def test_the_launcher_and_its_panels_are_silent(shell, monkeypatch):
+    app, home = shell
+    heard = []
+    monkeypatch.setattr(app.audio, "play", lambda name, *a, **k: heard.append(name))
+    for k in (pygame.K_RIGHT, pygame.K_DOWN, pygame.K_UP, pygame.K_LEFT):
+        key(k)
+        app.step(3)
+    for x in range(100, 1200, 90):
+        pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION, pos=(x, 500), rel=(9, 0), buttons=(0, 0, 0), touch=False))
+        app.step(1)
+    home.cycle_mode()
+    home.toggle_fav()
+    for open_panel in (home.open_settings, home.open_daily, home.open_profile, home.open_help):
+        open_panel()
+        app.step(30)
+        for k in (pygame.K_DOWN, pygame.K_RIGHT, pygame.K_LEFT, pygame.K_ESCAPE):
+            key(k)
+            app.step(30)
+    assert app.top is home and heard == []
+
+
 def test_rows_follow_categories_then_favourites_and_recent_games(shell):
     app, home = shell
     keys = [r.key for r in home.rows]

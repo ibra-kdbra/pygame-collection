@@ -515,7 +515,6 @@ class MarbleGarden(GameScene):
                     self.sel = i
                     moved = True
         if moved:
-            self.audio.play("tick", 0.6)
             self.sel_t = 0.0
         touch = self.view is not None and inp.last_device == "touch"
         if inp.mouse_moved and not touch:
@@ -523,9 +522,7 @@ class MarbleGarden(GameScene):
             if i is not None and i != self.sel:
                 self.sel = i
                 self.sel_t = 0.0
-                self.audio.play("hover", 0.5, cooldown=0.04)
         if inp.pressed("back") or (inp.clicked(1) and self.view is not None and self.view.menu.back_rect().collidepoint(inp.mouse_pos)):
-            self.audio.play("click", 0.5)
             self.quit_to_menu()
             return
         if inp.clicked(1):
@@ -534,7 +531,6 @@ class MarbleGarden(GameScene):
                 i = self.sel
             elif touch and i is not None and i != self.sel:     # a finger can't hover: the first tap only shows the course
                 self.sel, self.sel_t = i, 0.0
-                self.audio.play("tick", 0.6)
                 i = None
             if i is not None:
                 self.sel = i
@@ -564,13 +560,11 @@ class MarbleGarden(GameScene):
 
     def _start_selected(self):
         if not self._unlocked(self.sel):
-            self.hear("mt_gate", 0.8)
             self.feel("locked")
             self.shake.add(0.06)
             self._tell("locked", course=self.sel)
             self._say(f"Clear {COURSES[self.sel - 1].name} first")
             return
-        self.audio.play("click", 0.8)
         self.load_course(self.sel)
 
     def _say(self, text, secs=1.8):

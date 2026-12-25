@@ -344,7 +344,6 @@ class ProfileSheet(Sheet):
         if index != self.tab:
             self.tab = index
             self.scroll = self.scroll_target = 0.0
-            self.app.audio.play("ui_switch")
 
     def update(self, dt):
         super().update(dt)

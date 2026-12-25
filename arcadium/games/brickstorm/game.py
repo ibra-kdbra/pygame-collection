@@ -317,7 +317,6 @@ class Brickstorm(GameScene):
         if step:
             n = self.stage + step
             if 1 <= n <= self.highest:
-                self.audio.play("click", 0.5)
                 self._load_stage(n)
                 self.banner_t = 1.2
 

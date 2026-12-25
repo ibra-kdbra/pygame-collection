@@ -59,6 +59,26 @@ def test_settings_overlay_changes_values(app):
     assert isinstance(app.top, HomeScene)
 
 
+def test_the_menus_are_silent(app, monkeypatch):
+    heard = []
+    monkeypatch.setattr(app.audio, "play", lambda name, *a, **k: heard.append(name))
+    home = app.push(HomeScene(app))
+    app.step(5)
+    for k in (pygame.K_RIGHT, pygame.K_DOWN, pygame.K_e, pygame.K_f, pygame.K_SLASH, pygame.K_ESCAPE):
+        key(k)
+        app.step(3)
+    for x in range(100, 1200, 90):
+        pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION, pos=(x, 300), rel=(9, 0), buttons=(0, 0, 0), touch=False))
+        app.step(1)
+    for open_panel in (home.open_settings, home.open_daily, home.open_profile):
+        open_panel()
+        app.step(20)
+        for k in (pygame.K_DOWN, pygame.K_LEFT, pygame.K_RIGHT, pygame.K_ESCAPE):
+            key(k)
+            app.step(20)
+    assert app.top is home and heard == []
+
+
 def test_every_card_title_fits(app):
     from arcadium.games.base import discover
     from arcadium.gfx.text import fit_vtext

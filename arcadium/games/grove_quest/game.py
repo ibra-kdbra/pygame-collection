@@ -835,7 +835,6 @@ class GroveQuest(GameScene):
         if ctl.up or ctl.down:
             self.menu_sel = 1 - self.menu_sel if self.sv_ok else 1
             self.confirm_new = False
-            self.audio.play("hover", 0.4)
         clicked = None
         if inp.clicked(1):
             for i, r in enumerate(hud.TITLE_BTNS):
@@ -850,14 +849,12 @@ class GroveQuest(GameScene):
         if go is None:
             return
         if go == 0 and not self.sv_ok:
-            self.audio.play("error", 0.4)
             return
         self.menu_sel = go
         if go == 0:
             self.start_game(True)
         elif self.sv_ok and not self.confirm_new:
             self.confirm_new = True
-            self.audio.play("toggle", 0.5)
         else:
             self._saves().pop(self.mode_key, None)
             self.sv_ok = False

@@ -328,10 +328,8 @@ class Twofold(GameScene):
             return
         if inp.nav("left") or inp.nav("up"):
             self.prompt_sel = 0
-            self.audio.play("hover", 0.4)
         if inp.nav("right") or inp.nav("down"):
             self.prompt_sel = 1
-            self.audio.play("hover", 0.4)
         choice = None
         if inp.mouse_moved:
             for i, r in enumerate(rects):
@@ -344,7 +342,6 @@ class Twofold(GameScene):
                 if r.collidepoint(mouse):
                     choice = i
         if choice == 0:
-            self.audio.play("click", 0.6)
             if L.can_move(self.grid):
                 self.state = "play"
             else:                       # the winning move also filled the board

@@ -48,7 +48,6 @@ class ShellHome(EngineScene):
 
     def __init__(self, app):
         super().__init__(app)
-        self._at = (None, None, None)           # what is pointed at: button, game, and what the mouse is on
         self.games = discover()
         self.rows: list[Row] = []
         self.row = 0
@@ -139,7 +138,6 @@ class ShellHome(EngineScene):
         g = self.current
         if g is None:
             return
-        self.app.audio.play("ui_open")
         self.app.launch(g, self._mode(g))
 
     def cycle_mode(self, step: int = 1) -> None:
@@ -149,14 +147,12 @@ class ShellHome(EngineScene):
         i = (g.modes.index(self._mode(g)) + step) % len(g.modes)
         self.app.storage.game(g.id)["mode"] = g.modes[i]
         self.app.storage.mark_dirty()
-        self.app.audio.play("ui_switch")
 
     def toggle_fav(self) -> None:
         g = self.current
         if g is None:
             return
         on = self.app.storage.toggle_favorite(g.id)
-        self.app.audio.play("ui_switch")
         self.app.toasts.show("Added to favorites" if on else "Removed from favorites", theme.PINK,
                              "heart" if on else "heart_outline", 1.4)
         self._build_rows(keep=g.id)
@@ -186,7 +182,6 @@ class ShellHome(EngineScene):
         self.searching = True
         self.query = ""
         self.zone = "rows"
-        self.app.audio.play("ui_open")
         self._build_rows()
 
     def stop_search(self) -> None:
@@ -261,10 +256,6 @@ class ShellHome(EngineScene):
         self.hero_fade.target = 1.0
         self.hero_fade.update(dt)
         focus_now = self._focused_name()
-        at = (focus_now, now and now.id, self.hover)      # the same soft tap for keys, gamepad and mouse
-        if at != self._at and (self.hover or at[:2] != self._at[:2]):
-            self.app.audio.play("ui_move")
-        self._at = at
         for name in set(self.focus) | {focus_now, self.hover}:
             if name is None:
                 continue

@@ -543,7 +543,6 @@ class CrateCourier(GameScene):
     def _select_input(self, dt):
         inp = self.input
         n = len(LEVELS)
-        moved = False
         for name, dx, dy in (("left", -1, 0), ("right", 1, 0), ("up", 0, -1), ("down", 0, 1)):
             if inp.nav(name):
                 c, r = self.cursor % PER_CHAPTER, self.cursor // PER_CHAPTER
@@ -552,15 +551,10 @@ class CrateCourier(GameScene):
                 else:
                     r = (r + dy) % (n // PER_CHAPTER)
                 self.cursor = r * PER_CHAPTER + c
-                moved = True
         if inp.pressed("tab_next"):
             self.cursor = (self.cursor + PER_CHAPTER) % n
-            moved = True
         if inp.pressed("tab_prev"):
             self.cursor = (self.cursor - PER_CHAPTER) % n
-            moved = True
-        if moved:
-            self.app.audio.play("tick", 0.4, pitch=1.2)
         play = False
         if inp.clicked(1):
             for i, r in self.btn_cells.items():
@@ -573,12 +567,10 @@ class CrateCourier(GameScene):
             for i, r in self.btn_cells.items():
                 if r.collidepoint(inp.mouse_pos) and i != self.cursor:
                     self.cursor = i
-                    self.app.audio.play("hover", 0.15)
         if play and self.select_t > 0.25:
             if self.is_open(self.cursor):
                 self.load_level(self.cursor)
             else:
-                self.app.audio.play("error", 0.3)
                 self.floaters.add(WIDTH // 2, HEIGHT - 70, "FINISH AN EARLIER LEVEL FIRST", theme.TEXT, 14, 1.0, 20)
         if inp.key_pressed(pygame.K_BACKSPACE) and self.lv is not None:
             self.state = "play"

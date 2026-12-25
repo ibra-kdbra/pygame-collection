@@ -308,7 +308,7 @@ def test_the_course_select_has_the_air_of_the_garden_you_look_at(app, monkeypatc
     g._sounds(0.1)
     assert [k for k in ears.loops if k.startswith("mt_air")] == ["mt_air_aurora"] and not [k for k in ears.loops if "roll" in k]
     g._start_selected()
-    assert len(ears.named("mt_gate")) == 1 and ears.rumbles == [_felt("locked")], "and it is locked"
+    assert ears.rumbles == [_felt("locked")], "and it is locked"
 
 
 # ---------------------------------------------------------------- how a garden swings

@@ -429,14 +429,6 @@ def _clouds(sr, rng, p):
     return s.out, -29, 0.35
 
 
-def _gate(sr, rng, p):
-    """An iron gate, locked."""
-    s = Shot(sr, rng, 0.5)
-    for at, g in ((0.0, 1.0), (0.09, 0.6), (0.2, 0.35)):
-        s.click(1900 * p, at, 0.6 * g, 0.006).knock(460 * p, at, 0.6 * g, dsp.BELL, 0.13, 0.2).knock(690 * p, at, 0.4 * g, dsp.WOOD, 0.8)
-    return s.out, -25, 0.2
-
-
 # ---------------------------------------------------------------------------- far off
 def _cuckoo(sr, rng, p):
     s = Shot(sr, rng, 1.9)
@@ -575,7 +567,7 @@ SHOTS = {
     "mt_tock": _tock, "mt_brush": _brush, "mt_slap": _slap, "mt_rim": _rim, "mt_splash": _splash, "mt_boing": _boing, "mt_plate": _plate, "mt_litter": _litter,
     "mt_land": _land, "mt_fall": _fall, "mt_back": _back, "mt_cup": _cup, "mt_home": _home, "mt_over": _over, "mt_tick": _tick,
     "mt_gem": _gem, "mt_all": _all, "mt_flag": _flag, "mt_rail": _rail, "mt_star": _star, "mt_dim": _dim,
-    "mt_swish": _swish, "mt_creak": _creak, "mt_rise": _rise, "mt_clouds": _clouds, "mt_gate": _gate,
+    "mt_swish": _swish, "mt_creak": _creak, "mt_rise": _rise, "mt_clouds": _clouds,
     "mt_cuckoo": _cuckoo, "mt_sheep": _sheep, "mt_swift": _swift, "mt_gull": _gull, "mt_breaker": _breaker, "mt_buoy": _buoy,
     "mt_crow": _crow, "mt_apple": _apple, "mt_geese": _geese, "mt_owl": _owl, "mt_frogs": _frogs, "mt_chime": _chime,
     "mt_ice": _ice, "mt_slip": _slip, "mt_lights": _lights}

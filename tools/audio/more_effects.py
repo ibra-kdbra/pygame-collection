@@ -141,7 +141,6 @@ add("mt_swish", lambda: lay((0, field("leaves-1", 1.0, 0.8), 0.8), (0, air(0.7, 
 each("mt_creak", lambda k: field(f"creak-{k}", 0.65), (1, 2, 3))
 add("mt_rise", lambda: lay((0, air(1.4, 200, 1800, 0.6), 0.8), *run("harp", "D3 A3 D4 E4 A4 D5", 0.16, 0.9)), wet=0.25, size=1.5)
 add("mt_clouds", lambda: air(1.1, 1600, 250, 0.35, 5), wet=0.15, size=1.2)
-add("mt_gate", lambda: lay((0, field("clang-3", 0.75), 1), (0.13, field("clang-5", 0.8), 0.7), (0, field("knock-1", 0.7), 0.5)), wet=0.12)
 add("mt_apple", lambda: lay((0, field("step-forest-1", 1.3, 0.2), 0.5), (0.35, field("thud-2", 1.2), 1), (0.35, field("step-grass-2", 1.0, 0.25), 0.7)))
 each("mt_owl", lambda k: field(f"owl-{k}"), (1, 2, 3), wet=0.35, size=1.8)
 add("mt_chime", lambda: lay(*[(t, play("glock", n, 1.0, 0.6), g, p) for t, n, g, p in ((0, "A5", 1, -0.4), (0.3, "D6", 0.8, 0.2), (0.42, "F#6", 0.6, 0.5), (0.95, "B5", 0.8, -0.1), (1.3, "A6", 0.5, 0.3))]), wet=0.35, size=1.8)

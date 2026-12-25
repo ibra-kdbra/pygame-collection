@@ -1282,16 +1282,12 @@ class SpectreHunter(GameScene):
         n = len(L.STAGES)
         if inp.nav("right"):
             self.cursor = (self.cursor + 1) % n
-            self.audio.play("hover", 0.5)
         if inp.nav("left"):
             self.cursor = (self.cursor - 1) % n
-            self.audio.play("hover", 0.5)
         if inp.nav("down"):
             self.cursor = (self.cursor + 3) % n
-            self.audio.play("hover", 0.5)
         if inp.nav("up"):
             self.cursor = (self.cursor - 3) % n
-            self.audio.play("hover", 0.5)
         if inp.last_device == "mouse" and inp.mouse_moved:
             for i in range(n):
                 if self._card_rect(i).collidepoint(inp.mouse_pos):
@@ -1306,11 +1302,9 @@ class SpectreHunter(GameScene):
                 go = True
         if go:
             if self.cursor < self.unlocked:
-                self.audio.play("click", 0.7)
                 self.begin_stage(self.cursor)
                 self.input.consume()
             else:
-                self.audio.play("error", 0.5)
                 if self.view is not None:
                     self.view.menu.refuse(self.cursor)
 
