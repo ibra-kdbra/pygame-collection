@@ -33,7 +33,9 @@ from arcadium.core import dsp, sfx  # noqa: E402
 OUT = Path(__file__).resolve().parents[2] / "arcadium/assets/audio/sfx"
 FIELD = Path(os.environ.get("ARCADIUM_FIELD_SRC", kit.SRC / "field"))        # footsteps, fire, rain: see CREDITS.md
 MADE: dict = {}
-LOUD = {"confirm": -23.0}                   # sounds with nothing older to match
+LOUD = {"confirm": -23.0, "ui_move": -33.0, "ui_choose": -25.0, "ui_open": -25.0, "ui_close": -26.0, "ui_switch": -26.0, "ui_no": -25.0,
+        "bf_move": -31.0, "bf_no": -31.0, "bf_turn": -28.0, "bf_hold": -26.0, "bf_land": -24.0, "bf_drop": -22.0, "bf_clear": -22.0, "bf_quad": -20.5,
+        "bf_level": -23.0, "bf_win": -20.5, "bf_over": -19.0, "bf_count": -24.0, "sk_crash": -27.0}                   # sounds with nothing older to match
 
 
 def sound(name: str, wet: float = 0.0, size: float = 0.5):
@@ -126,6 +128,41 @@ def error():
 @sound("confirm", 0.16)
 def confirm():
     return [lay(*[(0.06 * i, play("glock", n, 0.4, 0.6), 0.6) for i, n in enumerate(scale("F6 A6 C7"))], (0, play("violins_pizz", "F5", 0.2), 0.8), (0.12, play("violins_pizz", "C6", 0.3), 0.8))]
+
+
+# The launcher and every panel: one soft marimba in F, like the launcher's song. The ones above are the games' own.
+def mallet(*notes, sec=0.22, vel=0.6, gap=0.055) -> np.ndarray:
+    return lay(*[(gap * i, play("marimba", n, sec, vel), 1) for i, n in enumerate(notes)])
+
+
+@sound("ui_move", 0.03)
+def ui_move():
+    return [mallet("C5", sec=0.06, vel=0.35)]
+
+
+@sound("ui_choose", 0.05)
+def ui_choose():
+    return [mallet("F5", sec=0.18)]
+
+
+@sound("ui_open", 0.08)
+def ui_open():
+    return [mallet("F4", "A4", "C5")]
+
+
+@sound("ui_close", 0.08)
+def ui_close():
+    return [mallet("C5", "F4")]
+
+
+@sound("ui_switch", 0.05)
+def ui_switch():
+    return [mallet("A4", "C5", sec=0.1)]
+
+
+@sound("ui_no", 0.04)
+def ui_no():
+    return [mallet("F3", "F3", sec=0.09, vel=0.8, gap=0.1)]
 
 
 # ---------------------------------------------------------------------------- good things
