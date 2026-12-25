@@ -14,7 +14,7 @@ import os
 import re
 import subprocess
 import wave
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -39,7 +39,7 @@ def db(x: float) -> float:
 
 
 # ---------------------------------------------------------------------------- reading and writing
-@lru_cache(maxsize=None)
+@cache
 def read(path: Path) -> np.ndarray:
     """Any sound file as float stereo at ``SR``, trimmed to where the sound starts."""
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-ac", "2", "-ar", str(SR), "-"],  # noqa: S603, S607
@@ -193,7 +193,7 @@ class Sampler:
         return fade(x, self.attack, min(self.release, len(x) / SR * 0.6)) * (0.12 / ref) * vel ** 1.5
 
 
-@lru_cache(maxsize=None)
+@cache
 def _loud(p: Path) -> float:
     """The level of a take's loudest quarter second."""
     x = read(p).mean(axis=1)[: 3 * SR]
@@ -233,7 +233,7 @@ def noise(n: int, seed: int = 0) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------- the room
-@lru_cache(maxsize=None)
+@cache
 def room(seconds: float, bright: float = 6000, seed: int = 3, pre: float = 0.012) -> np.ndarray:
     """A reverb: a few early reflections, then a tail whose top dies away sooner than its body."""
     n = int(seconds * 1.4 * SR)

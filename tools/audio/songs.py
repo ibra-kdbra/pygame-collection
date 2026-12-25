@@ -12,7 +12,7 @@ import argparse
 import json
 import math
 import sys
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -29,7 +29,7 @@ OUT = Path(__file__).resolve().parents[2] / "arcadium/assets/audio/music"
 
 
 # ---------------------------------------------------------------------------- the band
-@lru_cache(maxsize=None)
+@cache
 def player(name: str) -> Sampler:
     s, v = "vsco/Strings", r"_([A-G]#?\d)_v(\d)"
     return {
@@ -50,7 +50,7 @@ def player(name: str) -> Sampler:
     }[name]()
 
 
-@lru_cache(maxsize=None)
+@cache
 def hits(prefix: str) -> tuple:
     found = sorted(p for p in (kit.SRC / "vsco/Percussion").iterdir() if p.name.startswith(prefix))
     if not found:

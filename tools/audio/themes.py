@@ -8,7 +8,7 @@ Every theme has two layers: ``base``, and ``lift``, which comes in when the game
 from __future__ import annotations
 
 import re
-from functools import lru_cache
+from functools import cache, lru_cache
 
 import kit
 import numpy as np
@@ -190,7 +190,7 @@ def _fit(x, sec):
     return y
 
 
-@lru_cache(maxsize=None)
+@cache
 def voice(name, k):
     return VOICES[name](k)
 

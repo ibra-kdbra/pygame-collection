@@ -336,7 +336,7 @@ def test_recorded_effects_are_clean(watched_mixer):
     watched_mixer.init(SR, -16, 2)
     takes = recorded.effects()
     assert {"hover", "click", "nh_crash", "lm_step_stone"} <= set(takes)
-    for name, files in takes.items():
+    for files in takes.values():
         for f in files:
             x = pygame.sndarray.array(pygame.mixer.Sound(str(f))).astype(float) / 32768
             assert 0.02 * SR < len(x) < 6 * SR and np.abs(x).max() < 0.99, f
