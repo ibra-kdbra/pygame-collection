@@ -14,6 +14,7 @@ little dither so gradients never band.
 from __future__ import annotations
 
 import struct
+from dataclasses import dataclass
 
 VERSION = "#version 430\n"
 
@@ -177,12 +178,32 @@ DEFAULT_POST = {
 LEVELS = 5            # bloom levels: 1/2 .. 1/32
 
 
+@dataclass(frozen=True)
+class Quality:
+    """How much work a 3D picture may cost. Text and menus are always drawn at the window's full resolution."""
+
+    lines: int             # the 3D picture's height in pixels at most; it is scaled up to the window
+    msaa: int              # samples per pixel along edges
+    ssao: bool             # soft shading in corners
+    shadows: float         # share of the shadow maps' resolution
+    reflections: float     # share of the reflections' resolution
+
+
+QUALITIES = {
+    "low": Quality(lines=600, msaa=2, ssao=False, shadows=0.5, reflections=0.5),
+    "medium": Quality(lines=1080, msaa=4, ssao=True, shadows=0.5, reflections=0.75),
+    "high": Quality(lines=1440, msaa=4, ssao=True, shadows=1.0, reflections=1.0),
+}
+
+
 class Frame:
     """HDR scene target plus the post chain that turns it into the final image."""
 
     def __init__(self, ctx, size, msaa: int = 4):
         self.ctx = ctx
         self.msaa = max(0, int(msaa))
+        self.quality = QUALITIES["high"]
+        self.out_size = None         # the finished picture's size, where it is not the target framebuffer's own
         self.post = dict(DEFAULT_POST)
         self.frame_no = 0
         self._vao_cache = {}
@@ -294,7 +315,7 @@ class Frame:
             self._quad(self.up)
         # composite
         target.use()
-        ctx.viewport = (0, 0, *target.size) if hasattr(target, "size") else (0, 0, *self.size)
+        ctx.viewport = (0, 0, *(self.out_size or target.size))
         self.color.use(0)
         self.ups[0].use(1)
         c = self.composite

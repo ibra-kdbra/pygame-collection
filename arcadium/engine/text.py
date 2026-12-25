@@ -56,6 +56,7 @@ class FontData:
     def glyph(self, ch: str) -> Glyph:
         return self.glyphs.get(ch) or self.fallback
 
+    @lru_cache(maxsize=4096)            # noqa: B019 - fonts are loaded once and kept
     def measure(self, text: str, size: float, tracking: float = 0.0) -> float:
         """Width in pixels of ``text`` at ``size`` (pixels per em)."""
         k = size / self.upm
@@ -65,17 +66,19 @@ class FontData:
             prev = ch
         return max(0.0, width - (tracking if text else 0.0))
 
-    def layout(self, text: str, size: float, tracking: float = 0.0):
-        """Yield (glyph, pen_x) for each visible glyph, pen_x from the start of the line."""
+    @lru_cache(maxsize=4096)            # noqa: B019 - most of a screen's text is the same frame after frame
+    def layout(self, text: str, size: float, tracking: float = 0.0) -> list:
+        """(glyph, pen_x) for each visible glyph, pen_x from the start of the line."""
         k = size / self.upm
-        pen, prev = 0.0, ""
+        pen, prev, out = 0.0, "", []
         for ch in text:
             g = self.glyph(ch)
             pen += self.kern.get(prev + ch, 0) * k
             if g.w:
-                yield g, pen
+                out.append((g, pen))
             pen += g.advance * k + tracking
             prev = ch
+        return out
 
     @cached_property
     def field(self) -> np.ndarray:

@@ -11,7 +11,9 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 import pygame  # noqa: E402
 
 from arcadium.core.scene import Scene  # noqa: E402
-from arcadium.engine.host import EngineScene, fit, legacy_post  # noqa: E402
+from arcadium.engine.frame import QUALITIES  # noqa: E402
+from arcadium.engine.host import EngineScene, auto_quality, fit, legacy_post  # noqa: E402
+from arcadium.engine.window import _prefer_nvidia  # noqa: E402
 
 from .conftest import close_engine  # noqa: E402
 
@@ -133,3 +135,54 @@ def test_a_real_game_runs_in_the_engine_window(app):
     img = app.engine.read()
     assert img.std() > 5                                      # a real picture, not a blank window
     assert app.current_game is app.top
+
+
+def test_graphics_quality_shrinks_the_3d_picture_but_not_the_window(app):
+    host = app.engine
+    host.window._size = (1920, 1080)
+    host.window._offscreen = host.ctx.framebuffer(color_attachments=[host.ctx.texture((1920, 1080), 4)])
+    app.set_quality("low")
+    frame = host.gfx.frame(4)
+    assert frame.size == (1067, 600) and frame.msaa == 2 and app.settings["graphics"] == "low"
+    assert host.gfx.frame(0).size == (1920, 1080)                   # flat pictures stay sharp
+    frame.post.update(tonemap="none", bloom=0.0, vignette=0.0)
+    frame.begin((1.0, 0.0, 0.0))
+    frame.end(host.window.screen)
+    img = host.read()
+    assert (img[[0, 0, -1, -1], [0, -1, 0, -1], 0] > 250).all()     # scaled up over the whole window
+    app.set_quality("high")
+    assert host.gfx.frame(4).size == (1920, 1080)
+    app.set_quality("nonsense")                                     # an edited save file: chosen by the card instead
+    assert host.quality in (QUALITIES["low"], QUALITIES["high"])
+
+
+def test_quality_is_chosen_by_the_kind_of_graphics_card():
+    for name in ("Mesa Intel(R) UHD Graphics (CML GT2)", "llvmpipe (LLVM 21)", "AMD Radeon Graphics (radeonsi, renoir)"):
+        assert auto_quality(name) == "low"
+    for name in ("NVIDIA GeForce RTX 2060/PCIe/SSE2", "AMD Radeon RX 6700 XT", "Mesa Intel(R) Arc(tm) A770 Graphics"):
+        assert auto_quality(name) == "high"
+
+
+def test_a_laptop_with_two_cards_uses_the_nvidia_one(tmp_path, monkeypatch):
+    keys = ("__NV_PRIME_RENDER_OFFLOAD", "__GLX_VENDOR_LIBRARY_NAME")
+    monkeypatch.setattr("sys.platform", "linux")
+    driver = tmp_path / "version"
+    driver.write_text("NVRM")
+
+    def chosen(cards, **env):
+        drm = tmp_path / "-".join(cards)
+        for i, vendor in enumerate(cards):
+            (drm / f"card{i}" / "device").mkdir(parents=True, exist_ok=True)
+            (drm / f"card{i}" / "device" / "vendor").write_text(vendor + "\n")
+        with monkeypatch.context() as m:
+            for k in keys:
+                m.setenv(k, "")             # so that the context puts back whatever was there
+                m.delenv(k)
+            for k, v in env.items():
+                m.setenv(k, v)
+            _prefer_nvidia(drm, driver)
+            return os.environ.get(keys[0])
+
+    assert chosen(["0x10de", "0x8086"]) == "1"
+    assert chosen(["0x10de"]) is None
+    assert chosen(["0x10de", "0x8086"], __NV_PRIME_RENDER_OFFLOAD="0") == "0"

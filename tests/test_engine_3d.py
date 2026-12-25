@@ -1017,3 +1017,19 @@ def test_plants_bend_from_the_root_with_the_wind_and_lie_where_they_were_trodden
     root, tip = middle(0.2, tread=(down, (-4.0, -4.0, 8.0, 8.0)))
     assert np.isnan(tip) and not np.isnan(root), "what was trodden down no longer stands that high"
     down.release()
+
+
+def test_copies_out_of_the_picture_are_skipped_without_changing_it(gpu):
+    box = _mesh(gpu, "box", mesh.box(0.6, 0.6, 0.6))
+    spots = np.array([m3.translate(x * 1.5, 0.3, z * 1.5) for x in range(-12, 13) for z in range(-12, 13)])
+    cam = _cam(position=(0, 3, 6), target=(0, 0, 0))
+    r, whole = gpu["r"], gpu["r"]._cull_instances
+    items = [lambda r: r.draw_instanced(box, Material("m", base_color=(200, 80, 60)), spots)]
+    picture = _render(gpu, cam, items)
+    first, count = r.items[0].span(0)
+    assert first >= len(spots) and 0 < count < len(spots) / 2       # most of the field is beside or behind the camera
+    r._cull_instances = lambda views: None
+    try:
+        assert np.abs(picture - _render(gpu, cam, items)).max() <= 2
+    finally:
+        r._cull_instances = whole
