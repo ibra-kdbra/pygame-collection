@@ -440,6 +440,7 @@ class App:
         self.draw()
 
     def _update_music(self) -> None:
+        self.audio.behind_panel = bool(self.stack) and self.stack[-1].overlay
         for s in reversed(self.stack):
             if not s.overlay:
                 self.audio.play_music(s.music)

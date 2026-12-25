@@ -99,15 +99,15 @@ class ShareOverlay(Overlay):
         self.message = ("Copied to the clipboard. Paste it anywhere to share the level." if self.ok
                         else "The clipboard is not available here. Copy the code from this screen.")
         if sound:
-            self.app.audio.play("confirm" if self.ok else "error")
+            self.app.audio.play("confirm" if self.ok else "ui_no")
 
     def paste(self):
         got = sharecode.paste_text()
         if got:
             self.set_text(got)
-            self.app.audio.play("confirm" if self.level is not None else "error")
+            self.app.audio.play("confirm" if self.level is not None else "ui_no")
         else:
-            self.app.audio.play("error")
+            self.app.audio.play("ui_no")
             self.message, self.ok = "The clipboard is empty. Copy a level code first.", False
 
     def set_text(self, text: str):
@@ -140,7 +140,7 @@ class ShareOverlay(Overlay):
 
     def confirm_import(self):
         if self.level is None:
-            self.app.audio.play("error")
+            self.app.audio.play("ui_no")
             return
         level, slot = self.level, self.slot_index
 
@@ -164,7 +164,7 @@ class ShareOverlay(Overlay):
         inp = self.input
         if inp.key_pressed(pygame.K_ESCAPE) or (self.mode == "copy" and inp.pressed("back")):
             inp.consume()
-            self.app.audio.play("back")
+            self.app.audio.play("ui_close")
             self.close()
             return
         if self.mode == "copy":

@@ -30,6 +30,7 @@ CLEAR_TIME = 0.32
 ULTRA_TIME = 120.0
 MARATHON_GOAL = 150
 STARS = 64
+CLIMB = (1.0, 1.122, 1.189, 1.335, 1.498)      # a run of clears climbs G minor, like the song
 
 HOLD_RECT = pygame.Rect(250, 60, 220, 124)
 STATS_RECT = pygame.Rect(250, 196, 220, 464)
@@ -68,6 +69,7 @@ class Blockfall(GameScene):
         self.best_combo = 0
         self.quads = 0
         self.b2b = False
+        self.leveled = False
         self.run_time = 0.0
         self.time_left = ULTRA_TIME
         self._last_sec = int(ULTRA_TIME)
@@ -116,7 +118,7 @@ class Blockfall(GameScene):
             gem(kind, C, "ghost")
             gem(kind, C, "white")
             gem(kind, C, "gray")
-        self.audio.warm("rotate", "drop", "land", "clear", "match", "swap", "powerup", "lose", "tick")
+        self.audio.warm("bf_move", "bf_turn", "bf_drop", "bf_land", "bf_clear", "bf_quad", "bf_hold")
         self._spawn()
 
     # ------------------------------------------------------------------ prerender
@@ -162,6 +164,8 @@ class Blockfall(GameScene):
             self._die()
             return
         self._refresh_ghost()
+        full = next((y for y, row in enumerate(self.grid) if any(row)), L.ROWS)
+        self.audio.intensity = clamp((L.ROWS - full - 9) / 6)       # the rest of the band comes in when the stack is high
 
     def _refresh_ghost(self):
         if self.piece:
@@ -220,13 +224,14 @@ class Blockfall(GameScene):
         return name in self.vheld or self.input.held(name)
 
     # ------------------------------------------------------------------ actions
-    def _shift(self, dx: int) -> bool:
+    def _shift(self, dx: int, heard: bool = True) -> bool:
         p = self.piece
         if L.try_move(self.grid, p, dx, 0):
             self.last_rot = False
             self.px_off = clamp(self.px_off - dx * C * 0.55, -C, C)
             self._on_adjust()
-            self.audio.play("tick", 0.55, pitch=1.0 + 0.03 * (p.x % 5), cooldown=0.02)
+            if heard:                       # the press is, not every step while the key is held
+                self.audio.play("bf_move")
             return True
         self.px_off = clamp(self.px_off + dx * 4, -C, C)   # tiny nudge: the wall pushed back
         return False
@@ -234,28 +239,26 @@ class Blockfall(GameScene):
     def _rotate(self, direction: int):
         p = self.piece
         if p.kind == "O":
-            self.audio.play("tick", 0.4, pitch=0.8, cooldown=0.05)
+            self.audio.play("bf_no")
             return
         kick = L.try_rotate(self.grid, p, direction)
         if kick is None:
-            self.audio.play("error", 0.25, pitch=1.4, cooldown=0.08)
+            self.audio.play("bf_no")
             return
         self.last_rot = True
         self._on_adjust()
-        self.audio.play("rotate", 0.8, pitch=1.0 + (0.08 if direction > 0 else -0.06))
-        if kick and p.kind == "T":
-            self.audio.play("swap", 0.3, pitch=1.4)
+        self.audio.play("bf_turn", pitch=1.06 if direction > 0 else 0.94)
 
     def _hold(self):
         if not self.can_hold:
-            self.audio.play("error", 0.35, cooldown=0.1)
+            self.audio.play("bf_no")
             return
         p = self.piece
         old = self.hold_kind
         self.hold_kind = p.kind
         self.can_hold = False
         self.hold_pop = 1.0
-        self.audio.play("swap", 0.7)
+        self.audio.play("bf_hold")
         cx, cy = BX + (p.x + 2) * C, BY + (p.y - L.HIDDEN + 1) * C
         self.particles.burst(cx, max(BY, cy), PALETTE[p.kind], 10, 0.5)
         self._spawn(old)
@@ -273,15 +276,14 @@ class Blockfall(GameScene):
         if dist > 0:
             self.score_pop = 0.6
         self.shake.add(0.1 + min(0.2, dist * 0.012))
-        self.audio.play("drop", 0.9)
         cells = set(p.cells())
         for gx, gy in cells:
             if (gx, gy + 1) not in cells and gy >= L.HIDDEN:
                 sx, sy = BX + gx * C + C / 2, BY + (gy - L.HIDDEN + 1) * C
                 self.particles.sparks(sx, sy, PALETTE[p.kind], 3, 270, 70, 0.7)
-        self._lock()
+        self._lock("bf_drop")
 
-    def _lock(self):
+    def _lock(self, sound: str = "bf_land"):
         p = self.piece
         tspin = L.tspin_kind(self.grid, p, self.last_rot)
         above = L.lock_piece(self.grid, p)
@@ -291,18 +293,17 @@ class Blockfall(GameScene):
         self.can_hold = True
         self.pieces += 1
         rows = L.full_rows(self.grid)
-        self.audio.play("land", 0.7, pitch=1.1, cooldown=0.03)
         if above and not rows:
             self._die()
             return
         if rows:
             self._start_clear(rows, tspin)
             return
+        self.audio.play(sound)
         self.combo = -1
         if tspin:
             pts, label, _ = L.clear_score(0, tspin, self.b2b, 0, self.level)
             self._award(pts, label, theme.VIOLET)
-            self.audio.play("match", 0.8, pitch=0.9)
         self._spawn()
 
     def _award(self, pts: int, label: str, color, sub: str = ""):
@@ -345,11 +346,7 @@ class Blockfall(GameScene):
         self.frame_glow = 1.0
         if n == 4 or tspin:
             self.hitstop(0.07)
-        self.audio.play("clear", 0.9, pitch=1.0 + 0.1 * (n - 1))
-        if n >= 3 or tspin:
-            self.audio.play("powerup", 0.6, pitch=1.0 + 0.05 * n)
-        if self.combo >= 1:
-            self.audio.play("match", 0.7, pitch=1.0 + 0.07 * min(self.combo, 10))
+        self.audio.play("bf_quad" if n == 4 or tspin else "bf_clear", 0.7 + 0.1 * n, pitch=CLIMB[min(self.combo, len(CLIMB) - 1)])
         # burst of squares from every cleared cell
         for y in rows:
             for x in range(L.COLS):
@@ -363,7 +360,7 @@ class Blockfall(GameScene):
             self.level = new_level
             self.level_pop = 1.0
             self.floaters.add(BX + BW / 2, BY + 90, f"Level {self.level}", theme.TEXT, 24, 1.4, 30)
-            self.audio.play("powerup", 0.8)
+            self.leveled = True             # heard once the lines are gone
             self.flash.trigger(theme.WHITE, 0.1)
 
     def _finish_clear(self):
@@ -376,17 +373,20 @@ class Blockfall(GameScene):
             bonus = 1500 * self.level
             self._award(bonus, "All clear", theme.AMBER)
             self.flash.trigger(theme.AMBER, 0.25)
-            self.audio.play("win", 0.8)
+            self.audio.play("bf_win")
             self.particles.burst(BX + BW / 2, BY + BH * 0.6, theme.AMBER, 24, 1.4)
         if not self.ultra and self.lines >= MARATHON_GOAL:
             self.unlock("marathon_done")
             self._finish(True, "Marathon complete")
             return
+        if self.leveled:
+            self.leveled = False
+            self.audio.play("bf_level")
         self._spawn()
 
     def _finish(self, won: bool, title: str):
         self.state = "dead" if not won else self.state
-        self.audio.play("win" if won else "lose")
+        self.audio.play("bf_win" if won else "bf_over")
         self.game_over(won=won, title=title, stats=self._stats(), delay=1.2 if won else 1.5)
 
     def _stats(self):
@@ -403,8 +403,7 @@ class Blockfall(GameScene):
         self.piece = None
         self.shake.add(0.7)
         self.flash.trigger(theme.RED, 0.3)
-        self.audio.play("boom", 0.8)
-        self.audio.play("lose", 0.8)
+        self.audio.play("bf_over")
         self.particles.burst(BX + BW / 2, BY + 40, theme.RED, 20, 1.2)
         self.game_over(title="Stacked out", stats=self._stats(), delay=1.6)
 
@@ -429,7 +428,7 @@ class Blockfall(GameScene):
             self.time_left -= dt
             sec = int(math.ceil(self.time_left))
             if sec != self._last_sec and 0 < sec <= 5:
-                self.audio.play("blip", 0.4, pitch=0.8 + (5 - sec) * 0.08)
+                self.audio.play("bf_count")
             self._last_sec = sec
             if self.time_left <= 0:
                 self.time_left = 0.0
@@ -470,7 +469,7 @@ class Blockfall(GameScene):
                 self.arr_t += dt
                 while self.arr_t >= ARR and self.piece:
                     self.arr_t -= ARR
-                    if not self._shift(self.das_dir):
+                    if not self._shift(self.das_dir, heard=False):
                         self.arr_t = 0.0
                         break
         if self.piece is None:
@@ -509,12 +508,9 @@ class Blockfall(GameScene):
             if p.y > self.lowest_y:
                 self.lowest_y = p.y
                 self.resets = 0
-        if steps and soft:
-            self.audio.play("tick", 0.3, pitch=0.7, cooldown=0.05)
         if self._grounded():
             self.fall_acc = 0.0
             self.lock_t = 0.0
-            self.audio.play("land", 0.25, pitch=1.4, cooldown=0.05)
 
     def _tick_visuals(self, dt: float):
         self.backdrop.update(dt)

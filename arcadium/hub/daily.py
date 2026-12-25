@@ -56,7 +56,7 @@ class DailyOverlay(Overlay):
         info, ch = self.info, self.ch
 
         def go():
-            self.app.audio.play("open")
+            self.app.audio.play("ui_open")
             self.app.launch(info, ch.mode, daily=ch)
 
         self.close(go)
@@ -68,7 +68,7 @@ class DailyOverlay(Overlay):
             return
         if self.input.pressed("back"):
             self.input.consume()
-            self.app.audio.play("back")
+            self.app.audio.play("ui_close")
             self.close()
             return
         self.ui.update(dt)

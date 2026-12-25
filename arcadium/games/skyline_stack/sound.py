@@ -105,15 +105,6 @@ def air(place: str) -> str:
 
 
 # ---------------------------------------------------------------------------- the slab in the air
-def fans(rate: int) -> np.ndarray:
-    """Four small machines with a storey between them, working."""
-    s = Loop(rate, 2.0, 71)
-    for hz, level in ((146.8, 0.5), (293.7, 0.42), (440.0, 0.2), (587.3, 0.14), (1174.7, 0.05)):
-        s.add((s.tone(hz, 0.7, 11) + 0.7 * s.tone(hz * 1.006, 0.7, 13)) * s.swell(17, 0.2), level, 11)
-    s.add(s.noise(500, 3600, 0.7) * s.swell(48, 0.5) * s.swell(5, 0.2), 0.3, 19)
-    return s.done()
-
-
 def rush(rate: int) -> np.ndarray:
     """The air it pushes out of its way, and the lifters leaning into it."""
     s = Loop(rate, 3.0, 72)
@@ -124,13 +115,13 @@ def rush(rate: int) -> np.ndarray:
     return s.done()
 
 
-FANS, RUSH = 0.1, 0.2
+RUSH = 0.2
 
 
 def loops() -> dict:
     """Every loop, by key: what ``Audio.loop`` and ``Audio.prepare_loops`` need. At most four play at once: two heights
     fading over one another, the lifters, and the air."""
-    return {**{air(key): make for key, make in BEDS.items()}, "sk_fans": fans, "sk_rush": rush}
+    return {**{air(key): make for key, make in BEDS.items()}, "sk_rush": rush}
 
 
 def pace(phase: float, omega: float) -> float:
@@ -150,14 +141,6 @@ def bulk(size) -> float:
 
 
 # ---------------------------------------------------------------------------- letting go, and landing
-def _bring(sr, rng, p):
-    """The next floor comes down out of the evening, on four fans."""
-    s = Shot(sr, rng, 0.62)
-    s.rush(2100 * p, 620 * p, 0.55, 0.0, 1.0, 0.8, 0.45)
-    s.tone(s.bend(D4 * 1.5 * p, D4 * p, 0.5), 0.5, 0.0, 0.22, 0.16, None, ((1, 1.0), (2, 0.5), (3, 0.25)))
-    return s.out, -34, 0.16
-
-
 def _go(sr, rng, p):
     """Four clamps open, and four fans have nothing to carry any more."""
     s = Shot(sr, rng, 0.75)
@@ -218,25 +201,6 @@ def _grow(sr, rng, p):
     return s.out, -26, 0.24
 
 
-def _slack(sr, rng, p):
-    """A fine row of them, over."""
-    s = Shot(sr, rng, 0.8)
-    for at, step in ((0.0, 1.5), (0.12, 1.25)):
-        s.knock(D4 * step * p, at, 0.7, dsp.GLASS, 0.35, 0.6)
-    s.rush(1700, 460, 0.3, 0.02, 0.18, 0.6, 0.3)
-    return s.out, -30, 0.24
-
-
-def _tumble(sr, rng, p):
-    """A slice of building goes past, and past, with its rooms open."""
-    s = Shot(sr, rng, 1.9)
-    s.rush(950 * p, 150 * p, 1.7, 0.0, 1.5, 0.7, 0.28).tone(s.bend(150 * p, 52 * p, 0.8, 1.0, 0.6, 7.0), 0.8, 0.03, 0.35, 0.1, 0.7, ((1, 1.0), (2, 0.4), (3, 0.3)))
-    for _ in range(16):
-        at = 0.05 + 1.2 * float(rng.random()) ** 1.5
-        s.knock(float(rng.uniform(1300, 4200)) * p * (1.0 - 0.25 * at), at, float(rng.uniform(0.05, 0.22)) * (1.3 - at), dsp.GLASS if rng.random() < 0.6 else dsp.WOOD, 0.12, 0.12)
-    return s.out, -26, 0.3
-
-
 def _crash(sr, rng, p):
     """It has found the square."""
     s = Shot(sr, rng, 1.7)
@@ -293,14 +257,6 @@ def _end(sr, rng, p):
     for step in (1.0, 1.1892, 1.5):
         s.knock(D3 * step * p, 0.3, 0.5, dsp.BELL, 0.9, 2.0)
     return s.out, -21, 0.45
-
-
-def _down(sr, rng, p):
-    """All the way back down, through everything there was."""
-    s = Shot(sr, rng, 2.4)
-    s.rush(2400 * p, 260 * p, 2.2, 0.0, 1.7, 0.7, 0.4).rush(5200 * p, 1200 * p, 1.4, 0.0, 0.3, 0.6, 0.4)
-    s.tone(s.bend(D4 * p, D3 * p, 1.9), 1.9, 0.05, 0.12, 0.6, 1.4, ((1, 1.0), (2, 0.4)))
-    return s.out, -28, 0.35
 
 
 def _lights(sr, rng, p):
@@ -473,10 +429,10 @@ def _cooling(sr, rng, p):
 
 
 SHOTS = {
-    "sk_bring": _bring, "sk_go": _go, "sk_land": _land, "sk_cut": _cut, "sk_bolts": _bolts, "sk_true": _true, "sk_grow": _grow, "sk_slack": _slack,
-    "sk_tumble": _tumble, "sk_crash": _crash, "sk_ten": _ten, "sk_height": _height, "sk_missed": _missed, "sk_best": _best, "sk_end": _end, "sk_down": _down,
+    "sk_go": _go, "sk_land": _land, "sk_cut": _cut, "sk_bolts": _bolts, "sk_true": _true, "sk_grow": _grow,
+    "sk_crash": _crash, "sk_ten": _ten, "sk_height": _height, "sk_missed": _missed, "sk_best": _best, "sk_end": _end,
     "sk_lights": _lights, "sk_top": _top,
     "sk_horn": _horn, "sk_tram": _tram, "sk_siren": _siren, "sk_pigeons": _pigeons, "sk_clock": _clock, "sk_copter": _copter,
     "sk_thunder": _thunder, "sk_liner": _liner, "sk_swifts": _swifts, "sk_gust": _gust, "sk_steel": _steel, "sk_jet": _jet,
     "sk_beep": _beep, "sk_radio": _radio, "sk_cooling": _cooling}
-SOON = ("sk_go", "sk_land", "sk_bolts", "sk_true", "sk_cut", "sk_tumble")          # heard within moments: made before the game opens
+SOON = ("sk_go", "sk_land", "sk_bolts", "sk_true", "sk_cut")         # heard within moments: made before the game opens

@@ -111,7 +111,7 @@ def test_a_floor_is_let_go_and_lands_and_the_next_one_comes(app, monkeypatch):
     g = _play(app, floors=2)
     ears = _Ears(g, monkeypatch)
     _let_go(g, 0.0)
-    assert len(ears.plays) == 4 and ears.names == {"sk_go", "sk_bolts", "sk_true", "sk_bring"}
+    assert len(ears.plays) == 3 and ears.names == {"sk_go", "sk_bolts", "sk_true"}
     assert ears.rumbles == [pytest.approx(sg.RUMBLE["go"]), pytest.approx([v * 0.76 for v in sg.RUMBLE["bolts"][:2]] + [sg.RUMBLE["bolts"][2]])]
     _let_go(g, 0.0)
     _let_go(g, 0.0)
@@ -131,23 +131,21 @@ def test_a_cut_is_as_loud_as_it_is_long_and_its_piece_finds_the_square(app, monk
         g = _play(app, floors=3)
         ears = _Ears(g, monkeypatch)
         _let_go(g, off, 3.0)
-        assert ears.names == {"sk_go", "sk_cut", "sk_tumble", "sk_land", "sk_bring", "sk_crash"}
-        for name in ("sk_cut", "sk_tumble", "sk_land", "sk_crash"):
+        assert ears.names == {"sk_cut", "sk_land", "sk_crash"}, "a cut, a landing, and the piece far below"
+        for name in ("sk_cut", "sk_land", "sk_crash"):
             assert len(ears.named(name)) == 1, name
         assert len(ears.rumbles) == 4                                # let go, cut, landed, and far below
-        loud.append((ears.named("sk_cut")[0][1], ears.named("sk_tumble")[0][1], ears.named("sk_land")[0][1], ears.named("sk_crash")[0][1]))
+        loud.append((ears.named("sk_cut")[0][1], ears.named("sk_land")[0][1], ears.named("sk_crash")[0][1]))
         felt.append(ears.rumbles[1][0])
     assert all(a < b <= 1.0 for a, b in zip(*loud, strict=True)) and felt[0] < felt[1]
 
 
-def test_a_broken_chain_is_only_missed_if_there_was_one(app, monkeypatch):
-    for chain, sounds in ((1, 0), (rules.GROW_FROM, 1)):
-        g = _play(app, floors=3)
-        ears = _Ears(g, monkeypatch)
-        for _ in range(chain):
-            _let_go(g, 0.0)
-        _let_go(g, 0.6)
-        assert len(ears.named("sk_slack")) == sounds, chain
+def test_a_landing_has_one_note_however_much_it_brings(app, monkeypatch):
+    g = _play(app, floors=9)
+    ears = _Ears(g, monkeypatch)
+    g.before = 9                                                 # dead centre, the tenth floor, and a new best
+    _let_go(g, 0.0)
+    assert ears.names == {"sk_go", "sk_bolts", "sk_best"}
 
 
 def test_heights_tens_and_the_first_floor_are_marked_once(app, monkeypatch):
@@ -167,18 +165,17 @@ def test_the_end_of_a_run(app, monkeypatch, calm):
     _let_go(g, 9.0, 2.2)
     app.settings["reduced_motion"] = False
     assert g.over and len(ears.named("sk_end")) == 1 and not ears.named("sk_missed") and not ears.named("sk_cut")
-    assert len(ears.named("sk_down")) == (0 if calm else 1), "there is no way down with reduced motion"
     assert not ears.named("sk_lights"), "nothing is lit in the classic window"
     ears.clear()
     g._sounds(1 / 60)
-    assert "sk_fans" not in ears.loops and "sk_rush" not in ears.loops and "sk_air_street" in ears.loops
+    assert "sk_rush" not in ears.loops and "sk_air_street" in ears.loops
 
 
 def test_zen_forgives_a_miss_and_ends_with_every_bell(app, monkeypatch):
     g = _play(app, "Zen", floors=6)
     ears = _Ears(g, monkeypatch)
     _let_go(g, 9.0)
-    assert not g.over and len(ears.named("sk_missed")) == 1 and len(ears.named("sk_tumble")) == 1 and not ears.named("sk_end")
+    assert not g.over and len(ears.named("sk_missed")) == 1 and not ears.named("sk_end")
     g = _play(app, "Zen", floors=rules.ZEN_FLOORS - 1)
     ears = _Ears(g, monkeypatch)
     _let_go(g, 0.0)
@@ -197,12 +194,11 @@ def test_the_slab_is_loudest_where_you_let_it_go(app, monkeypatch):
         g._place_slab()
         ears.clear()
         g._sounds(1 / 60)
-        heard.append((ears.loops["sk_rush"][0], ears.loops["sk_rush"][1], ears.loops["sk_fans"][0]))
-    rush, pan, fans = np.array(heard).T
+        heard.append((ears.loops["sk_rush"][0], ears.loops["sk_rush"][1]))
+    rush, pan = np.array(heard).T
     assert rush.argmax() == 10 and rush[10] > 0.1 and rush[0] == pytest.approx(0.0, abs=1e-6) == rush[-1]
     assert (np.diff(rush[:11]) > 0).all() and (np.diff(rush[10:]) < 0).all()
     assert (np.sign(pan[0]) == -np.sign(pan[-1])) and (np.diff(pan) * np.sign(pan[-1]) >= 0).all() and np.abs(pan).max() <= 0.5
-    assert np.ptp(fans) < 1e-9
 
 
 def test_one_height_fades_into_the_next_by_the_same_numbers_as_the_light(app, monkeypatch):

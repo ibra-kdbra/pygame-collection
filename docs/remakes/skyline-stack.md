@@ -294,17 +294,19 @@ the key of the game's music.
   | High air | A thin wind whistling round the corners | A gust, the steel answering it, a jet |
   | Edge of space | The hum of the tower itself | A satellite's beep, a radio reading numbers, metal cooling |
 
-- **The slab in the air** hums on its four lifters, and you hear it go by. It is loudest over
+- **The slab in the air** pushes the air before it, and you hear it go by. It is loudest over
   the middle, which is where you want to let go, and it comes from the side it is on.
-- **A landing** is concrete first, then everything on the shelves. A small floor sounds
+- **A landing** is one short, heavy thump. A small floor sounds
   higher than a big one.
-- **A cut** is steel and glass, louder the more is cut off. The piece tumbles past, and is
-  heard once more when it reaches the ground.
-- **Dead centre** sounds different: four bolts go home and the floor rings like a bell, a note
-  higher for each in a row. When a row of three or more ends, you hear it run out.
-- **Heights and tens:** a bell for every ten floors, and a chord for each new height.
-- **The end** is one deep blow. In the engine window you also hear the way down, and the
-  light running up the tower.
+- **A cut** is steel and glass, louder the more is cut off. The piece is heard once more, far
+  below, when it reaches the ground.
+- **Dead centre** sounds different: the bolts go home and the floor rings like a bell, a note
+  higher for each in a row.
+- **Heights and tens:** a bell for every ten floors, and a chord for each new height. A landing
+  has one note at most: a new best comes before a height, a height before a ten, and a ten
+  before the bell.
+- **The end** is one deep blow. In the engine window you also hear the light running up the
+  tower.
 
 ### How floors swing and land
 
@@ -327,7 +329,7 @@ is only for the eye:
   this picture, so now the tower takes the blow and the view holds still. The classic window
   keeps its shake.
 - **Reduced motion:** nothing leans, gives, flickers or flies past, and the wind drops. Every
-  sound stays except the way down, because with this setting there isn't one.
+  sound stays.
 
 ### The city and the sky are alive
 

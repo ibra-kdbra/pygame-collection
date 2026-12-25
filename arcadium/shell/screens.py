@@ -37,10 +37,6 @@ class PauseSheet(Sheet):
     def _closer(self, fn):
         return lambda: self.close(fn)
 
-    def enter(self):
-        super().enter()
-        self.app.audio.play("open")
-
     def show_help(self):
         from ..hub.routes import help_screen
 
@@ -54,7 +50,6 @@ class PauseSheet(Sheet):
     def update(self, dt):
         if not self.closing and self.input.pressed("pause") and not self.input.pressed("back"):
             self.input.consume()
-            self.app.audio.play("back")
             self.close()
             return
         super().update(dt)
@@ -117,7 +112,8 @@ class ResultsSheet(Sheet):
 
     def enter(self):
         super().enter()
-        self.app.audio.play("win" if self.won else "lose", 0.8)
+        if not self.app.audio.just_told():              # most games have said how it ended already
+            self.app.audio.play("win" if self.won else "lose", 0.8)
 
     def on_back(self):
         self.close(self.game.quit_to_menu)

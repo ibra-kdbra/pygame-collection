@@ -206,9 +206,22 @@ are built from CC0 recordings. Both are made by the scripts in `tools/audio` and
 - a theme: add a `theme("<game id>", ...)` to `tools/audio/themes.py`, then `python tools/audio/songs.py <game id>`;
 - an effect: add it to `tools/audio/more_effects.py`, then `python tools/audio/effects.py <name>`. A recording replaces the
   synthesized sound of the same name at the same loudness, unless a game has defined one of the shared names itself.
+  A sound with nothing older to match needs its loudness in `LOUD` (`tools/audio/effects.py`).
 
-A theme gets fuller when many sounds are playing. A scene with a better idea of how exciting things are can set
-`self.audio.intensity` (0 to 1) every frame instead.
+A theme has a second layer, which stays low until the scene sets `self.audio.intensity` (0 to 1) for a reason: Blockfall does
+when the stack is high.
+
+**What is heard when several things sound at once** is decided in `arcadium/core/mix.py`. Every effect has a role: `alarm`,
+`reward`, `action`, `routine`, `menu` or `place`. The role sets how loud it is, how many of its kind may sound together and who
+gives way. At most three effects are heard at once, a sound never plays over its own last copy, and sounds that start within
+0.05 s of each other count as one moment, of which only the most important is heard. A name that is not listed is an `action`.
+
+To give a game its sounds:
+
+1. List what can happen, and give each event *one* sound. Don't layer several `play()` calls for more weight: make one better sound.
+2. Make the set together, from the same few materials, with every pitched sound in the key of the game's theme.
+3. Give each name a role in `mix.py`, and a preset in `STAND_IN` if the web version has nothing for it.
+4. Leave the `ui_` sounds to the menus. The presets below are for prototypes: a finished game has its own.
 
 The recordings themselves are not in the repository. Unpack VSCO 2 CE to `~/.cache/arcadium-audio-src/vsco`, the FreePats piano and
 percussion to `piano` and `synthperc` beside it, and the field recordings listed in `assets/CREDITS.md` to `field`.
@@ -217,7 +230,7 @@ Presets: `hover click back toggle tick open error coin pickup score jump flap la
 shoot laser hit hurt explode boom powerup lose win whoosh pop blip swap match clear
 drop rotate step bounce zap charge heartbeat slice splash engine horn bell`.
 Use `pitch` to vary repeated sounds (combo counters rising in pitch feel great).
-Use `cooldown` for sounds that could fire every frame.
+Use `cooldown` for sounds that could fire every frame, or the `routine` role.
 
 ## 5. Drawing toolkit
 

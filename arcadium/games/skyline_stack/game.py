@@ -248,7 +248,7 @@ class SkylineStack(GameScene):
             a.define(name, recipe)
         a.warm(*sound.SOON)
         self._loops = sound.loops()
-        first = (sound.air("street"), "sk_fans", "sk_rush", sound.air("rooftops"))
+        first = (sound.air("street"), "sk_rush", sound.air("rooftops"))
         a.prepare_loops({k: self._loops[k] for k in sorted(self._loops, key=lambda k: k not in first)})      # what is heard first, first
         self._ear = random.Random(random.random())      # what is heard has a chance of its own
         self._far_t = self._ear.uniform(5.0, 9.0)
@@ -295,7 +295,6 @@ class SkylineStack(GameScene):
         self._fans = approach(self._fans, 0.0 if self.over else 1.0, dt * 3.0)
         if self._fans > 0.0:
             s, pan = self.slab, self._pan(self._slab_at())
-            a.loop("sk_fans", self._loops["sk_fans"], sound.FANS * self._fans * (0.4 + 0.6 * s["spawn"]), pan)
             a.loop("sk_rush", self._loops["sk_rush"], sound.RUSH * self._fans * s["spawn"] * sound.pace(s["phase"], self._omega()) ** 1.6, pan)
         self._far_t -= dt
         if self._far_t <= 0.0 and not self.over:
@@ -331,8 +330,6 @@ class SkylineStack(GameScene):
         s = self.slab
         s["phase"], s["spawn"] = s["side"] * rules.START, 0.0
         self._place_slab()
-        if self.started:
-            self.hear("sk_bring", 0.6, at=self._slab_at(), after=0.12)
 
     def resume(self) -> None:
         """After a pause the slab comes in again. Left hanging where it was, it could be looked at for as long as anybody liked,
@@ -376,7 +373,8 @@ class SkylineStack(GameScene):
         at = list(top.c)
         at[a] = s["pos"]
         info = {"kind": d.kind, "grew": d.grew, "piece": d.share, "at": tuple(at), "of": tuple(s["size"]), "drop": drop_h, "side": d.side, "axis": a, "late": off[0] if off[1] else -off[0]}
-        self.hear("sk_go", 0.75, at=at)
+        if d.kind != "cut":
+            self.hear("sk_go", 0.75, at=at)
         self.feel("go")
         if d.kind == "perfect":
             self.combo += 1
@@ -385,8 +383,6 @@ class SkylineStack(GameScene):
             if not self.zen and self.combo >= 5:
                 self.unlock("perfect_five")
         else:
-            if self.combo >= rules.GROW_FROM:
-                self.hear("sk_slack", 0.8, after=0.16)
             self.combo = 0
         info["chain"] = self.combo
         self.combo_pop = 1.0
@@ -408,7 +404,6 @@ class SkylineStack(GameScene):
                 k = clamp(0.3 + 1.6 * d.share) * (0.55 + 0.45 * ps[1 - a] / START_SIZE)          # the longer the cut and the more of it, the louder
                 self.hear("sk_cut", k, sound.bulk(ps) ** 0.5, at=pc)
                 self.feel("cut", k)
-            self.hear("sk_tumble", clamp(0.35 + 1.2 * d.share), sound.bulk(ps), at=pc, after=0.09)
         self._tell("drop", drop=d, at=tuple(at), size=tuple(s["size"]), y=idx * SLAB_H + drop_h, floor=idx)
 
         if info["kind"] == "miss":
@@ -454,6 +449,7 @@ class SkylineStack(GameScene):
                 self.unlock("stack_15")
             if f.idx >= 35:
                 self.unlock("stack_35")
+        mark = None                                     # one landing, one note: the best of what it brought
         if info.get("kind") == "perfect":
             self.unlock("first_perfect")
             f.flash = 1.0
@@ -461,7 +457,7 @@ class SkylineStack(GameScene):
             if self.combo >= 3:
                 self.ripples.append([0.0, f.c[0], f.c[1], w, d, y_top, 0.12])
             self.hear("sk_bolts", 0.9, sound.bulk(f.s) ** 0.6, at=f.c)
-            self.hear("sk_true", 0.8, sound.nth(self.combo), at=f.c)
+            mark = ("sk_true", 0.8, sound.nth(self.combo))
             self.feel("bolts", 0.7 + 0.06 * min(5, self.combo))
             self.shake.add(0.04)
             self.kick = -0.05
@@ -472,7 +468,7 @@ class SkylineStack(GameScene):
                                     angle=(200, 340), life=(0.4, 0.9), size=(2, 4.5), gravity=420, drag=2.0,
                                     kind="spark", glow=False, spread=40)
             if info.get("grew"):
-                self.hear("sk_grow", 0.8, at=f.c, after=0.05)
+                mark = ("sk_grow", 0.8)
                 self.feel("grow")
                 if pop:
                     self.floaters.add(pop[0], pop[1] - 18, "Slab grown", theme.CYAN, 16, 1.1, 30)
@@ -491,20 +487,23 @@ class SkylineStack(GameScene):
             self.hear("sk_pigeons", 0.55, after=0.1)
         place = next((k for k, first in rules.HEIGHTS.items() if first == f.idx), None)
         if place is not None:
-            self.hear("sk_height", 0.8, sound.CHORDS[place], after=0.12)
+            mark = ("sk_height", 0.8, sound.CHORDS[place])
             self.feel("height")
         if f.idx % 10 == 0 and f.idx > 0:
-            self.hear("sk_ten", 0.7, after=0.1)
+            if place is None:
+                mark = ("sk_ten", 0.7)
             self.feel("ten")
             if pop:
                 self.floaters.add(WIDTH / 2, HEIGHT * 0.38, f"Floor {f.idx}", theme.WHITE, 26, 1.5, 24)
                 self.particles.burst(pop[0], pop[1], col, 16, 1.0, colors=[col, GOLD, theme.WHITE])
         if self.before and f.idx > self.before and not self.beaten:
             self.beaten = True
-            self.hear("sk_best", 0.8, after=0.3)
+            mark = ("sk_best", 0.8)
             self.feel("best")
             if not self._tell("best", floor=f):
                 self.floaters.add(WIDTH / 2, HEIGHT * 0.32, "New best", GOLD, 24, 1.5, 24)
+        if mark is not None:
+            self.hear(*mark, after=0.07)                # once the storey is down
         if self.zen and f.idx >= ZEN_FLOORS:
             self.unlock("zen_summit")
             self._finish(won=True)
@@ -610,7 +609,6 @@ class SkylineStack(GameScene):
     def _way_down(self) -> None:
         """The view steps back to show the whole tower, and light runs up it."""
         if not self.reduced_motion:
-            self.hear("sk_down", 0.8, after=0.2)
             if self.view is not None:
                 self.hear("sk_lights", 0.75, after=rules.LIT_FROM)
 

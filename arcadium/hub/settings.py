@@ -91,7 +91,7 @@ class SettingsOverlay(Overlay):
             return
         if self.input.pressed("back"):
             self.input.consume()
-            self.app.audio.play("back")
+            self.app.audio.play("ui_close")
             self.close()
             return
         self.ui.update(dt)

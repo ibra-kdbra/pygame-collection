@@ -4,7 +4,7 @@ import pytest
 
 np = pytest.importorskip("numpy")
 
-from arcadium.core import dsp, music, sfx  # noqa: E402
+from arcadium.core import dsp, mix, music, sfx  # noqa: E402
 from arcadium.core.soundspec import Sfx  # noqa: E402
 
 SR = 44100
@@ -316,16 +316,83 @@ def test_every_game_has_a_theme_of_its_own():
     assert all(v == k and recorded.has_song(v) for k, v in themes.items() if v), themes
 
 
-def test_music_livens_up_when_there_is_a_lot_going_on(watched_mixer):
-    from arcadium.core.audio import Audio
+def _names(a):
+    return [v.name for v in a.voices]
 
-    a = Audio({"master": 0.8, "music": 0.6, "sfx": 0.8})
-    for _ in range(12):
-        a.play("coin")
-    busy = a.heat
-    for _ in range(600):
+
+def _wait(a, seconds):
+    for _ in range(round(seconds * 60)):
         a.update(1 / 60)
-    assert busy > 0.6 and a.heat < busy / 3
+
+
+def test_one_moment_is_one_sound_and_the_important_one_wins(watched_mixer):
+    a = _audio()
+    for order in (("step", "swap", "coin", "explode"), ("explode", "coin", "swap", "step")):
+        for name in order:
+            a.play(name)
+        assert _names(a) == ["explode"], order
+        _wait(a, 3)
+    a.play("swap")
+    _wait(a, 0.1)
+    a.play("explode")                                    # not the same moment: both are heard
+    assert _names(a) == ["swap", "explode"]
+
+
+def test_effects_never_pile_up(watched_mixer):
+    a = _audio()
+    names = ["swap", "pop", "hit", "coin", "step", "explode", "bounce", "tick", "win", "land", "lm_owl"]
+    for i in range(200):
+        a.play(names[i * 7 % len(names)])
+        _wait(a, 0.06)
+        now = _names(a)
+        assert len(now) <= mix.MOST and len(set(now)) == len(now), now
+        for role, r in mix.ROLES.items():
+            assert sum(v.role == role for v in a.voices) <= r.most
+
+
+def test_steps_keep_a_pace_and_a_tune_is_left_alone(watched_mixer):
+    a = _audio()
+    assert a.play("step") and not a.play("tick")
+    for midi in (60, 64, 67):
+        a.note(midi)
+    a.play("explode")
+    assert sum(n.startswith("note:") for n in _names(a)) == 3
+
+
+def test_loudness_follows_the_role():
+    loud = {r: mix.gain(r, -20.0, 1.0) for r in mix.ROLES}
+    assert loud["alarm"] > loud["reward"] > loud["action"] > loud["menu"] > loud["routine"] == loud["place"]
+    assert mix.gain("action", -40.0, 1.0) == 1.0                                 # a quiet recording is not turned up
+    assert 0 < mix.gain("action", -20.0, 0.2) < mix.gain("action", -20.0, 1.0)
+    assert mix.gain("action", -20.0, 0.0) == 0.0
+
+
+def test_every_sound_with_a_role_exists():
+    from pathlib import Path
+
+    import arcadium
+
+    from arcadium.core import recorded, sfx
+
+    code = "\n".join(p.read_text(encoding="utf-8") for p in Path(arcadium.__file__).parent.rglob("*.py") if p.name != "mix.py")
+    known = set(recorded.effects()) | set(sfx.RECIPES)
+    assert set(mix.STAND_IN) <= set(recorded.effects()) and set(mix.STAND_IN.values()) <= set(sfx.RECIPES)
+    assert not [n for n in mix.ROLE_OF if n not in known and f'"{n}"' not in code]
+
+
+def test_the_music_steps_back_for_what_matters_and_behind_a_menu(watched_mixer):
+    a = _audio()
+    a.play("step")
+    _wait(a, 0.2)
+    assert a.ducked == 0.0
+    a.play("explode")
+    _wait(a, 0.1)
+    assert a.ducked > 0.3
+    _wait(a, 2)
+    assert a.ducked == 0.0
+    a.behind_panel = True
+    _wait(a, 0.5)
+    assert a.panel == 1.0
 
 
 def test_recorded_effects_are_clean(watched_mixer):

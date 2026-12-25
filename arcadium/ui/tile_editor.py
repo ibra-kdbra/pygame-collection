@@ -131,7 +131,7 @@ class TileEditor:
     def set_tool(self, tool: str):
         if tool in TOOLS and tool != self.tool:
             self.tool = tool
-            self.app.audio.play("toggle")
+            self.app.audio.play("ui_switch")
 
     def select(self, index: int):
         index %= len(self.palette)
@@ -154,7 +154,7 @@ class TileEditor:
         self._clamp_cam(self.cam)
         self.cam_goal = list(self.cam)
         self._canvas = None
-        self.app.audio.play("click")
+        self.app.audio.play("ui_choose")
 
     def _snapshot(self):
         m = self.map
@@ -190,27 +190,27 @@ class TileEditor:
     def undo(self):
         self.end_stroke()
         if not self.undo_stack:
-            self.app.audio.play("error")
+            self.app.audio.play("ui_no")
             return
         self.redo_stack.append(self._snapshot())
         self._restore(self.undo_stack.pop())
-        self.app.audio.play("back")
+        self.app.audio.play("ui_close")
 
     def redo(self):
         self.end_stroke()
         if not self.redo_stack:
-            self.app.audio.play("error")
+            self.app.audio.play("ui_no")
             return
         self.undo_stack.append(self._snapshot())
         self._restore(self.redo_stack.pop())
-        self.app.audio.play("click")
+        self.app.audio.play("ui_choose")
 
     def resize(self, dc: int, dr: int):
         m = self.map
         cols = max(self.min_size[0], min(self.max_size[0], m.cols + dc))
         rows = max(self.min_size[1], min(self.max_size[1], m.rows + dr))
         if (cols, rows) == (m.cols, m.rows):
-            self.app.audio.play("error")
+            self.app.audio.play("ui_no")
             return
         self.undo_stack.append(self._snapshot())
         self.redo_stack.clear()
@@ -246,11 +246,11 @@ class TileEditor:
             problem = self.validate(self.map)
             if problem:
                 self.app.toasts.show(problem, theme.AMBER, "info")
-                self.app.audio.play("error")
+                self.app.audio.play("ui_no")
                 return
         self.flush()
         if self.on_test:
-            self.app.audio.play("open")
+            self.app.audio.play("ui_open")
             self.on_test(self.map)
 
     def flush(self):
@@ -381,7 +381,7 @@ class TileEditor:
         if moved:
             self.hover_cell = None
             self._focus_cursor()
-            self.app.audio.play("hover", cooldown=0.03)
+            self.app.audio.play("ui_move", cooldown=0.03)
         c, r = self.cursor
         K = pygame
         from ..core.input import PAD_X, PAD_Y
@@ -430,7 +430,7 @@ class TileEditor:
             self.redo()
         if inp.key_pressed(K.K_g):
             self.show_grid = not self.show_grid
-            self.app.audio.play("toggle")
+            self.app.audio.play("ui_switch")
         if inp.key_pressed(K.K_MINUS) or inp.key_pressed(K.K_KP_MINUS):
             self.set_zoom(self.zoom_i + 1)
         if inp.key_pressed(K.K_EQUALS) or inp.key_pressed(K.K_PLUS) or inp.key_pressed(K.K_KP_PLUS):
@@ -824,10 +824,10 @@ class SlotPicker:
 
     def pick(self, i):
         if not self.usable(i):
-            self.app.audio.play("error")
+            self.app.audio.play("ui_no")
             self.app.toasts.show("That slot is empty. Build a level in Create mode first.", theme.AMBER, "info")
             return
-        self.app.audio.play("open")
+        self.app.audio.play("ui_open")
         name = self.names[i]
         self.on_pick(name, self._maps[name])
 
@@ -853,10 +853,10 @@ class SlotPicker:
 
         m = self._maps.get(self.names[i])
         if m is None:
-            self.app.audio.play("error")
+            self.app.audio.play("ui_no")
             self.app.toasts.show("That slot is empty, so there is nothing to share.", theme.AMBER, "info")
             return
-        self.app.audio.play("open")
+        self.app.audio.play("ui_open")
         code = sharecode.encode(self.share_id, m.to_dict())
         self.app.push(ShareOverlay(self.app, self.share_title, self.share_id, mode="copy", slot_index=i, code=code))
 
@@ -873,7 +873,7 @@ class SlotPicker:
         from .share import ShareOverlay
 
         i = self.import_target()
-        self.app.audio.play("open")
+        self.app.audio.play("ui_open")
         self.app.push(ShareOverlay(self.app, self.share_title, self.share_id, mode="paste", slot_index=i,
                                    load=self.load, replaces=self._maps.get(self.names[i]) is not None,
                                    on_import=self._save_import))
@@ -892,10 +892,10 @@ class SlotPicker:
         n = len(self.names)
         if inp.nav("left"):
             self.sel = (self.sel - 1) % n
-            self.app.audio.play("hover")
+            self.app.audio.play("ui_move")
         if inp.nav("right"):
             self.sel = (self.sel + 1) % n
-            self.app.audio.play("hover")
+            self.app.audio.play("ui_move")
         mx, my = inp.mouse_pos
         pointer = inp.last_device in ("mouse", "touch")
         for i in range(n):
@@ -903,7 +903,7 @@ class SlotPicker:
             over = pointer and r.collidepoint(mx, my)
             if over and inp.mouse_moved and self.sel != i:
                 self.sel = i
-                self.app.audio.play("hover", cooldown=0.05)
+                self.app.audio.play("ui_move", cooldown=0.05)
             self.hover[i] = damp(self.hover[i], 1.0 if i == self.sel else 0.0, 14, dt)
             if over and inp.clicked(1):
                 inp.consume()

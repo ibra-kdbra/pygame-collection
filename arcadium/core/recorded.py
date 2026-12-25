@@ -29,7 +29,7 @@ SONGS: dict[str, dict] = {
     "neon_highway": {"road": ALWAYS, "drive": ((0.18, 0.0), (0.45, 1.0)), "flat_out": ((0.62, 0.0), (0.82, 1.0))},
     "lantern_maze": {"steps": ALWAYS, "tune": ((0.3, 1.0), (0.75, 0.0)), "dread": ((0.1, 0.0), (0.7, 1.0))},
 }
-# every other game's theme is named after the game, and livens up when there is a lot going on
+# every other game's theme is named after the game; its second layer comes in when the scene sets ``Audio.intensity``
 SONGS.update({p.name: {"base": ALWAYS, "lift": ((0.0, 0.35), (0.4, 1.0))} for p in sorted((ROOT / "music").glob("*")) if p.name not in SONGS})
 # the composed song to play if the files are missing: "arcade" unless it says otherwise here
 INSTEAD = {"arcadium": "menu", "hyperdrive": "space",

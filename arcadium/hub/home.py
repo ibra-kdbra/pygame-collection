@@ -256,7 +256,7 @@ class HomeScene(Scene):
         if g is None:
             return
         mode = g.modes[self.mode_choice.index] if g.modes else None
-        self.app.audio.play("open")
+        self.app.audio.play("ui_open")
         self.app.launch(g, mode)
 
     def toggle_fav(self):
@@ -284,13 +284,13 @@ class HomeScene(Scene):
     def open_daily(self):
         from .daily import DailyOverlay
 
-        self.app.audio.play("open")
+        self.app.audio.play("ui_open")
         self.app.push(DailyOverlay(self.app))
 
     def open_profile(self):
         from .profile import ProfileOverlay
 
-        self.app.audio.play("open")
+        self.app.audio.play("ui_open")
         self.app.push(ProfileOverlay(self.app))
 
     def set_tab(self, index: int):
@@ -299,7 +299,7 @@ class HomeScene(Scene):
             return
         keep = self.current.id if self.current else None
         self.tab = index
-        self.app.audio.play("swap")
+        self.app.audio.play("ui_switch")
         self._apply_filter(keep=keep)
 
     def move(self, dx: int, dy: int):
@@ -316,7 +316,7 @@ class HomeScene(Scene):
             elif dy > 0 and self.sel // COLS < (n - 1) // COLS:
                 self.sel = n - 1
         if self.sel != old:
-            self.app.audio.play("hover", cooldown=0.03)
+            self.app.audio.play("ui_move", cooldown=0.03)
             self._ensure_visible()
             self._sync_detail()
 
@@ -362,7 +362,7 @@ class HomeScene(Scene):
                 self.set_tab(self.tab + 1)
             if inp.key_pressed(pygame.K_SLASH) or (inp.key_pressed(pygame.K_f) and inp.key_held(pygame.K_LCTRL)):
                 self.searching = True
-                self.app.audio.play("open")
+                self.app.audio.play("ui_open")
                 inp.consume()
             elif inp.key_pressed(pygame.K_f) or inp.pressed("action3"):
                 self.toggle_fav()
@@ -421,7 +421,7 @@ class HomeScene(Scene):
                 self.play()
             else:
                 self.sel = self.hover_index
-                self.app.audio.play("click")
+                self.app.audio.play("ui_choose")
                 self._sync_detail()
         self.scroll = damp(self.scroll, self.scroll_target, 14, dt)
         if len(self.card_hover) < len(self.filtered):

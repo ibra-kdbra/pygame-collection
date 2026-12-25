@@ -8,8 +8,10 @@ pre-rendered a few per frame so their first use never hitches.
 Recorded effects and songs (:mod:`arcadium.core.recorded`) come first where there
 are any. Other music is composed and rendered while it plays (see
 :mod:`arcadium.core.music`): a few milliseconds of work per frame keep a couple of bars ready, which are
-queued back to back on a reserved channel. Changing songs crossfades between
-two reserved channels.
+queued back to back on a reserved channel. When the song changes the old one fades
+out before the new one starts.
+
+Which effects are heard when several start at once is decided in :mod:`arcadium.core.mix`.
 
 If the mixer cannot start (no audio device, headless CI, no NumPy) every call
 becomes a silent no-op, so games never need to guard audio code.
@@ -17,7 +19,6 @@ becomes a silent no-op, so games never need to guard audio code.
 
 from __future__ import annotations
 
-import math
 import random
 import threading
 import time
@@ -26,18 +27,22 @@ from collections import deque
 import pygame
 
 from ..config import IS_WEB
+from . import mix
 from .soundspec import Sfx, midi_to_freq
 
 RATE = 44100
-MUSIC_FADE_MS = 900
+MUSIC_FADE_MS = 900          # a song coming in
+MUSIC_OUT_MS = 350           # and one going: the next waits for it, two songs in two keys never play together
 SOUND_CACHE = 360            # rendered sounds kept (pitched copies included)
 WARM_BUDGET = 0.006          # seconds per frame spent pre-rendering sounds
 MUSIC_BUDGET = 0.004         # seconds per frame spent rendering music once a little is ready
 MUSIC_AHEAD = 2              # finished chunks (about a bar each) kept ready behind the queued one
 LOOP_CHANNELS = 6            # channels kept for looping sounds (engines, wind, rain)
 LOOP_FADE_MS = 160           # a loop nobody refreshed this frame fades out over this long
-DUCK = {"nh_crash": 0.6, "explode": 0.35, "boom": 0.35, "win": 0.45, "lose": 0.6, "lm_out": 0.6, "lm_through": 0.4}
-DUCK_SECONDS = 1.4           # how long the music takes to come back after one of those
+DUCK_IN, DUCK_OUT = 0.08, 1.4   # seconds the music and the loops take to step back, and to return
+GIVE_WAY_MS = 40             # how fast a sound that has to make way fades
+MUSIC_LEVEL = 0.7            # under the effects: a song's loudest notes are no louder than what the player does
+PANEL = 0.45                 # how far the music steps back behind a menu
 TRACK_CHANNELS = 2           # channels kept for a soundtrack a game plays itself (one can fade as the next starts)
 
 # Legacy wave names used by ``note()`` callers -> instrument in the music module.
@@ -61,7 +66,7 @@ class _Music:
         self.channel = channel
         self.audio = audio
         if recorded.has_song(name) and not IS_WEB:        # they are read on a thread
-            self.gen = recorded.stream(name, audio.rate, lambda: audio.heat if audio.intensity is None else audio.intensity)
+            self.gen = recorded.stream(name, audio.rate, lambda: audio.intensity or 0.0)
         else:
             self.gen = music.stream(name if name in music.SONGS else recorded.INSTEAD.get(name, "arcade"), audio.rate, seed=random.Random().randrange(1 << 30))
         self.ready: deque = deque()
@@ -95,7 +100,7 @@ class _Music:
 
     def update(self, dt: float) -> bool:
         """Advance fades and keep the channel fed; returns False once faded out and stopped."""
-        step = dt * 1000.0 / MUSIC_FADE_MS
+        step = dt * 1000.0 / (MUSIC_FADE_MS if self.target > 0.0 else MUSIC_OUT_MS)
         if self.target > self.level:
             self.level = min(self.target, self.level + step)
         else:
@@ -108,7 +113,7 @@ class _Music:
             self.pump(0.012 if self.urgent() else MUSIC_BUDGET)
             self.feed()
         if self.started:
-            self.channel.set_volume(self.level * self.audio.music_volume * (1.0 - self.audio.ducked))
+            self.channel.set_volume(self.level * MUSIC_LEVEL * self.audio.music_volume * (1.0 - self.audio.ducked) * (1.0 - PANEL * self.audio.panel))
         return True
 
 
@@ -136,8 +141,13 @@ class Audio:
         self._loops: dict = {}              # key -> [channel, touched this frame]
         self.time = 0.0
         self.intensity = None               # how much is going on, 0..1: a scene may set it, and songs with layers follow
-        self.heat = 0.0                     # and if it does not, this does: how much has been heard lately
-        self.ducked = 0.0                   # how far the music is turned down just now, under something important
+        self.ducked = 0.0                   # how far the music and the loops are turned down just now, under something important
+        self._duck = 0.0                    # and how far they are on their way to
+        self.panel = 0.0                    # 0..1: how far a menu over the game has turned the music down
+        self.behind_panel = False           # whether there is one
+        self.voices: list[mix.Voice] = []   # the effects sounding now
+        self._told = -1e9                   # when an alarm or a reward was last heard
+        self._loud: dict = {}               # (name, variant) -> how loud its recording is
         if enabled:
             self._init_mixer()
 
@@ -180,7 +190,7 @@ class Audio:
 
     def apply_volumes(self) -> None:
         if self.enabled and self._music is not None and self._music.started:
-            self._music.channel.set_volume(self._music.level * self.music_volume)
+            self._music.channel.set_volume(self._music.level * MUSIC_LEVEL * self.music_volume)
 
     def halt(self, channel, fade_ms: int = 0) -> None:
         """Stop a channel that may have a sound queued. (Stopping or fading a channel starts its
@@ -238,13 +248,14 @@ class Audio:
         """Register a custom sound effect, e.g. ``audio.define("laser2", wave="saw", freq=900)``."""
         self._custom[name] = sfx or Sfx(**params)
         self._sounds = {k: v for k, v in self._sounds.items() if k[0] != name}
+        self._loud = {k: v for k, v in self._loud.items() if k[0] != name}
         if self.enabled:
             self._pending.append((name, 0))
 
     def _source(self, name: str):
         from . import sfx
 
-        return self._custom.get(name) or sfx.RECIPES.get(name)
+        return self._custom.get(name) or sfx.RECIPES.get(mix.STAND_IN.get(name, name))
 
     def _takes(self, name: str) -> list:
         """The recordings of ``name``, unless a game has made one of the shared sounds its own."""
@@ -331,7 +342,8 @@ class Audio:
         """Render sounds now so their first use never causes a hitch."""
         if self.enabled:
             for n in names:
-                self._render(n, 0)
+                if self._render(n, 0) is not None:
+                    self._loudness(n, 0)
 
     def play(self, name: str, volume: float = 1.0, pitch: float = 1.0, pan: float = 0.0, cooldown: float = 0.0):
         """Play a sound effect. ``pan`` is -1 (left) .. 1 (right)."""
@@ -342,6 +354,11 @@ class Audio:
             if self.time - last < cooldown:
                 return None
             self._cooldown[name] = self.time
+        role = mix.role_of(name)
+        self.voices = [v for v in self.voices if v.end > self.time and v.channel.get_sound() is v.sound]
+        heard, gone = mix.admit(self.voices, name, role, self.time)
+        if not heard:
+            return None
         try:
             count = self._variants(name)
             turn = self._turn.get(name, 0)
@@ -349,11 +366,17 @@ class Audio:
             snd = self._pitched(name, turn % count, round(pitch, 2))
             if snd is None:
                 return None
+            for v in gone:
+                self.halt(v.channel, 0 if v.start == self.time else GIVE_WAY_MS)     # one of this frame was not heard yet
+                self.voices.remove(v)
             ch = snd.play()
-            self.heat = min(1.0, self.heat + 0.07 * min(1.0, volume))
-            self.ducked = max(self.ducked, DUCK.get(name, 0.0) * min(1.0, volume))
+            if mix.ROLES[role].duck:
+                self._told = self.time
+            volume = mix.gain(role, self._loudness(name, turn % count), volume)
+            self._duck = max(self._duck, mix.ROLES[role].duck * min(1.0, volume * 1.5))
             if ch is not None:
-                v = max(0.0, min(1.0, volume * self.sfx_volume))
+                self.voices.append(mix.Voice(name, role, self.time, self.time + snd.get_length(), ch, snd))
+                v = min(1.0, volume * self.sfx_volume)
                 if pan:
                     pan = max(-1.0, min(1.0, pan))
                     ch.set_volume(v * min(1.0, 1 - pan), v * min(1.0, 1 + pan))
@@ -364,6 +387,19 @@ class Audio:
             return ch
         except Exception:
             return None
+
+    def just_told(self) -> bool:
+        """Whether an alarm or a reward was heard in the last few seconds."""
+        return self.time - self._told < 4.0
+
+    def _loudness(self, name: str, variant: int) -> float:
+        key = (name, variant)
+        if key not in self._loud:
+            from . import dsp
+
+            x = pygame.sndarray.array(self._render(name, variant)).astype("float32")
+            self._loud[key] = dsp.loudness(x if self._float else x / 32768, self.rate)
+        return self._loud[key]
 
     def note(self, midi: float, duration: float = 0.5, wave: str = "pluck", volume: float = 0.45, **params):
         """Play a musical note on one of the music instruments (``wave`` names it: pluck, bell,
@@ -380,6 +416,7 @@ class Audio:
             for i in range(len(self._music_channels), pygame.mixer.get_num_channels()):
                 self.halt(pygame.mixer.Channel(i))
         self._loops.clear()
+        self.voices.clear()
 
     # ------------------------------------------------------------------ loops
     def warm_loop(self, key: str, make) -> None:
@@ -440,7 +477,7 @@ class Audio:
             slot = self._loops[key] = [ch, True]
         ch = slot[0]
         slot[1] = True
-        v = max(0.0, min(1.0, volume * self.sfx_volume))
+        v = max(0.0, min(1.0, volume * self.sfx_volume * (1.0 - self.ducked)))
         pan = max(-1.0, min(1.0, pan))
         try:
             ch.set_volume(v * min(1.0, 1 - pan), v * min(1.0, 1 + pan))
@@ -468,7 +505,7 @@ class Audio:
         from . import music, recorded
 
         self._music_name = name
-        self.intensity, self.heat = None, 0.0
+        self.intensity = None
         old = self._music
         self._music = None
         if old is not None:
@@ -495,12 +532,18 @@ class Audio:
         if not self.enabled:
             return
         self._update_loops()
-        self.ducked = max(0.0, self.ducked - dt / DUCK_SECONDS)
-        self.heat *= math.exp(-dt / 6.0)
+        if self._duck > self.ducked:
+            self.ducked = min(self._duck, self.ducked + dt / DUCK_IN)
+        else:
+            self.ducked = max(0.0, self.ducked - dt / DUCK_OUT)
+            self._duck = 0.0
+        self.panel = min(1.0, self.panel + dt / 0.25) if self.behind_panel else max(0.0, self.panel - dt / 0.6)
         try:
             self._fading = [m for m in self._fading if m.update(dt)]
-            if self._music is not None:
+            if self._music is not None and not self._fading:
                 self._music.update(dt)
+            elif self._music is not None and len(self._music.ready) < MUSIC_AHEAD:
+                self._music.pump(MUSIC_BUDGET)
         except Exception:
             self._music = None
         if self._pending:
@@ -508,6 +551,7 @@ class Audio:
             while self._pending and time.perf_counter() < end:
                 name, variant = self._pending.popleft()
                 try:
-                    self._render(name, variant)
+                    if self._render(name, variant) is not None:
+                        self._loudness(name, variant)
                 except Exception:  # a broken definition only costs that one sound
                     self._custom.pop(name, None)

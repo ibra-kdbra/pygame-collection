@@ -37,12 +37,15 @@ class Overlay(Scene):
             draw.dim(self._settled, 130)
 
     def enter(self):
+        self.app.audio.play("ui_open")
         self.tweens.to(self, "appear", 1.0, 0.28, out_cubic)
 
     def close(self, then=None):
         if self.closing:
             return
         self.closing = True
+        if then is None:                # a button that does something has its own sound
+            self.app.audio.play("ui_close")
         self._after_close = then
         self.tweens.to(self, "appear", 0.0, 0.16, out_cubic, on_done=self._finish_close)
 
@@ -109,7 +112,6 @@ class PauseOverlay(Overlay):
 
     def enter(self):
         super().enter()
-        self.app.audio.play("open")
 
     def resume_game(self):
         self.close()
@@ -128,7 +130,6 @@ class PauseOverlay(Overlay):
             return
         if self.input.pressed("back") or self.input.pressed("pause"):
             self.input.consume()
-            self.app.audio.play("back")
             self.close()
             return
         self.ui.update(dt)
@@ -190,7 +191,8 @@ class ResultsOverlay(Overlay):
 
     def enter(self):
         super().enter()
-        self.app.audio.play("win" if self.won else "lose", 0.8)
+        if not self.app.audio.just_told():              # most games have said how it ended already
+            self.app.audio.play("win" if self.won else "lose", 0.8)
 
     def update(self, dt):
         super().update(dt)

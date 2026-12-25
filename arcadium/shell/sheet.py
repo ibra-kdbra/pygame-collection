@@ -35,12 +35,15 @@ class Sheet(EngineScene):
 
     # ------------------------------------------------------------------ life cycle
     def enter(self) -> None:
+        self.app.audio.play("ui_open")
         self.tweens.to(self, "appear", 1.0, 0.3, out_cubic)
 
     def close(self, then=None) -> None:
         if self.closing:
             return
         self.closing = True
+        if then is None:                # a button that does something has its own sound
+            self.app.audio.play("ui_close")
         self._after_close = then
         self.tweens.to(self, "appear", 0.0, 0.16, out_cubic, on_done=self._finish_close)
 
@@ -62,7 +65,6 @@ class Sheet(EngineScene):
                 and self._back_size == eng.window_size)
 
     def on_back(self) -> None:
-        self.app.audio.play("back")
         self.close()
 
     def update(self, dt: float) -> None:
