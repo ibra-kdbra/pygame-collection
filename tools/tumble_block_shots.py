@@ -4,11 +4,14 @@
     python tools/tumble_block_shots.py --size 2560x1440 --out shots
     python tools/tumble_block_shots.py --headless           # offscreen (for checking the tool)
     python tools/tumble_block_shots.py --only fall,home     # just these; the sheet uses what is already in OUT
+    python tools/tumble_block_shots.py --feel               # the Feel phase's moments instead (feel.png)
     python tools/tumble_block_shots.py --pictures           # remake the pictures of the twenty-four levels
 
 The game is the real one: the level select, a locked level, a level coming up out of its lake, a roll, a floor that breaks, a
 fall into the water, a round plate and its bridge, the view turned, a square plate, a hint, the block split in two and joined
-again, the way home, and the results. In a window it plays for two seconds at each and prints the frame rate.
+again, the way home, and the results. ``--feel`` stages what the motion and effects are for, most of them seen from
+closer: a floor giving under the block, a plate and a bridge settling, crumbs of a breaking floor, the lake and its ice, the
+sparks and gold leaf at the goal, and what lives on each of the four lakes. In a window it plays for two seconds at each and prints the frame rate.
 ``--pictures`` renders the level select's view of every level, without the interface, into
 ``arcadium/assets/places/block_roll``. Uses a fresh save folder inside OUT, so your own progress is never touched.
 """
@@ -26,6 +29,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("select", "locked", "rising", "roll", "breaking", "fall", "plate", "turned", "square", "hint", "split", "cubes", "joined", "home", "results")
+FEEL = ("dropped", "plated", "bridged", "crumbs", "wet", "plunge", "gold", "leaf", "meadow", "dusk", "frost", "neon")
+CLOSE = 0.42                    # small things: the sheet looks closer, at this much of the picture
 STEP = 1 / 60
 
 
@@ -35,9 +40,10 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="tumble-block-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--only", help="which moments (or, with --pictures, which levels: 1,8), separated by commas (all of them)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     p.add_argument("--pictures", action="store_true", help="render the pictures of the levels into arcadium/assets/places")
     args = p.parse_args(argv)
-    names = tuple(str(n) for n in range(1, 25)) if args.pictures else NAMES
+    names = tuple(str(n) for n in range(1, 25)) if args.pictures else FEEL if args.feel else NAMES
     size = tuple(int(v) for v in args.size.lower().split("x"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
@@ -77,14 +83,17 @@ def main(argv=None) -> int:
             path.parent.mkdir(parents=True, exist_ok=True)
             pygame.image.save(pygame.transform.smoothscale(picture(), (1280, 720)), str(path))
         else:
+            stage.at = None
             getattr(stage, name)()
             path = out / f"{name}.png"
-            pygame.image.save(picture(), str(path))
+            shot = picture()
+            pygame.image.save(stage.closer(pygame, shot) if args.feel else shot, str(path))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
     done = [out / f"{n}.png" for n in names]
     if not args.pictures and all(f.exists() for f in done):
-        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "temples.png")
-        print(f"sheet: {out / 'temples.png'}")
+        sheet = out / ("feel.png" if args.feel else "temples.png")
+        _sheet(pygame, [pygame.image.load(str(f)) for f in done], sheet)
+        print(f"sheet: {sheet}")
     return 0
 
 
@@ -95,6 +104,7 @@ class Stager:
         self.app, self.info, self.headless = app, info, headless
         self.g = None
         self.fps = None
+        self.at = None                                      # a point of the level the feel sheet looks closer at
 
     def rate(self) -> str:
         return "" if self.fps is None else f"{self.fps:.0f} fps, "
@@ -336,6 +346,124 @@ class Stager:
         self.app.step(90, STEP)
         self.app.toasts.items.clear()
         self.app.step(2)
+
+    # ------------------------------------------------------------------ the feel of it
+    def closer(self, pygame, shot):
+        """The part of the picture round ``at``, as big as the whole."""
+        if self.at is None:
+            return shot
+        view = self.g.view
+        u, v = view.screen(*self.at)
+        w, h = shot.get_size()
+        cw, ch = round(w * CLOSE), round(h * CLOSE)
+        x = min(max(round(u / view.ui_size[0] * w - cw / 2), 0), w - cw)
+        y = min(max(round(v / view.ui_size[1] * h - ch / 2), 0), h - ch)
+        return pygame.transform.smoothscale(shot.subsurface((x, y, cw, ch)), (w, h))
+
+    def _under(self, up: float = 0.0) -> None:
+        b = self.g._active_body()
+        self.at = (b.c[0], up, -b.c[2])
+
+    def dropped(self) -> None:
+        """Set down on the start: the floor gives, and dust comes from under the edges."""
+        self.open(1, late=0.0)
+        self.until(lambda: self.g._dropped)
+        self.run(0.14)
+        self._under()
+        self.shown()
+
+    def plated(self) -> None:
+        g_path = self.open(7)
+        g = self.g
+        for cube, d in g_path:
+            was = g.state[-1]
+            self.move(cube, d)
+            self.until(lambda: g.phase == "idle")
+            if g.state[-1] != was:
+                break
+        self.run(0.08)
+        self._under()
+        self.shown()
+
+    def bridged(self) -> None:
+        """The bridge has just arrived, and sags before it holds."""
+        self.plated()
+        g = self.g
+        self.until(lambda: all(v in (0.0, 1.0) for v in g.prog.values()))
+        self.run(0.06)
+        cells = [c for c, (k, group) in g.level.tiles.items() if k == 4 and g.state[-1] >> group & 1]
+        self.at = g.view.spot(cells[len(cells) // 2], 0.0)
+        self.shown()
+
+    def crumbs(self) -> None:
+        self.open(6)
+        self._to_ruin("fragile")
+        self.run(0.3)
+        self.at = self.g.view.spot(self.g.broken, 0.0)
+        self.shown()
+
+    def _into_the_lake(self, i: int) -> None:
+        self.open(i)
+        view = self.g.view
+        real, where = view.fx3d.splash, []
+        view.fx3d.splash = lambda x, z, *a: (where.append((x, z)), real(x, z, *a))
+        self._to_ruin("void", sideways=True)
+        self.until(lambda: where)
+        del view.fx3d.splash
+        self.run(0.1)
+        self.g.toast_t = 0.0
+        self.at = (where[0][0], -3.8, where[0][1])
+        self.shown()
+
+    def wet(self) -> None:
+        self._into_the_lake(0)
+
+    def plunge(self) -> None:
+        self._into_the_lake(12)
+
+    def _homeward(self, i: int, wait: float) -> None:
+        g_path = self.open(i)
+        for cube, d in g_path[:-1]:
+            self.move(cube, d)
+            self.until(lambda: self.g.phase == "idle")
+        self.move(*g_path[-1])
+        self.until(lambda: self.g.phase == "win")
+        self.run(wait)
+        self.at = self.g.view.spot(self.g.level.goal, 0.8)
+        self.shown()
+
+    def gold(self) -> None:
+        self._homeward(2, 0.3)
+
+    def leaf(self) -> None:
+        """The same, a moment later, on pale stone by day."""
+        self._homeward(4, 0.85)
+
+    def _lake(self, i: int, seconds: float) -> None:
+        """A closer look at the water beside a level, where its small life is."""
+        from arcadium.games.block_roll.levels import LEVELS
+
+        self.open(i)
+        self.g.first_move = True                            # no tip in the way
+        self.run(seconds)
+        fx = self.g.view.fx3d
+        near = LEVELS[i].width / 2 + 1.5
+        rings = [(r[0], -4.6, r[1]) for r in fx.rings if r[3] > 0.2]
+        motes = [tuple(p) for p in fx.motes.pos[fx.motes.alive] if p[2] > 0 and abs(p[0]) > near]
+        self.at = (rings or motes or [(near, -4.6, 1.0)])[-1]
+        self.shown()
+
+    def meadow(self) -> None:
+        self._lake(0, 3.0)
+
+    def dusk(self) -> None:
+        self._lake(8, 4.0)
+
+    def frost(self) -> None:
+        self._lake(13, 8.0)
+
+    def neon(self) -> None:
+        self._lake(20, 4.0)
 
 
 def _sheet(pygame, shots, path, cols: int = 3) -> None:

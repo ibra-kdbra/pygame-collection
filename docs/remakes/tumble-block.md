@@ -1,6 +1,6 @@
 # Tumble Block remake
 
-**Phase 1 (Direction) is approved. Phase 2 (Rebuild) is ready for review.** This is the ninth remake on the Arcadium
+**Phases 1 (Direction) and 2 (Rebuild) are approved. Phase 3 (Feel) is ready for review.** This is the ninth remake on the Arcadium
 engine and the last of the 3D games, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
@@ -284,9 +284,75 @@ New tests, in `tests/test_tumble_block_3d.py`:
 
 ### Left for later phases
 
-- **Feel:** the sound of amber on stone, a voice for each lake, how the block lands, and
-  rumble. The gold dust at the goal and the crumbs of a broken floor are still hard to see.
 - **Interface:** the final design and motion of the HUD and the level select, the start and
   end panels, and the launcher cover.
 - **Playtest:** how hard the levels are, and in which order. The hint is free, which may make
   stars too easy.
+
+## Phase 3: Feel
+
+![Twelve moments: the block set down, a plate pressed with its bridge on the way up, the bridge arrived, crumbs of a breaking floor, a splash among the lilies, a hole in the ice, sparks and gold leaf at the goal and the leaf coming down, a fish ring in the meadow, fireflies at dusk, snow on the frozen lake and light over the neon water. Most are seen from closer](media/tumble-block-feel.jpg)
+
+### Sound
+
+Both windows get the new sound, made in code (`games/block_roll/sound.py`) and tuned to D
+major, the key of the game's music. The game no longer uses any shared sound, and its old
+recorded effects are gone.
+
+| Moment | What you hear |
+|---|---|
+| A roll ends | The golden case on stone: short and soft. Standing up it is lower, a single cube higher |
+| On a breaking floor | Hollow clay, or thin ice in Frost |
+| Set down from above | A heavier knock |
+| A plate | A click (round) or two clunks (square), and its bridge grinding up or down: one sound for both. One, two or three dots sound D, F# or A |
+| Over the edge | A scrape and a drop, then the splash, or the plunge through the ice |
+| A floor breaks | Clay crumbling, or ice splintering |
+| The splitter, joining | A note that parts in two, and two that close into one |
+| Home | Four bells going down into the shaft |
+| Level done | A chord of bells, unless a new trophy rings instead |
+| Undo, hint, a move that can't be made | A short draw back, two glass notes, two dull knocks |
+
+Each moment has one sound. Buttons, turning the view, swapping cubes, the restart itself and
+the level select are silent.
+
+| Lake | All the time | Now and then, far off |
+|---|---|---|
+| Meadow | Water lapping, leaves, insects | A bird, a fish |
+| Dusk | A soft wind, crickets | A frog, a temple bell |
+| Frost | A thin whistling wind | The ice creaking, a gust |
+| Neon | The hum of the lights | A crystal chiming, bubbles |
+
+### How things come to rest
+
+Only the picture moves. The rules and their exact positions are as before.
+
+- **A landing** gives: the floors under the block dip a few centimetres with it and come back.
+  Standing up is heavier than lying down, and being set down from above heavier still.
+- **Plates** spring as they go down and come up. **Bridges** sag as they arrive, and hold.
+- **Dust** from a landing is thicker and darker than before.
+- **A breaking floor** now throws twice as many crumbs, twice as big, in a cloud of clay dust.
+- **The goal** throws gold leaf, solid pieces that flutter down round the hole, which shows on
+  pale stone in daylight where light alone did not.
+- **Each lake** has some small life: fish rising in the meadow, fireflies at dusk, snow on the
+  frozen lake, sparks of light off the neon water.
+
+### Camera, reduced motion and rumble
+
+- **The camera never shakes** in the engine window. The classic window is as it was.
+- **Reduced motion** takes away the dips, springs, dust, crumbs, sparks, gold and the life on
+  the lakes. The broken pieces of floor and the splash stay, as they show where things went,
+  and every sound stays.
+- **Gamepad rumble:** a tick for a roll, firmer standing up, a push for a plate, a knock for a
+  breaking floor, the splash, the splitter, joining, a refused move and a long one for home.
+
+### Not verified here
+
+- **Sound:** tested for length, loops and one sound per moment, but nobody has listened to it.
+- **Rumble:** not tried on a real gamepad.
+- **Small things** (dust, the life on the lakes) are subtle at full-screen size, fireflies and
+  snow most of all.
+- **A splash on the near side** of a few levels happens below the edge of the screen; the
+  camera is as it was.
+- **Frame rate:** not yet measured on a real GPU.
+
+`python tools/tumble_block_shots.py --feel` stages the moments above and saves the sheet.

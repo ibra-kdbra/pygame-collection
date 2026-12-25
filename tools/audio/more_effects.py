@@ -84,11 +84,6 @@ each("flap", lambda k: lay((0, field(f"cloth-{k}", 1.5, 0.18), 1), (0, air(0.14,
 each("slice", lambda k: lay((0, field(f"draw-{k}", 1.3, 0.25), 0.9), (0, air(0.2, 1500, 6000, 0.35, k), 0.8)), (1, 2, 3))
 each("horn", lambda n: lay((0, drive(sum(accordion(m, 0.32) for m in n), 2.5), 1), (0, play("horn", n[0], 0.3, 0.95), 0.6)), ((65, 69), (64, 68)))
 # ---------------------------------------------------------------------------- one game each
-each("tb_thud", lambda k: lay((0, shut(k, 0.75), 1), (0, play("marimba", "D3", 0.25), 0.7)), (1, 2, 3), wet=0.12)
-each("tb_tick", lambda k: field(f"knock-{k}", 1.5, 0.1), (1, 2, 3))
-add("tb_slide", lambda: lay((0, field("draw-1", 0.6, 0.5), 0.8), (0, air(0.45, 400, 1500, 0.4), 0.5), (0.4, field("knock-2", 0.8), 0.6)))
-add("tb_fall", lambda: lay((0, glide(0.7, 620, 110, 1.3), 1), (0, air(0.7, 1800, 200, 0.3), 0.6)), wet=0.2, size=1.4)
-each("tb_crack", lambda k: lay((0, field(f"mine-{k}", 1.4, 0.25), 0.8), *glass(9, 0.15, k)), (1, 2, 3))
 add("hd_boost", lambda: lay(*run("harp", "B3 F#4 B4 D5 F#5 B5", 0.03, 0.6), (0, air(0.6, 400, 6500, 0.3), 1), (0, low(0.4, 110, 45, 0.2), 0.8)), wet=0.16)
 each("hd_near", lambda s: air(0.24, 900, 5200, 0.4, s), (1, 2, 3))
 add("hd_sector", lambda: lay(*run("glock", "B5 D6 F#6 B6", 0.07, 0.8), *run("horn", "B3 F#4", 0.14, 0.6)), wet=0.2, size=1.4)

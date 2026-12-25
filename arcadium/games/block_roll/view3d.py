@@ -20,7 +20,7 @@ from ...engine import math3d as m3
 from ...engine.ahead import Ahead
 from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import Camera, Renderer3D
-from . import art3d, rules
+from . import art3d, motion3d, rules
 from . import temple3d as tp
 from .effects3d import Bits, Effects
 from .hud3d import Hud, ease
@@ -33,7 +33,6 @@ WAVE = 0.24                     # and how much later the farthest one starts tha
 DEEP = 5.0                      # from how far below
 MEND = 0.3                      # seconds bridges and floors take to go back when a level starts again
 PULSE = 0.9                     # seconds a bridge is lit after its plate was pressed
-SHAKE = 0.012                   # metres of camera for a pixel of the classic window's shake
 SWING = 0.3                     # how far the level select turns to either side
 FLIP = np.diag((1.0, 1.0, -1.0))                     # the classic window's z runs up the screen, the engine's down it
 WHOLE = np.eye(3)
@@ -255,6 +254,9 @@ class TempleView:
         self.lost: dict = {}                            # floor -> how far it still is from its place after a fall
         self.pulses: dict = {}                          # group -> seconds since its plate was pressed
         self.cam = None
+        self.gives: list = []                           # floors settling: [cells, seconds since, depth, which body or -1]
+        self.plates: dict = {}                          # plate -> its spring
+        self.arrived = np.zeros(3)                      # how far up each group of bridges was, a frame ago
         self._fresh()
 
     def _fresh(self) -> None:
@@ -307,14 +309,16 @@ class TempleView:
         elif kind == "undo":
             if self.past:
                 self.lie = self.past.pop()
-            for b in g._bodies():
+            for b in () if self.calm else g._bodies():
                 fx.back((b.c[0], 0.3, -b.c[2]))
         elif kind == "impact":
-            fx.thud([self.spot(c, 0.0) for c in kw["cells"]], look.floor[0], kw["power"])
+            if not self.calm:
+                fx.thud([self.spot(c, 0.0) for c in kw["cells"]], look.floor[0], kw["power"])
+                self._give(kw["cells"], kw["power"])
         elif kind == "toggled":
             for cell in kw["cells"]:
                 k, group = g.level.tiles[cell]
-                if k in (rules.SOFT, rules.HARD) and group in kw["groups"]:
+                if k in (rules.SOFT, rules.HARD) and group in kw["groups"] and not self.calm:
                     fx.press(self.spot(cell, 0.06), art3d.GROUPS[group])
             for group in kw["groups"]:
                 self.pulses[group] = 0.0
@@ -329,18 +333,46 @@ class TempleView:
                 cell, site = g.broken, self.kit.site(g.idx)
                 turn = next(t for c, _k, _g, t in site.board.special if c == cell)
                 n = art3d.brittle_kind(cell)
-                fx.crack(site.board.at(cell, 0.0, turn), n, len(self.kit.shared().shards[n]), look.clay)
+                fx.crack(site.board.at(cell, 0.0, turn), n, len(self.kit.shared().shards[n]), look.clay, dust=not self.calm)
+        elif kind == "heard":
+            if not self.calm and kw["what"] in ("tb_fish", "tb_bubble"):
+                fx.stir(g.level)
         elif kind == "split":
-            fx.split(self.spot(kw["cell"], 0.6))
+            if not self.calm:
+                fx.split(self.spot(kw["cell"], 0.6))
             self.lie[1:] = [WHOLE, WHOLE]
         elif kind == "merge":
-            fx.join([self.spot(c, 0.5) for c in rules.cells(kw["state"])])
+            if not self.calm:
+                fx.join([self.spot(c, 0.5) for c in rules.cells(kw["state"])])
             self.lie[0] = joined(kw["before"])
         elif kind == "win":
-            fx.home(self.spot(g.level.goal, 0.1))
+            if not self.calm:
+                fx.home(self.spot(g.level.goal, 0.1))
         elif kind == "locked":
             self.menu.refuse(kw["level"])
         self.hud.event(kind, **kw)
+
+    def _give(self, cells, power: float) -> None:
+        """Something has come down on ``cells``: they give under it, and settle."""
+        g = self.game
+        upright = g.state[0] == 0 and len(cells) == 1
+        depth = motion3d.DROPPED if power >= 0.6 else motion3d.STOOD if upright else motion3d.LAID
+        which = -1
+        for i, b in enumerate((g.block,) if g.state[0] == 0 else g.cubes):
+            mine = rules.cells(g.state) if g.state[0] == 0 else (rules.cells(g.state)[i],)
+            if b.vis and set(cells) <= set(mine):
+                which = 0 if g.state[0] == 0 else 1 + i
+        self.gives.append([tuple(cells), 0.0, depth, which])
+
+    def _settle_floors(self, dt: float, want) -> None:
+        """Floors and plates coming to rest, and bridges that have just arrived."""
+        g = self.game
+        for k in range(3):
+            if want[k] >= 1.0 > self.arrived[k] and not self.calm:
+                cells = tuple(c for c, (kind, group) in g.level.tiles.items() if kind == rules.BRIDGE and group == k)
+                self.gives.append([cells, 0.0, motion3d.BRIDGED, -1])
+        self.arrived = np.array(want)
+        self.gives = [[c, age + dt, depth, which] for c, age, depth, which in self.gives if age + dt < motion3d.SETTLE and not self.calm]
 
     def _mend(self) -> None:
         """A level starts again: what broke or gave way comes back up from where it is."""
@@ -420,6 +452,8 @@ class TempleView:
             self.rise = np.array([float(LEVELS[i].start_mask >> k & 1) for k in range(3)])
             self.lost, self.pulses, self.turned, self.stood = {}, {}, 0.0, None
             self.fx3d.clear()
+            self.gives, self.plates = [], {}
+            self.arrived = np.array([float(LEVELS[i].start_mask >> k & 1) for k in range(3)])
             self.fx3d.frozen = bool(art3d.LOOKS[place_of(i)].water.get("frozen"))
         return self.kit.site(i)
 
@@ -488,13 +522,32 @@ class TempleView:
             if m is not None and m[1, 3] < tp.WATER + 0.45:
                 self.wet = True
                 self.fx3d.splash(float(m[0, 3]), float(m[2, 3]), 1.0 if g.state[0] == 0 else 0.7)
-        self.fx3d.update(dt)
-        cam = self.camera(g.idx, self.near)
+                g.splashed()
         if not self.calm:
-            ox, oy = (v * SHAKE for v in g.shake.offset)
-            cam.position, cam.target = (tuple(np.add(p, (ox, 0.0, oy))) for p in (cam.position, cam.target))
+            self.fx3d.live(dt, place_of(g.idx), g.level)
+        self.fx3d.update(dt)
+        self._settle_floors(dt, want)
+        cam = self.camera(g.idx, self.near)
         down = g.phase in ("idle", "win") or (g.phase in ("intro", "drop") and g._dropped)
-        show = dict(low=self.lows(site, loose), pressed=rules.cells(g.state) if down else (), gone=(g.broken,) if g.broken else (),
+        pressed = rules.cells(g.state) if down else ()
+        sunk = {}
+        for cell, (kind, _group) in g.level.tiles.items():
+            if kind in (rules.SOFT, rules.HARD):
+                to = motion3d.PLATE if cell in pressed else 0.0
+                spring = self.plates.setdefault(cell, motion3d.Spring(to))
+                if self.calm:
+                    spring.at = to
+                sunk[cell] = spring.at if self.calm else spring.update(to, dt)
+        low = self.lows(site, loose)
+        for cells, age, depth, which in self.gives:
+            d = motion3d.give(age, depth)
+            for c in cells:
+                low[site.board.where[c]] += d
+            if which >= 0 and g.anim is None and g.phase != "win":           # what stands there goes down with its floor
+                for i, m in bodies:
+                    if (0 if i is None else 1 + i) == which:
+                        m[1, 3] -= d
+        show = dict(low=low, sunk=sunk, gone=(g.broken,) if g.broken else (),
                     home=min(1.0, g.win_t / 1.1) if g.phase == "win" else 0.0)
         self.scene(gfx, site, cam, bodies, dt, on=g.active, flare=g.undo_pop * 0.9 + g.merge_t * 1.6, **show)
 

@@ -434,9 +434,9 @@ class Board:
         mats[:, 1, 3] -= down
         return mats
 
-    def draw(self, r, kit: Kit, rise=(0.0, 0.0, 0.0), t: float = 0.0, gone=(), pressed=(), low=None, lit=None, home: float = 0.0) -> None:
+    def draw(self, r, kit: Kit, rise=(0.0, 0.0, 0.0), t: float = 0.0, gone=(), pressed=(), low=None, lit=None, home: float = 0.0, sunk=None) -> None:
         """``gone``: cells whose floor has broken; ``pressed``: plates with something on them; ``low``: how far down every floor
-        is, if not only the bridges are; ``lit``: how many times brighter than usual every floor is; ``home``: how far the block
+        is, if not only the bridges are; ``sunk``: how far down each plate is, if not as ``pressed`` says; ``lit``: how many times brighter than usual every floor is; ``home``: how far the block
         has gone into the goal (0-1)."""
         sh, look = kit.shared, kit.look
         low = self.lows(rise) if low is None else low
@@ -468,7 +468,7 @@ class Board:
                     r.draw(sh.beam, sh.beams, m @ m3.scale(1.0, 1.7, 1.0), (*lin((255, 196, 104), k), 1.0))
             elif kind in (SOFT, HARD):
                 p = (sh.soft if kind == SOFT else sh.hard)[group]
-                m = self.at(cell, -down - (0.016 if cell in pressed else 0.0))
+                m = self.at(cell, -down - (sunk.get(cell, 0.0) if sunk is not None else 0.016 if cell in pressed else 0.0))
                 for part, mat in (("bronze", sh.bronze), ("ivory", sh.ivory)):
                     r.draw(p[part], mat, m)
                 r.draw(p["enamel"], sh.enamel, m, colour)

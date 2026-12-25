@@ -18,7 +18,7 @@ from ...gfx import three as T
 from ...gfx.text import draw_text, draw_vtext, fit_vtext
 from ...ui import hud
 from ..base import GameScene
-from . import rules
+from . import rules, sound
 from .levels import LEVELS, PARS
 from .rules import DIRS, DOWN, LEFT, LIE_X, RIGHT, STAND, UP, cells, solve, step
 from .view import BLOCK_BAND, BLOCK_BODY, BLOCK_CAP, CUBE_COL, GROUP, PALETTES, Grid, LevelView, body_mesh
@@ -30,6 +30,10 @@ ROLL_TIME = 0.25
 HALF = 0.47               # half the block width (tiles are 1.0, so there is a little air around it)
 CENTER_Y = 340            # screen row the camera looks at (leaves room for the bottom controls)
 NLEVELS = len(LEVELS)
+RUMBLE = {                          # what each moment does to a gamepad: (low, high, ms)
+    "roll": (0.2, 0.1, 45), "stand": (0.38, 0.14, 70), "set": (0.45, 0.2, 100), "plate": (0.18, 0.5, 150), "break": (0.6, 0.5, 220),
+    "fall": (0.35, 0.2, 260), "splash": (0.55, 0.25, 200), "split": (0.25, 0.55, 180), "join": (0.4, 0.4, 150), "no": (0.0, 0.26, 90),
+    "home": (0.5, 0.5, 420)}
 
 _FWD = ((0, 1), (1, 0), (0, -1), (-1, 0))        # grid direction that is "up the screen" per camera step
 _RGT = ((1, 0), (0, -1), (-1, 0), (0, 1))
@@ -183,7 +187,7 @@ class TumbleBlock(GameScene):
         self.undo_pop = 0.0
         self.cube_pop = [0.0, 0.0]
         self.merge_t = 0.0
-        self._warm_audio()
+        self._make_sounds()
         self.data.setdefault("levels", {})
         if host is not None:
             from .view3d import TempleView
@@ -215,19 +219,44 @@ class TumbleBlock(GameScene):
         return True
 
     # ------------------------------------------------------------------ setup helpers
-    def _warm_audio(self):
+    # ------------------------------------------------------------------ what it sounds and feels like
+    def _make_sounds(self):
         a = self.audio
-        a.define("tb_thud", wave="sine", freq=150, freq_end=55, duration=0.18, attack=0.001, decay=0.1, sustain=0.0,
-                 release=0.05, volume=0.6)
-        a.define("tb_tick", wave="noise", freq=1500, freq_end=700, duration=0.07, attack=0.002, decay=0.04,
-                 sustain=0.0, release=0.02, volume=0.16, lowpass=0.35)
-        a.define("tb_slide", wave="noise", freq=500, freq_end=1300, duration=0.45, attack=0.05, decay=0.25,
-                 sustain=0.2, release=0.12, volume=0.17, lowpass=0.12)
-        a.define("tb_fall", wave="sine", freq=520, freq_end=90, duration=0.7, attack=0.002, decay=0.4, sustain=0.1,
-                 release=0.2, volume=0.3)
-        a.define("tb_crack", wave="noise", freq=2600, freq_end=500, duration=0.18, attack=0.001, decay=0.1,
-                 sustain=0.0, release=0.05, volume=0.3, lowpass=0.5)
-        a.warm("tb_thud", "tb_tick", "tb_slide", "tb_fall", "tb_crack", "toggle", "win", "pickup", "powerup")
+        for name, recipe in sound.SHOTS.items():
+            a.define(name, recipe)
+        a.warm(*sound.SOON)
+        self._loops = sound.loops()
+        a.prepare_loops(self._loops)
+        self._ear = random.Random()                     # what is heard has a chance of its own
+        self._far_t = self._ear.uniform(*sound.FAR_EVERY)
+
+    def feel(self, kind: str) -> None:
+        self.input.rumble(*RUMBLE[kind])
+
+    def _sounds(self, dt: float) -> None:
+        """The air of the lake the level stands in, and now and then something from across it."""
+        place = sound.PLACES[self.level.world % len(sound.PLACES)]
+        self.audio.loop(sound.air(place), self._loops[sound.air(place)], sound.BED_LEVEL[place])
+        self._far_t -= dt
+        if self._far_t <= 0.0 and not self.over:
+            self._far_t = self._ear.uniform(*sound.FAR_EVERY)
+            name, volume = self._ear.choice(sound.FAR[place])
+            self.audio.play(name, volume, pitch=self._ear.uniform(0.95, 1.05), pan=self._ear.uniform(-0.8, 0.8))
+            self._tell("heard", what=name)
+
+    def splashed(self) -> None:
+        """What fell has reached the water (only the engine window has any)."""
+        self.audio.play("tb_plunge" if self.level.world == 2 else "tb_splash", 0.8)
+        self.feel("splash")
+
+    def _landed_on(self, cell_list) -> None:
+        """A roll has ended: one sound, for what is under the block now."""
+        upright = self.state[0] == 0 and len(cell_list) == 1
+        brittle = any(self.level.tiles[c][0] == rules.FRAGILE for c in cell_list)
+        name = ("tb_thin" if self.level.world == 2 else "tb_clay") if brittle else "tb_roll"
+        pitch = 1.25 if self.state[0] == 1 else 0.88 if upright else 1.0
+        self.audio.play(name, 0.7 if upright else 0.55, pitch=pitch * self._ear.uniform(0.97, 1.03))
+        self.feel("stand" if upright else "roll")
 
     def _make_arrow(self):
         """Flat hint arrow pointing along +z."""
@@ -528,6 +557,7 @@ class TumbleBlock(GameScene):
         self._update_phase(dt)
         self._update_fx(dt)
         self._update_camera(dt)
+        self._sounds(dt)
 
     def _read_input(self, dt):
         inp = self.input
@@ -586,7 +616,6 @@ class TumbleBlock(GameScene):
 
     def _press_button(self, b):
         b.press = 1.0
-        self.audio.play("click", 0.5)
         k = b.key
         if k in ("up", "down", "left", "right"):
             self._queue_dir(self._grid_dir({"up": UP, "down": DOWN, "left": LEFT, "right": RIGHT}[k]))
@@ -623,12 +652,10 @@ class TumbleBlock(GameScene):
 
     def _rotate(self, k):
         self.cam_k += k
-        self.audio.play("whoosh", 0.25, pitch=1.2, cooldown=0.1)
 
     def _set_active(self, i):
         self.active = i
         self.hint = None
-        self.audio.play("toggle", 0.7, pitch=1.0 + 0.2 * i)
         self.cube_pop = [0.0, 0.0]
         self.cube_pop[i] = 1.0
 
@@ -640,7 +667,6 @@ class TumbleBlock(GameScene):
     def _restart(self):
         if self.phase in ("intro", "win"):
             return
-        self.audio.play("whoosh", 0.4)
         self._restart_state(intro=False)
 
     def _undo(self):
@@ -657,7 +683,7 @@ class TumbleBlock(GameScene):
         self._sync_bodies()
         self._tell("undo")
         self.undo_pop = 1.0
-        self.audio.play("swap", 0.6, pitch=0.9)
+        self.audio.play("tb_undo", 0.7)
         for b in self._bodies():
             sp = self._screen_of((b.c[0], b.c[1] * 0.5, b.c[2]))
             if sp:
@@ -679,7 +705,7 @@ class TumbleBlock(GameScene):
         self.hint = (cube, d)
         self.hints += 1
         self.hint_t = 0.0
-        self.audio.play("pickup", 0.5)
+        self.audio.play("tb_hint", 0.7)
         if cube is not None and cube != self.active:
             self._say("Hint: switch cube first (Tab)", 2.4)
         else:
@@ -690,7 +716,8 @@ class TumbleBlock(GameScene):
         which = self.active if st[0] == 1 else 0
         res = step(self.level, st, d, which)
         if res is None:
-            self.audio.play("error", 0.4)
+            self.audio.play("tb_no", 0.6)
+            self.feel("no")
             self.shake.add(0.08)
             return False
         self.undo.append((st, self.active, self.moves))
@@ -718,7 +745,6 @@ class TumbleBlock(GameScene):
         self._tell("roll", d=d, which=which)
         self.phase = "roll"
         self.phase_t = 0.0
-        self.audio.play("tb_tick", 0.5, pitch=random.uniform(0.9, 1.15), cooldown=0.03)
         return True
 
     # ------------------------------------------------------------------ phases
@@ -764,7 +790,8 @@ class TumbleBlock(GameScene):
                 if not self._dropped:
                     self._dropped = True
                     self._impact(self._cells_for_effects(), 0.6)
-                    self.audio.play("tb_thud", 0.9, pitch=0.9)
+                    self.audio.play("tb_set", 0.8)
+                    self.feel("set")
             else:
                 b.off_y = y
 
@@ -806,7 +833,10 @@ class TumbleBlock(GameScene):
         self.phase_t = 0.0
         raw_cells = list(cells(a["raw"])) if a["raw"][0] == 0 else [cells(a["raw"])[a["which"]]]
         self._impact(raw_cells, 0.5)
-        self.audio.play("tb_thud", 0.55, pitch=random.uniform(0.95, 1.1))
+        if not (res.toggled or res.split or res.merged or res.won):      # each of those is heard instead
+            self._landed_on(raw_cells)
+        elif res.toggled and not (res.split or res.merged or res.won):
+            self._plate_heard(res.toggled, raw_cells)
         self.shake.add(0.05)
         self._pop(body)
         if res.toggled:
@@ -842,12 +872,17 @@ class TumbleBlock(GameScene):
         return None if q is None else (q[0], q[1])
 
     # -- switches and bridges
+    def _plate_heard(self, groups, cell_list):
+        """A plate pressed and its bridge on the way, in one sound: the shape of the plate, and up or down."""
+        square = any(self.level.tiles[c][0] == rules.HARD for c in cell_list)
+        up = any(self.state[-1] >> g & 1 for g in groups)
+        self.audio.play(f"tb_{'square' if square else 'round'}_{'up' if up else 'down'}", 0.8, pitch=sound.DOTS[groups[0] % 3])
+        self.feel("plate")
+
     def _toggled(self, groups, cell_list):
         mask = self.state[-1]
         self._tell("toggled", groups=groups, cells=cell_list)
         for g in groups:
-            self.audio.play("toggle", 0.8, pitch=0.8 + 0.15 * g)
-            self.audio.play("tb_slide", 0.7)
             self.pulses.append([g, 0.0])
         for (cell, (k, g)) in ((c, self.level.tiles[c]) for c in cell_list):
             if k in (rules.SOFT, rules.HARD) and g in groups:
@@ -884,7 +919,8 @@ class TumbleBlock(GameScene):
         if res.why == "fragile":
             self.broken = (self.state[1], self.state[2])
             self._tell("fall", roll=a)
-            self.audio.play("tb_crack", 0.9)
+            self.audio.play("tb_break_ice" if self.level.world == 2 else "tb_break", 0.9)
+            self.feel("break")
             x, _, z = self.grid.center(self.broken)
             for _ in range(7):
                 self.shards.append([x + random.uniform(-0.3, 0.3), 0.0, z + random.uniform(-0.3, 0.3),
@@ -896,8 +932,8 @@ class TumbleBlock(GameScene):
                                     life=(0.3, 0.7), size=(2, 5), gravity=420, drag=1.5, kind="square")
         else:
             self._tell("fall", roll=a)
-            self.audio.play("tb_fall", 0.6)
-            self.audio.play("whoosh", 0.4, pitch=0.7)
+            self.audio.play("tb_fall", 0.7)
+            self.feel("fall")
 
     def _update_fall(self, dt):
         f = self.fall
@@ -918,7 +954,6 @@ class TumbleBlock(GameScene):
         if f["t"] > 0.95:
             self._restart_state(intro=False)
             self._say("Fell off! Try again", 1.4)
-            self.audio.play("whoosh", 0.35)
 
     # -- split / merge
     def _begin_split(self, body, res, cell):
@@ -927,7 +962,8 @@ class TumbleBlock(GameScene):
         self._tell("split", cell=cell)
         body.vis = False
         self.hops = []
-        self.audio.play("powerup", 0.7)
+        self.audio.play("tb_split", 0.8)
+        self.feel("split")
         self.flash.trigger(theme.mix(self._pal()["tele"], (255, 255, 255), 0.4), 0.18)
         sp = self._screen_of((mid[0], 0.6, mid[2]))
         if sp:
@@ -964,7 +1000,9 @@ class TumbleBlock(GameScene):
                 c.c = (bx, by, bz)
                 c.scale = 1.0
                 self._impact([(int(round(bx - 0.5 - self.grid.ox)), int(round(bz - 0.5 - self.grid.oz)))], 0.4)
-                self.audio.play("tb_thud", 0.45, pitch=1.2 + 0.2 * h["i"])
+                if h["i"] == 0:                     # the two come down as one
+                    self.audio.play("tb_roll", 0.6, pitch=1.25)
+                    self.feel("roll")
         if done:
             self.hops = []
             self.phase = "idle"
@@ -979,7 +1017,8 @@ class TumbleBlock(GameScene):
         self.block.scale = 1.0
         self.merge_t = 1.0
         self.toast_t = 0.0                                  # what was said about two cubes is no use any more
-        self.audio.play("pickup", 0.7, pitch=0.8)
+        self.audio.play("tb_join", 0.8)
+        self.feel("join")
         for c in cells(res.state):
             x, _, z = self.grid.center(c)
             sp = self._screen_of((x, 0.6, z))
@@ -994,9 +1033,8 @@ class TumbleBlock(GameScene):
         self.phase = "win"
         self.phase_t = 0.0
         self.win_t = 0.0
-        self.audio.play("win", 0.7)
-        for k, n in enumerate((72, 76, 79, 84)):
-            self.audio.note(n, duration=0.7, wave="bell", volume=0.25 if k else 0.3)
+        self.audio.play("tb_goal", 0.8)
+        self.feel("home")
         self._tell("win")
         gx, _, gz = self.grid.center(self.level.goal)
         sp = self._screen_of((gx, 0.2, gz))
@@ -1027,16 +1065,11 @@ class TumbleBlock(GameScene):
         self.save()
         total = self._total_stars()
         self.score = total
-        self.unlock("first_clear")
-        if stars == 3 and self.undos == 0 and self.hints == 0:
-            self.unlock("par_clear")
         cleared = sum(1 for n in range(NLEVELS) if self._stars(n) > 0)
-        if cleared >= 12:
-            self.unlock("halfway")
-        if cleared >= NLEVELS:
-            self.unlock("all_clear")
-        if total >= 60:
-            self.unlock("star_collector")
+        won = [self.unlock(key) for key, due in (("first_clear", True), ("par_clear", stars == 3 and self.undos == 0 and self.hints == 0),
+                                                 ("halfway", cleared >= 12), ("all_clear", cleared >= NLEVELS), ("star_collector", total >= 60)) if due]
+        if not any(won):                        # a new trophy has a bell of its own, and one moment has one sound
+            self.audio.play("tb_complete", 0.9)
         nxt = i + 1 if i + 1 < NLEVELS else None
         sub = f"Level {i + 1} - {stars} star{'s' if stars != 1 else ''}" + (", in the fewest moves" if stars == 3 else "")
         self.game_over(total, won=True, title="Level clear" if nxt is not None else "All levels clear", subtitle=sub,

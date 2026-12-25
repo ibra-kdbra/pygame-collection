@@ -1,5 +1,5 @@
-"""Tumble Block's 3D effects: dust from under the block, sparks from plates, what the lake does when something falls in, and the
-pieces of a floor that broke.
+"""Tumble Block's 3D effects: dust from under the block, sparks from plates, what the lake does when something falls in, the
+pieces of a floor that broke, and the little that lives on each lake.
 
 Everything is in the level's own world (metres, y up from the floors). Every effect uses its own random numbers, never the
 game's.
@@ -71,6 +71,9 @@ class Effects:
         self.dust = Pool(160, gravity=-0.25, drag=3.6)
         self.drops = Pool(300, gravity=12.0, drag=0.4)      # water, and flying ice
         self.chips = Pool(120, gravity=WEIGHT, drag=0.3)
+        self.flakes = Pool(90, gravity=2.6, drag=1.6)       # gold leaf from the goal: solid, so that it shows on pale stone
+        self.motes = Pool(90)                               # what is about on the lake
+        self.next = 0.0                                     # seconds to the next of those
         self.turn = self.rng.uniform(0, math.tau, (120, 3))
         self.spin = self.rng.normal(0, 7.0, (120, 3))
         self.rings: list = []                               # [x, z, size, age, life]
@@ -79,7 +82,7 @@ class Effects:
         self.frozen = False                                 # whether what falls lands on ice
 
     def clear(self) -> None:
-        for pool in (self.sparks, self.dust, self.drops, self.chips):
+        for pool in (self.sparks, self.dust, self.drops, self.chips, self.flakes, self.motes):
             pool.clear()
         self.rings, self.flashes, self.pieces = [], [], []
 
@@ -106,7 +109,7 @@ class Effects:
     # ------------------------------------------------------------------ moments
     def thud(self, spots, colour, power: float) -> None:
         """The block has come down on the floors at ``spots``: dust from under its edges."""
-        n, rng = self._many(16 * power), self.rng
+        n, rng = self._many(26 * power), self.rng
         for x, y, z in spots:
             if n:
                 a = rng.uniform(0, math.tau, n)
@@ -114,7 +117,7 @@ class Effects:
                 out = np.stack([np.cos(a), np.zeros(n), np.sin(a)], axis=1)
                 at = np.array((x, y + 0.04, z)) + out * (side * 0.94)[:, None]
                 v = out * rng.uniform(0.5, 1.5, (n, 1)) + (0, 0.22, 0)
-                self.dust.spawn(at, v, rng.uniform(0.35, 0.7, n), 0.13 * rng.uniform(0.7, 1.3, n), lin(colour, 1.0, 0.5), y + 0.03, 0.5)
+                self.dust.spawn(at, v, rng.uniform(0.45, 0.9, n), 0.18 * rng.uniform(0.7, 1.3, n), lin(colour, 0.55, 0.85), y + 0.03, 0.5)
 
     def press(self, at, colour) -> None:
         """A plate gives, and its bridge answers."""
@@ -139,22 +142,73 @@ class Effects:
 
     def home(self, at) -> None:
         """The block goes into the goal: gold comes up out of it, and the colours of its two lights."""
-        self.glitter(at, GOLD, 60, 5.0, 2.2, 0.11, life=(0.6, 1.4), spread=0.35)
+        self.glitter(at, GOLD, 70, 5.0, 2.2, 0.17, life=(0.8, 1.7), spread=0.35)
         for c in art3d.TWINS:
-            self.glitter(at, c, 16, 4.2, 2.4, 0.13, life=(0.7, 1.4), spread=0.3)
+            self.glitter(at, c, 16, 4.2, 2.4, 0.15, life=(0.7, 1.4), spread=0.3)
+        n, rng = self._many(60), self.rng
+        if n:                                               # leaf that goes up in a fountain and flutters down round the hole
+            way = self._out(n, 2.6)
+            self.flakes.spawn(np.asarray(at) + way * (0.3, 0.1, 0.3), way * rng.uniform(2.5, 5.5, (n, 1)), rng.uniform(1.0, 1.8, n), rng.uniform(0.07, 0.13, n), lin((255, 196, 60)), 0.02)
         self.flash((at[0], at[1] + 0.8, at[2]), GOLD, 16.0, 7.0, 0.9)
 
-    def crack(self, m, kind: int, count: int, colour) -> None:
-        """The floor with matrix ``m`` breaks: its ``count`` pieces fall, and chips fly."""
+    def crack(self, m, kind: int, count: int, colour, dust: bool = True) -> None:
+        """The floor with matrix ``m`` breaks: its ``count`` pieces fall, and (with ``dust``) crumbs and a cloud fly."""
         rng = self.rng
         for which in range(count):
             axis = rng.normal(0, 1, 3)
             self.pieces.append([kind, which, np.asarray(m, np.float64), np.array((rng.normal(0, 0.35), rng.uniform(-1.2, 0.5), rng.normal(0, 0.35))), axis / np.linalg.norm(axis), rng.uniform(1.0, 5.0), 0.0, False])
-        n = self._many(22)
+        if not dust:
+            return
+        at = np.asarray(m, np.float64)[:3, 3]
+        n = self._many(44)
         if n:
-            at = np.asarray(m)[:3, 3] + np.stack([rng.uniform(-0.5, 0.5, n), np.zeros(n), rng.uniform(-0.5, 0.5, n)], axis=1)
-            self.chips.spawn(at, self._out(n, 0.6) * rng.uniform(0.8, 2.8, (n, 1)), rng.uniform(0.6, 1.1, n), rng.uniform(0.03, 0.08, n), lin(colour))
-        self.thud([tuple(np.asarray(m)[:3, 3])], colour, 0.8)
+            start = at + np.stack([rng.uniform(-0.5, 0.5, n), np.zeros(n), rng.uniform(-0.5, 0.5, n)], axis=1)
+            self.chips.spawn(start, self._out(n, 1.4) * rng.uniform(2.0, 4.8, (n, 1)), rng.uniform(0.7, 1.3, n), rng.uniform(0.07, 0.17, n), lin(colour, 0.8))
+        n = self._many(16)
+        if n:
+            self.dust.spawn(at + rng.uniform(-0.45, 0.45, (n, 3)) * (1, 0.2, 1), self._out(n, 1.0) * rng.uniform(0.3, 1.2, (n, 1)), rng.uniform(0.6, 1.1, n), rng.uniform(0.2, 0.34, n), lin(colour, 1.0, 0.6), grow=0.6)
+
+    # ------------------------------------------------------------------ the little that lives on a lake
+    def _spot(self, level, n: int) -> np.ndarray:
+        """``n`` places on the water round a level, clear of its pillars."""
+        a = self.rng.uniform(0, math.tau, n)
+        far = 0.5 * math.hypot(level.width, level.height) + self.rng.uniform(0.8, 5.0, n)
+        return np.stack([np.cos(a) * far, np.full(n, tp.WATER), np.sin(a) * far], axis=1)
+
+    def stir(self, level) -> None:
+        """Something breaks the water: a fish, or a bubble."""
+        x, _y, z = self._spot(level, 1)[0]
+        self.rings = [*self.rings[-11:], [x, z, 0.8, 0.0, 1.6], [x, z, 0.45, -0.25, 1.4]]
+        n = self._many(10)
+        if n:
+            self.drops.spawn(np.tile((x, tp.WATER + 0.05, z), (n, 1)), self._out(n, 2.0) * self.rng.uniform(1.0, 2.6, (n, 1)), self.rng.uniform(0.4, 0.7, n), 0.08, lin((225, 244, 255), 1.0, 0.8), tp.WATER)
+
+    def live(self, dt: float, place: str, level) -> None:
+        """Fish rising in the meadow, fireflies at dusk, snow on the frozen lake, sparks of light off the neon water."""
+        self.next -= dt
+        if self.next > 0.0:
+            return
+        rng = self.rng
+        if place == "meadow":
+            self.next = rng.uniform(0.7, 2.0)
+            self.stir(level)
+            return
+        self.next = 0.2
+        n = self._many(3)
+        if not n:
+            return
+        at = self._spot(level, n)
+        if place == "frost":
+            at[:, 1] += rng.uniform(3.0, 6.0, n)
+            v = np.stack([rng.uniform(-0.3, 0.3, n), rng.uniform(-0.9, -0.5, n), rng.uniform(-0.3, 0.3, n)], axis=1)
+            self.motes.spawn(at, v, rng.uniform(4.0, 6.0, n), rng.uniform(0.11, 0.18, n), lin((240, 248, 255), 1.0, 0.95), tp.WATER)
+        else:
+            at[:, 1] += rng.uniform(0.2, 1.4, n)
+            v = np.stack([rng.uniform(-0.25, 0.25, n), rng.uniform(0.05, 0.45, n), rng.uniform(-0.25, 0.25, n)], axis=1)
+            colour = (216, 255, 110) if place == "dusk" else art3d.TWINS[int(rng.integers(2))]
+            self.motes.spawn(at, v, rng.uniform(2.0, 4.0, n), rng.uniform(0.24, 0.36, n), lin(colour, 5.0))
+        if place == "neon" and rng.random() < 0.15:
+            self.stir(level)
 
     def splash(self, x: float, z: float, size: float = 1.0) -> None:
         """Something as wide as ``size`` metres goes into the lake, or through its ice."""
@@ -173,7 +227,7 @@ class Effects:
 
     # ------------------------------------------------------------------ frame
     def update(self, dt: float) -> None:
-        for pool in (self.sparks, self.dust, self.drops, self.chips):
+        for pool in (self.sparks, self.dust, self.drops, self.chips, self.flakes, self.motes):
             pool.update(dt)
         self.turn += self.spin * dt
         for it in self.rings:
@@ -207,7 +261,9 @@ class Effects:
             at, piece = sh.shards[it[0]][it[1]]
             r.draw(piece, kit.clay, self.piece(it, at))
         view = np.asarray(camera.view(), np.float64)[:3, :3]
-        for pool, material, bright in ((self.sparks, sh.halos, True), (self.dust, bits.puff, False), (self.drops, bits.puff, False)):
+        glow = kit.look.key in ("dusk", "neon")             # motes that shine; by frost they are snow
+        for pool, material, bright in ((self.sparks, sh.halos, True), (self.dust, bits.puff, False), (self.drops, bits.puff, False),
+                                       (self.motes, sh.halos if glow else bits.puff, glow)):
             idx = pool.alive
             if len(idx):
                 k = pool.fade(idx)
@@ -217,11 +273,12 @@ class Effects:
                 else:
                     tints[:, 3] *= np.minimum(1.0, k * 1.6)
                 r.draw_instanced(sh.unit, material, _cards(pool.pos[idx], pool.scale[idx], view), tints)
-        idx = self.chips.alive
-        if len(idx):
-            at = tumble(self.chips.pos[idx], self.turn[idx])
-            at[:, :3, :3] *= self.chips.scale[idx][:, None, None]
-            r.draw_instanced(bits.chip, bits.stone, at, self.chips.color[idx])
+        for pool, material, thick in ((self.chips, bits.stone, 1.0), (self.flakes, bits.sign, 0.3)):
+            idx = pool.alive
+            if len(idx):
+                at = tumble(pool.pos[idx], self.turn[idx])
+                at[:, :3, :3] *= pool.scale[idx][:, None, None] * np.array((1.0, thick, 1.0))
+                r.draw_instanced(bits.chip, material, at, pool.color[idx])
         for x, z, size, age, life in self.rings:
             if age > 0:
                 k = age / life
