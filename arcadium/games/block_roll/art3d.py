@@ -59,7 +59,7 @@ LOOKS = {
         sky=dict(zenith=(122, 170, 226), horizon=(214, 232, 244), glow=(255, 240, 214), brightness=2.4, stars=0.0), air=2.9,
         fog=((120, 190, 200), 0.004, 0.10, 0.5), floor=((240, 232, 206), (196, 202, 166)), stone=(180, 176, 150), motif="lily",
         clay=(226, 142, 92), ground=dict(turf=(98, 158, 62), rock=(178, 172, 150), bed=(226, 214, 172)),
-        water=dict(color=(10, 138, 150), alpha=0.94, soft=4.6, roughness=0.05),
+        water=dict(color=(10, 138, 150), alpha=0.94, soft=4.6, roughness=0.07, ripple=1.4),
         greens=(((92, 160, 58), 4), ((126, 186, 70), 3), ((66, 132, 62), 3), ((164, 202, 82), 1)),
         post=dict(exposure=1.0, saturation=1.1, contrast=1.05)),
     "dusk": Look(
@@ -67,14 +67,14 @@ LOOKS = {
         sky=dict(zenith=(88, 84, 164), horizon=(240, 146, 122), glow=(255, 150, 96), brightness=2.0, stars=0.0), air=7.0,
         fog=((134, 98, 156), 0.018, 0.3, 0.8), floor=((206, 180, 222), (172, 148, 200)), stone=(150, 120, 160), motif="moth",
         clay=(238, 146, 84), ground=dict(turf=(150, 112, 136), rock=(150, 110, 128), bed=(120, 92, 116)),
-        water=dict(color=(134, 98, 156), alpha=0.95, soft=3.0, roughness=0.07, planar=0.7, metallic=0.4),
+        water=dict(color=(134, 98, 156), alpha=0.95, soft=3.0, roughness=0.08, ripple=2.7, planar=0.7, metallic=0.4),
         greens=(((112, 104, 84), 3), ((146, 118, 88), 3), ((92, 84, 104), 3), ((186, 128, 92), 1)),
         lamp=((255, 176, 96), 9.0), post=dict(exposure=1.0, saturation=0.96, contrast=1.08)),
     "frost": Look(
         "frost", "Frost", sun=(38.0, 214.0), sunlight=((206, 224, 255), 4.8),
         sky=dict(zenith=(26, 58, 122), horizon=(92, 150, 200), glow=(90, 230, 190), brightness=2.2, stars=0.4), air=5.0,
         fog=((92, 140, 190), 0.008, 0.16, 0.6), floor=((226, 238, 250), (178, 204, 228)), stone=(112, 134, 166), motif="star",
-        clay=(120, 214, 236), ground=dict(turf=(232, 240, 250), rock=(96, 116, 146), bed=(90, 120, 150)),
+        clay=(112, 250, 202), ground=dict(turf=(232, 240, 250), rock=(96, 116, 146), bed=(90, 120, 150)),
         water=dict(frozen=True, roughness=1.0, planar=0.55),
         greens=(((38, 82, 84), 4), ((52, 100, 92), 3), ((30, 66, 80), 3)),
         lamp=((255, 184, 104), 8.0), bright=1.5, post=dict(exposure=1.05, saturation=1.08, contrast=1.06)),
@@ -172,22 +172,77 @@ def camera(level, turn: float = 0.0, at=None) -> Camera:
     return aimed(target, distance, YAW + turn * math.pi / 2, up=up)
 
 
-def aimed(target, distance: float, yaw: float = YAW, pitch: float = PITCH, up: float = 2 * ROW - 1) -> Camera:
+def aimed(target, distance: float, yaw: float = YAW, pitch: float = PITCH, up: float = 2 * ROW - 1, aside: float = 0.0) -> Camera:
     ahead = np.array((math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch)))
-    return Camera(position=tuple(np.asarray(target) - ahead * distance), target=tuple(target), fov=FOV, near=1.0, far=300.0, shift=(0.0, up))
+    return Camera(position=tuple(np.asarray(target) - ahead * distance), target=tuple(target), fov=FOV, near=1.0, far=300.0, shift=(aside, up))
+
+
+@functools.lru_cache(maxsize=128)
+def staged(level, stage: tuple, aspect: float, swing: float = 0.0) -> tuple:
+    """(the middle of a level's floors, how far away the camera is, how far the picture is slid) to show all of it in one part of
+    a window: ``stage`` is that part's middle and its size, each from 0 to 1. It still fits when the view swings by ``swing``."""
+    p = np.array([tp.place(level, c) for c in level.tiles])
+    mid = (p.min(axis=0) + p.max(axis=0)) / 2
+    start = np.array(tp.place(level, level.start))
+    around = np.array([(x, 0.0, z) for x in (-0.5, 0.5) for z in (-0.5, 0.5)])
+    q = np.concatenate([*(p + c for c in around), *(start + c + (0.0, 2.0, 0.0) for c in around[:, None])]) - mid
+    x, y, w, h = stage
+    tall = math.tan(math.radians(FOV) / 2)
+    distance, boxes = 24.0, []
+    for _ in range(12):                              # nearer or farther until it just fits
+        boxes = []
+        for yaw in (YAW - swing, YAW, YAW + swing):
+            ahead = np.array((math.sin(yaw) * math.cos(PITCH), math.sin(PITCH), -math.cos(yaw) * math.cos(PITCH)))
+            right = np.array((math.cos(yaw), 0.0, math.sin(yaw)))
+            far = q @ ahead + distance
+            boxes.append((q @ right / far / tall / aspect, q @ np.cross(right, ahead) / far / tall))
+        wide, high = (max(float(np.ptp(b[k])) for b in boxes) / 2 for k in (0, 1))
+        distance *= max(wide / w, high / h)
+    side, up = ((float(boxes[1][k].min()) + float(boxes[1][k].max())) / 2 for k in (0, 1))
+    return tuple(float(v) for v in mid), distance, (side - (2 * x - 1), up - (1 - 2 * y))
 
 
 # ---------------------------------------------------------------------------- what everything is made of
-class Shared:
-    """The shapes, and the pictures that all four places use."""
+class Maker:
+    """Makes shapes and pictures for the GPU, or the plain data without one, and gives back what it made."""
 
     def __init__(self, ctx=None):
         self.ctx = ctx
         self.made: list = []
+
+    def mk(self, data):
+        out = data if self.ctx is None else mesh.Mesh(self.ctx, data)
+        self.made.append(out)
+        return out
+
+    def parts(self, pieces: dict) -> dict:
+        return {k: self.mk(d) for k, d in pieces.items()}
+
+    def picture(self, img, **kw):
+        """A picture on its way to the GPU, or nothing without one."""
+        if self.ctx is None:
+            return None
+        out = textures.Later(self.ctx, img, **{"repeat": True, "bleed": False, **kw})
+        self.made.append(out)
+        return out
+
+    def release(self) -> None:
+        if self.ctx is not None:
+            for thing in self.made:
+                thing.release()
+        self.made = []
+
+
+class Shared(Maker):
+    """The shapes, and the pictures that all four places use."""
+
+    def __init__(self, ctx=None):
+        super().__init__(ctx)
         mk = self.mk
         self.pillars = [mk(tp.pillar(k)) for k in range(tp.WIDE)]
         self.tops = [mk(tp.carved_top(k)) for k in range(tp.WIDE)]
         self.brittle = [self.parts(tp.brittle(k)) for k in range(3)]
+        self.shards = [[(at, mk(piece)) for at, piece in tp.shards(k)] for k in range(3)]        # the same clay, once it has broken
         self.soft = [self.parts(tp.soft_plate(k + 1)) for k in range(3)]
         self.hard = [self.parts(tp.hard_plate(k + 1)) for k in range(3)]
         self.bridges = [self.parts(tp.bridge(k + 1)) for k in range(3)]
@@ -219,23 +274,6 @@ class Shared:
         self.jewel = Material("jewel", roughness=0.12, emissive=(255, 255, 255), emissive_strength=0.55, casts_shadow=False)
         self.letter = [Material(f"letter {c}", roughness=0.3, alpha_mode="blend", base_color_tex=t, casts_shadow=False, emissive=(255, 255, 255), emissive_strength=0.0) for c, t in zip("AB", self.letters, strict=True)]
 
-    def mk(self, data):
-        """A mesh for the GPU, or the plain data without one."""
-        out = data if self.ctx is None else mesh.Mesh(self.ctx, data)
-        self.made.append(out)
-        return out
-
-    def parts(self, pieces: dict) -> dict:
-        return {k: self.mk(d) for k, d in pieces.items()}
-
-    def picture(self, img, **kw):
-        """A picture on its way to the GPU, or nothing without one."""
-        if self.ctx is None:
-            return None
-        out = textures.Later(self.ctx, img, **{"repeat": True, "bleed": False, **kw})
-        self.made.append(out)
-        return out
-
     def thing(self, name: str, kind: int):
         """A shape from the lake, made when a lake first needs it: a mesh, or the parts of one."""
         if (name, kind) not in self.things:
@@ -243,11 +281,6 @@ class Shared:
             got = make(kind)
             self.things[name, kind] = self.parts(got) if isinstance(got, dict) else self.mk(got)
         return self.things[name, kind]
-
-    def release(self) -> None:
-        if self.ctx is not None:
-            for thing in self.made:
-                thing.release()
 
 
 _THINGS = {
@@ -260,12 +293,16 @@ _THINGS = {
 }
 
 
-class Kit:
+DRESSING = {"meadow": ("ivy", "fringe"), "dusk": ("fringe",), "frost": ("drift", "icicles"), "neon": ("thread",)}
+
+
+class Kit(Maker):
     """The materials of one place."""
 
     def __init__(self, shared: Shared, key: str):
+        super().__init__(shared.ctx)
         self.shared, self.key, self.look = shared, key, LOOKS[key]
-        look, pic = self.look, shared.picture
+        look, pic = self.look, self.picture
         paint, bumps = shared.stone
         polished = key == "neon"
         rough = 0.3 if polished else 0.78
@@ -277,17 +314,20 @@ class Kit:
             self.tops.append(Material(f"floor {kind}", roughness=rough, base_color_tex=pic(top), normal_tex=pic(cut, srgb=False), normal_scale=0.95, **shine))
         paint, bumps = shared.clay
         icy = key == "frost"
-        self.clay = Material("clay", base_color=look.clay, roughness=0.12 if icy else 0.62, base_color_tex=paint, normal_tex=bumps, emissive=look.clay, emissive_strength=0.16 if icy else 0.05)
+        self.clay = Material("clay", base_color=look.clay, roughness=0.12 if icy else 0.62, base_color_tex=paint, normal_tex=bumps, emissive=look.clay, emissive_strength=0.3 if icy else 0.05)
         self.leaf = Material("leaves", roughness=0.62, translucency=0.5, double_sided=True, sway=0.05, base_color_tex=pic(sf.shades(look.greens, 5), repeat=False, mipmaps=False))
         self.blade = Material("grass", roughness=0.7, translucency=0.5, double_sided=True, sway=0.09, base_color_tex=pic(sf.shades(look.greens, 6, tip=1.25), repeat=False, mipmaps=False))
         self.snow = Material("snow", base_color=(236, 244, 254), roughness=0.75, translucency=0.2)
         self.ice = Material("icicle", base_color=(176, 222, 246), roughness=0.08, emissive=(120, 200, 240), emissive_strength=0.12, double_sided=True)
         self.nature = _nature(self)
+        for thing in DRESSING[key]:
+            for k in range(3):
+                shared.thing(thing, k)
 
 
 def _nature(kit: Kit) -> dict:
     """What the things round the pillars are made of: (thing) or (thing, part) to material."""
-    look, pic, sh = kit.look, kit.shared.picture, kit.shared
+    look, pic, sh = kit.look, kit.picture, kit.shared
     g = look.ground
     turf, turf_n = sf.snow() if kit.key == "frost" else sf.turf()
     bed, bed_n = sf.bed()
@@ -322,35 +362,45 @@ def _nature(kit: Kit) -> dict:
         out["aurora"] = Material("aurora", base_color=(0, 0, 0), roughness=1.0, alpha_mode="add", emissive=(255, 255, 255), emissive_strength=1.3, emissive_tex=pic(sf.aurora()), uv_scale=(1 / 34, 1 / 34), casts_shadow=False, fog=0.0)
     else:
         kind = dict(alpha_mode="blend", alpha=w["alpha"], soft=w["soft"]) if w["alpha"] < 1 else {}
-        out["water"] = Material("water", base_color=w["color"], roughness=w["roughness"], metallic=w.get("metallic", 0.0), normal_tex=pic(sf.ripples(), srgb=False), normal_scale=0.8, planar_reflection=w.get("planar", 0.0), uv_scale=(1 / 7, 1 / 7), casts_shadow=False, **kind)
+        out["water"] = Material("water", base_color=w["color"], roughness=w["roughness"], metallic=w.get("metallic", 0.0), normal_tex=pic(sf.ripples(), srgb=False), normal_scale=w.get("ripple", 0.8), planar_reflection=w.get("planar", 0.0), uv_scale=(1 / 7, 1 / 7), casts_shadow=False, **kind)
     out["plain"] = white
     return out
 
 
 # ---------------------------------------------------------------------------- a level
 class Board:
-    """The floors of one level: which pillar stands where, and what each carries."""
+    """The floors of one level: which pillar stands where, and what each carries.
+
+    ``order`` lists the cells; whatever can differ from floor to floor (how low it is, how brightly it is lit) is an array in
+    that order."""
 
     def __init__(self, level, index: int = 0):
         self.level, self.index = level, index
         rng = np.random.default_rng(index * 131 + 7)
-        self.pillars: dict = {}                      # (which pillar, which carving) -> [(cell, turn)]
+        self.order = sorted(level.tiles)
+        self.where = {c: i for i, c in enumerate(self.order)}
+        self.places = np.array([tp.place(level, c) for c in self.order])
+        self.group = np.array([level.tiles[c][1] if level.tiles[c][0] == BRIDGE else -1 for c in self.order])
+        pillars: dict = {}                           # (which pillar, which carving) -> [(cell, turn)]
         self.special: list = []                      # (cell, kind, group, turn)
         self.edges: list = []                        # (cell, side) where a floor has no neighbour
         spawn = set(level.cube_spawn)
-        for cell in sorted(level.tiles):
+        for cell in self.order:
             kind, group = level.tiles[cell]
             turn = int(rng.integers(0, 4))
             if kind not in (FRAGILE, GOAL):
                 fancy = int(kind == 0 and cell not in spawn and rng.random() < 0.2)
-                self.pillars.setdefault((int(rng.integers(0, tp.WIDE)), fancy), []).append((cell, turn))
+                pillars.setdefault((int(rng.integers(0, tp.WIDE)), fancy), []).append((cell, turn))
             if kind != 0:
                 self.special.append((cell, kind, group, turn))
             if kind not in (FRAGILE, GOAL, BRIDGE):
                 for side, (dx, dz) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):     # towards the player, right, away, left
                     if (cell[0] + dx, cell[1] + dz) not in level.tiles:
                         self.edges.append((cell, side))
-        self.dressing = self._dress(rng)
+        self.pillars = {key: self._row(spots) for key, spots in pillars.items()}
+        self.even = {key: np.array([(c[0] + c[1]) % 2 for c, _t in spots]) for key, spots in pillars.items()}
+        dressing = self._dress(rng)
+        self.dressing = {thing: {k: self._row([(c, s) for kind, c, s in spots if kind == k]) for k in range(3)} for thing, spots in dressing.items()}
 
     def _dress(self, rng) -> dict:
         """What has settled along the outer edges of the floors: thing -> [(kind, cell, side)]."""
@@ -361,29 +411,51 @@ class Board:
                     out.setdefault(thing, []).append((int(rng.integers(0, 3)), cell, side))
         return out
 
+    def _row(self, spots) -> tuple:
+        """Many of one thing: which floors they are on, and their matrices."""
+        return np.array([self.where[c] for c, _t in spots], int), F32([self.at(c, 0.0, t) for c, t in spots]).reshape(-1, 4, 4)
+
     def at(self, cell, y: float = 0.0, turn: int = 0) -> np.ndarray:
         """The matrix that puts something built round a floor's middle on a cell."""
         return m3.translate(*tp.place(self.level, cell, y)) @ m3.rotate_y(turn * math.pi / 2)
 
-    def height(self, cell, rise) -> float:
-        """How far a cell's floor has gone down: ``rise`` is how far each group of bridges is up (0-1)."""
-        kind, group = self.level.tiles[cell]
-        return -tp.SUNK * (1.0 - rise[group]) if kind == BRIDGE else 0.0
+    def lows(self, rise=(1.0, 1.0, 1.0)) -> np.ndarray:
+        """How far every floor has gone down: ``rise`` is how far each group of bridges is up (0-1)."""
+        up = np.array([*rise, 1.0])[self.group]      # (floors that are no bridge look at the last one)
+        return tp.SUNK * (1.0 - up)
 
-    def draw(self, r, kit: Kit, rise=(0.0, 0.0, 0.0), t: float = 0.0, gone=(), pressed=()) -> None:
-        """``gone``: cells whose floor has broken; ``pressed``: plates with something on them."""
+    @staticmethod
+    def _sunk(row: tuple, low) -> np.ndarray:
+        which, mats = row
+        down = low[which]
+        if not down.any():
+            return mats
+        mats = mats.copy()
+        mats[:, 1, 3] -= down
+        return mats
+
+    def draw(self, r, kit: Kit, rise=(0.0, 0.0, 0.0), t: float = 0.0, gone=(), pressed=(), low=None, lit=None, home: float = 0.0) -> None:
+        """``gone``: cells whose floor has broken; ``pressed``: plates with something on them; ``low``: how far down every floor
+        is, if not only the bridges are; ``lit``: how many times brighter than usual every floor is; ``home``: how far the block
+        has gone into the goal (0-1)."""
         sh, look = kit.shared, kit.look
-        tones = [_tint(c, look.bright) for c in look.floor]
-        for (k, fancy), spots in self.pillars.items():
-            mats = [self.at(c, self.height(c, rise), turn) for c, turn in spots]
+        low = self.lows(rise) if low is None else low
+        tones = F32([_tint(c, look.bright) for c in look.floor])
+        for (k, fancy), row in self.pillars.items():
+            mats = self._sunk(row, low)
+            tint = tones[self.even[k, fancy]]
+            if lit is not None:
+                tint = tint.copy()
+                tint[:, :3] *= F32(lit[row[0]])[:, None]
             r.draw_instanced(sh.pillars[k], kit.stone, mats)
-            r.draw_instanced(sh.tops[k], kit.tops[fancy], mats, F32([tones[(c[0] + c[1]) % 2] for c, _t in spots]))
+            r.draw_instanced(sh.tops[k], kit.tops[fancy], mats, tint)
         for cell, kind, group, turn in self.special:
             colour = _tint(GROUPS[group]) if group is not None and 0 <= group < 3 else (1.0, 1.0, 1.0, 1.0)
-            m = self.at(cell, self.height(cell, rise))
+            down = float(low[self.where[cell]])
+            m = self.at(cell, -down)
             if kind == FRAGILE and cell not in gone:
-                b = sh.brittle[(cell[0] * 7 + cell[1] * 3) % 3]
-                m = self.at(cell, 0.0, turn)
+                b = sh.brittle[brittle_kind(cell)]
+                m = self.at(cell, -down, turn)
                 r.draw(b["clay"], kit.clay, m)
                 r.draw(b["stone"], kit.stone, m)
             elif kind == GOAL:
@@ -391,11 +463,12 @@ class Board:
                 r.draw(sh.goal["lining"], sh.lining, m)
                 r.draw(sh.goal["pool"], sh.light, m, (*lin((255, 206, 120), 3.0), 1.0))
                 r.draw(sh.goal["stone"], kit.stone, m)
-                k = 0.62 + 0.06 * math.sin(t * 1.7)
-                r.draw(sh.beam, sh.beams, m @ m3.scale(1.0, 1.7, 1.0), (*lin((255, 196, 104), k), 1.0))
+                k = (0.62 + 0.06 * math.sin(t * 1.7)) * (1.0 + 2.2 * math.sin(math.pi * min(1.0, home)))
+                if home < 1.0:
+                    r.draw(sh.beam, sh.beams, m @ m3.scale(1.0, 1.7, 1.0), (*lin((255, 196, 104), k), 1.0))
             elif kind in (SOFT, HARD):
                 p = (sh.soft if kind == SOFT else sh.hard)[group]
-                m = self.at(cell, -0.016 if cell in pressed else 0.0)
+                m = self.at(cell, -down - (0.016 if cell in pressed else 0.0))
                 for part, mat in (("bronze", sh.bronze), ("ivory", sh.ivory)):
                     r.draw(p[part], mat, m)
                 r.draw(p["enamel"], sh.enamel, m, colour)
@@ -404,8 +477,7 @@ class Board:
                 r.draw(p["bronze"], sh.bronze, m)
                 r.draw(p["ivory"], sh.ivory, m)
                 r.draw(p["enamel"], sh.enamel, m, colour)
-                down = -self.height(cell, rise)
-                if down > 0.02:                      # it waits below, and light shows where it will come up
+                if 0.02 < down <= tp.SUNK * 1.01:    # it waits below, and light shows where it will come up
                     k = 0.8 * min(1.0, down / (0.5 * tp.SUNK)) * (0.9 + 0.1 * math.sin(t * 2.0 + cell[0]))
                     r.draw(sh.lift, sh.beams, m @ m3.scale(1.0, down, 1.0), (*(c * k for c in colour[:3]), 1.0))
             elif kind == TELE:
@@ -415,17 +487,16 @@ class Board:
                 for part, c in zip(("first", "second"), TWINS, strict=True):
                     r.draw(sh.gate[part], sh.light, m, (*lin(c, 0.9 * pulse), 1.0))
         for i, cell in enumerate(self.level.cube_spawn):
-            m = self.at(cell, self.height(cell, rise))
+            m = self.at(cell, -float(low[self.where[cell]]))
             mark = lin(TWINS[i], 1.3) if look.glow else lin(INLAY[i], 0.8)       # by day light would wash out on pale stone
             r.draw(sh.landing, sh.light, m, (*mark, 1.0))
             if self.level.tiles[cell][0] == 0:
                 r.draw(sh.unit, sh.letter[i], m @ m3.translate(0, 0.006, 0) @ m3.scale(0.5, 1.0, 0.5), (*mark, 1.0))
-        for thing in {"meadow": ("ivy", "fringe"), "dusk": ("fringe",), "frost": ("drift", "icicles"), "neon": ("thread",)}[kit.key]:
-            for k in range(3):
-                mats = [self.at(c, 0.0, s) for kind, c, s in self.dressing.get(thing, ()) if kind == k]
-                if mats:
-                    tints = np.tile(F32([(*(c * 1.6 for c in lk.NEON[k]), 1.0)]), (len(mats), 1)) if thing == "thread" else None
-                    r.draw_instanced(sh.thing(thing, k), kit.nature[thing], mats, tints)
+        for thing in DRESSING[kit.key]:
+            for k, row in self.dressing.get(thing, {}).items():
+                if len(row[0]):
+                    tints = np.tile(F32([(*(c * 1.6 for c in lk.NEON[k]), 1.0)]), (len(row[0]), 1)) if thing == "thread" else None
+                    r.draw_instanced(sh.thing(thing, k), kit.nature[thing], self._sunk(row, low), tints)
 
     def lights(self, look: Look) -> list:
         """The light that comes out of the goal."""
@@ -433,18 +504,27 @@ class Board:
         return [PointLight((x, 0.5, z), (255, 190, 96), 2.4 if look.key == "meadow" else 4.0, 4.0, soft=0.7)]
 
 
-class Lake:
+def brittle_kind(cell) -> int:
+    """Which of the three broken sheets lies on a cell."""
+    return (cell[0] * 7 + cell[1] * 3) % 3
+
+
+class Lake(Maker):
     """The water a level stands in, and everything round it."""
 
     def __init__(self, kit: Kit, level, index: int = 0):
+        super().__init__(kit.ctx)
         self.kit = kit
-        sh = kit.shared
         shape = {"meadow": dict(isles=0.6, banks=1.0, deep=2.0), "dusk": dict(isles=0.61, banks=0.8, deep=1.5),
                  "frost": dict(isles=0.6, banks=1.0, deep=1.0), "neon": dict(isles=0.64, banks=0.7, deep=1.0)}[kit.key]
         self.plan = lk.Plan(level, 300 + index * 17, **shape)
-        self.ground = {k: sh.mk(d) for k, d in lk.ground(self.plan).items()}
+        self.ground = {k: self.mk(d) for k, d in lk.ground(self.plan).items()}
         self.things = lk.dress(self.plan, kit.key)
-        self.surface = sh.mk(mesh.plane(lk.SPREAD * 4, lk.SPREAD * 4))
+        self.surface = self.mk(mesh.plane(lk.SPREAD * 4, lk.SPREAD * 4))
+        for thing, k in self.things:                 # what it needs is made with it, not when it is first seen
+            kit.shared.thing(thing, k)
+            if thing == "boulder" and kit.key == "frost":
+                kit.shared.thing("snowcap", k)
 
     def draw(self, r, t: float = 0.0) -> None:
         kit, sh, n = self.kit, self.kit.shared, self.kit.nature
@@ -472,13 +552,6 @@ class Lake:
             if thing == "boulder" and kit.key == "frost":
                 r.draw_instanced(sh.thing("snowcap", k), n["snowcap"], mats)
 
-    def release(self) -> None:
-        """Give this lake's own shapes back; what all lakes share stays."""
-        if self.kit.shared.ctx is not None:
-            for thing in (*self.ground.values(), self.surface):
-                self.kit.shared.made.remove(thing)
-                thing.release()
-
     def lights(self, near, most: int = 10) -> list:
         """The lanterns nearest to a point."""
         got = self.things.get(("lantern", 0))
@@ -501,19 +574,20 @@ class Block:
         """The matrices of its two halves: the blue one is below when it stands as it was set down."""
         return [m @ m3.translate(0, -1, 0), m @ m3.translate(0, 1, 0) @ m3.rotate_x(math.pi)]
 
-    def draw(self, r, m, t: float = 0.0) -> None:
+    def draw(self, r, m, t: float = 0.0, flare: float = 0.0) -> None:
+        """``flare``: how much brighter than usual its two lights burn."""
         for i, h in enumerate(self.halves(np.asarray(m))):
-            self._half(r, h, i, t, whole=True)
+            self._half(r, h, i, t, whole=True, flare=flare)
 
-    def draw_cube(self, r, which: int, m, t: float = 0.0, on: bool = True) -> None:
+    def draw_cube(self, r, which: int, m, t: float = 0.0, on: bool = True, flare: float = 0.0) -> None:
         """One of the two cubes, round its middle (0.94 high): a half, pushed together."""
-        self._half(r, np.asarray(m) @ m3.translate(0, -tp.HALF, 0) @ m3.scale(1, 0.94, 1), which, t, whole=False, on=on)
+        self._half(r, np.asarray(m) @ m3.translate(0, -tp.HALF, 0) @ m3.scale(1, 0.94, 1), which, t, whole=False, on=on, flare=flare)
 
-    def _half(self, r, m, i: int, t: float, whole: bool, on: bool = True) -> None:
+    def _half(self, r, m, i: int, t: float, whole: bool, on: bool = True, flare: float = 0.0) -> None:
         sh = self.shared
         for part in ("gold", "belt", "clasp"):
             r.draw(sh.half[part], sh.gold, m)
-        k = (1.0 + 0.08 * math.sin(t * 2.2 + i * 2.0)) * (1.0 if on else 0.45)
+        k = (1.0 + 0.08 * math.sin(t * 2.2 + i * 2.0)) * (1.0 if on else 0.45) * (1.0 + flare)
         beat = m @ m3.translate(0, 0.52, 0) @ m3.rotate_y(t * 0.6 * (1 if i else -1)) @ m3.scale(0.24, 0.24, 0.24)
         r.draw(sh.heart, sh.jewel, beat, (*lin(TWINS[i], 1.7 * k), 1.0))
         if self.eye is not None:                     # and the glow round it

@@ -52,9 +52,8 @@ should look are in [docs/media/engine/](media/engine/):
 - Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- The 3D games other than Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Lantern
-  Maze, Marble Garden and Skyline Stack (the others in the 3D row) use their classic renderer
-  inside the engine window. The classic GPU 3D path and the classic CRT, shockwave and
+- Only the nine remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
+  Spectre Hunter and Word Rescue. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -205,6 +204,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack (the finished remakes);
+  - Tumble Block (being remade; D42);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -555,11 +555,21 @@ the monitor's refresh rate. Report any game that does not.
   - **Zen:** is the most perfect landings worth playing for?
 - **D41** `python tools/demos/tumble_block_target.py`: the Tumble Block target scene. Compare with `docs/remakes/media/tumble-block-target.jpg`, play a few levels (N opens the next one), look at each of the four places (1 to 4), and note the frame rate at 1080p in each. Meadow and Dusk should be the slowest. Also try `--look cast`, `--look bridge` and `--look twins`:
   - **Reading it:** can you tell at once where the floor ends, from all four sides (Q and E)? Name the level and the side if not.
-  - **What floors do:** before you roll onto them, say what you expect of a round plate, a square plate, cracked clay and the violet ring. Which one was a surprise?
+  - **What floors do:** before you roll onto them, say what you expect of a round plate, a square plate, a cracked floor and the violet ring. Which one was a surprise?
   - **Bridges:** in `--look bridge`, can you see that something waits below, and which plate brings it up?
   - **Split in two:** in `--look twins`, do you know which cube you are moving?
   - **The lakes:** does anything out on the water pull your eye from the path? Lanterns, crystals and the lights in the ice are the ones to watch.
   - **Sharpness:** leaves, grass, carved lines and the threads of light in Neon should stand still while the view turns, with no shimmer or crawling.
+
+- **D42** `python tools/tumble_block_shots.py`: stages fifteen moments of Tumble Block in the engine window, from the level select to the results, and saves a picture of each and a sheet (`temples.png`) in `tumble-block-shots/`. Attach the sheet, and the frame rates it prints. Then play `arcadium --game block_roll`, at least the first eight levels and the first of each place you can reach:
+  - **Loading:** say how long a level's name showed the first time you opened a place, and whether you ever saw it again after that.
+  - **Level select:** move over the cards quickly, then stop on one. Its picture should show at once and turn into the live level beside the cards without a jump. Open it: the view should come over to it.
+  - **Going on:** choose Next level on the results. It should rise out of its lake without a hitch.
+  - **Falling:** roll off every kind of edge: outwards, into a hole, lying across it, and upright onto a cracked floor. The block should never go through a pillar that still stands.
+  - **Which end is which:** follow the cyan end through a few rolls. Does the block ever seem to swap its ends?
+  - **Every way in:** play with the keyboard, by swiping with the mouse, and with a gamepad or touch screen if you have one. The cards, Play, the round buttons and the arrows should be hit where you see them, also after resizing the window and in fullscreen.
+  - **Window shapes:** try a narrow and a very wide window. No level should be cut off, and there should be lake or land all the way to the edges.
+  - **Reduced motion:** levels should no longer rise or turn, and the view should stay still.
 
 ### 4.6 Automated tests (U)
 

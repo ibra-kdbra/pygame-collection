@@ -146,13 +146,11 @@ def decor_for(b, level, pal, x, z, kind, g, cx, cz):
         pips(b, cx, cz, g + 1, (255, 255, 255), row_z=-0.38)
 
 
-class LevelView:
-    """Everything the renderer needs for one level: merged platform meshes per bridge mask."""
+class Grid:
+    """Where a level's cells are, round the middle of the whole grid: x to the right, z up the screen. Both windows use it."""
 
-    def __init__(self, level, index):
+    def __init__(self, level):
         self.level = level
-        self.index = index
-        self.pal = PALETTES[level.world % len(PALETTES)]
         self.ox = -level.width / 2.0
         self.oz = -level.height / 2.0
         xs = [c[0] for c in level.tiles]
@@ -161,13 +159,21 @@ class LevelView:
         self.cz = (min(zs) + max(zs) + 1) / 2.0 + self.oz
         self.radius = max(math.hypot(x + 0.5 + self.ox - self.cx, z + 0.5 + self.oz - self.cz)
                           for x, z in level.tiles) + 0.7
+
+    def center(self, cell):
+        return (cell[0] + 0.5 + self.ox, 0.0, cell[1] + 0.5 + self.oz)
+
+
+class LevelView(Grid):
+    """Everything the classic window's renderer needs for one level: merged platform meshes per bridge mask."""
+
+    def __init__(self, level, index):
+        super().__init__(level)
+        self.index = index
+        self.pal = PALETTES[level.world % len(PALETTES)]
         self._cache: dict = {}
         self._unit: dict = {}
         self.deco = self._make_deco()
-
-    # ------------------------------------------------------------------ coordinates
-    def center(self, cell):
-        return (cell[0] + 0.5 + self.ox, 0.0, cell[1] + 0.5 + self.oz)
 
     # ------------------------------------------------------------------ static platform
     def static(self, mask, broken=None):

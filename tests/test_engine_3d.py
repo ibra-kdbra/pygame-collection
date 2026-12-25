@@ -1,6 +1,7 @@
 """Engine 3D kit: maths, meshes, image-based lighting and the PBR renderer, checked offscreen."""
 
 import math
+import sys
 import time
 
 import numpy as np
@@ -133,6 +134,20 @@ def test_things_are_made_once_ahead_of_time():
     while not ahead.idle() and time.time() < until:
         time.sleep(0.001)
     assert made == ["slow", "y", "urgent", "x"]
+
+    usual = sys.getswitchinterval()                                # while something is made, threads take shorter turns,
+    gate.clear()                                                   # so that what is drawn meanwhile doesn't stutter
+    begun.clear()
+    ahead.ask("beside", make("beside", wait=True))
+    other = Ahead()
+    other.ask("too", make("too"))
+    assert begun.wait(20) and other.get("too") == "TOO"
+    assert sys.getswitchinterval() < usual / 5
+    gate.set()
+    until = time.time() + 20
+    while sys.getswitchinterval() != usual and time.time() < until:
+        time.sleep(0.001)
+    assert sys.getswitchinterval() == usual and ahead.idle()
 
     calm = Ahead(threaded=False)                                   # tests and screenshots: nothing until it is needed
     calm.ask("e", make("e"))

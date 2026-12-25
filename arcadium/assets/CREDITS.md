@@ -20,4 +20,5 @@ Nothing that needs a paid licence is used.
 | `covers/marble_tilt.jpg` | Rendered by Arcadium's engine from Marble Garden itself (`python tools/marble_garden_shots.py --cover`) | Arcadium | Our own work |
 | `covers/skyline_stack.jpg` | Rendered by Arcadium's engine from Skyline Stack itself (`python tools/skyline_stack_shots.py --cover`) | Arcadium | Our own work |
 | `places/spectre_hunter/*.jpg` | The six stages, rendered by Arcadium's engine from Spectre Hunter itself (`python tools/spectre_hunter_shots.py --places`) | Arcadium | Our own work |
+| `places/block_roll/*.jpg` | The twenty-four levels, rendered by Arcadium's engine from Tumble Block itself (`python tools/tumble_block_shots.py --pictures`) | Arcadium | Our own work |
 | `places/marble_tilt/*.jpg` | The twelve courses, rendered by Arcadium's engine from Marble Garden itself (`python tools/marble_garden_shots.py --pictures`) | Arcadium | Our own work |

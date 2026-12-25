@@ -471,6 +471,13 @@ Progress is recorded below as each phase lands.
   - New in the engine: see-through water can mirror the scene (`Material.planar_reflection` with `alpha_mode="blend"`). With a `soft` of a few metres it is clear at the shore and thickens with its depth.
 
   Tests: `tests/test_tumble_block_art.py`, `tests/test_engine_3d.py`.
+- **Tumble Block, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/tumble-block.md](remakes/tumble-block.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic.
+  - `games/block_roll/view3d.py` is the scene: the lake, the level and the block, how it lies, and how it falls. Lakes are laid out on a background thread, the next level while you play this one, and the last five are kept. `effects3d.py` holds the dust, splashes and flashes, `hud3d.py` a first HUD, and `menu3d.py` the level select, with the chosen level live beside the cards.
+  - The game tells the scene of moments (`TumbleBlock._tell`).
+  - The 24 pictures on the cards are the game's own (`python tools/tumble_block_shots.py --pictures`). Take them again after changing a place or a level.
+  - New in the engine: while `Ahead` makes something on its thread, Python passes from thread to thread ten times as often. The frames drawn meanwhile no longer stutter nearly as much, in any of the remade games.
+
+  Tests: `tests/test_tumble_block_3d.py`, `tests/test_engine_3d.py`. Screenshots of the places and moments: `python tools/tumble_block_shots.py`.
 
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.
