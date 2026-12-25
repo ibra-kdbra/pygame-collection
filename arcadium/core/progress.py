@@ -108,7 +108,11 @@ class Progress:
         return self.storage.trophies(game_id)
 
     def count(self) -> int:
-        return sum(len(book) for book in self.storage.data["trophies"].values())
+        """Trophies held for what is in the collection now; a removed game's stay in the save but do not count."""
+        from ..games.base import discover
+
+        books = self.storage.data["trophies"]
+        return sum(len(books.get(gid, ())) for gid in (META_ID, *(g.id for g in discover())))
 
     def total(self) -> int:
         from ..games.base import discover

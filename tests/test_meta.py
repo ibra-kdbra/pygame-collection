@@ -1,6 +1,7 @@
 """Trophies, the daily challenge and the profile."""
 
 import datetime as dt
+import json
 import random
 import re
 from pathlib import Path
@@ -228,7 +229,7 @@ def test_save_cleaning_drops_bad_meta_data(tmp_path):
     path = tmp_path / "save.json"
     path.write_text(
         '{"version": 1, "trophies": {"g": {"ok": 5, "bad": "x", "b": true}, "h": 3},'
-        ' "daily": {"days": {"2026-01-02": {"game": "serpent", "best": 4, "runs": 2, "mode": 9},'
+        ' "daily": {"days": {"2026-01-02": {"game": "noughts", "best": 4, "runs": 2, "mode": 9},'
         ' "nonsense": {"game": "x"}, "2026-01-03": {"best": 1}}, "longest": "lots"}}',
         encoding="utf-8",
     )
@@ -239,6 +240,31 @@ def test_save_cleaning_drops_bad_meta_data(tmp_path):
     assert s.daily["longest"] == 0
     s.reset()
     assert s.data["trophies"] == {} and s.daily["days"] == {}
+
+
+def test_a_save_from_before_games_were_removed_loads_and_does_not_count(tmp_path, app):
+    """A removed game's data stays in the save; nothing shows it or counts it, and nothing trips over it."""
+    day = prog.today().isoformat()
+    path = tmp_path / "save.json"
+    path.write_text(json.dumps({
+        "version": 1,
+        "favorites": ["blockfall"],
+        "games": {"blockfall": {"best:Marathon": 900, "plays": 4, "runs": 4, "time": 60.0, "last": 5}},
+        "meta": {"recent": [["blockfall", "Marathon", 900, 5]]},
+        "trophies": {"blockfall": {"tetra": 5}, prog.META_ID: {"first_run": 5}},
+        "daily": {"days": {day: {"game": "serpent", "best": 4, "runs": 1}}, "longest": 1},
+    }), encoding="utf-8")
+    app.storage = Storage(path=path)
+
+    assert app.progress.count() == 1
+    app.progress.session_ended()
+    assert not app.progress.has(prog.META_ID, "explorer")
+    app.push(HomeScene(app))
+    for k in (pygame.K_t, pygame.K_ESCAPE, pygame.K_p):
+        key(k)
+        app.step(30)
+    assert isinstance(app.top, ProfileOverlay)
+    assert app.storage.game("blockfall")["best:Marathon"] == 900          # kept, not deleted
 
 
 # --------------------------------------------------------------------------- screens
