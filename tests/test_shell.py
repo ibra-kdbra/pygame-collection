@@ -60,8 +60,8 @@ def test_rows_follow_categories_then_favourites_and_recent_games(shell):
     keys = [r.key for r in home.rows]
     assert keys == ["arcade", "action", "puzzle", "classic", "3d"]
     assert sum(len(r.games) for r in home.rows) == len(home.games)
-    app.storage.toggle_favorite("blockfall")
-    app.storage.game("serpent")["last"] = 50
+    app.storage.toggle_favorite("tile_slide")
+    app.storage.game("noughts")["last"] = 50
     home._build_rows()
     assert [r.key for r in home.rows][:2] == ["recent", "fav"]
 
@@ -87,10 +87,10 @@ def test_arrows_move_through_cards_and_rows(shell):
 
 def test_enter_plays_the_focused_game(shell):
     app, home = shell
-    home.select("serpent")
+    home.select("noughts")
     key(pygame.K_RETURN)
     app.step(2)
-    assert app.current_game is not None and app.current_game.info.id == "serpent"
+    assert app.current_game is not None and app.current_game.info.id == "noughts"
     app.back_to_hub()
     app.step(3)
     assert app.top is home
@@ -101,10 +101,10 @@ def test_search_narrows_to_matching_games(shell):
     key(pygame.K_SLASH)
     app.step(1)
     assert home.searching
-    pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text="block"))
+    pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text="dots"))
     app.step(1)
     titles = [g.title for g in home.rows[0].games]
-    assert "Blockfall" in titles and all("block" in (g.title + g.category + g.tagline).lower()
+    assert "Dots & Boxes" in titles and all("dots" in (g.title + g.category + g.tagline).lower()
                                          for g in home.rows[0].games)
     key(pygame.K_ESCAPE)
     app.step(1)
@@ -113,12 +113,12 @@ def test_search_narrows_to_matching_games(shell):
 
 def test_favourite_and_mode_keys(shell):
     app, home = shell
-    home.select("blockfall")
+    home.select("tile_slide")
     g = home.current
     key(pygame.K_f)
     app.step(1)
-    assert app.storage.is_favorite("blockfall")
-    assert home.current.id == "blockfall"                   # selection survives the new Favorites row
+    assert app.storage.is_favorite("tile_slide")
+    assert home.current.id == "tile_slide"                   # selection survives the new Favorites row
     before = home._mode(g)
     key(pygame.K_m)
     app.step(1)

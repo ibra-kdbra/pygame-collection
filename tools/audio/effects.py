@@ -33,8 +33,7 @@ from arcadium.core import dsp, sfx  # noqa: E402
 OUT = Path(__file__).resolve().parents[2] / "arcadium/assets/audio/sfx"
 FIELD = Path(os.environ.get("ARCADIUM_FIELD_SRC", kit.SRC / "field"))        # footsteps, fire, rain: see CREDITS.md
 MADE: dict = {}
-LOUD = {"bf_move": -31.0, "bf_no": -31.0, "bf_turn": -28.0, "bf_hold": -26.0, "bf_land": -24.0, "bf_drop": -22.0, "bf_clear": -22.0, "bf_quad": -20.5,
-        "bf_level": -23.0, "bf_win": -20.5, "bf_over": -19.0, "bf_count": -24.0, "sk_crash": -27.0}                   # sounds with nothing older to match
+LOUD = {"sk_crash": -27.0}      # sounds with nothing older to match
 
 
 def sound(name: str, wet: float = 0.0, size: float = 0.5):

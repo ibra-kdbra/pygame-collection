@@ -351,15 +351,9 @@ def theme(name, bpm, groove, chordsA, tuneA, chordsB, tuneB, lead, second, bass,
 theme("astro_drift", 132, "surf", "Em|Em|C|B7 / Em|Am|C D|Em", "e3 g3 b2 a2 g2 f#2 e2 | b'3 a3 g2 e4 r4 | c'3 b3 g2 e2 f#2 g2 e2 | f#6 a2 b4 d#4 / e4 r2 b2 e4 r2 g2 | a3 g3 e2 c4 e4 | g3 e3 g2 f#3 a3 d2 | e6 b2 e4 r4",
       "C|D|Em|Em / C|D|Am|B7", "e6 g2 c4 e4 | d6 c2 a4 f#4 | g6 a2 b4 e4 | b8 r8 / g6 e2 c4 g4 | f#6 a2 d4 a4 | c6 b2 a4 e4 | f#4 a4 b4 d#4",
       "twang", "theremin", ("bass", "R.R.O.R.R.R.O.5."), ("organ", "....x-......x-.."), ("pluck", "0.1.2.3.4.3.2.1."), "chip", "choir", echo=-15)
-theme("brickstorm", 138, "break", "Em7|Em7|G|A / Em7|Em7|C|D", "e2 r1 e1 g2 e2 b'2 a2 g2 e2 | d2 e2 r2 g2 e4 r4 | g2 r1 g1 b2 g2 d'2 b2 a2 g2 | a4 c#4 e4 r4 / e,2 r1 e1 g2 e2 b'2 a2 g2 e2 | d2 e2 r2 b'2 e4 r4 | c4 g2 e2 g4 c4 | d4 a2 f#2 a4 d4",
-      "C|D|Em|G / C|D|B7|B7", "e4 r2 e2 g4 e4 | f#4 r2 f#2 a4 d4 | b4 r2 b2 e4 b4 | d4 b4 g8 / e4 r2 e2 g4 c4 | d4 r2 a2 f#4 a4 | b3 d#3 f#2 a3 f#3 d#2 | b4 r4 b4 r4",
-      "brass", "lead", ("acid", "R.RR..R.O.R.5.7."), ("organ", "X--.....x-......"), ("acid", "0.2.1.3.2.4.3.1."), "chip", form="AABA", mix=dict(arp=-12))
 theme("neon_arena", 172, "dnb", "Cm7|Cm7|Abmaj7|Bb / Cm7|Eb|Abmaj7|G7", "g8 eb4 f4 | g4 c4 bb8 | c8 g4 eb4 | f12 d4 / g8 eb4 f4 | g4 bb4 eb8 | c8 eb4 c4 | b8 d4 g4",
       "Ab|Bb|Cm|Eb / Ab|Bb|G7|G7", "eb6 d2 c8 | d6 f2 bb8 | g'6 f2 eb4 c4 | bb12 g4 / ab6 g2 eb8 | f6 d2 bb'8 | b4 g4 d4 g4 | f4 d4 b8",
       "lead", "pluck", ("sub", "R--...R.....O-R."), ("epiano", "x-....x-...x-..."), ("pluck", "0..2..1..3..2.4."), "chip", form="ABAB", wet=-12, echo=-14, duck=0.5)
-theme("grid_defense", 124, "techno", "Dm|Dm|Bb|C / Dm|F|Gm|A7", "d2 d2 r2 f2 d2 r2 a'2 g2 | f2 e2 d2 r2 d4 r4 | bb2 bb2 r2 d2 bb2 r2 f'2 d2 | e4 g4 c4 r4 / d2 d2 r2 f2 d2 r2 a'2 g2 | f2 a2 c2 r2 a4 r4 | bb2 a2 g2 r2 d4 g4 | a4 c#4 e4 r4",
-      "Gm|Dm|Bb|A7 / Gm|Dm|A7|A7", "g6 a2 bb4 d4 | a6 g2 f4 d4 | f6 g2 bb4 d4 | c#8 a8 / bb6 a2 g4 d4 | f6 e2 d4 a4 | c#4 e4 g4 e4 | a8 r8",
-      "acid", "lead", ("acid", "R..R..O.R..R7.O."), ("pluck", "..x...x...x..x.."), ("chip", "0.3.1.4.2.5.3.1."), "pluck", echo=-13, duck=0.5)
 theme("hex_pulse", 140, "techno", "Fm|Fm|Db|Eb / Fm|Ab|Db|C7", "f1 r1 f1 r1 ab2 c2 r2 f2 eb2 c2 | ab2 c2 r2 f,2 ab4 r4 | db1 r1 db1 r1 f2 ab2 r2 db2 c2 ab2 | bb4 g4 eb4 r4 / f1 r1 f1 r1 ab2 c2 r2 f2 eb2 c2 | eb2 c2 r2 ab2 c4 r4 | db2 c2 ab2 f2 ab4 db4 | c4 e4 g4 r4",
       "Db|Eb|Fm|Ab / Db|Eb|C7|C7", "f4 ab4 db8 | g,4 bb4 eb8 | c4 ab4 f8 | eb4 ab4 c8 / f4 db4 ab8 | g4 eb4 bb8 | c2 e2 g2 bb2 g2 e2 c2 e2 | c8 r8",
       "chip", "lead", ("bass", "R.O.R.O.R.O.R.O."), ("chip", "x..x..x...x..x.."), ("chip", "0123421001234543"), "pluck", mix=dict(arp=-13), form="ABAB", echo=-14, duck=0.55)
@@ -388,9 +382,6 @@ theme("dune_runner", 140, "gallop", "E|F|E|Dm / E|F|Dm|E", "e4 f2 g#2 a2 g#2 f2 
 theme("flutter", 112, "sixeight", "F|C/E|Dm|Bb / F|Bb|Gm C|F", "c2 f2 a2 g2 f2 c2 | e4 g2 c6 | d2 f2 a2 g2 f2 a2 | bb4 a2 f6 / c2 f2 a2 g2 a2 c2 | d4 c2 bb6 | g2 bb2 d2 c2 g2 e2 | f6 r6",
       "Bb|C|Am|Dm / Bb|C|F|C7", "d4 bb2 f'4 d2 | c4 g2 e4 g2 | a4 c2 e4 c2 | a6 f6 / bb4 d2 f4 bb2 | g4 e2 c4 e2 | f4 a2 c4 a2 | g6 e6",
       "flute", "whistle", ("cello_pizz", "R.....5....."), ("harp", "x-x-x-x-x-x-"), ("glock", "0...1...2..."), "harp", "strings", low=36, up=0, wet=-11, duck=0.1, mix=dict(arp=-13))
-theme("serpent", 98, "reggaeton", "Em|F|Em|Dm / Em|F|G F|Em", "e2 f1 e1 r2 g2 f2 e2 d2 e2 | c2 f4 r2 a4 r4 | b2 a1 g1 r2 b2 a2 g2 f2 g2 | f4 d4 a4 r4 / e2 f1 e1 r2 g2 f2 e2 d2 e2 | f2 a4 r2 c4 r4 | b2 d2 b2 g2 a2 f2 c2 f2 | e4 r4 e4 r4",
-      "Am|G|F|Em / Am|G|F|E", "c3 b1 a4 e4 a4 | d3 c1 b4 g4 b4 | c3 b1 a4 f4 c4 | b'8 g8 / c3 b1 a4 e4 a4 | b3 d1 g4 d4 b4 | a3 g1 f4 a4 c4 | b4 g#4 e8",
-      "accordion", "flute_stac", ("sub", "R--.R.-.R--.5.R."), ("guitar", "...x..x....x..x."), ("kalimba", "0..1..2...3..1.."), "xylo", low=28)
 theme("wall_weaver", 150, "dnb", "C#m|A|E|B / C#m|A|F#m|G#7", "g#3 g#3 e2 c#4 e4 | a3 a3 e2 c#4 e4 | g#3 g#3 b2 e4 b4 | f#8 d#4 r4 / g#3 g#3 e2 c#4 e4 | a3 c#3 e2 a4 e4 | f#3 a3 c#2 a4 f#4 | g#4 c4 d#4 r4",
       "A|B|C#m|E / A|B|G#7|G#7", "e6 c#2 a8 | f#6 d#2 b8 | g#'6 e2 c#8 | b4 g#4 e8 / c#6 e2 a8 | b6 a2 f#8 | g#4 c4 d#4 f#4 | g#8 r8",
       "chip", "epiano", ("sub", "R.....R...O..R.."), ("epiano", "x-....x-..x-...."), ("chip", "0.2.4.1.3.5.2.4."), "pluck", mix=dict(arp=-13), form="ABBA", echo=-14, at=68)
@@ -413,9 +404,6 @@ theme("skyline_stack", 104, "soft", "Dmaj7|Bm7|Gmaj7|A7 / Dmaj7|Bm7|Em7 A7|D", "
       "Gmaj7|A|F#m7|Bm7 / Gmaj7|A|G A|D", "b4 d4 f#6 d2 | c#4 e4 a6 e2 | c#4 a4 e'6 c#2 | d8 b8 / b4 d4 g6 f#2 | e4 c#4 a6 c#2 | d4 g4 e4 a4 | f#8 d8",
       "piano", "violins", ("upright", "R-----5.O---5.3."), ("epiano", "x-....x-..x-...."), ("harp", "0.1.2.3.4.3.2.1."), "glock", "strings", wet=-12)
 # ---------------------------------------------------------------------------- bricks, balls and boards
-theme("blockfall", 116, "house", "Gm7|Gm7|Cm7|D7 / Gm7|Bb|Ebmaj7|D7", "g2 bb2 r1 d2 r1 f2 d2 bb2 r2 | c2 bb2 r1 g2 r1 d'4 r4 | eb2 c2 r1 g2 r1 bb2 g2 eb2 r2 | f#2 a2 c2 a2 d4 r4 / g,2 bb2 r1 d2 r1 f2 d2 bb2 r2 | d2 f2 r1 bb2 r1 f4 r4 | g2 eb2 r1 bb2 r1 d2 bb2 g2 r2 | a4 f#4 d4 r4",
-      "Ebmaj7|F|Gm7|Bb / Ebmaj7|F|D7|D7", "bb6 g2 eb'4 d4 | c6 a2 f4 a4 | bb6 d2 g4 f4 | d8 bb8 / g6 bb2 eb4 g4 | f6 eb2 c4 a4 | f#4 a4 c4 eb4 | d8 r8",
-      "clav", "pluck", ("bass", "R..R.R..R..R.5.7"), ("organ", "..x...x...x..x.."), ("marimba", "0.2.1.3.2.4.1.3."), "xylo", form="ABAB", at=67)
 theme("block_roll", 96, "soft", "D|G/D|Bm|A / D|G|Em A|D", "a2 d2 f#2 a2 r4 f#4 | b2 g2 d2 g2 r4 b4 | d2 b2 f#2 b2 r4 d4 | c#4 a4 e4 r4 / a2 d2 f#2 a2 r4 d4 | b2 g2 b2 d2 r4 b4 | g4 e2 b2 c#4 e4 | d8 r8",
       "G|D/F#|Em|Bm / G|D/F#|Em|A7", "b8 d4 g4 | f#8 a4 d4 | e8 b4 g4 | f#12 r4 / g8 b4 d4 | a8 d4 f#4 | g4 e4 b4 e4 | c#8 a8",
       "kalimba", "flute", ("upright", "R-----..5---..O."), ("harp", "x-------x-------"), ("musicbox", "0.1.2.1.3.2.1.2."), "glock", wet=-10, echo=-15)
@@ -437,15 +425,6 @@ theme("dots_boxes", 126, "waltz", "G|Em|C|D7 / G|Em|Am D7|G", "d4 b4 g'4 | e4 b2
 theme("gem_cascade", 114, "house", "A|F#m7|D|E / A|F#m7|Bm7|E7", "e2 c#2 a'2 r2 e2 r2 c#2 e2 | f#2 c#2 a'2 r2 e4 c#4 | d2 f#2 a2 r2 d2 r2 a2 f#2 | g#4 b4 e4 r4 / e2 c#2 a'2 r2 e2 r2 c#2 a'2 | c#2 a2 f#2 r2 a4 c#4 | d2 b2 f#2 r2 b2 r2 d2 f#2 | e4 d4 b4 r4",
       "D|E|C#m7|F#m / D|E|A|E", "f#8 a4 d4 | g#,8 b4 e4 | e4 c#4 g#8 | a8 c#8 / f#8 d4 a4 | b8 g#4 e4 | c#4 e4 a4 c#4 | b8 r8",
       "glock", "harp", ("bass", "R...R..RO...5..."), ("pluck", "x..x..x...x..x.."), ("harp", "0123432101234321"), "musicbox", mix=dict(arp=-11), oct=0, wet=-11, echo=-14, at=79)
-theme("crate_pusher", 108, "swing", "Bb|G7|Cm7|F7 / Bb|G7|C7 F7|Bb", "f3 r2 f1 g2 f1 d3 | b3 r2 d1 f2 d1 b3 | c3 r2 eb1 g2 eb1 c3 | a2 c1 eb3 f3 r3 / f3 r2 f1 g2 bb1 d3 | b3 r2 g1 f2 d1 b3 | e2 g1 bb3 a2 f1 eb3 | d3 bb3 bb3 r3",
-      "Eb|Ebm6|Bb|G7 / Eb|Ebm6|C7|F7", "g3 bb3 eb3 bb3 | gb3 bb3 c6 | d2 bb1 f3 bb3 d3 | b6 g6 / g3 bb3 eb3 g3 | gb3 eb3 c6 | bb2 g1 e3 g3 c3 | a3 c3 f3 r3",
-      "cello_pizz", "whistle", ("upright", "R..3..5..6.."), ("piano", "..x..x..x..x"), ("marimba", "0..1..2..1.."), "marimba", at=62, low=34, oct=12)
-theme("twofold", 92, "hiphop", "Amaj7|F#m7|Dmaj7|E / Amaj7|F#m7|Bm7|E7", "c#2 e2 g#4 r2 e2 c#4 | a2 c#2 e4 r2 c#2 a4 | f#2 a2 c#4 r2 a2 f#4 | g#4 b4 e4 r4 / c#2 e2 g#4 r2 b2 a4 | e2 c#2 a4 r2 f#2 a4 | b2 d2 f#4 r2 d2 b4 | g#4 d'4 b4 r4",
-      "Dmaj7|E|C#m7|F#m7 / Dmaj7|E|Dmaj7|E7", "a6 f#2 c#'8 | b6 g#2 e8 | g#6 b2 e8 | c#8 a8 / f#6 a2 d8 | e6 d2 b8 | a4 c#4 f#4 a4 | g#8 e8",
-      "marimba", "epiano", ("sub", "R--...R...5-..O."), ("epiano", "x--...x-..x-...."), ("pluck", "0...1...2...3.1."), "musicbox", swing=0.14, wet=-12, low=33, at=73)
-theme("minefield", 112, "tiptoe", "Dm|Gm6|A7|Dm / Dm|Bb|Em7b5 A7|Dm", "a4 r2 g#2 a2 f2 d4 | bb4 r2 a2 bb2 g2 e4 | c#4 r2 e2 g2 e2 c#4 | d4 a4 f4 r4 / a4 r2 g#2 a2 f2 d4 | f4 r2 e2 f2 d2 bb4 | g'4 e2 bb2 a2 c#2 e2 g2 | f4 d4 d4 r4",
-      "Gm|Dm|A7|Dm / Gm|Dm|E7|A7", "d6 bb2 g4 bb4 | a6 f2 d4 f4 | e6 g2 c#4 e4 | d8 a8 / bb6 d2 g4 d4 | f6 d2 a4 d4 | g#4 b4 d4 b4 | c#4 a4 e4 r4",
-      "violins_pizz", "accordion", ("cello_pizz", "R...r...5...R.L.".replace("r", "5")), ("piano", "....x.......x..."), ("xylo", "0.....1...2....."), "marimba", low=38, at=69)
 theme("pair_up", 100, "toy", "F|Dm|Bb|C / F|Dm|Gm C|F", "a2 c2 a2 f2 g4 a4 | f2 a2 f2 d2 a4 r4 | bb2 d2 bb2 f2 g4 bb4 | g2 e2 c2 e2 g4 r4 / a2 c2 a2 f2 g4 a4 | f2 a2 d2 a2 f4 r4 | g2 bb2 d2 bb2 g2 e2 c2 e2 | f4 a4 f4 r4",
       "Bb|C|Am|Dm / Bb|C|F|C7", "d4 bb4 f4 bb4 | e4 c4 g4 c4 | c4 a4 e4 a4 | f'8 d8 / d4 bb4 f4 d'4 | c4 e4 g4 e4 | f4 c4 a4 c4 | bb4 g4 e4 r4",
       "musicbox", "kalimba", ("cello_pizz", "R...5...R...5..."), ("harp", "x...x...x...x..."), ("marimba", "0.1.2.1.0.1.2.1."), "glock", "strings", low=36, at=77, oct=0)

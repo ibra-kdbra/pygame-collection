@@ -646,7 +646,7 @@ def _reload_without(name: str) -> None:
 
 
 def _web_args() -> list[str]:
-    """Options from the page URL, e.g. ``?game=blockfall&mode=Marathon`` opens that game directly."""
+    """Options from the page URL, e.g. ``?game=orbit_dash&mode=Hard`` opens that game directly."""
     try:
         from urllib.parse import parse_qs
 

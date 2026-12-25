@@ -36,7 +36,7 @@ def app():
     close_engine(a)
 
 
-def play(app, game_id="serpent", help_seen=True):
+def play(app, game_id="noughts", help_seen=True):
     from arcadium.games.base import by_id
 
     info = by_id(game_id)
@@ -199,7 +199,7 @@ def test_settings_sliders_and_switches_change_settings(app):
 def test_reset_progress_asks_first(app):
     from arcadium.hub.routes import settings_screen
 
-    app.storage.submit("serpent", 50)
+    app.storage.submit("noughts", 50)
     app.push(settings_screen(app))
     settle(app)
     sheet = app.top
@@ -210,7 +210,7 @@ def test_reset_progress_asks_first(app):
     app.top.form.focus = 1
     key(pygame.K_RETURN)
     settle(app, 15)
-    assert app.storage.best("serpent") is None
+    assert app.storage.best("noughts") is None
 
 
 # ---------------------------------------------------------------------------- daily, profile, intro

@@ -128,7 +128,7 @@ def test_a_real_game_runs_in_the_engine_window(app):
     from arcadium.games.base import by_id
     from arcadium.hub.routes import role
 
-    app.launch(by_id("serpent"), None)
+    app.launch(by_id("noughts"), None)
     while role(app.top) == "help":
         app.pop()
     app.step(20)
