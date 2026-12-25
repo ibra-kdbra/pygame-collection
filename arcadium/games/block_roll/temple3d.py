@@ -240,19 +240,25 @@ def _shrink(poly, by: float):
 CLAY = 0.12                                          # a breaking floor is this thin
 
 
-def brittle(kind: int) -> dict:
-    """A floor that breaks: a thin sheet of baked clay, cracked right through, on what is left of its pillar."""
+def shards(kind: int) -> list:
+    """The pieces of a breaking floor: where each lies (a matrix), and the piece round its own middle."""
     rng = np.random.default_rng(900 + kind)
-    sheet = []
+    out = []
     for p in shatter(rng):
         tilt = m3.rotate_x(rng.normal(0, 0.008)) @ m3.rotate_z(rng.normal(0, 0.008))
         c = p.mean(axis=0)
         piece = raised(p - c, -CLAY, CLAY, 0.012, 0.9)
         piece = mesh.MeshData(piece.positions, piece.normals, piece.uvs + rng.random(2), piece.indices, piece.tangents)
-        sheet.append(piece.transformed(m3.translate(c[0], -0.004 - 0.008 * rng.random(), c[1]) @ tilt).shaded(rng.uniform(0.86, 1.08)))
+        out.append((m3.translate(c[0], -0.004 - 0.008 * rng.random(), c[1]) @ tilt, piece.shaded(rng.uniform(0.86, 1.08))))
+    return out
+
+
+def brittle(kind: int) -> dict:
+    """A floor that breaks: a thin sheet of baked clay, cracked right through, on what is left of its pillar."""
+    rng = np.random.default_rng(950 + kind)
     post = [hewn(0.5, 0.1, 0.5, 0.025).transformed(m3.translate(0, -CLAY - 0.06, 0))]
     post += shaft(rng, -CLAY - 0.1, wide=0.4, slim=0.08)
-    return {"clay": mesh.merge(sheet), "stone": _wet(mesh.merge(post), 0.9)}
+    return {"clay": mesh.merge([piece.transformed(at) for at, piece in shards(kind)]), "stone": _wet(mesh.merge(post), 0.9)}
 
 
 def _pips(count: int, y: float, z: float = 0.0, r: float = 0.062, apart: float = 0.19) -> list:

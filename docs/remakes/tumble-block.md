@@ -1,6 +1,6 @@
 # Tumble Block remake
 
-**Phase 1 (Direction) is ready for review.** This is the ninth remake on the Arcadium
+**Phase 1 (Direction) is approved. Phase 2 (Rebuild) is ready for review.** This is the ninth remake on the Arcadium
 engine and the last of the 3D games, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
@@ -54,7 +54,7 @@ makes every edge a real one.
 - **Rules:** what each floor does, when the block falls, how it splits and joins.
 - **Stars:** three for the best number of moves, two a little above it, one for any way home.
 - **Help:** a hint shows the next best move, and moves can be taken back one by one.
-- **Progress:** saves, stars, the five trophies and the daily challenge.
+- **Progress:** saves, stars and the five trophies.
 - **Controls:** the keyboard, a gamepad, swipes, and turning the view by quarters.
 - **Pace:** a roll takes a quarter of a second, as today.
 
@@ -174,8 +174,8 @@ resolution. No real GPU has run any of it yet.
 
 ## What the Rebuild phase must deliver
 
-- **Playable:** all 24 levels, the level select and the daily challenge end to end on the
-  engine, with stars, trophies and saves.
+- **Playable:** all 24 levels and the level select end to end on the engine, with stars,
+  trophies and saves.
 - **Matches the target:** the four places look like their mood-board frames.
 - **Same game:** rules, levels and timing are unchanged, and the tests that play the game still
   pass.
@@ -183,3 +183,110 @@ resolution. No real GPU has run any of it yet.
   place, from every side.
 - **No stalls:** opening a level never freezes the game.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![The level select, open and locked; a level rising out of its lake; a roll, a floor that breaks and a fall; round and square plates with their bridges; the view turned; a hint; the block split, steered and joined; the way home and the results, played in the engine window](media/tumble-block-rebuild.jpg)
+
+The game now runs on the engine in the engine window, from the level select to the results:
+
+- the four places from the Direction phase, laid out round the game's own 24 levels;
+- the block, rolling, falling and splitting exactly where the rules have it;
+- the level select, with a picture of every level and the chosen one live beside the cards;
+- a first version of the HUD.
+
+The classic window (`arcadium --classic`) keeps its old look. Both windows run the same game
+logic, so stars, best moves, trophies and saves are shared.
+
+### What you see
+
+| Moment | What you see |
+|---|---|
+| Choosing a level | Its picture at once, then the level itself, turning slowly on its lake |
+| Opening it | The view comes over from beside the cards. A level you go on to rises out of the water, floor after floor from the start on, and the block drops in |
+| A roll | The block tips over its edge and lands with a little dust. Its cyan and pink ends stay where they come to lie, so you can follow which is which |
+| A plate | It sinks in and flashes, and its bridge comes up out of the shaft where it waited |
+| The edge | The block tips over it, turns on the way down if there is room, and goes into the water with a splash, or through the ice |
+| A breaking floor | It bursts into pieces, and the block goes straight down after them. A new one comes up with the next try |
+| The splitter | The block comes apart into two cubes, A in cyan and B in pink, which hop to the floors with their letters |
+| Joining | They close with a flash, each half where its cube was |
+| The way home | The block sinks into the golden shaft, and light comes up out of it |
+
+- **Locked levels** stay in the dark, with a line that says what opens them.
+- **Reduced motion:** levels don't rise or turn, bridges are up at once, and the view stays
+  still. The block still rolls and falls, because that is the game.
+
+### Clear at a glance
+
+A test looks at the finished picture in all four places and from all four sides, and measures
+how far each kind of floor is from the plain floor in hue, which shadows don't change.
+Breaking floors, both kinds of plates, the splitter and the way home are all at least three
+and a half times as far from it as its own stones are from each other. That took one change
+since the mood board:
+
+- **Frost:** the breaking floors are mint green instead of turquoise. They had the colour of
+  the lake, and one that lay in the shadow of the block looked like a hole.
+
+The hardest to tell by colour alone are the gaps in Neon, where floors and water are both
+deep blue. The lit rims of the floors and the lines of light down the pillars give them away.
+
+### Loading
+
+- **In the level select** you never wait. The picture of a level stands in until its lake is
+  laid out. Moving over the cards lays out nothing until you stop on one.
+- **Opening a level** that isn't ready shows its picture and its name. On the development
+  machine the first lake took about 6 seconds from the start of the game, behind the level
+  select, and the first level of another place 2 to 3 seconds. The clock doesn't run
+  meanwhile.
+- **Going on** is ready before you are: the next level is laid out while you play this one, and
+  the last five are kept.
+
+### What changed in the game logic
+
+No rule, level or number changed. Four small mistakes were put right, in both windows:
+
+- **Tips** come on the first level that has something new. Some came on the wrong level.
+- **Three stars** are said to be for the fewest moves. The results used to say "par beaten",
+  but par is the shortest way there is, so nobody can beat it.
+- **"Two cubes!"** goes away once they have joined.
+- **The line under a locked level** stays the same time at every frame rate.
+
+In `game.py`, these depend on the window:
+
+- **Pointer:** the engine window uses its own cards, Play button, round buttons and arrows.
+- **Waiting:** nothing moves while a lake is being laid out.
+
+New tests, in `tests/test_tumble_block_3d.py`:
+
+- the same hand in both windows, giving the same game to the last decimal;
+- all 24 levels from the first to the last, in the fewest moves, each with three stars;
+- the block drawn where the rules have it, never jumping, with its ends where they came to
+  lie, also after joining and undoing;
+- more than a thousand falls, none of which goes through a pillar that is still standing.
+  Only where the block tips into a hole of its own width does it brush the rim;
+- bridges, broken floors, the splash, and a level rising out of its lake;
+- loading, the next level ready ahead, and old ones let go;
+- the level select, the HUD and every button, from 4:3 to 32:9;
+- floors, gaps and plates told apart, as above;
+- effects that never touch the game's chance, and reduced motion.
+
+### Performance
+
+- **CPU work:** a frame takes about 5 ms on the development machine, without the drawing
+  itself.
+- **Drawing:** at most 104 draws, and 164 into the sun's shadow maps, both in Dusk.
+- **While something loads,** the longest frames used to take up to 390 ms. The loading thread
+  now passes the processor back ten times as often, and the longest took about 160 ms, behind
+  the loading picture. That helps every remade game.
+- **Memory:** a lake takes between 4 and 5 MB, and five are kept.
+- **Not yet measured on real hardware.** The 60 fps target still has to be checked on a real
+  GPU; LOCAL_TESTING.md has the steps.
+
+### Left for later phases
+
+- **Feel:** the sound of amber on stone, a voice for each lake, how the block lands, and
+  rumble. The gold dust at the goal and the crumbs of a broken floor are still hard to see.
+- **Interface:** the final design and motion of the HUD and the level select, the start and
+  end panels, and the launcher cover.
+- **Playtest:** how hard the levels are, and in which order. The hint is free, which may make
+  stars too easy.

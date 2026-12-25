@@ -184,7 +184,7 @@ def test_a_bridge_waits_below_and_light_shows_where_it_will_come_up(shared, kits
         shafts = [(m, d) for name, d, mats, _t in r.calls if name == "beam" and d is shared.lift for m in mats]
         assert len(shafts) == (len(bridges) if up < 1 else 0)
         for cell in bridges:
-            assert board.height(cell, (up,) * 3) == pytest.approx(-tp.SUNK * (1 - up))
+            assert board.lows((up,) * 3)[board.where[cell]] == pytest.approx(tp.SUNK * (1 - up))
         for m, d in shafts:
             y = m3.transform_points(m, d.positions)[:, 1]
             assert y.min() == pytest.approx(-tp.SUNK * (1 - up), abs=0.03) and y.max() == pytest.approx(0, abs=0.03)
@@ -508,7 +508,10 @@ def test_it_always_looks_the_same_and_leaves_the_games_chance_alone(kits):
     assert np.array_equal(one.plan.h, two.plan.h) and one.things.keys() == two.things.keys()
     for k in one.things:
         assert np.array_equal(one.things[k][0], two.things[k][0])
-    assert boards[0].pillars == boards[1].pillars and boards[0].dressing == boards[1].dressing
+    for of in ("pillars", "dressing"):
+        ours, same = (getattr(board, of) for board in boards)
+        rows = [(ours[k], same[k]) if of == "pillars" else (ours[k][n], same[k][n]) for k in ours for n in ((0,) if of == "pillars" else ours[k])]
+        assert ours.keys() == same.keys() and rows and all(np.array_equal(x, y) for p, q in rows for x, y in zip(p, q, strict=True))
     assert not np.array_equal(one.plan.h, a.Lake(kits["dusk"], levels.LEVELS[10], 10).plan.h)          # but every level has a lake of its own
 
 
