@@ -208,8 +208,8 @@ are built from CC0 recordings. Both are made by the scripts in `tools/audio` and
   synthesized sound of the same name at the same loudness, unless a game has defined one of the shared names itself.
   A sound with nothing older to match needs its loudness in `LOUD` (`tools/audio/effects.py`).
 
-A theme has a second layer, which stays low until the scene sets `self.audio.intensity` (0 to 1) for a reason: Blockfall does
-when the stack is high.
+A theme has a second layer, which stays low until the scene sets `self.audio.intensity` (0 to 1) for a reason: Neon Highway does
+as the speed climbs.
 
 **What is heard when several things sound at once** is decided in `arcadium/core/mix.py`. Every effect has a role: `alarm`,
 `reward`, `action`, `routine` or `place`. The role sets how loud it is, how many of its kind may sound together and who

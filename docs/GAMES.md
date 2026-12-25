@@ -3,7 +3,7 @@
 Every game is original: code, art, sound and levels are made from scratch for this project.
 Games marked with a legacy title replace an older prototype that used to live in this repository.
 
-## Arcade (15)
+## Arcade (14)
 
 | Game | What it is | Modes | Controls | Replaces |
 |---|---|---|---|---|
@@ -15,7 +15,6 @@ Games marked with a legacy title replace an older prototype that used to live in
 | **Pulse Runner** | Every obstacle lands on the beat. | Normal, Practice | Space / Up / Click: Jump (hold = higher); Down / Hold SLIDE: Slide, or fall faster; Swipe down: Slide on touch; R: Restart the attempt; C / X: Practice: add / remove a checkpoint | new |
 | **Ring Drift** | Ride the ring, match the shapes. | Normal, Hard | Space / Click / Tap: Reverse direction (also Up / Down) | Qircle Rush |
 | **Spin Cycle** | Steer the spinning tip through the lines. | Normal, Hard | Space / Click / Tap: Reverse spin (also Up / Down) | Rotate Dash |
-| **Brickstorm** | Smash 20 stages of bricks and chain explosions. | Campaign, Endless | Mouse / touch: Slide the paddle; A D / Arrows: Slide the paddle; Space / Click: Launch, fire, release; Q / E: Pick a stage | new |
 | **Key Rush** | Tap the tiles, play the tune. | Classic, Zen, Rush | D F J K  /  1 2 3 4: Hit a lane; Arrow keys: Left, down, up, right; Click / tap a lane: Hit that lane | Piano Tiles |
 | **Tile Rush** | Hop, grab, never look back. | — | Arrows / WASD: Hop one tile; Click / Tap a tile: Hop there (finds a safe path) | HyperTile Dash |
 | **Astro Drift** | Glide, turn and shoot rocks that split apart. | Classic, Zen | Arrows / WASD: Turn and thrust; Space / J: Fire; K / Shift: Hyperspace (risky: it can fail); Mouse / touch: Aim at pointer, hold to thrust and fire | new |
@@ -23,11 +22,10 @@ Games marked with a legacy title replace an older prototype that used to live in
 | **Flutter** | Flap through the lit gates. | Normal, Hard | Space / Up / Click / Tap: Flap | Flappy Bird |
 | **Dune Runner** | Sprint a fox across the endless dunes. | — | Space / Up / W: Jump (hold to go higher and farther); Down / S: Duck, or drop fast in the air; Tap / hold below: Jump / duck (mouse, touch); Type a code: IMMORTAL · NIGHTFALL · AUTOPILOT · TURBO | Dino |
 
-## Action (7)
+## Action (6)
 
 | Game | What it is | Modes | Controls | Replaces |
 |---|---|---|---|---|
-| **Circuit Siege** | Hold the board against waves of hostile code. | Campaign, Endless | Click / Tap: Pick a tower, then a tile; 1-5, Arrows, Enter: Choose, move, build; U / S / Tab: Upgrade, sell, retarget; N / F: Next wave / double speed | new |
 | **Grove Quest** | Mend a sick forest, one room at a time. | Adventure, Hard | WASD / Arrows: Move; Space / J: Attack, talk, open; K / X: Use selected item; Q / E: Cycle items; Tab / M: Map; Drag left, buttons right: Mouse and touch | Zelda-2d |
 | **Jungle Leap** | Vault gaps, swing up vines and find the hidden gems. | Adventure, Create, My Levels | Left / Right  or  A / D: Run; Space / Up / W: Jump (hold for height); Up / Down at vines: Climb; Down + Jump: Drop through planks; Jump on a wall: Wall jump; Backspace: Level select; Touch / mouse: On-screen buttons | Jungle Dash |
 | **Sky Ace** | Shoot down waves and bosses. | Normal, Hard | Arrows / WASD: Fly; Hold Space / Z: Fire; X / Shift / Right click: Bomb; Mouse / touch drag: Fly and auto-fire | Aeroblasters |
@@ -35,26 +33,21 @@ Games marked with a legacy title replace an older prototype that used to live in
 | **Rebound** | Roll, bounce and spring through ring-gated levels. | Campaign, Create, My Levels | Left / Right  (A / D): Roll the ball; Up / W / Space: Jump. Hold as you land to bounce higher; Down / S: Fall faster, drop through ledges, dive in water; Hold mouse / Touch pads: Roll toward the cursor, aim above the ball to jump; Backspace: Back to level select | Bounce |
 | **Spectre Hunter** | Run, jump and light up a haunted night. | Story, Endless | Arrows / A D: Run; Up / W / X / K: Jump, climb ladders; Down / S: Climb down, drop through; Space / J / Z / Click: Fire, hold to charge | GhostBusters |
 
-## Puzzle (9)
+## Puzzle (5)
 
 | Game | What it is | Modes | Controls | Replaces |
 |---|---|---|---|---|
-| **Blockfall** | Stack glossy gems and clear the lines. | Marathon, Ultra | Left / Right: Move (hold to slide); Down: Soft drop; Space: Hard drop; Up / X: Rotate clockwise; Z: Rotate back; C / Shift: Hold piece; Mouse / Touch: On-screen buttons | Tetris |
 | **Pair Up** | Flip, remember and match every pair. | Easy, Normal, Hard | Click / Tap: Flip a card; Arrows / WASD: Move the cursor; Enter / Space: Flip the selected card | Memory Puzzle |
 | **Gem Cascade** | Swap gems, chain cascades, forge special jewels. | Timed, Moves, Zen | Drag / Swipe: Swap with a neighbour; Click / Tap: Pick a gem, then a neighbour; Arrows / WASD: Move cursor (or swap when picked); Enter / Space: Pick up / put down a gem; H: Show a hint; C: Finish a Zen session | new |
 | **Tile Slide** | Slide the tiles to restore the picture. | 3x3, 4x4, 5x5 | Click / Tap: Slide a tile (and its line); Arrows / WASD: Move a tile into the gap; H / Space (hold): Peek at the picture; N: Toggle tile numbers; T: Change picture | Picture Sliding Puzzle |
-| **Twofold** | Slide, merge and double your way up. | 4x4, 5x5, 6x6 | Arrows / WASD: Slide the tiles; Swipe / Drag: Slide the tiles; U / Z: Undo the last move (3 per game) | new |
-| **Crate Courier** | Push every crate onto its pad. Think first. | — | Arrows / WASD: Move and push; Tap / Click: Walk to a tile or push a crate; U / Z / Backspace: Undo; R: Restart the level; H: Hint; L / Tab: Level select | new |
-| **Minefield** | Sweep the grid. One wrong step and it blows. | Beginner, Intermediate, Expert | Click / Space: Reveal a square or chord; Right-click / F / long-press on touch: Flag a mine; Arrows / WASD: Move the cursor; E / Tab: Switch dig and flag mode | MineSweeper |
 | **Word Rescue** | Guess the word before the balloons pop. | Mixed, Animals, Space, Food, Nature, Home, Travel | A-Z: Guess a letter; Click / Tap: Press a key on the screen; Arrows + Enter: Move and pick a key; Tab: Use a hint | Hangman |
 | **Bubble Pop** | Bank shots and pop the hanging clusters. | Puzzle, Arcade | Mouse / Touch: Aim, release to fire; Left / Right: Rotate the aim; Space / Enter: Fire; Shift / X / Right-click: Swap with next bubble; G: Guide: full or short; Q / E: Pick a board (before shooting) | new |
 
-## Classic (7)
+## Classic (6)
 
 | Game | What it is | Modes | Controls | Replaces |
 |---|---|---|---|---|
 | **Noughts & Crosses** | Best of five on a classic grid, or go ultimate. | Vs CPU, 2 Players, Ultimate | Arrows / WASD: Move the cursor; Space / Enter: Place a mark; Click / Tap: Place a mark | Tic Tac Toe |
-| **Serpent** | Glide, grow and never bite your tail. | Classic, Wrap, Maze | Arrows / WASD: Steer; Click / Tap: Turn toward point; Swipe: Turn that way | Snake |
 | **Dots & Boxes** | Close boxes, keep the turn, outscore your rival. | Small vs Easy CPU, Small vs Smart CPU, Large vs Easy CPU, Large vs Smart CPU, 2 Players | Click / Tap: Draw the nearest line; Arrows / WASD: Move between lines; Tab: Next free line; Space / Enter: Draw the line | Dots & Boxes |
 | **Paddle Duel** | Rally, spin and race to seven. | Vs CPU Easy, Vs CPU, Vs CPU Hard, 2 Players | W / S or Up / Down: Move paddle; Drag / Touch: Slide paddle; 2 Players: W / S vs Up / Down | Pong |
 | **Hand Duel** | First to five. The CPU learns how you play. | Classic, Elements | 1-3 / 1-5: Choose a gesture; Arrows + Space: Move and confirm; Click / Tap: Choose a card | Rock Paper Scissor |

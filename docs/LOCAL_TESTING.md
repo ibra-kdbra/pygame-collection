@@ -25,7 +25,7 @@ The branch `main` (same content as `arcadium`) contains:
 | Engine window and frame | OpenGL 4.3 window at native resolution, HDR frame, bloom, filmic tone mapping | `arcadium/engine/window.py`, `frame.py` |
 | 2D kit | GPU shapes and text, textures, sprite atlases, GPU particles, lit 2D scenes with soft shadows | `engine/canvas.py`, `text.py`, `textures.py`, `atlas.py`, `particles.py`, `lights2d.py` |
 | 3D kit | PBR renderer, sky lighting, cascaded shadows, ambient occlusion, fog, glTF and HDR loading | `engine/renderer3d.py`, `environment.py`, `mesh.py`, `material.py`, `gltf.py`, `hdr.py` |
-| Bridge | Runs all 44 existing games inside the engine window (1280x720 picture, bicubic upscale, glow presets) | `engine/host.py`, `arcadium/app.py` |
+| Bridge | Runs every game inside the engine window (1280x720 picture, bicubic upscale, glow presets) | `engine/host.py`, `arcadium/app.py` |
 | New launcher | Full-resolution home screen with backdrop, hero, live preview and card rows | `arcadium/shell/home.py`, `shell/kit.py` |
 | Engine screens | Intro, pause, results, how to play, confirm, settings, daily challenge, profile and trophies, notifications | `arcadium/shell/screens.py`, `menus.py`, `intro.py`, `sheet.py`, `widgets.py`, `arcadium/hub/routes.py` |
 | Neon Highway remake | The first game remade on the engine: a 3D road from the track generator, a city per stage, real lights, the new HUD | `arcadium/games/neon_highway/` |
@@ -202,12 +202,12 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 ### 4.3 Games inside the engine window (C)
 
-- **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
+- **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 37 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack (the finished remakes);
   - Tumble Block (being remade; D42);
-  - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
+  - Neon Arena (mouse aiming), Paddle Duel, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
-- **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
+- **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
 - **C4** The pause menu, results screen, notifications and How to play appear over every game (spot-check while playing; S2 to S4 cover them in detail).
 - **C5** Sound and music play, and switch between launcher and games.
   - Pulse Runner is the one to push: start a level, die, restart, and go back to the launcher, a dozen times and quickly. There should be no crash, no silence, and never two songs at once for longer than a short fade.

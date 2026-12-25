@@ -88,7 +88,7 @@ along the tops of old pillars that stand in four lakes. It is playable on the en
 feel and interface still to come. Try it with `arcadium --game block_roll`:
 [docs/remakes/tumble-block.md](docs/remakes/tumble-block.md).
 
-Jump straight into a game with `arcadium --game blockfall`, list all games with
+Jump straight into a game with `arcadium --game orbit_dash`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.
 
@@ -111,31 +111,24 @@ every game (`tools/engine_tour.py`).
 | **Pulse Runner** | Arcade | Every obstacle lands on the beat. |
 | **Ring Drift** | Arcade | Ride the ring, match the shapes. |
 | **Spin Cycle** | Arcade | Steer the spinning tip through the lines. |
-| **Brickstorm** | Arcade | Smash 20 stages of bricks and chain explosions. |
 | **Key Rush** | Arcade | Tap the tiles, play the tune. |
 | **Tile Rush** | Arcade | Hop, grab, never look back. |
 | **Astro Drift** | Arcade | Glide, turn and shoot rocks that split apart. |
 | **Neon Arena** | Arcade | Twin-stick shooter on a grid that bends. |
 | **Flutter** | Arcade | Flap through the lit gates. |
 | **Dune Runner** | Arcade | Sprint a fox across the endless dunes. |
-| **Circuit Siege** | Action | Hold the board against waves of hostile code. |
 | **Grove Quest** | Action | Mend a sick forest, one room at a time. |
 | **Jungle Leap** | Action | Vault gaps, swing up vines and find the hidden gems. |
 | **Sky Ace** | Action | Shoot down waves and bosses. |
 | **Ember Depths** | Action | Ten floors down, one failing flame. |
 | **Rebound** | Action | Roll, bounce and spring through ring-gated levels. |
 | **Spectre Hunter** | Action | Run, jump and light up a haunted night. |
-| **Blockfall** | Puzzle | Stack glossy gems and clear the lines. |
 | **Pair Up** | Puzzle | Flip, remember and match every pair. |
 | **Gem Cascade** | Puzzle | Swap gems, chain cascades, forge special jewels. |
 | **Tile Slide** | Puzzle | Slide the tiles to restore the picture. |
-| **Twofold** | Puzzle | Slide, merge and double your way up. |
-| **Crate Courier** | Puzzle | Push every crate onto its pad. Think first. |
-| **Minefield** | Puzzle | Sweep the grid. One wrong step and it blows. |
 | **Word Rescue** | Puzzle | Guess the word before the balloons pop. |
 | **Bubble Pop** | Puzzle | Bank shots and pop the hanging clusters. |
 | **Noughts & Crosses** | Classic | Best of five on a classic grid, or go ultimate. |
-| **Serpent** | Classic | Glide, grow and never bite your tail. |
 | **Dots & Boxes** | Classic | Close boxes, keep the turn, outscore your rival. |
 | **Paddle Duel** | Classic | Rally, spin and race to seven. |
 | **Hand Duel** | Classic | First to five. The CPU learns how you play. |
@@ -215,7 +208,7 @@ docs/        authoring guide, web notes, catalogue, audits
 pip install -e ".[dev]"
 python -m pytest                          # runs every game in every mode with fuzzed input
 ruff check arcadium tests tools
-python tools/qa_shots.py out/ blockfall   # screenshots of a game: start, play, end, pause, help
+python tools/qa_shots.py out/ orbit_dash  # screenshots of a game: start, play, end, pause, help
 python tools/build_web.py --serve         # browser build on http://localhost:8000
 ```
 

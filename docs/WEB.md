@@ -48,7 +48,7 @@ The page address takes a few options:
 
 | Option | Effect |
 |---|---|
-| `?game=blockfall` | opens that game directly (`&mode=Marathon` picks a mode) |
+| `?game=orbit_dash` | opens that game directly (`&mode=Hard` picks a mode) |
 | `?gpu=1` / `?gpu=0` | GPU effects on or off for this visit (otherwise the setting decides), see [GPU.md](GPU.md) |
 | `?stats=1` | prints the frame rate to the browser console every few seconds |
 
