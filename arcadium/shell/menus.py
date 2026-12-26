@@ -11,13 +11,54 @@ from ..core.progress import META_ID, meta_achievements
 from ..games.base import by_id, discover
 from ..gfx import theme
 from . import kit
-from .brand import DIM, FAINT, HEAD, SUN, TEXT
+from .brand import DIM, FAINT, INK, LAMP, TEXT
 from .kit import damp
 from .sheet import Sheet, eyebrow
-from .widgets import ROW_H, Button, Form, Slider, Switch
+from .widgets import ROW_H, Button, Form, Line, Slider, Switch
 
 GRAPHICS = ("auto", "low", "medium", "high")
 PARTICLE_LABELS = {0.25: "Low", 0.5: "Medium", 0.75: "High"}
+
+
+# ---------------------------------------------------------------------------- the menu
+class MenuSheet(Sheet):
+    """Everything that is not a game, behind one word in the corner."""
+
+    role = "menu"
+    W, H = 620.0, 540.0
+
+    def __init__(self, app, home):
+        super().__init__(app)
+        prog = app.progress
+        ch = prog.challenge()
+        info = by_id(ch.game_id) if ch else None
+        today = "" if info is None else f"{info.title}, played" if prog.played_on(ch.day) else info.title
+        lines = [("Today's game", home.open_daily, today), ("Trophies", home.open_profile, f"{prog.count()} of {prog.total()}"),
+                 ("Settings", home.open_settings, "")]
+        if not IS_WEB:
+            lines.append(("Quit", home.ask_quit, ""))
+        self.H = 152 + 88 * len(lines) + 28
+        self.form = Form(app, [Line(28, 132 + 88 * i, self.W - 56, label, self._then(act), note) for i, (label, act, note) in enumerate(lines)])
+
+    def _then(self, act):
+        return lambda: self.close(act)
+
+    def update(self, dt):
+        if not self.closing and self.time > 0.1 and self.input.pressed("pause"):
+            self.input.consume()
+            self.close()
+        super().update(dt)
+
+    def panel_size(self, W, H):
+        return (self.W, self.H)
+
+    def panel_rect(self, W, H):
+        _x, y, w, h = super().panel_rect(W, H)
+        return (W - 112 - w, y - (H - h) / 2 + 112, w, h)
+
+    def draw_content(self, c, gfx, x, y, w, h, a):
+        c.text("Menu", x + 56, y + 84, 44, kit.alpha(TEXT, a), weight="semibold")
+        super().draw_content(c, gfx, x, y, w, h, a)
 
 
 # ---------------------------------------------------------------------------- settings
@@ -104,7 +145,7 @@ class SettingsSheet(Sheet):
         return (self.W, self.H)
 
     def draw_content(self, c, gfx, x, y, w, h, a):
-        c.text("Settings", x + 72, y + 92, 62, kit.alpha(TEXT, a), weight="bold")
+        c.text("Settings", x + 72, y + 92, 62, kit.alpha(TEXT, a), weight="semibold")
         c.text(f"Arcadium {VERSION}", x + w - 72, y + 80, 20, kit.alpha(FAINT, a), align="right")
         for hx, hy, label in self.heads:
             eyebrow(c, label, x + hx, y + hy, a)
@@ -125,7 +166,7 @@ def time_to_midnight() -> str:
 
 
 class DailySheet(Sheet):
-    """Today's game. In the launcher it hangs beside the arch, where the game's toy is playing."""
+    """Today's game. In the launcher it stands beside the words, over that game's picture."""
 
     role = "daily"
     beside = True
@@ -172,7 +213,7 @@ class DailySheet(Sheet):
             super().draw_content(c, gfx, x, y, w, h, a)
             return
         info = self.info
-        c.text(info.title, x0, y + 142, kit.fit_text(c, info.title, w - 112, 62, "bold", 24), kit.alpha(TEXT, a), weight="bold")
+        c.text(info.title, x0, y + 142, kit.fit_text(c, info.title, w - 112, 62, "semibold", 24), kit.alpha(TEXT, a), weight="semibold")
         line = info.tagline.rstrip(".") + (f". Mode: {self.ch.mode}" if self.ch.mode else "")
         c.text(line, x0, y + 188, kit.fit_text(c, line, w - 112, 25, "regular", 16), kit.alpha(DIM, a))
         self._draw_stats(c, gfx, x0, y + 226, w - 112, a)
@@ -189,8 +230,8 @@ class DailySheet(Sheet):
         eyebrow(c, "Today's best", x + 28, y + 38, a)
         if entry and entry.get("best") is not None:
             value = info.fmt(entry["best"], self.ch.mode)
-            vs = kit.fit_text(c, value, w - 200, 46, "bold", 24)
-            c.text(value, x + 28, y + 100, vs, kit.alpha(TEXT, a), weight="bold")
+            vs = kit.fit_text(c, value, w - 200, 46, "semibold", 24)
+            c.text(value, x + 28, y + 100, vs, kit.alpha(TEXT, a), weight="semibold")
             runs = entry.get("runs", 0)
             c.text(f"{runs} run{'s' if runs != 1 else ''}", x + w - 28, y + 96, 20, kit.alpha(FAINT, a),
                    align="right")
@@ -206,7 +247,7 @@ class DailySheet(Sheet):
             lit = i == 0 and current > 0
             tx = bx + 24
             if lit:
-                gfx.icons.draw(c, "flame", bx + 40, by + 82, 32, kit.alpha((236, 96, 20), a))
+                gfx.icons.draw(c, "flame", bx + 40, by + 82, 32, kit.alpha(LAMP, a))
                 tx += 40
             c.text(f"{value} day{'s' if value != 1 else ''}", tx, by + 82, 28,
                    kit.alpha(TEXT if value else DIM, a), weight="semibold", anchor="middle")
@@ -218,7 +259,7 @@ class DailySheet(Sheet):
             d = self.ch.day - _dt.timedelta(days=13 - i)
             cx = x + step * i + step / 2
             played = prog.played_on(d)
-            c.circle(cx, yy, 12, kit.alpha(SUN if played else (214, 198, 184), a))
+            c.circle(cx, yy, 12, kit.alpha(LAMP if played else (66, 69, 82), a))
             if i == 13:
                 c.ring(cx, yy, 18, 2.5, kit.alpha(TEXT, a))
             c.text(d.strftime("%a")[0], cx, yy + 40, 18, kit.alpha(DIM if i == 13 else FAINT, a), align="center",
@@ -332,7 +373,7 @@ class ProfileSheet(Sheet):
 
     def draw_content(self, c, gfx, x, y, w, h, a):
         x0 = x + self.PAD
-        c.text(TABS[self.tab], x0, y + 96, 58, kit.alpha(TEXT, a), weight="bold")
+        c.text(TABS[self.tab], x0, y + 96, 58, kit.alpha(TEXT, a), weight="semibold")
         # tabs: a segmented control with a sliding highlight
         self._tab_rects = []
         tx, ty, th = x0, y + 130, 56.0
@@ -346,9 +387,9 @@ class ProfileSheet(Sheet):
         if self.tab_x is None:
             self.tab_x = cur[0]
         self.tab_x = damp(self.tab_x, cur[0], 18, 1 / 60)
-        c.rect(self.tab_x, ty + 4, cur[2], th, kit.alpha(SUN, a), radius=th / 2)
+        c.rect(self.tab_x, ty + 4, cur[2], th, kit.alpha(LAMP, a), radius=th / 2)
         for i, (rx, ry, rw, rh) in enumerate(self._tab_rects):
-            c.text(TABS[i], rx + rw / 2, ry + rh / 2, 22, kit.alpha(TEXT if i == self.tab else DIM, a),
+            c.text(TABS[i], rx + rw / 2, ry + rh / 2, 22, kit.alpha(INK if i == self.tab else DIM, a),
                    weight="semibold", align="center", anchor="middle")
         (self._trophies if self.tab == 0 else self._overview)(c, gfx, x, y, w, h, a)
         if self.input.last_device in ("keyboard", "gamepad"):
@@ -372,8 +413,8 @@ class ProfileSheet(Sheet):
             bx = x0 + i * (tw + 16)
             c.rect(bx, ty, tw, 124, (*TEXT, int(16 * a)), radius=20)
             eyebrow(c, label, bx + 24, ty + 36, a)
-            vs = kit.fit_text(c, value, tw - 48, 38, "bold", 22)
-            c.text(value, bx + 24, ty + 94, vs, kit.alpha(TEXT, a), weight="bold")
+            vs = kit.fit_text(c, value, tw - 48, 38, "semibold", 22)
+            c.text(value, bx + 24, ty + 94, vs, kit.alpha(TEXT, a), weight="semibold")
         ly = ty + 124 + 60
         col = (w - self.PAD * 2 - 48) / 2
         eyebrow(c, "Most played", x0 + 4, ly, a)
@@ -420,7 +461,7 @@ class ProfileSheet(Sheet):
         c.text(f"{got} of {total} earned", vx, by, 21, kit.alpha(DIM, a), anchor="middle")
         bx = vx + 200
         c.rect(bx, by - 4, vw - 200, 8, (*TEXT, int(30 * a)), radius=4)
-        c.rect(bx, by - 4, max(8.0, (vw - 200) * got / max(1, total)), 8, kit.alpha(SUN, a), radius=4)
+        c.rect(bx, by - 4, max(8.0, (vw - 200) * got / max(1, total)), 8, kit.alpha(LAMP, a), radius=4)
         if self._layout is None or self._layout[3] != vh or abs(self._layout[4] - vw) > 0.5:
             items, height, col_w = self._trophy_layout(vw)
             self._layout = (items, height, col_w, vh, vw)
@@ -435,7 +476,7 @@ class ProfileSheet(Sheet):
                 earned = self.app.progress.earned(gid)
                 if kind == "head":
                     title = info.title if info is not None else "Arcadium"
-                    c.text(title, vx + ix, top + 42, 28, kit.alpha(TEXT, a), weight="bold")
+                    c.text(title, vx + ix, top + 42, 28, kit.alpha(TEXT, a), weight="semibold")
                     n = sum(1 for ach in data if ach.id in earned)
                     c.text(f"{n} of {len(data)}", vx + vw, top + 38, 20, kit.alpha(FAINT, a), align="right")
                 else:
@@ -451,8 +492,8 @@ class ProfileSheet(Sheet):
         c.rect(x, y, w, CARD_H, (*TEXT, int((18 if earned else 9) * a)), radius=18)
         cx, cy = x + 52, y + CARD_H / 2
         if earned:
-            c.circle(cx, cy, 28, kit.alpha(SUN, a))
-            gfx.icons.draw(c, "trophy", cx, cy, 30, kit.alpha(TEXT, a))
+            c.circle(cx, cy, 28, kit.alpha(LAMP, a))
+            gfx.icons.draw(c, "trophy", cx, cy, 30, kit.alpha(INK, a))
         else:
             c.circle(cx, cy, 28, (*TEXT, int(26 * a)))
             gfx.icons.draw(c, "lock", cx, cy, 24, kit.alpha(FAINT, a))

@@ -96,17 +96,19 @@ Progress is recorded below as each phase lands.
   - `engine/host.py` is the bridge. The app now opens the engine window by default on desktop (`--classic` or `ARCADIUM_ENGINE=0` for the old window; it is also used when OpenGL 4.3 is missing). Engine scenes (`EngineScene.draw_gpu`) draw at full resolution; classic scenes still draw on a 1280x720 surface, which is uploaded each frame, upscaled with a sharp bicubic filter, letterboxed, and given its game's glow and vignette preset through the engine's post chain with colours kept exact. Classic overlays blend over engine scenes, so every game, menu and dialog keeps working while screens move over one at a time. Mouse positions arrive in each scene's own units, and fades, snapshots and screenshots work in both.
   - `engine/assets.py` finds and caches textures, HDR skies and glTF models in `arcadium/assets` and a user folder, and refuses names that leave them. Sources and licences go in `arcadium/assets/CREDITS.md`.
   - `engine/blur.py`: fast wide blurs (dual-filter Kawase) for backdrops and glass.
-- **E5, first part: the launcher as a toy room** (`arcadium/shell/`; it replaced a first version made of card rows):
-  - Every game is a toy on five shelves with its name under it. The chosen one jumps into a lit stage arch and plays there, before its own painted cloth, and the wall takes the game's colour (`home.py`, `room3d.py`, `stage3d.py`, `toys3d.py`, `worlds3d.py`, `backdrops.py`).
+- **E5, first part: the launcher** (`arcadium/shell/`; it replaced a first version made of card rows, and a toy room):
+  - The chosen game's picture fills the screen, and choosing a game switches on the light that belongs to it: a flame catches, the sun comes out, neon stutters on. On top are the name, Play, one row of games and one menu (`home.py`, `menus.py`).
+  - Each picture is rendered in Blender twice, once lit only by its own light and once by everything else (`tools/launcher_art.py`), and a shader adds the two back together (`lights.py`). Three games have such a picture so far; the others show the picture they had.
+  - Pictures are read on other threads, the neighbours' before they are asked for, and only a few stay on the graphics card.
   - Everything can be reached with the arrows or a gamepad alone. Letters find a game by its name. A click chooses, a second click plays.
-  - Play: the toy hops, the bulbs run round the arch, and the game's name lights up on a sign while its code is read. Asked again it opens at once; reduced motion skips it.
-  - The still room is painted once for a window size (with a black wall and a white one, with the toys and without) and kept in the user's cache folder; only the toy in the arch is drawn anew in each frame.
-  - `brand.py` holds the name, the mark and the interface's colours; `kit.py` the icon atlas, springs and key hints.
+  - Play: the light flares, the picture comes closer and goes dark, and the game opens. Asked again it opens at once; reduced motion skips it, and lights then only fade.
+  - The interface has a typeface of its own, cut from Inter (`ui-*` in `engine/data/fonts`); the games keep theirs.
+  - `brand.py` holds the mark and the interface's colours; `kit.py` the icon atlas, springs and key hints.
 
-  Tests: `tests/test_engine_host.py`, `tests/test_shell.py`, `tests/test_launcher_toys.py`, `tests/test_kept.py`.
+  Tests: `tests/test_engine_host.py`, `tests/test_shell.py`, `tests/test_kept.py`.
 - **Testing on real hardware**: [LOCAL_TESTING.md](LOCAL_TESTING.md) is the test plan for Windows and Linux desktops. `tools/demos/lit_room.py` and `tools/demos/pbr_scene.py` show the 2D and 3D kits in a window, and `tools/engine_tour.py` plays every game for a few seconds and writes a report with frame rates, screenshots and any crashes. Reference pictures are in `docs/media/engine/`.
 - **E5, second part: every shared screen in the engine** (`arcadium/shell/`):
-  - **The sheet base** (`sheet.py`): cream boards in an orange frame, let down on two rods. In the launcher the room stays alive behind them, and today's game and How to play hang beside the arch. Over a game the picture beneath is blurred and dimmed. Once open they keep the blurred picture, so a paused game is no longer redrawn.
+  - **The sheet base** (`sheet.py`): dark, quiet panels. In the launcher the picture stays alive behind them, and today's game and How to play stand to the right. Over a game the picture beneath is blurred and dimmed. Once open they keep the blurred picture, so a paused game is no longer redrawn.
   - **Widgets** (`widgets.py`): buttons, switches and sliders in a form. Focus moves by geometry, so arrows and the d-pad go where you expect, and the mouse can hover, click and drag.
   - **The screens:**
     - pause, results (score count-up, new-best confetti, trophies of the run), how to play and confirm (`screens.py`);

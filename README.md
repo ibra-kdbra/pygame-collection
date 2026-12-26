@@ -146,7 +146,7 @@ The full catalogue with modes and controls is in [docs/GAMES.md](docs/GAMES.md).
 
 ## Highlights
 
-- **One launcher for everything.** A room of moving toys, one for each game, with search, favourites,
+- **One launcher for everything.** Every game has its own picture and its own light, which comes on when you choose it, with search, favourites,
   per-mode best scores, play time and a consistent pause / results / how-to-play flow.
 - **A daily challenge.** One game, one mode and one seed a day, the same for every
   player, with today's best, a streak and a 14-day history. Press F5 in the launcher.
@@ -224,4 +224,5 @@ are described in [docs/GPU.md](docs/GPU.md); turn them on in Settings.
 ## License
 
 [MIT](LICENSE) © ibra-kdbra. Everything in this repository (code, generated art, sounds,
-music, levels and word lists) is original to the project.
+music, levels and word lists) is original to the project, but for the free recordings and the
+interface's typeface credited in [CREDITS.md](arcadium/assets/CREDITS.md).

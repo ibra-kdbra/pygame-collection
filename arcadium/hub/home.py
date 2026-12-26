@@ -697,19 +697,19 @@ def text_line(size: int) -> int:
 
 
 def logo_mark(size: int) -> pygame.Surface:
-    """The Arcadium mark on its tile: a stage arch that is an A, with the sun inside (``shell.brand.draw_mark``, for pygame)."""
+    """The Arcadium mark on its tile: a stage arch that is an A, with a light inside (``shell.brand.draw_mark``, for pygame)."""
     def make():
         n = 512
         s = pygame.Surface((n, n), pygame.SRCALPHA)
-        cream, h, t = (255, 246, 226), n * 0.66, n * 0.66 * 0.17
+        cream, h, t = (246, 246, 249), n * 0.66, n * 0.66 * 0.17
         w = h * 0.78
         x, y = (n - w) / 2, (n - h) / 2
-        pygame.draw.rect(s, (124, 24, 66), s.get_rect(), border_radius=n // 4)
+        pygame.draw.rect(s, (20, 21, 27), s.get_rect(), border_radius=n // 4)
         pygame.draw.circle(s, cream, (n / 2, y + w / 2), w / 2, round(t), draw_top_left=True, draw_top_right=True)
         for left in (x, x + w - t):
             pygame.draw.rect(s, cream, (left, y + w / 2 - 1, t, h - w / 2 + 1))
         pygame.draw.rect(s, cream, (x, y + h * 0.68, w, t))
-        pygame.draw.circle(s, (255, 150, 30), (n / 2, y + h * 0.42), h * 0.13)
+        pygame.draw.circle(s, (255, 190, 104), (n / 2, y + h * 0.42), h * 0.13)
         return pygame.transform.smoothscale(s, (size, size))
 
     return draw.cached(("logo-mark", size), make)

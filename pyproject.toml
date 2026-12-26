@@ -31,7 +31,7 @@ arcadium = "arcadium.__main__:main"
 include = ["arcadium*"]
 
 [tool.setuptools.package-data]
-"arcadium.engine" = ["data/fonts/*.png", "data/fonts/*.json"]
+"arcadium.engine" = ["data/fonts/*.png", "data/fonts/*.json", "data/fonts/*.txt"]
 "arcadium.assets" = ["*.md", "**/*.png", "**/*.jpg", "**/*.ogg", "**/*.hdr", "**/*.glb", "**/*.gltf", "**/*.bin"]
 
 [tool.ruff]

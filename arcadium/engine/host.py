@@ -136,9 +136,10 @@ class Gfx:
         """The HDR frame at window size, or for 3D (``msaa`` above 1) at the size the graphics quality allows."""
         return self.host.frame(msaa)
 
-    def begin_ui(self):
+    def begin_ui(self, family: str = ""):
         """Start the canvas on the final image in UI pixels (end it with ``canvas.end()``)."""
         self.canvas.begin(self.screen, self.size, linear=False, scale=self.ui_scale)
+        self.canvas.family = family
         return self.canvas
 
     @property

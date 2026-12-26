@@ -1,7 +1,7 @@
 """Signed-distance-field fonts for the engine.
 
-The atlases are built from Arcadium's own typeface by ``tools/build_sdf_fonts.py``
-(one per weight, 56 px per em, 8 px of distance each side). Text drawn from
+The atlases are built from Arcadium's own typeface, and for the interface from Inter,
+by ``tools/build_sdf_fonts.py`` (one per weight, 56 px per em, 8 px of distance each side). Text drawn from
 them stays sharp at any size and can take outlines, glows and shadows.
 """
 
@@ -16,6 +16,7 @@ import numpy as np
 
 DATA = Path(__file__).resolve().parent / "data" / "fonts"
 WEIGHTS = ("regular", "medium", "semibold", "bold")
+UI = tuple("ui-" + w for w in (*WEIGHTS, "display"))          # the interface's own family, cut from Inter
 
 
 class Glyph:
@@ -26,9 +27,11 @@ class FontData:
     """Metrics, glyph boxes and kerning for one weight (no GPU objects)."""
 
     def __init__(self, weight: str = "regular"):
-        meta = json.loads((DATA / f"sans-{weight}.json").read_text(encoding="utf-8"))
+        ours = not weight.startswith("ui-")
+        weight = f"sans-{weight}" if ours else weight
+        meta = json.loads((DATA / f"{weight}.json").read_text(encoding="utf-8"))
         self.weight = weight
-        self.image_path = DATA / f"sans-{weight}.png"
+        self.image_path = DATA / f"{weight}.png"
         self.base = meta["base"]
         self.spread = meta["spread"]
         self.upm = meta["upm"]
@@ -39,7 +42,7 @@ class FontData:
         aw, ah = meta["atlas"]
         self.kern = dict(meta["kern"])
         for ch in meta["glyphs"]:                    # figures are all as wide as each other, so a narrow 1 stands apart from what is not a figure
-            if not ch.isdigit():
+            if ours and not ch.isdigit():
                 self.kern.setdefault("1" + ch, -110)
         self.glyphs: dict[str, Glyph] = {}
         for ch, g in meta["glyphs"].items():
@@ -124,4 +127,4 @@ class FontData:
 
 @lru_cache(maxsize=8)
 def font_data(weight: str = "regular") -> FontData:
-    return FontData(weight if weight in WEIGHTS else "regular")
+    return FontData(weight if weight in WEIGHTS or weight in UI else "regular")

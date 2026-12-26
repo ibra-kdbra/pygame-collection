@@ -7,10 +7,15 @@ where it came from and its licence. Only two kinds of asset are allowed:
   below even though CC0 does not require it;
 - **our own work**, made in code (see `arcadium/engine/procedural.py`) or by hand.
 
+One thing outside this folder is not ours: the interface's letters (`arcadium/engine/data/fonts/ui-*`), cut from
+[Inter](https://github.com/rsms/inter) by The Inter Project Authors, under the SIL Open Font License 1.1
+(`ui-LICENSE.txt` beside them).
+
 Nothing that needs a paid licence is used.
 
 | File | Source | Author | Licence |
 |---|---|---|---|
+| `launcher/*.jpg` | Modelled and rendered in Blender (`tools/launcher_art.py`, `tools/launcher_pack.py`) | Arcadium | Our own work |
 | `covers/neon_highway.jpg` | Rendered by Arcadium's engine from Neon Highway itself (`python tools/neon_highway_shots.py --cover`) | Arcadium | Our own work |
 | `covers/hyperdrive.jpg` | Rendered by Arcadium's engine from Hyperdrive itself (`python tools/hyperdrive_shots.py --cover`) | Arcadium | Our own work |
 | `covers/dune_runner.jpg` | Rendered by Arcadium's engine from Dune Runner itself (`python tools/dune_runner_shots.py --cover`) | Arcadium | Our own work |

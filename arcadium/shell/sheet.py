@@ -1,26 +1,25 @@
-"""Sheets: engine overlays (menus, dialogs, results) over whatever is on screen: enamel boards let down on two rods.
+"""Sheets: engine overlays (menus, dialogs, results) over whatever is on screen: one dark, quiet panel.
 
-In the launcher the room stays alive behind the board. Over a game the picture beneath is blurred and dimmed: while the
-board comes down the game keeps drawing and is blurred live; once it hangs still the blurred picture is kept and nothing
+In the launcher the picture stays alive behind the panel. Over a game the picture beneath is blurred and dimmed: while the
+panel comes in the game keeps drawing and is blurred live; once it stands still the blurred picture is kept and nothing
 underneath is drawn any more, so an open menu costs almost nothing. Resizing the window refreshes the blurred picture.
 """
 
 from __future__ import annotations
 
-from ..core.tween import clamp, out_back, out_cubic
+from ..core.tween import clamp, out_cubic
 from ..engine.host import EngineScene
 from . import kit
-from .brand import CREAM, EMBER, HEAD, SUN
+from .brand import DIM, FONT, PANEL
 
 SHADE = (6, 7, 11, 95)
-FRAME = 16.0                                         # how wide a board's frame is
 
 
 class Sheet(EngineScene):
     overlay = True
     role = ""               # "pause", "results", "help", "confirm", "settings", "daily", "profile"
-    radius = 34.0
-    beside = False          # in the launcher: on the right, so the arch stays in view
+    radius = 32.0
+    beside = False          # in the launcher: on the right, so the picture stays in view
 
     def __init__(self, app):
         super().__init__(app)
@@ -86,14 +85,14 @@ class Sheet(EngineScene):
         x = W - pw - 56 if self.beside and not self.blur and W - pw > 800 else (W - pw) / 2
         y = (H - ph) / 2
         if not self.app.settings["reduced_motion"]:
-            y -= (1 - out_back(k)) * (y + ph + 40)       # let down from above, a little too far, and back
+            y += (1 - k) * 28
         return (x, y, pw, ph)
 
     # ------------------------------------------------------------------ drawing
     def draw_gpu(self, gfx) -> None:
         self._draw_backdrop(gfx)
         W, H = gfx.ui_size
-        c = gfx.begin_ui()
+        c = gfx.begin_ui(FONT)
         self.prepare(c)
         a = clamp(self.appear)
         x, y, w, h = self.panel_rect(W, H)
@@ -105,14 +104,8 @@ class Sheet(EngineScene):
         """Measure text before the panel is sized (called every frame, before ``panel_size``)."""
 
     def draw_panel(self, c, x, y, w, h, a) -> None:
-        f = FRAME
-        for k in (0.18, 0.82):
-            c.rect(x + w * k - 7, -40, 14, max(0.0, y - f + 44), kit.alpha(SUN, a))
-            c.rect(x + w * k + 3, -40, 4, max(0.0, y - f + 44), kit.alpha(EMBER, 0.5 * a))
-        c.shadow(x - f, y - f, w + f * 2, h + f * 2, radius=self.radius + f, blur=50, color=(20, 6, 20, int(130 * a)), offset=(0, 22))
-        c.rect(x - f, y - f + 6, w + f * 2, h + f * 2, kit.alpha(EMBER, a), radius=self.radius + f)
-        c.rect(x - f, y - f, w + f * 2, h + f * 2, kit.alpha(SUN, a), radius=self.radius + f)
-        c.rect(x, y, w, h, kit.alpha(CREAM, a), radius=self.radius)
+        c.shadow(x, y, w, h, radius=self.radius, blur=70, color=(0, 0, 0, int(150 * a)), offset=(0, 24))
+        c.rect(x, y, w, h, (*PANEL, int(246 * a)), radius=self.radius, border=1.5, border_color=(255, 255, 255, int(28 * a)))
 
     def draw_content(self, c, gfx, x, y, w, h, a) -> None:
         if self.form is not None:
@@ -149,9 +142,9 @@ class Sheet(EngineScene):
 
 
 # ---------------------------------------------------------------------------- text helpers
-def eyebrow(c, text: str, x: float, y: float, a: float, color=HEAD, align: str = "left") -> None:
+def eyebrow(c, text: str, x: float, y: float, a: float, color=DIM, align: str = "left") -> None:
     """A small heading above a title or section."""
-    c.text(text, x, y, 22, kit.alpha(color, a), weight="bold", align=align, anchor="middle")
+    c.text(text, x, y, 22, kit.alpha(color, a), weight="medium", align=align, anchor="middle")
 
 
 def paragraph(c, text: str, x: float, y: float, width: float, size: float, color, a: float, lines: int = 8,

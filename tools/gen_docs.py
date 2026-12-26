@@ -80,7 +80,7 @@ def render_media(games) -> None:
     app = App(headless=True, audio=False, engine=True, storage=Storage(memory=True), window_size=(1920, 1080))
     home = ShellHome(app)
     app.push(home, fade=False)
-    while not (home.room and home.room.stage):       # the toys are made on other threads
+    while not (home.tiles and home.pictures.lit):    # the pictures are read on other threads
         app.step(1)
     app.step(120)
     img = app.engine.read()

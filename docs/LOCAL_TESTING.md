@@ -147,30 +147,29 @@ Give every result a test id (A1, B4, ...) so findings can be matched up.
 
 ### 4.2 Launcher (B)
 
-- **B1** The chosen game's toy jumps from its shelf into the arch and plays there. The wall changes colour softly, and its empty place stays lit and framed.
+- **B1** Choosing a game fills the screen with its picture and switches on its light: the flame in Lantern Maze catches and flickers, the sun comes out in Marble Garden, the neon in Hex Pulse stutters on. The last one goes out softly, never with a hard cut.
 - **B2** Keyboard:
-  - arrows walk the shelves; Page Up and Page Down change shelf;
-  - Up from the top shelf reaches the signs, Down from the bottom one reaches Play, mode, How to play and Favourite;
-  - Enter plays; Esc steps back and then asks to quit.
+  - Left and Right move along the row; Page Up and Page Down go to the next kind of game;
+  - Up reaches Play, mode, How to play and Favourite, and then Menu;
+  - Enter plays; Esc steps back and then opens the menu.
 - **B3** Mouse:
-  - passing over a toy only lights its name; a click chooses it, and a second click plays it;
-  - the arch, Play and every sign respond.
+  - passing over a tile only lights it; a click chooses it, and a second click plays it; the wheel moves along the row;
+  - Play, the buttons beside it and Menu respond.
 - **B4** Gamepad:
-  - d-pad or stick moves; A plays; B goes back; LB and RB change shelf;
-  - Y changes mode, X favourites, right stick opens How to play, left stick the trophies, View today's game, Start the settings;
-  - every hint on the screen shows the gamepad's buttons.
-- **B5** Type `sky`. The shelves go dark but for the games found, and the first is chosen. Arrows move between them, Backspace edits, Esc clears, Enter plays.
-- **B6** F6 favourites a game: a heart shows at its place. Tab changes mode. F1 opens How to play, F2 the settings, F4 the trophies, F5 today's game.
+  - d-pad or stick moves; A plays; B goes back; LB and RB go to the next kind;
+  - Y changes mode, X favourites, right stick opens How to play, left stick the trophies, View today's game, Start the menu.
+- **B5** Type `sky`. The row shows only the games found, and the first is chosen. Arrows move between them, Backspace edits, Esc clears, Enter plays.
+- **B6** F6 favourites a game: a heart shows on its tile. Tab changes mode. F1 opens How to play, F2 the settings, F4 the trophies, F5 today's game.
 - **B7** After playing and coming back, the launcher is at that game, and its best score and trophies are updated.
-- **B8** Play: the toy hops, the name lights up on a sign and the game opens after about a second. Enter again opens it at once; Esc calls it off.
-- **B9** The second start is quicker than the first, and the room looks the same.
+- **B8** Play: the light flares, the picture comes closer and the game opens in under a second. Enter again opens it at once; Esc calls it off.
+- **B9** Hold Right: the row runs along without a hitch, and the picture settles when you let go.
 - **B10** At other window shapes (very wide, or nearly square) nothing overlaps or runs off screen. Compare with `launcher_4x3.jpg` and `launcher_ultrawide.jpg`.
 
 ### 4.3a Engine screens (S)
 
 Compare each with its `docs/media/engine/screen_*.jpg`.
 
-- **S1** Intro: the mark and the name, and a row of bulbs that fills while the toys are set out. Any key goes on.
+- **S1** Intro: the light in the mark comes on, with the name and a thin line that fills while the pictures are made ready. Any key goes on.
 - **S2** Pause (Esc or P in a game):
   - the game blurs behind the panel;
   - Resume, Restart, How to play, Settings and Quit to menu all work;

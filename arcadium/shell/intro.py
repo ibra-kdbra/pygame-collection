@@ -1,38 +1,33 @@
 """The intro and the notifications, drawn by the engine.
 
-The intro: the mark, the name with its bulbs lit one after the other as the toys are set out, then the launcher (any key skips
-it). Notifications are the small signs that drop in at the top of the screen, and trophies that rise from the bottom.
+The intro: the light in the mark comes on, the name beside it, then the launcher (any key skips it). Notifications are the small
+pills that drop in at the top of the screen, and trophies that rise from the bottom.
 """
 
 from __future__ import annotations
 
-from ..core.tween import clamp, out_back, out_cubic
+from ..core.tween import clamp, out_cubic
 from ..engine.host import EngineScene
 from . import kit
-from .brand import CREAM, DIM, HEAD, SUN, TEXT, draw_mark, draw_word, word_width
-
-GROUND = (124, 24, 66)                               # the room's wall, before it is there
+from .brand import DIM, FONT, LAMP, PANEL, TEXT, draw_mark
+from .lights import strength
 
 
 def draw_title(gfx, t: float, got: float, calm: bool = False) -> None:
-    """The mark and the name, and a row of bulbs that says how far the room is: ``got``, 0 to 1."""
+    """The mark with its light coming on, the name, and a line that says how far the launcher is: ``got``, 0 to 1."""
     W, H = gfx.ui_size
-    c = gfx.begin_ui()
-    c.rect(0, 0, W, H, GROUND)
-    k = 1.0 if calm else clamp(t / 0.4)
-    size = 300 * (0.7 + 0.3 * out_back(k))
-    draw_mark(c, W / 2 - size * 0.39, 500 - size, size, kit.alpha(CREAM, out_cubic(k)), kit.alpha((255, 150, 30), out_cubic(k)))
-    k = 1.0 if calm else clamp((t - 0.2) / 0.4)
-    if k > 0:
-        draw_word(c, W / 2 - word_width(120) / 2, 700 + (1 - out_cubic(k)) * 40, 120, kit.alpha(CREAM, out_cubic(k)), (255, 122, 20), lit=0.0 if calm else t)
-    n = 24
-    for i in range(n):
-        on = got * n > i
-        x = W / 2 + (i - (n - 1) / 2) * 30
-        if on:
-            c.glow(x, 820, 26, (255, 190, 90, 90))
-        c.circle(x, 820, 8, (255, 214, 130) if on else (84, 14, 46))
-    c.text("Setting out the toys", W / 2, 884, 26, (*CREAM, 235), weight="semibold", align="center")
+    c = gfx.begin_ui(FONT)
+    c.rect(0, 0, W, H, (8, 9, 12))
+    k = 1.0 if calm else out_cubic(clamp(t / 0.5))
+    on = 1.0 if calm else min(1.0, strength("flame", t - 0.25))
+    wide = c.measure("Arcadium", 124, "display", -2.2)
+    x, y = W / 2 - (wide + 150) / 2, H / 2 - 66
+    c.glow(x + 45, y + 48, 150, (*LAMP, round(46 * on)))
+    draw_mark(c, x, y, 116, kit.alpha(TEXT, k), kit.mix((60, 56, 54), LAMP, on))
+    c.text("Arcadium", x + 126, y + 104, 124, kit.alpha(TEXT, k), weight="display", tracking=-2.2)
+    if got < 1:
+        c.rect(W / 2 - 120, H / 2 + 150, 240, 4, (255, 255, 255, 40), radius=2)
+        c.rect(W / 2 - 120, H / 2 + 150, max(4.0, 240 * got), 4, LAMP, radius=2)
     c.end()
 
 
@@ -62,12 +57,12 @@ class IntroScene(EngineScene):
         if self.time > 0.5 and self.input.any_pressed():
             self.input.consume()
             self.finish()
-        elif self.time > 2.0 and self.got >= 1:
+        elif self.time > 1.6 and self.got >= 1:
             self.finish()
 
     def draw_gpu(self, gfx):
         home = self.app.stack[0]
-        self.got = home.prepare(gfx) if hasattr(home, "prepare") else 1.0       # the room is set out behind it
+        self.got = home.prepare(gfx) if hasattr(home, "prepare") else 1.0       # the pictures are made ready behind it
         draw_title(gfx, self.time, self.got, self.app.settings["reduced_motion"])
 
 
@@ -77,7 +72,7 @@ def draw_toasts(gfx, toasts, corner: bool = False, low: float = 40.0) -> None:
     if not toasts.items:
         return
     W, H = gfx.ui_size
-    c = gfx.begin_ui()
+    c = gfx.begin_ui(FONT)
     y_top, y_low = 34.0, H - low
     for txt, color, icon, _left, _total, a, label in toasts.items:
         h = 86.0 if label else 62.0
@@ -92,13 +87,13 @@ def draw_toasts(gfx, toasts, corner: bool = False, low: float = 40.0) -> None:
             y = y_top - (1 - a) * 36
             y_top += h + 12
         c.shadow(x, y, w, h, radius=h / 2, blur=30, color=(0, 0, 0, int(120 * a)), offset=(0, 10))
-        c.rect(x, y, w, h, kit.alpha(CREAM, a), radius=h / 2, border=4, border_color=kit.alpha(SUN, a))
+        c.rect(x, y, w, h, (*PANEL, int(246 * a)), radius=h / 2, border=1.5, border_color=(255, 255, 255, int(40 * a)))
         tx = x + 30
         if icon:
-            gfx.icons.draw(c, icon, tx + 14, y + h / 2, 32 if label else 28, kit.alpha(HEAD, a))
+            gfx.icons.draw(c, icon, tx + 14, y + h / 2, 32 if label else 28, kit.alpha(LAMP, a))
             tx += 44
         if label:
-            c.text(label.capitalize(), tx, y + 30, 18, kit.alpha(HEAD, a), weight="semibold",
+            c.text(label.capitalize(), tx, y + 30, 18, kit.alpha(DIM, a), weight="semibold",
                    anchor="middle")
             c.text(txt, tx, y + 58, 24, kit.alpha(TEXT, a), anchor="middle")
         else:

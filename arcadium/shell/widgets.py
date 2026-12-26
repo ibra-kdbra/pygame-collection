@@ -11,19 +11,17 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from . import kit
-from .brand import CREAM, DIM, EMBER, FAINT, SUN, TEXT
+from .brand import DIM, INK, LAMP, TEXT
 from .kit import damp
 
 ROW_H = 68.0
 VALUE = 104.0                                        # room at the end of a line for what it is set to
 
 
-def bead(c, x: float, y: float, r: float, colour, a: float) -> None:
-    """A glass bead: the thing you move."""
-    c.shadow(x - r, y - r, r * 2, r * 2, radius=r, blur=10, color=(60, 30, 0, int(120 * a)), offset=(3, 6))
-    c.circle(x, y, r, kit.alpha(kit.mix(colour, (90, 30, 0), 0.22), a))
-    c.circle(x - r * 0.06, y - r * 0.1, r * 0.88, kit.alpha(colour, a))
-    c.glow(x - r * 0.3, y - r * 0.38, r * 0.55, (255, 255, 255, int(190 * a)))
+def knob(c, x: float, y: float, r: float, a: float) -> None:
+    """The thing you move."""
+    c.shadow(x - r, y - r, r * 2, r * 2, radius=r, blur=10, color=(0, 0, 0, int(110 * a)), offset=(0, 3))
+    c.circle(x, y, r, (255, 255, 255, int(255 * a)))
 
 
 class Widget:
@@ -62,7 +60,7 @@ class Widget:
         f = self.focus_k if show_focus else 0.0
         k = max(self.hover_k, f)
         if k > 0.01:
-            c.rect(x, y + 3, self.w, self.h - 6, (*SUN, int(36 * k * a)), radius=16, border=3, border_color=(*SUN, int(255 * k * a)))
+            c.rect(x, y + 3, self.w, self.h - 6, (255, 255, 255, int(20 * k * a)), radius=16, border=2.5, border_color=(255, 255, 255, int(255 * f * a)))
 
 
 class Button(Widget):
@@ -77,8 +75,9 @@ class Button(Widget):
         if self.action is not None and self.enabled:
             self.action()
 
-    LOOKS = {                                        # its face, its shaded side and its words
-        "primary": (SUN, EMBER, TEXT), "secondary": ((240, 224, 192), (196, 174, 136), TEXT), "danger": ((206, 58, 44), (138, 30, 24), (255, 255, 255)),
+    LOOKS = {                                        # its face, its face when meant, and its words
+        "primary": ((255, 255, 255), (255, 255, 255), INK), "secondary": ((255, 255, 255, 26), (255, 255, 255, 58), TEXT),
+        "danger": ((214, 62, 52, 235), (236, 82, 70), (255, 255, 255)), "ghost": ((255, 255, 255, 0), (255, 255, 255, 26), TEXT),
     }
 
     def draw(self, c, icons, ox, oy, a, show_focus):
@@ -87,27 +86,42 @@ class Button(Widget):
         if not self.enabled:
             a *= 0.45
         k = max(f, self.hover_k)
-        r = min(24.0, self.h * 0.32)
-        if self.style == "ghost":
-            ink = TEXT if k > 0.3 else DIM
-        else:
-            face, side, ink = self.LOOKS[self.style]
-            c.rect(x, y + 7, self.w, self.h - 7, kit.alpha(side, a), radius=r)
-            y -= 2 * k
-            c.rect(x, y, self.w, self.h - 7, kit.alpha(kit.mix(face, (255, 255, 255), 0.16 * k), a), radius=r)
+        r = self.h / 2
+        face, meant, ink = self.LOOKS[self.style]
+        both = [(*v, 255)[:4] for v in (face, meant)]
+        grow = 3 * k if self.style == "primary" else 0.0
+        c.rect(x - grow, y - grow, self.w + 2 * grow, self.h + 2 * grow, kit.alpha(kit.mix(both[0], both[1], k), a), radius=r + grow)
         if f > 0.01:
-            kit.focus_ring(c, x, y, self.w, self.h + 2 * k, r, f * a, TEXT)
+            kit.focus_ring(c, x - grow, y - grow, self.w + 2 * grow, self.h + 2 * grow, r + grow, f * a, (255, 255, 255))
         ink = kit.alpha(ink, a)
         size = self.size
-        tw = c.measure(self.label, size, "bold") if self.label else 0
+        tw = c.measure(self.label, size, "semibold") if self.label else 0
         iw = size * 1.0 if self.icon else 0
         gap = size * 0.45 if (self.icon and self.label) else 0
         sx = x + self.w / 2 - (tw + iw + gap) / 2
-        cy = y + (self.h - 7) / 2
+        cy = y + self.h / 2
         if self.icon:
             icons.draw(c, self.icon, sx + iw / 2, cy, iw, ink)
         if self.label:
-            c.text(self.label, sx + iw + gap, cy, size, ink, weight="bold", anchor="middle")
+            c.text(self.label, sx + iw + gap, cy, size, ink, weight="semibold", anchor="middle")
+
+
+class Line(Button):
+    """A line of a menu: what it opens, and on the right what there is to say about it."""
+
+    def __init__(self, x, y, w, label: str, action: Callable, note: str = "", h: float = 84.0):
+        super().__init__(x, y, w, h, label, action)
+        self.note = note
+
+    def draw(self, c, icons, ox, oy, a, show_focus):
+        x, y = ox + self.x, oy + self.y
+        f = float(show_focus and self.focus_k > 0.5)             # words can not be read half way
+        c.rect(x, y + 3, self.w, self.h - 6, (255, 255, 255, int((26 * self.hover_k * (1 - f) + 255 * f) * a)), radius=20)
+        ink, soft = kit.mix(TEXT, INK, f), kit.mix(DIM, (84, 87, 98), f)
+        c.text(self.label, x + 28, y + self.h / 2, 32, kit.alpha(ink, a), weight="medium", anchor="middle")
+        room = self.w - 90 - c.measure(self.label, 32, "medium")
+        c.text(self.note, x + self.w - 28, y + self.h / 2, kit.fit_text(c, self.note, room, 23, "regular", 16),
+               kit.alpha(soft, a), align="right", anchor="middle")
 
 
 class Switch(Widget):
@@ -133,17 +147,15 @@ class Switch(Widget):
         self._row(c, x, y, a, show_focus)
         cy = y + self.h / 2
         if self.note:
-            c.text(self.label, x + 24, cy - 11, 27, kit.alpha(TEXT, a), weight="semibold", anchor="middle")
-            c.text(self.note, x + 24, cy + 19, 18, kit.alpha(FAINT, a), anchor="middle")
+            c.text(self.label, x + 24, cy - 11, 27, kit.alpha(TEXT, a), weight="medium", anchor="middle")
+            c.text(self.note, x + 24, cy + 19, 18, kit.alpha(DIM, a), anchor="middle")
         else:
-            c.text(self.label, x + 24, cy, 27, kit.alpha(TEXT, a), weight="semibold", anchor="middle")
-        sw, sh = 88.0, 42.0
+            c.text(self.label, x + 24, cy, 27, kit.alpha(TEXT, a), weight="medium", anchor="middle")
+        sw, sh = 76.0, 42.0
         sx = x + self.w - VALUE - sw
-        on = kit.mix((184, 170, 176), SUN, self.knob)
-        c.rect(sx, cy - sh / 2 + 3, sw, sh, kit.alpha(kit.mix(on, (0, 0, 0), 0.35), a), radius=sh / 2)
-        c.rect(sx, cy - sh / 2, sw, sh, kit.alpha(on, a), radius=sh / 2)
-        bead(c, sx + sh / 2 + (sw - sh) * self.knob, cy, 17, (255, 252, 244), a)
-        c.text("On" if self.value else "Off", x + self.w - VALUE + 22, cy, 24, kit.alpha(DIM, a), weight="semibold", anchor="middle")
+        c.rect(sx, cy - sh / 2, sw, sh, kit.alpha(kit.mix((82, 85, 98, 255), (*LAMP, 255), self.knob), a), radius=sh / 2)
+        knob(c, sx + sh / 2 + (sw - sh) * self.knob, cy, 16, a)
+        c.text("On" if self.value else "Off", x + self.w - VALUE + 22, cy, 24, kit.alpha(DIM, a), weight="medium", anchor="middle")
 
 
 class Slider(Widget):
@@ -180,20 +192,18 @@ class Slider(Widget):
         x, y = ox + self.x, oy + self.y
         self._row(c, x, y, a, show_focus)
         cy = y + self.h / 2
-        c.text(self.label, x + 24, cy, 27, kit.alpha(TEXT, a), weight="semibold", anchor="middle")
+        c.text(self.label, x + 24, cy, 27, kit.alpha(TEXT, a), weight="medium", anchor="middle")
         self.abs = (x, y, self.w, self.h)
         t0, t1 = self._track()
-        c.rect(t0 - 15, cy - 14, t1 - t0 + 30, 30, kit.alpha((116, 76, 10), a), radius=15)        # a brass channel
-        c.rect(t0 - 15, cy - 15, t1 - t0 + 30, 30, kit.alpha((214, 164, 62), a), radius=15)
-        c.rect(t0 - 9, cy - 9, t1 - t0 + 18, 18, kit.alpha(kit.mix(CREAM, (90, 60, 20), 0.18), a), radius=9)
+        c.rect(t0, cy - 4, t1 - t0, 8, (255, 255, 255, int(52 * a)), radius=4)
         kx = t0 + (t1 - t0) * self.value
-        c.rect(t0 - 9, cy - 9, kx - t0 + 18, 18, kit.alpha(SUN, a), radius=9)
+        c.rect(t0, cy - 4, max(8.0, kx - t0), 8, kit.alpha(LAMP, a), radius=4)
         if self.step >= 0.2:
             for i in range(round(1 / self.step) + 1):
-                c.circle(t0 + (t1 - t0) * i * self.step, cy + 25, 3.5, kit.alpha((176, 126, 30), a))
+                c.circle(t0 + (t1 - t0) * i * self.step, cy + 20, 2.5, (255, 255, 255, int(110 * a)))
         k = max(self.hover_k, self.focus_k if show_focus else 0.0, 1.0 if self.dragging else 0.0)
-        bead(c, kx, cy, 17 + 2 * k, (255, 150, 30), a)
-        c.text(self.fmt(self.value), x + self.w - VALUE + 22, cy, 24, kit.alpha(DIM, a), weight="semibold", anchor="middle")
+        knob(c, kx, cy, 13 + 3 * k, a)
+        c.text(self.fmt(self.value), x + self.w - VALUE + 22, cy, 24, kit.alpha(DIM, a), weight="medium", anchor="middle")
 
 
 class Form:

@@ -8,7 +8,7 @@ import random
 from ..core.tween import clamp, out_cubic
 from ..gfx import theme
 from . import kit
-from .brand import DIM, FAINT, HEAD, SUN, TEXT
+from .brand import DIM, FAINT, INK, LAMP, TEXT
 from .sheet import Sheet, eyebrow, paragraph
 from .widgets import Button, Form
 
@@ -58,7 +58,7 @@ class PauseSheet(Sheet):
         return (self.W, self.height)
 
     def draw_content(self, c, gfx, x, y, w, h, a):
-        c.text("Paused", x + w / 2, y + 84, 46, kit.alpha(TEXT, a), weight="bold", align="center")
+        c.text("Paused", x + w / 2, y + 84, 46, kit.alpha(TEXT, a), weight="semibold", align="center")
         c.text(self.game.info.title, x + w / 2, y + 124, 22, kit.alpha(FAINT, a), align="center")
         super().draw_content(c, gfx, x, y, w, h, a)
 
@@ -144,7 +144,7 @@ class ResultsSheet(Sheet):
     def _burst(self):
         if self.app.settings["reduced_motion"]:
             return
-        colors = [SUN, theme.AMBER, TEXT, theme.PINK, theme.CYAN]
+        colors = [LAMP, theme.AMBER, TEXT, theme.PINK, theme.CYAN]
         n = int(70 * max(0.25, float(self.app.settings["particles"])))
         for side in (-1, 1):
             for _ in range(n // 2):
@@ -162,12 +162,12 @@ class ResultsSheet(Sheet):
         cx = x + w / 2
         yy = y + 66
         if self.daily is not None:
-            eyebrow(c, f"Today's game, {self.info.title}", cx, yy, a, HEAD, align="center")
+            eyebrow(c, f"Today's game, {self.info.title}", cx, yy, a, LAMP, align="center")
         else:
             eyebrow(c, self.info.title, cx, yy, a, align="center")
         yy += 66
-        size = kit.fit_text(c, self.title, w - 120, 52, "bold", 30)
-        c.text(self.title, cx, yy, size, kit.alpha(TEXT, a), weight="bold", align="center")
+        size = kit.fit_text(c, self.title, w - 120, 52, "semibold", 30)
+        c.text(self.title, cx, yy, size, kit.alpha(TEXT, a), weight="semibold", align="center")
         yy += 22
         if self.subtitle:
             line = kit.wrap(c, self.subtitle, w - 140, 22, lines=1)
@@ -182,13 +182,13 @@ class ResultsSheet(Sheet):
             label = self.info.fmt(shown if self.count_t < 1.2 else self.score, self.mode)
         else:
             label = str(self.score)
-        ssize = kit.fit_text(c, label, bw - 60, 78, "bold", 30)
-        c.text(label, cx, by + 120, ssize, kit.alpha(TEXT, a), weight="bold", align="center")
+        ssize = kit.fit_text(c, label, bw - 60, 78, "semibold", 30)
+        c.text(label, cx, by + 120, ssize, kit.alpha(TEXT, a), weight="semibold", align="center")
         foot = by + bh - 32
         if self.new_best and self.celebrated:
-            tw = c.measure("New best", 20, "bold") + 36
-            c.rect(cx - tw / 2, foot - 17, tw, 34, kit.alpha(SUN, a), radius=17)
-            c.text("New best", cx, foot, 20, kit.alpha(TEXT, a), weight="bold", align="center", anchor="middle")
+            tw = c.measure("New best", 20, "semibold") + 36
+            c.rect(cx - tw / 2, foot - 17, tw, 34, kit.alpha(LAMP, a), radius=17)
+            c.text("New best", cx, foot, 20, kit.alpha(INK, a), weight="semibold", align="center", anchor="middle")
         elif self.daily is not None and self.daily_best is not None:
             c.text(f"Today's best  {self.info.fmt(self.daily_best, self.mode)}", cx, foot, 21, kit.alpha(FAINT, a),
                    align="center", anchor="middle")
@@ -203,7 +203,7 @@ class ResultsSheet(Sheet):
                 line = f"{len(self.trophies)} trophies unlocked: " + ", ".join(t for t, _ in self.trophies[:3])
             line = kit.wrap(c, line, w - 180, 22, lines=1)[0]
             tw = c.measure(line, 22) + 40
-            gfx.icons.draw(c, "trophy", cx - tw / 2 + 12, yy + 12, 26, kit.alpha(HEAD, a))
+            gfx.icons.draw(c, "trophy", cx - tw / 2 + 12, yy + 12, 26, kit.alpha(LAMP, a))
             c.text(line, cx - tw / 2 + 40, yy + 12, 22, kit.alpha(DIM, a), anchor="middle")
             yy += 52
         if self.stats:
@@ -275,8 +275,8 @@ class HelpSheet(Sheet):
         lines = self._measure(c)
         cx = x + w / 2
         eyebrow(c, "How to play", x + 80, y + 62, a)
-        size = kit.fit_text(c, self.info.title, w - 160, 46, "bold", 28)
-        c.text(self.info.title, x + 80, y + 128, size, kit.alpha(TEXT, a), weight="bold")
+        size = kit.fit_text(c, self.info.title, w - 160, 46, "semibold", 28)
+        c.text(self.info.title, x + 80, y + 128, size, kit.alpha(TEXT, a), weight="semibold")
         yy = y + 160
         step = 23 * 1.45
         for i, line in enumerate(lines):
@@ -329,7 +329,7 @@ class ConfirmSheet(Sheet):
 
     def draw_content(self, c, gfx, x, y, w, h, a):
         cx = x + w / 2
-        size = kit.fit_text(c, self.title, w - 100, 36, "bold", 24)
-        c.text(self.title, cx, y + 84, size, kit.alpha(TEXT, a), weight="bold", align="center")
+        size = kit.fit_text(c, self.title, w - 100, 36, "semibold", 24)
+        c.text(self.title, cx, y + 84, size, kit.alpha(TEXT, a), weight="semibold", align="center")
         paragraph(c, self.message, x + 64, y + 108, w - 128, 22, DIM, a, lines=3, align="center")
         super().draw_content(c, gfx, x, y, w, h, a)

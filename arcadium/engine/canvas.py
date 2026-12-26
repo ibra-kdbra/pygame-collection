@@ -203,6 +203,7 @@ class Canvas:
         self.scale = 1.0
         self.offset = (0.0, 0.0)
         self.linear = False
+        self.family = ""                             # put before a weight's name; the interface sets it to "ui-"
         self.size = (1, 1)
         self.draw_calls = 0
 
@@ -215,7 +216,7 @@ class Canvas:
         """Start drawing into ``fbo`` of ``size`` pixels; ``scale`` multiplies every coordinate."""
         self.fbo = fbo
         self.size = (int(size[0]), int(size[1]))
-        self.linear = linear
+        self.linear, self.family = linear, ""
         self.scale, self.offset = float(scale), (0.0, 0.0)
         self.draw_calls = 0
         fbo.use()
@@ -422,7 +423,7 @@ class Canvas:
         return tex
 
     def measure(self, text: str, size: float, weight: str = "regular", tracking: float = 0.0) -> float:
-        return font_data(weight).measure(str(text), size, tracking)
+        return font_data(self.family + weight).measure(str(text), size, tracking)
 
     def text(self, text, x, y, size=24.0, color=(238, 238, 242), weight="regular", align="left",
              anchor="baseline", tracking=0.0, outline=0.0, outline_color=(0, 0, 0), shadow=None,
@@ -434,6 +435,7 @@ class Canvas:
         (dx, dy, blur, colour).
         """
         text = str(text)
+        weight = self.family + weight
         fd = font_data(weight)
         self._use_texture(self.font_texture(weight))
         width = fd.measure(text, size, tracking)

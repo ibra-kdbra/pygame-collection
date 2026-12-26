@@ -1,101 +1,76 @@
-"""The launcher: a toy room. Every game is a toy on the shelves with its name under it; the chosen one jumps into the arch and
-plays, and the whole room takes on its colour.
+"""The launcher: the chosen game's picture fills the screen, and choosing a game switches on the light that belongs to it.
 
-Everything can be reached with the arrows or a gamepad alone: up from the shelves are the signs, down from them the row of Play.
-Letters find a game by its name, so the shortcuts are on the keys that write nothing (``KEYS``). The mouse chooses with one click
-and plays with another.
+On top of it is little: the name, Play, one row of games and one menu. Everything can be reached with the arrows or a gamepad
+alone: up from the row are Play and what stands beside it, then the menu. Letters find a game by its name, so the shortcuts are
+on the keys that write nothing (``KEYS``). The mouse chooses with one click and plays with another.
 """
 
 from __future__ import annotations
-
-import math
 
 import pygame
 
 from ..config import IS_WEB
 from ..core.input import PAD_BACK, PAD_LB, PAD_LS, PAD_RB, PAD_RS, PAD_START, PAD_X, PAD_Y
+from ..engine.atlas import Atlas
 from ..engine.host import EngineScene
 from ..games.base import GameInfo, discover
 from ..gfx import theme
 from . import kit
-from . import stage3d as st
-from .brand import CREAM, SUN, draw_word
-from .brand import TEXT as INK
+from .brand import DIM, FONT, INK, LAMP, TEXT, draw_mark
 from .kit import damp
-from .room3d import ToyRoom
-from .toys3d import ease
+from .lights import FOLDER, LIGHTS, Pictures, ease, light_of, strength
 
-SHELF = {"hyperdrive": "action", "neon_highway": "action", "skyline_stack": "arcade", "block_roll": "puzzle", "marble_tilt": "puzzle", "lantern_maze": "puzzle"}
-SIGNS, STAGE = ("daily", "trophies", "settings", "quit"), ("play", "mode", "help", "fav")
+KIND = {"hyperdrive": "action", "neon_highway": "action", "skyline_stack": "arcade", "block_roll": "puzzle", "marble_tilt": "puzzle", "lantern_maze": "puzzle"}
+FIRST = "lantern_maze"                               # what is chosen before anything was played
 KEYS = {                                             # what: keyboard key, its cap, gamepad button, its cap
-    "play": (None, "Enter", None, "A"), "quit": (None, "Esc", None, "B"),
-    "help": (pygame.K_F1, "F1", PAD_RS, "RS"), "settings": (pygame.K_F2, "F2", PAD_START, "Start"),
+    "menu": (None, "Esc", PAD_START, "Start"),
+    "help": (pygame.K_F1, "F1", PAD_RS, "RS"), "settings": (pygame.K_F2, "F2", None, ""),
     "trophies": (pygame.K_F4, "F4", PAD_LS, "LS"), "daily": (pygame.K_F5, "F5", PAD_BACK, "View"),
     "fav": (pygame.K_F6, "F6", PAD_X, "X"), "mode": (pygame.K_TAB, "Tab", PAD_Y, "Y"),
 }
 WRITTEN = (pygame.K_w, pygame.K_a, pygame.K_s, pygame.K_d)       # these move in the games; here they are letters
-GOLD, FADED = (255, 208, 120), (118, 106, 118)
-PLAY_TIME = 1.15                                     # seconds from Play to the game
+PLAY_TIME = 0.7                                      # seconds from Play to the game
+LEFT, TILE, STEP, GAP = 112.0, 132.0, 152.0, 44.0    # the left edge; a tile, the next one, and what a new kind adds
+BIG = 168.0                                          # the chosen tile
+ROW = 968.0                                          # the middle of the row
+SOFT = (0, 1, 7, (0, 0, 0, 150))                      # under small words, which stand on any picture
 
 
-def shelve(games: list) -> list:
-    """The games on their shelves: rows of (kind, games), a kind that is too long going on to the next."""
-    rows = []
-    for key in ("action", "puzzle", "arcade", "classic"):
-        some = sorted((g for g in games if SHELF.get(g.id, g.category) == key), key=lambda g: g.title)
-        if some:
-            per = math.ceil(len(some) / math.ceil(len(some) / st.COLS))
-            rows += [(theme.CATEGORIES[key][0], some[i:i + per]) for i in range(0, len(some), per)]
-    return rows
-
-
-def round_the_edge(x, y, w, h, r, gap) -> list:
-    """Places about ``gap`` apart, all the same, along a box with round corners."""
-    bend, sides = r * math.pi / 2, (w - 2 * r, h - 2 * r)
-    whole = 2 * sum(sides) + 4 * bend
-    out = []
-    for i in range(n := round(whole / gap)):
-        d, cx, cy, turn = whole * i / n, x + r, y + r, 0
-        for turn in range(4):                        # a side, then the corner after it
-            dx, dy = round(math.cos(turn * math.pi / 2)), round(math.sin(turn * math.pi / 2))
-            if d < sides[turn % 2]:
-                out.append((cx + dx * d + dy * r, cy + dy * d - dx * r))
-                break
-            d -= sides[turn % 2]
-            cx, cy = cx + dx * sides[turn % 2], cy + dy * sides[turn % 2]
-            if d < bend:
-                a = d / r + (turn - 1) * math.pi / 2
-                out.append((cx + r * math.cos(a), cy + r * math.sin(a)))
-                break
-            d -= bend
-    return out
+def in_a_row(games: list) -> list:
+    """The games in their order: kind by kind, in each those with a light of their own first."""
+    kind = lambda g: KIND.get(g.id, g.category)  # noqa: E731
+    return sorted((g for g in games if kind(g) in theme.CATEGORIES), key=lambda g: (list(theme.CATEGORIES).index(kind(g)), g.id not in LIGHTS, g.title))
 
 
 class ShellHome(EngineScene):
     music = "arcadium"
-    toast_low = 160.0                                # notices stand above Play, not on it
+    toast_low = 250.0                                # notices stand above the row
 
     def __init__(self, app):
         super().__init__(app)
-        self.shelves = shelve(discover())
-        self.rows = [some for _kind, some in self.shelves]
-        self.spots = {g.id: (i, j) for i, some in enumerate(self.rows) for j, g in enumerate(some)}
-        last = max(self.spots, key=lambda g: app.storage.game(g).get("last", 0) or 0)       # where you left off, or the fox
-        self.at = self.spots[last if app.storage.game(last).get("last") else "dune_runner"]
-        self.zone, self.index = "shelves", 0         # shelves | signs | stage, and which sign or button
+        self.games = in_a_row(discover())
+        self.kinds = [KIND.get(g.id, g.category) for g in self.games]
+        self.spots = {g.id: i for i, g in enumerate(self.games)}
+        last = max(self.spots, key=lambda g: app.storage.game(g).get("last", 0) or 0)       # where you left off
+        self.at = self.spots[last if app.storage.game(last).get("last") else FIRST]
+        self.zone, self.index = "row", 0             # row | stage | menu, and which of the things beside Play
         self.query = ""
         self.lift = 0.0                              # how far Play has come, 0 to 1
         self.playing = False
         self.hover = None
         self.hits: list[tuple[tuple, str]] = []
-        self.ring = None
-        self.room = None
+        self.near = [float(i == self.at) for i in range(len(self.games))]                   # how chosen each tile looks
+        self.scroll = None
+        self.words = 0.0                             # how far the words have come in
+        self.pictures = self.tiles = None
+        self.open = False                            # whether the first picture was there
+        self.stills: dict = {}                       # the pictures of games without a light of their own
         self._dt = 1 / 60
 
     # ------------------------------------------------------------------ the chosen game
     @property
     def current(self) -> GameInfo:
-        return self.rows[self.at[0]][self.at[1]]
+        return self.games[self.at]
 
     @property
     def calm(self) -> bool:
@@ -104,15 +79,26 @@ class ShellHome(EngineScene):
     def select(self, game_id: str) -> None:
         self._choose(self.spots.get(game_id, self.at))
 
-    def _choose(self, at: tuple) -> None:
-        self.at = at
-        if self.room:
-            self.room.choose(at, self.calm)
+    def _choose(self, at: int) -> None:
+        if at != self.at:
+            self.at, self.words = at, 0.0
+        self._light()
+
+    def _light(self) -> None:
+        """Switch on the chosen game's light, and have its neighbours ready."""
+        if self.pictures:
+            row = self.row()
+            i = row.index(self.at) if self.at in row else 0
+            self.pictures.choose(self.current.id, [self.games[n].id for n in row[max(0, i - 2):i + 3] if n != self.at])
 
     def found(self) -> list:
-        """Where the games are whose name, or a word of it, starts with what was typed."""
+        """Which games have a name, or a word in it, that starts with what was typed."""
         q = self.query.lower()
-        return [at for g, at in self.spots.items() for name in (self.rows[at[0]][at[1]].title.lower(),) if name.startswith(q) or any(v.startswith(q) for v in name.split())]
+        return [i for i, g in enumerate(self.games) if g.title.lower().startswith(q) or any(v.startswith(q) for v in g.title.lower().split())]
+
+    def row(self) -> list:
+        """The games the row shows: all, or those that were found."""
+        return (self.found() if self.query else None) or list(range(len(self.games)))
 
     def mode(self, g: GameInfo) -> str | None:
         if not g.modes:
@@ -128,26 +114,17 @@ class ShellHome(EngineScene):
             return f"Best {g.fmt(best, mode)}"
         return f"Played {plays} time{'s' * (plays != 1)}" if plays else "Not played yet"
 
-    def pins(self, g: GameInfo, daily: str | None) -> list:
-        """The little badges at its place on the shelf."""
-        out = [("heart", theme.PINK)] if self.app.storage.is_favorite(g.id) else []
-        if g.id == daily:
-            out.append(("flame", (255, 122, 20)))
-        if g.achievements and len(self.app.progress.earned(g.id)) >= len(g.achievements):
-            out.append(("trophy", (214, 142, 0)))
-        return out
-
     # ------------------------------------------------------------------ actions
     def play(self) -> None:
-        """The toy hops, the room goes dark round the arch, and the game opens. Asked again, it opens at once."""
+        """The light flares, the picture comes closer and the game opens. Asked again, it opens at once."""
         if self.query and not self.found():
             return
         if self.playing or self.calm:
             self._launch()
         else:
             self.playing = True
-            if self.room:
-                self.room.rush.submit(self.current.load_scene)          # its code is read while the curtain falls
+            if self.pictures:
+                self.pictures.pool.submit(self.current.load_scene)      # its code is read meanwhile
 
     def _launch(self) -> None:
         self.playing, self.query = False, ""
@@ -192,24 +169,28 @@ class ShellHome(EngineScene):
         if not IS_WEB:
             self.app.push(confirm_screen(self.app, "Quit Arcadium?", "Your progress is saved.", quit_app, "Quit"))
 
+    def open_menu(self) -> None:
+        from .menus import MenuSheet
+
+        self.app.push(MenuSheet(self.app, self))
+
     def activate(self, name: str) -> None:
-        if name.startswith("toy:"):
-            at = tuple(int(v) for v in name.split(":")[1:])
-            self.zone = "shelves"
+        if name.startswith("game:"):
+            at = int(name[5:])
+            self.zone = "row"
             if at == self.at:
                 self.play()
             else:
-                self.query = ""
                 self._choose(at)
             return
         {"play": self.play, "mode": self.cycle_mode, "fav": self.toggle_fav, "help": self.open_help, "daily": self.open_daily,
-         "trophies": self.open_profile, "settings": self.open_settings, "quit": self.ask_quit}[name]()
+         "trophies": self.open_profile, "settings": self.open_settings, "menu": self.open_menu}[name]()
 
     # ------------------------------------------------------------------ input
     def _items(self) -> tuple:
-        if self.zone == "signs":
-            return SIGNS
-        return tuple(n for n in STAGE if n != "mode" or self.current.modes)
+        if self.zone == "menu":
+            return ("menu",)
+        return tuple(n for n in ("play", "mode", "help", "fav") if n != "mode" or self.current.modes)
 
     def update(self, dt: float) -> None:
         super().update(dt)
@@ -238,7 +219,7 @@ class ShellHome(EngineScene):
             self.query = self.query[:-1]
             inp.consume()
         if self.query != before:
-            self.zone = "shelves"
+            self.zone = "row"
             hit = self.found() if self.query else []
             if hit and self.at not in hit:
                 self._choose(hit[0])
@@ -253,51 +234,51 @@ class ShellHome(EngineScene):
             inp.consume()
             if self.query:
                 self.query = ""
-            elif self.zone != "shelves":
-                self.zone = "shelves"
+            elif self.zone != "row":
+                self.zone = "row"
             else:
-                self.ask_quit()
+                self.open_menu()
             return
         typing = self.query and pygame.K_SPACE in inp.pressed_keys
         if inp.pressed("confirm") and not typing:
             inp.consume()
-            self.activate("play" if self.zone == "shelves" else self._items()[min(self.index, len(self._items()) - 1)])
+            self.activate("play" if self.zone == "row" else self._items()[min(self.index, len(self._items()) - 1)])
             return
         for d, key, pad in ((-1, pygame.K_PAGEUP, PAD_LB), (1, pygame.K_PAGEDOWN, PAD_RB)):
             if inp.key_pressed(key) or (not inp.consumed and pad in inp.pressed_pad):
-                self.zone = "shelves"
-                self._shelf(max(0, min(len(self.rows) - 1, self.at[0] + d)))
+                self._kind(d)
         if any(k in inp.held_keys or k in inp.pressed_keys for k in WRITTEN):
             return
-        for name, (di, dj) in {"left": (0, -1), "right": (0, 1), "up": (-1, 0), "down": (1, 0)}.items():
+        for name, d in (("left", -1), ("right", 1)):
             if inp.nav(name):
-                self._move(di, dj)
+                if self.zone == "row":
+                    self._along(d)
+                else:
+                    self.index = max(0, min(len(self._items()) - 1, self.index + d))
+        for name, d in (("up", 1), ("down", -1)):
+            if inp.nav(name) and not self.query:
+                zones = ("row", "stage", "menu")
+                self.zone, self.index = zones[max(0, min(2, zones.index(self.zone) + d))], 0
 
-    def _shelf(self, i: int) -> None:
-        self._choose((i, min(self.at[1], len(self.rows[i]) - 1)))
+    def _along(self, d: int) -> None:
+        row = self.row()
+        self._choose(row[(row.index(self.at) + d) % len(row)] if self.at in row else row[0])
 
-    def _move(self, di: int, dj: int) -> None:
-        i, j = self.at
-        if self.query:                               # among the games it found
-            hit = self.found()
-            if hit:
-                self._choose(hit[(hit.index(self.at) + di + dj) % len(hit)] if self.at in hit else hit[0])
-        elif self.zone != "shelves":
-            if dj:
-                self.index = max(0, min(len(self._items()) - 1, self.index + dj))
-            elif di == (1 if self.zone == "signs" else -1):
-                self.zone = "shelves"
-        elif dj:
-            self._choose((i, (j + dj) % len(self.rows[i])))
-        elif 0 <= i + di < len(self.rows):
-            self._shelf(i + di)
-        else:
-            self.zone, self.index = "signs" if di < 0 else "stage", 0
+    def _kind(self, d: int) -> None:
+        """On to the first game of the next kind, or back to the first of this one or the last."""
+        self.zone, self.query = "row", ""
+        first = [i for i, k in enumerate(self.kinds) if not i or self.kinds[i - 1] != k]
+        some = [i for i in first if i > self.at] if d > 0 else [i for i in first if i < self.at][::-1]
+        self._choose(some[0] if some else first[0] if d > 0 else first[-1])
 
     def _mouse(self, inp) -> None:
         self.hover = None
         if inp.last_device not in ("mouse", "touch"):
             return
+        if inp.wheel:
+            row = self.row()
+            i = row.index(self.at) if self.at in row else 0
+            self._choose(row[max(0, min(len(row) - 1, i - (1 if inp.wheel > 0 else -1)))])
         mx, my = inp.mouse_pos
         for (x, y, w, h), name in reversed(self.hits):
             if x <= mx <= x + w and y <= my <= y + h:
@@ -308,11 +289,46 @@ class ShellHome(EngineScene):
             self.activate(self.hover)
 
     # ------------------------------------------------------------------ drawing
+    def _still(self, game: str) -> pygame.Surface:
+        """The picture of a game that has no light of its own."""
+        if game not in self.stills:
+            from ..hub.home import render_thumbnail
+
+            self.stills[game] = render_thumbnail(self.games[self.spots[game]], (1280, 720), 0.6)
+        return self.stills[game]
+
     def prepare(self, gfx) -> float:
-        """Get the room ready, a little in each frame (the intro asks too). Returns how far it is, 0 to 1."""
-        if self.room is None:
-            self.room = ToyRoom(gfx.ctx, self.rows, self.at)
-        return self.room.prepare(gfx.frame(4))
+        """Get the pictures ready, a little in each frame (the intro asks too). Returns how far it is, 0 to 1."""
+        if self.open:                                # from then on a picture that is late only comes late
+            return 1.0
+        if self.pictures is None:
+            self.pictures = Pictures(gfx.ctx, self._still)
+            self.waiting, self.cut = list(self.games), Atlas(gfx.ctx)
+            self._light()
+        end = pygame.time.get_ticks() + 12
+        while self.waiting and pygame.time.get_ticks() < end:
+            self._cut(self.waiting.pop())
+            if not self.waiting:
+                self.cut.build()
+                self.tiles = self.cut
+        if self.waiting:
+            return 0.95 * (1 - len(self.waiting) / len(self.games))
+        self.pictures.update(0.0)
+        self.open = self.current.id in self.pictures.ready
+        return 1.0 if self.open else 0.95
+
+    def _cut(self, g: GameInfo) -> None:
+        """A game's square tile, with round corners."""
+        from ..hub.home import rounded
+
+        n = 288
+        if g.id in LIGHTS:
+            im = pygame.image.load(str(FOLDER / f"{g.id}-tile.jpg"))
+        else:
+            im = self._still(g.id)
+            h = im.get_height()
+            im = im.subsurface((round((im.get_width() - h) * light_of(g.id).at), 0, h, h))
+        self.cut.add(g.id, rounded(pygame.transform.smoothscale(im.convert_alpha(), (n, n)), round(n * 0.13)))
 
     def draw_gpu(self, gfx) -> None:
         got = self.prepare(gfx)
@@ -321,154 +337,158 @@ class ShellHome(EngineScene):
 
             draw_title(gfx, self.time, got, self.calm)
             return
-        hit = self.found() if self.query else None
-        self.room.update(self._dt, gfx.size, self.lift, hit is not None, self.calm)
-        self.room.draw(gfx.frame(4), gfx.screen, hit or (), self.calm, self.time)
-        W, _H = gfx.ui_size
-        c = gfx.begin_ui()
-        if self.lift > 0:
-            self._curtain(c, W)
-        if self.lift < 0.08:
-            self.hits = []
-            self._shelf_names(c, gfx.icons, hit)
-            if self.app.top is self:                 # under a board the room is only a room
-                draw_word(c, 62, 88, 62, CREAM, (255, 122, 20), lit=0.0 if self.calm else self.time)
-                (self._signs if hit is None else self._search)(c, W, hit)
-                self._stage(c, W)
+        W, H = gfx.ui_size
+        on_top = self.app.top is self
+        mx, my = self.input.mouse_pos if on_top and self.input.last_device == "mouse" else (W / 2, H / 2)
+        self.pictures.update(self._dt, (max(-1.0, min(1.0, mx / W * 2 - 1)), max(-1.0, min(1.0, 1 - my / H * 2))))
+        self.words = min(1.0, self.words + self._dt / 0.32)
+        self.pictures.draw(gfx.screen, gfx.size, lift=self.lift, words=1.0 - ease(self.lift * 3), calm=self.calm)
+        a = 1.0 - ease(self.lift * 4)
+        self.hits = []
+        if a <= 0 or not on_top:                     # under a board there is only the picture
+            return
+        c = gfx.begin_ui(FONT)
+        self._top(c, gfx.icons, W, a)
+        self._stage(c, gfx.icons, W, a)
+        self._row(c, gfx.icons, W, a)
         c.end()
 
-    def _focused(self) -> str | None:
-        if self.zone == "shelves" or self.input.last_device in ("mouse", "touch"):
-            return None
-        return self._items()[min(self.index, len(self._items()) - 1)]
+    def _lit(self, name: str) -> tuple[bool, bool]:
+        """Whether something has the focus, and whether the pointer is on it."""
+        by_hand = self.input.last_device in ("mouse", "touch")
+        focus = self.zone != "row" and not by_hand and self._items()[min(self.index, len(self._items()) - 1)] == name
+        return focus, self.hover == name
 
-    def _key(self, c, x: float, base: float, name: str | None, words: str, right: bool = False, cap: str = "", icon=None) -> float:
-        """A key and what it does, which can also be clicked; returns where the next one starts."""
+    def _cap(self, name: str) -> str:
         dev = self.input.last_device
-        cap = cap or KEYS[name][3 if dev == "gamepad" else 1]
-        kw = 0 if dev == "touch" else c.measure(cap, 18, "bold") + 20
-        ww = c.measure(words, 21, "semibold")
-        wide = kw + (10 if kw else 0) + ww
-        if right:
-            x -= wide
-        lit = name is not None and name in (self._focused(), self.hover)
-        if name is not None:
-            self.hits.append(((x - 10, base - 32, wide + 20, 49), name))
-        if lit:
-            c.rect(x - 12, base - 34, wide + 24, 53, SUN, radius=14)
-        ink = INK if lit else CREAM
-        if kw:
-            c.rect(x, base - 24, kw, 33, (*ink, 34), radius=8, border=2, border_color=(*ink, 150))
-            c.text(cap, x + kw / 2, base - 1, 18, ink, weight="bold", align="center")
-        c.text(words, x + wide - ww, base, 21, ink, weight="semibold")
-        return x - 30 if right else x + wide + 30
+        return KEYS[name][3] if dev == "gamepad" else "" if dev == "touch" else KEYS[name][1]
 
-    def _signs(self, c, W: float, _hit) -> None:
-        prog = self.app.progress
-        ch = prog.challenge()
-        words = {"quit": "Quit", "settings": "Settings", "trophies": f"Trophies {prog.count()} of {prog.total()}",
-                 "daily": ("Today's game: done" if prog.played_on(ch.day) else "Today's game") if ch else "Today's game"}
-        x = W - 56
-        for name in reversed(SIGNS):
-            x = self._key(c, x, 66, name, words[name], right=True)
+    def _top(self, c, icons, W: float, a: float) -> None:
+        burn = strength(light_of(self.current.id).kind, self.words * 0.32 + 0.4, True)
+        draw_mark(c, LEFT, 62, 38, kit.alpha(TEXT, a), kit.alpha(LAMP, a * burn))
+        c.text("Arcadium", LEFT + 46, 94, 32, kit.alpha(TEXT, a), weight="semibold")
+        focus, over = self._lit("menu")
+        wide = c.measure("Menu", 28, "medium")
+        x = W - LEFT - wide
+        if focus or over:
+            c.rect(x - 24, 52, wide + 48, 60, kit.alpha(TEXT, a * (1.0 if focus else 0.16)), radius=30)
+        c.text("Menu", x, 92, 28, kit.alpha(INK if focus else TEXT, a), weight="medium")
+        self.hits.append(((x - 24, 52, wide + 48, 60), "menu"))
+        x -= 64
+        if self.query:
+            hit = self.found()
+            said = f"{len(hit)} game{'s' * (len(hit) != 1)} found" if hit else "No game by that name"
+            n, q = c.measure(said, 24), c.measure(self.query, 30, "semibold")
+            box = n + q + 108
+            c.rect(x - box, 50, box, 64, kit.alpha((*INK, 215), a), radius=32)
+            icons.draw(c, "search", x - box + 36, 82, 26, kit.alpha(DIM, a))
+            c.text(self.query, x - box + 62, 93, 30, kit.alpha(TEXT, a), weight="semibold")
+            c.text(said, x - 26, 91, 24, kit.alpha(DIM, a), align="right")
+        elif self.input.last_device not in ("gamepad", "touch"):
+            c.text("Type a name to find a game", x, 91, 24, kit.alpha(TEXT, 0.85 * a), align="right", shadow=SOFT)
+            icons.draw(c, "search", x - c.measure("Type a name to find a game", 24) - 26, 82, 24, kit.alpha(DIM, a))
 
-    def _search(self, c, W: float, hit: list) -> None:
-        said = f"{len(hit)} game{'s' * (len(hit) != 1)}" if hit else "No game by that name"
-        wide = c.measure(self.query, 40, "bold") + c.measure(said, 24, "semibold") + 90
-        c.rect(W - 56 - wide, 26, wide, 66, CREAM, radius=20)
-        c.text(self.query, W - 56 - wide + 30, 73, 40, INK, weight="bold")
-        c.text(said, W - 86, 69, 24, (150, 70, 0) if hit else (176, 30, 30), weight="semibold", align="right")
-        self._key(c, W - 56 - wide - 30, 66, None, "Clear", right=True, cap="Esc")
-
-    def _shelf_names(self, c, icons, hit) -> None:
-        ch = self.app.progress.challenge()
-        daily = ch.game_id if ch else None
-        for i, some in enumerate(self.rows):
-            for j, g in enumerate(some):
-                at = (i, j)
-                bx, by, bw, bh = self.room.box(at)
-                mid, base, room = self.room.edge(at)
-                full = c.measure(g.card_title, 16, "bold")
-                size = min(16.0, 16.0 * (room - 5) / full)
-                wide = full * size / 16
-                name = f"toy:{i}:{j}"
-                self.hits.append(((bx, by, bw, bh + 34), name))
-                if at == self.at:
-                    tag = room + 4
-                    want = [mid - tag / 2, base - 21, tag, 30]
-                    k = 1.0 if self.ring is None or self.calm else damp(0.0, 1.0, 20, self._dt)
-                    self.ring = want if self.ring is None else [a + (b - a) * k for a, b in zip(self.ring, want, strict=True)]
-                    rx, ry, rw, rh = self.ring
-                    tall = min(bh + 4, i and base - 21 - self.room.edge((i - 1, j))[1] - 14 or bh)       # not over the name above
-                    c.rect(rx, ry - tall, rw, rh + tall, (0, 0, 0, 0), radius=12, border=4, border_color=SUN)
-                    c.rect(rx, ry, rw, rh, SUN, radius=9)
-                elif self.hover == name:
-                    c.rect(mid - wide / 2 - 8, base - 21, wide + 16, 30, (*SUN, 110), radius=9)
-                c.text(g.card_title, mid, base, size, FADED if hit is not None and at not in hit else INK, weight="bold", align="center")
-                if hit is None:
-                    for n, (icon, colour) in enumerate(self.pins(g, daily)):
-                        px, py = bx + bw - 13 - 29 * n, by + bh - 17
-                        c.circle(px, py, 13, CREAM)
-                        icons.draw(c, icon, px, py, 17, colour)
-
-    def _stage(self, c, W: float) -> None:
-        """The chosen game's words, Play and what else can be done with it."""
-        g, px = self.current, W / 2 - 60
-        room = px - 62 - 40
-        c.text(g.title, 62, 966, kit.fit_text(c, g.title, room, 66, "bold", 30), CREAM, weight="bold")
-        line = g.tagline.rstrip(".")
-        c.text(line, 64, 1008, kit.fit_text(c, line, room, 27, "medium", 18), CREAM, weight="medium")
+    def _stage(self, c, icons, W: float, a: float) -> None:
+        """The chosen game's words, Play and what stands beside it."""
+        g, k = self.current, 1.0 if self.calm else ease(self.words)
+        up = (1 - k) * 14
+        size = kit.fit_text(c, g.title, W * 0.56, 112, "display", 60)
+        c.text(g.title, LEFT - size * 0.05, 582 + up, size, kit.alpha(TEXT, a * k), weight="display", tracking=-0.018 * size)
+        c.text(g.tagline.rstrip("."), LEFT, 642 + up, 30, kit.alpha(TEXT, a * k), shadow=SOFT)
         got = len(self.app.progress.earned(g.id))
-        state = "   ".join([self.shelves[self.at[0]][0], self.record(g)] + ([f"{got} of {len(g.achievements)} trophies"] if g.achievements else []))
-        c.text(state, 64, 1046, kit.fit_text(c, state, room, 24, "semibold", 16), GOLD, weight="semibold")
-        (ax, ay), (bx, by) = self.room.spot((st.ARCH[0] - 1.5, 4.0, 0)), self.room.spot((st.ARCH[0] + 1.5, 0.75, 0))
-        self.hits += [((ax, ay, bx - ax, by - ay), "play"), ((px, 926, 300, 100), "play")]
-        lit = "play" in (self._focused(), self.hover)
-        up = 3 if lit else 0
-        if lit:
-            c.rect(px - 7, 919 - up, 314, 114, (0, 0, 0, 0), radius=33, border=4, border_color=CREAM)
-        c.rect(px, 934, 300, 92, (176, 84, 10), radius=26)
-        c.rect(px, 926 - up, 300, 90, (255, 176, 66) if lit else SUN, radius=26)
-        if self.input.last_device == "touch":
-            c.text("Play", px + 150, 985 - up, 42, INK, weight="bold", align="center")
-        else:
-            c.text("Play", px + 96, 985 - up, 42, INK, weight="bold", align="center")
-            c.rect(px + 178, 951 - up, 92, 40, (255, 200, 110), radius=10)
-            c.text(KEYS["play"][3 if self.input.last_device == "gamepad" else 1], px + 224, 978 - up, 21, INK, weight="bold", align="center")
-        if g.modes:
-            self._key(c, W - 56, 962, "mode", f"Mode: {self.mode(g)}", right=True)
-        x = self._key(c, W - 56, 1006, "fav", "Favourite: yes" if self.app.storage.is_favorite(g.id) else "Favourite", right=True)
-        self._key(c, x, 1006, "help", "How to play", right=True)
-        if self.input.last_device == "gamepad":
-            self._key(c, W - 56, 1050, None, "Next shelf", right=True, cap="LB RB")
-        elif self.input.last_device != "touch":
-            x = self._key(c, W - 56, 1050, None, "Find by name", right=True, cap="A-Z")
-            self._key(c, x, 1050, None, "Choose", right=True, cap="Arrows")
+        done = self.record(g).replace("Not played yet", "")
+        if got:
+            done += f"     {got} of {len(g.achievements)} trophies"
+        c.text(done, LEFT, 582 - size - 4 + up, 25, kit.alpha(LAMP, a * k), weight="medium", shadow=SOFT)
+        focus, over = self._lit("play")
+        grow = 4 if focus or over else 0
+        cap = "" if self.input.last_device == "touch" else "A" if self.input.last_device == "gamepad" else "Enter"
+        wide = 236.0 if cap else 196.0
+        c.rect(LEFT - grow, 690 - grow, wide + 2 * grow, 72 + 2 * grow, kit.alpha((255, 255, 255), a), radius=36 + grow)
+        if focus:
+            kit.focus_ring(c, LEFT - grow, 690 - grow, wide + 2 * grow, 72 + 2 * grow, 36 + grow, a, (255, 255, 255))
+        c.text("Play", LEFT + 44, 726, 32, kit.alpha(INK, a), weight="semibold", anchor="middle")
+        if cap:
+            c.text(cap, LEFT + wide - 32, 726, 22, kit.alpha((96, 99, 110), a), weight="medium", align="right", anchor="middle")
+        self.hits.append(((LEFT, 690, wide, 72), "play"))
+        x = LEFT + wide + 20
+        loved = self.app.storage.is_favorite(g.id)
+        for name, words, icon in (("mode", self.mode(g), None), ("help", "How to play", "help"), ("fav", "Favourite", "heart" if loved else "heart_outline")):
+            if name == "mode" and not g.modes:
+                continue
+            focus, over = self._lit(name)
+            said = f"{words}" if name == "mode" else words if focus or over else ""       # an icon says its name when it is meant
+            tw = c.measure(said, 26, "medium") if said else 0.0
+            w = tw + 56 if not icon else 72 + (tw + 16 if said else 0)
+            c.rect(x, 690, w, 72, kit.alpha((255, 255, 255) if focus else (0, 0, 0, 110), a), radius=36, border=2,
+                   border_color=kit.alpha((255, 255, 255, 150 if over else 70), a))
+            ink = kit.alpha(INK if focus else TEXT, a)
+            if icon:
+                icons.draw(c, icon, x + 36, 726, 30, kit.alpha(LAMP, a) if name == "fav" and loved and not focus else ink)
+            if said:
+                c.text(said, x + (28 if not icon else 64), 726, 26, ink, weight="medium", anchor="middle")
+            self.hits.append(((x, 690, w, 72), name))
+            x += w + 14
 
-    def _curtain(self, c, W: float) -> None:
-        """Play: the bulbs run round the arch, then the game's own colour comes up from the toy and its name stands on it."""
-        t, lift, room, g = self.time, self.lift, self.room, self.current
-        for i, at in enumerate(st.bulbs()):
-            x, y = room.spot(at)
-            x, y = ((x / W * 2 - 1) - room.aim[0]) * room.zoom, ((1 - y / 540) - room.aim[1]) * room.zoom
-            on = max(0.0, math.sin(i * 1.05 - t * 14)) * min(1.0, lift * 6)
-            c.circle((x + 1) / 2 * W, (1 - y) * 540, 34 * on, (255, 214, 120, round(110 * on)))
-        k = ease((lift - 0.46) / 0.3)
-        if k > 0:
-            c.circle(W / 2, 600, (W * 0.62 + 80) * min(1.0, k * 1.06), CREAM)
-            c.circle(W / 2, 600, (W * 0.62 + 80) * k, g.color)
-        k = ease((lift - 0.6) / 0.18)
-        if k > 0:
-            size = min(150.0, 150.0 * (W - 420) / c.measure(g.title, 150, "bold")) * (0.8 + 0.2 * k)
-            wide, tall, a = c.measure(g.title, size, "bold") + 150, size * 1.9, round(255 * k)
-            x0, y0 = W / 2 - wide / 2, 540 - tall / 2
-            c.rect(x0, y0, wide, tall, (*CREAM, a), radius=44)
-            c.rect(x0 + 34, y0 + 34, wide - 68, tall - 68, (*INK, a), radius=22)
-            c.text(g.title, W / 2, 540 + size * 0.35, size, (*CREAM, a), weight="bold", align="center")
-            for i, (x, y) in enumerate(round_the_edge(x0 + 17, y0 + 17, wide - 34, tall - 34, 27, 38)):
-                lit = 0.5 + 0.5 * math.sin(i * 1.05 - t * 14)
-                c.circle(x, y, 7.5, (255, round(130 + 80 * lit), round(30 + 90 * lit), a))
+    def _row(self, c, icons, W: float, a: float) -> None:
+        row = self.row()
+        none = bool(self.query) and not self.found()
+        spot, x, starts = {}, LEFT, []
+        for n, i in enumerate(row):                  # where each one is, before the row moves
+            if not n or self.kinds[i] != self.kinds[row[n - 1]]:
+                x += GAP if n else 0
+                starts.append((x, self.kinds[i]))
+            spot[i] = x
+            x += STEP
+        end = x - STEP + BIG + LEFT
+        want = max(0.0, min(spot.get(self.at, LEFT) - LEFT - 2 * STEP, end - W))
+        fast = 1000 if self.calm or self.scroll is None else 14
+        self.scroll = damp(self.scroll or 0.0, want, fast, self._dt)
+        for i in range(len(self.near)):
+            self.near[i] = damp(self.near[i], float(i == self.at), fast, self._dt)
+        # the kinds' names stay in view while their games pass
+        for n, (sx, kind) in enumerate(starts):
+            stop = starts[n + 1][0] if n + 1 < len(starts) else 1e9
+            name = theme.CATEGORIES[kind][0]
+            at = max(sx - self.scroll, min(LEFT, stop - self.scroll - c.measure(name, 22, "medium") - 30))
+            if -300 < at < W:
+                here = self.kinds[self.at] == kind
+                c.text(name, at, 852, 22, kit.alpha(TEXT, a if here else 0.72 * a), weight="medium", shadow=SOFT)
+        ch = self.app.progress.challenge()
+        push = 0.0
+        for i in row:
+            k = self.near[i]
+            z = TILE + (BIG - TILE) * k
+            left = spot[i] - self.scroll + push
+            push += z - TILE
+            name = f"game:{i}"
+            if left > W or left + z < 0:
+                continue
+            over = self.hover == name
+            on = 0.55 + 0.45 * max(k, 0.6 * over)
+            on *= 0.35 if none else 1
+            shade = round(255 * on)
+            g = self.games[i]
+            c.sprite(self.tiles, g.id, left + z / 2, ROW, scale=z / 288, color=(shade, shade, shade, round(255 * a)))
+            if k > 0.02:
+                c.rect(left - 7, ROW - z / 2 - 7, z + 14, z + 14, (0, 0, 0, 0), radius=z * 0.13 + 7, border=4, border_color=(255, 255, 255, round(255 * k * a)))
+            pins = self.pins(g, ch.game_id if ch else None)
+            for n, (icon, colour) in enumerate(pins):
+                px, py = left + z - 24 - 32 * n, ROW - z / 2 + 24
+                c.circle(px, py, 14, (*INK, round(225 * a)))
+                icons.draw(c, icon, px, py, 17, kit.alpha(colour, a))
+            self.hits.append(((left - 8, ROW - z / 2 - 8, z + 16, z + 16), name))
+
+    def pins(self, g: GameInfo, daily: str | None) -> list:
+        """The little badges on its tile: a favourite, today's game, every trophy earned."""
+        out = [("heart", LAMP)] if self.app.storage.is_favorite(g.id) else []
+        if g.id == daily:
+            out.append(("flame", LAMP))
+        if g.achievements and len(self.app.progress.earned(g.id)) >= len(g.achievements):
+            out.append(("trophy", LAMP))
+        return out
 
     def release(self) -> None:
-        if self.room:
-            self.room.release()
+        if self.pictures:
+            self.pictures.release()
+            self.cut.release()
