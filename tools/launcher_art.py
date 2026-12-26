@@ -1,7 +1,6 @@
 """The launcher's pictures: one scene for each game, rendered in Blender once for each of its lights.
 
-    blender -b --factory-startup -P tools/launcher_art.py -- lantern_maze OUT 96 100 key
-    blender -b --factory-startup -P tools/launcher_art.py -- lantern_maze OUT 96 100 fill
+    blender -b --factory-startup -P tools/launcher_art.py -- lantern_maze OUT 96 100 key+fill
     python tools/launcher_pack.py OUT
 
 ``key`` is the light that belongs to the game (a flame, the sun, neon), ``fill`` everything else; ``96`` is the samples and
@@ -169,6 +168,13 @@ def point(loc, color, power, r=0.1):
     o = bpy.data.objects.new('p', l)
     sc.collection.objects.link(o)
     o.location = loc
+    return o
+
+
+def own(o):
+    """This lamp is part of the game's own light."""
+    o['own'] = True
+    return o
 
 
 def camera(loc, to, lens, focus=None, f=2.8, shift=(0, 0)):
@@ -184,6 +190,77 @@ def camera(loc, to, lens, focus=None, f=2.8, shift=(0, 0)):
         c.dof.use_dof = True
         c.dof.focus_distance = (Vector(focus) - Vector(loc)).length
         c.dof.aperture_fstop = f
+
+
+def shell(name, secs, m, ex):
+    """A shell through (y, half width, bottom, top) sections, each a rounded box."""
+    n = 72
+    vv = []
+    for y, hw, lo, hi in secs:
+        for i in range(n):
+            a = i * math.tau / n
+            c, s = math.cos(a), math.sin(a)
+            vv.append((hw * math.copysign(abs(c) ** (2 / ex), c), y, (lo + hi) / 2 + (hi - lo) / 2 * math.copysign(abs(s) ** (2 / ex), s)))
+    ff = [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(len(secs) - 1) for i in range(n)]
+    ff += [tuple(range(n)), tuple(range((len(secs) - 1) * n, len(secs) * n))]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(vv, [], ff)
+    o = bevel(add(me, name, m, smooth=True), 0.02, 4)
+    return o
+
+
+def dusk(low, high, s, up=0.42):
+    """A sky that is ``low`` at the horizon and ``high`` above."""
+    world((1, 1, 1), s)
+    nt = w.node_tree
+    co, sep, rp = (nt.nodes.new(n) for n in ('ShaderNodeTexCoord', 'ShaderNodeSeparateXYZ', 'ShaderNodeValToRGB'))
+    rp.color_ramp.elements[0].color = (*low, 1)
+    rp.color_ramp.elements[1].position = up
+    rp.color_ramp.elements[1].color = (*high, 1)
+    nt.links.new(co.outputs['Generated'], sep.inputs[0])
+    nt.links.new(sep.outputs['Z'], rp.inputs[0])
+    nt.links.new(rp.outputs[0], nt.nodes['Background'].inputs[0])
+
+
+def patchy(m, scale, smooth, rough):
+    """Puddles: the roughness of ``m`` goes from ``smooth`` to ``rough`` in patches."""
+    nt = m.node_tree
+    co, n, r = (nt.nodes.new(k) for k in ('ShaderNodeTexCoord', 'ShaderNodeTexNoise', 'ShaderNodeMapRange'))
+    n.inputs['Scale'].default_value = scale
+    n.inputs['Detail'].default_value = 6
+    for k, v in (('From Min', 0.42), ('From Max', 0.6), ('To Min', smooth), ('To Max', rough)):
+        r.inputs[k].default_value = v
+    nt.links.new(co.outputs['Object'], n.inputs['Vector'])
+    nt.links.new(n.outputs[0], r.inputs[0])
+    nt.links.new(r.outputs[0], nt.nodes['Principled BSDF'].inputs['Roughness'])
+
+
+def city(spots, low, haze, lit, share=0.34, size=0.2):
+    """Far towers ``(x, y, half width, bottom, top)`` with small windows, paler the farther they are."""
+    walls = [mat('always haze%d' % i, (0.01, 0.012, 0.02), 0.6, emit=haze, power=0.02 + 0.1 * i / 5) for i in range(6)]
+    for x, y, s, lo, hi in spots:
+        box((s * 2, s * 2, hi - lo), walls[min(5, int((y - low) / 28))], (x, y, (lo + hi) / 2), bev=0.05)
+        if random.random() < 0.4:
+            box((0.12, 0.12, s * 1.6), walls[2], (x + random.uniform(-s, s) * 0.5, y, hi + s * 0.8), bev=0.01)
+        faces = {}
+        for b in range(int((hi - lo) / 0.62)):
+            row = random.random() < 0.1
+            for a in range(int(s * 2 / 0.42)):
+                if row or random.random() < share * (0.35 + 0.65 * (math.sin(b * 0.7 + x) > -0.2)):
+                    for side in (0, 1):
+                        if side and random.random() < 0.5:
+                            continue
+                        u = -s + 0.2 + a * 0.42
+                        z = hi - 0.7 - b * 0.62
+                        vv, ff = faces.setdefault(lit[0] if random.random() < 0.8 else random.choice(lit), ([], []))
+                        n = len(vv)
+                        for d, e in ((0, 0), (size, 0), (size, size * 1.35), (0, size * 1.35)):
+                            vv.append((x + u + d, y - s - 0.04, z + e) if not side else (x - math.copysign(s + 0.04, x), y + u + d, z + e))
+                        ff.append((n, n + 1, n + 2, n + 3))
+        for m, (vv, ff) in faces.items():
+            me = bpy.data.meshes.new('windows')
+            me.from_pydata(vv, [], ff)
+            add(me, 'windows', m)
 
 # ---------------------------------------------------------------------------- the scenes
 if which == 'lantern_maze':
@@ -335,7 +412,633 @@ elif which == 'marble_tilt':
     q.visible_camera = False
     area((4, -3, 4), (0, 0, 0.4), 5, (0.62, 0.78, 1), 110)
     camera((-0.25, -4.3, 0.92), (0.35, 0, 0.56), 60, (-0.0, -0.3, 0.45), 1.2, (-0.27, 0.05))
-else:
+elif which == 'neon_highway':
+    dusk((0.30, 0.06, 0.16), (0.012, 0.018, 0.06), 0.42)
+    road = mat('road', (0.018, 0.018, 0.022), 0.2, bump=(70, 0.25, 0.01), coat=0.6)
+    patchy(road, 0.55, 0.05, 0.34)
+    box((60, 260, 0.2), road, (0, 110, -0.1), bev=0.001)
+    paint = mat('paint', (0.55, 0.55, 0.58), 0.45)
+    for k in range(-1, 40):
+        box((0.13, 2.6, 0.012), paint, (-1.95, k * 6.5 + 2, 0.002), bev=0.002)
+        box((0.13, 2.6, 0.012), paint, (1.95, k * 6.5 + 2, 0.002), bev=0.002)
+    red = mat('red', (0.33, 0.004, 0.008), 0.2, 0.35, coat=1)
+    blk = mat('gloss', (0.006, 0.006, 0.008), 0.08, coat=1)
+    rub = mat('rubber', (0.012, 0.012, 0.012), 0.75)
+    tail = mat('tail', (1, 0.02, 0.02), 0.4, emit=(1, 0.01, 0.015), power=2.1)
+    chrome = mat('chrome', (0.5, 0.5, 0.52), 0.18, 1)
+    shell('body', [(0, 0.91, 0.36, 0.86), (0.05, 0.96, 0.29, 0.90), (0.4, 1.0, 0.18, 0.90), (0.9, 1.02, 0.15, 0.89), (2.0, 0.97, 0.14, 0.84), (3.0, 0.98, 0.14, 0.76), (4.0, 0.93, 0.16, 0.62), (4.4, 0.8, 0.22, 0.5)], red, 5.5)
+    shell('cabin', [(0.62, 0.62, 0.7, 0.90), (1.1, 0.72, 0.7, 1.05), (1.75, 0.76, 0.7, 1.19), (2.3, 0.74, 0.7, 1.17), (3.0, 0.68, 0.6, 0.86)], blk, 4)
+    box((1.8, 0.2, 0.028), red, (0, 0.03, 0.915), (0.22, 0, 0), 0.012)
+    box((1.66, 0.05, 0.2), blk, (0, 0.0, 0.695), bev=0.02)
+    box((1.6, 0.03, 0.034), tail, (0, -0.028, 0.735), bev=0.008)
+    for s in (-1, 1):
+        box((0.3, 0.03, 0.018), tail, (s * 0.65, -0.028, 0.655), bev=0.005)
+        lathe('pipe', [(0.05, -0.1), (0.05, 0.06), (0.042, 0.06), (0.042, -0.1)], chrome, 48, (s * 0.52, 0.0, 0.36)).rotation_euler = (math.pi / 2, 0, 0)
+        for y in (0.82, 3.45):
+            lathe('tyre', [(0.2, -0.15), (0.31, -0.15), (0.335, -0.11), (0.335, 0.11), (0.31, 0.15), (0.2, 0.15)], rub, 96, (s * 0.79, y, 0.335)).rotation_euler = (0, math.pi / 2, 0)
+            lathe('rim', [(0.0, 0.1), (0.05, 0.13), (0.17, 0.1), (0.21, 0.15)], chrome, 10, (s * 0.82, y, 0.335)).rotation_euler = (0, s * math.pi / 2, 0)
+    box((1.55, 0.16, 0.12), blk, (0, 0.05, 0.31), (0.25, 0, 0), 0.02)
+    for i in range(7):
+        box((0.018, 0.26, 0.13), blk, ((i - 3) * 0.2, 0.05, 0.27), (0.3, 0, 0), 0.004)
+    box((0.42, 0.02, 0.1), mat('plate', (0.35, 0.35, 0.36), 0.5), (0, -0.0, 0.5), bev=0.008)
+    wall = mat('wall', (0.05, 0.05, 0.06), 0.55, bump=(20, 0.2, 0.01))
+    for s, c in ((-1, (1, 0.03, 0.3)), (1, (0.02, 0.55, 1))):
+        box((0.35, 260, 0.75), wall, (s * 6.2, 110, 0.37), bev=0.05)
+        box((0.05, 260, 0.05), mat('rail%d' % s, c, 0.4, emit=c, power=9), (s * 6.0, 110, 0.62), bev=0.01)
+    lit = [mat('always%d' % i, c, 0.5, emit=c, power=q) for i, (c, q) in enumerate((((1, 0.45, 0.2), 2.6), ((0.35, 0.6, 1), 3), ((1, 0.08, 0.35), 3.4)))]
+    spots = []
+    for i in range(90):
+        x = random.choice((-1, 1)) * random.uniform(16, 90)
+        spots.append((x, random.uniform(60, 190), random.uniform(3, 7), 0, random.uniform(10, 34) * (1.6 if random.random() < 0.15 else 1)))
+    city(spots, 50, (0.45, 0.09, 0.32), lit, 0.2)
+    lamp = mat('always lamp', (1, 0.75, 0.45), 0.5, emit=(1, 0.62, 0.3), power=16)
+    for k in range(1, 12):
+        for s in (-1, 1):
+            box((0.09, 0.09, 6), wall, (s * 6.5, k * 13 + 4, 3), bev=0.01)
+            box((0.9, 0.2, 0.05), lamp, (s * 5.8, k * 13 + 4, 6), bev=0.01)
+    area((-3.4, -1.5, 5), (0, 1.5, 0.6), 1.0, (0.55, 0.68, 1), 230, 5)
+    area((5, 3, 3.5), (0, 1.5, 0.6), 1.0, (0.5, 0.7, 1), 110, 5)
+    own(area((0, -0.5, 0.75), (0, -3, 0.0), 1.6, (1, 0.02, 0.03), 16, 0.5)).visible_glossy = False
+    camera((-2.5, -6.3, 0.62), (0.0, 1.0, 0.75), 47, (-0.5, 0, 0.7), 0.7, (-0.2, 0.0))
+elif which == 'skyline_stack':
+    dusk((0.34, 0.17, 0.30), (0.025, 0.055, 0.2), 0.55, 0.3)
+    frame = mat('frame', (0.42, 0.13, 0.07), 0.5, bump=(30, 0.15, 0.01))
+    slab = mat('slab', (0.34, 0.30, 0.28), 0.7, bump=(16, 0.3, 0.01), vary=(3, (0.24, 0.21, 0.2), (0.4, 0.36, 0.34)))
+    mull = mat('mullion', (0.03, 0.028, 0.03), 0.35, 0.8)
+    pane = mat('pane', (0.9, 0.95, 1), 0.02, trans=1, ior=1.12)
+    floor = mat('floor', (0.35, 0.2, 0.1), 0.45, vary=(9, (0.25, 0.13, 0.06), (0.42, 0.25, 0.13)))
+    plaster = mat('plaster', (0.75, 0.66, 0.55), 0.8)
+    stuff = [mat('stuff%d' % i, c, 0.6) for i, c in enumerate(((0.05, 0.16, 0.16), (0.5, 0.12, 0.05), (0.32, 0.22, 0.12), (0.04, 0.06, 0.12), (0.12, 0.12, 0.08)))]
+    glow = mat('ceiling', (1, 0.8, 0.5), 0.5, emit=(1, 0.5, 0.18), power=26)
+    dark = mat('off', (0.3, 0.3, 0.3), 0.6)
+    HX, HY, H = 2.3, 1.7, 0.92
+
+    def storey(x, y, z, turn=0.0, on=0.86):
+        root = bpy.data.objects.new('storey', None)
+        sc.collection.objects.link(root)
+        root.location = (x, y, z)
+        root.rotation_euler = (0, 0, turn)
+
+        def put(size, m, loc, bev=0.008):
+            box(size, m, loc, bev=bev).parent = root
+        put((HX * 2, HY * 2, 0.13), slab, (0, 0, 0.065), 0.015)
+        put((HX * 2 + 0.03, HY * 2 + 0.03, 0.055), frame, (0, 0, 0.12), 0.012)
+        put((HX * 2 - 0.3, HY * 2 - 0.3, 0.01), floor, (0, 0, 0.15), 0.001)
+        put((HX * 2, HY * 2, 0.08), slab, (0, 0, H - 0.04), 0.012)
+        put((HX * 2 + 0.03, HY * 2 + 0.03, 0.05), frame, (0, 0, H - 0.05), 0.012)
+        gx, gy = HX - 0.16, HY - 0.16
+        put((gx * 2, 0.012, H - 0.2), pane, (0, -gy, H / 2 + 0.02), 0.001)
+        put((0.012, gy * 2, H - 0.2), pane, (-gx, 0, H / 2 + 0.02), 0.001)
+        for i in range(9):
+            put((0.028, 0.05, H - 0.2), mull, (-gx + i * gx / 4, -gy, H / 2 + 0.02), 0.004)
+        for i in range(7):
+            put((0.05, 0.028, H - 0.2), mull, (-gx, -gy + i * gy / 3, H / 2 + 0.02), 0.004)
+        put((gx * 2, 0.05, H - 0.2), plaster, (0, 0.25, H / 2 + 0.02), 0.002)
+        rooms = [-gx, -gx + random.uniform(0.9, 1.6), random.uniform(0.0, 0.8), gx]
+        for a, b in zip(rooms, rooms[1:]):
+            put((0.04, gy + 0.25, H - 0.2), plaster, (b, (0.25 - gy) / 2, H / 2 + 0.02), 0.002)
+            put(((b - a) * 0.55, 0.5, 0.012), glow if random.random() < on else dark, ((a + b) / 2, -0.55, H - 0.09), 0.002)
+            for _ in range(random.randint(2, 4)):
+                w_, d_, h_ = random.uniform(0.12, 0.5), random.uniform(0.12, 0.3), random.choice((0.08, 0.12, 0.16, 0.2, 0.5))
+                put((w_, d_, h_), random.choice(stuff), (random.uniform(a + 0.25, max(a + 0.26, b - 0.25)), random.uniform(-gy + 0.25, 0.05), 0.15 + h_ / 2), 0.02)
+            if b - a > 0.8:
+                put((0.35, 0.015, 0.24), random.choice(stuff), ((a + b) / 2, 0.215, 0.55), 0.003)
+        for sx in (-1, 1):
+            for i in range(13):
+                put((0.012, 0.012, 0.18), mull, (-HX + 0.05 + i * (HX * 2 - 0.1) / 12, -HY + 0.03, 0.24), 0.002)
+        put((HX * 2 - 0.04, 0.02, 0.018), mull, (0, -HY + 0.03, 0.335), 0.004)
+        for i in range(10):
+            put((0.012, 0.012, 0.18), mull, (-HX + 0.03, -HY + 0.05 + i * (HY * 2 - 0.1) / 9, 0.24), 0.002)
+        put((0.02, HY * 2 - 0.04, 0.018), mull, (-HX + 0.03, 0, 0.335), 0.004)
+    x = y = 0.0
+    for k in range(9):
+        storey(x, y, (k - 7) * H)
+        x += random.uniform(-0.12, 0.12)
+        y += random.uniform(-0.1, 0.1)
+    storey(x + 0.95, y, 2 * H + 0.62, 0.0, 1.0)
+    lit = [mat('always%d' % i, c, 0.5, emit=c, power=q) for i, (c, q) in enumerate((((1, 0.42, 0.16), 1.7), ((0.7, 0.75, 1), 1.2)))]
+    spots = []
+    for i in range(150):
+        b = random.uniform(48, 190)
+        hi = -17 + random.uniform(4, 13) * (1.7 if random.random() < 0.12 else 1) + b * 0.03
+        spots.append((random.uniform(-0.9, 0.9) * b, b, random.uniform(1.8, 4.6), -40, hi))
+    city(spots, 40, (0.2, 0.15, 0.42), lit, 0.13, 0.2)
+    area((-9, -6, 6), (0, 0, 0), 5, (0.45, 0.6, 1), 700)
+    area((9, 6, 2.5), (0, 0, 0.5), 3, (1, 0.42, 0.2), 1500)
+    camera((-8.6, -13.4, 2.7), (0.3, 0, 0.95), 48, (-1.6, -1.6, 0.9), 0.5, (-0.19, 0.0))
+elif which == 'word_rescue':
+    world((0.05, 0.06, 0.12), 0.22)
+    FONT_ = bpy.data.fonts.load('/usr/share/fonts/inter/Inter.ttc')
+    enamel = mat('enamel', (0.008, 0.10, 0.095), 0.24, 0.1, coat=1, bump=(240, 0.04, 0.002))
+    steel = mat('steel', (0.62, 0.6, 0.57), 0.17, 1, bump=(50, 0.05, 0.002))
+    iron = mat('iron', (0.03, 0.03, 0.032), 0.35, 0.9)
+    ivory = mat('ivory', (0.66, 0.58, 0.44), 0.34, coat=0.6, vary=(3, (0.58, 0.49, 0.35), (0.72, 0.65, 0.5)))
+    ink = mat('ink', (0.012, 0.01, 0.01), 0.5)
+    paper = mat('paper', (0.78, 0.73, 0.63), 0.85, bump=(90, 0.12, 0.004))
+    wood = mat('wood', (0.1, 0.045, 0.02), 0.35, coat=0.3, bump=(14, 0.15, 0.01), vary=(2, (0.06, 0.026, 0.012), (0.15, 0.07, 0.03)))
+    box((40, 30, 0.4), wood, (0, 4, -1.1), bev=0.02)
+
+    def letter(ch, size, m, loc, rot, deep=0.004):
+        c = bpy.data.curves.new('l', 'FONT')
+        c.body = ch
+        c.font = FONT_
+        c.size = size
+        c.align_x = 'CENTER'
+        c.align_y = 'CENTER'
+        c.extrude = deep
+        c.materials.append(m)
+        o = bpy.data.objects.new('l', c)
+        sc.collection.objects.link(o)
+        o.location = loc
+        o.rotation_euler = rot
+    lean = 0.14
+    for r, row in enumerate(('ZXCVBNM,.', 'ASDFGHJKL;', 'QWERTYUIOP', '234567890-')):
+        for i, ch in enumerate(row):
+            down = 0.16 if ch == 'O' else 0
+            q = Vector(((i - 4.6) * 1.08 - r * 0.31 + 0.55, r * 1.05, r * 0.46 - down))
+            kids = [lathe('cap', [(0, 0), (0.30, 0.004), (0.36, 0.02), (0.385, 0.03)], ivory, 96),
+                    lathe('ring', [(0.37, 0.0), (0.385, 0.045), (0.41, 0.06), (0.435, 0.045), (0.445, 0.0), (0.43, -0.06), (0.36, -0.09), (0, -0.09)], steel, 96)]
+            for o in kids:
+                o.location = q
+                o.rotation_euler = (lean, 0, 0)
+            letter(ch, 0.42, ink, q + Vector((0, -0.002, 0.012)), (lean, 0, 0))
+            tube([tuple(q + Vector(v)) for v in ((0, 0, -0.08), (0, 0.02, -0.4), (0, 0.5, -0.75), (0, 2.5, -0.9))], 0.045, iron)
+    box((13.4, 0.55, 0.7), enamel, (-0.2, -1.05, -0.62), (0.1, 0, 0), 0.2)
+    lathe('bar', [(0, -3.1), (0.17, -3.1), (0.21, -3.0), (0.21, 3.0), (0.17, 3.1), (0, 3.1)], ink, 64, (0.2, -0.88, -0.1)).rotation_euler = (0, math.pi / 2, 0)
+    for s in (-1, 1):
+        box((0.7, 7.5, 2.6), enamel, (s * 6.4 - 0.2, 2.4, -0.1), (0.24, 0, 0), 0.3)
+    box((13.4, 2.4, 2.9), enamel, (-0.2, 5.6, 1.0), (0.12, 0, 0), 0.38)
+    box((5.6, 0.16, 0.34), iron, (0, 4.42, 2.2), (0.3, 0, 0), 0.06)
+    for i in range(41):
+        a = math.pi * (0.12 + 0.76 * i / 40)
+        tube([(2.5 * math.cos(a), 4.35 - 0.1 * math.sin(a), 2.0 + 0.25 * math.sin(a)), (1.4 * math.cos(a), 5.0, 2.55), (0.55 * math.cos(a), 5.7, 2.75)], 0.028, steel)
+    lathe('roll', [(0, -5.6), (0.62, -5.6), (0.62, 5.6), (0, 5.6)], mat('platen', (0.014, 0.013, 0.013), 0.5), 128, (0, 7.4, 3.0)).rotation_euler = (0, math.pi / 2, 0)
+    for s in (-1, 1):
+        lathe('knob', [(0, 0), (0.55, 0), (0.6, 0.08), (0.6, 0.6), (0.5, 0.7), (0, 0.7)], ink, 40, (s * 5.9, 7.4, 3.0)).rotation_euler = (0, s * math.pi / 2, 0)
+    n = 40
+    vv = []
+    for i in range(n + 1):
+        t = i / n
+        y_, z_ = 6.76 + 0.02 * t + 0.35 * t * t, 2.95 + 2.05 * t
+        vv += [(-3.4, y_, z_), (3.4, y_, z_)]
+    me = bpy.data.meshes.new('sheet')
+    me.from_pydata(vv, [], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(n)])
+    add(me, 'sheet', paper, smooth=True)
+    for i, ch in enumerate('BALL_ON'):
+        letter(ch, 0.82, ink, (-2.4 + i * 0.8, 6.872, 4.18), (math.pi / 2 - 0.21, 0, 0), 0.002)
+    box((6.4, 0.05, 0.12), steel, (0, 6.72, 3.62), bev=0.02)
+    rubber = mat('balloon', (0.5, 0.008, 0.01), 0.12, coat=1, trans=0.12)
+    B = (4.35, 4.9, 4.35)
+    lathe('balloon', [(0.9 * math.sin(math.pi * t) ** 0.8 * (0.72 + 0.32 * t), -1.09 + 2.1 * t) for t in [i / 60 for i in range(61)]], rubber, 128, B)
+    lathe('knot', [(0.02, 0.1), (0.1, 0.0), (0.12, -0.03), (0, -0.02)], rubber, 32, (B[0], B[1], B[2] - 1.15))
+    tube([(4.35, 4.9, 3.2), (4.3, 4.8, 2.8), (4.5, 4.2, 2.3), (4.15, 2.6, 1.6), (4.1, 2.1, 0.85)], 0.012, paper)
+    bulb = mat('bulbs', (1, 0.7, 0.4), 0.5, emit=(1, 0.5, 0.18), power=60)
+    for i in range(26):
+        lathe('b', [(0, -0.12), (0.1, -0.06), (0.12, 0), (0.1, 0.06), (0, 0.12)], bulb, 16, (-15 + i * 1.5, 19 + 1.5 * math.sin(i * 1.7), 9.2 - 1.6 * abs(math.sin(i * 0.52))))
+    book = [mat('book%d' % i, c, 0.7) for i, c in enumerate(((0.16, 0.03, 0.02), (0.03, 0.08, 0.08), (0.16, 0.1, 0.04), (0.03, 0.03, 0.06)))]
+    for z in (1.0, 5.6):
+        a = -20.0
+        while a < 22:
+            q = random.uniform(0.4, 1.0)
+            h_ = random.uniform(2.8, 3.8)
+            box((q, 2, h_), random.choice(book), (a, 24, z + h_ / 2), bev=0.05)
+            a += q + 0.04
+    own(area((-3.2, 3.2, 9.5), (1.2, 2.4, 0.5), 1.0, (1, 0.62, 0.3), 1500))
+    area((7, -6, 6), (0, 2, 0.5), 4, (0.5, 0.62, 1), 160)
+    area((9, 10, 7), (2, 5, 3), 2.5, (0.45, 0.6, 1), 260).visible_glossy = False
+    camera((-4.6, -7.9, 7.4), (0.9, 3.9, 2.75), 41, (1.6, 2.6, 1.0), 0.45, (-0.2, 0.015))
+elif which == 'block_roll':
+    dusk((0.85, 0.22, 0.26), (0.05, 0.045, 0.2), 0.5)
+    stone = mat('stone', (0.2, 0.2, 0.2), 0.8, bump=(5, 0.65, 0.05), vary=(2.2, (0.10, 0.085, 0.10), (0.30, 0.26, 0.28)))
+    top = mat('top', (0.4, 0.36, 0.38), 0.62, bump=(9, 0.35, 0.02), vary=(2.6, (0.24, 0.2, 0.23), (0.44, 0.39, 0.4)))
+    gold = mat('gold', (0.92, 0.5, 0.13), 0.24, 1, bump=(30, 0.1, 0.01), vary=(5, (0.72, 0.34, 0.07), (0.97, 0.6, 0.2)))
+    amber = mat('amber', (0.75, 0.3, 0.05), 0.24, 0.35, coat=1, bump=(5, 0.4, 0.03), vary=(3, (0.6, 0.19, 0.02), (0.98, 0.5, 0.09)))
+    water = mat('water', (0.006, 0.008, 0.022), 0.035, bump=(2.0, 0.35, 0.06))
+    box((400, 400, 0.2), water, (0, 150, -0.1), bev=0.001)
+    T = 2.3
+    HOLE = (0, -1)
+    tiles = [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (3, 1), (1, 2), (2, 2), (3, 2), (0, -1), (-1, 0), (1, -1), (4, 2), (4, 3), (3, 3)]
+    for i, j in tiles:
+        z = T + random.uniform(-0.012, 0.012)
+        lo = -0.6
+        if (i, j) == HOLE:
+            z -= 0.42
+        for a, b in ((lo, 0.35), (0.35, 1.2), (1.2, z - 0.2)):
+            box((0.96 + random.uniform(-0.02, 0.01), 0.96 + random.uniform(-0.02, 0.01), b - a - 0.012), stone, (i + random.uniform(-0.008, 0.008), j, (a + b) / 2), bev=0.035)
+        box((0.98, 0.98, 0.19), top, (i, j, z - 0.1), bev=0.03)
+        if (i, j) != HOLE:
+            box((0.70, 0.70, 0.012), top, (i, j, z), bev=0.006)
+    heart = mat('heart', (1, 0.6, 0.2), 0.5, emit=(1, 0.36, 0.06), power=1.5)
+    box((0.9, 0.9, 0.02), heart, (0, -1, T - 0.42), bev=0.002)
+    for q in (0.62, 0.3):
+        box((q, q, 0.03), gold, (0, -1, T - 0.4), (0, 0, math.pi / 4), 0.01)
+        box((q - 0.1, q - 0.1, 0.04), heart, (0, -1, T - 0.4), (0, 0, math.pi / 4), 0.004)
+    for a, b, c, d in ((0.98, 0.05, 0, -0.465), (0.98, 0.05, 0, 0.465), (0.05, 0.98, -0.465, 0), (0.05, 0.98, 0.465, 0)):
+        box((a, b, 0.44), gold, (c, -1 + d, T - 0.2), bev=0.012)
+    own(area((0, -1, T + 0.06), (0, -1, 9), 0.6, (1, 0.45, 0.14), 22)).visible_camera = False
+    own(area((-2.6, -3.4, 2.6), (1, 1, 3.4), 2.6, (1, 0.5, 0.2), 210))
+    bx, by = 1.0, 1.0
+    box((0.9, 0.9, 1.93), amber, (bx, by, T + 0.995), bev=0.03)
+    box((0.34, 0.34, 0.03), gold, (bx, by, T + 1.965), (0, 0, math.pi / 4), 0.01)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box((0.11, 0.11, 1.98), gold, (bx + sx * 0.435, by + sy * 0.435, T + 0.995), bev=0.03)
+    for z in (0.06, 0.995, 1.93):
+        for s in (-1, 1):
+            box((0.98, 0.11, 0.11), gold, (bx, by + s * 0.435, T + z), bev=0.03)
+            box((0.11, 0.98, 0.11), gold, (bx + s * 0.435, by, T + z), bev=0.03)
+    for z in (0.53, 1.46):
+        box((0.3, 0.03, 0.3), gold, (bx, by - 0.46, T + z), (0, math.pi / 4, 0), 0.012)
+        box((0.03, 0.3, 0.3), gold, (bx - 0.46, by, T + z), (math.pi / 4, 0, 0), 0.012)
+    skin = mat('skin', (1, 0.75, 0.45), 0.6, emit=(1, 0.3, 0.05), power=2.0)
+    skin2 = mat('skin low', (1, 0.75, 0.45), 0.6, emit=(1, 0.2, 0.025), power=1.0)
+    stick = mat('stick', (0.05, 0.022, 0.012), 0.6)
+    spots = [(-1.75, -1.0), (-2.9, 1.2), (-1.7, 3.0), (3.2, -1.2), (-4.6, 3.6), (-0.7, 5.4)]
+    while len(spots) < 90:
+        q = (random.uniform(-26, 24), random.uniform(3, 60))
+        if all((q[0] - a) ** 2 + (q[1] - b) ** 2 > 2.6 for a, b in spots) and not (-1.5 < q[0] < 5 and q[1] < 5):
+            spots.append(q)
+    for k, (a, b) in enumerate(spots):
+        root = bpy.data.objects.new('lantern', None)
+        sc.collection.objects.link(root)
+        root.location = (a, b, 0)
+        root.rotation_euler = (random.uniform(-0.05, 0.05), random.uniform(-0.05, 0.05), random.uniform(0, 1.6))
+        parts = [box((0.46, 0.46, 0.3), skin2, (0, 0, 0.42), bev=0.004), box((0.46, 0.46, 0.24), skin, (0, 0, 0.16), bev=0.004), box((0.66, 0.66, 0.05), stick, (0, 0, 0.02), bev=0.01)]
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                parts.append(box((0.035, 0.035, 0.6), stick, (sx * 0.235, sy * 0.235, 0.3), bev=0.005))
+            for z in (0.04, 0.585):
+                parts.append(box((0.5, 0.035, 0.035), stick, (0, sx * 0.235, z), bev=0.005))
+                parts.append(box((0.035, 0.5, 0.035), stick, (sx * 0.235, 0, z), bev=0.005))
+        for o in parts:
+            o.parent = root
+        if k < 6:
+            own(point((a, b, 0.75), (1, 0.42, 0.12), 26, 0.2))
+    hill = mat('hill', (0.02, 0.016, 0.035), 0.9)
+    for k in range(3):
+        vv = []
+        n = 160
+        for i in range(n + 1):
+            x_ = -260 + 520 * i / n
+            vv += [(x_, 95 + k * 30, -1), (x_, 95 + k * 30, 0.5 + k * 2.4 + 2.2 * math.sin(i * 0.11 + k * 2) + 1.6 * math.sin(i * 0.31 + k) + random.uniform(0, 0.7))]
+        me = bpy.data.meshes.new('hill')
+        me.from_pydata(vv, [], [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)])
+        add(me, 'hill', hill)
+    area((6, 8, 7), (1, 0, 2), 3, (1, 0.4, 0.42), 330)
+    area((-6, -5, 7), (1, 0, 2), 4, (0.42, 0.45, 1), 300)
+    camera((-4.0, -6.9, 4.7), (1.1, 1.0, 2.75), 45, (0.7, 0.4, 3.0), 0.8, (-0.18, 0.02))
+elif which == 'hyperdrive':
+    dusk((0.30, 0.03, 0.20), (0.012, 0.008, 0.05), 0.35, 0.35)
+    ground = mat('ground', (0.006, 0.005, 0.012), 0.13, coat=1)
+    box((600, 600, 0.2), ground, (0, 280, -0.1), bev=0.001)
+    line = mat('line', (1, 0.05, 0.5), 0.4, emit=(1, 0.02, 0.36), power=1.1)
+    for i in range(-40, 41):
+        box((0.035, 320, 0.012), line, (i * 2.4 + 0.5, 150, 0.004), bev=0.001)
+    for j in range(-2, 90):
+        box((200, 0.035, 0.012), line, (0, j * 2.4, 0.004), bev=0.001)
+    disc = mat('disc', (1, 0.5, 0.2), 0.5, emit=(1, 0.4, 0.1), power=1.35)
+    nt = disc.node_tree
+    co, sep, rp = (nt.nodes.new(k) for k in ('ShaderNodeTexCoord', 'ShaderNodeSeparateXYZ', 'ShaderNodeValToRGB'))
+    for q, (at, c) in zip((rp.color_ramp.elements[0], rp.color_ramp.elements[1]), ((0.05, (1, 0.015, 0.22)), (0.9, (1, 0.40, 0.06)))):
+        q.position, q.color = at, (*c, 1)
+    nt.links.new(co.outputs['Generated'], sep.inputs[0])
+    nt.links.new(sep.outputs['Y'], rp.inputs[0])
+    nt.links.new(rp.outputs[0], nt.nodes['Principled BSDF'].inputs['Emission Color'])
+    SX, SZ, SR = 30, 19, 30
+    vv, ff = [], []
+    z = -SR
+    while z < SR:                                    # the sun in bands, thinner towards the bottom
+        t = (z + SR) / (2 * SR)
+        tall = 0.35 if t < 0.62 else 60
+        gap = 2.2 * (0.62 - t) if t < 0.62 else 0
+        top = min(SR, z + (2.6 - gap if t < 0.62 else 60))
+        n = len(vv)
+        k = 40
+        for i in range(k + 1):
+            u = z + (top - z) * i / k
+            hw = math.sqrt(max(0, SR * SR - u * u))
+            vv += [(-hw, u, 0), (hw, u, 0)]
+        ff += [(n + 2 * i, n + 2 * i + 1, n + 2 * i + 3, n + 2 * i + 2) for i in range(k)]
+        z = top + max(0.0, gap)
+    me = bpy.data.meshes.new('sun')
+    me.from_pydata(vv, [], ff)
+    add(me, 'sun', disc, (SX, 190, SZ), (math.pi / 2, 0, 0))
+    rock = mat('rock', (0.012, 0.006, 0.02), 0.5)
+    edge = mat('edge', (1, 0.05, 0.5), 0.4, emit=(0.6, 0.02, 0.5), power=0.5)
+    for s in (-1, 1):
+        vv, ff = [], []
+        nx, ny = 9, 34
+        for j in range(ny):
+            for i in range(nx):
+                hgt = 0 if i == 0 else random.uniform(0.3, 1.0) * (i / nx) ** 0.8 * 15
+                vv.append((s * (36 + i * 6 + random.uniform(-1, 1)), 34 + j * 5 + random.uniform(-1, 1), hgt))
+        for j in range(ny - 1):
+            for i in range(nx - 1):
+                a = j * nx + i
+                ff += [(a, a + 1, a + nx), (a + 1, a + nx + 1, a + nx)]
+        me = bpy.data.meshes.new('range')
+        me.from_pydata(vv, [], ff)
+        add(me, 'range', rock)
+        o = add(me.copy(), 'wire', edge)
+        o.data.materials.clear()
+        o.data.materials.append(edge)
+        q = o.modifiers.new('w', 'WIREFRAME')
+        q.thickness = 0.13
+    hull = mat('hull', (0.5, 0.52, 0.58), 0.22, 0.75, coat=1, bump=(3, 0.05, 0.01))
+    dark = mat('dark', (0.012, 0.012, 0.018), 0.25, 0.6, coat=1)
+    jet = mat('jet', (0.4, 0.9, 1), 0.4, emit=(0.03, 0.4, 1), power=1.5)
+    hot = mat('hot', (0.4, 0.9, 1), 0.4, emit=(0.3, 0.8, 1), power=7)
+    trim = mat('trim', (0.2, 0.8, 1), 0.4, emit=(0.03, 0.55, 1), power=5)
+    ship = bpy.data.objects.new('ship', None)
+    sc.collection.objects.link(ship)
+    parts = [shell('spine', [(0, 0.34, -0.10, 0.17), (0.3, 0.42, -0.15, 0.25), (1.3, 0.44, -0.16, 0.30), (2.6, 0.32, -0.12, 0.22), (4.0, 0.14, -0.06, 0.08), (4.7, 0.03, -0.02, 0.01)], hull, 2.6),
+             shell('canopy', [(1.2, 0.05, 0.2, 0.3), (1.6, 0.2, 0.14, 0.42), (2.2, 0.22, 0.1, 0.42), (3.1, 0.08, 0.05, 0.2)], dark, 2.2)]
+
+    def plate(pts, thick, m):
+        me = bpy.data.meshes.new('plate')
+        n = len(pts)
+        me.from_pydata([(x, y, z - thick / 2) for x, y, z in pts] + [(x, y, z + thick / 2) for x, y, z in pts], [], [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)])
+        me.validate()
+        return bevel(add(me, 'plate', m), 0.018)
+    for s in (-1, 1):
+        parts.append(plate([(s * 0.3, 0.25, 0.04), (s * 2.35, -0.35, -0.2), (s * 2.5, 0.35, -0.21), (s * 0.35, 3.0, 0.03)], 0.075, hull))
+        parts.append(plate([(s * 0.9, 0.22, 0.03), (s * 2.0, -0.08, -0.1), (s * 2.04, 0.3, -0.1), (s * 0.92, 1.5, 0.04)], 0.02, dark))
+        parts.append(tube([(s * 0.95, 0.08, -0.03), (s * 1.6, -0.12, -0.11), (s * 2.32, -0.35, -0.2)], 0.014, trim))
+        fin = plate([(0, -0.2, 0), (0.62, -0.42, 0), (0.62, -0.1, 0), (0, 1.0, 0)], 0.05, hull)
+        fin.location = (s * 0.66, 0.75, 0.2)
+        fin.rotation_euler = (0, -math.pi / 2 + s * 0.42, 0)
+        parts.append(fin)
+        for m, prof in ((hull, [(0.2, -0.25), (0.27, -0.24), (0.31, 0.1), (0.3, 0.9), (0.2, 1.6), (0.02, 2.0)]), (dark, [(0.2, -0.25), (0.17, 0.1), (0, 0.1)]), (jet, [(0.165, 0.02), (0.1, 0.01), (0, 0.01)]), (hot, [(0.085, 0.0), (0.05, -0.012), (0, -0.015)])):
+            o = lathe('engine', prof, m, 64, (s * 0.62, 0, 0.02))
+            o.rotation_euler = (-math.pi / 2, 0, 0)
+            parts.append(o)
+        q = own(area((s * 0.62, -0.35, 0.02), (s * 0.62, -4, -0.8), 0.3, (0.08, 0.6, 1), 26))
+        q.visible_camera = q.visible_glossy = False
+        parts.append(q)
+    for o in parts:
+        o.parent = ship
+    ship.location = (0, 0, 1.5)
+    ship.scale = (0.8,) * 3
+    ship.rotation_euler = (0.03, -0.2, -0.1)
+    q = own(area((13, 60, 11), (0, 0, 1.4), 16, (1, 0.35, 0.16), 26000))
+    q.visible_camera = q.visible_glossy = False
+    area((-4, -3, 6), (0, 1, 1.4), 2.5, (0.5, 0.5, 1), 520)
+    camera((-1.9, -6.6, 2.5), (0.25, 2.0, 1.7), 37, (0, 0, 1.5), 1.6, (-0.125, 0.0))
+elif which == 'dune_runner':
+    dusk((1.0, 0.27, 0.11), (0.09, 0.06, 0.26), 0.5, 0.3)
+    sand = mat('sand', (0.42, 0.2, 0.09), 0.85, vary=(1.3, (0.36, 0.16, 0.07), (0.50, 0.26, 0.12)))
+    nt = sand.node_tree
+    b = nt.nodes['Principled BSDF']
+    co, wv, gr, ad, bu = (nt.nodes.new(k) for k in ('ShaderNodeTexCoord', 'ShaderNodeTexWave', 'ShaderNodeTexNoise', 'ShaderNodeMath', 'ShaderNodeBump'))
+    wv.inputs['Scale'].default_value = 1.15
+    wv.inputs['Distortion'].default_value = 5
+    wv.inputs['Detail'].default_value = 3
+    wv.inputs['Detail Scale'].default_value = 0.5
+    gr.inputs['Scale'].default_value = 90
+    ad.operation = 'MULTIPLY_ADD'
+    ad.inputs[1].default_value = 0.10
+    bu.inputs['Strength'].default_value = 0.75
+    bu.inputs['Distance'].default_value = 0.05
+    nt.links.new(co.outputs['Object'], wv.inputs['Vector'])
+    nt.links.new(co.outputs['Object'], gr.inputs['Vector'])
+    nt.links.new(gr.outputs[0], ad.inputs[0])
+    nt.links.new(wv.outputs[1], ad.inputs[2])
+    nt.links.new(ad.outputs[0], bu.inputs['Height'])
+    nt.links.new(bu.outputs[0], b.inputs['Normal'])
+
+    def crest(y):
+        return 1.2 + 3.1 * np.sin((y - 9.5) * 0.24) + 0.05 * (y - 9.5)
+
+    def high(x, y):
+        """How high the sand is: one sharp ridge that winds away, over rolling dunes."""
+        d = x - crest(y)
+        ridge = 2.5 + 0.5 * np.sin(y * 0.13 + 1) - np.where(d < 0, 0.40, 0.55) * (np.sqrt(d * d + 0.0012) - 0.035)
+        roll = 0.55 * np.sin(x * 0.17 + 1.3) * np.sin(y * 0.11) + 0.35 * np.sin(x * 0.07 + y * 0.09) + np.clip((y - 40) / 50, 0, 1) * (1.6 + 1.5 * np.sin(x * 0.055 + 2) + 0.9 * np.sin(x * 0.13 + y * 0.03))
+        return np.logaddexp(ridge * 5, roll * 5) / 5
+    ys = np.concatenate([np.arange(-9, 26, 0.045), 26 + (np.linspace(0, 1, 260) ** 1.7) * 130])
+    xs = np.concatenate([-26 - (np.linspace(1, 0, 90)[:-1] ** 1.7) * 90, np.arange(-26, -5, 0.12), np.arange(-5, 9, 0.03), np.arange(9, 26, 0.12), 26 + (np.linspace(0, 1, 90) ** 1.7) * 90])
+    X, Y = np.meshgrid(xs, ys)
+    Z = high(X, Y)
+    steps = []
+    y = -4.0
+    k = 0
+    while y < 8.4:                                   # paw prints behind the fox
+        t = math.atan2(1, 3.1 * 0.24 * math.cos((y - 9.5) * 0.24) + 0.05)
+        s = 1 if k % 2 else -1
+        px, py = float(crest(y)) - 0.20 + s * 0.09 * math.sin(t), y - s * 0.09 * math.cos(t)
+        steps.append((px, py))
+        r2 = ((X - px) ** 2 + (Y - py) ** 2)
+        Z -= 0.075 * np.exp(-r2 / 0.0042) - 0.022 * np.exp(-(np.sqrt(r2) - 0.125) ** 2 / 0.0016)
+        y += 0.36 * math.sin(t) + (0.16 if k % 4 == 3 else 0)
+        k += 1
+    nx = len(xs)
+    vs = np.stack([X, Y, Z], -1).reshape(-1, 3)
+    a = (np.arange(len(ys) - 1)[:, None] * nx + np.arange(nx - 1)[None]).ravel()
+    me = bpy.data.meshes.new('sand')
+    me.from_pydata(vs.tolist(), [], np.stack([a, a + 1, a + nx + 1, a + nx], -1).tolist())
+    add(me, 'sand', sand, smooth=True)
+    fur = mat('fur', (0.5, 0.14, 0.03), 0.8, bump=(60, 0.5, 0.01))
+    pale = mat('pale', (0.7, 0.6, 0.5), 0.8)
+    sock = mat('sock', (0.04, 0.02, 0.015), 0.8)
+    wool = mat('wool', (0.02, 0.25, 0.24), 0.8)
+    fox = bpy.data.objects.new('fox', None)
+    sc.collection.objects.link(fox)
+
+    def limb(pts, m):
+        """A soft tube through ``(x, z, radius)`` points, ``y`` to the side."""
+        o = tube([(x, y, z) for x, y, z, r in pts], 1.0, m)
+        for q, p_ in zip(o.data.splines[0].points, pts):
+            q.radius = p_[3]
+        o.data.use_fill_caps = True
+        o.parent = fox
+        return o
+    limb([(-0.36, 0, 0.50, 0.05), (-0.30, 0, 0.51, 0.10), (-0.1, 0, 0.52, 0.105), (0.12, 0, 0.53, 0.12), (0.28, 0, 0.56, 0.105), (0.40, 0, 0.64, 0.07), (0.45, 0, 0.68, 0.05)], fur)
+    limb([(0.40, 0, 0.67, 0.04), (0.46, 0, 0.70, 0.085), (0.54, 0, 0.70, 0.075), (0.62, 0, 0.67, 0.036), (0.71, 0, 0.65, 0.018), (0.73, 0, 0.65, 0.008)], fur)
+    for s in (-1, 1):
+        limb([(0.45, s * 0.045, 0.75, 0.034), (0.44, s * 0.055, 0.81, 0.022), (0.43, s * 0.06, 0.87, 0.003)], fur)
+    limb([(-0.33, 0, 0.52, 0.03), (-0.48, 0, 0.55, 0.06), (-0.66, 0, 0.60, 0.092), (-0.82, 0, 0.64, 0.08), (-0.90, 0, 0.66, 0.05)], fur)
+    limb([(-0.86, 0, 0.65, 0.06), (-0.95, 0, 0.67, 0.036), (-1.02, 0, 0.685, 0.004)], pale)
+    for (hx, hz), (kx, kz), (ax, az), (tx, tz), side in (((0.24, 0.48), (0.40, 0.36), (0.55, 0.30), (0.68, 0.26), 0.05), ((0.22, 0.48), (0.32, 0.31), (0.44, 0.19), (0.54, 0.13), -0.05), ((-0.26, 0.47), (-0.30, 0.31), (-0.46, 0.22), (-0.58, 0.10), 0.05), ((-0.28, 0.47), (-0.36, 0.33), (-0.55, 0.27), (-0.70, 0.18), -0.05)):
+        limb([(hx, side, hz, 0.066), ((hx + kx) / 2, side, (hz + kz) / 2, 0.05), (kx, side, kz, 0.03), ((kx + ax) / 2, side, (kz + az) / 2, 0.022)], fur)
+        limb([((kx + ax) / 2, side, (kz + az) / 2, 0.021), (ax, side, az, 0.019), (tx, side, tz, 0.019), (tx + 0.04, side, tz - 0.012, 0.008)], sock)
+    limb([(0.34, 0.07, 0.62, 0.03), (0.37, 0, 0.54, 0.035), (0.34, -0.07, 0.62, 0.03), (0.33, 0, 0.70, 0.03), (0.34, 0.07, 0.62, 0.03)], wool)
+    limb([(0.32, 0, 0.70, 0.024), (0.16, 0.03, 0.75, 0.034), (0.0, -0.03, 0.73, 0.034), (-0.16, 0.03, 0.79, 0.03), (-0.26, 0, 0.78, 0.004)], wool)
+    fy = 9.5
+    fox.location = (float(crest(fy)), fy, float(high(np.float64(crest(fy)), np.float64(fy))) - 0.02)
+    fox.rotation_euler = (0, -0.05, math.atan2(1, 3.1 * 0.24 + 0.05) - 0.45)
+    fox.scale = (1.55,) * 3
+    disc = mat('disc', (1, 0.6, 0.3), 0.5, emit=(1, 0.36, 0.09), power=1.9)
+    q = lathe('sun', [(0, 0), (9.5, 0)], disc, 128, (39, 230, 14.5))
+    q.rotation_euler = (math.pi / 2, 0, 0)
+    q.visible_shadow = q.visible_diffuse = False
+    l = bpy.data.lights.new('s', 'SUN')
+    l.energy = 7
+    l.angle = 0.02
+    l.color = (1, 0.5, 0.2)
+    o = own(bpy.data.objects.new('s', l))
+    sc.collection.objects.link(o)
+    o.rotation_euler = Vector((-0.55, -0.78, -0.2)).to_track_quat('-Z', 'Y').to_euler()
+    camera((-3.6, -4.2, 4.35), (0.9, 9.5, 3.15), 47, (1.2, 9.5, 3.2), 1.6, (-0.17, -0.02))
+elif which == 'spectre_hunter':
+    dusk((0.05, 0.09, 0.19), (0.006, 0.012, 0.045), 0.42)
+    brick = mat('brick', (0.1, 0.1, 0.12), 0.8, bump=(9, 0.6, 0.03), vary=(1.7, (0.045, 0.05, 0.065), (0.13, 0.13, 0.15)))
+    slate = mat('slate', (0.05, 0.06, 0.08), 0.42, bump=(12, 0.5, 0.02), vary=(2, (0.03, 0.036, 0.05), (0.08, 0.09, 0.12)))
+    iron = mat('iron', (0.02, 0.02, 0.024), 0.4, 0.8)
+    face = mat('face', (0.9, 0.8, 0.55), 0.6, emit=(1, 0.62, 0.24), power=0.95)
+    n = 48
+    CX, CY, CZ, CR = 0.5, 12.0, 4.35, 3.4
+    q = lathe('face', [(0, 0), (CR, 0)], face, 160, (CX, CY, CZ))
+    q.rotation_euler = (math.pi / 2, 0, 0)
+
+    def uneven(m, color, scale, low, high):
+        """The light of ``m`` in soft patches."""
+        nt = m.node_tree
+        co, no, rp, mx = (nt.nodes.new(k) for k in ('ShaderNodeTexCoord', 'ShaderNodeTexNoise', 'ShaderNodeMapRange', 'ShaderNodeVectorMath'))
+        no.inputs['Scale'].default_value = scale
+        no.inputs['Detail'].default_value = 6
+        for k, v in (('From Min', 0.36), ('From Max', 0.64), ('To Min', low), ('To Max', high)):
+            rp.inputs[k].default_value = v
+        mx.operation = 'SCALE'
+        mx.inputs[0].default_value = color
+        nt.links.new(co.outputs['Object'], no.inputs['Vector'])
+        nt.links.new(no.outputs[0], rp.inputs[0])
+        nt.links.new(rp.outputs[0], mx.inputs['Scale'])
+        nt.links.new(mx.outputs[0], nt.nodes['Principled BSDF'].inputs['Emission Color'])
+    uneven(face, (1, 0.54, 0.17), 0.35, 0.6, 1.3)
+    for r_, t_ in ((CR, 0.16), (CR * 0.74, 0.05), (CR * 0.94, 0.035)):
+        tube([(CX + r_ * math.cos(i * math.tau / 96), CY - 0.12, CZ + r_ * math.sin(i * math.tau / 96)) for i in range(96)], t_, iron, True)
+    for i in range(60):
+        a = i * math.tau / 60
+        big = i % 5 == 0
+        r_ = CR * (0.84 if big else 0.9)
+        box((0.17 if big else 0.05, 0.08, CR * (0.17 if big else 0.06)), iron, (CX + r_ * math.sin(a), CY - 0.12, CZ + r_ * math.cos(a)), (0, a, 0), 0.01)
+    for a, L, wd in ((-0.62, 1.86, 0.16), (0.30, 2.65, 0.11)):
+        box((wd, 0.07, L), iron, (CX + math.sin(a) * L * 0.4, CY - 0.25, CZ + math.cos(a) * L * 0.4), (0, a, 0), 0.02)
+        me = bpy.data.meshes.new('tip')
+        w2 = wd * 1.7
+        me.from_pydata([(-w2, 0, 0), (w2, 0, 0), (0, 0, wd * 4.5), (0, 0.05, 0)], [], [(0, 1, 2), (0, 3, 1), (1, 3, 2), (2, 3, 0)])
+        add(me, 'tip', iron, (CX + math.sin(a) * L * 0.86, CY - 0.27, CZ + math.cos(a) * L * 0.86), (0, a, 0))
+    q = lathe('boss', [(0, 0.12), (0.26, 0.08), (0.3, 0)], iron, 48, (CX, CY - 0.28, CZ))
+    q.rotation_euler = (math.pi / 2, 0, 0)
+    for i in range(57):                               # the ring of stones round it
+        a = i * math.tau / 57
+        box((0.52, 0.9, 0.44), brick, (CX + (CR + 0.45) * math.cos(a), CY - 0.05, CZ + (CR + 0.45) * math.sin(a)), (0, -a, 0), 0.03)
+    for j in range(-10, 26):
+        for i in range(-8, 9):
+            x_, z_ = i * 0.86 + 0.43 * (j % 2), j * 0.44
+            if math.hypot(x_ - CX, z_ - CZ) > CR + 0.3 and abs(x_) < 6.6:
+                box((0.84, 0.6, 0.42), brick, (x_, CY + 0.25 + random.uniform(-0.03, 0.03), z_), bev=0.03)
+    box((13, 0.3, 24), iron, (0, CY + 0.5, 4), bev=0.01)
+    for s in (-1, 1):
+        box((1.3, 1.6, 20), brick, (s * 6.7, CY, 4), bev=0.06)
+    box((15.4, 2.2, 0.5), brick, (0, CY, 11.1), bev=0.08)
+
+    def roof(x, y, z, half, long, tilt=0.86, turn=0.0):
+        """A ridge with slates on both sides; ``z`` is the ridge."""
+        root = bpy.data.objects.new('roof', None)
+        sc.collection.objects.link(root)
+        root.location = (x, y, z)
+        root.rotation_euler = (0, 0, turn)
+        rows = int(half / math.cos(tilt) / 0.26)
+        for s in (-1, 1):
+            for r_ in range(rows):
+                for c_ in range(int(long / 0.34)):
+                    d = 0.12 + r_ * 0.26
+                    o = box((0.33, 0.36, 0.035), slate, (-long / 2 + c_ * 0.34 + 0.17 * (r_ % 2), s * d * math.cos(tilt), -d * math.sin(tilt) + 0.02 + random.uniform(-0.008, 0.008)), (-s * (tilt - 0.09), 0, random.uniform(-0.02, 0.02)), 0.006)
+                    o.parent = root
+        for c_ in range(int(long / 0.5)):
+            o = tube([(-long / 2 + c_ * 0.5, 0, 0.04), (-long / 2 + c_ * 0.5 + 0.48, 0, 0.05)], 0.09, slate)
+            o.data.use_fill_caps = True
+            o.parent = root
+        return root
+    roof(0.4, 0, 0, 2.6, 17)
+    far = mat('always town', (0.01, 0.014, 0.03), 0.8, emit=(0.05, 0.10, 0.24), power=0.35)
+    lit = mat('always lit', (1, 0.6, 0.3), 0.5, emit=(1, 0.36, 0.1), power=0.9)
+    for i in range(26):
+        x_, y_ = -46 + i * 2.0 + random.uniform(-0.8, 0.8), random.uniform(24, 62)
+        hw, top = random.uniform(1.4, 3.0), random.uniform(-2, 3.4) + y_ * 0.05
+        spire = random.random() < 0.22
+        vv = [(-hw, 0, -20), (hw, 0, -20), (hw, 0, top), (0, 0, top + hw * (3.6 if spire else 1.25)), (-hw, 0, top)]
+        me = bpy.data.meshes.new('house')
+        me.from_pydata(vv + [(x__, 4, z__) for x__, _, z__ in vv], [], [(0, 1, 2, 3, 4), (2, 7, 8, 3), (3, 8, 9, 4), (0, 4, 9, 5), (1, 6, 7, 2)])
+        add(me, 'house', far, (x_, y_, 0))
+        for k in range(random.randint(1, 4)):
+            box((0.2, 0.05, 0.4), lit, (x_ + random.uniform(-0.6, 0.6) * hw, y_ - 0.05, top - random.uniform(0.6, 4)), bev=0.01)
+    moon = mat('always moon', (0.7, 0.8, 1), 0.8, emit=(0.6, 0.76, 1), power=0.75)
+    uneven(moon, (0.62, 0.76, 1), 0.8, 0.3, 1.1)
+    q = lathe('moon', [(0, 0), (2.1, 0)], moon, 96, (-31.5, 70, 17.5))
+    q.rotation_euler = (math.pi / 2, 0, 0)
+    coat = mat('coat', (0.02, 0.03, 0.05), 0.75)
+    felt = mat('felt', (0.014, 0.014, 0.02), 0.8)
+    brass = mat('brass', (0.8, 0.48, 0.16), 0.25, 1)
+    man = bpy.data.objects.new('man', None)
+    sc.collection.objects.link(man)
+
+    def limb(pts, m):
+        o = tube([(x, y, z) for x, y, z, r in pts], 1.0, m)
+        for a_, p_ in zip(o.data.splines[0].points, pts):
+            a_.radius = p_[3]
+        o.data.use_fill_caps = True
+        o.parent = man
+        return o
+    for s, fx in ((-1, -0.34), (1, 0.36)):
+        limb([(s * 0.07, 0, 0.92, 0.1), (fx * 0.75, 0, 0.5, 0.078), (fx, 0, 0.12, 0.062), (fx, 0, 0.05, 0.07)], felt)
+        limb([(fx - 0.04, 0, 0.05, 0.06), (fx + 0.1, 0, 0.045, 0.055), (fx + 0.2, 0, 0.035, 0.03)], felt)
+    vv, ff = [], []
+    m_ = 64
+    for j in range(17):                               # a long coat, open to the wind behind
+        t = j / 16
+        for i in range(m_):
+            a = i * math.tau / m_
+            r_ = 0.17 + 0.05 * math.sin(math.pi * t) + 0.20 * max(0, 0.62 - t) ** 1.0
+            back = max(0, -math.cos(a)) * max(0, 0.55 - t) ** 1.4 * 1.75
+            fold = 0.035 * math.sin(a * 9 + t * 3) * max(0, 0.7 - t)
+            hem = 0.06 * math.sin(a * 5) * (1 - t) ** 3
+            vv.append((math.cos(a) * (r_ + fold) - back, math.sin(a) * (r_ * 0.72 + fold), 0.42 + 1.0 * t + hem + back * 0.25))
+    ff = [(j * m_ + i, j * m_ + (i + 1) % m_, (j + 1) * m_ + (i + 1) % m_, (j + 1) * m_ + i) for j in range(16) for i in range(m_)]
+    me = bpy.data.meshes.new('coat')
+    me.from_pydata(vv, [], ff)
+    add(me, 'coat', coat, smooth=True).parent = man
+    limb([(0, 0, 1.36, 0.17), (0.01, 0, 1.46, 0.13), (0.02, 0, 1.52, 0.07), (0.03, 0, 1.58, 0.06)], coat)
+    limb([(0.03, 0, 1.58, 0.07), (0.04, 0, 1.66, 0.098), (0.05, 0, 1.74, 0.09), (0.05, 0, 1.8, 0.05)], felt)
+    limb([(0.13, 0, 1.68, 0.02), (0.165, 0, 1.665, 0.008)], felt)
+    for prof in ([(0.0, 1.755), (0.27, 1.735), (0.29, 1.755), (0.13, 1.79), (0.12, 1.93), (0.095, 1.965), (0, 1.95)],):
+        q = lathe('hat', prof, felt, 64, (0.04, 0, 0))
+        q.rotation_euler = (0, 0.05, 0)
+        q.parent = man
+    limb([(0.05, -0.17, 1.38, 0.075), (0.24, -0.22, 1.24, 0.06), (0.46, -0.12, 1.36, 0.045), (0.52, -0.08, 1.4, 0.04)], coat)
+    limb([(0.05, 0.17, 1.38, 0.075), (0.36, 0.16, 1.3, 0.06), (0.68, 0.02, 1.44, 0.042), (0.74, -0.02, 1.47, 0.04)], coat)
+    limb([(0.22, -0.05, 1.31, 0.045), (0.42, -0.05, 1.38, 0.03), (0.62, -0.05, 1.45, 0.026), (0.98, -0.05, 1.575, 0.026), (1.06, -0.05, 1.60, 0.04), (1.15, -0.05, 1.632, 0.085)], brass)
+    man.location = (-0.55, 0, 0.12)
+    man.scale = (1.12,) * 3
+    ghost = mat('ghost', (0.05, 0.12, 0.2), 0.3, emit=(0.05, 0.42, 1), power=2.6)
+    nt = ghost.node_tree                              # brightest at its edge, almost nothing in the middle
+    lw, mp = nt.nodes.new('ShaderNodeLayerWeight'), nt.nodes.new('ShaderNodeMapRange')
+    lw.inputs[0].default_value = 0.42
+    mp.inputs['To Min'].default_value = 0.07
+    mp.inputs['To Max'].default_value = 0.95
+    nt.links.new(lw.outputs['Facing'], mp.inputs[0])
+    nt.links.new(mp.outputs[0], nt.nodes['Principled BSDF'].inputs['Alpha'])
+    vv = []
+    up = Vector((0.62, 0, 0.78)).normalized()         # a drop of light: a round head, and a tail blown up and back
+    ax, ay = Vector((up.z, 0, -up.x)), Vector((0, 1, 0))
+    for j in range(61):
+        t = j / 60
+        r_ = 0.44 * (math.sqrt(max(0, 1 - ((t - 0.27) / 0.27) ** 2)) if t < 0.27 else (1 - (t - 0.27) / 0.73) ** 1.25 * (1 + 0.5 * (t - 0.27)))
+        c_ = up * (1.75 * t) + ax * (0.20 * math.sin(t * 5.5) * t)
+        for i in range(64):
+            a = i * math.tau / 64
+            vv.append(tuple(c_ + (ax * math.cos(a) + ay * math.sin(a)) * r_ * (1 + 0.07 * math.sin(a * 5 + t * 9) * t)))
+    me = bpy.data.meshes.new('ghost')
+    me.from_pydata(vv, [], [(j * 64 + i, j * 64 + (i + 1) % 64, (j + 1) * 64 + (i + 1) % 64, (j + 1) * 64 + i) for j in range(60) for i in range(64)])
+    GX, GZ = 1.95, 2.45
+    add(me, 'ghost', ghost, (GX, 0.4, GZ), smooth=True).scale = (0.72,) * 3
+    own(point((GX - 0.5, -0.5, GZ - 0.3), (0.12, 0.5, 1), 26, 0.3)).visible_glossy = False
+    q = own(area((0, CY - 1.2, CZ), (0, 0, 0.4), 6, (1, 0.6, 0.25), 900))
+    q.visible_camera = q.visible_glossy = False
+    area((-12, -4, 14), (0, 2, 1), 2.5, (0.45, 0.62, 1), 2900)
+    camera((-1.7, -9.4, 1.5), (0.35, 0.5, 2.35), 38, (-0.55, 0, 1.4), 2.0, (-0.24, 0.0))
+elif which == 'hex_pulse':
     world((0.02, 0.01, 0.02), 0.05)
     blk = mat('black', (0.012, 0.01, 0.014), 0.12, 0.0, coat=1)
     pink = mat('pink', (1, 0.1, 0.35), 0.4, emit=(1, 0.018, 0.17), power=3.6)
@@ -380,26 +1083,27 @@ else:
     camera((0.0, -5.2, -0.0), (0.0, 0, 0.0), 42, tuple(P), 1.4, (-0.2, 0))
 
 # ---------------------------------------------------------------------------- one light at a time
-KEYS = {'lantern_maze': lambda o: o.data.energy == 330, 'marble_tilt': lambda o: o.data.energy == 5200, 'hex_pulse': lambda o: o.data.type == 'POINT'}[which]
-for o in list(bpy.data.objects):
-    if o.type == 'LIGHT' and KEYS(o) != (light == 'key'):
-        o.hide_render = True
-if light == 'key':
-    w.node_tree.nodes['Background'].inputs[1].default_value = 0
-else:
-    for m in bpy.data.materials:
-        b = m.node_tree.nodes.get('Principled BSDF') if m.node_tree else None
-        if b:
-            b.inputs['Emission Strength'].default_value *= 0.012
+KEYS = {'lantern_maze': lambda o: o.data.energy == 330, 'marble_tilt': lambda o: o.data.energy == 5200, 'hex_pulse': lambda o: o.data.type == 'POINT'}.get(which, lambda o: 'own' in o)
 sc.view_settings.view_transform = 'Raw'
 f = sc.render.image_settings
 f.file_format = 'OPEN_EXR'
 f.color_mode = 'RGB'
 f.color_depth = '16'
-sc.render.filepath = f'{out}/{which}-{light}.exr'
-bpy.ops.render.render(write_still=True)
-im = bpy.data.images.load(f'{out}/{which}-{light}.exr')
-x, y = im.size
-a = np.empty(x * y * im.channels, np.float32)
-im.pixels.foreach_get(a)
-np.save(f'{out}/{which}-{light}.npy', a.reshape(y, x, im.channels)[::-1, :, :3].astype(np.float16))
+lamps = [o for o in bpy.data.objects if o.type == 'LIGHT']
+sky = w.node_tree.nodes['Background'].inputs[1]
+day = sky.default_value
+shine = [(m.name.startswith('always'), b.inputs['Emission Strength']) for m in bpy.data.materials if m.node_tree and (b := m.node_tree.nodes.get('Principled BSDF'))]
+shine = [(always, s, s.default_value) for always, s in shine]
+for part in light.split('+'):
+    for o in lamps:
+        o.hide_render = bool(KEYS(o)) != (part == 'key')
+    sky.default_value = 0 if part == 'key' else day
+    for always, s, v in shine:                       # the windows of a far city belong to the evening, not to the game
+        s.default_value = v if always == (part == 'fill') else 0 if always else v * 0.012
+    sc.render.filepath = f'{out}/{which}-{part}.exr'
+    bpy.ops.render.render(write_still=True)
+    im = bpy.data.images.load(f'{out}/{which}-{part}.exr')
+    x, y = im.size
+    a = np.empty(x * y * im.channels, np.float32)
+    im.pixels.foreach_get(a)
+    np.save(f'{out}/{which}-{part}.npy', a.reshape(y, x, im.channels)[::-1, :, :3].astype(np.float16))

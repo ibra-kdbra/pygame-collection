@@ -24,7 +24,7 @@ KEPT = 7                                             # pictures on the graphics 
 
 @dataclass(frozen=True)
 class Light:
-    kind: str = "plain"                              # flame | sun | neon | plain
+    kind: str = "plain"                              # flame | sun | neon | rooms | plain
     key: float = 1.0
     fill: float = 1.0
     glow: float = 0.0
@@ -35,6 +35,13 @@ LIGHTS = {
     "lantern_maze": Light("flame", 0.9, 0.9, 0.6, 0.66),
     "marble_tilt": Light("sun", 0.8, 0.62, 0.2, 0.70),
     "hex_pulse": Light("neon", 0.55, 1.0, 0.32, 0.70),
+    "neon_highway": Light("neon", 0.8, 0.9, 0.3, 0.70),
+    "skyline_stack": Light("rooms", 0.8, 0.85, 0.25, 0.72),
+    "word_rescue": Light("sun", 0.72, 0.9, 0.12, 0.62),
+    "block_roll": Light("flame", 0.9, 0.9, 0.35, 0.70),
+    "hyperdrive": Light("neon", 0.8, 0.9, 0.35, 0.70),
+    "dune_runner": Light("sun", 0.8, 0.8, 0.25, 0.68),
+    "spectre_hunter": Light("rooms", 0.8, 0.95, 0.16, 0.70),
 }
 PLAIN = Light(key=0.55, fill=0.25)
 
@@ -61,7 +68,7 @@ def strength(kind: str, t: float, calm: bool = False) -> float:
         return ease(t / 1.3) * (1 + 0.05 * math.sin(t * 0.7) * ease(t - 1.3))           # a thin cloud now and then
     if kind == "neon":                               # one stutter, never more than three flashes in a second
         return 0.35 * ease(t / 0.12) if t < 0.2 else 0.35 + 0.65 * ease((t - 0.2) / 0.14) + 0.10 * max(0.0, math.sin(t * 3.2)) ** 6
-    return ease(t / 0.35)
+    return ease(t / (0.8 if kind == "rooms" else 0.35))
 
 
 # ---------------------------------------------------------------------------- pictures as numbers
@@ -127,7 +134,7 @@ void main() {
     a.y = 1.0 - a.y;
     vec3 c = light(texture(key, a).rgb) * k + light(texture(fil, a).rgb) * f + light(texture(glo, a).rgb) * g * k;
     c *= 1.0 - words * smoothstep(0.66, 0.02, uv.x) * smoothstep(0.85, 0.42, uv.y);        // under the words
-    c *= mix(1.0, mix(0.2, 1.0, smoothstep(0.0, 0.42, uv.y)), min(1.0, words * 1.2));
+    c *= mix(1.0, mix(0.2, 1.0, smoothstep(0.06, 0.46, uv.y)), min(1.0, words * 1.2));
     c *= 1.0 - 0.6 * words * smoothstep(0.82, 1.0, uv.y);
     c *= 1.25;
     float p = max(c.r, max(c.g, c.b));
