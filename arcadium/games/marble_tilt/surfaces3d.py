@@ -11,6 +11,7 @@ import math
 import numpy as np
 
 from ...engine import procedural, textures
+from ...engine.kept import kept
 from ...engine.painting import cloud, cloud_picture  # noqa: F401 - part of this module's pictures
 from ...engine.painting import colour as _c
 from ...engine.painting import mix as _mix
@@ -22,6 +23,7 @@ F32 = np.float32
 
 
 # ---------------------------------------------------------------------------- the garden's own surfaces
+@kept
 def turf(size: int = 512):
     """Short grass from above, as light and dark only: its colour comes from the material. (colour, normals)"""
     fine = procedural.fbm(size, size, 64, 3, 0.7, 3)
@@ -31,6 +33,7 @@ def turf(size: int = 512):
     return _rgba(k), textures.normal_map_from_height(fine * 0.7 + tuft * 0.3, 2.2)
 
 
+@kept
 def limestone(size: int = 512):
     """Pale cut stone with worn hollows and a few dark pits. (colour, normals)"""
     tone = procedural.fbm(size, size, 4, 5, 0.55, 21)
@@ -42,6 +45,7 @@ def limestone(size: int = 512):
     return _rgba(rgb), textures.normal_map_from_height(0.5 * grain + 0.6 * tone - 0.7 * pits, 2.4)
 
 
+@kept
 def earth(size: int = 512, colours=((58, 42, 30), (112, 78, 50), (150, 112, 72)), span: float = 1.0):
     """A cut through the ground, ``span`` metres deep from its top row: dark soil with roots, then clay with stones.
     (colour, normals)"""
@@ -63,6 +67,7 @@ def earth(size: int = 512, colours=((58, 42, 30), (112, 78, 50), (150, 112, 72))
     return _rgba(rgb), textures.normal_map_from_height(0.5 * grain + 0.8 * stone * bump + 0.3 * root + 0.25 * band, 3.0)
 
 
+@kept
 def rock(size: int = 512, colours=((158, 140, 118), (198, 178, 150), (128, 114, 104))):
     """Layered rock under the soil, 3.5 metres from its top row to its last. (colour, normals)"""
     y, _x = np.mgrid[0:size, 0:size] / size
@@ -98,6 +103,7 @@ def ripples(size: int = 256) -> np.ndarray:
     return textures.normal_map_from_height(0.4 * long + wide, 3.4)
 
 
+@kept
 def foam(size: int = 256) -> np.ndarray:
     """What shows the way the water runs: threads of foam, and one bright arrowhead of ripples a metre, both pointing
     up the picture. It repeats, and slides along with the current."""
@@ -178,6 +184,7 @@ def _river(w, h, seed, wide):
     return np.abs(y - path) / wide
 
 
+@kept
 def valley(seed: int = 1) -> np.ndarray:
     """A green country of fields, copses and a river, on a clear morning."""
     w, h = LAND
@@ -199,6 +206,7 @@ def valley(seed: int = 1) -> np.ndarray:
     return _rgba(rgb * light[..., None])
 
 
+@kept
 def coast(seed: int = 2) -> np.ndarray:
     """The sea at sunset with the light on it, and a dark shore."""
     w, h = LAND
@@ -218,6 +226,7 @@ def coast(seed: int = 2) -> np.ndarray:
     return _rgba(rgb)
 
 
+@kept
 def woods(seed: int = 3) -> np.ndarray:
     """Hills under autumn woods, a river between them, with a little mist in the hollows."""
     w, h = LAND
@@ -236,6 +245,7 @@ def woods(seed: int = 3) -> np.ndarray:
     return _rgba(_mix(rgb, _c((250, 230, 204)), np.clip(mist, 0, 1) * 0.6))
 
 
+@kept
 def lake(seed: int = 4) -> np.ndarray:
     """A lake by moonlight, with the lamps of villages along its shore."""
     w, h = LAND
@@ -262,6 +272,7 @@ def lake(seed: int = 4) -> np.ndarray:
     return _rgba(rgb + np.clip(lamps, 0, 1)[..., None] * _c((255, 206, 130)) + np.clip(blur * 2.6, 0, 1)[..., None] * _c((255, 150, 70)) * 0.8)
 
 
+@kept
 def peaks(seed: int = 5) -> np.ndarray:
     """Snowy mountains under green light."""
     w, h = LAND

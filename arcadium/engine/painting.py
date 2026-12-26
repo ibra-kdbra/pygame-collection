@@ -10,6 +10,8 @@ import math
 
 import numpy as np
 
+from .kept import kept
+
 F32 = np.float32
 
 
@@ -84,6 +86,7 @@ def rough(w: int, h: int, cells: float, octaves: int, seed: int, ridged: bool = 
     return (out - lo) / max(hi - lo, 1e-6)
 
 
+@kept
 def cloud(seed: int = 0, size=(320, 208, 96), light=(-0.62, -0.62, 0.48)):
     """A cumulus as it looks from above, lit by the sun: how lit each point is, and how solid (both 0..1). It is a real
     small volume of vapour, billows on billows: light is dimmed on its way in, so the far side of each falls into shade."""

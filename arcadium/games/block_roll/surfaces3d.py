@@ -12,6 +12,7 @@ import math
 import numpy as np
 
 from ...engine import procedural, textures
+from ...engine.kept import kept
 from ...engine.painting import colour, mix, rgba, step
 
 F32 = np.float32
@@ -33,6 +34,7 @@ def _weather(size: int, seed: int, worn: float = 1.0):
     return tone, 0.5 * broad + 0.34 * grain - 0.6 * pits
 
 
+@kept
 def stone(size: int = 512, seed: int = 11):
     """Dressed stone that has stood in the weather. (colour, normals)"""
     tone, relief = _weather(size, seed)
@@ -98,6 +100,7 @@ def motif(kind: str, x, y):
     return out
 
 
+@kept
 def carved(kind: str = "plain", size: int = 1024, seed: int = 31):
     """The tops of the floors, ``FACES`` x ``FACES`` of them, each worn in its own way: a line round the edge, and what is carved
     inside it. (colour, normals, the lines alone on black)"""
@@ -114,6 +117,7 @@ def carved(kind: str = "plain", size: int = 1024, seed: int = 31):
     return rgba(np.repeat(tone[..., None], 3, axis=2)), _norm(relief * 0.8 - 0.85 * depth, 3.8), rgba(lines)
 
 
+@kept
 def clay(size: int = 512, seed: int = 61):
     """Baked clay, dry and old, with hair cracks all over. (colour, normals)"""
     broad, grain = _fbm(size, size, 4, 4, 0.55, seed), _fbm(size, size, 50, 3, 0.65, seed + 1)
@@ -130,6 +134,7 @@ def enamel(size: int = 256, seed: int = 71):
 
 
 # ---------------------------------------------------------------------------- the lake and its shore
+@kept
 def bed(size: int = 512, seed: int = 81):
     """The bottom of a lake: sand in low ripples, coarser here and there, four metres of it. (colour, normals)"""
     broad, grain = _fbm(size, size, 4, 4, 0.55, seed), _fbm(size, size, 72, 3, 0.7, seed + 1)
@@ -148,6 +153,7 @@ def caustics(size: int = 512, seed: int = 91) -> np.ndarray:
     return rgba(np.clip(net * 0.8, 0, 1))
 
 
+@kept
 def turf(size: int = 512, seed: int = 101):
     """Grass and moss from above. (colour, normals)"""
     fine, tuft, broad = _fbm(size, size, 64, 3, 0.7, seed), _fbm(size, size, 15, 4, 0.6, seed + 1), _fbm(size, size, 4, 3, 0.5, seed + 2)
@@ -161,6 +167,7 @@ def ripples(size: int = 512, seed: int = 111) -> np.ndarray:
     return _norm(0.6 * _fbm(size, size, 6, 3, 0.45, seed) + 0.32 * _fbm(size, size, 21, 2, 0.5, seed + 1), 2.6)
 
 
+@kept
 def ice(size: int = 1024, seed: int = 121):
     """A frozen lake: dark clear ice, white cracks through it, and old snow blown across. (colour, normals, roughness)"""
     broad, fine = _fbm(size, size, 4, 5, 0.55, seed), _fbm(size, size, 36, 3, 0.6, seed + 1)
@@ -179,6 +186,7 @@ def ice(size: int = 1024, seed: int = 121):
     return rgba(rgb), _norm(0.5 * snow * (0.7 + 0.5 * fine) - 0.25 * crack + 0.04 * broad, 3.4), rgba(rough)
 
 
+@kept
 def snow(size: int = 512, seed: int = 131):
     """Snow: soft, with a little sparkle. (colour, normals)"""
     broad, fine = _fbm(size, size, 5, 4, 0.5, seed), _fbm(size, size, 80, 2, 0.6, seed + 1)
@@ -210,6 +218,7 @@ def lit_wall(size: int = 64) -> np.ndarray:
     return rgba(np.clip(0.3 + 0.75 * np.exp(-(x * x + y * y) * 1.6), 0, 1))
 
 
+@kept
 def honey(size: int = 128, seed: int = 181):
     """A pane of the block, as deep as honey: thick towards its edges, clearer before the light that floats behind its middle.
     (colour and how much it hides, what shines through)"""
@@ -230,6 +239,7 @@ def beam(size: int = 64) -> np.ndarray:
     return rgba(np.repeat(y ** 2.6, 8, axis=1))
 
 
+@kept
 def aurora(size: int = 512, seed: int = 171) -> np.ndarray:
     """The northern lights as still ice shows them: curtains of green that turn violet at their far edge, on black."""
     y, x = ((np.mgrid[0:size, 0:size] + 0.5) / size).astype(F32)
@@ -244,6 +254,7 @@ def aurora(size: int = 512, seed: int = 171) -> np.ndarray:
     return rgba(np.clip(out * step(0, 0.06, np.minimum(y, 1 - y))[..., None], 0, 1))
 
 
+@kept
 def mist(size: int = 256, seed: int = 161) -> np.ndarray:
     """A bank of mist from above: white, thick in the middle and frayed at its edges."""
     y, x = ((np.mgrid[0:size, 0:size] + 0.5) / size * 2 - 1).astype(F32)

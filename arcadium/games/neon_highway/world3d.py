@@ -365,9 +365,9 @@ def asphalt(ctx, wet: float) -> Material:
     mr[..., 1] = (rough * 255).astype(np.uint8)
     mr[..., 3] = 255
     normal = textures.normal_map_from_height(grain * (0.25 + 0.75 * dry), 0.6)
-    return Material("asphalt", base_color_tex=textures.from_array(ctx, albedo, repeat=True),
-                    metal_rough_tex=textures.from_array(ctx, mr, srgb=False, repeat=True),
-                    normal_tex=textures.from_array(ctx, normal, srgb=False, repeat=True),
+    return Material("asphalt", base_color_tex=textures.Later(ctx, albedo, repeat=True),
+                    metal_rough_tex=textures.Later(ctx, mr, srgb=False, repeat=True),
+                    normal_tex=textures.Later(ctx, normal, srgb=False, repeat=True),
                     roughness=1.0, planar_reflection=1.0 if wet > 0 else 0.0)
 
 
@@ -385,9 +385,9 @@ def verge(ctx, wet: float) -> Material:
     mr[..., 1] = (rough * 255).astype(np.uint8)
     mr[..., 3] = 255
     normal = textures.normal_map_from_height(grain, 0.8)
-    return Material("verge", base_color_tex=textures.from_array(ctx, albedo, repeat=True),
-                    metal_rough_tex=textures.from_array(ctx, mr, srgb=False, repeat=True),
-                    normal_tex=textures.from_array(ctx, normal, srgb=False, repeat=True),
+    return Material("verge", base_color_tex=textures.Later(ctx, albedo, repeat=True),
+                    metal_rough_tex=textures.Later(ctx, mr, srgb=False, repeat=True),
+                    normal_tex=textures.Later(ctx, normal, srgb=False, repeat=True),
                     roughness=1.0, planar_reflection=0.35 * wet)
 
 
@@ -411,8 +411,8 @@ def markings(ctx, look: Look) -> Material:
     glow[0, MARK_PINK, :3] = PINK
     glow[0, MARK_CYAN, :3] = CYAN
     glow[0, MARK_PAINT, :3] = (60, 60, 64)
-    return Material("markings", base_color_tex=textures.from_array(ctx, base, nearest=True, bleed=False),
-                    emissive_tex=textures.from_array(ctx, glow, nearest=True, bleed=False), emissive=(255, 255, 255),
+    return Material("markings", base_color_tex=textures.Later(ctx, base, nearest=True, bleed=False),
+                    emissive_tex=textures.Later(ctx, glow, nearest=True, bleed=False), emissive=(255, 255, 255),
                     emissive_strength=7.0, roughness=0.35)
 
 
@@ -420,8 +420,8 @@ def facade(ctx, seed: int, palette, wall=(18, 20, 28), glass=(34, 40, 56), busy=
            metallic=0.4, rough=0.3) -> Material:
     """Towers: rows of windows by floor, some floors lit like offices, some scattered, most dark."""
     base, glow = facade_images(seed, tuple(map(tuple, palette)), wall, glass, busy)
-    return Material(f"facade{seed}", base_color_tex=textures.from_array(ctx, base, repeat=True),
-                    emissive_tex=textures.from_array(ctx, glow, repeat=True), emissive=(255, 255, 255),
+    return Material(f"facade{seed}", base_color_tex=textures.Later(ctx, base, repeat=True),
+                    emissive_tex=textures.Later(ctx, glow, repeat=True), emissive=(255, 255, 255),
                     emissive_strength=strength, metallic=metallic, roughness=rough)
 
 
@@ -463,7 +463,7 @@ def sign_texture(ctx, lines, accent, size=(1024, 256)):
         surf.blit(img, ((w - img.get_width()) // 2, y))
         y += img.get_height() + 16
     rgba = np.frombuffer(pygame.image.tobytes(surf, "RGBA"), np.uint8).reshape(h, w, 4)
-    return textures.from_array(ctx, rgba)
+    return textures.Later(ctx, rgba)
 
 
 def chevron_texture(ctx, direction: int):
@@ -479,7 +479,7 @@ def chevron_texture(ctx, direction: int):
     rgba = np.frombuffer(pygame.image.tobytes(surf, "RGBA"), np.uint8).reshape(h, w, 4)
     if direction < 0:
         rgba = rgba[:, ::-1]
-    return textures.from_array(ctx, np.ascontiguousarray(rgba))
+    return textures.Later(ctx, np.ascontiguousarray(rgba))
 
 
 def glowing(tex, strength: float = 3.5) -> Material:
@@ -564,8 +564,8 @@ class Library:
             tex = textures_.get(seed)
             if tex is None:
                 base, glow = facade_images(seed, palette, wall, glass, busy)
-                tex = textures_[seed] = (textures.from_array(ctx, base, repeat=True),
-                                         textures.from_array(ctx, glow, repeat=True))
+                tex = textures_[seed] = (textures.Later(ctx, base, repeat=True),
+                                         textures.Later(ctx, glow, repeat=True))
                 yield
             got["facades"].append(Material(f"facade{seed}", base_color_tex=tex[0], emissive_tex=tex[1],
                                            emissive=(255, 255, 255), emissive_strength=1.4 * look.windows,

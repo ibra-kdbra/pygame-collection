@@ -59,6 +59,7 @@ def parse_args(argv=None):
     p.add_argument("--out", default="demo.png", help="picture to save with --headless")
     p.add_argument("--no-vsync", action="store_true", help="draw as fast as possible (measuring)")
     p.add_argument("--look", default=None, help="a demo's variant, where it has several")
+    p.add_argument("--fresh", action="store_true", help="make again what a demo keeps between runs")
     return p.parse_args(argv)
 
 

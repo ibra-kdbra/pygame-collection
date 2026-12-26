@@ -13,6 +13,7 @@ import math
 import numpy as np
 
 from ...engine import procedural, textures
+from ...engine.kept import kept
 from ...engine.painting import cloud, cloud_picture, colour, in_strips, mix, rgba, rough, step  # noqa: F401 - cloud: for the skies
 
 F32 = np.float32
@@ -67,6 +68,7 @@ def _furniture(rng, kind: str, w: float, h: float, deep: float) -> list:
     return out
 
 
+@kept
 def rooms(seed: int = 0, bay_px: int = 64, high_px: int = 96, lit: float = 0.86, down: int = ROOMS[1]):
     """Rooms seen through the tower's windows, furnished and lit: (what the glass looks like, the light coming out).
 
@@ -128,6 +130,7 @@ def rooms(seed: int = 0, bay_px: int = 64, high_px: int = 96, lit: float = 0.86,
     return rgba(base), rgba(np.clip(light, 0, 1) ** 0.85)
 
 
+@kept
 def opened(seed: int = 3, px: int = 96):
     """What a cut shows: rooms sliced open between their floor and their ceiling. Four units of it, and one floor high.
     (colour, light)"""
@@ -154,6 +157,7 @@ def opened(seed: int = 3, px: int = 96):
     return rgba(rgb), rgba(glow)
 
 
+@kept
 def deck(size: int = 512):
     """The roof of a floor, as light and dark: its colour comes from the floor. Two units across. (colour, normals)"""
     tiles, height = procedural.stone_tiles(size, size, 6, 0.045, (214, 214, 214), 11)
@@ -167,6 +171,7 @@ STYLES = ("brick", "glass", "stone", "bands")
 _WALL = {"brick": (118, 74, 60), "glass": (44, 60, 78), "stone": (150, 138, 122), "bands": (120, 122, 126)}
 
 
+@kept
 def facade(style: str, seed: int = 0, cell: int = 64):
     """The wall of a city building: eight windows across and eight floors up, repeating. (colour, light, roughness)"""
     rng = np.random.default_rng(seed + 70 + STYLES.index(style))
@@ -210,6 +215,7 @@ PITCH = 18.0                                         # from one block of the cit
 BLOCK = 7.0                                          # half of the ground between the streets
 
 
+@kept
 def street(size: int = 1536, seed: int = 0):
     """One block's ground with half of each street round it, seen from above: the middle of the picture is the middle of the
     block. (colour, light of the lamps, roughness: the ground is wet)"""
@@ -254,6 +260,7 @@ def _roughness(k) -> np.ndarray:
 SITE = 6.5                                           # half of the square the tower stands on, inside its pavement
 
 
+@kept
 def plaza(size: int = 2048, seed: int = 9):
     """The square the tower stands on: rings of paving that open out from its foot, wet from the rain.
     (colour, normals, roughness)"""
@@ -298,6 +305,7 @@ def beam(size: int = 128) -> np.ndarray:
     return rgba(np.exp(-((x - 0.5) / wide) ** 2 * 2.2) * step(1.0, 0.25, ahead) * step(0.0, 0.06, ahead))
 
 
+@kept
 def earth(size: int = 1536, seed: int = 60):
     """The Earth at night from high above, with towns glowing along its coasts: (picture, how lit each point is, 0-1). The top
     of the picture is the far edge."""
@@ -318,6 +326,7 @@ def earth(size: int = 1536, seed: int = 60):
     return rgba(np.clip(rgb, 0, 1)), crowd * (1 - veil * 0.9)
 
 
+@kept
 def limb(size=(1024, 256)) -> np.ndarray:
     """The air along the edge of the Earth: a thin bright line that thins out into black, warm at the left end where the day
     begins. The bottom of the picture lies on the edge."""

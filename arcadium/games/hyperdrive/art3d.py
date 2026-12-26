@@ -91,7 +91,7 @@ def grid_texture(ctx, cells: int = 1, size: int = 256, line: float = 0.035, mino
     rgba = np.zeros((size, size, 4), np.uint8)
     rgba[..., :3] = (np.clip(img, 0, 1) * 255).astype(np.uint8)[..., None]
     rgba[..., 3] = 255
-    return textures.from_array(ctx, rgba, repeat=True)
+    return textures.Later(ctx, rgba, repeat=True)
 
 
 def edge_texture(ctx, size: int = 128, width: float = 0.06):
@@ -103,7 +103,7 @@ def edge_texture(ctx, size: int = 128, width: float = 0.06):
     rgba = np.zeros((size, size, 4), np.uint8)
     rgba[..., :3] = (img * 255).astype(np.uint8)[..., None]
     rgba[..., 3] = 255
-    return textures.from_array(ctx, rgba)
+    return textures.Later(ctx, rgba)
 
 
 def sun_texture(ctx, top, bottom, size: int = 512):
@@ -125,7 +125,7 @@ def sun_texture(ctx, top, bottom, size: int = 512):
     rgba = np.zeros((size, size, 4), np.uint8)
     rgba[..., :3] = np.clip(col, 0, 255).astype(np.uint8)
     rgba[..., 3] = ((disc & bars) * 255).astype(np.uint8)
-    return textures.from_array(ctx, rgba)
+    return textures.Later(ctx, rgba)
 
 
 def plasma_texture(ctx, size: int = 256, seed: int = 4):
@@ -138,7 +138,7 @@ def plasma_texture(ctx, size: int = 256, seed: int = 4):
     rgba[..., 1] = np.clip(255 * v * 0.75, 0, 255)
     rgba[..., 2] = np.clip(255 * v * 0.3, 0, 255)
     rgba[..., 3] = 255
-    return textures.from_array(ctx, rgba, repeat=True)
+    return textures.Later(ctx, rgba, repeat=True)
 
 
 def curtain_texture(ctx, colour, w: int = 256, h: int = 128, seed: int = 2):
@@ -152,7 +152,7 @@ def curtain_texture(ctx, colour, w: int = 256, h: int = 128, seed: int = 2):
     rgba = np.zeros((h, w, 4), np.uint8)
     rgba[..., :3] = colour
     rgba[..., 3] = (np.clip(a, 0, 1) * 255).astype(np.uint8)
-    return textures.from_array(ctx, rgba, bleed=False)
+    return textures.Later(ctx, rgba, bleed=False)
 
 
 # ---------------------------------------------------------------------------- meshes

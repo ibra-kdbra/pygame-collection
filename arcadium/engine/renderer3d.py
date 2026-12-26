@@ -894,6 +894,7 @@ class Renderer3D:
         self.shadow_size = 0
         self.cascades = max(0, min(MAX_CASCADES, int(cascades)))
         self.ssao = ssao
+        self.sky = True                  # False: what the frame already holds stays behind the scene
         self.shadow_near = 0.0           # nothing nearer than this needs a shadow (a side view's empty foreground)
         self.shadow_distance = 120.0
         self.shadow_softness = 1.0
@@ -1156,9 +1157,10 @@ class Renderer3D:
         # 5. sky behind everything
         ctx.depth_func = "<="
         ctx.disable(ctx.CULL_FACE)
-        self._bind_sky()
-        self.frame_ubo.bind_to_uniform_block(0)
-        self._quad[self.sky_prog].render(vertices=3)
+        if self.sky:
+            self._bind_sky()
+            self.frame_ubo.bind_to_uniform_block(0)
+            self._quad[self.sky_prog].render(vertices=3)
         ctx.depth_func = "<"
         self._forget()
         # 6. see-through surfaces, back to front
