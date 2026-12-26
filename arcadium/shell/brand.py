@@ -1,4 +1,4 @@
-"""The name, the mark, and the lettering and boards made with them."""
+"""The name, the mark, the lettering and the colours of the interface."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ from ..engine import mesh
 from ..engine.text import font_data
 
 F32 = np.float32
-INK, CREAM = (16, 62, 50), (250, 240, 220)
+INK, CREAM = (16, 62, 50), (255, 246, 226)
+TEXT, DIM, FAINT = (38, 26, 46), (84, 66, 92), (112, 94, 118)          # words on cream
+SUN, EMBER, HEAD = (255, 158, 36), (176, 84, 10), (168, 62, 0)       # buttons, their shaded side, and headings on cream
 
 
 # ---------------------------------------------------------------------------- the name and the mark
@@ -128,14 +130,6 @@ def lettering(wide: float, high: float, lines, px: int = 420, back=None) -> np.n
     if back is not None:
         return _rgba(rgb * cover[..., None] + np.asarray(back, F32) * (1 - cover[..., None]))
     return np.dstack([rgb, cover * 255]).astype(np.uint8)
-
-
-def slab(w: float, h: float, r: float, depth: float, bevel: float = 0.0):
-    """A board with round corners, standing on its middle and facing +z, its back at z = 0."""
-    a = np.linspace(0, math.pi / 2, 8)
-    pts = [(sx * (w / 2 - r) + r * math.cos(t + q), sy * (h / 2 - r) + r * math.sin(t + q))
-           for q, (sx, sy) in zip((0, math.pi / 2, math.pi, 1.5 * math.pi), ((1, 1), (-1, 1), (-1, -1), (1, -1)), strict=True) for t in a]
-    return mesh.merge(mesh.extrude(pts, depth, bevel))
 
 
 def _card(w: float, h: float):

@@ -37,7 +37,10 @@ class FontData:
         self.line_ascent = meta["line_ascent"]
         self.line_descent = meta["line_descent"]
         aw, ah = meta["atlas"]
-        self.kern = meta["kern"]
+        self.kern = dict(meta["kern"])
+        for ch in meta["glyphs"]:                    # figures are all as wide as each other, so a narrow 1 stands apart from what is not a figure
+            if not ch.isdigit():
+                self.kern.setdefault("1" + ch, -110)
         self.glyphs: dict[str, Glyph] = {}
         for ch, g in meta["glyphs"].items():
             gl = Glyph()

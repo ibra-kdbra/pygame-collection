@@ -26,7 +26,7 @@ The branch `main` (same content as `arcadium`) contains:
 | 2D kit | GPU shapes and text, textures, sprite atlases, GPU particles, lit 2D scenes with soft shadows | `engine/canvas.py`, `text.py`, `textures.py`, `atlas.py`, `particles.py`, `lights2d.py` |
 | 3D kit | PBR renderer, sky lighting, cascaded shadows, ambient occlusion, fog, glTF and HDR loading | `engine/renderer3d.py`, `environment.py`, `mesh.py`, `material.py`, `gltf.py`, `hdr.py` |
 | Bridge | Runs every game inside the engine window (1280x720 picture, bicubic upscale, glow presets) | `engine/host.py`, `arcadium/app.py` |
-| New launcher | Full-resolution home screen with backdrop, hero, live preview and card rows | `arcadium/shell/home.py`, `shell/kit.py` |
+| New launcher | A room with a moving toy for each game, and the chosen one playing in a stage arch | `arcadium/shell/home.py`, `room3d.py`, `toys3d.py` |
 | Engine screens | Intro, pause, results, how to play, confirm, settings, daily challenge, profile and trophies, notifications | `arcadium/shell/screens.py`, `menus.py`, `intro.py`, `sheet.py`, `widgets.py`, `arcadium/hub/routes.py` |
 | Neon Highway remake | The first game remade on the engine: a 3D road from the track generator, a city per stage, real lights, the new HUD | `arcadium/games/neon_highway/` |
 | Hyperdrive remake | The second game remade on the engine: five sector worlds over a glowing grid, hazards at their exact sizes, the new ship, sound, effects and HUD | `arcadium/games/hyperdrive/` |
@@ -49,7 +49,6 @@ should look are in [docs/media/engine/](media/engine/):
 
 - A few game-specific screens are still classic and appear over games as before:
   the level editors (Rebound, Jungle Leap) and their share-code dialog.
-- Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
 - Only the nine remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
@@ -148,31 +147,30 @@ Give every result a test id (A1, B4, ...) so findings can be matched up.
 
 ### 4.2 Launcher (B)
 
-- **B1** The background shows the selected game's art, blurred, and changes with a soft cross-fade as the selection moves. Faint motes of light drift through it.
+- **B1** The chosen game's toy jumps from its shelf into the arch and plays there. The wall changes colour softly, and its empty place stays lit and framed.
 - **B2** Keyboard:
-  - arrows move between cards and rows; Q and E (or Tab) jump rows;
-  - Up from the first row reaches the hero buttons (Play, mode, favourite, help), then the top bar;
+  - arrows walk the shelves; Page Up and Page Down change shelf;
+  - Up from the top shelf reaches the signs, Down from the bottom one reaches Play, mode, How to play and Favourite;
   - Enter plays; Esc steps back and then asks to quit.
 - **B3** Mouse:
-  - hovering highlights cards and buttons;
-  - clicking a card selects it, and clicking it again plays;
-  - the wheel over the rows changes row;
-  - every top-bar button responds.
+  - passing over a toy only lights its name; a click chooses it, and a second click plays it;
+  - the arch, Play and every sign respond.
 - **B4** Gamepad:
-  - d-pad or stick moves; A plays; B goes back;
-  - LB and RB jump rows; X changes mode; Y favourites.
-- **B5** Search: press `/`, type `block`. A results row appears. Backspace edits, Esc closes. Enter plays the focused result.
-- **B6** F favourites a game: a heart shows on its card and a Favorites row appears. M changes mode (the hero's mode pill updates). H opens How to play.
-- **B7** The top bar's Daily, trophies, search and settings buttons open their screens, which close back to the launcher (see 4.3a for the screens themselves).
-- **B8** After playing a game and returning, a "Jump back in" row lists it first, and its best score, plays and time played are updated in the hero.
-- **B9** The live preview animates smoothly. The clock shows the right time.
+  - d-pad or stick moves; A plays; B goes back; LB and RB change shelf;
+  - Y changes mode, X favourites, right stick opens How to play, left stick the trophies, View today's game, Start the settings;
+  - every hint on the screen shows the gamepad's buttons.
+- **B5** Type `sky`. The shelves go dark but for the games found, and the first is chosen. Arrows move between them, Backspace edits, Esc clears, Enter plays.
+- **B6** F6 favourites a game: a heart shows at its place. Tab changes mode. F1 opens How to play, F2 the settings, F4 the trophies, F5 today's game.
+- **B7** After playing and coming back, the launcher is at that game, and its best score and trophies are updated.
+- **B8** Play: the toy hops, the name lights up on a sign and the game opens after about a second. Enter again opens it at once; Esc calls it off.
+- **B9** The second start is quicker than the first, and the room looks the same.
 - **B10** At other window shapes (very wide, or nearly square) nothing overlaps or runs off screen. Compare with `launcher_4x3.jpg` and `launcher_ultrawide.jpg`.
 
 ### 4.3a Engine screens (S)
 
 Compare each with its `docs/media/engine/screen_*.jpg`.
 
-- **S1** Intro: the mark grows in with a warm glow, the wordmark rises letter by letter, "Press any key" pulses. Any key skips it after half a second.
+- **S1** Intro: the mark and the name, and a row of bulbs that fills while the toys are set out. Any key goes on.
 - **S2** Pause (Esc or P in a game):
   - the game blurs behind the panel;
   - Resume, Restart, How to play, Settings and Quit to menu all work;
@@ -182,12 +180,12 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
   - the score counts up;
   - a new best shows a "New best" badge with confetti;
   - trophies earned in the run are listed, along with the game's stats;
-  - R retries and Esc returns to the launcher; the buttons work with mouse and keys.
-- **S4** How to play: opens automatically the first time a game is launched (with a fresh save folder). Space or Enter starts; from the launcher it opens with H.
-- **S5** Confirm dialogs (quit from the launcher, reset progress, level editor deletes): Cancel is focused first; Left/Right then Enter, or a click, confirms.
+  - R plays again and Esc returns to the launcher; the buttons work with mouse and keys.
+- **S4** How to play: opens automatically the first time a game is launched (with a fresh save folder). Space or Enter starts; from the launcher it opens with F1.
+- **S5** Confirm dialogs (quit from the launcher, starting all progress again, level editor deletes): Cancel is focused first; Left/Right then Enter, or a click, confirms.
 - **S6** Settings:
-  - **Sliders:** drag them with the mouse, or adjust with Left/Right when focused. Master, Music and Effects change the sound at once.
-  - **Switches:** they flip with Enter or a click. Fullscreen matches F11, Show FPS matches F3, and Retro scanlines draws lines over classic games.
+  - **Sliders:** drag them with the mouse, or adjust with Left/Right when focused. Everything, Music and Effects change the sound at once.
+  - **Switches:** they flip with Enter or a click. Full screen matches F11, Frame rate matches F3, and Scanlines draws lines over classic games.
   - **Reset progress** asks to confirm first.
   - The panel shows the name of the GPU drawing the picture.
 - **S7** Daily challenge:

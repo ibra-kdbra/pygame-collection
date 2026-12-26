@@ -55,7 +55,7 @@ def ground(rise: float = 0.07, seed: int = 0):
 
 
 class World:
-    id, line, state = "", "", ""
+    id = ""
     heavy = False                                    # it takes seconds to make: the others go first
     start = 0.6                                      # the moment of its round that it is shown at while it stands still
     floor, rough = (120, 150, 80), 0.95
@@ -101,7 +101,7 @@ class World:
 
 class Tumble(World):
     heavy = True
-    id, line, state = "block_roll", "Roll the amber block home across the lake", "Level 12 of 24"
+    id = "block_roll"
     floor, rough = (58, 126, 128), 0.12
     lamp = ((-0.3, 0.9, 0.3), (255, 180, 80), 1.2)
     start = 1.25
@@ -155,7 +155,7 @@ class Tumble(World):
 class Marble(World):
     start = 1.6
     heavy = True
-    id, line, state = "marble_tilt", "Tilt the lawn and let the marble find its way", "3 stars on 7 lawns"
+    id = "marble_tilt"
     floor = (92, 128, 58)
 
     def build(self, ctx):
@@ -188,7 +188,7 @@ class Marble(World):
 
 class Skyline(World):
     heavy = True
-    id, line, state = "skyline_stack", "Set each floor down true and build it high", "Best 48 floors"
+    id = "skyline_stack"
     floor = (150, 156, 160)
     start = 6.9
 
@@ -218,7 +218,7 @@ class Skyline(World):
 
 
 class Dune(World):
-    id, line, state = "dune_runner", "A small fox, a long desert, no reason to stop", "Best 4,120 m"
+    id = "dune_runner"
     floor = (236, 192, 128)
     start = 1.18
 
@@ -247,7 +247,7 @@ class Dune(World):
 
 
 class Hyper(World):
-    id, line, state = "hyperdrive", "Thread the ship through five sectors of light", "Sector 3 reached"
+    id = "hyperdrive"
     floor, rough = (26, 22, 58), 0.15
     lamp = ((0.0, 0.4, 0.0), (120, 110, 255), 1.6)
 
@@ -283,7 +283,7 @@ class Hyper(World):
 
 
 class Neon(World):
-    id, line, state = "neon_highway", "Night traffic, wet road, foot down", "Best 12,480"
+    id = "neon_highway"
     floor, rough = (34, 36, 48), 0.22
     lamp = ((0.0, 0.3, 0.2), (255, 70, 170), 1.6)
 
@@ -326,7 +326,7 @@ class Neon(World):
 
 
 class Lantern(World):
-    id, line, state = "lantern_maze", "Find the way out before the oil runs dry", "Depth 6"
+    id = "lantern_maze"
     floor = (92, 88, 96)
     lamp = ((0.0, 0.95, 0.45), (255, 160, 70), 3.0)
     PLAN = ("#########", "#...#...#", "#.#.#.#.#", "#.#...#.#", "#.#####.#", "#.......#", "#########")
@@ -356,7 +356,7 @@ class Lantern(World):
 
 
 class Spectre(World):
-    id, line, state = "spectre_hunter", "One hunter, one lamp, a manor full of ghosts", "Night 4 of 10"
+    id = "spectre_hunter"
     floor = (62, 74, 78)
     lamp = ((-0.4, 0.7, 0.3), (120, 230, 255), 1.8)
 
@@ -374,7 +374,7 @@ class Spectre(World):
 
 
 class Word(World):
-    id, line, state = "word_rescue", "Guess the word before the last balloon goes", "Streak of 9"
+    id = "word_rescue"
     floor = (150, 164, 96)
 
     def build(self, ctx):

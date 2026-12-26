@@ -203,7 +203,7 @@ def test_reset_progress_asks_first(app):
     app.push(settings_screen(app))
     settle(app)
     sheet = app.top
-    reset = next(w for w in sheet.form.widgets if getattr(w, "label", "") == "Reset progress")
+    reset = next(w for w in sheet.form.widgets if getattr(w, "label", "") == "Start all progress again")
     reset.activate(sheet.form)
     settle(app)
     assert role(app.top) == "confirm"
@@ -233,14 +233,14 @@ def test_profile_tabs_and_trophy_scrolling(app):
     sheet = profile_screen(app)
     app.push(sheet)
     settle(app)
-    key(pygame.K_e)
-    app.step(2)
-    assert sheet.tab == 1
     for _ in range(4):
         key(pygame.K_DOWN)
         app.step(2)
     settle(app, 20)
-    assert sheet.scroll > 100
+    assert sheet.tab == 0 and sheet.scroll > 100       # the trophies come first
+    key(pygame.K_e)
+    app.step(2)
+    assert sheet.tab == 1 and sheet.scroll_target == 0
 
 
 def test_intro_hands_over_to_the_launcher(app):
@@ -288,7 +288,7 @@ def test_settings_switches_follow_the_function_keys(app):
 
     app.push(settings_screen(app))
     settle(app)
-    fps = next(w for w in app.top.form.widgets if getattr(w, "label", "") == "Show FPS")
+    fps = next(w for w in app.top.form.widgets if getattr(w, "label", "") == "Frame rate")
     before = fps.value
     key(pygame.K_F3)
     app.step(2)

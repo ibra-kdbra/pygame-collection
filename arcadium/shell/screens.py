@@ -8,7 +8,7 @@ import random
 from ..core.tween import clamp, out_cubic
 from ..gfx import theme
 from . import kit
-from .kit import DIM, FAINT, TEXT
+from .brand import DIM, FAINT, HEAD, SUN, TEXT
 from .sheet import Sheet, eyebrow, paragraph
 from .widgets import Button, Form
 
@@ -92,7 +92,7 @@ class ResultsSheet(Sheet):
         buttons = []
         if next_action:
             buttons.append(Button(0, 0, 260, 76, next_label, lambda: self.close(next_action), "primary", "forward", 26))
-            buttons.append(Button(0, 0, 200, 76, "Retry", lambda: self.close(game.restart), "secondary", "restart",
+            buttons.append(Button(0, 0, 200, 76, "Play again", lambda: self.close(game.restart), "secondary", "restart",
                                   24))
         else:
             buttons.append(Button(0, 0, 300, 76, "Play again", lambda: self.close(game.restart), "primary",
@@ -144,7 +144,7 @@ class ResultsSheet(Sheet):
     def _burst(self):
         if self.app.settings["reduced_motion"]:
             return
-        colors = [kit.ACCENT, theme.AMBER, TEXT, theme.PINK, theme.CYAN]
+        colors = [SUN, theme.AMBER, TEXT, theme.PINK, theme.CYAN]
         n = int(70 * max(0.25, float(self.app.settings["particles"])))
         for side in (-1, 1):
             for _ in range(n // 2):
@@ -162,7 +162,7 @@ class ResultsSheet(Sheet):
         cx = x + w / 2
         yy = y + 66
         if self.daily is not None:
-            eyebrow(c, f"Daily challenge  ·  {self.info.title}", cx, yy, a, kit.ACCENT, align="center")
+            eyebrow(c, f"Today's game, {self.info.title}", cx, yy, a, HEAD, align="center")
         else:
             eyebrow(c, self.info.title, cx, yy, a, align="center")
         yy += 66
@@ -175,7 +175,7 @@ class ResultsSheet(Sheet):
             yy += 40
         # the score
         bx, by, bw, bh = x + 56, y + self.box_y, w - 112, 190
-        c.rect(bx, by, bw, bh, (255, 255, 255, int(16 * a)), radius=24)
+        c.rect(bx, by, bw, bh, (*TEXT, int(16 * a)), radius=24)
         c.text(getattr(self.game, "result_label", "") or self.info.score_label, cx, by + 44, 21, kit.alpha(DIM, a), align="center")
         if isinstance(self.score, int | float):
             shown = self.shown_score if isinstance(self.score, float) else int(round(self.shown_score))
@@ -186,10 +186,9 @@ class ResultsSheet(Sheet):
         c.text(label, cx, by + 120, ssize, kit.alpha(TEXT, a), weight="bold", align="center")
         foot = by + bh - 32
         if self.new_best and self.celebrated:
-            tw = c.measure("NEW BEST", 18, "bold", tracking=0.08) + 36
-            c.rect(cx - tw / 2, foot - 17, tw, 34, kit.alpha(kit.ACCENT, a), radius=17)
-            c.text("NEW BEST", cx, foot, 18, kit.alpha(kit.INK, a), weight="bold", align="center", anchor="middle",
-                   tracking=0.08)
+            tw = c.measure("New best", 20, "bold") + 36
+            c.rect(cx - tw / 2, foot - 17, tw, 34, kit.alpha(SUN, a), radius=17)
+            c.text("New best", cx, foot, 20, kit.alpha(TEXT, a), weight="bold", align="center", anchor="middle")
         elif self.daily is not None and self.daily_best is not None:
             c.text(f"Today's best  {self.info.fmt(self.daily_best, self.mode)}", cx, foot, 21, kit.alpha(FAINT, a),
                    align="center", anchor="middle")
@@ -204,7 +203,7 @@ class ResultsSheet(Sheet):
                 line = f"{len(self.trophies)} trophies unlocked: " + ", ".join(t for t, _ in self.trophies[:3])
             line = kit.wrap(c, line, w - 180, 22, lines=1)[0]
             tw = c.measure(line, 22) + 40
-            gfx.icons.draw(c, "trophy", cx - tw / 2 + 12, yy + 12, 26, kit.alpha(kit.ACCENT, a))
+            gfx.icons.draw(c, "trophy", cx - tw / 2 + 12, yy + 12, 26, kit.alpha(HEAD, a))
             c.text(line, cx - tw / 2 + 40, yy + 12, 22, kit.alpha(DIM, a), anchor="middle")
             yy += 52
         if self.stats:
@@ -213,20 +212,20 @@ class ResultsSheet(Sheet):
             for i, (lab, val) in enumerate(self.stats):
                 ccx = x + 56 + cell * i + cell / 2
                 if i:
-                    c.rect(x + 56 + cell * i, yy + 8, 1.5, 76, (255, 255, 255, int(26 * a)))
+                    c.rect(x + 56 + cell * i, yy + 8, 1.5, 76, (*TEXT, int(26 * a)))
                 vs = kit.fit_text(c, str(val), cell - 24, 32, "semibold", 18)
                 c.text(str(val), ccx, yy + 40, vs, kit.alpha(TEXT, a), weight="semibold", align="center")
                 c.text(str(lab), ccx, yy + 76, 19, kit.alpha(FAINT, a), align="center")
             yy += 120
         super().draw_content(c, gfx, x, y, w, h, a)
         dev = self.input.last_device
-        hints = [("R", "Retry"), ("Esc", "Menu")] if dev == "keyboard" else (
+        hints = [("R", "Play again"), ("Esc", "Menu")] if dev == "keyboard" else (
             [("A", "Select"), ("B", "Menu")] if dev == "gamepad" else [])
         if hints:
             total = sum(c.measure(k, 16, "semibold") + c.measure(lab, 18) + 64 for k, lab in hints)
             hx = cx - total / 2
             for k, lab in hints:
-                hx += kit.keycap(c, hx, y + h - 50, k, lab, 18)
+                hx += kit.keycap(c, hx, y + h - 50, k, lab, 18, TEXT, DIM)
         # confetti, from the middle of the panel
         for px, py, _vx, _vy, rot, _spin, life, size, ci in self.confetti:
             col = self._colors[int(ci)]
@@ -239,6 +238,7 @@ class HelpSheet(Sheet):
     """How to play. Shown automatically the first time a game is opened."""
 
     role = "help"
+    beside = True
 
     def __init__(self, app, info, blur=True, start_prompt=False):
         super().__init__(app)
@@ -274,29 +274,29 @@ class HelpSheet(Sheet):
     def draw_content(self, c, gfx, x, y, w, h, a):
         lines = self._measure(c)
         cx = x + w / 2
-        eyebrow(c, "How to play", cx, y + 62, a, align="center")
+        eyebrow(c, "How to play", x + 80, y + 62, a)
         size = kit.fit_text(c, self.info.title, w - 160, 46, "bold", 28)
-        c.text(self.info.title, cx, y + 128, size, kit.alpha(TEXT, a), weight="bold", align="center")
+        c.text(self.info.title, x + 80, y + 128, size, kit.alpha(TEXT, a), weight="bold")
         yy = y + 160
         step = 23 * 1.45
         for i, line in enumerate(lines):
-            c.text(line, cx, yy + 23 + i * step, 23, kit.alpha(DIM, a), align="center")
+            c.text(line, x + 80, yy + 23 + i * step, 23, kit.alpha(DIM, a))
         yy += len(lines) * step + 36
         for i, (key, action) in enumerate(self.controls):
             rx, rw = x + 80, w - 160
             cy = yy + 30
             if i:
-                c.rect(rx, yy - 3, rw, 1.2, (255, 255, 255, int(22 * a)))
+                c.rect(rx, yy - 3, rw, 1.2, (*TEXT, int(22 * a)))
             ks = kit.fit_text(c, key, rw * 0.5, 20, "semibold", 14)
             kw = c.measure(key, ks, "semibold") + 32
-            c.rect(rx + rw - kw, cy - 20, kw, 40, (255, 255, 255, int(30 * a)), radius=10, border=1,
-                   border_color=(255, 255, 255, int(40 * a)))
+            c.rect(rx + rw - kw, cy - 20, kw, 40, (*TEXT, int(30 * a)), radius=10, border=1,
+                   border_color=(*TEXT, int(40 * a)))
             c.text(key, rx + rw - kw / 2, cy, ks, kit.alpha(TEXT, a), weight="semibold", align="center",
                    anchor="middle")
             line = kit.wrap(c, action, rw - kw - 32, 23, lines=1)
             c.text(line[0] if line else "", rx, cy, 23, kit.alpha(TEXT, a), anchor="middle")
             yy += 66
-        self.button.x = (w - self.button.w) / 2
+        self.button.x = 80
         self.button.y = h - 76 - 40
         super().draw_content(c, gfx, x, y, w, h, a)
 

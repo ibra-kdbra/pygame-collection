@@ -162,6 +162,7 @@ def main(argv=None) -> int:
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     app.storage.flush()
     print(f"\nReport: {out / 'report.md'}")
+    app.release_scenes()
     pygame.quit()
     return 1 if crashes else 0
 

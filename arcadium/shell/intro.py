@@ -1,20 +1,39 @@
 """The intro and the notifications, drawn by the engine.
 
-The intro: the Arcadium mark grows in with a glow, the wordmark rises letter by
-letter, then the launcher takes over (any key skips). Notifications are the small
-pills that drop in at the top of the screen, and trophies that rise from the bottom.
+The intro: the mark, the name with its bulbs lit one after the other as the toys are set out, then the launcher (any key skips
+it). Notifications are the small signs that drop in at the top of the screen, and trophies that rise from the bottom.
 """
 
 from __future__ import annotations
 
-import math
-
 from ..core.tween import clamp, out_back, out_cubic
 from ..engine.host import EngineScene
 from . import kit
-from .kit import DIM, FAINT, TEXT
+from .brand import CREAM, DIM, HEAD, SUN, TEXT, draw_mark, draw_word, word_width
 
-WORD = "Arcadium"
+GROUND = (124, 24, 66)                               # the room's wall, before it is there
+
+
+def draw_title(gfx, t: float, got: float, calm: bool = False) -> None:
+    """The mark and the name, and a row of bulbs that says how far the room is: ``got``, 0 to 1."""
+    W, H = gfx.ui_size
+    c = gfx.begin_ui()
+    c.rect(0, 0, W, H, GROUND)
+    k = 1.0 if calm else clamp(t / 0.4)
+    size = 300 * (0.7 + 0.3 * out_back(k))
+    draw_mark(c, W / 2 - size * 0.39, 500 - size, size, kit.alpha(CREAM, out_cubic(k)), kit.alpha((255, 150, 30), out_cubic(k)))
+    k = 1.0 if calm else clamp((t - 0.2) / 0.4)
+    if k > 0:
+        draw_word(c, W / 2 - word_width(120) / 2, 700 + (1 - out_cubic(k)) * 40, 120, kit.alpha(CREAM, out_cubic(k)), (255, 122, 20), lit=0.0 if calm else t)
+    n = 24
+    for i in range(n):
+        on = got * n > i
+        x = W / 2 + (i - (n - 1) / 2) * 30
+        if on:
+            c.glow(x, 820, 26, (255, 190, 90, 90))
+        c.circle(x, 820, 8, (255, 214, 130) if on else (84, 14, 46))
+    c.text("Setting out the toys", W / 2, 884, 26, (*CREAM, 235), weight="semibold", align="center")
+    c.end()
 
 
 class IntroScene(EngineScene):
@@ -25,6 +44,7 @@ class IntroScene(EngineScene):
         super().__init__(app)
         self.done = False
         self.chimed = False
+        self.got = 0.0
 
     def enter(self):
         self.app.audio.play("whoosh", 0.45)
@@ -42,60 +62,13 @@ class IntroScene(EngineScene):
         if self.time > 0.5 and self.input.any_pressed():
             self.input.consume()
             self.finish()
-        elif self.time > 3.4:
+        elif self.time > 2.0 and self.got >= 1:
             self.finish()
 
     def draw_gpu(self, gfx):
-        W, H = gfx.ui_size
-        t = self.time
-        frame = gfx.frame(0)
-        frame.post.update(bloom=0.08, threshold=0.8, vignette=0.5, tonemap="none", radius=1.3)
-        frame.begin((0.004, 0.005, 0.009))
-        c = gfx.canvas
-        s = gfx.ui_scale
-        c.begin(frame.scene_fbo, gfx.size, linear=True, scale=s)
-        calm = self.app.settings["reduced_motion"]
-        drift = 0.0 if calm else t
-        c.glow(W * 0.5 + math.sin(drift * 0.4) * 60, H * 0.42, 620, kit.alpha(kit.ACCENT, 0.05))
-        c.glow(W * 0.3 + math.cos(drift * 0.3) * 80, H * 0.78, 700, (60, 70, 160, 16))
-        c.glow(W * 0.74, H * 0.22 + math.sin(drift * 0.35) * 50, 600, (140, 60, 170, 14))
-        cy = H / 2 - 50
-        k = clamp((t - 0.05) / 0.5)
-        if k > 0:
-            size = 132 * (0.82 + 0.18 * out_back(k))
-            c.glow(W / 2, cy - 110, size * 1.4, kit.alpha(kit.ACCENT, 0.22 * out_cubic(k)), intensity=1.6)
-        c.end()
-        frame.end(gfx.screen)
-        c = gfx.begin_ui()
-        if k > 0:
-            size = 132 * (0.82 + 0.18 * out_back(k))
-            a = out_cubic(k)
-            mx, my = W / 2 - size / 2, cy - 110 - size / 2
-            c.shadow(mx, my, size, size, radius=size * 0.3, blur=40, color=kit.alpha(kit.ACCENT, 0.45 * a),
-                     offset=(0, 12))
-            c.gradient(mx, my, size, size, kit.alpha(kit.mix(kit.ACCENT, (255, 255, 255), 0.25), a),
-                       kit.alpha(kit.ACCENT, a), radius=size * 0.3)
-            c.text("A", W / 2, cy - 110, size * 0.6, kit.alpha(kit.INK, a), weight="bold", align="center",
-                   anchor="middle")
-        size = 96.0
-        total = c.measure(WORD, size, "bold")
-        x = W / 2 - total / 2
-        base = cy + 70
-        for i, ch in enumerate(WORD):
-            lt = clamp((t - 0.3 - i * 0.045) / 0.45)
-            left = c.measure(WORD[:i], size, "bold") if i else 0.0
-            if lt > 0:
-                rise = (1 - out_cubic(lt)) * 28
-                c.text(ch, x + left, base + rise, size, kit.alpha(TEXT, out_cubic(lt)), weight="bold")
-        sub = clamp((t - 0.95) / 0.5)
-        if sub > 0:
-            c.text("Original games, one collection", W / 2, base + 62, 30, kit.alpha(DIM, sub), align="center")
-        prompt = clamp((t - 1.6) / 0.4)
-        if prompt > 0:
-            pulse = 0.55 + 0.45 * math.sin(t * 3)
-            c.text("PRESS ANY KEY", W / 2, H - 120, 20, kit.alpha(FAINT, prompt * pulse), weight="semibold",
-                   align="center", tracking=0.12)
-        c.end()
+        home = self.app.stack[0]
+        self.got = home.prepare(gfx) if hasattr(home, "prepare") else 1.0       # the room is set out behind it
+        draw_title(gfx, self.time, self.got, self.app.settings["reduced_motion"])
 
 
 def draw_toasts(gfx, toasts, corner: bool = False, low: float = 40.0) -> None:
@@ -119,14 +92,13 @@ def draw_toasts(gfx, toasts, corner: bool = False, low: float = 40.0) -> None:
             y = y_top - (1 - a) * 36
             y_top += h + 12
         c.shadow(x, y, w, h, radius=h / 2, blur=30, color=(0, 0, 0, int(120 * a)), offset=(0, 10))
-        c.rect(x, y, w, h, (30, 32, 44, int(240 * a)), radius=h / 2, border=1.2,
-               border_color=(255, 255, 255, int(36 * a)))
+        c.rect(x, y, w, h, kit.alpha(CREAM, a), radius=h / 2, border=4, border_color=kit.alpha(SUN, a))
         tx = x + 30
         if icon:
-            gfx.icons.draw(c, icon, tx + 14, y + h / 2, 32 if label else 28, kit.alpha(color, a))
+            gfx.icons.draw(c, icon, tx + 14, y + h / 2, 32 if label else 28, kit.alpha(HEAD, a))
             tx += 44
         if label:
-            c.text(label.upper(), tx, y + 30, 16, kit.alpha(color, a), weight="semibold", tracking=0.08,
+            c.text(label.capitalize(), tx, y + 30, 18, kit.alpha(HEAD, a), weight="semibold",
                    anchor="middle")
             c.text(txt, tx, y + 58, 24, kit.alpha(TEXT, a), anchor="middle")
         else:

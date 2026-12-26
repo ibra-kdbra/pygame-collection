@@ -1,10 +1,8 @@
-"""Sheets: engine overlays (menus, dialogs, results) over whatever is on screen.
+"""Sheets: engine overlays (menus, dialogs, results) over whatever is on screen: enamel boards let down on two rods.
 
-A sheet blurs and dims the picture beneath it, then slides its panel up into
-place. While it opens, the scenes underneath keep drawing and are blurred live.
-Once it is fully open, the blurred picture is kept and nothing underneath is
-drawn any more, so an open menu costs almost nothing. Resizing the window
-refreshes the blurred picture.
+In the launcher the room stays alive behind the board. Over a game the picture beneath is blurred and dimmed: while the
+board comes down the game keeps drawing and is blurred live; once it hangs still the blurred picture is kept and nothing
+underneath is drawn any more, so an open menu costs almost nothing. Resizing the window refreshes the blurred picture.
 """
 
 from __future__ import annotations
@@ -12,19 +10,21 @@ from __future__ import annotations
 from ..core.tween import clamp, out_back, out_cubic
 from ..engine.host import EngineScene
 from . import kit
-from .kit import FAINT
+from .brand import CREAM, EMBER, HEAD, SUN
 
-DIM = (6, 7, 11, 150)
+SHADE = (6, 7, 11, 95)
+FRAME = 16.0                                         # how wide a board's frame is
 
 
 class Sheet(EngineScene):
     overlay = True
     role = ""               # "pause", "results", "help", "confirm", "settings", "daily", "profile"
-    blur = True
-    radius = 30.0
+    radius = 34.0
+    beside = False          # in the launcher: on the right, so the arch stays in view
 
     def __init__(self, app):
         super().__init__(app)
+        self.blur = app.current_game is not None
         self.appear = 0.0
         self.closing = False
         self._after_close = None
@@ -83,8 +83,10 @@ class Sheet(EngineScene):
     def panel_rect(self, W: float, H: float) -> tuple[float, float, float, float]:
         pw, ph = self.panel_size(W, H)
         k = clamp(self.appear)
-        x = (W - pw) / 2
-        y = (H - ph) / 2 + (1 - out_back(k)) * 48
+        x = W - pw - 56 if self.beside and not self.blur and W - pw > 800 else (W - pw) / 2
+        y = (H - ph) / 2
+        if not self.app.settings["reduced_motion"]:
+            y -= (1 - out_back(k)) * (y + ph + 40)       # let down from above, a little too far, and back
         return (x, y, pw, ph)
 
     # ------------------------------------------------------------------ drawing
@@ -103,9 +105,14 @@ class Sheet(EngineScene):
         """Measure text before the panel is sized (called every frame, before ``panel_size``)."""
 
     def draw_panel(self, c, x, y, w, h, a) -> None:
-        c.shadow(x, y, w, h, radius=self.radius, blur=60, color=(0, 0, 0, int(150 * a)), offset=(0, 24))
-        c.rect(x, y, w, h, (20, 22, 31, int(244 * a)), radius=self.radius, border=1.2,
-               border_color=(255, 255, 255, int(28 * a)))
+        f = FRAME
+        for k in (0.18, 0.82):
+            c.rect(x + w * k - 7, -40, 14, max(0.0, y - f + 44), kit.alpha(SUN, a))
+            c.rect(x + w * k + 3, -40, 4, max(0.0, y - f + 44), kit.alpha(EMBER, 0.5 * a))
+        c.shadow(x - f, y - f, w + f * 2, h + f * 2, radius=self.radius + f, blur=50, color=(20, 6, 20, int(130 * a)), offset=(0, 22))
+        c.rect(x - f, y - f + 6, w + f * 2, h + f * 2, kit.alpha(EMBER, a), radius=self.radius + f)
+        c.rect(x - f, y - f, w + f * 2, h + f * 2, kit.alpha(SUN, a), radius=self.radius + f)
+        c.rect(x, y, w, h, kit.alpha(CREAM, a), radius=self.radius)
 
     def draw_content(self, c, gfx, x, y, w, h, a) -> None:
         if self.form is not None:
@@ -137,15 +144,14 @@ class Sheet(EngineScene):
         c.begin(gfx.screen, size)
         if self.blur and self._back is not None:
             c.image(self._back, 0, 0, size[0], size[1], color=(255, 255, 255, int(255 * a)))
-        c.rect(0, 0, size[0], size[1], kit.alpha(DIM, a))
+        c.rect(0, 0, size[0], size[1], (*SHADE[:3], round((SHADE[3] if self.blur else 100) * a)))
         c.end()
 
 
 # ---------------------------------------------------------------------------- text helpers
-def eyebrow(c, text: str, x: float, y: float, a: float, color=FAINT, align: str = "left") -> None:
-    """A small spaced-out heading above a title or section."""
-    c.text(text.upper(), x, y, 17, kit.alpha(color, a), weight="semibold", tracking=0.08, align=align,
-           anchor="middle")
+def eyebrow(c, text: str, x: float, y: float, a: float, color=HEAD, align: str = "left") -> None:
+    """A small heading above a title or section."""
+    c.text(text, x, y, 22, kit.alpha(color, a), weight="bold", align=align, anchor="middle")
 
 
 def paragraph(c, text: str, x: float, y: float, width: float, size: float, color, a: float, lines: int = 8,

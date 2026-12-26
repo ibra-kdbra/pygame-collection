@@ -597,8 +597,15 @@ class App:
             await asyncio.sleep(0)
         self._end_game_session()
         self.storage.flush()
+        self.release_scenes()
         if not IS_WEB:
             pygame.quit()
+
+    def release_scenes(self) -> None:
+        """Before leaving: a scene with threads of its own (``release``) stops them, or Python would wait for all they have left to do."""
+        for scene in self.stack:
+            if hasattr(scene, "release"):
+                scene.release()
 
     def step(self, frames: int = 1, dt: float = 1 / 60) -> None:
         """Advance the app synchronously (tests, tools)."""
@@ -616,14 +623,9 @@ def _is_fullscreen() -> bool:
 
 
 def _make_icon() -> pygame.Surface:
-    from .gfx.text import vtext
+    from .hub.home import logo_mark
 
-    s = pygame.Surface((64, 64), pygame.SRCALPHA)
-    draw.round_rect(s, s.get_rect(), theme.ACCENT, 16)
-    glyph = vtext("A", 34, theme.TEXT_DARK, 1.3)
-    box = glyph.get_bounding_rect()
-    s.blit(glyph, (32 - box.centerx, 32 - box.centery))
-    return s
+    return logo_mark(128)
 
 
 def _reload_without(name: str) -> None:

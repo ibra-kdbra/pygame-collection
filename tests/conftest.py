@@ -23,6 +23,7 @@ def close_engine(app) -> None:
     """Done with an app in the engine window: hand back its OpenGL context and all that was made in it. Left to itself,
     each one stays in memory until the tests end, 100 MB or more at a time."""
     app.running = False
+    app.release_scenes()
     if app.engine is not None:
         ctx = app.engine.window.ctx
         app.engine.release()

@@ -73,14 +73,19 @@ def render_media(games) -> None:
     """Launcher screenshot plus a contact sheet of every game mid-play."""
     from arcadium.app import App
     from arcadium.core.storage import Storage
-    from arcadium.hub.home import HomeScene
+    from arcadium.shell.home import ShellHome
 
     out = ROOT / "docs" / "media"
     out.mkdir(parents=True, exist_ok=True)
-    app = App(headless=True, storage=Storage(memory=True))
-    app.push(HomeScene(app), fade=False)
-    app.step(90)
-    pygame.image.save(app.screen, str(out / "launcher.png"))
+    app = App(headless=True, audio=False, engine=True, storage=Storage(memory=True), window_size=(1920, 1080))
+    home = ShellHome(app)
+    app.push(home, fade=False)
+    while not (home.room and home.room.stage):       # the toys are made on other threads
+        app.step(1)
+    app.step(120)
+    img = app.engine.read()
+    pygame.image.save(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), str(out / "launcher.png"))
+    app.release_scenes()
 
     cols = 4
     tw, th = 320, 180

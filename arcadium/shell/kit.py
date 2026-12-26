@@ -184,13 +184,13 @@ def round_button(c, icons, cx, cy, r, icon, *, active=False, focus=0.0, hover=0.
         focus_ring(c, cx - r, cy - r, r * 2, r * 2, r, focus)
 
 
-def keycap(c, x, y, key: str, label: str, size=18) -> float:
-    """A key hint (``[Enter] Play``); returns its width."""
+def keycap(c, x, y, key: str, label: str, size=18, ink=(255, 255, 255), words=DIM) -> float:
+    """A key hint (``[Enter] Play``), light on dark unless ``ink`` and ``words`` say otherwise; returns its width."""
     kw = max(c.measure(key, size - 2, "semibold") + 18, size + 12)
     h = size + 14
-    c.rect(x, y, kw, h, (255, 255, 255, 30), radius=8, border=1, border_color=(255, 255, 255, 40))
-    c.text(key, x + kw / 2, y + h / 2, size - 2, TEXT, weight="semibold", align="center", anchor="middle")
-    c.text(label, x + kw + 10, y + h / 2, size, DIM, anchor="middle")
+    c.rect(x, y, kw, h, (*ink[:3], 30), radius=8, border=1, border_color=(*ink[:3], 40))
+    c.text(key, x + kw / 2, y + h / 2, size - 2, TEXT if ink == (255, 255, 255) else ink, weight="semibold", align="center", anchor="middle")
+    c.text(label, x + kw + 10, y + h / 2, size, words, anchor="middle")
     return kw + 10 + c.measure(label, size) + 26
 
 

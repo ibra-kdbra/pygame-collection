@@ -19,7 +19,7 @@ from .toys3d import _brick, _shape
 COLS, PITCH = 8, 0.605                               # places on a shelf, and how far apart
 LEFT, LOW, STEP, NEAR = -0.34, 0.72, 0.655, 0.16      # the first place on the lowest shelf, how far apart the shelves are, and how near
 SMALL = 0.25                                        # a toy's size on the shelf
-HERO, HERO_SIZE = (-2.72, 0.72, 0.35), 1.28          # and on the stage
+HERO, HERO_SIZE = (-2.51, 0.72, 0.35), 1.28          # and on the stage: in the middle of the arch as the camera sees it
 ARCH = (-2.8, 1.76, 0.22)                           # the arch: its middle, its outer radius and how wide its band is
 SPRING, BACK = 2.36, -1.25                           # where its curve starts, and how far back the wall is
 FRONT = 2.3                                          # the stage's face

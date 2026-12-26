@@ -1,4 +1,4 @@
-"""The new launcher (engine shell): rows, navigation, search, actions and drawing."""
+"""The launcher (engine shell): choosing, finding, Play, the signs, and what it shows."""
 
 import os
 
@@ -9,12 +9,25 @@ os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
 import pygame  # noqa: E402
 
+from arcadium.core import input as pads  # noqa: E402
+
 from .conftest import close_engine  # noqa: E402
 
 
 def key(k, text=""):
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=k, mod=0, unicode=text, scancode=0))
     pygame.event.post(pygame.event.Event(pygame.KEYUP, key=k, mod=0, unicode=text, scancode=0))
+
+
+def write(text):
+    for ch in text:
+        key(ord(ch), ch)
+        pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text=ch))
+
+
+def pad(button):
+    pygame.event.post(pygame.event.Event(pygame.CONTROLLERBUTTONDOWN, button=button, instance_id=0))
+    pygame.event.post(pygame.event.Event(pygame.CONTROLLERBUTTONUP, button=button, instance_id=0))
 
 
 @pytest.fixture()
@@ -55,95 +68,195 @@ def test_the_launcher_and_its_panels_are_silent(shell, monkeypatch):
     assert app.top is home and heard == []
 
 
-def test_rows_follow_categories_then_favourites_and_recent_games(shell):
+def test_every_game_has_one_place_on_the_shelves(shell):
+    from arcadium.games.base import discover
+    from arcadium.shell import stage3d
+
+    _app, home = shell
+    assert sorted(home.spots) == sorted(g.id for g in discover())
+    assert len(home.rows) <= 5 and max(map(len, home.rows)) <= stage3d.COLS
+
+
+def test_it_opens_at_the_game_played_last(shell):
+    from arcadium.shell.home import ShellHome
+
+    app, _home = shell
+    app.storage.game("patience")["last"] = 50
+    assert ShellHome(app).current.id == "patience"
+
+
+def test_arrows_walk_the_shelves_the_signs_and_the_stage(shell):
     app, home = shell
-    keys = [r.key for r in home.rows]
-    assert keys == ["arcade", "action", "puzzle", "classic", "3d"]
-    assert sum(len(r.games) for r in home.rows) == len(home.games)
-    app.storage.toggle_favorite("tile_slide")
-    app.storage.game("noughts")["last"] = 50
-    home._build_rows()
-    assert [r.key for r in home.rows][:2] == ["recent", "fav"]
+    home.select(home.rows[0][0].id)
+
+    def press(k):
+        key(k)
+        app.step(1)
+
+    press(pygame.K_RIGHT)
+    assert home.at == (0, 1)
+    press(pygame.K_DOWN)
+    assert home.at == (1, 1)
+    press(pygame.K_UP)
+    press(pygame.K_UP)
+    assert home.zone == "signs"
+    press(pygame.K_DOWN)
+    assert home.zone == "shelves" and home.at == (0, 1)
+    for _ in home.rows:
+        press(pygame.K_DOWN)
+    assert home.zone == "stage" and home.at[0] == len(home.rows) - 1
 
 
-def test_arrows_move_through_cards_and_rows(shell):
+def test_everything_can_be_reached_with_a_gamepad(shell):
+    from arcadium.hub.routes import role
+
     app, home = shell
-    first = home.current
-    key(pygame.K_RIGHT)
+    home.select("four_up")
+    before = home.mode(home.current)
+    pad(pads.PAD_Y)
+    pad(pads.PAD_X)
     app.step(1)
-    assert home.current is home.rows[0].games[1] and home.current is not first
-    key(pygame.K_DOWN)
     app.step(1)
-    assert home.row == 1
-    key(pygame.K_UP)
-    app.step(1)
-    key(pygame.K_UP)
-    app.step(1)
-    assert home.zone == "hero"
-    key(pygame.K_DOWN)
-    app.step(1)
-    assert home.zone == "rows"
+    assert app.storage.is_favorite("four_up") or home.mode(home.current) != before
+    for button, what in ((pads.PAD_START, "settings"), (pads.PAD_BACK, "daily"), (pads.PAD_LS, "profile"), (pads.PAD_RS, "help")):
+        pad(button)
+        app.step(30)
+        assert role(app.top) == what
+        app.pop()
+        app.step(2)
 
 
-def test_enter_plays_the_focused_game(shell):
+def test_enter_plays_the_chosen_game_after_the_curtain_and_twice_at_once(shell):
     app, home = shell
-    home.select("noughts")
+    home.select("four_up")
     key(pygame.K_RETURN)
-    app.step(2)
-    assert app.current_game is not None and app.current_game.info.id == "noughts"
+    app.step(10)
+    assert home.playing and app.current_game is None
+    app.step(90)
+    assert app.current_game.info.id == "four_up"
     app.back_to_hub()
     app.step(3)
-    assert app.top is home
+    assert app.top is home and home.lift == 0
+    key(pygame.K_RETURN)
+    app.step(3)
+    key(pygame.K_RETURN)
+    app.step(2)
+    assert app.current_game is not None
 
 
-def test_search_narrows_to_matching_games(shell):
+def test_escape_calls_play_off_and_calm_motion_has_no_curtain(shell):
     app, home = shell
-    key(pygame.K_SLASH)
+    key(pygame.K_RETURN)
+    app.step(5)
+    key(pygame.K_ESCAPE)
+    app.step(60)
+    assert app.top is home and not home.playing and home.lift == 0
+    app.settings["reduced_motion"] = True
+    key(pygame.K_RETURN)
     app.step(1)
-    assert home.searching
-    pygame.event.post(pygame.event.Event(pygame.TEXTINPUT, text="dots"))
+    assert app.current_game is not None
+
+
+def test_letters_find_a_game_by_name(shell):
+    app, home = shell
+    write("sky")                                       # with the letters that move in the games
     app.step(1)
-    titles = [g.title for g in home.rows[0].games]
-    assert "Dots & Boxes" in titles and all("dots" in (g.title + g.category + g.tagline).lower()
-                                         for g in home.rows[0].games)
+    assert {home.rows[i][j].title for i, j in home.found()} == {"Sky Ace", "Skyline Stack"}
+    assert home.at in home.found()
+    first = home.at
+    key(pygame.K_RIGHT)
+    app.step(1)
+    assert home.at in home.found() and home.at != first
     key(pygame.K_ESCAPE)
     app.step(1)
-    assert not home.searching and len(home.rows) >= 5
+    assert home.query == "" and app.top is home
+    write("wads")
+    app.step(1)
+    assert home.query == "wads" and home.found() == []
+    key(pygame.K_RETURN)                               # nothing found, nothing played
+    app.step(2)
+    assert not home.playing
 
 
-def test_favourite_and_mode_keys(shell):
+def test_favourite_mode_and_record(shell):
     app, home = shell
-    home.select("tile_slide")
+    home.select("four_up")
     g = home.current
-    key(pygame.K_f)
+    assert home.record(g) == "Not played yet"
+    key(pygame.K_F6)
     app.step(1)
-    assert app.storage.is_favorite("tile_slide")
-    assert home.current.id == "tile_slide"                   # selection survives the new Favorites row
-    before = home._mode(g)
-    key(pygame.K_m)
+    assert app.storage.is_favorite("four_up") and home.pins(g, None)
+    before = home.mode(g)
+    key(pygame.K_TAB)
     app.step(1)
-    assert home._mode(g) != before
+    assert home.mode(g) != before
+    app.storage.submit("four_up", 3, home.mode(g))
+    assert home.record(g) == f"Best {g.fmt(3, home.mode(g))}"
 
 
-def test_drawing_registers_clickable_cards_and_a_click_selects(shell):
+def until(app, true):
+    """The room is made on other threads: step until it is there."""
+    import time
+
+    end = time.monotonic() + 60
+    while not true() and time.monotonic() < end:
+        app.step(1)
+        time.sleep(0.01)
+    assert true()
+
+
+def until_ready(app, home):
+    until(app, lambda: home.room and home.room.stage)
+
+
+def test_the_mouse_passes_over_chooses_and_plays(shell):
     app, home = shell
+    until_ready(app, home)
     app.step(2)
-    cards = [(rect, name) for rect, name in home.hits if name.startswith("card:")]
-    assert len(cards) >= 4
-    (x, y, w, h), name = next(c for c in cards if c[1] == "card:0:2")
-    home.input.last_device = "mouse"
     k = app.engine.window_size[1] / 1080
-    pos = ((x + w / 2) * k, (y + h / 2) * k)
-    pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION, pos=pos, rel=(0, 0), buttons=(0, 0, 0)))
-    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=1))
-    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=pos, button=1))
-    app.step(2)
-    assert home.rows[0].col == 2
-    img = app.engine.read()
-    assert img.std() > 10
+
+    def mouse(name, click):
+        x, y, w, h = next(rect for rect, n in home.hits if n == name)
+        pos = ((x + w / 2) * k, (y + h / 2) * k)
+        pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION, pos=pos, rel=(5, 5), buttons=(0, 0, 0)))
+        if click:
+            pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=pos, button=1))
+            pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=pos, button=1))
+        app.step(2)
+
+    before = home.at
+    mouse("toy:0:2", False)
+    assert home.at == before and home.hover == "toy:0:2"
+    mouse("toy:0:2", True)
+    assert home.at == (0, 2) and not home.playing
+    mouse("toy:0:2", True)
+    assert home.playing
+    assert app.engine.read().std() > 10
 
 
-def test_classic_overlays_open_over_the_new_launcher(shell):
+def test_the_room_is_painted_again_for_another_picture_size(shell):
+    app, home = shell
+    until_ready(app, home)
+    app.set_quality("low")
+    until(app, lambda: home.room.stage_size == app.engine.gfx.frame(4).size)
+    assert home.room.stage_size[1] == 600
+
+
+def test_a_chosen_toy_is_made_before_the_others(shell):
+    app, home = shell
+    until_ready(app, home)
+    from concurrent.futures import Future
+
+    room, asked = home.room, []
+    room.worlds["skyline_stack"] = Future()              # still waiting for its turn
+    room.make = {"skyline_stack": asked.append}
+    home.select("skyline_stack")
+    assert room.toy("skyline_stack") is None
+    room.rush.submit(int).result()
+    assert asked == [app.engine.ctx]
+
+
+def test_boards_open_over_the_launcher(shell):
     app, home = shell
     from arcadium.hub.routes import role
 
@@ -153,3 +266,23 @@ def test_classic_overlays_open_over_the_new_launcher(shell):
     app.pop()
     app.step(2)
     assert app.top is home
+
+
+def test_a_narrow_one_stands_close_to_what_is_not_a_figure():
+    from arcadium.engine.text import font_data
+
+    f = font_data("bold")
+    apart = f.measure("1,", 100) - f.measure("1", 100) - f.measure(",", 100)
+    assert apart < -5
+    assert f.measure("111", 100) == pytest.approx(f.measure("888", 100))          # running scores do not shiver
+
+
+def test_the_bulbs_of_the_sign_are_evenly_apart():
+    import math
+
+    from arcadium.shell.home import round_the_edge
+
+    dots = round_the_edge(100, 50, 700, 220, 27, 38)
+    gaps = [math.dist(a, b) for a, b in zip(dots, dots[1:] + dots[:1], strict=True)]
+    assert max(gaps) < 40 and min(gaps) > 32
+    assert all(100 - 1e-6 <= x <= 800 + 1e-6 and 50 - 1e-6 <= y <= 270 + 1e-6 for x, y in dots)
