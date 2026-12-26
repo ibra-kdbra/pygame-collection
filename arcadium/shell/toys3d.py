@@ -262,17 +262,19 @@ def grove_quest(p, t):
 
 
 def hex_pulse(p, t):
-    q = p.under(m3.translate(0, 0.92, 0))
-    for k, (size, gap) in enumerate(((0.86, 1), (0.56, 4))):
-        turn = (t * 0.35 * (1 if k else -1))
-        for i in range(6):
-            if i != gap:
-                a = i * TAU / 6 + turn
-                q.box(PINK if k == 0 else VIOLET, (size * 0.866 * math.cos(a), size * 0.866 * math.sin(a), 0), 0.15, size * 1.03, 0.3, (0, 0, a), soft=0.04)
+    q = p.under(m3.translate(0, 0.94, 0))
+    turn = t * 0.35
+    for i in range(6):                               # the wall closing in, with one way out
+        if i != 1:
+            a = i * TAU / 6 + turn
+            q.box(PINK, (0.76 * math.cos(a), 0.76 * math.sin(a), 0), 0.2, 0.92, 0.36, (0, 0, a), soft=0.05)
     beat = 1 + 0.12 * hop((t * 2) % 1)
-    q("rod", SUN, (0, 0, 0), (0.36 * beat, 0.3, 0.36 * beat), (math.pi / 2, 0, 0), glow=0.5)
-    a = t * 1.6
-    q("dart", WHITE, (0.31 * math.cos(a), 0.31 * math.sin(a), 0.1), (0.22, 0.24, 1.3), (0, 0, a - math.pi / 2))
+    for i in range(3):                               # the beating hexagon
+        q.box(SUN, (0, 0, -0.05), 0.42 * beat, 0.24 * beat, 0.3, (0, 0, i * TAU / 6 + turn), soft=0.04, glow=0.4)
+    a = TAU / 6 + turn + 0.55 * math.sin(t * 1.7)    # you, circling to the way out
+    x, y = 0.45 * math.cos(a), 0.45 * math.sin(a)
+    q("triangle", BLUE, (x, y, 0.2), (0.62, 0.62, 2.0), (0, 0, a - math.pi / 2))
+    q.eyes((x, y - 0.02, 0.38), 0.075, 0.14)
 
 
 def jungle_leap(p, t):
@@ -406,19 +408,20 @@ def patience(p, t):
 
 def pulse_runner(p, t):
     beat = t * 1.5
-    for i in range(7):
-        h = 0.35 + 0.55 * abs(math.sin(i * 1.7 + 0.4)) * (0.72 + 0.28 * math.cos(beat * TAU + i))
-        p.box((VIOLET, BLUE, VIOLET)[i % 3], ((i - 3) * 0.27, 0.12, -0.42), 0.2, 0.3, 0.2, soft=0.04)
-        q = p.under(m3.translate((i - 3) * 0.27, 0.25, -0.42) @ m3.scale(1, h / 0.5, 1))
-        q.box((VIOLET, BLUE, VIOLET)[i % 3], (0, 0.45, 0), 0.2, 0.9, 0.2, soft=0.04)
-    p.box(SKY, (0, 0.14, 0.2), 1.9, 0.12, 0.5, soft=0.05, glow=0.4)
-    for i in range(3):
-        x = 0.95 - ((beat / 1.0 + i) % 3) * 0.65
-        s = max(0.0, min(1.0, (0.98 - abs(x)) * 6))
+    for i in range(4):                               # the music behind it
+        h = (0.9, 1.5, 1.15, 1.75)[i] * (0.78 + 0.22 * math.cos(beat * TAU + i * 1.4))
+        q = p.under(m3.translate((i - 1.5) * 0.46, 0.0, -0.42) @ m3.scale(1, h, 1))
+        q.box((VIOLET, BLUE)[i % 2], (0, 0.5, 0), 0.38, 1.0, 0.2, soft=0.05)
+    p.box(SKY, (0, 0.1, 0.2), 1.96, 0.2, 0.6, soft=0.06, glow=0.3)
+    for i in range(2):
+        x = 1.1 - ((beat + i) % 2) * 1.1
+        s = max(0.0, min(1.0, (1.0 - abs(x)) * 5))
         if s > 0:
-            p("cone", PINK, (x, 0.2, 0.2), (0.32 * s, 0.38 * s, 0.32 * s))
-    k = ((beat - 0.05) % 1)
-    p.box(SUN, (-0.36, 0.38 + 0.52 * hop(k), 0.2), 0.34, 0.34, 0.34, (0, 0, -math.pi / 2 * k), soft=0.06)
+            p("cone", PINK, (x, 0.2, 0.25), (0.42 * s, 0.5 * s, 0.42 * s))
+    k = (beat - 0.05) % 1
+    q = p.under(m3.translate(-0.05, 0.48 + 0.62 * hop(k), 0.25) @ m3.rotate_z(-math.pi / 2 * ease(k)))
+    q.box(SUN, (0, 0, 0), 0.54, 0.54, 0.5, soft=0.09)
+    p.eyes((0.0, 0.52 + 0.62 * hop(k), 0.5), 0.11, 0.17, 0.6)
 
 
 def rebound(p, t):
@@ -439,17 +442,18 @@ def rebound(p, t):
 def ring_drift(p, t):
     q = p.under(m3.translate(0, 0.98, 0))
     q.ring(VIOLET, (0, 0, 0), 0.74, 0.1, (math.pi / 2, 0, 0))
-    q("star", SUN, (0, 0, 0), (0.72, 0.72, 1.6), (0, 0.5 * math.sin(t * 1.6), 0), glow=0.3)          # the shape to fetch
-    for i, (name, c) in enumerate((("star", SUN), ("diamond", GREEN), ("heart", PINK))):
-        a = i * TAU / 3 + 0.6
-        q(name, c, (0.74 * math.cos(a), 0.74 * math.sin(a), 0.12), (0.5, 0.5, 1.6), (0, 0.4 * math.sin(t * 2 + i), 0), glow=0.2)
+    q("star", SUN, (0, 0, 0), (0.86, 0.86, 1.8), (0, 0.5 * math.sin(t * 1.6), 0), glow=0.3)          # the shape to fetch
     a = -t * 1.3
+    way = ((0.9 - a) % TAU) / TAU                    # it grows back after it was fetched
+    s = 0.62 * ease((way - 0.06) * 8) if way < 0.9 else 0.62
+    q("star", SUN, (0.74 * math.cos(0.9), 0.74 * math.sin(0.9), 0.14), (max(0.01, s), max(0.01, s), 1.8), (0, 0.4 * math.sin(t * 2), 0), glow=0.3)
+    q("diamond", GREEN, (0.74 * math.cos(3.6), 0.74 * math.sin(3.6), 0.14), (0.66, 0.66, 1.8), (0, 0.4 * math.sin(t * 2 + 1), 0), glow=0.2)
     for i in range(1, 5):
-        b = a + i * 0.17
-        q("ball", WHITE, (0.74 * math.cos(b), 0.74 * math.sin(b), 0.1), 0.26 - 0.045 * i)
+        b = a + i * 0.2
+        q("ball", WHITE, (0.74 * math.cos(b), 0.74 * math.sin(b), 0.1), 0.34 - 0.06 * i)
     x, y = 0.74 * math.cos(a), 0.74 * math.sin(a)
-    q("ball", RED, (x, y, 0.18), 0.4)
-    q.eyes((x, y + 0.04, 0.33), 0.075, 0.12)
+    q("ball", RED, (x, y, 0.2), 0.54)
+    q.eyes((x, y + 0.05, 0.4), 0.105, 0.17)
 
 
 def rps_duel(p, t):
@@ -510,43 +514,45 @@ def sky_ace(p, t):
 
 def spin_cycle(p, t):
     q = p.under(m3.translate(0, 0.98, 0))
-    q("rod", (44, 74, 60), (0, 0, -0.12), (1.9, 0.14, 1.9), (math.pi / 2, 0, 0))
-    q.ring(GREEN, (0, 0, -0.06), 0.93, 0.05, (math.pi / 2, 0, 0))
+    q.ring(GREEN, (0, 0, -0.1), 0.93, 0.06, (math.pi / 2, 0, 0))
     a = -t * 1.6
-    for i, c in enumerate((SUN, SKY, PINK, ORANGE, SKY)):                       # the tip cuts them as it comes round
-        b = i * TAU / 5 + 0.5
+    for i, c in enumerate((SUN, PINK, SKY)):         # three sticks, cut in two as the blade comes round
+        b = i * TAU / 3 + 0.6
         gone = ((b - a) % TAU) / TAU                 # how long ago it was here, in turns
-        split = 0.1 * ease(gone * 14) * (1 - ease((gone - 0.55) * 5))
+        split = 0.16 * ease(gone * 14) * (1 - ease((gone - 0.6) * 5))
         for side in (-1, 1):
-            r = 0.68 + side * (0.1 + split)
-            q.box(c, (r * math.cos(b), r * math.sin(b), 0.06), 0.18, 0.13, 0.16, (0, 0, b + side * split * 2.5), soft=0.05, glow=0.2)
-    q.box(WHITE, (0.34 * math.cos(a), 0.34 * math.sin(a), 0.1), 0.72, 0.13, 0.13, (0, 0, a), soft=0.06)
-    q("rod", STONE, (0, 0, 0.08), (0.34, 0.26, 0.34), (math.pi / 2, 0, 0))
-    q("ball", RED, (0.72 * math.cos(a), 0.72 * math.sin(a), 0.18), 0.34, glow=0.2)
+            r = 0.66 + side * (0.14 + split)
+            q.box(c, (r * math.cos(b), r * math.sin(b), 0.0), 0.27, 0.24, 0.24, (0, 0, b + side * split * 2.2), soft=0.07, glow=0.15)
+    q.box(WHITE, (0.33 * math.cos(a), 0.33 * math.sin(a), 0.16), 0.66, 0.15, 0.12, (0, 0, a), soft=0.06)
+    q("rod", RED, (0, 0, 0.16), (0.32, 0.22, 0.32), (math.pi / 2, 0, 0))
+    x, y = 0.66 * math.cos(a), 0.66 * math.sin(a)
+    for i in range(3):                               # the blade
+        q("star", (206, 214, 226), (x, y, 0.24), (0.64, 0.64, 0.5), (0, 0, t * 9 + i * TAU / 15))
+    q("rod", RED, (x, y, 0.3), (0.16, 0.08, 0.16), (math.pi / 2, 0, 0))
 
 
 def tile_rush(p, t):
-    q = p.under(m3.translate(0, 0.7, 0) @ m3.rotate_x(0.62) @ m3.rotate_y(0.5))
-    path = [(0, 2), (0, 1), (1, 1), (1, 0), (2, 0), (2, 1), (2, 2), (1, 2)]
+    q = p.under(m3.translate(0, 0.62, 0) @ m3.rotate_x(0.7))
+    path = [(0, 1), (1, 1), (1, 0), (2, 0), (2, 1), (1, 1), (1, 0), (0, 0)]
     beat = t * 1.4
     n = int(beat)
     a, b = path[n % 8], path[(n + 1) % 8]
     k = ease((beat % 1) / 0.7)
     for i in range(3):
-        for j in range(3):
+        for j in range(2):
             fall = 0.0
-            for ago in range(1, 4):                  # what it stood on breaks away behind it
-                if (i, j) == path[(n - ago) % 8]:
-                    f = (beat % 1 + ago - 1) / 2.4
-                    fall = ease(f * 3) if f < 0.7 else 1 - ease((f - 0.7) / 0.5)
+            for ago in range(1, 3):                  # what it stood on breaks away behind it
+                if (i, j) == path[(n - ago) % 8] and (i, j) not in (a, b):
+                    f = (beat % 1 + ago - 1) / 1.9
+                    fall = ease(f * 3) if f < 0.7 else 1 - ease((f - 0.7) / 0.3)
             if fall < 0.97:
-                h = q.under(m3.translate((i - 1) * 0.56, -0.34 * fall, (j - 1) * 0.56) @ m3.rotate_z(0.5 * fall) @ m3.scale(1 - 0.9 * fall))
-                h.box(TEAL if (i + j) % 2 else (22, 140, 140), (0, 0, 0), 0.52, 0.18, 0.52, soft=0.05)
-    q("star", SUN, (-0.56, 0.5 + 0.05 * math.sin(t * 3), -0.56), (0.66, 0.66, 1.5), (-0.4, -0.5 + 0.4 * math.sin(t * 2), 0), glow=0.6)
-    x, z = (a[0] + (b[0] - a[0]) * k - 1) * 0.56, (a[1] + (b[1] - a[1]) * k - 1) * 0.56
-    h = q.under(m3.translate(x, 0.33 + 0.42 * hop(k), z) @ m3.rotate_y(-0.4))
-    h.box(PINK, (0, 0, 0), 0.48, 0.48, 0.48, soft=0.14)
-    h.eyes((0, 0.07, 0.21), 0.11, 0.17)
+                h = q.under(m3.translate((i - 1) * 0.64, -0.5 * fall, (j - 0.5) * 0.64) @ m3.rotate_z(0.7 * fall) @ m3.scale(1 - 0.9 * fall))
+                h.box(TEAL if (i + j) % 2 else (20, 122, 126), (0, 0, 0), 0.6, 0.24, 0.6, soft=0.06)
+    p("star", SUN, (0.62, 1.5 + 0.05 * math.sin(t * 3), -0.35), (0.8, 0.8, 1.8), (0, 0.5 * math.sin(t * 2), 0), glow=0.5)
+    x, z = (a[0] + (b[0] - a[0]) * k - 1) * 0.64, (a[1] + (b[1] - a[1]) * k - 0.5) * 0.64
+    h = q.under(m3.translate(x, 0.42 + 0.5 * hop(k), z) @ m3.rotate_x(-0.7))
+    h.box(PINK, (0, 0, 0), 0.62, 0.62, 0.56, soft=0.17)
+    h.eyes((0, 0.07, 0.26), 0.14, 0.21)
 
 
 def tile_slide(p, t):
@@ -572,29 +578,25 @@ def tile_slide(p, t):
 
 def wall_weaver(p, t):
     for s in (-1, 1):
-        p("rod", TEAL, (s * 0.84, 0.95, 0), (0.12, 1.9, 0.12), glow=0.3)
-    way = lambda u: 0.4 * math.sin(1.5 * u)  # noqa: E731    where it is at a moment
-    for i in range(3):
-        f = ((i + t * 0.55) % 3) / 3
-        y = 1.84 - f * 1.78
+        p("rod", TEAL, (s * 0.88, 0.95, 0), (0.14, 1.9, 0.14), glow=0.2)
+    way = lambda u: 0.34 * math.sin(1.5 * u)  # noqa: E731    where it is at a moment
+    for i in range(2):
+        f = ((i + t * 0.5) % 2) / 2
+        y = 1.8 - f * 1.7
         s = max(0.01, min(1.0, f * 8, (1 - f) * 8))
-        gap = way(t + (y - 0.62) / 1.78 * 3 / 0.55)
-        c = (ORANGE, PINK, VIOLET)[(i + int((i + t * 0.55) // 3)) % 3]
+        gap = way(t + (y - 0.62) / 1.7 * 2 / 0.5)
         for side in (-1, 1):
-            edge = gap + side * 0.29
-            wide = abs(side * 0.8 - edge)
-            q = p.under(m3.translate((side * 0.8 + edge) / 2, y, 0) @ m3.scale(max(0.02, wide), s, s))
-            q.box(c, (0, 0, 0), 1.0, 0.22, 0.34, soft=0.05)
-        if y > 0.8:
-            p("star", SUN, (gap, y, 0.05), (0.34 * s, 0.34 * s, 1.2), (0, t * 2, 0), glow=0.8)
-    for i in range(1, 6):                            # the way it came
-        p("ball", SKY, (way(t - i * 0.13), 0.62 - i * 0.1, 0.05), 0.26 - 0.036 * i, glow=0.5)
+            edge = gap + side * 0.38
+            q = p.under(m3.translate((side * 0.84 + edge) / 2, y, 0) @ m3.scale(max(0.02, abs(side * 0.84 - edge)), s, s))
+            q.box((ORANGE, VIOLET)[(i + int((i + t * 0.5) // 2)) % 2], (0, 0, 0), 1.0, 0.32, 0.42, soft=0.06)
     x = way(t)
-    p("ball", WHITE, (x, 0.62, 0.1), 0.42)
-    p.eyes((x, 0.68, 0.25), 0.08, 0.13)
+    for i in range(1, 4):                            # the way it came
+        p("ball", SKY, (way(t - i * 0.16), 0.62 - i * 0.15, 0.0), 0.36 - 0.07 * i, glow=0.4)
+    p("ball", RED, (x, 0.62, 0.1), 0.56)
+    p.eyes((x, 0.7, 0.3), 0.11, 0.18)
 
 
-START = {"noughts": 3.8, "dots_boxes": 5.0, "pair_up": 1.2, "jungle_leap": 0.65, "rebound": 0.45, "pulse_runner": 0.3, "bubble_pop": 0.4}
+START = {"noughts": 3.8, "dots_boxes": 5.0, "pair_up": 1.2, "jungle_leap": 0.65, "rebound": 0.45, "pulse_runner": 0.3, "tile_rush": 0.25, "spin_cycle": 1.0, "hex_pulse": 0.3, "bubble_pop": 0.4}
 PLAY = {f.__name__: f for f in (
     astro_drift, bubble_pop, depths, dots_boxes, flip_lane, flutter, four_up, gem_cascade, grove_quest, hex_pulse, jungle_leap, key_rush, neon_arena, noughts,
     orbit_dash, paddle_duel, pair_up, patience, pulse_runner, rebound, ring_drift, rps_duel, rush_hour, sky_ace, spin_cycle, tile_rush, tile_slide, wall_weaver)}
