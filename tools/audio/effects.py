@@ -33,7 +33,9 @@ from arcadium.core import dsp, sfx  # noqa: E402
 OUT = Path(__file__).resolve().parents[2] / "arcadium/assets/audio/sfx"
 FIELD = Path(os.environ.get("ARCADIUM_FIELD_SRC", kit.SRC / "field"))        # footsteps, fire, rain: see CREDITS.md
 MADE: dict = {}
-LOUD = {"sk_crash": -27.0}      # sounds with nothing older to match
+LOUD = {"sk_crash": -27.0, "hx_end": -17.0, "hx_land": -19.0, "hx_near": -24.0, "hx_break": -20.0, "hx_fall": -22.0, "hx_start": -22.0, "hx_best": -21.0,
+        **{f"hx_wall_{p}": -20.0 for p in ("lacquer", "clockwork", "ice", "foundry", "above")},
+        **{f"hx_{k}_{p}": -26.0 for p in ("lacquer", "clockwork", "ice", "foundry", "above") for k in ("beat", "off")}}      # sounds with nothing older to match
 
 
 def sound(name: str, wet: float = 0.0, size: float = 0.5):
@@ -425,12 +427,14 @@ BEDS = {            # loops that are recordings: (file, low cut, high cut, how m
     "mt_air_lantern": ("crickets-1", 200, 8000, 0.4), "mt_stream": ("lake-1", 300, 0, 0.6),
     "sk_air_rooftops": ("breeze-1", 80, 0, 0.6), "sh_air_graveyard": ("crickets-1", 200, 7000, 0.4), "sh_air_roofs": ("breeze-1", 60, 0, 0.5),
     "wr_air_nature": ("birds-1", 150, 0, 0.5), "wr_air_home": ("fire-1", 100, 0, 0.4), "wr_air_travel": ("lake-1", 60, 0, 0.5),
-    "dr_breeze": ("breeze-1", 100, 0, 0.3), "dr_crickets": ("crickets-1", 200, 9000, 0.2)}
+    "dr_breeze": ("breeze-1", 100, 0, 0.3), "dr_crickets": ("crickets-1", 200, 9000, 0.2),
+    "hx_bed_lacquer": ("underwater-1", 40, 5000, 0.2), "hx_bed_clockwork": ("breeze-1", 40, 1500, 0.2), "hx_bed_ice": ("breeze-1", 300, 0, 0.3),
+    "hx_bed_foundry": ("fire-1", 60, 0, 0.1), "hx_bed_above": ("breeze-1", 60, 0, 0.3)}
 
 
-def beds() -> dict:
+def beds(only=()) -> dict:
     made = {}
-    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner"):
+    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner", "hex_pulse"):
         made.update(importlib.import_module(f"arcadium.games.{g}.sound").loops())
     made["nh_rain"] = importlib.import_module("arcadium.games.neon_highway.sound").rain
     missing = set(BEDS) - set(made)
@@ -438,6 +442,8 @@ def beds() -> dict:
         raise KeyError(f"no such loops: {sorted(missing)}; there are {sorted(made)}")
     out = {}
     for name, (file, lo, hi, under) in BEDS.items():
+        if only and name not in only:
+            continue
         old = np.asarray(made[name](SR), dtype=float)
         x = band(kit.read(FIELD / f"{file}.ogg"), lo, hi)
         k, n = SR, (min(len(x) - SR, 24 * SR) // len(old)) * len(old) or len(old)
@@ -471,8 +477,9 @@ def main() -> None:
             args.wav.mkdir(parents=True, exist_ok=True)
             kit.write_wav(args.wav / f"{name}.wav", np.concatenate([np.concatenate([x, np.zeros((SR // 4, 2))]) for x in takes]))
         print(f"{name:16} {len(takes)} takes  {len(takes[0]) / SR:5.2f} s  {dsp.loudness(takes[0], SR):6.1f} (was {loud:6.1f})  peak {max(np.abs(x).max() for x in takes):.2f}")
-    if not args.sounds or "loops" in args.sounds:
-        for name, x in beds().items():
+    asked = [n for n in args.sounds if n in BEDS]
+    if not args.sounds or "loops" in args.sounds or asked:
+        for name, x in beds(asked).items():
             kit.write_looped(OUT.parent / "loops" / f"{name}.ogg", x, 3)
             print(f"{name:16} loop {len(x) / SR:5.1f} s")
 

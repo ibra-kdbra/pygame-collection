@@ -202,7 +202,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 37 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack (the finished remakes);
   - Tumble Block (being remade; D42);
-  - Hex Pulse (compare with `docs/remakes/media/hex-pulse-rebuild.jpg`; say whether the beat fits the song and whether an end ever felt unfair);
+  - Hex Pulse (compare with `docs/remakes/media/hex-pulse-rebuild.jpg`; say whether the places' sounds are good to listen to for ten minutes, whether each rule was clear without help, and whether an end ever felt unfair);
   - Neon Arena (mouse aiming), Paddle Duel, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.

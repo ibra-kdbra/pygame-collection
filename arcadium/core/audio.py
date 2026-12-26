@@ -166,6 +166,7 @@ class Audio:
         self.panel = 0.0                    # 0..1: how far a menu over the game has turned the music down
         self.behind_panel = False           # whether there is one
         self.voices: list[mix.Voice] = []   # the effects sounding now
+        self.instead: dict = {}             # shared sound -> what the running game plays in its place, None for nothing
         self._told = -1e9                   # when an alarm or a reward was last heard
         self._loud: dict = {}               # (name, variant) -> how loud its recording is
         if enabled:
@@ -372,7 +373,8 @@ class Audio:
 
     def play(self, name: str, volume: float = 1.0, pitch: float = 1.0, pan: float = 0.0, cooldown: float = 0.0):
         """Play a sound effect. ``pan`` is -1 (left) .. 1 (right)."""
-        if not self.enabled:
+        name = self.instead.get(name, name)
+        if not self.enabled or name is None:
             return None
         if cooldown:
             last = self._cooldown.get(name, -1e9)

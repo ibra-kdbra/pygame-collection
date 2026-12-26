@@ -312,7 +312,7 @@ def test_every_game_has_a_theme_of_its_own():
     from arcadium.games.base import discover
 
     themes = {g.id: g.music for g in discover()}
-    assert {k for k, v in themes.items() if v is None} == {"key_rush", "pulse_runner"}      # they play their own, on the beat
+    assert {k for k, v in themes.items() if v is None} == {"hex_pulse", "key_rush", "pulse_runner"}      # they play their own, on the beat
     assert all(v == k and recorded.has_song(v) for k, v in themes.items() if v), themes
 
 

@@ -13,6 +13,7 @@ from ...shell import kit
 from ...shell.brand import FONT
 from .game import PALETTE
 from .render import SECTOR
+from .track import HINTS, NAMES
 
 MARGIN = 56.0
 GOLD = (255, 206, 92)
@@ -45,7 +46,7 @@ def ending(game, gap_side: int | None, steps: int) -> tuple[str, str]:
         title = "So close"
     else:
         title = "Caught"
-    if t < 4.0 and game.level == 1:
+    if t < 5.0:
         tip = "Look for the dark opening in the next ring, and be there before it arrives."
     elif gap_side is None:
         tip = "Every wall has a way through."
@@ -64,7 +65,6 @@ class Hud:
         self.t = 0.0
         self.start_a = 1.0
         self.end_age = 0.0
-        self.word = ""
         self.word_age = 9.0
         self.pop = kit.Spring(0.0, 340.0)
         self.close_pop = kit.Spring(0.0, 340.0)
@@ -76,7 +76,7 @@ class Hud:
 
     def event(self, kind: str, **kw) -> None:
         if kind == "level":
-            self.word, self.word_age = kw["word"], 0.0
+            self.word_age = 0.0
             self.pop.velocity += 5.0
         elif kind == "close":
             self.close_pop.velocity += 6.0
@@ -139,10 +139,7 @@ class Hud:
         c.text(whole, x, 132, size, (*col, on), weight="bold", shadow=(0, 4, 18, (0, 0, 0, int(150 * a))))
         x += c.measure(whole, size, "bold") + 4
         c.text(f".{tenth}", x, 132, 52 * big, (*col, int(190 * a)), weight="bold", shadow=(0, 4, 14, (0, 0, 0, int(150 * a))))
-        label = f"Level {g.level}"
-        if self.word_age < 2.0:
-            label += f"   {self.word}"
-        c.text(label, MARGIN + 3, 174, 26, (*accent, on), weight="semibold")
+        c.text(NAMES[self.view.stage], MARGIN + 3, 174, 26, (*accent, on), weight="semibold")
 
     def _right(self, c, W: float, accent, a: float) -> None:
         g = self.game
@@ -170,13 +167,15 @@ class Hud:
             c.text("Close call" if g.close_calls == 1 else "Close calls", x - c.measure(n, 34 * s, "bold") - 12, 156, 24, (*kit.DIM, dim), align="right")
 
     def _word(self, c, W: float, H: float, accent) -> None:
-        """The new level, once, at the foot of the picture: clear of the core and of what is coming."""
+        """The new place and what is different there, at the foot of the picture: clear of the core and of what is coming."""
         g = self.game
-        if g.dead or self.word_age > 1.5:
+        if g.dead or self.word_age > 2.6:
             return
-        a = min(1.0, self.word_age / 0.12) * min(1.0, (1.5 - self.word_age) / 0.4)
-        y = H - 92 + 18 * (1 - _ease(self.word_age / 0.3))
-        c.text(f"Level {g.level}", W / 2, y, 46, (*kit.TEXT, int(255 * a)), weight="bold", align="center", shadow=(0, 4, 18, (0, 0, 0, int(200 * a))))
+        a = min(1.0, self.word_age / 0.12) * min(1.0, (2.6 - self.word_age) / 0.4)
+        y = H - 118 + 18 * (1 - _ease(self.word_age / 0.3))
+        shade = (0, 4, 18, (0, 0, 0, int(210 * a)))
+        c.text(NAMES[g.stage], W / 2, y, 54, (*kit.TEXT, int(255 * a)), weight="bold", align="center", shadow=shade)
+        c.text(HINTS[g.stage], W / 2, y + 44, 28, (*accent, int(255 * a)), weight="semibold", align="center", shadow=shade)
 
     def _start(self, c, W: float, H: float, accent) -> None:
         g, a = self.game, self.start_a
@@ -184,6 +183,8 @@ class Hud:
             return
         on = int(255 * a)
         keys, line = prompt(g.input.last_device)
+        if g.reached and keys:
+            keys = [keys[0], ("Up / down" if g.input.last_device == "gamepad" else "↑ ↓", "Begin in another place"), *keys[1:]]
         mode = g.mode or "Normal"
         if g.daily is not None:
             mode += "   Today's challenge"
@@ -192,7 +193,7 @@ class Hud:
         c.text(mode, W / 2, y, 26, (*accent, on), weight="semibold", align="center")
         beat = 0.0 if g.reduced_motion else g.pulse
         c.text(line, W / 2, y + 54, 46, (*kit.TEXT, int(on * (0.82 + 0.18 * beat))), weight="bold", align="center")
-        c.text("Be in the gap when the wall reaches you.", W / 2, y + 96, 26, (*kit.DIM, on), align="center")
+        c.text(f"{NAMES[g.stage]}. {HINTS[g.stage]}", W / 2, y + 96, 26, (*kit.DIM, on), align="center")
         if keys and a > 0.5:
             widths = [max(c.measure(k, 18, "semibold") + 18, 32) + 36 + c.measure(label, 20) for k, label in keys]
             x = W / 2 - sum(widths) / 2 + 13
@@ -223,5 +224,5 @@ class Hud:
         y = H - 196 + 22 * (1 - k)
         col = GOLD if self.title == "New best" else kit.TEXT
         c.text(self.title, W / 2, y, 92, (*col, on), weight="bold", align="center")
-        c.text(f"{g.t:.1f} sec   Level {g.level}", W / 2, y + 48, 30, (*accent, on), weight="semibold", align="center")
+        c.text(f"{g.t:.1f} sec   {NAMES[g.stage]}", W / 2, y + 48, 30, (*accent, on), weight="semibold", align="center")
         c.text(self.tip, W / 2, y + 96, 26, (*kit.DIM, on), align="center")

@@ -354,9 +354,6 @@ theme("astro_drift", 132, "surf", "Em|Em|C|B7 / Em|Am|C D|Em", "e3 g3 b2 a2 g2 f
 theme("neon_arena", 172, "dnb", "Cm7|Cm7|Abmaj7|Bb / Cm7|Eb|Abmaj7|G7", "g8 eb4 f4 | g4 c4 bb8 | c8 g4 eb4 | f12 d4 / g8 eb4 f4 | g4 bb4 eb8 | c8 eb4 c4 | b8 d4 g4",
       "Ab|Bb|Cm|Eb / Ab|Bb|G7|G7", "eb6 d2 c8 | d6 f2 bb8 | g'6 f2 eb4 c4 | bb12 g4 / ab6 g2 eb8 | f6 d2 bb'8 | b4 g4 d4 g4 | f4 d4 b8",
       "lead", "pluck", ("sub", "R--...R.....O-R."), ("epiano", "x-....x-...x-..."), ("pluck", "0..2..1..3..2.4."), "chip", form="ABAB", wet=-12, echo=-14, duck=0.5)
-theme("hex_pulse", 140, "techno", "Fm|Fm|Db|Eb / Fm|Ab|Db|C7", "f1 r1 f1 r1 ab2 c2 r2 f2 eb2 c2 | ab2 c2 r2 f,2 ab4 r4 | db1 r1 db1 r1 f2 ab2 r2 db2 c2 ab2 | bb4 g4 eb4 r4 / f1 r1 f1 r1 ab2 c2 r2 f2 eb2 c2 | eb2 c2 r2 ab2 c4 r4 | db2 c2 ab2 f2 ab4 db4 | c4 e4 g4 r4",
-      "Db|Eb|Fm|Ab / Db|Eb|C7|C7", "f4 ab4 db8 | g,4 bb4 eb8 | c4 ab4 f8 | eb4 ab4 c8 / f4 db4 ab8 | g4 eb4 bb8 | c2 e2 g2 bb2 g2 e2 c2 e2 | c8 r8",
-      "chip", "lead", ("bass", "R.O.R.O.R.O.R.O."), ("chip", "x..x..x...x..x.."), ("chip", "0123421001234543"), "pluck", mix=dict(arp=-13), form="ABAB", echo=-14, duck=0.55)
 theme("sky_ace", 126, "march", "Bb|F/A|Gm|Eb / Bb|Eb|F|Bb", "f4 bb6 c2 d4 | c6 bb2 a4 f4 | g4 bb6 d2 g4 | eb12 r4 / f,4 bb6 c2 d4 | eb6 d2 bb4 g4 | a4 c4 f4 eb4 | d4 bb8 r4",
       "Eb|F|Dm|Gm / Eb|Cm|F|F7", "g6 f2 eb4 bb'4 | a6 g2 f4 c4 | f6 e2 d4 a4 | d4 bb4 g8 / g'6 f2 eb4 bb4 | c6 d2 eb4 g4 | f4 a4 c4 a4 | f8 r8",
       "horn", "violins", ("cello_spic", "R.R.R.5.R.R.R.5."), ("brass", "x...x.x.x...x.x."), ("violins_spic", "0.121.2.0.121.3."), "glock", "strings", at=65, low=36, up=0, wet=-12)

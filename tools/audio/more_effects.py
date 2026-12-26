@@ -225,12 +225,35 @@ each("gc_swap", lambda s: lay((0, field("step-rock-1", 2.0, 0.06), 0.4), *run("g
 add("gc_bad", lambda: lay((0, play("violins_pizz", "Bb4", 0.12), 1), (0.09, play("violins_pizz", "A4", 0.15), 1)))
 add("gc_make", lambda: lay(*run("glock", "A6 C#7 E7", 0.05, 0.7), (0, air(0.4, 1500, 7000, 0.4), 0.3), (0, hit("Triangle3-Hit_v1", 0.7), 0.3)), wet=0.2, size=1)
 each("gc_thud", lambda k: lay((0, field(f"step-rock-{k}", 1.4, 0.1), 0.8), (0, low(0.08, 180, 80, 0.03), 0.6)), (1, 2, 3), wet=0.04)
-# Hex Pulse, in F minor like its song: a wall going down the shaft, one brushed in passing, a new level, and the end
-each("hx_pass", lambda n: lay((0, low(0.34, 132, 43.65, 0.12), 1), (0, air(0.26, 2600, 260, 0.12, n), 0.5), (0.01, play("glock", n, 0.1, 0.3), 0.10)), (89, 92, 96), wet=0.10, size=0.9)
-each("hx_near", lambda k: lay((0, air(0.2, 1200, 7500, 0.3, k), 1), (0.02, field(f"clang-{k}", 2.2, 0.12), 0.45), (0.03, play("glock", "C7", 0.2, 0.5), 0.35)), (1, 2, 3), wet=0.08)
-add("hx_level", lambda: lay((0, low(0.7, 87.3, 43.65, 0.3), 0.9), (0, air(0.7, 260, 4200, 0.6), 0.7), *run("violins_spic", "F4 C5 F5 Ab5", 0.055, 0.2), (0.17, play("glock", "C7", 0.6, 0.6), 0.5)), wet=0.16, size=1.1)
-add("hx_end", lambda: lay((0, hit("BDrumNewhit_v7", 1.2, 0.72), 1), (0, low(1.1, 110, 30, 0.4), 1), (0, field("clang-2", 0.7, 0.5), 0.5), (0.02, air(0.8, 6000, 180, 0.05), 0.7), *glass(14, 0.6, 9)), wet=0.2, size=1.4)
-add("hex_start", lambda: lay((0, air(0.4, 300, 5000, 0.8), 0.8), *run("violins_spic", "F4 Ab4 C5 F5", 0.07, 0.15)))
+# Hex Pulse: the places themselves and no instruments. A wall lands in what its place is made of, with weight under it
+
+
+def slab(k, *parts, weight=1.0):
+    return lay((0, low(0.45, 125, 40, 0.17), 1.5 * weight), *parts)
+
+
+each("hx_wall_lacquer", lambda k: slab(k, (0, field(f"thud-{k}", 0.8, 0.5), 0.8), (0, field(f"knock-{k}", 0.7, 0.3), 0.5)), (1, 2, 3, 4), wet=0.14, size=1.2)
+each("hx_wall_clockwork", lambda k: slab(k, (0, field(f"thud-{k}", 0.95, 0.35), 0.6), (0, field(f"mine-{k}", 0.8, 0.4), 0.8), (0.07, field(f"knock-{k}", 1.5, 0.1), 0.35)), (1, 2, 3, 4), wet=0.12, size=1.0)
+each("hx_wall_ice", lambda k: slab(k, (0, field(f"step-snow-{k}", 0.55, 0.45), 0.9), (0, field(f"mine-{k}", 1.7, 0.16), 0.5), (0.03, field(f"step-rock-{k}", 1.9, 0.12), 0.5), weight=0.8), (1, 2, 3, 4), wet=0.3, size=2.2)
+each("hx_wall_foundry", lambda k: slab(k, (0, field(f"thud-{k}", 0.6, 0.6), 0.8), (0, band(field(f"clang-{k}", 0.55, 0.8), 0, 4500), 0.8)), (1, 2, 3, 4), wet=0.14, size=1.4)
+each("hx_wall_above", lambda k: slab(k, (0, field(f"step-rock-{k}", 0.6, 0.35), 0.9), (0, field(f"cloth-{k}", 0.6, 0.5), 0.8), (0, air(0.4, 1800, 260, 0.08, k), 0.6)), (1, 2, 3, 4), wet=0.16, size=1.8)
+each("hx_beat_lacquer", lambda k: field(f"knock-{k}", 0.62, 0.28), (1, 2, 3, 4), wet=0.14, size=1.2)
+each("hx_off_lacquer", lambda k: field(f"knock-{k}", 1.4, 0.12), (1, 3, 4), wet=0.14, size=1.2)
+each("hx_beat_clockwork", lambda k: band(field(f"mine-{k}", 1.9, 0.12), 450), (1, 3), wet=0.14, size=1.0)
+each("hx_off_clockwork", lambda k: band(field("nock-1", 1.8 * k, 0.08), 500), (1, 1.12), wet=0.12, size=1.0)
+each("hx_beat_ice", lambda k: lay((0, field(f"creak-{k}", 0.6, 0.5), 0.8), (0, field(f"step-snow-{k}", 0.8, 0.2), 0.7)), (1, 2, 3), wet=0.35, size=2.4)
+each("hx_off_ice", lambda k: low(0.06, 1000 * k, 1700 * k, 0.02), (1, 1.22, 0.86), wet=0.5, size=2.2)
+each("hx_beat_foundry", lambda k: band(field(f"clang-{k}", 1.1, 0.3), 280, 7000), (1, 2, 3, 4), wet=0.16, size=1.3)
+each("hx_off_foundry", lambda k: field(f"thud-{k}", 1.3, 0.2), (1, 2, 3, 4), wet=0.1, size=1.0)
+each("hx_beat_above", lambda k: lay((0, field(f"cloth-{k}", 0.8, 0.4), 1), (0, air(0.35, 500, 1800, 0.3, k), 0.5)), (1, 2, 3), wet=0.2, size=2)
+each("hx_off_above", lambda k: field(f"swing-{k}", 1.7, 0.12), (1, 2, 3), wet=0.2, size=2)
+each("hx_near", lambda k: lay((0, field(f"swing-{k}", 1.5, 0.3), 1), (0.02, field(f"clang-{k}", 2.2, 0.08), 0.25)), (1, 2, 3, 4), wet=0.08)
+each("hx_break", lambda s: lay((0, field("mine-4", 1.5, 0.2), 0.8), (0, field(f"step-snow-{s}", 0.9, 0.3), 0.8), *many("step-rock", 14, 0.4, 1.8, 3.0, s, 0.08), (0, low(0.2, 160, 60, 0.08), 0.6)), (1, 2, 3), wet=0.2, size=1.4)
+add("hx_fall", lambda: air(0.85, 180, 5200, 0.96), wet=0.05)
+add("hx_land", lambda: lay((0, band(field("thunder-1", 0.8, 2.6), 0, 1800), 0.8), (0, low(1.4, 95, 32, 0.5), 1.8), (0, air(0.9, 4200, 200, 0.04), 0.6)), wet=0.2, size=2)
+add("hx_end", lambda: lay((0, field("tree-fall-1", 0.9, 1.6), 0.5), (0, field("clang-3", 0.4, 1.4), 0.7), (0, band(field("thunder-2", 0.7, 2.8), 0, 1500), 0.7), (0, low(1.6, 100, 28, 0.55), 1.8)), wet=0.16, size=1.6)
+add("hx_start", lambda: lay((0, air(0.5, 250, 3600, 0.85), 1), (0.42, field("knock-2", 0.7, 0.3), 0.8), (0.42, low(0.3, 120, 42, 0.12), 1)), wet=0.14, size=1.2)
+add("hx_best", lambda: lay((0, air(0.9, 300, 5200, 0.6), 0.9), *[(0.12 * i, field(f"knock-{i + 1}", 0.8 + 0.18 * i, 0.2), 0.8, 0.3 * i - 0.45) for i in range(4)], (0.48, field("splash-1", 0.7, 0.8), 0.4)), wet=0.2, size=1.6)
 each("nc_x", lambda k: lay((0, field(f"draw-{k}", 1.6, 0.1), 0.8), (0.1, field(f"draw-{k}", 1.8, 0.1), 0.8), (0.1, play("marimba", "E5", 0.15), 0.6)), (1, 2, 3), wet=0.05)
 each("nc_o", lambda k: lay((0, field(f"draw-{k}", 0.9, 0.24), 0.9), (0.14, play("marimba", "C5", 0.15), 0.6)), (1, 2, 3), wet=0.05)
 add("nc_local", lambda: lay(*run("marimba", "C5 E5 G5", 0.07, 0.25)))

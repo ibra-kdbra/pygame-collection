@@ -63,15 +63,17 @@ def thumbnail(surf, t):
 INFO = GameInfo(
     id="hex_pulse",
     title="Hex Pulse",
-    tagline="Orbit the pulse and slip through the gaps.",
-    description="You are a tiny triangle circling a beating hexagon. Walls close in, each with a gap or two: spin left "
-                "or right to slip through. Survive as the world speeds up and the patterns get meaner.",
+    tagline="Five places, one beat. Be in the gap.",
+    description="Fly round the core and be in the gap when each wall lands, always on the beat. Every sixteen seconds you "
+                "fall through the core into another place with a rule of its own: rings that turn, thin ice, long lanes "
+                "of hot iron, ways out on the far side.",
     category="3d",
     post_fx={'bloom': 0.95, 'spread': 1.3},
     daily=True,
     entry="game:HexPulse",
     controls=[("Left / Right  ·  A / D", "Rotate around the hexagon"),
               ("Hold left / right side", "Mouse or touch steering"),
+              ("Up / Down", "Before the start: begin in a place you have reached"),
               ("Esc / P", "Pause")],
     color=theme.PINK,
     thumbnail=thumbnail,
@@ -79,7 +81,7 @@ INFO = GameInfo(
     score_label="Time",
     higher_is_better=True,
     format_score=lambda v: f"{v:.1f} sec",
-    music="hex_pulse",
+    music=None,                               # the places are heard instead (sound.py)
     order=20,
     replaces="Hex Dash",
     year_style="Rhythmic survival",
@@ -87,6 +89,7 @@ INFO = GameInfo(
         Achievement("first_beats", "Finding the beat", "Survive 15 seconds in any mode."),
         Achievement("hairline", "Hairline", "Make 8 close calls in one run."),
         Achievement("full_minute", "Full minute", "Survive 60 seconds in Normal."),
+        Achievement("all_the_way", "Above the clouds", "Fall all the way to the fifth place."),
         Achievement("hyper_30", "Hyper nerve", "Survive 30 seconds in Hyper."),
     ],
 )

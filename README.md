@@ -88,8 +88,8 @@ along the tops of old pillars that stand in four lakes. It is playable on the en
 feel and interface still to come. Try it with `arcadium --game block_roll`:
 [docs/remakes/tumble-block.md](docs/remakes/tumble-block.md).
 
-**Hex Pulse** is the first of the flat games made again in 3D: rings of light fall down a shaft of
-black lacquer, in time with the song. Try it with `arcadium --game hex_pulse`. How it was made:
+**Hex Pulse** is the first of the flat games made again in 3D: rings close in on the beat
+and you fall through five places, from a lacquer hall to a marble floor above the clouds. Try it with `arcadium --game hex_pulse`. How it was made:
 [docs/remakes/hex-pulse.md](docs/remakes/hex-pulse.md).
 
 Jump straight into a game with `arcadium --game orbit_dash`, list all games with
@@ -139,7 +139,7 @@ every game (`tools/engine_tour.py`).
 | **Four Up** | Classic | Drop discs, line up four, win the match. |
 | **Lantern Maze** | 3D | Walk the dark halls before your lantern dies. |
 | **Skyline Stack** | 3D | Stack the slabs. Slice what overhangs. |
-| **Hex Pulse** | 3D | Orbit the pulse and slip through the gaps. |
+| **Hex Pulse** | 3D | Five places, one beat. Be in the gap. |
 | **Hyperdrive** | 3D | Race a neon grid and weave through the fog. |
 | **Neon Highway** | 3D | Race the clock through a synthwave sunset. |
 | **Tumble Block** | 3D | Tip the block home across floating tiles. |

@@ -8,8 +8,9 @@ import pygame
 import pytest
 
 from arcadium.games.base import by_id
-from arcadium.games.hex_pulse import art3d
 from arcadium.games.hex_pulse import game as hp
+from arcadium.games.hex_pulse import track
+from arcadium.games.hex_pulse.places import FLOOR, UNIT
 from arcadium.games.hex_pulse.render import C30, HEX_A, ORBIT, SECTOR
 
 from .conftest import close_engine
@@ -22,12 +23,20 @@ def _classic(app, mode="Normal", seed=3):
     return g
 
 
+def _row(a, mask, D=0.0, **kw):
+    """A wall ``a`` units out just now."""
+    row = hp.Row(0, [s for s in range(6) if not (mask >> s) & 1], D, **kw)
+    row.a = a
+    return row
+
+
 def _engine(size=(1280, 720), mode="Normal"):
     from arcadium.app import App
     from arcadium.core.storage import Storage
 
     st = Storage(memory=True)
     st.game("hex_pulse")["seen_help"] = True
+    st.game_data("hex_pulse")["reached"] = 4
     a = App(headless=True, audio=False, engine=True, storage=st, window_size=size)
     if a.engine is None:
         pytest.skip("no OpenGL 4.3")
@@ -50,22 +59,60 @@ def test_a_daily_run_does_not_depend_on_timing(app):
     def walls(dt, noise):
         g = _classic(app)
         g._hits = lambda row: False
-        seen = [r.mask for r in g.rows]
-        known = {id(r) for r in g.rows}
-        keep = list(g.rows)                                 # so that no id is used twice
-        while len(seen) < 40:
-            g.t = 5.0                                       # held at one difficulty: how hard it is may follow the clock
+        seen = {(r.T, r.mask, r.D): None for r in g.rows}
+        while len(seen) < 60:
             if noise:
                 random.random()
             g._advance(dt)
-            for r in g.rows:
-                if id(r) not in known:
-                    known.add(id(r))
-                    keep.append(r)
-                    seen.append(r.mask)
-        return seen[:40]
+            seen.update({(r.T, r.mask, r.D): None for r in g.rows})
+        return list(seen)[:60]
 
     assert walls(1 / 60, False) == walls(1 / 97, True)
+
+
+def test_every_wall_lands_on_the_beat_and_none_in_the_fall():
+    for mode in track.MODES:
+        for first in range(5):
+            t = track.Track(random.Random(first), mode, first)
+            for _ in range(12):
+                rows = t.fill(t.start, track.LENGTH)
+                assert len(rows) >= 6
+                assert all(r.T % 2 == 0 and t.start + track.LEAD <= r.T <= r.T + r.D <= t.end - track.OUT for r in rows)
+                assert all(a.T + a.D <= b.T for a, b in zip(rows, rows[1:], strict=False))
+                assert all(r.mask != 63 and (r.thin & ~r.mask) == 0 for r in rows)
+                t.next_place()
+        assert t.place == (4 + 12) % 5
+
+
+def test_a_ring_of_the_clockwork_is_in_place_long_before_it_lands():
+    row = track.Row(40, {0}, click=1)
+    assert row.twist(10) == pytest.approx(-SECTOR) and row.twist(33) == 0.0 == row.twist(40)
+
+
+def test_thin_ice_breaks_and_slows_the_craft(app):
+    g = _classic(app)
+    row = _row(ORBIT - 10, 0b111111 & ~0b100, thin=(0,))
+    g.pa = 0.5 * SECTOR
+    assert not g._hits(row) and g.chill == hp.CHILL and not row.mask & 1
+    g.pa = 1.5 * SECTOR
+    assert g._hits(row)
+
+
+def test_a_place_can_be_chosen_only_once_it_has_been_reached(app):
+    g = _classic(app)
+    g.choose(1)
+    assert g.stage == 0
+    g.reached = 2
+    g.choose(-1)
+    assert g.stage == 2 == g.track.place
+
+
+def test_hex_pulse_plays_no_instruments(app):
+    """Its own sounds take the place of the shared ones that are played on instruments, only while it is open."""
+    g = _classic(app)
+    assert g.info.music is None and app.audio.instead
+    g.exit()
+    assert not app.audio.instead
 
 
 def test_every_wall_can_be_passed(app):
@@ -76,59 +123,46 @@ def test_every_wall_can_be_passed(app):
     import hex_pulse_playtest as tool
 
     for mode in hp.MODES:
-        least, _when = tool.fairness(app, mode, 11, 40.0)
-        assert least > 0.05
+        for first in range(5):
+            least, _when = tool.fairness(app, mode, 11 + first, 16.0, first)
+            assert least > 0.05
 
 
 def test_the_bright_edge_of_a_gap_tells_which_side_was_close(app):
     g = _classic(app)
-    row = hp.Row(ORBIT, 30.0, 0b111110)                     # sector 0 is open
+    row = _row(ORBIT, 0b111110)                     # sector 0 is open
     g.pa = 0.1
     assert g._near_side(row) == -1 and g._close_call(row)
     g.pa = SECTOR - 0.1
     assert g._near_side(row) == 1
 
 
-# ---------------------------------------------------------------- shapes
-def test_the_shaft_only_ever_rises():
-    x = np.linspace(0, art3d.RIM, 400)
-    y, k = art3d.height(x), art3d.slope(x)
-    assert y[0] == 0 and (np.diff(y) >= 0).all()
-    assert np.allclose(np.diff(y) / np.diff(x), (k[1:] + k[:-1]) / 2, atol=0.01)
-
-
-def test_pieces_land_in_their_sector():
-    m = art3d.place([0.0, math.pi / 2], 3.0, 1.0, 0.5, 1.0, 1.0, 1.0)
-    assert np.allclose(m[0, :3, 3], (3.0, 1.0, 0.5)) and np.allclose(m[1, :3, 3], (-0.5, 1.0, 3.0))
-
-
 # ---------------------------------------------------------------- the engine window
 def test_walls_are_drawn_where_the_rules_have_them(played):
     a, g = played
     g.started = True
-    g.rows = [hp.Row(200.0, 46.0, 0b010110), hp.Row(420.0, 110.0, 0b111011)]
-    for row in g.rows:
-        g_rows, g.rows = g.rows, [row]
-        m, _t = g.view.wall_pieces()["box"]
-        g.rows = g_rows
-        assert len(m) == bin(row.mask).count("1")
-        for k, s in zip(m, [s for s in range(6) if (row.mask >> s) & 1], strict=True):
-            out = np.array([math.cos(g.rot + (s + 0.5) * SECTOR), math.sin(g.rot + (s + 0.5) * SECTOR)])
-            inner = (k @ np.array([-0.5, 0, 0, 1]))[[0, 2]] @ out * art3d.UNIT
-            outer = (k @ np.array([0.5, 0, 0, 1]))[[0, 2]] @ out * art3d.UNIT
-            assert inner == pytest.approx(row.a, abs=0.01) and outer == pytest.approx(row.a + row.th, abs=0.01)
-            corner = (k @ np.array([-0.5, 0, 0.5, 1]))[[0, 2]] * art3d.UNIT
-            assert np.linalg.norm(corner) == pytest.approx(row.a / C30, abs=0.01)
+    for row in (_row(200.0, 0b010110), _row(260.0, 0b111011)):
+        g.rows = [row]
+        sides = np.array(g.view.sides())
+        assert len(sides) == bin(row.mask).count("1")
+        assert np.allclose(sides[:, 0] * UNIT, row.a) and np.allclose((sides[:, 0] + sides[:, 1]) * UNIT, row.a + row.th)
+        want = [g.rot + (s + 0.5) * SECTOR for s in range(6) if (row.mask >> s) & 1]
+        assert np.allclose(sides[:, 3], want)
+        # and the triangles themselves: no nearer than the rules say, and with nothing left over from another frame
+        walls = g.view.art.place(g.stage)[1]
+        got = np.concatenate(list(walls.triangles(sides, sides[:, 5] > 0).values()))
+        assert np.hypot(got[:, 0], got[:, 2]).min() * UNIT == pytest.approx(row.a / C30, abs=0.1)     # a side is straight: its ends are its corners
+        a.step(1)
+        for mesh in walls.live.values():
+            assert all(v.vertices == mesh.index_count for v in mesh._vaos.values())
 
 
-def test_no_wall_sticks_out_of_the_core(played):
-    a, g = played
+def test_no_wall_sticks_out_of_the_core_or_the_floor(played):
+    _a, g = played
     g.started = True
-    g.rows = [hp.Row(HEX_A - 40.0, 46.0, 63)]
-    for m, _t in g.view.wall_pieces().values():
-        r = np.linalg.norm(m[:, [0, 2], 3], axis=1) * art3d.UNIT
-        assert (r >= HEX_A - 56).all()
-    assert (g.view.wall_pieces()["box"][0][:, 0:3:2, 3] ** 2).sum(axis=1).min() ** 0.5 * art3d.UNIT > HEX_A - 6
+    g.rows = [_row(HEX_A - 40.0, 63), _row(FLOOR * UNIT - 30, 63), _row(FLOOR * UNIT + 5, 63)]
+    sides = np.array(g.view.sides())
+    assert sides[:, 0].min() * UNIT > HEX_A * 0.8 and (sides[:, 0] + sides[:, 1]).max() < FLOOR
 
 
 @pytest.mark.parametrize("size", [(1280, 720), (1024, 768), (1720, 720), (800, 1000)])
@@ -142,7 +176,7 @@ def test_walls_are_seen_as_early_as_in_the_flat_game(size):
             g.pulse = 0.0
             a.step(1)
             for q in np.linspace(0, math.tau, 24, endpoint=False):
-                x, y = g.view.project(art3d.point(q, 350 / art3d.UNIT))
+                x, y = g.view.project((math.cos(q) * 350 / UNIT, 0.0, math.sin(q) * 350 / UNIT))
                 assert -1 <= x <= g.view.ui_size[0] + 1 and -1 <= y <= g.view.ui_size[1] + 1, (t, q)
     finally:
         close_engine(a)
@@ -168,16 +202,29 @@ def test_a_run_from_the_first_key_to_the_next_try(played):
     assert a.current_game is not g and not a.current_game.dead
 
 
-def test_a_new_level_spreads_over_the_old_one(played):
+def test_the_craft_falls_into_the_next_place(played):
     a, g = played
     g.started, g._hits = True, lambda row: False
-    g.t = 9.99
-    a.step(3)
-    assert g.level == 2 and g.view.stage == 1 and g.view.old_stage == 0
-    near, far = g.view.colour([1.0, 20.0])
-    assert not np.allclose(near, far)
-    a.step(120)
-    assert np.allclose(*g.view.colour([1.0, 20.0]))
+    g.now = g.track.end - 0.5
+    g.rows.clear()
+    a.step(8)
+    assert g.level == 2 and g.stage == g.view.stage == 1 and g.view.since < 3
+    down, above = g.view.falling()
+    assert down == 0 and above > 0
+    a.step(90)
+    assert g.view.falling() == (0, 0)
+
+
+@pytest.mark.parametrize("place", range(5))
+def test_every_place_is_drawn(played, place):
+    a, g = played
+    for _ in range(place):
+        g.choose(1)
+    assert g.stage == g.view.stage == place
+    g.started, g._hits = True, lambda row: False
+    a.step(150)
+    im = a.engine.read()
+    assert im.mean() > 12 and im.std() > 12                  # lit, and not one flat colour
 
 
 def test_holding_still_for_reduced_motion(played):
@@ -187,14 +234,14 @@ def test_holding_still_for_reduced_motion(played):
     one = g.view.camera()
     g.time += 3.0
     two = g.view.camera()
-    assert one.position == two.position == (0.0, one.position[1], 0.0)
+    assert one.position == two.position == (0.0, one.position[1], one.position[2])
 
 
 def test_the_end_says_what_would_have_helped(played):
     from arcadium.games.hex_pulse.hud3d import ending
 
     _a, g = played
-    g.t, g.level = 22.0, 3
+    g.t = 22.0
     assert ending(g, 1, 1) == ("Caught", "The way out was one side to the right.")
     assert ending(g, -1, 2)[1] == "The way out was 2 sides to the left."
     g.view.hud.best_at_start = 23.5
@@ -207,7 +254,7 @@ def test_the_end_says_what_would_have_helped(played):
 def test_a_close_call_throws_sparks(played, side):
     a, g = played
     g.started = True
-    row = hp.Row(ORBIT, 30.0, 0b111110)                     # sector 0 is open
+    row = _row(ORBIT, 0b111110)                     # sector 0 is open
     g.pa = 0.08 if side < 0 else SECTOR - 0.08
     assert g._close_call(row) and g._near_side(row) == side
     g._on_close_call(row)
@@ -220,7 +267,7 @@ def test_a_whole_run_on_the_engine():
     a, g = _engine((640, 360), "Hyper")
     try:
         random.seed(5)
-        g.started, g.t = True, 6.0
+        g.started = True
 
         def steer():
             ahead = [r for r in g.rows if r.a + r.th > ORBIT * C30 - 12 and r.mask]

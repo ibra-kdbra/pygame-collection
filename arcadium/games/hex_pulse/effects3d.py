@@ -18,6 +18,7 @@ class Effects:
         self.shards = Pool(48, gravity=6.0, drag=0.9)
         self.spin = self.rng.uniform(-9, 9, (48, 3))
         self.flash: list = []                                # [place, colour, seconds left, seconds in all, strength]
+        self.ice = Pool(72, gravity=7.0, drag=1.0)
         self.t = 0.0
 
     def _colour(self, c, k: float) -> tuple:
@@ -33,6 +34,17 @@ class Effects:
         self.sparks.spawn(np.tile(np.array(at) + along * 0.24, (n, 1)), vel, rng.uniform(0.18, 0.45, n), rng.uniform(0.6, 1.2, n),
                           self._colour((255, 226, 170), 5.0))
         self.flash.append([tuple(np.array(at) + along * 0.2), (255, 214, 150), 0.16, 0.16, 9.0])
+
+    def shatter(self, angle: float, far: float) -> None:
+        """A side of thin ice, ``far`` metres out, goes to splinters."""
+        rng, n = self.rng, 30
+        across = rng.uniform(-1, 1, n) * far * math.tan(math.pi / 6)
+        out, side = np.array([math.cos(angle), 0.0, math.sin(angle)]), np.array([-math.sin(angle), 0.0, math.cos(angle)])
+        pos = out * far + side * across[:, None] + np.stack([np.zeros(n), rng.uniform(0.05, 0.5, n), np.zeros(n)], 1)
+        vel = out * rng.uniform(-3.5, 1.5, (n, 1)) + side * rng.normal(0, 1.6, (n, 1))
+        vel[:, 1] = rng.uniform(0.8, 4.2, n)
+        self.ice.spawn(pos, vel, rng.uniform(0.5, 1.1, n), rng.uniform(0.08, 0.26, n), (1.0, 1.0, 1.0, 1.0), floor=0.04)
+        self.flash.append([tuple(out * far + (0, 0.3, 0)), (150, 225, 255), 0.22, 0.22, 16.0])
 
     def end(self, at, colour) -> None:
         rng = self.rng
@@ -53,6 +65,7 @@ class Effects:
         self.t += dt
         self.sparks.update(dt)
         self.shards.update(dt)
+        self.ice.update(dt)
         for f in self.flash:
             f[2] -= dt
         self.flash = [f for f in self.flash if f[2] > 0]
@@ -70,13 +83,15 @@ class Effects:
             tint = self.sparks.color[idx].copy()
             tint[:, :3] *= fade[:, None]
             r.draw_instanced(art.box, art.neon, streak_matrices(p, v, long, 0.022 * (0.4 + 0.6 * fade), np.zeros(3)), tint)
-        idx = self.shards.alive
-        if len(idx):
-            m = tumble(self.shards.pos[idx], self.spin[idx % len(self.spin)] * self.t)
-            m[:, :3, :3] *= (self.shards.scale[idx] * np.clip(self.shards.fade(idx) * 3, 0, 1))[:, None, None]
-            r.draw_instanced(art.shard, art.white, m)
+        for pool, look in ((self.shards, art.white), (self.ice, art.ice)):
+            idx = pool.alive
+            if len(idx):
+                m = tumble(pool.pos[idx], self.spin[idx % len(self.spin)] * self.t)
+                m[:, :3, :3] *= (pool.scale[idx] * np.clip(pool.fade(idx) * 3, 0, 1))[:, None, None]
+                r.draw_instanced(art.shard, look, m)
 
     def clear(self) -> None:
         self.sparks.clear()
         self.shards.clear()
+        self.ice.clear()
         self.flash.clear()

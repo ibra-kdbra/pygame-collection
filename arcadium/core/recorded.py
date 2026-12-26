@@ -34,7 +34,7 @@ SONGS.update({p.name: {"base": ALWAYS, "lift": ((0.0, 0.35), (0.4, 1.0))} for p 
 # the composed song to play if the files are missing: "arcade" unless it says otherwise here
 INSTEAD = {"arcadium": "menu", "hyperdrive": "space",
            **dict.fromkeys(("neon_highway", "dune_runner", "rush_hour"), "retro"),
-           **dict.fromkeys(("astro_drift", "hex_pulse", "neon_arena", "sky_ace", "spectre_hunter"), "action"),
+           **dict.fromkeys(("astro_drift", "neon_arena", "sky_ace", "spectre_hunter"), "action"),
            **dict.fromkeys(("lantern_maze", "block_roll", "bubble_pop", "depths", "dots_boxes", "flutter", "four_up",
                             "gem_cascade", "grove_quest", "marble_tilt", "noughts", "pair_up", "patience",
                             "rps_duel", "skyline_stack", "tile_slide", "word_rescue"), "calm")}
