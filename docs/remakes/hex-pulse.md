@@ -1,6 +1,7 @@
 # Hex Pulse remake
 
-**All five phases are built.** They wait for the first review by a player. See
+**First version, not approved.** The player who reviewed it found the experience too thin and the sound bad, and the
+gameplay has only been tested by bots. It goes back to Direction. See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Before the first key, six levels and an end](media/hex-pulse-rebuild.jpg)

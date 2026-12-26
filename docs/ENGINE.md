@@ -479,7 +479,7 @@ Progress is recorded below as each phase lands.
 
   Tests: `tests/test_tumble_block_3d.py`, `tests/test_engine_3d.py`. Screenshots of the places and moments: `python tools/tumble_block_shots.py`.
 
-- **Hex Pulse, all five phases** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): the first of the flat games made again in 3D. The classic window keeps its old look, and both share the game logic.
+- **Hex Pulse, first version, not approved** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): the first of the flat games made again in 3D. The classic window keeps its old look, and both share the game logic.
   - `games/hex_pulse/`: `art3d.py` (the shaft and its materials), `view3d.py` (camera and walls), `effects3d.py`, `hud3d.py`.
   - New in the sound: `Audio.music_time` is how far into the song the player is hearing, so that a game can keep its beat.
   - Measured by `tools/hex_pulse_playtest.py` (report in `remakes/hex-pulse-playtest.md`).
