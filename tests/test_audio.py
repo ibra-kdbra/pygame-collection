@@ -417,3 +417,43 @@ def test_a_game_that_redefines_a_shared_sound_keeps_its_own(watched_mixer):
     assert a._takes("hit")
     a.define("hit", Sfx(wave="sine", freq=300, duration=0.1))
     assert a._takes("hit") == []
+
+
+def test_a_game_can_ask_how_far_into_the_song_it_is(watched_mixer):
+    a = _audio()
+    assert a.music_time is None
+    _play_until_queued(a, "menu")
+    m = a._music
+    first = m.lengths[0]
+    m.since -= first                                        # as if the first piece had been heard to its end
+    begun = m.since + first
+    m.channel.stop()
+    a.start(m.channel, a.make_sound(np.zeros((a.rate, 2), np.float32)))      # the next is playing, nothing is queued
+    m.ready.clear()
+    m.feed()
+    assert m.at == pytest.approx(first) and m.since >= begun
+    assert a.music_time == pytest.approx(first, abs=0.5)
+
+
+def test_no_piece_of_a_song_is_dropped_while_the_mixer_changes_over(watched_mixer):
+    """Between two pieces the channel is not busy for a moment, with the next one still waiting: that is not a gap."""
+    a = _audio()
+    _play_until_queued(a, "menu")
+    m = a._music
+
+    class Between:
+        def get_busy(self):
+            return False
+
+        def get_queue(self):
+            return "the next piece"
+
+        def __getattr__(self, name):
+            raise AssertionError(f"{name}: nothing may be started or queued now")
+
+    kept, m.channel = m.channel, Between()
+    m.ready.append(a._silence)
+    waiting = len(m.ready)
+    m.feed()
+    m.channel = kept
+    assert len(m.ready) == waiting

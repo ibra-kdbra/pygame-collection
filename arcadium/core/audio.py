@@ -70,6 +70,9 @@ class _Music:
         else:
             self.gen = music.stream(name if name in music.SONGS else recorded.INSTEAD.get(name, "arcade"), audio.rate, seed=random.Random().randrange(1 << 30))
         self.ready: deque = deque()
+        self.lengths: deque = deque()       # seconds of each piece that has been handed over and not heard to the end
+        self.at = 0.0                       # where in the song the piece being heard begins, and when it did
+        self.since = 0.0
         self.started = False
         self.level = 0.0
         self.target = 1.0
@@ -85,15 +88,32 @@ class _Music:
 
     def feed(self) -> None:
         ch = self.channel
+        now = time.perf_counter()
+        if self.started and len(self.lengths) > 1 and ch.get_queue() is None:      # the next piece has begun
+            due = self.since + self.lengths[0]
+            self.at += self.lengths.popleft()
+            self.since = due if abs(now - due) < 0.06 else now      # seen up to a frame late: go by its length
         if not self.ready:
             return
-        if not self.started:
-            self.audio.start(ch, self.ready.popleft(), volume=0.0)
-            self.started = True
-        elif not ch.get_busy():  # fell behind: start again from what is ready
-            self.audio.start(ch, self.ready.popleft())
+        # The first piece, or it fell behind: go on from what is ready. While the mixer changes over to the queued piece it
+        # is not busy for a moment either, and starting then would drop that piece: an empty queue tells the two apart.
+        if not self.started or ch.get_queue() is None and not ch.get_busy():
+            snd = self.ready.popleft()
+            self.at += sum(self.lengths)
+            self.lengths.clear()
+            self.audio.start(ch, snd, volume=None if self.started else 0.0)
+            self.started, self.since = True, now
         elif ch.get_queue() is None:
-            ch.queue(self.ready.popleft())
+            snd = self.ready.popleft()
+            ch.queue(snd)
+        else:
+            return
+        self.lengths.append(snd.get_length())
+
+    @property
+    def heard(self) -> float | None:
+        """Seconds of the song that have been heard so far, or None before it begins."""
+        return self.at + time.perf_counter() - self.since if self.started else None
 
     def urgent(self) -> bool:
         return not self.started or not self.ready or self.channel.get_queue() is None
@@ -183,6 +203,11 @@ class Audio:
     @property
     def sfx_volume(self) -> float:
         return self.settings["master"] * self.settings["sfx"]
+
+    @property
+    def music_time(self) -> float | None:
+        """How far into its song the music is, in seconds, for a scene that moves to the beat; None in silence."""
+        return self._music.heard if self.enabled and self._music is not None else None
 
     @property
     def music_volume(self) -> float:

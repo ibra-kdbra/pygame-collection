@@ -225,6 +225,11 @@ each("gc_swap", lambda s: lay((0, field("step-rock-1", 2.0, 0.06), 0.4), *run("g
 add("gc_bad", lambda: lay((0, play("violins_pizz", "Bb4", 0.12), 1), (0.09, play("violins_pizz", "A4", 0.15), 1)))
 add("gc_make", lambda: lay(*run("glock", "A6 C#7 E7", 0.05, 0.7), (0, air(0.4, 1500, 7000, 0.4), 0.3), (0, hit("Triangle3-Hit_v1", 0.7), 0.3)), wet=0.2, size=1)
 each("gc_thud", lambda k: lay((0, field(f"step-rock-{k}", 1.4, 0.1), 0.8), (0, low(0.08, 180, 80, 0.03), 0.6)), (1, 2, 3), wet=0.04)
+# Hex Pulse, in F minor like its song: a wall going down the shaft, one brushed in passing, a new level, and the end
+each("hx_pass", lambda n: lay((0, low(0.34, 132, 43.65, 0.12), 1), (0, air(0.26, 2600, 260, 0.12, n), 0.5), (0.01, play("glock", n, 0.1, 0.3), 0.10)), (89, 92, 96), wet=0.10, size=0.9)
+each("hx_near", lambda k: lay((0, air(0.2, 1200, 7500, 0.3, k), 1), (0.02, field(f"clang-{k}", 2.2, 0.12), 0.45), (0.03, play("glock", "C7", 0.2, 0.5), 0.35)), (1, 2, 3), wet=0.08)
+add("hx_level", lambda: lay((0, low(0.7, 87.3, 43.65, 0.3), 0.9), (0, air(0.7, 260, 4200, 0.6), 0.7), *run("violins_spic", "F4 C5 F5 Ab5", 0.055, 0.2), (0.17, play("glock", "C7", 0.6, 0.6), 0.5)), wet=0.16, size=1.1)
+add("hx_end", lambda: lay((0, hit("BDrumNewhit_v7", 1.2, 0.72), 1), (0, low(1.1, 110, 30, 0.4), 1), (0, field("clang-2", 0.7, 0.5), 0.5), (0.02, air(0.8, 6000, 180, 0.05), 0.7), *glass(14, 0.6, 9)), wet=0.2, size=1.4)
 add("hex_start", lambda: lay((0, air(0.4, 300, 5000, 0.8), 0.8), *run("violins_spic", "F4 Ab4 C5 F5", 0.07, 0.15)))
 each("nc_x", lambda k: lay((0, field(f"draw-{k}", 1.6, 0.1), 0.8), (0.1, field(f"draw-{k}", 1.8, 0.1), 0.8), (0.1, play("marimba", "E5", 0.15), 0.6)), (1, 2, 3), wet=0.05)
 each("nc_o", lambda k: lay((0, field(f"draw-{k}", 0.9, 0.24), 0.9), (0.14, play("marimba", "C5", 0.15), 0.6)), (1, 2, 3), wet=0.05)

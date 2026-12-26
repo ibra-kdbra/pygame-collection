@@ -83,10 +83,14 @@ finished tower shows how it went, floor by floor. Try it with
 `arcadium --game skyline_stack`. How it was made:
 [docs/remakes/skyline-stack.md](docs/remakes/skyline-stack.md).
 
-**Tumble Block** is next, and the last of the 3D games: a block of amber in a golden case, rolled
+**Tumble Block** is next: a block of amber in a golden case, rolled
 along the tops of old pillars that stand in four lakes. It is playable on the engine, with its
 feel and interface still to come. Try it with `arcadium --game block_roll`:
 [docs/remakes/tumble-block.md](docs/remakes/tumble-block.md).
+
+**Hex Pulse** is the first of the flat games made again in 3D: rings of light fall down a shaft of
+black lacquer, in time with the song. Try it with `arcadium --game hex_pulse`. How it was made:
+[docs/remakes/hex-pulse.md](docs/remakes/hex-pulse.md).
 
 Jump straight into a game with `arcadium --game orbit_dash`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
@@ -105,7 +109,6 @@ every game (`tools/engine_tour.py`).
 |---|---|---|
 | **Orbit Dash** | Arcade | Aim, time the gap, dash through the rings. |
 | **Flip Lane** | Arcade | Swap two tethered orbs between lanes. |
-| **Hex Pulse** | Arcade | Orbit the pulse and slip through the gaps. |
 | **Rush Hour** | Arcade | Weave through traffic. Honk to clear. |
 | **Wall Weaver** | Arcade | Weave through sliding walls. |
 | **Pulse Runner** | Arcade | Every obstacle lands on the beat. |
@@ -136,6 +139,7 @@ every game (`tools/engine_tour.py`).
 | **Four Up** | Classic | Drop discs, line up four, win the match. |
 | **Lantern Maze** | 3D | Walk the dark halls before your lantern dies. |
 | **Skyline Stack** | 3D | Stack the slabs. Slice what overhangs. |
+| **Hex Pulse** | 3D | Orbit the pulse and slip through the gaps. |
 | **Hyperdrive** | 3D | Race a neon grid and weave through the fog. |
 | **Neon Highway** | 3D | Race the clock through a synthwave sunset. |
 | **Tumble Block** | 3D | Tip the block home across floating tiles. |

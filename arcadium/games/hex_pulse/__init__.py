@@ -66,7 +66,7 @@ INFO = GameInfo(
     tagline="Orbit the pulse and slip through the gaps.",
     description="You are a tiny triangle circling a beating hexagon. Walls close in, each with a gap or two: spin left "
                 "or right to slip through. Survive as the world speeds up and the patterns get meaner.",
-    category="arcade",
+    category="3d",
     post_fx={'bloom': 0.95, 'spread': 1.3},
     daily=True,
     entry="game:HexPulse",

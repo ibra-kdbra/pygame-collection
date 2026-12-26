@@ -16,7 +16,7 @@ from .render import (C30, HEX_A, ORBIT, SECTOR, corner_vectors, draw_hexagon, dr
                      mix)
 
 SPAWN_R = 820.0           # walls are generated up to this distance from the centre
-BEAT = 60.0 / 124.0       # seconds per pulse
+BEAT = 60.0 / 140.0       # seconds per pulse: the theme's own tempo (tools/audio/themes.py)
 LEVEL_TIME = 10.0         # seconds per level
 HIT_MARGIN = 0.075        # half width of the triangle in radians
 PALETTE = [theme.PINK, theme.CYAN, theme.AMBER, theme.VIOLET, theme.GREEN, theme.ORANGE]
@@ -58,14 +58,19 @@ class HexPulse(GameScene):
         cfg = MODES.get(mode or "Normal", MODES["Normal"])
         self.cfg = cfg
         self.omega = cfg["omega"]
+        # The walls and the shaft's turns each have a chance of their own, so that nothing drawn or heard, and no
+        # difference in timing, can change what comes next: a daily challenge is the same for everybody.
+        self.dice = random.Random(random.random())
+        self.turns = random.Random(self.dice.random())
         self.started = False
         self.dead = False
+        self.hit_row = None               # the wall that ended the run
         self.t = 0.0                      # survival time == score
         self.level = 1
-        self.rot = random.uniform(0, math.tau)
+        self.rot = self.turns.uniform(0, math.tau)
         self.rot_vel = cfg["spin"]
         self.rot_target = cfg["spin"]
-        self.flip_in = random.uniform(7, 11)
+        self.flip_in = self.turns.uniform(7, 11)
         self.pa = 0.5 * SECTOR            # player angle in world space
         self.pv = 0.0
         self.beat_t = 0.0
@@ -73,7 +78,7 @@ class HexPulse(GameScene):
         self.rings: list[float] = []      # expanding beat echoes (0..1)
         self.rows: list[Row] = []
         self.frontier = 700.0             # outer edge of the last generated row
-        self.last_open = {random.randrange(6)}
+        self.last_open = {self.dice.randrange(6)}
         self.queue: list[tuple[set, float]] = []   # rows waiting from the current pattern
         self.walls = 0
         self.close_calls = 0
@@ -84,8 +89,34 @@ class HexPulse(GameScene):
         self.press_r = 0.0
         self.intro = 0.0
         self.level_banner = 0.0
-        self.app.audio.warm("tick", "zap", "powerup", "boom", "hurt")
-        self.app.audio.define("hex_start", wave="triangle", freq=300, freq_end=900, duration=0.22, volume=0.3)
+        # stand-ins for the recordings (tools/audio/more_effects.py)
+        self.audio.define("hex_start", wave="triangle", freq=300, freq_end=900, duration=0.22, volume=0.3)
+        self.audio.define("hx_pass", wave="sine", freq=130, freq_end=44, duration=0.3, volume=0.3)
+        self.audio.define("hx_near", wave="noise", freq=1400, freq_end=5200, duration=0.2, attack=0.04, volume=0.25, lowpass=0.4)
+        self.audio.define("hx_level", wave="triangle", freq=349, duration=0.6, volume=0.3, arp=((0.08, 1.5), (0.16, 2.0), (0.24, 2.4)))
+        self.audio.define("hx_end", wave="noise", freq=700, freq_end=60, duration=0.9, volume=0.5, lowpass=0.3)
+        self.app.audio.warm("hex_start", "hx_pass", "hx_near", "hx_level", "hx_end")
+        self.view = None                                    # the engine window's 3D shaft (view3d)
+        self.view_size = (WIDTH, HEIGHT)                    # pointer coordinates: the classic frame or UI pixels
+        host = getattr(app, "engine", None)
+        if host is not None:
+            from .view3d import HexView
+
+            self.native = True
+            self.toast_corner = True                        # trophy notices stay clear of the shaft
+            self.view_size = host.gfx.ui_size
+            self.particles.limit = 0                        # sparks and pieces fly in the 3D shaft instead
+            self.view = HexView(host, self)
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def _fx(self, kind: str, **kw) -> None:
+        """Tell the 3D view about a moment worth showing (``start``, ``level``, ``wall``, ``close``, ``end``)."""
+        if self.view is not None:
+            self.view.fx(kind, **kw)
 
     # ------------------------------------------------------------------ difficulty
     @property
@@ -107,7 +138,7 @@ class HexPulse(GameScene):
     # ------------------------------------------------------------------ pattern generation
     def _pattern(self) -> list[tuple[set, float]]:
         d = self.diff
-        anchor = random.choice(sorted(self.last_open))
+        anchor = self.dice.choice(sorted(self.last_open))
         cap = 1 if d < 0.3 else 2 if d < 0.6 else 3
         kinds = ["gap", "gap", "tunnel", "double"]
         if d > 0.1:
@@ -118,11 +149,11 @@ class HexPulse(GameScene):
             kinds += ["flip", "half", "alt"]
         if d > 0.8:
             kinds += ["flip", "spiral", "zig"]
-        kind = random.choice(kinds)
+        kind = self.dice.choice(kinds)
         th = lerp(46.0, 34.0, clamp(d))
 
         def shifted(base: int, c: int) -> int:
-            return (base + random.randint(-c, c)) % 6
+            return (base + self.dice.randint(-c, c)) % 6
 
         out: list[tuple[set, float]] = []
         if kind == "tunnel":
@@ -130,7 +161,7 @@ class HexPulse(GameScene):
             out.append(({g}, lerp(170, 110, clamp(d))))
         elif kind == "gap":
             g = anchor
-            for _ in range(random.randint(2, 3)):
+            for _ in range(self.dice.randint(2, 3)):
                 g = shifted(g, cap)
                 out.append(({g}, th))
         elif kind == "gap2":
@@ -144,23 +175,23 @@ class HexPulse(GameScene):
                 out.append(({g, (g + 3) % 6}, th))
                 g = shifted(g, 1)
         elif kind == "spiral":
-            step = random.choice((-1, 1))
+            step = self.dice.choice((-1, 1))
             g = shifted(anchor, 1)
-            for _ in range(random.randint(4, 5 + int(d * 3))):
+            for _ in range(self.dice.randint(4, 5 + int(d * 3))):
                 out.append(({g}, th))
                 g = (g + step) % 6
         elif kind == "alt":
             parity = shifted(anchor, 1) % 2
-            for i in range(random.randint(3, 5)):
+            for i in range(self.dice.randint(3, 5)):
                 out.append(({s for s in range(6) if s % 2 == (parity + i) % 2}, th))
         elif kind == "zig":
             g = shifted(anchor, 1)
-            step = random.choice((-1, 1))
-            for i in range(random.randint(4, 6)):
+            step = self.dice.choice((-1, 1))
+            for i in range(self.dice.randint(4, 6)):
                 out.append(({g if i % 2 == 0 else (g + step) % 6}, th))
         elif kind == "flip":
             g = shifted(anchor, cap)
-            for i in range(random.randint(2, 4)):
+            for i in range(self.dice.randint(2, 4)):
                 out.append(({g if i % 2 == 0 else (g + 3) % 6}, th))
         else:  # half: three open sectors, then the other three
             g = shifted(anchor, cap)
@@ -191,7 +222,7 @@ class HexPulse(GameScene):
         left = inp.held("left")
         right = inp.held("right")
         if inp.mouse_down(1):
-            if inp.mouse_pos[0] < WIDTH / 2:
+            if inp.mouse_pos[0] < self.view_size[0] / 2:
                 left = True
             else:
                 right = True
@@ -225,20 +256,29 @@ class HexPulse(GameScene):
                 best = min(best, _ang_dist(self.pa, s * SECTOR), _ang_dist(self.pa, (s + 1) * SECTOR))
         return best < 0.14
 
+    def _near_side(self, row: Row) -> int:
+        """Which way the nearest wall of a row lies from the craft: 1 clockwise, -1 the other way."""
+        gaps = [(_ang_dist(self.pa, e * SECTOR), e * SECTOR) for s in range(6) if (row.mask >> s) & 1 for e in (s, s + 1)]
+        edge = min(gaps)[1]
+        return 1 if (edge - self.pa + math.pi) % math.tau - math.pi > 0 else -1
+
     def _level_up(self) -> None:
         self.level += 1
         self.stage = (self.level - 1) % len(PALETTE)
         self.accent = PALETTE[self.stage]
-        self.rot_target = -self.rot_target if random.random() < 0.7 else self.rot_target
+        self.rot_target = -self.rot_target if self.turns.random() < 0.7 else self.rot_target
         self.pulse = 1.0
         self.level_banner = 1.6
         word = WORDS[min(self.level - 2, len(WORDS) - 1)]
+        self._fx("level", word=word)
         self.floaters.add(CENTER[0], 150, word, theme.WHITE, 30, 1.5, 22)
         self.flash.trigger(self.accent, 0.22)
-        self.app.audio.play("powerup", 0.55)
+        self.app.audio.play("hx_level", 0.8)
+        self.input.rumble(0.35, 0.2, 160)
 
     def _die(self) -> None:
         self.dead = True
+        self._fx("end")
         px, py = self._player_screen()
         self.hitstop(0.1)
         self.shake.add(0.7)
@@ -247,14 +287,24 @@ class HexPulse(GameScene):
         self.particles.burst(px, py, theme.WHITE, 24, 1.2, colors=[theme.WHITE, self.accent, theme.RED])
         self.particles.emit(px, py, 8, theme.WHITE, speed=(80, 300), life=(0.4, 0.9), size=(2, 4), kind="square",
                             spin=(-500, 500), drag=2.0)
-        self.app.audio.play("boom", 0.9)
-        self.app.audio.play("hurt", 0.6)
+        self.app.audio.play("hx_end", 0.95)
+        self.input.rumble(0.9, 0.6, 380)
         self.game_over(self.t, stats=[("Walls", self.walls), ("Close calls", self.close_calls),
-                                      ("Level", self.level)])
+                                      ("Level", self.level)],
+                       title=self.view.hud.title if self.view is not None else None,
+                       subtitle=self.view.hud.tip if self.view is not None else "", delay=0.9 if self.view is None else 1.8)
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
+        # the higher the level, the more of the band plays; it thins out when the run is over
+        self.app.audio.intensity = 0.0 if self.dead or not self.started else clamp(0.12 + self.level * 0.1)
+        if self.dead and self.view is not None and self._results is not None and self.view.hud.end_age > 0.35:
+            if self.input.pressed("restart"):               # straight into the next try
+                self.restart()
+                return
+            if self.view.hud.end_age > 0.6 and (self.input.pressed("confirm") or self.input.clicked()):
+                self._results_delay = 0.0
         self.intro = min(1.0, self.intro + dt * 2.5)
         # the world breathes even before the first input and after the crash
         self.pulse = damp(self.pulse, 0.0, 6.5, dt)
@@ -269,6 +319,10 @@ class HexPulse(GameScene):
             return
         if not self.dead:
             self.beat_t += dt
+            heard = self.app.audio.music_time               # keep to the beat that is heard, where there is one
+            if heard is not None:
+                off = (heard - self.beat_t + BEAT / 2) % BEAT - BEAT / 2
+                self.beat_t += off * min(1.0, dt * 4)
             if self.beat_t >= BEAT:
                 self.beat_t -= BEAT
                 self.pulse = 1.0
@@ -286,6 +340,7 @@ class HexPulse(GameScene):
             if steer or self.input.any_pressed():
                 self.started = True
                 self.app.audio.play("hex_start")
+                self._fx("start")
                 self.pulse = 1.0
             self.pv = damp(self.pv, 0.0, 20, dt)
             if steer:
@@ -318,7 +373,7 @@ class HexPulse(GameScene):
             self._level_up()
         self.flip_in -= dt
         if self.flip_in <= 0:
-            self.flip_in = random.uniform(6, 11)
+            self.flip_in = self.turns.uniform(6, 11)
             self.rot_target = -self.rot_target
         self.pa = (self.pa + self.pv * dt) % math.tau
         v = self.speed * dt
@@ -331,15 +386,17 @@ class HexPulse(GameScene):
             if not row.cleared and row.a + row.th < ORBIT * C30 - 9:
                 row.cleared = True
                 self.walls += 1
-                self.app.audio.play("tick", 0.35, pitch=1.0 + 0.03 * min(self.level, 12), cooldown=0.05)
+                self._fx("wall")
+                self.app.audio.play("hx_pass", 0.8, cooldown=0.05)
             if row.a < ORBIT + 8 and row.a + row.th > ORBIT * C30 - 9:
                 if self._hits(row):
+                    self.hit_row = row
                     self._die()
                     return
                 if not row.rated:
                     row.rated = True
                     if row.mask and self._close_call(row):
-                        self._on_close_call()
+                        self._on_close_call(row)
             keep.append(row)
         self.rows = keep
         self._fill_rows()
@@ -352,16 +409,23 @@ class HexPulse(GameScene):
         if self.cfg is MODES["Hyper"] and self.t >= 30:
             self.unlock("hyper_30")
 
-    def _on_close_call(self) -> None:
+    def _on_close_call(self, row: Row) -> None:
         self.close_calls += 1
+        self._fx("close", row=row, side=self._near_side(row))
         if self.close_calls >= 8:
             self.unlock("hairline")
         px, py = self._player_screen()
         self.particles.sparks(px, py, theme.AMBER, 8, direction=0, spread=180)
         self.floaters.add(px, py - 26, "Close", theme.AMBER, 14, 0.7, 30)
-        self.app.audio.play("zap", 0.35, pitch=1.0 + min(self.close_calls, 10) * 0.03, cooldown=0.08)
+        self.app.audio.play("hx_near", 0.7, pan=0.35 * math.cos(self.rot + self.pa), cooldown=0.08)
+        self.input.rumble(0.0, 0.45, 70)
 
     # ------------------------------------------------------------------ drawing
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the 3D shaft and its interface (``view3d``)."""
+        self.view_size = gfx.ui_size
+        self.view.draw(gfx)
+
     def draw(self, surf):
         ox, oy = self.shake.offset
         cx, cy = CENTER[0] + ox, CENTER[1] + oy

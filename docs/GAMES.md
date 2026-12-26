@@ -3,13 +3,12 @@
 Every game is original: code, art, sound and levels are made from scratch for this project.
 Games marked with a legacy title replace an older prototype that used to live in this repository.
 
-## Arcade (14)
+## Arcade (13)
 
 | Game | What it is | Modes | Controls | Replaces |
 |---|---|---|---|---|
 | **Orbit Dash** | Aim, time the gap, dash through the rings. | Normal, Hard | Space / Click / Tap: Dash along the aim line | Arc Dash |
 | **Flip Lane** | Swap two tethered orbs between lanes. | Easy, Hard | Space / Click / Tap: Swap lanes (also Up / Down / Enter) | Connected |
-| **Hex Pulse** | Orbit the pulse and slip through the gaps. | Normal, Hard, Hyper | Left / Right  ·  A / D: Rotate around the hexagon; Hold left / right side: Mouse or touch steering | Hex Dash |
 | **Rush Hour** | Weave through traffic. Honk to clear. | Day, Night | Left / Right  (A / D): Change lane; Up / Down  (W / S): Gas and brake; Space: Honk the car ahead; Click / tap road: Steer, buttons for the rest | Car Racing 2d |
 | **Wall Weaver** | Weave through sliding walls. | Normal, Hard | Space / Click / Tap: Reverse direction; Left / Right: Set direction | Dodgy Walls |
 | **Pulse Runner** | Every obstacle lands on the beat. | Normal, Practice | Space / Up / Click: Jump (hold = higher); Down / Hold SLIDE: Slide, or fall faster; Swipe down: Slide on touch; R: Restart the attempt; C / X: Practice: add / remove a checkpoint | new |
@@ -54,12 +53,13 @@ Games marked with a legacy title replace an older prototype that used to live in
 | **Patience** | The classic card game, dealt fair. | Draw 1, Draw 3 | Arrows: Move the cursor; Enter: Pick up / drop; Space: Draw from the stock; Drag / Click: Move a card, or click to auto-move; X: Send to its best spot; H: Hint; U / Z / Backspace: Undo; R / N / W: Replay, new deal, winnable | new |
 | **Four Up** | Drop discs, line up four, win the match. | Vs CPU, Vs CPU Hard, 2 Players | Mouse / Touch: Hover or press a column, release to drop; Left / Right: Choose a column; Enter / Space: Drop the disc; 1 - 7: Drop straight into a column | new |
 
-## 3D (6)
+## 3D (7)
 
 | Game | What it is | Modes | Controls | Replaces |
 |---|---|---|---|---|
 | **Lantern Maze** | Walk the dark halls before your lantern dies. | Explorer, Hardcore | W / S / Up / Down: Walk; A / D: Strafe; Left / Right / Q / E: Turn; Space / X: Turn around; Hold mouse or touch: Walk; drag sideways to steer; Screen edges: Turn; Right mouse drag: Look around; Tab / M / Pad Y: Open or close the map | new |
 | **Skyline Stack** | Stack the slabs. Slice what overhangs. | Classic, Zen | Space / Enter / Click / Tap / Pad A: Drop the slab | new |
+| **Hex Pulse** | Orbit the pulse and slip through the gaps. | Normal, Hard, Hyper | Left / Right  ·  A / D: Rotate around the hexagon; Hold left / right side: Mouse or touch steering | Hex Dash |
 | **Hyperdrive** | Race a neon grid and weave through the fog. | Normal, Insane | ← → / A D: Steer; Mouse: Move to steer; Touch: Hold left or right half | new |
 | **Neon Highway** | Race the clock through a synthwave sunset. | Arcade, Endless | Up / W: Accelerate; Down / S: Brake; Left / Right: Steer; C: Toggle auto-throttle; Hold mouse or touch: Drive; move sideways to steer | new |
 | **Tumble Block** | Tip the block home across floating tiles. | — | Arrows / WASD: Roll the block; Swipe / drag: Roll toward the swipe; Q / E: Turn the camera; Tab: Switch cube; U / Z: Undo; R: Restart level; H: Show a hint | new |

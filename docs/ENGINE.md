@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the rest. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games, Hex Pulse first. |
 
 ## Why a new engine
 
@@ -478,6 +478,13 @@ Progress is recorded below as each phase lands.
   - New in the engine: while `Ahead` makes something on its thread, Python passes from thread to thread ten times as often. The frames drawn meanwhile no longer stutter nearly as much, in any of the remade games.
 
   Tests: `tests/test_tumble_block_3d.py`, `tests/test_engine_3d.py`. Screenshots of the places and moments: `python tools/tumble_block_shots.py`.
+
+- **Hex Pulse, all five phases** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): the first of the flat games made again in 3D. The classic window keeps its old look, and both share the game logic.
+  - `games/hex_pulse/`: `art3d.py` (the shaft and its materials), `view3d.py` (camera and walls), `effects3d.py`, `hud3d.py`.
+  - New in the sound: `Audio.music_time` is how far into the song the player is hearing, so that a game can keep its beat.
+  - Measured by `tools/hex_pulse_playtest.py` (report in `remakes/hex-pulse-playtest.md`).
+
+  Tests: `tests/test_hex_pulse_3d.py`. Screenshots: `python tools/hex_pulse_shots.py`.
 
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.

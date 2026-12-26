@@ -227,7 +227,7 @@ class TumbleBlock(GameScene):
         a.warm(*sound.SOON)
         self._loops = sound.loops()
         a.prepare_loops(self._loops)
-        self._ear = random.Random()                     # what is heard has a chance of its own
+        self._ear = random.Random(random.random())      # what is heard has a chance of its own
         self._far_t = self._ear.uniform(*sound.FAR_EVERY)
 
     def feel(self, kind: str) -> None:

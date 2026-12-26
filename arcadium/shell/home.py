@@ -20,7 +20,7 @@ from .brand import DIM, FONT, INK, LAMP, TEXT, draw_mark
 from .kit import damp
 from .lights import FOLDER, LIGHTS, Pictures, ease, light_of, strength
 
-KIND = {"hyperdrive": "action", "neon_highway": "action", "skyline_stack": "arcade", "block_roll": "puzzle", "marble_tilt": "puzzle", "lantern_maze": "puzzle"}
+KIND = {"hyperdrive": "action", "neon_highway": "action", "skyline_stack": "arcade", "hex_pulse": "arcade", "block_roll": "puzzle", "marble_tilt": "puzzle", "lantern_maze": "puzzle"}
 FIRST = "lantern_maze"                               # what is chosen before anything was played
 KEYS = {                                             # what: keyboard key, its cap, gamepad button, its cap
     "menu": (None, "Esc", PAD_START, "Start"),
