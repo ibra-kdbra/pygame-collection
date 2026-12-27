@@ -20,9 +20,10 @@ from ...engine.renderer3d import Camera, PointLight, Renderer3D
 from .effects3d import Effects
 from .game import _ang_dist
 from .hud3d import Hud
+from .life3d import Life
 from .places import FLOOR, UNIT, Place, Walls, craft
 from .render import HEX_A, ORBIT, SECTOR
-from .track import PLACES
+from .track import PLACES, TOUCH
 
 EYE = np.array((0.0, 18.6, 7.6))
 LOOK = np.array((0.0, 0.0, 0.85))
@@ -53,6 +54,7 @@ class Art:
         self.box = mesh.Mesh(ctx, mesh.box())
         self.gem = mesh.Mesh(ctx, mesh.cylinder(0.34, 0.5, 6))
         self.orb = mesh.Mesh(ctx, mesh.sphere(0.5, 32, 16))
+        self.mote = mesh.Mesh(ctx, mesh.sphere(0.5, 8, 5))
         self.craft = mesh.Mesh(ctx, craft())
         self.shard = mesh.Mesh(ctx, mesh.box(1.0, 0.35, 0.7))
         self.white = Material("craft", base_color=(246, 247, 250), roughness=0.22, emissive=(255, 255, 255), emissive_strength=0.22)
@@ -83,7 +85,7 @@ class Art:
         for name in PLACES:
             for thing in self.ahead.drop(name) or ():
                 thing.release()
-        for m in (self.box, self.gem, self.orb, self.craft, self.shard):
+        for m in (self.box, self.gem, self.orb, self.mote, self.craft, self.shard):
             m.release()
 
 
@@ -97,9 +99,10 @@ class HexView:
         self.r.shadow_distance, self.r.ssao_radius = 60.0, 0.6
         self.ui_size = host.gfx.ui_size
         self.show_hud = True
-        self.fx3d = Effects(seed=7)
+        self.fx3d = Effects(7, game.app.settings["particles"])
+        self.life = Life(13, game.app.settings["particles"])
         self.trail: deque = deque(maxlen=TRAIL)
-        self.bank = 0.0
+        self.bank = self.bank_v = 0.0
         self.stage = game.stage
         self.since = 99.0                    # steps since the craft came into this place
         self.hot: dict = {}                  # wall -> how brightly it answers: it landed, or it was brushed past
@@ -113,7 +116,7 @@ class HexView:
 
     # ------------------------------------------------------------------ moments
     def fx(self, kind: str, **kw) -> None:
-        """A moment worth showing: ``start``, ``place``, ``level``, ``wall``, ``break``, ``close`` or ``end``."""
+        """A moment worth showing: ``start``, ``place``, ``level``, ``wall``, ``beat``, ``far``, ``touch``, ``break``, ``close`` or ``end``."""
         g = self.game
         at = self.spot(0.35)
         if kind in ("level", "place"):
@@ -121,8 +124,21 @@ class HexView:
             self.since = 0.0 if kind == "level" else ARRIVE - 3.0
             self.trail.clear()
             self.fx3d.clear()
+            self.life.clear()
+        elif kind == "beat":
+            self.life.beat(0.35)
         elif kind == "wall":
+            row = kw["row"]
             self.jolt = 1.0
+            self.hot[id(row)] = 0.7
+            self.life.beat(1.0)
+            self.fx3d.land(PLACES[self.stage], [((s + 0.5) * SECTOR + g.rot, row.a / UNIT) for s in range(6) if (row.mask >> s) & 1])
+        elif kind == "far":
+            self.life.far(PLACES[self.stage], kw["angle"])
+        elif kind == "touch":
+            self.jolt = 2.2
+            self.life.beat(1.6)
+            self.fx3d.touch(at, PLACES[self.stage], g.accent)
         elif kind == "break":
             self.fx3d.shatter((kw["sector"] + 0.5) * SECTOR + g.rot, kw["row"].a / UNIT)
         elif kind == "close":
@@ -142,7 +158,9 @@ class HexView:
         self.last_t, self.dt = g.time, dt
         self.since += dt / g.track.step
         self.jolt *= math.exp(-dt * 11)
-        self.bank += (g.pv / g.omega - self.bank) * min(1.0, dt * 14)
+        for _ in range(4):                                        # it leans into a turn, swings a little past, and comes back
+            self.bank_v += ((g.pv / g.omega - self.bank) * 420 - self.bank_v * 24) * dt / 4
+            self.bank += self.bank_v * dt / 4
         self.dolly += ((1.0 if g.dead else 0.0) - self.dolly) * min(1.0, dt * 3.2)
         for k in list(self.hot):
             self.hot[k] *= math.exp(-dt * 4.0)
@@ -151,6 +169,7 @@ class HexView:
         if not g.dead and not g.frozen:
             self.trail.append(g.rot + g.pa)
         self.fx3d.update(dt)
+        self.life.update(dt)
 
     # ------------------------------------------------------------------ the camera
     def falling(self) -> tuple[float, float]:
@@ -161,6 +180,10 @@ class HexView:
         else:
             down = min(1.0, max(0.0, 1 - g.fall / DIVE)) ** 2.4
         return down, max(0.0, 1 - self.since / ARRIVE) ** 3
+
+    def drop(self) -> float:
+        """How high the craft still is over a new floor: it comes down with the camera, and touches when the game says so."""
+        return 3.4 * max(0.0, 1 - self.since / TOUCH) ** 2 if self.game.started else 0.0
 
     def camera(self) -> Camera:
         g = self.game
@@ -214,6 +237,8 @@ class HexView:
             far, q = self.exit_side
             r.draw(art.box, art.neon, m3.rotate_y(-q) @ m3.translate(far, 0.05, 0) @ m3.scale(0.16, 0.05, 2 * far * math.tan(SECTOR / 2) * 0.86), tint=lin((120, 255, 190), 2.6 * self.dolly))
         self.fx3d.draw(r, art, cam)
+        if not g.reduced_motion:
+            self.life.draw(r, art, PLACES[self.stage])
         self.view_proj = cam.projection(gfx.size[0] / max(1, gfx.size[1])) @ cam.view()
         frame.begin((0.0, 0.0, 0.0))
         r.render(frame)
@@ -231,13 +256,23 @@ class HexView:
     def _place(self, p: Place, beat: float) -> None:
         g, r = self.game, self.r
         turn = m3.rotate_y(-g.rot)
+        life, still, line = self.life, g.reduced_motion, 0
+        glow = 1.0 if still else life.glow()
         for m, k in p.still:
-            r.draw(m, p.mat[k], turn)
+            q = 1.0
+            if k == "dim":
+                q, line = 1.0 if still else life.line(line), line + 1
+            elif k == "melt":
+                q = glow
+            r.draw(m, p.mat[k], turn if still or k != "cloud" else turn @ life.shift(k), tint=(q, q, q, 1.0))
         for m, k, ms, ts in p.many:
+            if k == "glass":
+                ts = np.tile((glow, glow, glow, 1.0), (len(ms), 1))
             r.draw_instanced(m, p.mat[k], turn[None] @ ms, ts)
         hand = g._hand(g.now if g.started else g.idle)
-        for m, k, at, speed, phase in p.wheels:                   # the wheels go round by a tooth or so on every beat
-            r.draw(m, p.mat[k], turn @ m3.translate(*at) @ m3.rotate_y(phase + hand * speed * 0.5))
+        for i, (m, k, at, speed, phase) in enumerate(p.wheels):   # the wheels go round by a tooth or so on every beat
+            slip = 0.0 if still or i != life.slipping else 0.22 * life.slip * math.cos(life.slip * 9)
+            r.draw(m, p.mat[k], turn @ m3.translate(*at) @ m3.rotate_y(phase + hand * speed * 0.5 + slip))
         s = 1 + 0.12 * beat
         dim = 1.0 - 0.7 * self.dolly
         r.draw(self.art.orb if p.name == "above" else self.art.gem, p.mat["core"], turn @ m3.rotate_y(SECTOR / 2) @ m3.translate(0, 0.28, 0) @ m3.scale(s), tint=(dim, dim, dim, 1.0))
@@ -283,11 +318,11 @@ class HexView:
         g, art, r = self.game, self.art, self.r
         q = g.rot + g.pa
         lean = 0.0 if g.reduced_motion else self.bank
-        x, y, z = self.spot(0.34)
+        x, y, z = self.spot(0.34 + (0.0 if g.reduced_motion else self.drop()))
         m = m3.translate(x, y, z) @ m3.rotate_y(-q + 0.32 * lean) @ m3.rotate_x(-0.45 * lean) @ m3.scale(1.75) @ m3.translate(-0.14, 0, 0)
         cold = min(1.0, g.chill * 3)
         r.draw(art.craft, art.white, m, tint=(1 - 0.55 * cold, 1 - 0.12 * cold, 1.0, 1.0))
-        r.draw(art.box, art.neon, m @ m3.translate(-0.17, 0.03, 0) @ m3.scale(0.07, 0.05, 0.2), tint=lin(colour, 5.0 * (1 - 0.8 * cold)))
+        r.draw(art.box, art.neon, m @ m3.translate(-0.17 - 0.09 * abs(lean), 0.03, 0) @ m3.scale(0.07 + 0.18 * abs(lean), 0.05, 0.2), tint=lin(colour, 5.0 * (1 - 0.8 * cold)))
         n = len(self.trail)
         if n > 2:
             a = np.array(self.trail)

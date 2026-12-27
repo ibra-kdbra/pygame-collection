@@ -291,3 +291,105 @@ def test_a_whole_run_on_the_engine():
         assert g.dead
     finally:
         close_engine(a)
+
+
+# ---------------------------------------------------------------- how it feels
+class _Pad:
+    """Keeps what the gamepad was asked to do."""
+
+    def __init__(self, g):
+        self.asked = []
+        g.input.rumble = lambda low, high, ms: self.asked.append((low, high, ms))
+
+
+def test_a_small_shake_never_cuts_a_big_one_short(app):
+    g = _classic(app)
+    pad = _Pad(g)
+    g.feel("land")
+    g.feel("wall")
+    assert pad.asked == [hp.RUMBLE["land"][:3]]
+    g._felt[1] = 0.0
+    g.feel("wall")
+    assert len(pad.asked) == 2
+
+
+def test_the_craft_comes_down_after_the_fall_and_before_the_first_wall(app):
+    """The landing is heard and felt when the craft touches the floor, not when the place changes."""
+    g = _classic(app)
+    g._hits = lambda row: False
+    g.started = True
+    told = []
+    g._fx = lambda kind, **kw: told.append((kind, g.now))
+    while g.level < 2 or g.touch_at is not None:
+        g._advance(1 / 240)
+    level, touch = (next(t for k, t in told if k == name) for name in ("level", "touch"))
+    assert 0 < touch - level <= track.TOUCH + 1 < track.LEAD
+
+
+def test_close_calls_in_a_row_are_heard_higher(app):
+    g = _classic(app)
+    heard = []
+    g.app.audio.play = lambda name, *a, **kw: heard.append(kw["pitch"])
+    for _ in range(3):
+        g._on_close_call(_row(100, 0b1))
+    assert heard == sorted(heard) and heard[0] == 1.0 < heard[2]
+
+
+def test_far_off_sounds_change_nothing_and_keep_clear_of_the_walls(app):
+    def walls(far):
+        g = _classic(app)
+        g._hits = lambda row: False
+        g.started = True
+        if not far:
+            g.far_at = 1e9
+        at, out = [], []
+        g._fx = lambda kind, **kw: at.append((g.now, [r.T for r in g.rows])) if kind == "far" else None
+        for _ in range(60 * 60):
+            g._advance(1 / 60)
+            out += [(r.T, r.mask, r.click) for r in g.rows if r.landed and (r.T, r.mask, r.click) not in out[-9:]]
+        return out, at
+    (a, heard), (b, none) = walls(True), walls(False)
+    assert a == b and len(heard) > 4 and not none
+    assert all(min((abs(T - now) for T in rows), default=9) >= 2 for now, rows in heard)
+
+
+def test_the_air_keeps_out_of_the_way_of_the_craft():
+    from arcadium.games.hex_pulse import life3d
+    life = life3d.Life(1)
+    for place in track.PLACES:
+        life.t = 3.7
+        life.gust[:] = 0.0
+        ms, ts = life.motes(place)
+        far = np.hypot(ms[:, 0, 3], ms[:, 2, 3])
+        near, bright = ts[far < 3.0, :3], ts[:, :3].max()
+        assert np.isfinite(ms).all() and len(ms) <= life3d.AIR[place].many
+        assert not len(near) or near.max() < 0.2 * life3d.AIR[place].bright
+        assert bright > 0
+        for angle in np.linspace(0, math.tau, 7):
+            life.far(place, angle)
+        if len(life.crack):
+            assert np.hypot(life.crack[:, 0], life.crack[:, 2]).min() > 6.0
+
+
+@pytest.mark.parametrize("place", range(5))
+def test_a_wall_that_lands_is_answered_by_the_place(played, place):
+    a, g = played
+    g._hits = lambda row: False
+    g.choose(place)
+    g.started = True
+    v = g.view
+    while not any(r.landed for r in g.rows):
+        a.step(1)
+    assert len(v.fx3d.sparks.alive) + len(v.fx3d.ice.alive) > 8 and v.life.power == 1.0 and v.life.wave < 0.1
+    g._fx("far", angle=1.0)
+    g._fx("touch")
+    a.step(3)
+
+
+def test_reduced_motion_keeps_the_air_and_the_lights_still(played):
+    a, g = played
+    g._hits = lambda row: False
+    g.started = True
+    a.settings["reduced_motion"] = True
+    g.view.life.draw = lambda *_: pytest.fail("the air moves")
+    a.step(30)

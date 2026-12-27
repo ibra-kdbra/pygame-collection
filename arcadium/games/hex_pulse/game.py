@@ -17,7 +17,7 @@ from ...ui import hud
 from ..base import GameScene
 from . import sound
 from .render import C30, HEX_A, ORBIT, SECTOR, corner_vectors, draw_hexagon, draw_player, draw_walls, mix
-from .track import LENGTH, MODES, NAMES, PLACES, Row, Track
+from .track import LENGTH, MODES, NAMES, PLACES, TOUCH, Row, Track
 
 SPAWN_R = 820.0           # the flat window shows walls up to this distance from the centre
 HIT_MARGIN = 0.075        # half width of the triangle in radians
@@ -25,6 +25,11 @@ CHILL = 0.7               # seconds the craft steers slowly after breaking thin 
 SLOW = 0.55               # and how well it still steers
 # each place's own light
 PALETTE = [(255, 72, 146), (255, 196, 104), (128, 220, 255), (255, 122, 44), (255, 222, 160)]
+
+# what each moment does to a gamepad: (heavy motor, light motor, ms), and how much it matters: a small one never cuts a big one short
+RUMBLE = {"wall": (0.16, 0.0, 45, 0), "close": (0.0, 0.45, 70, 1), "break": (0.5, 0.3, 120, 2), "fall": (0.12, 0.2, 420, 2), "land": (0.7, 0.3, 200, 3),
+          "end": (0.9, 0.6, 380, 4)}
+
 
 def _ang_dist(a: float, b: float) -> float:
     return abs((a - b + math.pi) % math.tau - math.pi)
@@ -60,6 +65,11 @@ class HexPulse(GameScene):
         self.rows: list[Row] = []
         self.walls = 0
         self.close_calls = 0
+        self.close_run = 0                # and how many of them one after another
+        self.touch_at = None              # the step the craft comes down on the next floor
+        self.ear = random.Random(5)       # chances of what is only heard and seen
+        self.far_at = 24.0                # when something far off is heard next, in steps
+        self._felt = [0, 0.0]             # how much the rumble matters that is still going, and its seconds left
         self.stage = self.first
         self.accent = self.accent_vis = PALETTE[self.stage]
         self.press_l = 0.0
@@ -86,9 +96,16 @@ class HexPulse(GameScene):
             self.view.release()
 
     def _fx(self, kind: str, **kw) -> None:
-        """Tell the 3D view about a moment worth showing (``start``, ``level``, ``wall``, ``break``, ``close``, ``end``)."""
+        """Tell the 3D view about a moment worth showing (``start``, ``level``, ``wall``, ``beat``, ``far``, ``touch``, ``break``, ``close``, ``end``)."""
         if self.view is not None:
             self.view.fx(kind, **kw)
+
+    def feel(self, kind: str) -> None:
+        low, high, ms, weight = RUMBLE[kind]
+        if self._felt[1] > 0.0 and weight < self._felt[0]:
+            return
+        self._felt = [weight, ms / 1000.0]
+        self.input.rumble(low, high, ms)
 
     # ------------------------------------------------------------------ the track
     @property
@@ -173,7 +190,7 @@ class HexPulse(GameScene):
         self.chill = CHILL
         self._fx("break", row=row, sector=sector)
         self.app.audio.play("hx_break", 0.9, pan=0.35 * math.cos(self.rot + self.pa))
-        self.input.rumble(0.5, 0.3, 120)
+        self.feel("break")
 
     def _level_up(self) -> None:
         self.track.next_place()
@@ -189,8 +206,14 @@ class HexPulse(GameScene):
         self._fx("level")
         self.floaters.add(CENTER[0], 150, NAMES[self.stage], theme.WHITE, 30, 1.5, 22)
         self.flash.trigger(self.accent, 0.22)
+        self.touch_at = self.track.start + TOUCH
+
+    def _touch(self) -> None:
+        self.touch_at = None
+        self.pulse = 1.0
+        self._fx("touch")
         self.app.audio.play("hx_land", 0.9)
-        self.input.rumble(0.35, 0.2, 160)
+        self.feel("land")
 
     def _die(self) -> None:
         self.dead = True
@@ -204,7 +227,7 @@ class HexPulse(GameScene):
         self.particles.emit(px, py, 8, theme.WHITE, speed=(80, 300), life=(0.4, 0.9), size=(2, 4), kind="square",
                             spin=(-500, 500), drag=2.0)
         self.app.audio.play("hx_end", 0.95)
-        self.input.rumble(0.9, 0.6, 380)
+        self.feel("end")
         self.game_over(self.t, stats=[("Walls", self.walls), ("Close calls", self.close_calls),
                                       ("Places", self.level)],
                        title=self.view.hud.title if self.view is not None else None,
@@ -213,6 +236,7 @@ class HexPulse(GameScene):
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
+        self._felt[1] -= dt
         sound.place(self)
         if self.dead and self.view is not None and self._results is not None and self.view.hud.end_age > 0.35:
             if self.input.pressed("restart"):               # straight into the next try
@@ -290,6 +314,7 @@ class HexPulse(GameScene):
         self.pulse = 1.0
         if len(self.rings) < 3:
             self.rings.append(0.0)
+        self._fx("beat")
 
     def _advance(self, dt: float) -> None:
         tr = self.track
@@ -312,10 +337,13 @@ class HexPulse(GameScene):
                     row.rated = True
                     if row.mask and self._close_call(row):
                         self._on_close_call(row)
+                    elif row.mask:
+                        self.close_run = 0
             if not row.landed and self.now >= row.T:
                 row.landed = True
                 self._fx("wall", row=row)
                 sound.wall(self, row)
+                self.feel("wall")
             if not row.cleared and row.a + row.th < ORBIT * C30 - 9:
                 row.cleared = True
                 self.walls += 1
@@ -325,6 +353,8 @@ class HexPulse(GameScene):
             if s % 4 == 0:
                 self._beat()
             sound.step(self, s)
+            if s == self.touch_at:
+                self._touch()
         if self.now >= tr.end:
             self._level_up()
         self._fill_rows()
@@ -344,14 +374,15 @@ class HexPulse(GameScene):
 
     def _on_close_call(self, row: Row) -> None:
         self.close_calls += 1
+        self.close_run += 1
         self._fx("close", row=row, side=self._near_side(row))
         if self.close_calls >= 8:
             self.unlock("hairline")
         px, py = self._player_screen()
         self.particles.sparks(px, py, theme.AMBER, 8, direction=0, spread=180)
         self.floaters.add(px, py - 26, "Close", theme.AMBER, 14, 0.7, 30)
-        self.app.audio.play("hx_near", 0.7, pan=0.35 * math.cos(self.rot + self.pa), cooldown=0.08)
-        self.input.rumble(0.0, 0.45, 70)
+        self.app.audio.play("hx_near", 0.7, pitch=1 + 0.07 * min(5, self.close_run - 1), pan=0.35 * math.cos(self.rot + self.pa), cooldown=0.08)
+        self.feel("close")
 
     # ------------------------------------------------------------------ drawing
     def draw_gpu(self, gfx) -> None:

@@ -22,6 +22,8 @@ BEATS = {
     "foundry": ("..X...X...X...X.", "...o...o...o.ooo"),
     "above": ("X.......X.......", "....o.o.....o..o"),
 }
+# something far off, now and then: recordings of things that other games use too
+FAR = {"lacquer": ("mt_creak", 0.45), "clockwork": ("sk_steel", 0.4), "ice": ("tb_groan", 0.55), "foundry": ("lm_chain", 0.45), "above": ("tb_gust", 0.6)}
 BED = {"lacquer": 0.30, "clockwork": 0.26, "ice": 0.34, "foundry": 0.34, "above": 0.36}
 # the shared sounds the results and trophies use are played on instruments
 INSTEAD = {"win": "hx_best", "lose": None, "powerup": "hx_best", "bell": "hx_best"}
@@ -92,6 +94,7 @@ def step(g, s: int) -> None:
     tr, at = g.track, s - g.track.start
     if tr.end - s == 6:
         g.app.audio.play("hx_fall", 0.8)
+        g.feel("fall")
     if any(r.T == s for r in g.rows) or tr.end - s < 6:
         return
     main, more = BEATS[PLACES[tr.place]]
@@ -100,3 +103,9 @@ def step(g, s: int) -> None:
         g.app.audio.play(f"hx_beat_{PLACES[tr.place]}", 0.9)
     elif more[q] == "o" and at >= 2 * BAR:
         g.app.audio.play(f"hx_off_{PLACES[tr.place]}", 0.7)
+    elif s >= g.far_at and at > BAR and not any(abs(r.T - s) < 3 for r in g.rows):
+        g.far_at = s + g.ear.uniform(44, 84)
+        name, volume = FAR[PLACES[tr.place]]
+        angle = g.ear.uniform(0, math.tau)
+        g.app.audio.play(name, volume, pan=0.5 * math.cos(angle))
+        g._fx("far", angle=angle)

@@ -96,7 +96,7 @@ another letter, and every fifth one leads on to another part of the yard. It is 
 worked on, and already playable with `arcadium --game neon_arena`:
 [docs/remakes/neon-arena.md](docs/remakes/neon-arena.md).
 
-**Hex Pulse** is the first of the flat games made again in 3D: rings close in on the beat
+**Hex Pulse** is another flat game being made again in 3D: rings close in on the beat
 and you fall through five places, from a lacquer hall to a marble floor above the clouds. Try it with `arcadium --game hex_pulse`. How it was made:
 [docs/remakes/hex-pulse.md](docs/remakes/hex-pulse.md).
 

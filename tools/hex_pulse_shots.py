@@ -1,6 +1,7 @@
 """Fly Hex Pulse in the engine and save its moments, with a sheet of them all.
 
     python tools/hex_pulse_shots.py                          # 1920x1080, into ./hex-pulse-shots
+    python tools/hex_pulse_shots.py --feel                   # a wall landing in each place, and the craft coming down
     python tools/hex_pulse_shots.py --size 3840x2160 --out shots
 
 The game is the real one: before the first key, the five places, the fall between two, and an end with the way that was open. Nothing is
@@ -22,6 +23,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--size", default="1920x1080")
     p.add_argument("--out", default="hex-pulse-shots")
+    p.add_argument("--feel", action="store_true", help="the moments of phase 3 instead")
     args = p.parse_args(argv)
     os.environ["SDL_AUDIODRIVER"] = "dummy"
 
@@ -31,6 +33,7 @@ def main(argv=None) -> int:
     from arcadium.app import App
     from arcadium.core.storage import Storage
     from arcadium.games.base import by_id
+    from arcadium.games.hex_pulse.render import SECTOR
     from arcadium.games.hex_pulse.track import PLACES
 
     size = tuple(int(v) for v in args.size.split("x"))
@@ -56,8 +59,9 @@ def main(argv=None) -> int:
         pygame.image.save(im, str(out / f"{name}.png"))
         kept.append(im)
 
-    app.step(60)
-    keep("start")
+    if not args.feel:
+        app.step(60)
+        keep("start")
     for i, name in enumerate(PLACES):
         if i:
             app.launch(by_id("hex_pulse"), "Normal", replace=True)
@@ -68,16 +72,35 @@ def main(argv=None) -> int:
                 g.choose(1)
         g._hits = lambda row: False
         g.started = True
-        app.step(300)
-        keep(name)
-    while g.fall > 1.5:
-        app.step(1)
-    keep("fall")
-    del g._hits
-    while not g.dead:
-        app.step(1)
-    app.step(75)
-    keep("end")
+        if not args.feel:
+            app.step(300)
+            keep(name)
+            continue
+        app.step(150)
+        row = min((r for r in g.rows if not r.landed), key=lambda r: r.T)
+        gap = next(s for s in range(6) if not (row.mask >> s) & 1)
+        while not row.landed:
+            g.pa = (gap + 0.5) * SECTOR
+            app.step(1)
+        app.step(8)
+        keep(f"{name}-lands")
+    if args.feel:
+        for name in ("lacquer", "clockwork", "ice"):       # from the last place on into the first ones
+            while g.touch_at is None:
+                app.step(1)
+            while g.touch_at is not None:
+                app.step(1)
+            app.step(5)
+            keep(f"{name}-touch")
+    else:
+        while g.fall > 1.5:
+            app.step(1)
+        keep("fall")
+        del g._hits
+        while not g.dead:
+            app.step(1)
+        app.step(75)
+        keep("end")
 
     w, h = 960, round(960 * size[1] / size[0])
     sheet = pygame.Surface((w * 2, h * 4))

@@ -19,6 +19,7 @@ BAR = 16                    # steps
 LENGTH = 8 * BAR            # a place lasts eight bars
 LEAD = 12                   # steps before the first wall of a place lands: time to look round
 OUT = 8                     # no wall lands in the last steps: the fall into the next place
+TOUCH = 4                   # and this many steps into a place the craft comes down on its floor
 CLICK = 8                   # a ring of the clockwork turns this many steps before it lands, always on a beat
 THICK = 34.0                # an ordinary wall, in the game's units
 NOSE = 6.0                  # a wall that lands is this far off the middle of the craft

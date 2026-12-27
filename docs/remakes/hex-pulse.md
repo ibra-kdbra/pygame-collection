@@ -3,8 +3,9 @@
 | Phase | State |
 |---|---|
 | 1. Direction | Approved: five places, walls on the beat, no instruments at all |
-| 2. Rebuild | Built, waiting for review |
-| 3. Feel, 4. Interface, 5. Playtest | Not started |
+| 2. Rebuild | Built |
+| 3. Feel | Built, waiting for review |
+| 4. Interface, 5. Playtest | Not started |
 
 A first version was turned down: one black shaft recoloured six times, walls at random, sounds that did not belong to the
 game, and nobody had played it. This is a new design, not a repair of that one. See [ENGINE.md](../ENGINE.md) for how
@@ -66,7 +67,7 @@ The player asked for a game without music. Everything here is a recording of a t
 | `game.py` | The run: steering, hits, close calls, falls, the choice of a place, the classic window |
 | `places.py` | The five places and the walls, which are built anew every frame |
 | `view3d.py` | Camera, light, craft, the falls |
-| `effects3d.py`, `hud3d.py` | Sparks and splinters; what is written on the screen |
+| `effects3d.py`, `life3d.py`, `hud3d.py` | Sparks and splinters; the air, the lights and what is far off; what is written on the screen |
 | `sound.py` | What each place plays, and when |
 
 ## Timing
@@ -109,13 +110,52 @@ it moves to the craft, and the way that was open lights up green. Reduced motion
 
 ## Left for later
 
-- Feel: what the controller does, how a brush past a wall reads, how hard the landing hits.
 - Interface: the choice of a place shown as pictures, the results, a new launcher picture.
 - Playtest: people. Bots cannot say whether it is fun, or whether the sound is good.
 
-## How to check it
+# Phase 3: Feel
+
+The places looked right and stood still. Now each one answers what happens in it. No rule, speed or wall changed: a test
+plays the same run with and without what is new here and gets the same walls.
+
+![A wall landing in each place, and the craft coming down on three new floors](media/hex-pulse-feel.jpg)
+
+## A wall lands
+
+What it is made of flies off its top, outwards and away from the craft: pink sparks, brass sparks, powdered ice, embers,
+gold. The place answers on the same beat:
+
+| Place | When a wall lands | In its air | Far off, now and then |
+|---|---|---|---|
+| Lacquer Hall | Light runs outwards up the steps | A few glowing specks | Wood creaks, and one line of light fails for a moment |
+| Clockwork | The lamps flare | Dust in the lamplight | Metal groans, and one wheel slips a tooth |
+| Under the Ice | Powder and splinters | Falling snow | The ice groans, and a crack runs along the shore |
+| Foundry | The melt glows up | Rising embers | A chain rattles |
+| Above the Clouds | Gold sparks | Thin streaks of wind, and clouds drifting by | A gust carries the air along |
+
+Far off things come every six to eleven seconds, never within three steps of a wall. They are recordings of wood, metal,
+ice and wind that other games use too. Over the middle of the floor the air is almost clear.
+
+## The craft
+
+- It leans into a turn, swings a little past, and comes back. Its flame grows while it turns.
+- After a fall it comes down from above and touches the floor four steps into the new place. The landing sound, the shake
+  and a ring of sparks come at that moment. They used to come when the place changed, with the craft still in the air.
+- Close calls one after another sound higher each time.
+
+## Gamepad
+
+A wall that lands is a soft tap, so the beat can be felt. Then, in rising order: a close call, breaking ice and the fall,
+the landing, the end. A small one never cuts a bigger one short.
+
+## Reduced motion and particles
+
+With reduced motion the air, the lights and the wheels hold still, and the craft does not drop. The Particles setting thins
+out the air and the sparks.
+
+# How to check it
 
 - `python tools/hex_pulse_playtest.py`: pilots of three skills from every place, and the check that every wall can be
   passed ([report](hex-pulse-playtest.md)).
-- `python tools/hex_pulse_shots.py`: the pictures above.
+- `python tools/hex_pulse_shots.py`: the pictures of phase 2, and with `--feel` those of phase 3.
 - `tests/test_hex_pulse_3d.py`.

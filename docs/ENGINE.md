@@ -526,8 +526,8 @@ Progress is recorded below as each phase lands.
 
   Tests: `tests/test_neon_arena_feel.py`, `tests/test_neon_arena_3d.py`. Screenshots of the moments: `python tools/neon_arena_shots.py --feel`.
 
-- **Hex Pulse, waiting for review after its second Rebuild** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): the first of the flat games made again in 3D. The classic window keeps its old look, and both share the game logic.
-  - `games/hex_pulse/`: `track.py` (what comes and when), `places.py` (the five places and their walls), `view3d.py` (camera and falls), `sound.py`, `effects3d.py`, `hud3d.py`.
+- **Hex Pulse, phase 3 (Feel), waiting for review** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): a flat game made again in 3D. The classic window keeps its old look, and both share the game logic.
+  - `games/hex_pulse/`: `track.py` (what comes and when), `places.py` (the five places and their walls), `view3d.py` (camera and falls), `life3d.py` (what is alive in each place), `sound.py`, `effects3d.py`, `hud3d.py`.
   - New in the sound: `Audio.instead` puts a game's own sounds in the place of shared ones while it is open.
   - Measured by `tools/hex_pulse_playtest.py` (report in `remakes/hex-pulse-playtest.md`).
 
