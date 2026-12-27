@@ -60,6 +60,8 @@ def main(argv=None) -> int:
     else:
         app = App(audio=args.audio, strict=True, engine=False if args.classic else None)
     mode_name = "engine" if app.engine is not None else "classic"
+    if args.headless and app.engine is not None:
+        app.engine.set_quality("high")      # a window keeps the player's own setting, since its frame rate is measured
     if app.engine is not None:
         from arcadium.shell.home import ShellHome
 
