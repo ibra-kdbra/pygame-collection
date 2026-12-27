@@ -36,7 +36,7 @@ MUSIC_BUDGET = 0.004         # seconds per frame spent rendering music once a li
 MUSIC_AHEAD = 2              # finished chunks (about a bar each) kept ready behind the queued one
 LOOP_CHANNELS = 6            # channels kept for looping sounds (engines, wind, rain)
 LOOP_FADE_MS = 160           # a loop nobody refreshed this frame fades out over this long
-DUCK = {"nh_crash": 0.6, "explode": 0.35, "boom": 0.35, "win": 0.45, "lose": 0.6, "lm_out": 0.6, "lm_through": 0.4}
+DUCK = {"nh_crash": 0.6, "explode": 0.35, "boom": 0.35, "win": 0.45, "lose": 0.6, "lm_out": 0.6, "lm_through": 0.4, "tb_home": 0.45}
 DUCK_SECONDS = 1.4           # how long the music takes to come back after one of those
 TRACK_CHANNELS = 2           # channels kept for a soundtrack a game plays itself (one can fade as the next starts)
 

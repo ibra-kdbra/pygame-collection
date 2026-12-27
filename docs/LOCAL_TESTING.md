@@ -207,7 +207,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack (the finished remakes);
-  - Tumble Block (being remade; D42);
+  - Tumble Block (being remade; D42, D43);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -575,6 +575,17 @@ the monitor's refresh rate. Report any game that does not.
   - **Every way in:** play with the keyboard, by swiping with the mouse, and with a gamepad or touch screen if you have one. The cards, Play, the round buttons and the arrows should be hit where you see them, also after resizing the window and in fullscreen.
   - **Window shapes:** try a narrow and a very wide window. No level should be cut off, and there should be lake or land all the way to the edges.
   - **Reduced motion:** levels should no longer rise or turn, and the view should stay still.
+- **D43** `python tools/tumble_block_shots.py --feel`: stages twelve moments of how Tumble Block feels and saves a sheet (`feel.png`). Attach it. Then play the first level or two of each place you can reach with headphones, and say:
+  - **The block:** does it sound and look heavy? With your eyes shut, could you tell whether it came to rest standing or lying?
+  - **Repeats:** a level can take 30 rolls. Does any sound get on your nerves by then? Did you hear a loop start again?
+  - **The four lakes:** which one sounds best, and which one worst?
+  - **Company:** when you hear a fish, a frog, a dragonfly or the ice, can you find it? Does anybody ever pull your eye from the path, or swim through a pillar?
+  - **Clay:** lie across an orange floor. Do the creak and the crumbs tell you not to stand on it?
+  - **Undo:** take back ten moves quickly. The block should follow without falling behind, and it should look like the same roll backwards.
+  - **Giving floors:** does a floor that gives ever look as if it were about to break?
+  - **The way home:** is the wave of light and the gold dust easy to see, and is it over soon enough?
+  - **Rumble:** with a gamepad, a landing, a plate, creaking clay and a fall should each feel different. None should go on too long.
+  - **Reduced motion:** floors, fish, birds and snow should stay still, and every sound should still be there.
 
 ### 4.6 Automated tests (U)
 

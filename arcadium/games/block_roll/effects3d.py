@@ -30,7 +30,7 @@ def lin(c, k: float = 1.0, a: float = 1.0) -> tuple:
 
 
 class Bits(art3d.Maker):
-    """What the effects are made of: a puff, a ring on the water, a chip, and the arrow that shows a hint."""
+    """What the effects are made of: a puff, rings on the water, a chip, and the arrow that shows a hint."""
 
     def __init__(self, shared: art3d.Shared):
         super().__init__(shared.ctx)
@@ -40,6 +40,13 @@ class Bits(art3d.Maker):
         ones = np.ones((64, 64, 3), np.float32)
         puff = self.picture(rgba(ones, np.clip(1 - far, 0, 1) ** 1.3), repeat=False)
         ring = self.picture(rgba(ones, np.exp(-((far - 0.84) / 0.07) ** 2) + 0.45 * np.exp(-((far - 0.58) / 0.05) ** 2)), repeat=False)
+        y, x = ((np.mgrid[0:256, 0:256] + 0.5) / 256 * 2 - 1).astype(np.float32)
+        far = np.hypot(x, y)
+        ripple = self.picture(rgba(np.ones((256, 256, 3), np.float32), np.exp(-((far - 0.9) / 0.028) ** 2) + 0.4 * np.exp(-((far - 0.78) / 0.022) ** 2)), repeat=False)
+        self.ripple = Material("ripple", alpha_mode="blend", roughness=1.0, base_color_tex=ripple, casts_shadow=False, double_sided=True, emissive=(255, 255, 255), emissive_strength=0.2)
+        across = np.abs(y) * 0.5
+        line = (np.exp(-(across / 0.045) ** 2) + 0.22 * np.exp(-(across / 0.17) ** 2)) * np.clip((1.0 - np.abs(x)) * 12.0, 0.0, 1.0)
+        self.crack = Material("crack", base_color=(0, 0, 0), roughness=1.0, alpha_mode="add", emissive=(255, 255, 255), emissive_strength=1.0, emissive_tex=self.picture(rgba(line), repeat=False), casts_shadow=False, double_sided=True, fog=0.0)
         self.puff = Material("puff", alpha_mode="blend", roughness=1.0, base_color_tex=puff, casts_shadow=False, double_sided=True, soft=0.25)
         self.ring = Material("ring", alpha_mode="blend", roughness=1.0, base_color_tex=ring, casts_shadow=False, double_sided=True, emissive=(255, 255, 255), emissive_strength=0.25)
         self.stone = Material("chip", roughness=0.7)
@@ -70,18 +77,24 @@ class Effects:
         self.sparks = Pool(420, gravity=3.0, drag=1.8)
         self.dust = Pool(160, gravity=-0.25, drag=3.6)
         self.drops = Pool(300, gravity=12.0, drag=0.4)      # water, and flying ice
-        self.chips = Pool(120, gravity=WEIGHT, drag=0.3)
-        self.turn = self.rng.uniform(0, math.tau, (120, 3))
-        self.spin = self.rng.normal(0, 7.0, (120, 3))
+        self.gold = Pool(200, gravity=-0.5, drag=1.1)       # dust that the light of the goal carries up
+        self.chips = Pool(160, gravity=WEIGHT, drag=0.3)
+        self.turn = self.rng.uniform(0, math.tau, (160, 3))
+        self.spin = self.rng.normal(0, 7.0, (160, 3))
+        self.owed = 0.0                                     # gold dust on its way: parts of a speck
         self.rings: list = []                               # [x, z, size, age, life]
         self.flashes: list = []                             # [position, colour, strength, reach, left, in all]
         self.pieces: list = []                              # a broken floor: [kind, which, matrix, speed, spin axis, spin, age, wet]
         self.frozen = False                                 # whether what falls lands on ice
 
     def clear(self) -> None:
-        for pool in (self.sparks, self.dust, self.drops, self.chips):
+        for pool in self.pools:
             pool.clear()
-        self.rings, self.flashes, self.pieces = [], [], []
+        self.rings, self.flashes, self.pieces, self.owed = [], [], [], 0.0
+
+    @property
+    def pools(self) -> tuple:
+        return self.sparks, self.gold, self.dust, self.drops, self.chips
 
     def _many(self, n: float) -> int:
         return round(n * self.density)
@@ -105,8 +118,9 @@ class Effects:
 
     # ------------------------------------------------------------------ moments
     def thud(self, spots, colour, power: float) -> None:
-        """The block has come down on the floors at ``spots``: dust from under its edges."""
-        n, rng = self._many(16 * power), self.rng
+        """The block has come down on the floors at ``spots``: dust from under its edges, and what lay on the pillars."""
+        self.shed(spots, colour, 10 * power)
+        n, rng = self._many(22 * power), self.rng
         for x, y, z in spots:
             if n:
                 a = rng.uniform(0, math.tau, n)
@@ -114,7 +128,47 @@ class Effects:
                 out = np.stack([np.cos(a), np.zeros(n), np.sin(a)], axis=1)
                 at = np.array((x, y + 0.04, z)) + out * (side * 0.94)[:, None]
                 v = out * rng.uniform(0.5, 1.5, (n, 1)) + (0, 0.22, 0)
-                self.dust.spawn(at, v, rng.uniform(0.35, 0.7, n), 0.13 * rng.uniform(0.7, 1.3, n), lin(colour, 1.0, 0.5), y + 0.03, 0.5)
+                self.dust.spawn(at, v, rng.uniform(0.4, 0.8, n), 0.15 * rng.uniform(0.7, 1.4, n), lin(colour, 1.2, 0.5), y + 0.03, 0.6)
+
+    def shed(self, spots, colour, many: float, size=(0.014, 0.034)) -> None:
+        """Grit (or snow) comes off the sides of the pillars under ``spots``."""
+        n, rng = self._many(many), self.rng
+        for x, y, z in spots:
+            if n:
+                a, along = rng.integers(0, 4, n) * math.pi / 2, rng.uniform(-0.48, 0.48, n)
+                c, s = np.cos(a), np.sin(a)
+                at = np.array((x, y - 0.08, z)) + np.stack([c * 0.5 - s * along, rng.uniform(-0.25, 0.0, n), s * 0.5 + c * along], axis=1)
+                v = np.stack([c, rng.uniform(-0.6, 0.4, n), s], axis=1) * (0.35, 1.0, 0.35)
+                self.chips.spawn(at, v, rng.uniform(0.5, 0.8, n), rng.uniform(*size, n), lin(colour))
+
+    def crumble(self, spots, colour) -> None:
+        """Baked clay with the block lying on it."""
+        self.shed(spots, colour, 14, (0.02, 0.05))
+        n, rng = self._many(5), self.rng
+        for x, y, z in spots:
+            if n:
+                self.dust.spawn(np.array((x, y - 0.3, z)) + rng.uniform(-0.35, 0.35, (n, 3)) * (1, 0.1, 1), np.tile((0.0, -0.8, 0.0), (n, 1)), rng.uniform(0.4, 0.8, n), rng.uniform(0.1, 0.2, n), lin(colour, 1.0, 0.5), -1e9, 0.4)
+
+    def pour(self, spots, dt: float) -> None:
+        """Water runs off floors that come up out of the lake. ``spots``: where they are now."""
+        rng, n = self.rng, int(self.rng.poisson(min(420.0, 40.0 * len(spots)) * self.density * dt))
+        if n and not self.frozen:
+            at = np.asarray(spots, float)[rng.integers(0, len(spots), n)]
+            a, along = rng.integers(0, 4, n) * math.pi / 2, rng.uniform(-0.48, 0.48, n)
+            c, s = np.cos(a), np.sin(a)
+            at = at + np.stack([c * 0.5 - s * along, np.full(n, -0.02), s * 0.5 + c * along], axis=1)
+            self.drops.spawn(at, np.stack([c * 0.5, rng.uniform(0.0, 0.9, n), s * 0.5], axis=1), rng.uniform(0.35, 0.7, n), rng.uniform(0.06, 0.13, n), lin((225, 244, 255), 1.2, 0.9))
+
+    def rise(self, at, dt: float, many: float) -> None:
+        """Gold dust goes up in the light over the goal, ``many`` specks a second."""
+        self.owed += many * self.density * dt
+        n, rng = int(self.owed), self.rng
+        self.owed -= n
+        if n:
+            a, r = rng.uniform(0, math.tau, n), 0.42 * np.sqrt(rng.random(n))
+            off = np.stack([np.cos(a) * r, rng.uniform(-0.2, 0.25, n), np.sin(a) * r], axis=1)
+            v = np.stack([-np.sin(a) * 0.35, rng.uniform(0.35, 0.95, n), np.cos(a) * 0.35], axis=1)
+            self.gold.spawn(np.asarray(at) + off, v, rng.uniform(1.0, 2.2, n), rng.uniform(0.045, 0.085, n), lin(GOLD, 6.0))
 
     def press(self, at, colour) -> None:
         """A plate gives, and its bridge answers."""
@@ -139,7 +193,13 @@ class Effects:
 
     def home(self, at) -> None:
         """The block goes into the goal: gold comes up out of it, and the colours of its two lights."""
-        self.glitter(at, GOLD, 60, 5.0, 2.2, 0.11, life=(0.6, 1.4), spread=0.35)
+        self.glitter(at, GOLD, 60, 5.0, 2.2, 0.13, life=(0.6, 1.4), spread=0.35)
+        n, rng = self._many(90), self.rng
+        if n:                                               # and a slow column of it that turns as it goes up
+            a, r = rng.uniform(0, math.tau, n), 0.2 + 0.32 * rng.random(n)
+            c, s = np.cos(a), np.sin(a)
+            v = np.stack([c * 0.5 - s * 1.5, rng.uniform(0.6, 4.4, n), s * 0.5 + c * 1.5], axis=1)
+            self.gold.spawn(np.asarray(at) + np.stack([c * r, np.zeros(n), s * r], axis=1), v, rng.uniform(1.2, 2.6, n), rng.uniform(0.07, 0.13, n), lin(GOLD, 9.0))
         for c in art3d.TWINS:
             self.glitter(at, c, 16, 4.2, 2.4, 0.13, life=(0.7, 1.4), spread=0.3)
         self.flash((at[0], at[1] + 0.8, at[2]), GOLD, 16.0, 7.0, 0.9)
@@ -150,11 +210,16 @@ class Effects:
         for which in range(count):
             axis = rng.normal(0, 1, 3)
             self.pieces.append([kind, which, np.asarray(m, np.float64), np.array((rng.normal(0, 0.35), rng.uniform(-1.2, 0.5), rng.normal(0, 0.35))), axis / np.linalg.norm(axis), rng.uniform(1.0, 5.0), 0.0, False])
-        n = self._many(22)
+        n = self._many(46)
+        mid = np.asarray(m)[:3, 3]
         if n:
-            at = np.asarray(m)[:3, 3] + np.stack([rng.uniform(-0.5, 0.5, n), np.zeros(n), rng.uniform(-0.5, 0.5, n)], axis=1)
-            self.chips.spawn(at, self._out(n, 0.6) * rng.uniform(0.8, 2.8, (n, 1)), rng.uniform(0.6, 1.1, n), rng.uniform(0.03, 0.08, n), lin(colour))
-        self.thud([tuple(np.asarray(m)[:3, 3])], colour, 0.8)
+            at = mid + np.stack([rng.uniform(-0.5, 0.5, n), np.zeros(n), rng.uniform(-0.5, 0.5, n)], axis=1)
+            v = (at - mid) * 3.2 + np.stack([np.zeros(n), rng.uniform(0.8, 4.2, n), np.zeros(n)], axis=1)
+            self.chips.spawn(at, v, rng.uniform(0.8, 1.2, n), rng.uniform(0.035, 0.12, n), lin(colour))
+        k = self._many(26)
+        if k:                                               # what it was baked from
+            at = mid + np.stack([rng.uniform(-0.5, 0.5, k), rng.uniform(-0.1, 0.1, k), rng.uniform(-0.5, 0.5, k)], axis=1)
+            self.dust.spawn(at, (at - mid) * 1.8 + (0, 0.7, 0), rng.uniform(0.6, 1.3, k), rng.uniform(0.2, 0.42, k), lin(colour, 1.0, 0.55), -1e9, 0.5)
 
     def splash(self, x: float, z: float, size: float = 1.0) -> None:
         """Something as wide as ``size`` metres goes into the lake, or through its ice."""
@@ -173,7 +238,7 @@ class Effects:
 
     # ------------------------------------------------------------------ frame
     def update(self, dt: float) -> None:
-        for pool in (self.sparks, self.dust, self.drops, self.chips):
+        for pool in self.pools:
             pool.update(dt)
         self.turn += self.spin * dt
         for it in self.rings:
@@ -207,7 +272,7 @@ class Effects:
             at, piece = sh.shards[it[0]][it[1]]
             r.draw(piece, kit.clay, self.piece(it, at))
         view = np.asarray(camera.view(), np.float64)[:3, :3]
-        for pool, material, bright in ((self.sparks, sh.halos, True), (self.dust, bits.puff, False), (self.drops, bits.puff, False)):
+        for pool, material, bright in ((self.sparks, sh.halos, True), (self.gold, sh.halos, True), (self.dust, bits.puff, False), (self.drops, bits.puff, False)):
             idx = pool.alive
             if len(idx):
                 k = pool.fade(idx)

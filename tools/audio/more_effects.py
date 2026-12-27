@@ -7,7 +7,7 @@ recording to build from.
 from __future__ import annotations
 
 import numpy as np
-from effects import FIELD, field, lay, low, play, rush, scale, sound
+from effects import FIELD, field, lay, low, ours, play, rush, scale, sound
 from kit import SR, TAU, band, drive, fade, midi, noise, stereo, varispeed
 from songs import hit
 from themes import accordion, kalimba, musicbox, string, whistle
@@ -89,6 +89,50 @@ each("tb_tick", lambda k: field(f"knock-{k}", 1.5, 0.1), (1, 2, 3))
 add("tb_slide", lambda: lay((0, field("draw-1", 0.6, 0.5), 0.8), (0, air(0.45, 400, 1500, 0.4), 0.5), (0.4, field("knock-2", 0.8), 0.6)))
 add("tb_fall", lambda: lay((0, glide(0.7, 620, 110, 1.3), 1), (0, air(0.7, 1800, 200, 0.3), 0.6)), wet=0.2, size=1.4)
 each("tb_crack", lambda k: lay((0, field(f"mine-{k}", 1.4, 0.25), 0.8), *glass(9, 0.15, k)), (1, 2, 3))
+# Tumble Block (in D) is made of finished ones from here on: glass and gold, four kinds of ground, and a lake
+def chime(steps: float, sec: float = 1.2) -> np.ndarray:
+    """A small bell with a harp under it, ``steps`` semitones over D."""
+    return ours("gq_chime", 1, 2 ** (steps / 12), sec)
+
+
+def chimes(steps, gap: float, sec: float = 1.2, at: float = 0.0, wide: float = 0.5) -> list:
+    return [(at + gap * i, chime(k, sec), 1.0 - 0.04 * i, wide * (2 * i / max(1, len(steps) - 1) - 1)) for i, k in enumerate(steps)]
+
+
+def drips(count: int, sec: float, seed: int, late: float = 1.0) -> list:
+    """Drops falling back into the water."""
+    rng = np.random.default_rng(seed)
+    return [(float(sec * rng.uniform() ** late), ours("sh_drip", i % 3, float(rng.uniform(0.7, 1.7)), 0.16), float(rng.uniform(0.15, 0.5)), float(rng.uniform(-0.8, 0.8))) for i in range(count)]
+
+
+each("tb_lime", lambda k: lay((0, ours("sh_step_stone", k, 0.8, 0.35), 1), (0.004, ours("mt_land", k % 3, 1.2, 0.1), 0.6), (0.05, ours("lm_pebble", k % 3, 1.3, 0.3), 0.2)), (0, 2, 4), wet=0.1)
+each("tb_sand", lambda k: lay((0, ours("dr_step", k, 0.62, 0.3), 1), (0, ours("sh_step_stone", k, 0.65, 0.3), 0.7)), (0, 2, 4))
+each("tb_snow", lambda k: lay((0, ours("mt_slip", 0, k, 0.36), 1), (0, band(ours("dr_step", 1, 0.8, 0.25), 1200), 0.35)), (1.25, 1.4, 1.12), wet=0.03)
+each("tb_slick", lambda k: lay((0, ours("sh_step_slate", k, 0.85, 0.25), 1), (0.004, ours("mt_tock", k, 0.9, 0.5), 0.5), (0.01, chime(24, 0.6), 0.16)), (0, 1, 2), wet=0.16)
+each("tb_ring", lambda k: lay((0, chime(0, 1.0), 1), (0, ours("mt_tock", k, 1.0, 0.25), 0.35)), (0, 1, 2), wet=0.12)
+each("tb_bump", lambda k: lay((0, ours("sh_clang", k, 1.5, 0.22), 0.8), (0, ours("wr_clunk", k, 1.2, 0.2), 0.8), (0.07, ours("sh_clang", k, 1.7, 0.12), 0.3)), (0, 1, 2))
+each("tb_press", lambda k: lay((0, ours("mt_gate", 0, k, 0.3), 0.7), (0, ours("sk_bolts", 0, 1.2 * k, 0.09), 0.5), (0.05, chime(0, 1.0), 0.7)), (1.3, 1.45), wet=0.14)
+add("tb_pour", lambda: lay((0, ours("splash", 1, 0.62, 1.3), 0.6), *[(0.17 * i, ours("lm_step_water", i % 3, 0.8 + 0.09 * i), 0.7 - 0.07 * i, 0.5 * (-1) ** i) for i in range(6)], *drips(14, 1.3, 3)), wet=0.12, size=1)
+add("tb_gulp", lambda: lay((0, ours("splash", 0, 0.5, 1.1), 0.7), (0.2, ours("lm_fill", 0, 0.72, 0.6), 1), (0.1, air(0.9, 1500, 250, 0.3), 0.4)), wet=0.12, size=1)
+each("tb_lock", lambda k: lay((0, ours("wr_clunk", k, 0.72, 0.4), 1), (0, ours("mt_rail", 0, 0.8), 0.5), (0, low(0.18, 130, 58, 0.07), 0.8), (0.02, chime(-5, 0.7), 0.2)), (0, 1, 2), wet=0.14)
+add("tb_rising", lambda: lay((0, ours("lm_slab", 0, 0.85, 1.7), 1), (0, ours("splash", 1, 0.5, 1.5), 0.45), (0.3, ours("splash", 0, 0.7, 1.0), 0.3, 0.4), *drips(16, 1.5, 5), (0.35, chime(-12, 1.4), 0.25), (0.5, chime(-5, 1.4), 0.25)), wet=0.16, size=1.2)
+each("tb_creak", lambda k: lay((0, ours("sh_crumble", k % 2, 1.35 + 0.1 * k, 0.4), 1), (0.03, ours("wr_creak", k, 1.7, 0.3), 0.35)), (0, 1, 2))
+each("tb_crumbs", lambda s: lay(*[(float(t), ours("mt_splash", 0, 1.5 + 0.17 * i, 0.3), 0.8 - 0.08 * i, 0.6 * (-1) ** i) for i, t in enumerate(np.sort(np.random.default_rng(s).uniform(0, 0.55, 7)))]), (1, 2, 3), wet=0.14)
+each("tb_splash", lambda k: lay((0, ours("splash", k, 0.62), 1), (0.03, ours("mt_splash", 0, 0.75), 0.6), (0, low(0.35, 130, 45, 0.13), 0.7), *drips(18, 1.3, 7 + k, 1.4)), (0, 1), wet=0.16, size=1)
+each("tb_ice", lambda k: lay((0, ours("sh_glass", k, 0.62, 1.5), 0.9), (0, ours("tb_crack", k, 0.7, 0.9), 0.9), (0.06, ours("splash", k % 2, 0.7), 0.6), (0, low(0.3, 150, 50, 0.1), 0.7), (0.05, glide(0.5, 2600, 300, 0.4), 0.25)), (0, 1, 2), wet=0.2, size=1.4)
+add("tb_split", lambda: lay((0, air(0.6, 500, 4200, 0.6), 0.4), (0, chime(0), 1), *chimes((2, 4, 7), 0.1, 1.2, 0.1, -0.7), *chimes((0, 4, 9), 0.1, 1.2, 0.14, 0.7)), wet=0.2, size=1.2)
+add("tb_join", lambda: lay((0, ours("sh_clang", 0, 1.5, 0.15), 0.4), (0, chime(7, 0.5), 0.6, -0.6), (0, chime(4, 0.5), 0.6, 0.6), (0.13, chime(0, 1.6), 1), (0.13, chime(-12, 1.6), 0.8)), wet=0.16)
+each("tb_pick", lambda k: lay((0, chime(0, 0.5), 1), (0, ours("mt_tock", k, 1.3, 0.12), 0.4)), (0, 1), wet=0.1)
+each("tb_undo", lambda k: lay((0, fade(ours("tb_thud", k, 1.2, 0.3)[::-1], 0.05, 0.01), 0.9), (0, fade(chime(-5, 0.3)[::-1], 0.05, 0.01), 0.5), (0.3, ours("tb_tick", k, 0.9), 0.4)), (0, 1), wet=0.03)
+add("tb_hint", lambda: lay(*chimes((7, 12), 0.11, 0.9)), wet=0.15)
+add("tb_home", lambda: lay((0, air(0.7, 1600, 200, 0.3), 0.6), (0, glide(0.6, 587, 147, 1.2), 0.3), (0.3, ours("sk_height", 0, 1.0), 0.9), *chimes((-12, -5, 0, 4, 7, 12, 16, 19, 24), 0.07, 1.8, 0.32, 0.7)), wet=0.22, size=1.6)
+each("tb_fish", lambda k: lay((0, ours("mt_slap", 0, 1.3 * k, 0.25), 0.4), (0.3, ours("mt_splash", 0, 1.1 * k, 0.6), 1), (0.32, low(0.08, 300, 700, 0.03), 0.4)), (1.0, 1.2, 0.88), wet=0.25, size=1.2)
+add("tb_bell", lambda: band(ours("lm_toll", 0, 1.0), 0, 1800), wet=0.5, size=2.4)
+each("tb_groan", lambda k: ours("lm_groan", k, 0.6), (0, 1, 2), wet=0.4, size=2.2)
+each("tb_gust", lambda k: lay((0, ours("sk_gust", k, 1.12), 1), (0.3, band(air(2.2, 2600, 5600, 0.5, k), 2000), 0.15)), (0, 1, 2))
+each("tb_drop", lambda k: lay((0, ours("lm_plink", k, 1.0), 1), (0.2, ours("lm_plink", k, 1.12), 0.35)), (0, 1, 2), wet=0.4, size=2.2)
+add("tb_shoal", lambda: lay((0, ours("lm_shimmer", 0, 1.0), 0.6, -0.6), (0.4, ours("lm_shimmer", 0, 1.125), 0.7, 0.0), (0.85, ours("lm_shimmer", 0, 1.0), 0.6, 0.6), (0, air(2.0, 700, 1400, 0.5), 0.3)), wet=0.25, size=1.8)
+# ----------------------------------------------------------------------------
 add("hd_boost", lambda: lay(*run("harp", "B3 F#4 B4 D5 F#5 B5", 0.03, 0.6), (0, air(0.6, 400, 6500, 0.3), 1), (0, low(0.4, 110, 45, 0.2), 0.8)), wet=0.16)
 each("hd_near", lambda s: air(0.24, 900, 5200, 0.4, s), (1, 2, 3))
 add("hd_sector", lambda: lay(*run("glock", "B5 D6 F#6 B6", 0.07, 0.8), *run("horn", "B3 F#4", 0.14, 0.6)), wet=0.2, size=1.4)

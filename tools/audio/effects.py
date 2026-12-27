@@ -2,6 +2,7 @@
 
     python tools/audio/effects.py                  # all of them, into arcadium/assets/audio/sfx
     python tools/audio/effects.py coin win --wav OUT
+    python tools/audio/effects.py tb_splash tb_air_dusk        # some are made of finished ones, and need no recordings
 
 Each function gives the takes of one sound, which the game plays in turn. A take is levelled to the loudness of the
 synthesized sound it replaces, so the balance inside each game stays as it was. The menus are tuned to F, like the
@@ -20,6 +21,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+import pygame
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -48,6 +50,18 @@ def field(name: str, speed: float = 1.0, sec: float | None = None) -> np.ndarray
     if sec:
         x = fade(x[: int(sec * SR)], 0, sec * 0.4)
     return x * (0.2 / kit._loud(FIELD / f"{name}.ogg"))
+
+
+def ours(name: str, take: int = 0, speed: float = 1.0, sec: float | None = None, start: float = 0.0) -> np.ndarray:
+    """One of the finished effects, as material for another: it is in the repository, so what is made of these alone can be
+    made without the recordings."""
+    path = OUT / f"{name}.{take}.ogg"
+    x = varispeed(kit.read(path)[int(start * SR):], speed)
+    if start:
+        x = fade(x, 0.004, 0)
+    if sec:
+        x = fade(x[: int(sec * SR)], 0, sec * 0.4)
+    return x * (0.2 / kit._loud(path))
 
 
 def lay(*parts) -> np.ndarray:
@@ -433,18 +447,44 @@ BEDS = {            # loops that are recordings: (file, low cut, high cut, how m
     "dr_breeze": ("breeze-1", 100, 0, 0.3), "dr_crickets": ("crickets-1", 200, 9000, 0.2)}
 
 
-def beds() -> dict:
+MIXES = {           # and loops mixed from finished ones: (((loop, low cut, high cut, how loud), ...), how much of the synthesized loop)
+    "tb_air_meadow": ((("mt_stream", 200, 7000, 1.0), ("mt_air_meadow", 1500, 0, 0.5)), 0.35),
+    "tb_air_dusk": ((("mt_air_dusk", 60, 3000, 1.0), ("mt_air_lantern", 1500, 8000, 0.45)), 0.5),
+    "tb_air_frost": ((("dr_breeze", 90, 0, 1.0),), 0.6), "tb_air_neon": ((("lm_air_cisterns", 90, 4000, 1.0),), 1.3)}
+
+
+def finished(name: str) -> np.ndarray:
+    """A loop as the game has it: its pieces, each running into the next."""
+    path = OUT.parent / "loops" / f"{name}.ogg"
+    from arcadium.core import recorded
+
+    pygame.mixer.init(SR, -16, 2, 512)
+    x = recorded.read(path) / 32768
+    return x / 10 ** (dsp.loudness(x, SR) / 20)
+
+
+def bed(name: str, old: np.ndarray) -> tuple:
+    """What a loop is made of besides the synthesized one, and how much of that is kept."""
+    if name in BEDS:
+        file, lo, hi, under = BEDS[name]
+        return band(kit.read(FIELD / f"{file}.ogg"), lo, hi), under
+    parts, under = MIXES[name]
+    n = 2 * len(old) + SR
+    return sum(band(np.tile(x, (n // len(x) + 1, 1))[:n], lo, hi) * k for x, lo, hi, k in ((finished(file), lo, hi, k) for file, lo, hi, k in parts)), under
+
+
+def beds(only=()) -> dict:
     made = {}
-    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner"):
+    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner", "block_roll"):
         made.update(importlib.import_module(f"arcadium.games.{g}.sound").loops())
     made["nh_rain"] = importlib.import_module("arcadium.games.neon_highway.sound").rain
-    missing = set(BEDS) - set(made)
+    missing = {*BEDS, *MIXES} - set(made)
     if missing:
         raise KeyError(f"no such loops: {sorted(missing)}; there are {sorted(made)}")
     out = {}
-    for name, (file, lo, hi, under) in BEDS.items():
+    for name in only or (*BEDS, *MIXES):
         old = np.asarray(made[name](SR), dtype=float)
-        x = band(kit.read(FIELD / f"{file}.ogg"), lo, hi)
+        x, under = bed(name, old)
         k, n = SR, (min(len(x) - SR, 24 * SR) // len(old)) * len(old) or len(old)
         ramp = np.sin(np.linspace(0, math.pi / 2, k))[:, None]
         y = x[: n].copy()
@@ -476,8 +516,9 @@ def main() -> None:
             args.wav.mkdir(parents=True, exist_ok=True)
             kit.write_wav(args.wav / f"{name}.wav", np.concatenate([np.concatenate([x, np.zeros((SR // 4, 2))]) for x in takes]))
         print(f"{name:16} {len(takes)} takes  {len(takes[0]) / SR:5.2f} s  {dsp.loudness(takes[0], SR):6.1f} (was {loud:6.1f})  peak {max(np.abs(x).max() for x in takes):.2f}")
-    if not args.sounds or "loops" in args.sounds:
-        for name, x in beds().items():
+    named = [n for n in args.sounds if n in BEDS or n in MIXES]
+    if named or not args.sounds or "loops" in args.sounds:
+        for name, x in beds(() if "loops" in args.sounds else named).items():
             kit.write_looped(OUT.parent / "loops" / f"{name}.ogg", x, 3)
             print(f"{name:16} loop {len(x) / SR:5.1f} s")
 
