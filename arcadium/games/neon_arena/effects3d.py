@@ -23,6 +23,8 @@ AMBER, CYAN = (255, 160, 60), (60, 190, 255)
 BURST = {"c": (15, 9.0, 7, 5, 1.3, 0.65), "w": (16, 9.0, 8, 5, 1.3, 0.70), "s": (24, 11.5, 12, 8, 1.6, 0.95), "m": (10, 8.0, 4, 3, 1.0, 0.50),
          "n": (36, 11.5, 14, 9, 1.8, 1.10), "h": (90, 15.0, 26, 22, 2.8, 2.60)}
 RINGS = 28                                           # at most
+LYING = 420                                          # splinters in the air and on the ground, at most
+SWEPT = (2.6, 5.5)                                   # seconds they lie there: what was broken where can be seen for a while
 
 
 class Bits:
@@ -50,10 +52,11 @@ class Effects:
         self.density = density                       # the player's Particles setting
         self.rng = np.random.default_rng(seed)
         self.sparks = fx3d.Pool(1400, drag=2.4)
-        self.glass = fx3d.Pool(260, gravity=5.0, drag=0.8)
+        self.glass = fx3d.Pool(LYING, gravity=5.0, drag=0.8)
         self.gas = fx3d.Pool(170, drag=3.0)
-        self.turn = self.rng.uniform(0, math.tau, (260, 3))
-        self.spin = self.rng.normal(0, 7.0, (260, 3))
+        self.turn = self.rng.uniform(0, math.tau, (LYING, 3))
+        self.spin = self.rng.normal(0, 7.0, (LYING, 3))
+        self.owed = 0.0                              # embers the ship's flame has yet to give off
         self.rings: list[list] = []                  # x, z, age, life, how wide, light, whether it closes in
         self.flashes: list[list] = []                # x, z, light, reach, seconds left, in all
 
@@ -84,7 +87,7 @@ class Effects:
             return
         wx, wz = place(x, y)
         a, v = rng.uniform(0, math.tau, n), rng.uniform(speed * 0.2, speed, n)
-        self.glass.spawn(np.tile((wx, RIDE, wz), (n, 1)), np.stack([np.cos(a) * v, rng.uniform(0.5, 3.0, n), np.sin(a) * v], axis=1), rng.uniform(0.5, 1.1, n),
+        self.glass.spawn(np.tile((wx, RIDE, wz), (n, 1)), np.stack([np.cos(a) * v, rng.uniform(0.5, 3.0, n), np.sin(a) * v], axis=1), rng.uniform(*SWEPT, n),
                          rng.uniform(0.8, 1.7, n), (*(0.25 + lin(colour) * 1.6), 1.0), floor=FLOOR + 0.03)
 
     def puff(self, x, y, n, colour, wide: float, speed: float = 3.2, life=(0.35, 0.8)) -> None:
@@ -146,6 +149,28 @@ class Effects:
     def gem(self, x, y) -> None:
         self.spray(x, y, 5, (GEM,), 3.4, (0.15, 0.3))
 
+    def wake(self, x, y, push, dt: float) -> None:
+        """Embers of the ship's flame. ``push``: where it is pushed (0 to 1 each way)."""
+        strong = min(1.0, math.hypot(*push))
+        self.owed = min(3.0, self.owed + 55.0 * strong * strong * dt)
+        n, self.owed = int(self.owed), self.owed % 1.0
+        if n:
+            way = math.atan2(push[1], push[0])
+            self.spray(x - math.cos(way) * 14, y - math.sin(way) * 14, n, (AMBER, AMBER, CYAN), 3.4, (0.18, 0.5), way + math.pi, 0.22, (0.012, 0.022))
+
+    def empty(self, x, y) -> None:
+        """There is no bomb left: a few sparks, and that is all."""
+        self.spray(x, y, 14, (CYAN,), 3.0, (0.12, 0.28))
+        self.hoop(x, y, 0.7, CYAN, 0.18, 1.6, closing=True)
+
+    def catch(self, places, colour) -> None:
+        """A letter of the sign has got its current: sparks at ``places`` (metres)."""
+        rng = self.rng
+        p = np.asarray(places, float)[: self._many(len(places))]
+        if len(p):
+            light = np.tile((*(lin(colour) * 5.0 + 0.5), 1.0), (len(p), 1))
+            self.sparks.spawn(p, np.stack([rng.normal(0, 1.6, len(p)), rng.uniform(0.5, 2.4, len(p)), rng.uniform(0.2, 2.4, len(p))], 1), rng.uniform(0.2, 0.6, len(p)), rng.uniform(0.014, 0.026, len(p)), light)
+
     def lost(self, x, y) -> None:
         """Your ship breaks."""
         self.spray(x, y, 80, (SHIP, CYAN, AMBER), 17.0, (0.4, 1.1), size=(0.024, 0.044))
@@ -190,8 +215,10 @@ class Effects:
         p, i = self.glass, self.glass.alive
         if len(i):
             m = fx3d.tumble(p.pos[i], self.turn[i])
-            m[:, :3, :3] *= (p.scale[i] * np.minimum(p.fade(i) * 4.0, 1.0))[:, None, None]
-            r.draw_instanced(bits.shard, bits.splinter, m.astype(np.float32), p.color[i])
+            m[:, :3, :3] *= (p.scale[i] * np.minimum(p.life[i] * 3.0, 1.0))[:, None, None]
+            tint = p.color[i].copy()                 # they catch the light in the air, and on the ground hardly
+            tint[:, :3] *= np.clip(0.45 + 0.55 * (p.pos[i, 1] - FLOOR) / 0.6, 0.45, 1.0)[:, None]
+            r.draw_instanced(bits.shard, bits.splinter, m.astype(np.float32), tint)
         p, i = self.gas, self.gas.alive
         if len(i):
             m = np.zeros((len(i), 4, 4), np.float32)

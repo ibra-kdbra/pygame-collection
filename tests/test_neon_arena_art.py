@@ -194,7 +194,7 @@ def test_bulbs_count_the_hits_that_are_left(cast, kind, full):
 
 def test_a_spawn_closes_in_and_catches_before_it_can_hurt(cast):
     ring, lit = [], []
-    for left in (1.0, 0.6, 0.3, 0.05):
+    for left in (0.92, 0.6, 0.3, 0.05):
         shown = []
         for t in np.arange(0, 1, 1 / 60):
             r = Recorder()
@@ -206,6 +206,13 @@ def test_a_spawn_closes_in_and_catches_before_it_can_hurt(cast):
         lit.append(np.mean(np.array(shown) > 0.5))
     assert ring == sorted(ring, reverse=True) and ring[-1] < ring[0] / 2
     assert lit == sorted(lit) and lit[0] == 0 and lit[-1] > 0.5                               # dead glass, a flicker, and then it burns
+    tries = []
+    for age in (0.02, 0.07, 0.12, 0.17, 0.22, 0.30):
+        r = Recorder()
+        cast.pose(_state(spawns=[[400.0, 300.0, "w", 1.0 - age, 1.0, 0.0]], alive=False), 0.0)
+        cast.draw(r)
+        tries.append(bool(r.of(cast.parts["w"][0])[0][1][0, :3].max() > 0.5))
+    assert tries == [True, False, True, False, True, False]                                   # the starter tries three times, as it is heard
 
 
 def test_a_hit_flashes_white_and_a_well_about_to_close_blinks(cast):

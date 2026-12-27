@@ -318,4 +318,3 @@ class Hud:
                 c.text(ch, x, H * 0.46, size, kit.alpha(kit.mix(look.tubes[0], (255, 255, 255), 0.25), a * on), weight="bold", align="center", anchor="middle", intensity=1.5)
         c.text("Switching on the yard", W / 2, H * 0.46 + 120, 28, kit.alpha(kit.DIM, a), weight="semibold", align="center", anchor="middle")
         c.end()
-

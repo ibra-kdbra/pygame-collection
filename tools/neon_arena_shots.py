@@ -4,11 +4,15 @@
     python tools/neon_arena_shots.py --size 2560x1440 --out shots
     python tools/neon_arena_shots.py --headless           # offscreen (for checking the tool)
     python tools/neon_arena_shots.py --only bomb,lucky    # just these; the sheet uses what is already in OUT
+    python tools/neon_arena_shots.py --feel               # the Feel phase's moments instead (feel.png)
 
 The game is the real one: before the first move, the four quarters of the yard with their enemies, a gravity well breaking, a
 smart bomb, losing a ship and getting the next, a wave done with, the way to another quarter, as many enemies as there can be,
 two thumbs on a touch screen, and the results. In a window it draws two seconds of each and prints the frame rate. Uses a fresh
 save folder inside OUT, so your own progress is never touched.
+
+``--feel`` stages the moments the ship's weight, the glass, the yard's wiring and its night life are about, most of them seen
+from closer by.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("ready", "motel", "diner", "lanes", "lucky", "crowd", "well", "burst", "bomb", "lost", "back", "clear", "dark", "next", "thumbs", "waves", "last", "results")
+FEEL = ("turn", "fire", "rock", "broken", "letter", "sag", "relays", "drip", "buzz", "train", "cat", "kitchen", "ball", "coin", "cards")
 STEP = 1 / 60
 
 
@@ -32,13 +37,15 @@ def main(argv=None) -> int:
     p.add_argument("--size", default="1920x1080", help="window size, WxH")
     p.add_argument("--out", default="neon-arena-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
-    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else NAMES
-    unknown = set(only) - set(NAMES)
+    names = FEEL if args.feel else NAMES
+    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
+    unknown = set(only) - set(names)
     if unknown:
-        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(NAMES)})")
+        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(names)})")
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     os.environ["ARCADIUM_SAVE_DIR"] = str(out / "save")
@@ -61,15 +68,17 @@ def main(argv=None) -> int:
     stage = Stager(app, by_id("neon_arena"), args.headless)
     for name in only:
         t0 = time.perf_counter()
+        stage.at = None
         getattr(stage, name)()
         img = app.engine.read()
         path = out / f"{name}.png"
-        pygame.image.save(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), str(path))
+        pygame.image.save(_closer(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), stage.at), str(path))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
-    done = [out / f"{n}.png" for n in NAMES]
+    done = [out / f"{n}.png" for n in names]
     if all(f.exists() for f in done):
-        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "arena.png")
-        print(f"sheet: {out / 'arena.png'}")
+        path = out / ("feel.png" if args.feel else "arena.png")
+        _sheet(pygame, [pygame.image.load(str(f)) for f in done], path)
+        print(f"sheet: {path}")
     return 0
 
 
@@ -80,6 +89,7 @@ class Stager:
         self.app, self.info, self.headless = app, info, headless
         self.g = None
         self.fps = None
+        self.at = None                                      # what the feel sheet looks closer at (0 to 1 across and down), and at how much of the picture
 
     def rate(self) -> str:
         return "" if self.fps is None else f"{self.fps:.0f} fps, "
@@ -313,6 +323,138 @@ class Stager:
         self.app.step(50, 1 / 30)
         self.app.toasts.items.clear()
         self.app.step(2)
+
+    # ------------------------------------------------------------------ the feel of it
+    def closer(self, x: float, y: float, much: float = 0.3) -> None:
+        """A last frame without the interface, and a closer look at a place of the game's field (or outside it)."""
+        view = self.g.view
+        view.show_hud = False
+        self.shown()
+        view.show_hud = True
+        (u, v), (w, h) = view.screen(x, y), view.ui_size
+        self.at = (u / w, v / h, much)
+
+    def visit(self, level: float, what: str, wait: float, pan: float = 0.6):
+        """Somebody is heard on one side of a quarter, and is there; who is about."""
+        self.begin(level, foes=[("s", 300, 640)])
+        self.g._far_t = 1e9                                 # (nobody else)
+        self.g.enemies.clear()
+        self.run(0.4)
+        self.g._tell("heard", what=what, pan=pan)
+        self.run(wait)
+        return self.g.view.life
+
+    def strip(self, metres: float, much: float) -> None:
+        """A closer look at the strip behind the net's far edge, so many metres from its middle."""
+        from arcadium.games.neon_arena import game as rules
+        from arcadium.games.neon_arena import life3d
+
+        self.closer(rules.ARENA.centerx + metres * 40, rules.ARENA.centery + (life3d.LANE - 0.3) * 40, much)
+
+    def turn(self) -> None:
+        """Hard over from right to left: it banks, and its flame is where the stick isn't."""
+        self.begin(4, foes=[("c", 1100, 600)], ship=(420, 430), aim=0.0)
+        self.run(0.5, 0.0, move=(1.0, 0.0))
+        self.run(0.12, 0.0, move=(0.15, -1.0))
+        self.closer(self.g.px - 40, self.g.py, 0.25)
+
+    def fire(self) -> None:
+        self.begin(9, foes=[("c", 1100, 600)], ship=(560, 430), aim=0.0)
+        self.run(0.4, 0.0)
+        while self.g.view.flight.flare < 0.03:
+            self.run(STEP, 0.0)
+        self.closer(self.g.px + 30, self.g.py, 0.2)
+
+    def rock(self) -> None:
+        """A tube that holds rocks under the shot."""
+        self.begin(14, foes=[("s", 760, 430)], ship=(560, 430), aim=0.0)
+        glass = self.g.view.glass
+        while not glass.hits:
+            self.run(STEP, 0.0)
+        self.run(0.05)
+        self.closer(self.g.enemies[0].x, self.g.enemies[0].y)
+
+    def broken(self) -> None:
+        """What is left of a fight lies on the ground for a while."""
+        self.begin(4, foes=[("c", 700, 380), ("c", 760, 460), ("w", 620, 470), ("s", 820, 380), ("n", 680, 300), ("c", 860, 460), ("w", 900, 420)], ship=(320, 560))
+        for e in list(self.g.enemies):
+            e.mini = True
+            self.g._kill_enemy(e)
+        self.g.geoms = self.g.geoms[::3]
+        self.run(1.1)
+        self.closer(750, 410, 0.36)
+
+    def letter(self) -> None:
+        """The next letter of the sign gets its current: two tries, and it burns."""
+        self.begin(4, foes=[("c", 1100, 600)], ship=(420, 520))
+        self.g.view.lit = [1.0, 1.0, 0.0, 0.0, 0.0]
+        self.run(0.15)
+        self.closer(640, 10, 0.4)
+
+    def sag(self) -> None:
+        """A bomb takes the current from everything else."""
+        self.begin(13, score=371950, gems=140, seed=13, aim=-0.6, foes=[("c", 420, 240), ("w", 1060, 200), ("s", 640, 200), ("n", 160, 400), ("c", 110, 150), ("w", 1180, 620)])
+        self.run(0.3)
+        self.g._bomb()
+        self.run(0.3)
+        self.shown()
+
+    def relays(self) -> None:
+        """The next quarter's work lamps come on one after another."""
+        self.begin(6, score=99400, gems=81, seed=6, ship=(600, 420), aim=0.2, foes=[("w", 300, 240), ("s", 420, 560), ("n", 260, 480), ("s", 1000, 220)])
+        view = self.g.view
+        view.here, view.lit = "motel", [1.0] * 5
+        while view.here == "motel":
+            self.run(STEP, 0.2)
+        self.run(0.62, 0.2)
+        self.shown()
+
+    def drip(self) -> None:
+        life = self.visit(3, "ne_drip", 0.05)
+        _t, x, z = life.drops[0]
+        self.run(0.6)
+        self.closer(640 + x * 40, 390 + z * 40)
+
+    def buzz(self) -> None:
+        self.visit(3, "ne_buzz", 0.95)
+        self.strip(8.3, 0.28)
+
+    def train(self) -> None:
+        self.visit(3, "ne_train", 2.3)
+        self.strip(9.5, 0.32)
+
+    def cat(self) -> None:
+        life = self.visit(8, "ne_cat", 4.0)
+        while life.cat["turned"] < 1.0:
+            self.run(0.1)
+        self.strip(life.cat["x"], 0.2)
+
+    def kitchen(self) -> None:
+        """Steam from under the kitchen, and a tin the wind has found."""
+        life = self.visit(8, "ne_steam", 0.7)
+        life.heard("ne_can", 0.6)
+        self.run(0.5)
+        self.strip(8.4, 0.25)
+
+    def ball(self) -> None:
+        self.visit(13, "ne_ball", 2.12)
+        self.strip(7.6, 0.25)
+
+    def coin(self) -> None:
+        life = self.visit(18, "ne_coin", 1.0)
+        self.strip(life.coins[0][1], 0.2)
+
+    def cards(self) -> None:
+        self.visit(18, "ne_cards", 1.0)
+        self.strip(8.6, 0.28)
+
+
+def _closer(shot, at):
+    if at is None:
+        return shot
+    w, h = shot.get_size()
+    cw, ch = round(w * at[2]), round(h * at[2])
+    return shot.subsurface((max(0, min(w - cw, round(at[0] * w - cw / 2))), max(0, min(h - ch, round(at[1] * h - ch / 2))), cw, ch))
 
 
 def _sheet(pygame, shots, path, cols: int = 3) -> None:

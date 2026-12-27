@@ -450,7 +450,9 @@ BEDS = {            # loops that are recordings: (file, low cut, high cut, how m
 MIXES = {           # and loops mixed from finished ones: (((loop, low cut, high cut, how loud), ...), how much of the synthesized loop)
     "tb_air_meadow": ((("mt_stream", 200, 7000, 1.0), ("mt_air_meadow", 1500, 0, 0.5)), 0.35),
     "tb_air_dusk": ((("mt_air_dusk", 60, 3000, 1.0), ("mt_air_lantern", 1500, 8000, 0.45)), 0.5),
-    "tb_air_frost": ((("dr_breeze", 90, 0, 1.0),), 0.6), "tb_air_neon": ((("lm_air_cisterns", 90, 4000, 1.0),), 1.3)}
+    "tb_air_frost": ((("dr_breeze", 90, 0, 1.0),), 0.6), "tb_air_neon": ((("lm_air_cisterns", 90, 4000, 1.0),), 1.3),
+    "ne_air_motel": ((("mt_stream", 500, 7000, 0.5), ("nh_rain", 900, 6000, 0.3)), 1.2), "ne_air_diner": ((("sk_air_rooftops", 90, 4000, 0.6),), 1.3),
+    "ne_air_lucky": ((("dr_breeze", 90, 0, 0.8),), 1.0)}
 
 
 def finished(name: str) -> np.ndarray:
@@ -475,7 +477,7 @@ def bed(name: str, old: np.ndarray) -> tuple:
 
 def beds(only=()) -> dict:
     made = {}
-    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner", "block_roll"):
+    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner", "block_roll", "neon_arena"):
         made.update(importlib.import_module(f"arcadium.games.{g}.sound").loops())
     made["nh_rain"] = importlib.import_module("arcadium.games.neon_highway.sound").rain
     missing = {*BEDS, *MIXES} - set(made)

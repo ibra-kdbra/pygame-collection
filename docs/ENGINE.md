@@ -519,6 +519,12 @@ Progress is recorded below as each phase lands.
   - New in the engine: `textures.bleed_alpha` only works on the edges it fills in, about six times as fast on a large picture, with the same result. All remade games load their cut-out pictures faster.
 
   Tests: `tests/test_neon_arena_3d.py`, `tests/test_engine_2d.py`. Screenshots of the yards and moments: `python tools/neon_arena_shots.py`.
+- **Neon Arena, phase 3 (Feel)** ([remakes/neon-arena.md](remakes/neon-arena.md#phase-3-feel)):
+  - **Sound, in both windows** (`games/neon_arena/sound.py`): an air for each of the four yards, tubes that hum louder the nearer they are, and a voice for each kind of glass. `NeonArena.hear` plays a sound from where it happens in the picture, `NeonArena.feel` shakes the gamepad and never lets a small moment cut a big one short. Most sounds have a recording, mixed from finished ones by `tools/audio/more_effects.py`.
+  - **Motion in the engine window** (`motion3d.py`): `Flight` is the ship's weight, `Glass` what hits do to the tubes, and `Current` the yard's wiring (letters that strike, lamps that come on one after another, lights that sag). None of it touches the rules.
+  - **The yards are alive** (`life3d.py`): whoever is heard is also seen, in the strip behind the net.
+
+  Tests: `tests/test_neon_arena_feel.py`, `tests/test_neon_arena_3d.py`. Screenshots of the moments: `python tools/neon_arena_shots.py --feel`.
 
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.

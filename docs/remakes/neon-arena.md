@@ -1,8 +1,8 @@
 # Neon Arena remake
 
-**Phase 1 (Direction) is approved, and [phase 2 (Rebuild)](#phase-2-rebuild) is ready for
-review.** This is the tenth remake on the Arcadium engine
-and the first of a game that was flat until now. The nine 3D games came before it:
+**Phases 1 (Direction) and [2 (Rebuild)](#phase-2-rebuild) are approved, and
+[phase 3 (Feel)](#phase-3-feel) is ready for review.** This is the tenth remake on the Arcadium
+engine and the first of a game that was flat until now. The nine 3D games came before it:
 [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
 [Lantern Maze](lantern-maze.md), [Marble Garden](marble-garden.md),
@@ -298,9 +298,125 @@ New tests, in `tests/test_neon_arena_3d.py`:
 
 ### Left for later phases
 
-- **Feel:** the sound of neon and of the yard, how the ship and its shots feel, rumble, and how
-  the lights go out and come on.
+- **Feel:** done since, see [below](#phase-3-feel).
 - **Interface:** the final design and motion of the HUD, the start and end panels, and the
   launcher cover.
 - **Playtest:** how hard the waves and Survival are, and whether two fresh bombs after every
   lost ship are fair.
+
+## Phase 3: Feel
+
+![Fifteen moments: the ship turns hard and its flame points the other way, a shot leaves its nose, a splitter rocks under a hit, broken glass on the ground, a letter of the sign strikes, a smart bomb dims the yard, the next yard's lamps come on, a drop in a puddle, a dead letter that tries once more, the light of a train, a cat, steam and a tin, a ball in the pins, a coin, and a hand of cards. Most of them are seen from closer](media/neon-arena-feel.jpg)
+
+### Sound
+
+Both windows get the new sound. Its recipes are in `games/neon_arena/sound.py`, tuned to C minor,
+the key of the game's music. Most of them are played as recordings, put together by
+`tools/audio` from the recordings the other games already use.
+
+- **Four yards, four airs.** Each one hums, because the whole yard hangs on one old
+  transformer:
+
+  | Yard | All the time | Now and then |
+  |---|---|---|
+  | The Motel | Gutters that still run, a car a street away | A drop, a dead letter that buzzes, a train |
+  | The Diner | An extractor fan with a loose cover | Steam, a tin rolling, a cat |
+  | The Lanes | The machine that sets up the pins, still plugged in | A ball and ten pins, a drop, a buzz |
+  | Lucky | Wind in loose sheet steel, slot machines | A coin, cards in the wind, a buzz |
+
+- **You hear what is after you.** The more tubes are near your ship and the nearer they are, the
+  louder they hum, and from their side. A gravity well has a note that keeps falling and never
+  gets anywhere.
+- **Tubes** strike before they catch, so you hear an enemy coming about a second before it can
+  hurt you, from where it will be. Each kind has its own pitch when its glass breaks.
+- **Shots** are heard up to twelve times a second. They are short and quiet, and no two in a row
+  need to be alike.
+- **Gems** climb a scale while you pick them up one after another.
+- **The sign:** its letters climb a scale of their own, and the fifth is followed by the whole
+  chord.
+
+### The ship
+
+`games/neon_arena/motion3d.py`. The rules still decide where everything is. What is added is
+only for the eye:
+
+- **It banks** into a turn, swings a little past, and comes back.
+- **Its flame** points away from where the stick pushes it, not from where it aims. It leaves a
+  short trail of embers.
+- **Every shot** flashes at the nose and knocks the ship back by up to 3.5 cm, where the ship is
+  about a metre long.
+
+### Glass and current
+
+- **A hit rocks** the tube it doesn't break. A splitter or a snake's head that holds just one
+  more hit flickers, and so does a gravity well for its last four. None of them ever goes dark.
+- **For a moment the gas keeps the shape** of a tube that has just gone.
+- **Broken glass stays** on the ground for up to five and a half seconds and is dimmer there, so
+  that nobody takes it for a gem.
+- **A letter tries twice** before it burns, and sparks fly off it.
+- **A smart bomb takes the current** from the sign, the lamps and the frame for 0.6 seconds, and
+  a lost ship for almost a second. Enemies, shots and your ship keep their light.
+- **Between two yards** a switch falls and the lights go. When it is thrown again, the work
+  lamps come on one after another from left to right, and the frame last. You hear a relay for
+  each of them.
+
+### The yards are alive
+
+`games/neon_arena/life3d.py`. Whoever you hear, you also see, on the side you hear them from:
+
+- a drop sends rings through a puddle, and a dead letter of an old sign flickers;
+- only the light of the train's windows gets into the yard, and sweeps over the ground;
+- steam comes up from under the kitchen, and a tin rolls and stays where it stops;
+- a cat walks along behind the net, stops and looks at you. It runs when something big breaks;
+- a ball rolls into ten pins, and a few seconds later somebody sets them up again;
+- a coin spins until it lies flat, and the wind takes somebody's cards.
+
+Nobody is ever in the way. A drop's rings lie faintly on the ground under the net, and everybody
+else keeps to the strip behind its far edge. Moths fly round the two lamps beside the sign, and
+in The Motel and The Lanes the last of the rain still falls. The Particles setting thins out
+moths, rain, steam and cards.
+
+### Reduced motion
+
+Nothing flickers, rocks or recoils. Letters and lamps simply fade in and out, the lights don't
+dim for a bomb, and nobody comes by. All the sounds stay.
+
+### Gamepad rumble
+
+- **Small:** a tick for a higher multiplier, a tap for an empty bomb.
+- **Middle:** a splitter, a snake's head, a letter of the sign, a new ship or bomb, and the
+  switch between two yards.
+- **Big:** a gravity well breaking, a smart bomb, and a lost ship, which is the longest.
+- **All the time:** a soft pull while you are close to a gravity well.
+
+A small one never cuts a bigger one short. Shots don't shake the gamepad: twelve a second would
+drown out everything else.
+
+### Fairness
+
+No rule or number changed. The same made-up hand played three games of Survival and two of Waves,
+four minutes each, on the version approved last time and on this one. Both gave the same score,
+the same enemies in the same places, and the same chance to come. Sounds that vary now draw from
+a chance of their own.
+
+### Performance
+
+- **CPU work,** with 70 enemies on the development machine: the game takes 5.4 ms a frame, the
+  enemies' models 2.0 and the HUD 0.9, the same as before.
+- **The whole picture** took about 1 ms longer than before (28.9 ms against 27.7). The
+  development machine draws it without a graphics card, so only the difference means anything.
+- **Drawing:** 71 to 79 draws with 70 enemies, and at most 94 while a smart bomb goes off.
+- **Loops of sound:** the yard's air, the ship's flame, the enemies' hum and the well's pull, so four at
+  most, and five while one yard gives way to the next.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The sounds are tested for seams,
+  level and clean ends, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Comfort:** whether flicker, recoil and dimming feel right over a long game needs a person.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/neon_arena_shots.py --feel` stages the
+moments above and saves the sheet at the top of this section. The tests are in
+`tests/test_neon_arena_feel.py`.

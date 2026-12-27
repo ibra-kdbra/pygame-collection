@@ -150,6 +150,9 @@ FRAME_LAMPS = np.array([(px, 0.06, sz * (D / 2 + BEAM)) for sz in (-1, 1) for px
 
 
 LAMPS = ((-9.0, 2.6, -11.0), (9.2, 2.6, -10.9), (-19.4, 2.4, -2.4), (19.4, 2.4, -1.4))          # old work lamps over the scrap
+# where what is left of other signs lies: the first two can be seen in any window, and none is where the readouts are, in the two far corners
+SPOTS = ((-8.2, -10.0), (8.3, -9.9), (-10.0, -12.6), (10.4, -12.4), (-18.6, -5.4), (18.6, -4.4), (-19.4, 1.4), (19.2, 2.6), (-20.4, -9.6), (20.6, -9.0),
+         (-13.5, 10.8), (6.5, 10.7), (14.0, 10.9))
 
 
 class Stock:
@@ -212,10 +215,7 @@ class Yard:
         # what is left of other signs
         rng = np.random.default_rng(look.seed)
         self.scrap = []
-        # (none where the readouts are, in the two far corners)
-        spots = [(-8.2, -10.0), (8.3, -9.9), (-10.0, -12.6), (10.4, -12.4), (-18.6, -5.4), (18.6, -4.4), (-19.4, 1.4), (19.2, 2.6), (-20.4, -9.6), (20.6, -9.0),
-                 (-13.5, 10.8), (6.5, 10.7), (14.0, 10.9)]
-        for (x, z), ch in zip(spots, look.scrap, strict=False):
+        for (x, z), ch in zip(SPOTS, look.scrap, strict=False):
             m = lean(x + rng.uniform(-0.4, 0.4), FLOOR + 0.22, z + 0.8, rng.uniform(-0.7, 0.7), math.radians(rng.uniform(78, 88)), rng.uniform(-0.3, 0.3)) @ m3.scale(rng.uniform(1.1, 1.7))
             self.scrap.append((m, [mesh.Mesh(ctx, p) for p in letter(ch)[:3]]))
         self.made = [*paint.values(), self.bars, *(p for _, parts in [*self.letters, *self.scrap] for p in parts)]
@@ -226,29 +226,33 @@ class Yard:
         if self.own:
             self.stock.release()
 
-    def lamps(self, lit, power: float = 1.0) -> list:
+    def lamps(self, lit, power: float = 1.0, feeds=None) -> list:
         """The sign's own light on its boards, and the yard's work lamps. ``lit``: how bright each letter is, 0 to 1, and
-        ``power`` how much of its current the yard has."""
+        ``power`` how much of its current the yard has. ``feeds``: that of each work lamp, and of the frame (last)."""
         sign = [PointLight(tuple(at @ (0.0, TALL * 0.5, 0.95, 1.0))[:3], self.look.tubes[0], 2.6 * k * power, 4.2, soft=0.5)
                 for (at, _), k in zip(self.letters, lit, strict=True) if k * power > 0.01]
-        return sign + [PointLight(at, self.look.lamp, 16.0 * power, 9.0, soft=1.6, seen=True) for at in LAMPS if power > 0.01]
+        return sign + [PointLight(at, self.look.lamp, 16.0 * k, 9.0, soft=1.6, seen=True) for at, k in zip(LAMPS, feeds or [power] * 4, strict=False) if k > 0.01]
 
-    def shine(self, ground, lit, pulse: float = 0.0, power: float = 1.0) -> None:
-        """What the frame and the sign throw on the floor."""
-        ground.add(FRAME_LAMPS, lin(self.look.rail, (0.55 + 1.6 * pulse) * power), 4.0)
-        ground.add([(x, FLOOR + 1.2, z) for x, _y, z in LAMPS], lin(self.look.lamp, 1.6 * power), 6.5)
+    def shine(self, ground, lit, pulse: float = 0.0, power: float = 1.0, feeds=None, bad=(-1, 0.0)) -> None:
+        """What the frame and the sign throw on the floor. ``bad``: a piece of scrap that has current, and how much."""
+        feeds = feeds or [power] * 5
+        ground.add(FRAME_LAMPS, lin(self.look.rail, (0.55 + 1.6 * pulse) * feeds[4]), 4.0)
+        ground.add([(x, FLOOR + 1.2, z) for x, _y, z in LAMPS], lin(self.look.lamp, 1.6)[None] * np.array(feeds[:4], F32)[:, None], 6.5)
+        if bad[1] > 0.0:
+            ground.add([(self.scrap[bad[0]][0] @ (0.0, TALL * 0.5, 0.3, 1.0))[:3]], lin(self.look.tubes[1], 3.0 * bad[1]), 5.0)
         main, edge = (lin(c, 1.0) for c in self.look.tubes)
         for (at, _), k in zip(self.letters, lit, strict=True):
             ground.add([(at @ (0.0, TALL * 0.5, 0.2, 1.0))[:3]], (main * 5.0 + edge * 1.6) * k * power, 9.0)
 
-    def draw(self, r, lit, pulse: float = 0.0, power: float = 1.0) -> None:
+    def draw(self, r, lit, pulse: float = 0.0, power: float = 1.0, feeds=None, bad=(-1, 0.0)) -> None:
         s = self.stock
         r.draw(s.floor, self.asphalt, m3.translate(0, FLOOR, MIDDLE))
         r.draw(s.face, self.paint, m3.translate(0, FLOOR + 0.004, 0))
         r.draw(s.floor, s.water, m3.translate(0, FLOOR + 0.008, MIDDLE))
         r.draw(s.frame, s.steel)
-        glow = (0.5 + 1.8 * pulse) * power
-        r.draw(s.rail, self.gas, tint=(*(hot(self.look.rail, glow) + DEAD * (1 - power)), 1.0))
+        rail = power if feeds is None else feeds[4]
+        glow = (0.5 + 1.8 * pulse) * rail
+        r.draw(s.rail, self.gas, tint=(*(hot(self.look.rail, glow) + DEAD * (1 - rail)), 1.0))
         r.draw(s.rail_skin, self.skin, tint=(*tinted(self.look.rail, glow), 1.0))
         r.draw(self.bars, s.steel)
         for (at, (board, gas, skin, g2, s2)), k in zip(self.letters, lit, strict=True):
@@ -256,7 +260,8 @@ class Yard:
             for part, cover, colour, strong in ((gas, skin, self.look.tubes[0], 1.0), (g2, s2, self.look.tubes[1], 0.7)):
                 r.draw(part, self.gas, at, tint=(*(hot(colour, strong * k * power) + DEAD), 1.0))
                 r.draw(cover, self.skin, at, tint=(*(tinted(colour, strong * k * power) + 0.02), 1.0))
-        for at, (board, gas, skin) in self.scrap:
+        for i, (at, (board, gas, skin)) in enumerate(self.scrap):
+            k = 0.35 * bad[1] if i == bad[0] else 0.0
             r.draw(board, s.dead, at)
-            r.draw(gas, self.gas, at, tint=(*DEAD, 1.0))
-            r.draw(skin, self.skin, at, tint=(0.02, 0.02, 0.024, 1.0))
+            r.draw(gas, self.gas, at, tint=(*(hot(self.look.tubes[1], k) + DEAD), 1.0))
+            r.draw(skin, self.skin, at, tint=(*(tinted(self.look.tubes[1], k) + (0.02, 0.02, 0.024)), 1.0))
