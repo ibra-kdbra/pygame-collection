@@ -47,8 +47,8 @@ class Site:
 
     def __init__(self, place: art3d.Kit, i: int):
         self.place, self.index, self.level = place, i, LEVELS[i]
-        self.board = art3d.Board(self.level, i)
-        self.lake = art3d.Lake(place, self.level, i)
+        self.board = art3d.Board(self.level, self.level.lake)
+        self.lake = art3d.Lake(place, self.level, self.level.lake)
         art3d.framing(self.level)                       # (it remembers)
         b = self.board
         start = tp.place(self.level, self.level.start)
@@ -311,6 +311,11 @@ class TempleView:
         if kind == "start":
             self._mend()
             self._fresh()
+        elif kind == "back":                            # it fell, and is where it was
+            self._mend()
+            if self.past:
+                self.lie = self.past.pop()
+            self.tip, self.rewind = None, {}
         elif kind == "roll":
             self.past.append(list(self.lie))
         elif kind == "landed":
@@ -405,7 +410,7 @@ class TempleView:
         return not self.calm and (self.shown != self.game.idx or self.risen < 0.1)
 
     def _mend(self) -> None:
-        """A level starts again: what broke or gave way comes back up from where it is."""
+        """After a fall: what broke or gave way comes back up from where it is."""
         g = self.game
         if g.screen == "play" and self.tip is not None and self.shown == g.idx:
             self.lost = {c: d for c, d in self._loose().items() if d > 0}
@@ -563,8 +568,9 @@ class TempleView:
         self.rise = want if self.calm else self.rise + np.clip(want - self.rise, -dt / MEND, dt / MEND)
         self.lost = {c: d - dt * DEEP / MEND for c, d in self.lost.items() if d > dt * DEEP / MEND and not self.calm}
         self.pulses = {k: t + dt for k, t in self.pulses.items() if t + dt < PULSE}
-        down = g.phase in ("idle", "win") or (g.phase in ("intro", "drop") and g._dropped)
-        on = rules.cells(g.state) if down and not (g.phase == "win" and g.win_t > 0.1) else ()
+        on = rules.cells(g.state) if g.phase in ("idle", "intro", "drop") or (g.phase == "win" and g.win_t <= 0.1) else ()
+        if g.phase in ("intro", "drop") and not g._dropped:
+            on = [c for c in on if c not in g.landing()]
         self._settle(site, dt, on)
         bodies, loose = self.bodies(), self._loose()
         low = self.lows(site, loose)

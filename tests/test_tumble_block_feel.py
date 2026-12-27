@@ -172,7 +172,11 @@ def test_a_move_that_is_not_possible_one_that_is_taken_back_and_a_hint(app, monk
     ears.clear()
     g._show_hint()
     _pass(g, 0.2)
-    assert ears.names == ["tb_hint"] and not ears.rumbles
+    assert ears.names == ["tb_hint", "tb_ring"] and not ears.rumbles, "and the third star goes"
+    ears.clear()
+    g._show_hint()
+    _pass(g, 0.2)
+    assert ears.names == ["tb_hint"], "that is all it costs"
 
 
 def test_the_way_home(app, monkeypatch):
@@ -395,7 +399,7 @@ def shores():
     kits = {key: art3d.Kit(shared, key) for key in sound.PLACES}
     art3d.lk.dress = DRESS
     try:
-        return {key: view3d.Site(kits[key], world * 6 + 2) for world, key in enumerate(sound.PLACES)}
+        return {key: view3d.Site(kits[key], i) for i, key in zip((2, 11, 14, 21), sound.PLACES, strict=True)}
     finally:
         art3d.lk.dress = bare
 

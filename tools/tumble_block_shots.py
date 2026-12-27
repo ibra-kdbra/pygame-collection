@@ -126,14 +126,14 @@ class Stager:
     # ------------------------------------------------------------------ helpers
     def begin(self, cleared: int = 7) -> None:
         """A game with the first ``cleared`` levels done."""
-        from arcadium.games.block_roll.levels import PARS
+        from arcadium.games.block_roll.levels import ORDER, PARS
 
         self.fps = None
         over = (0, 0, 1, 0, 3, 0, 2, 0, 0, 6, 1, 0, 2, 0, 0, 4, 0, 0, 1, 0, 7, 0, 0)           # moves more than the fewest
         data = self.app.storage.game_data("block_roll")
         data.clear()
         data["levels"] = {str(i): {"moves": PARS[i] + over[i], "stars": 3 if not over[i] else 2 if over[i] <= max(2, PARS[i] // 2) else 1} for i in range(cleared)}
-        data["last"] = min(cleared, 23)
+        data["last"], data["order"] = min(cleared, 23), ORDER
         self.app.launch(self.info)
         self.g = self.app.current_game
         self.g.input.last_device = "keyboard"
@@ -293,16 +293,16 @@ class Stager:
 
     def plate(self) -> None:
         """A round plate, and its bridge on the way up."""
-        self._to_plate(7, 0.42)
+        self._to_plate(9, 0.42)
 
     def turned(self) -> None:
-        self.open(10, moves=4)
+        self.open(8, moves=4)
         self.g._rotate(1)
         self.run(1.4)
         self.shown()
 
     def square(self) -> None:
-        self._to_plate(12, 0.36)
+        self._to_plate(17, 0.36)
 
     def hint(self) -> None:
         self.open(14, moves=5)
@@ -324,7 +324,7 @@ class Stager:
 
     def cubes(self) -> None:
         """Two cubes to steer, one at a time, with a finger."""
-        g_path = self.open(20)
+        g_path = self.open(21)
         g = self.g
         for n, (cube, d) in enumerate(g_path):
             if g.state[0] == 1 and n >= 8:
@@ -350,7 +350,7 @@ class Stager:
         self.shown()
 
     def home(self) -> None:
-        g_path = self.open(8, moves=8)
+        g_path = self.open(11, moves=8)
         self.move(*g_path[0])
         self.until(lambda: self.g.phase == "win")
         self.run(0.34)
@@ -374,7 +374,7 @@ class Stager:
     # ------------------------------------------------------------------ the interface
     def ui_name(self) -> None:
         """A new level comes up out of its lake, and its name with it."""
-        self.open(9, late=0.0)
+        self.open(7, late=0.0)
         self.run(0.75)
         self.shown()
 
@@ -428,11 +428,11 @@ class Stager:
         self.shown()
 
     def ui_award(self) -> None:
-        self.finish(8)
+        self.finish(11)
 
     def ui_closer(self) -> None:
         """Home with moves to spare for one star less, on a gamepad."""
-        self.finish(13, self.there_and_back(13))
+        self.finish(16, self.there_and_back(16))
 
     def there_and_back(self, i: int) -> tuple:
         """Two moves that lead nowhere."""
@@ -452,9 +452,11 @@ class Stager:
 
     def ui_opened(self) -> None:
         """Back to the levels: three new stars, and the next level's lock comes off."""
+        from arcadium.games.block_roll.levels import PARS
+
         self.begin(cleared=10)
         g = self.g
-        g._prog()["10"] = {"moves": 10, "stars": 3}
+        g._prog()["10"] = {"moves": PARS[10], "stars": 3}
         g._to_select()
         g.sel = 10
         self.run(1.62)
@@ -524,7 +526,7 @@ class Stager:
 
     def bridge(self) -> None:
         """Water runs off the pillars of a bridge on its way up."""
-        self._to_plate(7, 0.3)
+        self._to_plate(9, 0.3)
 
     def clay(self) -> None:
         self.open(6)
@@ -540,7 +542,7 @@ class Stager:
         self.shown()
 
     def ice(self) -> None:
-        self.open(13)
+        self.open(16)
         self._to_ruin("void", in_sight=True)
         self.until(lambda: self.g.fall["wet"], 2.0)
         self.run(0.12)
@@ -574,7 +576,7 @@ class Stager:
         self.closer(float(at[0] + way[0] * far), -3.4, float(at[1] + way[1] * far), 0.36)
 
     def frog(self) -> None:
-        life = self.visit(8, "tb_frog", 0.7)
+        life = self.visit(11, "tb_frog", 0.7)
         (x, z), *_ = life.leaps[0]
         self.closer(float(x), -4.2, float(z), 0.27)
 
@@ -588,7 +590,7 @@ class Stager:
 
     def hum(self) -> None:
         """A crystal answers, and a shoal of lights comes by."""
-        life = self.visit(20, "tb_shoal", 1.2)
+        life = self.visit(21, "tb_shoal", 1.2)
         life.heard("tb_hum", 0.5)
         self.run(0.4)
         _age, x, z = life.glows[-1]

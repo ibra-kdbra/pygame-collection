@@ -29,12 +29,13 @@ _BRIDGE = "123"
 class Level:
     """A parsed level: ``tiles`` maps (x, z) -> (kind, group)."""
 
-    def __init__(self, name, grid, world=0, open_groups=(), note=""):
+    def __init__(self, name, grid, world=0, open_groups=(), note="", lake=0):
         rows = textwrap.dedent(grid).strip("\n").split("\n")
         width = max(len(r) for r in rows)
         self.name = name
         self.world = world
         self.note = note
+        self.lake = lake                    # what its surroundings are made from: they stay with it wherever it comes
         self.height = len(rows)
         self.width = width
         self.tiles: dict[tuple[int, int], tuple[int, int]] = {}

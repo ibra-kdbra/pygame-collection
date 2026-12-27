@@ -81,11 +81,11 @@ def _button(g, *buttons):
 
 # ---------------------------------------------------------------- numbers
 def test_goals_are_what_the_stars_are_for():
-    assert tb.goals(0) == ("Get home", "4 moves", "2 moves") and tb.count(1, "move") == "1 move" and tb.count(0, "star") == "0 stars"
+    assert tb.goals(0) == ("Get home", "4 moves", "2 moves, no hint") and tb.count(1, "move") == "1 move" and tb.count(0, "star") == "0 stars"
     for i, par in enumerate(PARS):
         two = tb.two_stars(par)
         assert [tb.stars_for(n, par) for n in (par, par + 1, two, two + 1)] == [3, 2, 2, 1], LEVELS[i].name
-        assert tb.goals(i)[1:] == (f"{two} moves", f"{par} moves")
+        assert tb.goals(i)[1:] == (f"{two} moves", f"{par} moves, no hint")
     assert [tb.lasting(s) for s in (7.9, 60, 125)] == ["7 s", "1:00", "2:05"]
 
 
@@ -113,7 +113,9 @@ ENDINGS = [                                             # moves wasted, undos, h
     ((0, 0, 0, 0, 3), "Flawless", "3 moves fewer than ever before. There is no shorter way.", 3),
     ((0, 1, 0, 0, None), "Every star", "There is no shorter way.", 3),
     ((0, 0, 0, 1, 1), "Every star", "1 move fewer than ever before. There is no shorter way.", 3),
-    ((0, 0, 2, 0, None), "Every star", "Found with 2 hints. Can you do it without?", 3),
+    ((0, 0, 2, 0, None), "Well rolled", "The shortest way, with 2 hints. The third star is for finding it without.", 2),
+    ((2, 0, 1, 0, None), "Well rolled", "2 moves fewer and no hint for the third star. You left the shortest way at move 2.", 2),
+    ((4, 0, 1, 0, None), "Home at last", "1 move fewer for the second star. You left the shortest way at move 2.", 1),
     ((2, 0, 0, 0, None), "Well rolled", "2 moves fewer for the third star. You left the shortest way at move 2.", 2),
     ((4, 0, 0, 0, 0), "Home at last", "1 move fewer for the second star. You left the shortest way at move 2.", 1),
 ]
@@ -257,6 +259,17 @@ def test_what_is_new_is_pointed_at_until_the_level_is_cleared(engine, monkeypatc
             at, (lx, ly) = g.view.screen(*g.view.hud._spot(what)), words[line]
             assert 40 < math.dist(at, (lx, ly)) < 420, "beside what it is about"
             assert 0 < lx < g.view.ui_size[0] and 150 < ly < 1080 - 140, line
+        for turn in range(4):                               # from any side, no label lies on what another one is about, on the block or on the goal
+            g.cam_k, g.cam_yaw = turn, turn * math.pi / 2 + tb.YAW_OFF
+            engine.step(1)
+            seats = g.view.hud._seats(calls, *g.view.ui_size, 104)
+            about = [at for _words, at, _mid, _tail in seats] + [g.view.screen(*g.view.spot(g.level.start, 1.0)), g.view.screen(*g.view.spot(g.level.goal, 0.0))]
+            assert len(seats) == len(calls)
+            for words_, _at, (lx, ly), _tail in seats:
+                half = hud3d.wide(words_, 25) / 2 + 26
+                assert not any(abs(x - lx) < half + 8 and abs(y - ly) < 35 for x, y in about), (line, turn)
+        g.cam_k, g.cam_yaw = 0, tb.YAW_OFF
+        engine.step(1)
         d = _there(g.level)
         g.first_move = True
         _go(engine, g, None, d)
@@ -331,7 +344,7 @@ def test_a_hint_comes_when_it_helps_and_twice_at_most(engine, monkeypatch):
     assert shown == ["undo", "undo", None, None] and g.data["tips"]["undo"] == 2
     g.data["tips"] = {}
     hud.tips_done.clear()
-    hud.tip_wait, hud.lost_star, g.falls = 0.0, False, 3
+    hud.tip_wait, hud.lost_star, g.tumbles = 0.0, False, 3
     engine.step(1, 1 / 60)
     assert hud.tip[0] == "hint" and "H shows the next move" in hud.tip[1]
     g._show_hint()
@@ -402,7 +415,7 @@ def test_the_stars_are_awarded_one_by_one(engine, monkeypatch):
     assert pitches == sorted(pitches) and len(set(pitches)) == 3, "each higher than the last"
     assert totals == ["0 of 72", "1 of 72", "2 of 72", "3 of 72"]
     words = said.now(engine)
-    assert {"Flawless", "There is no shorter way.", "Get home", "4 moves or fewer", "2 moves: the fewest", "First time", "3 of 72", "Next level", "Again", "Levels"} <= set(words)
+    assert {"Flawless", "There is no shorter way.", "Get home", "4 moves or fewer", "2 moves, no hint", "First time", "3 of 72", "Next level", "Again", "Levels"} <= set(words)
     assert "Not cleared yet" not in words and "moves" not in words, "the rest has made way"
     assert engine.top is g and g.over and g.toast_corner
 
@@ -580,7 +593,7 @@ def test_a_fall_says_why(app):
         _until(app, lambda: g.phase == "idle")
         _ruin(app, g, how)
         _until(app, lambda: g.toast_t > 0 and g.phase != "fall")
-        assert words in g.toast and g.falls == 1 and g.moves == 0
+        assert words in g.toast and g.falls == 1 and g.moves == len(g.undo)
 
 
 # ---------------------------------------------------------------- the launcher

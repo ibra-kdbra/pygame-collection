@@ -312,7 +312,7 @@ Findings not acted on yet, kept so they are not lost:
 - **Noughts & Crosses:** one fixed CPU strength; draws score nothing.
 - **Serpent:** speed plateaus after about 27 fruit; the Maze layouts are light.
 - **Patience:** free undo and hints; Draw 3 often falls back to an unverified deal.
-- **Tumble Block:** puzzles are small and the hint is free.
+- **Tumble Block:** puzzles are small and the hint is free. (Since the remake's [Playtest phase](remakes/tumble-block.md#phase-5-playtest) a hint costs the third star.)
 - **Sky Ace:** the first 20 s are harmless; two boss designs.
 - **Crate Courier:** most levels have three or four crates; there is no dead-position warning.
 - **Four Up:** no step between the standard and hard CPU; the score saturates at 3.

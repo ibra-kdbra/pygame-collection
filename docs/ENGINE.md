@@ -492,6 +492,15 @@ Progress is recorded below as each phase lands.
   - The launcher cover is the game's own picture (`python tools/tumble_block_shots.py --cover`).
 
   Tests: `tests/test_tumble_block_interface.py`, `tests/test_tumble_block_3d.py`. Screenshots of the moments: `python tools/tumble_block_shots.py --interface`.
+- **Tumble Block, phase 5 (Playtest)** ([remakes/tumble-block.md](remakes/tumble-block.md#phase-5-playtest)):
+  - **Measured:** `tools/tumble_block_playtest.py` (report in `remakes/tumble-block-playtest.md`) plays every level with three kinds of player who see only so far ahead: how hard each one is, whether they come in a good order, what a fall, an undo and a hint are worth, and how quick a hand the controls can follow. It checks itself against the game, roll by roll.
+  - **Changes in both windows:** a new order of levels in three of the four places; one step back after a fall; a hint for the third star; rolls that wait for each other, and faster ones while they do; a held key that stops at the edge; and clay in Fracture that has to be crossed.
+  - **Levels that move:** a save knows levels by their number. `levels.ORDER` says which order it was made in, and `levels.carried_over` moves what was won along, once. `Level.lake` keeps the surroundings of a level with it, wherever it comes.
+  - **For puzzles:** let `inp.pressed` act every time and `inp.nav` only where a repeat is harmless, and keep more than one input waiting while something is still moving.
+
+  Tests: `tests/test_tumble_block_playtest.py`. After changing a level, run the tool again, and take its picture again.
+
+  **Tumble Block is the ninth game fully remade on the engine, and the last of the 3D games.** Its 60 fps target still has to be confirmed on real GPUs.
 
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.

@@ -19,8 +19,8 @@ import pygame
 from ...engine.text import font_data
 from ...shell import kit
 from . import art3d, rules
-from . import temple3d as tp
-from .game import NLEVELS, STARS_AT, count, goals, two_stars
+from .game import FIRST, NLEVELS, STARS_AT, count, goals, two_stars
+from .rules import FRAGILE, HARD, SOFT, TELE
 
 MARGIN = 44.0
 GOLD, GOLD_HI, SPENT = (255, 210, 104), (255, 236, 184), (150, 150, 162)
@@ -41,8 +41,9 @@ NAMES = ("A", "B")
 WAYS_ON = {"next": ("Next level", "forward", 268.0), "again": ("Again", "restart", 196.0), "levels": ("Levels", "grid", 196.0)}
 
 # what is new on a level, said where it lies, until the level has been cleared once
-CALLS = {0: (("goal", "Stand the block up in here"),), 6: (("clay", "Cross cracked floors lying down"),), 7: (("round", "Touch a round plate"), ("bridge", "and its bridge comes up")),
-         12: (("square", "Square plates need the block standing up"),), 18: (("gate", "Stand here to part the block in two"),)}
+CALLS = {0: (("goal", "Stand the block up in here"),), FIRST[FRAGILE]: (("clay", "Cross cracked floors lying down"),),
+         FIRST[SOFT]: (("round", "Touch a round plate"), ("bridge", "and its bridge comes up")),
+         FIRST[HARD]: (("square", "Square plates need the block standing up"),), FIRST[TELE]: (("gate", "Stand here to part the block in two"),)}
 # and hints for when they matter, each shown twice at most, ever
 TIP_TIME, TIP_GAP, TIP_TIMES = 6.0, 2.0, 2
 
@@ -243,22 +244,23 @@ class Hud:
         g = self.game
         hand = {"touch": "Tap", "mouse": "Click"}.get(g.input.last_device)
         if hand:
-            undo, hint, turn = f"{hand} undo to take", f"{hand.lower()} the lamp", f"{hand} the arrows by the dial to look from another side"
+            undo, hint, turn = f"{hand} undo to take", f"{hand} the lamp to see", f"{hand} the arrows by the dial to look from another side"
         else:
             undo, hint, turn = f"{g.key('undo')} takes", f"{g.key('hint')} shows", f"{g.key('rot_l')} and {g.key('rot_r')} turn the view"
+        price = ", for the third star" if g.hint_costs() else ""
         return {"undo": f"{undo} a move back, and the star returns", "swap": g.how_to_swap(), "join": "Side by side the cubes join again: only the whole block gets home",
-                "hint": f"There is always a way home: {hint + ' to see' if hand else hint} the next move", "turn": turn}
+                "hint": f"There is always a way home: {hint} the next move{price}", "turn": turn}
 
     def _wants(self, tip: str) -> bool:
         g = self.game
         if tip == "undo":
-            return self.lost_star and bool(g.undo) and g._stars(g.idx) < 3
+            return self.lost_star and bool(g.undo) and g._stars(g.idx) < 3 and g.worth(0) > self.stars_left
         if tip == "swap":
             return g.state[0] == 1 and self.parted >= 6 and len(self.steered) == 1
         if tip == "join":
             return g.state[0] == 1 and self.parted >= 16 and len(self.steered) == 2
         if tip == "hint":
-            return not g.hints and (g.falls >= 3 or g.level_time > 90.0 or g.moves > 2 * two_stars(g.par))
+            return not g.hints and (g.tumbles >= 3 or g.level_time > 90.0 or g.moves > 2 * two_stars(g.par))
         return g.idx > 0 and g.moves >= 12 and not g.cam_k
 
     def _seen(self, tip: str, times: int | None = None) -> int:
@@ -598,8 +600,35 @@ class Hud:
         """The floor a label is about, the nearest to the block if there are more: a point in the engine's world."""
         lv = self.game.level
         kind = {"goal": rules.GOAL, "clay": rules.FRAGILE, "round": rules.SOFT, "square": rules.HARD, "gate": rules.TELE, "bridge": rules.BRIDGE}[what]
-        cell, (_kind, group) = min(((q, t) for q, t in lv.tiles.items() if t[0] == kind), key=lambda f: (math.dist(f[0], lv.start), f[0]))
-        return self.view.spot(cell, -tp.SUNK if what == "bridge" and not lv.start_mask >> group & 1 else 0.0)        # (it waits below)
+        cell = min((q for q, t in lv.tiles.items() if t[0] == kind), key=lambda q: (math.dist(q, lv.start), q))
+        return self.view.spot(cell, 0.0)                # (a bridge that waits below: where it comes up, as floors can hide it down there)
+
+    def _seats(self, calls, W: float, H: float, off: float) -> list:
+        """Where labels go: (what one says, the point it is about, its middle, where its line ends). They stand outwards, where the
+        lake is, unless one would lie over another, over the block, over the goal or over what any of them is about."""
+        lv, screen, out = self.game.level, self.view.screen, []
+        spots = [screen(*self._spot(what)) for what, _words in calls]
+        block = [screen(*self.view.spot(lv.start, y)) for y in (0.0, 2.0)]
+        goal = screen(*self.view.spot(lv.goal, 0.0))
+        if not calls or None in (*spots, *block, goal):
+            return out
+        (x0, y0), (_x, y1) = block
+        taken = [pygame.Rect(x - 48, y - 32, 96, 64) for x, y in (*spots, goal)] + [pygame.Rect(x0 - 46, y1 - 20, 92, y0 - y1 + 40)]
+        end = self._button("levels")[0] - BUTTON - 40 if self.narrow else W - 24                     # short of the buttons down the side
+        for (what, words), (x, y) in zip(calls, spots, strict=True):
+            half, outwards, best = (wide(words, 25) + 52) / 2, 1 if x >= W / 2 else -1, None
+            for up in (1, -1) if what == "bridge" else (-1, 1):
+                for side, far in ((outwards, 0.6), (-outwards, 0.6), (outwards, 1.2), (-outwards, 1.2)):
+                    lx = max(half + 24, min(end - half, x + side * (half * far + 80)))
+                    ly = max(176.0, min(H - 200.0, y + up * off))
+                    seat = pygame.Rect(lx - half, ly - 27, 2 * half, 54)
+                    over = len(seat.inflate(8, 8).collidelistall(taken))
+                    if best is None or over < best[0]:
+                        best = over, seat, (lx, ly), (max(lx - half + 30, min(lx + half - 30, x + side * 44)), ly - math.copysign(27, ly - y))
+            _over, seat, mid, tail = best
+            taken.append(seat)
+            out.append((words, (x, y), mid, tail))
+        return out
 
     def _calls(self, c, W: float, H: float, a: float) -> None:
         """What is new on this level, each with a line to where it lies."""
@@ -607,18 +636,7 @@ class Hud:
         a *= self.ready_a * ease((self._flown() - 0.9) / 0.1) * ease((self.view.risen - 1.0) / 0.3)
         if a <= 0.02 or g._stars(g.idx):
             return
-        for what, words in CALLS.get(g.idx, ()):
-            at = self.view.screen(*self._spot(what))
-            if at is None:
-                continue
-            x, y = at
-            side = 1 if x >= W / 2 else -1              # outwards, where the lake is
-            half = (wide(words, 25) + 52) / 2
-            up = 1 if what == "bridge" else -1
-            end = self._button("levels")[0] - BUTTON - 40 if self.narrow else W - 24                 # short of the buttons down the side
-            lx = max(half + 24, min(end - half, x + side * (half * 0.6 + 80)))
-            ly = y + up * (104 if self.view.calm else 96 + 8 * a)
-            ex, ey = max(lx - half + 30, min(lx + half - 30, x + side * 44)), ly - up * 27
+        for words, (x, y), (lx, ly), (ex, ey) in self._seats(CALLS.get(g.idx, ()), W, H, 104 if self.view.calm else 96 + 8 * a):
             c.line(x, y, ex, ey, 7, (*self.stone, int(170 * a)))
             c.line(x, y, ex, ey, 3, kit.alpha(GOLD_HI, a))
             c.circle(x, y, 8, kit.alpha(GOLD_HI, a))
@@ -727,7 +745,7 @@ class Hud:
                         turn, far = j * math.tau / 10 + 0.3, 44 + 70 * (1.0 - (1.0 - since / 0.6) ** 2)
                         c.circle(x + math.cos(turn) * far, sy + math.sin(turn) * far, 4 * (1.0 - since / 0.6) + 0.5, kit.alpha(GOLD_HI, a * (1.0 - since / 0.6)))
                 self.star(c, x, sy, 116 * k, kit.alpha(GOLD, a * min(1.0, since / 0.08)))
-            said = what if i == 0 else f"{what} or fewer" if i == 1 else f"{what}: the fewest"
+            said = f"{what} or fewer" if i == 1 else what
             c.text(said, x, y + 314, 21, kit.alpha(kit.TEXT if won else kit.DIM, a * ease((since + 0.1) / 0.2) if won else a), weight="semibold", align="center", anchor="middle")
 
     def _way_home(self, c, cx: float, y: float, room: float, t: float, a: float) -> None:
