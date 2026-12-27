@@ -625,6 +625,18 @@ the monitor's refresh rate. Report any game that does not.
   - **Every way in:** play with keyboard and mouse, with the arrow keys instead of the mouse, and with a gamepad or a touch screen if you have one. On a touch screen, both sticks and the bomb should work at the same time.
   - **Window shapes:** try a narrow and a very wide window. The whole field and the sign should always be in view, with ground all the way to the edges.
   - **Reduced motion:** the view should stay still, and nothing should flash white.
+- **D48** `python tools/neon_arena_shots.py --feel`: stages fifteen moments of how Neon Arena feels and saves a sheet (`feel.png`). Attach it. Then play Waves until you have seen at least two yards, and a few runs of Survival, with headphones, and say:
+  - **Shots:** you hear them all the time. Do they get on your nerves after ten minutes? Do they drown out anything that matters?
+  - **What is coming:** with your eyes on your ship, can you hear that something is about to appear, and on which side? Can you hear that a gravity well is near?
+  - **Each its own:** can you tell by ear whether a diamond, a pinwheel, a splitter or a snake has broken?
+  - **The ship:** does it feel light and quick, or does the banking make it look slow to answer? Does the flame help you see where you are going?
+  - **Flicker:** a tube with one hit left flickers. Did you notice, and did you ever lose sight of one?
+  - **The lights:** when a smart bomb dims the yard, and when the lights go out between two yards, do you always see what is after you?
+  - **Broken glass:** did you ever fly to a splinter because you took it for a gem?
+  - **Company:** when you hear the cat, the ball or the train, can you find them? Does anybody ever pull your eye from the fight?
+  - **The four airs:** which one sounds best, and which one worst? Did you hear a loop start again?
+  - **Rumble:** with a gamepad, a splitter, a gravity well, a smart bomb and a lost ship should each feel different. Does the soft pull near a well help or annoy?
+  - **Reduced motion:** nothing should flicker or rock, nobody should come by, and every sound should still be there.
 
 ### 4.6 Automated tests (U)
 

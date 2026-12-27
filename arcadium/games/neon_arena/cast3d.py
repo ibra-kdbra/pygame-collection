@@ -19,7 +19,7 @@ import numpy as np
 from ...engine import math3d as m3
 from ...engine import mesh, textures
 from ...engine.material import Material, srgb_to_linear
-from . import art
+from . import art, motion3d
 from .net3d import METRE, place
 
 F32 = np.float32
@@ -293,6 +293,7 @@ class Cast:
                              emissive_tex=textures.Later(ctx, sides, nearest=True, bleed=False))
         self.splinter = Material("splinter", base_color=(230, 240, 255), alpha=0.35, roughness=0.05, alpha_mode="blend", rim=(255, 255, 255), rim_strength=1.4,
                                  rim_power=1.2, double_sided=True, casts_shadow=False)
+        self.body, self.calm = None, False
         self.made = [*(m for parts in self.parts.values() for m in parts if m is not None), self.ball, self.bulb, self.gem, self.shard, self.bolt, self.lime.emissive_tex]
         self.begin()
 
@@ -302,17 +303,20 @@ class Cast:
 
     def begin(self) -> None:
         self.copies: dict[str, list] = {}
+        self.solid: dict[str, list] = {}             # and where there is steel under the glass
         self.lamps: list[tuple] = []
 
-    def add(self, key: str, matrices, colour, lit=1.0, flash: float = 0.0) -> None:
+    def add(self, key: str, matrices, colour, lit=1.0, flash: float = 0.0, steel: bool = True) -> None:
         """Copies of a shape with a gas of ``colour`` in it, ``lit`` (one or N) from 0, a dead grey tube, to 1 and more.
-        ``flash`` (0-1) turns it white: it was hit."""
+        ``flash`` (0-1) turns it white: it was hit. Without ``steel`` there is only its light."""
         n = len(matrices)
         lit = np.broadcast_to(np.asarray(lit, F32).reshape(-1, 1), (n, 1))
         white = np.full(3, 7.0, F32)
         core = (hot(colour) * (1 - flash) + white * flash)[None] * lit + DEAD
         skin = (tinted(colour) * (1 - flash) + white * 0.5 * flash)[None] * lit + 0.015
         self.copies.setdefault(key, []).append((matrices, core, skin))
+        if steel:
+            self.solid.setdefault(key, []).append(matrices)
 
     def balls(self, key: str, places, radius, light) -> None:
         """Bulbs: N places (metres), one radius and one light, or N."""
@@ -328,45 +332,60 @@ class Cast:
         self.lamps.append((np.asarray(places, F32).reshape(-1, 3), np.asarray(light, F32), reach))
 
     # ---------------------------------------------------------------- the game's state, as copies
-    def pose(self, game, t: float) -> None:
-        """Everything on the field as the rules have it now. Only reads ``game``."""
+    def pose(self, game, t: float, body=None, calm: bool = False) -> None:
+        """Everything on the field as the rules have it now. Only reads ``game``.
+
+        ``body``: what the view knows about how things move, (``motion3d.Flight``, ``motion3d.Glass``). ``calm``: nothing flickers."""
+        self.body, self.calm = body, calm
         self.begin()
         for e in game.enemies:
             if not e.dead:
                 getattr(self, "_pose_" + e.kind)(e, t)
         for sp in game.spawns:
             self._pose_spawn(sp, t)
+        if body is not None:
+            self._pose_ghosts(body[1].ghosts)
         self._pose_shots(game.bullets)
         self._pose_gems(game.geoms, t)
         if game.alive:
             self._pose_ship(game, t)
 
-    @staticmethod
-    def _grown(e) -> float:
-        return min(1.0, 0.35 + e.born * 2.0) if e.born < 0.33 else 1.0
+    def _held(self, e, t: float) -> tuple:
+        """How big a tube is, how a hit still tips it (forwards, sideways), and how well it burns."""
+        rock = (0.0, 0.0) if self.body is None or self.calm else self.body[1].rock(e)
+        return (min(1.0, 0.35 + e.born * 2.0) if self.calm else motion3d.swollen(e.born)), rock, (1.0 if self.calm else motion3d.dying(e, t))
+
+    def _pose_ghosts(self, ghosts) -> None:
+        """For a moment the gas keeps the shape of a tube that is gone."""
+        for key, gx, gy, angle, age in ghosts:
+            x, z = place(gx, gy)
+            k = age / motion3d.GLOW
+            for part in (key, "core") if key == "s" else (key,):
+                self.add(part, placed(x, RIDE, z, angle, 1.0 + (0.0 if self.calm else 0.45 * k)), GAS[key], POWER[key] * 0.9 * (1.0 - k) ** 2, 0.7 * (1.0 - k), steel=False)
 
     def _lamp(self, kind: str, x, z, k: float = 1.0, high: float = RIDE) -> None:
         self.shine([(x, high, z)], _SPILL[kind] * k, 3.7)
 
     def _pose_c(self, e, t) -> None:
         x, z = place(e.x, e.y)
-        self.add("c", placed(x, RIDE, z, e.ang, self._grown(e)), GAS["c"], POWER["c"], _hit(e))
+        self.add("c", placed(x, RIDE, z, e.ang, self._held(e, t)[0]), GAS["c"], POWER["c"], _hit(e))
         self._lamp("c", x, z)
 
     def _pose_w(self, e, t) -> None:
         x, z = place(e.x, e.y)
-        self.add("w", placed(x, RIDE, z, e.ang, self._grown(e), 0.10 * math.sin(t * 2.0 + e.a), 0.10 * math.cos(t * 2.3 + e.a)), GAS["w"], POWER["w"], _hit(e))
+        self.add("w", placed(x, RIDE, z, e.ang, self._held(e, t)[0], 0.10 * math.sin(t * 2.0 + e.a), 0.10 * math.cos(t * 2.3 + e.a)), GAS["w"], POWER["w"], _hit(e))
         self._lamp("w", x, z)
 
     def _pose_s(self, e, t) -> None:
         x, z = place(e.x, e.y)
-        size = self._grown(e) * (1.0 + 0.06 * math.sin(t * 8 + e.a))
+        size, (tip, roll), burns = self._held(e, t)
+        size *= 1.0 + 0.06 * math.sin(t * 8 + e.a)
         if e.mini:
             self.add("m", placed(x, RIDE, z, e.ang, size), GAS["m"], POWER["m"], _hit(e))
             self._lamp("m", x, z, 0.6)
             return
-        self.add("s", placed(x, RIDE, z, e.ang, size), GAS["s"], POWER["s"], _hit(e))
-        self.add("core", placed(x, RIDE, z, -e.ang * 1.5, size), GAS["s"], POWER["s"] * 0.7, _hit(e))
+        self.add("s", placed(x, RIDE, z, e.ang, size, tip, roll), GAS["s"], POWER["s"] * burns, _hit(e))
+        self.add("core", placed(x, RIDE, z, -e.ang * 1.5, size), GAS["s"], POWER["s"] * 0.7 * burns, _hit(e))
         # a bulb for every hit it still takes, and a dark one for every hit it has had
         self.balls("bulb", [(x + (i - 1) * 0.15, RIDE + 0.12, z) for i in range(3)], 0.042,
                    [np.full(3, 14.0) if i < e.hp else np.full(3, 0.02) for i in range(3)])
@@ -375,7 +394,8 @@ class Cast:
     def _pose_n(self, e, t) -> None:
         x, z = place(e.x, e.y)
         n = len(e.segs)
-        self.add("n", placed(x, RIDE, z, e.ang, self._grown(e)), GAS["n"], POWER["n"], _hit(e))
+        size, (tip, roll), burns = self._held(e, t)
+        self.add("n", placed(x, RIDE, z, e.ang, size, tip, roll), GAS["n"], POWER["n"] * burns, _hit(e))
         ca, sa = math.cos(e.ang), math.sin(e.ang)
         self.balls("bulb", [(x + ca * 0.14, RIDE + 0.07, z + sa * 0.14)], 0.085, np.full(3, 11.0))
         self.balls("bulb", [(x - ca * 0.10 - sa * (i - 1) * 0.12, RIDE + 0.06, z - sa * 0.10 + ca * (i - 1) * 0.12) for i in range(3)], 0.034,
@@ -394,9 +414,10 @@ class Cast:
         x, z = place(e.x, e.y)
         r = SIZE["h"]
         ending = e.life < 3.0
-        k = (0.25 if ending and int(t * 8) % 2 else 1.0)
+        _size, (tip, roll), burns = self._held(e, t)
+        k = burns * ((0.7 + 0.3 * math.cos(t * 4.0) if self.calm else 0.25 if int(t * 8) % 2 else 1.0) if ending else 1.0)
         self.balls("hole", [(x, RIDE - 0.30, z)], r * 0.90, (1, 1, 1))
-        self.add("h", placed(x, RIDE - 0.12, z), GAS["h"], POWER["h"] * k, _hit(e))
+        self.add("h", placed(x, RIDE - 0.12, z, 0.0, 1.0, tip * 0.4, roll * 0.4), GAS["h"], POWER["h"] * k, _hit(e))
         fade = min(1.0, e.life / 3.0)
         for far, turn, tip in ((1.42, 1.5, 0.20), (1.95, -2.5, -0.13)):
             self.add("arc", placed(x, RIDE - 0.16, z, t * turn, r * far, tip * math.sin(t * 1.3), tip * math.cos(t * 1.1)), GAS["h"], 0.5 * fade)
@@ -411,7 +432,10 @@ class Cast:
         kind, left, total = sp[2], sp[3], sp[4]
         x, z = place(sp[0], sp[1])
         k = 1.0 - left / total
-        catch = k * k if math.sin(t * 47.0 + sp[0]) + math.sin(t * 31.0 + sp[1]) > 0.9 - 1.8 * k else 0.0
+        age = total - left
+        catch = 0.6 * k * k if self.calm else k * k if math.sin(t * 47.0 + sp[0]) + math.sin(t * 31.0 + sp[1]) > 0.9 - 1.8 * k else 0.0
+        if not self.calm and (age < 0.04 or 0.10 < age < 0.15 or 0.19 < age < 0.25):
+            catch = 0.45                             # (the starter tries: it can be heard as well)
         self.add("arc", placed(x, 0.06, z, t * 5.0, (14 + 40 * (1 - k) ** 2) / METRE), GAS[kind], 0.3 + 0.6 * k)
         self.add(kind, placed(x, RIDE, z, sp[0], 0.5 + 0.5 * k), GAS[kind], catch * POWER[kind])
         self._lamp(kind, x, z, 0.35 * k + 0.6 * catch)
@@ -428,31 +452,52 @@ class Cast:
         self.shine(np.stack([x, np.full(len(b), RIDE), z], axis=1), lin(SHOT, 5.0), 3.0)
 
     def _pose_gems(self, geoms, t) -> None:
-        live = [g for g in geoms if g[4] >= 1.6 or int(t * 14) % 2]
+        live = [g for g in geoms if g[4] >= 1.6 or self.calm or int(t * 14) % 2]
         if not live:
             return
         g = np.array(live)
         x, z = place(g[:, 0], g[:, 1])
         beat = np.sin(t * 8 + g[:, 5])
-        m = placed(x, RIDE + 0.04 * beat, z, t * 3.0 + g[:, 5], 1.0 + 0.12 * beat)
+        size = (1.0 + 0.12 * beat) * (np.clip(g[:, 4] / 1.6, 0.0, 1.0) if self.calm else 1.0)
+        m = placed(x, RIDE + 0.04 * beat, z, t * 3.0 + g[:, 5], size)
         self.copies.setdefault("gem", []).append((m, np.broadcast_to(lin(GEM, 3.6), (len(g), 3)), None))
         self.shine(np.stack([x, np.full(len(g), RIDE), z], axis=1), lin(GEM, 2.2), 2.6)
 
     def _pose_ship(self, game, t) -> None:
         x, z = place(game.px, game.py)
         ca, sa = math.cos(game.aim), math.sin(game.aim)
-        # it leans into where it is going
-        ahead, across = (game.pvx * ca + game.pvy * sa) / 400.0, (-game.pvx * sa + game.pvy * ca) / 400.0
-        safe = game.invuln > 0 and int(t * 12) % 2 == 0
-        self.add("ship", placed(x, RIDE + 0.04, z, game.aim, 1.0, 0.22 * ahead, 0.42 * across), (70, 200, 255) if safe else SHIP, 0.9)
+        f = self.body[0] if self.body is not None else None
+        if f is None:                                # it leans into where it is going
+            tilt, roll = motion3d.NOD * (game.pvx * ca + game.pvy * sa) / 400.0, motion3d.BANK * (-game.pvx * sa + game.pvy * ca) / 400.0
+            push = (ca, sa) if game.moving else (0.0, 0.0)
+        else:
+            tilt, roll, push = f.tilt, f.roll, f.push
+            x, z = x - ca * f.back, z - sa * f.back
+        safe = game.invuln > 0 and (0.5 if self.calm else int(t * 12) % 2 == 0)
+        gas = tuple(c + (d - c) * safe for c, d in zip(SHIP, (70, 200, 255), strict=True))
+        self.add("ship", placed(x, RIDE + 0.04, z, game.aim, 1.0, tilt, roll), gas, 0.9)
         self.shine([(x, RIDE + 0.1, z)], lin(SHIP, 16.0), 5.0)
-        if game.moving:
-            f = 0.34 + 0.10 * math.sin(t * 40)
-            m = placed(x - ca * (0.19 + f * 0.5), RIDE + 0.02, z - sa * (0.19 + f * 0.5), game.aim)
-            m[:, :3, 0] *= f
-            m[:, :3, 1:3] *= 0.05
-            self.copies.setdefault("bolt", []).append((m, lin((255, 150, 60), 14.0)[None], None))
-            self.shine([(x - ca * 0.4, RIDE, z - sa * 0.4)], lin((255, 150, 60), 6.0), 3.0)
+        strong = min(1.0, math.hypot(*push))
+        if strong > 0.12:                            # its flame, away from where it is pushed
+            way = math.atan2(push[1], push[0])
+            cw, sw = math.cos(way), math.sin(way)
+            long = 0.12 + strong * (0.30 + (0.0 if self.calm else 0.07 * math.sin(t * 40) + 0.04 * math.sin(t * 67)))
+            self._bolt(x - cw * (0.20 + long * 0.5), z - sw * (0.20 + long * 0.5), way, long, 0.03 + 0.025 * strong, (255, 150, 60), 14.0)
+            self._bolt(x - cw * (0.20 + long * 0.25), z - sw * (0.20 + long * 0.25), way, long * 0.5, 0.03, (190, 220, 255), 18.0)
+            self.shine([(x - cw * 0.4, RIDE, z - sw * 0.4)], lin((255, 150, 60), 7.0 * strong), 3.0)
+        if f is not None and f.flare > 0.0:          # and the flash of a shot at its nose
+            k = f.flare / motion3d.FLARE
+            nx, nz = x + ca * 0.52, z + sa * 0.52
+            self._bolt(nx, nz, game.aim, 0.42, 0.13 * k, SHOT, 22.0 * k)
+            self._bolt(nx - ca * 0.03, nz - sa * 0.03, game.aim + math.pi / 2, 0.36, 0.06 * k, SHOT, 16.0 * k)
+            self.shine([(nx, RIDE, nz)], lin(SHOT, 14.0 * k), 3.4)
+
+    def _bolt(self, x: float, z: float, way: float, long: float, wide: float, colour, strong: float) -> None:
+        """One streak of light, lying along ``way``."""
+        m = placed(x, RIDE + 0.02, z, way)
+        m[:, :3, 0] *= long
+        m[:, :3, 1:3] *= wide
+        self.copies.setdefault("bolt", []).append((m, lin(colour, strong)[None], None))
 
     def draw(self, r, ground=None) -> None:
         """Hand this frame's copies to the renderer, and their light to the floor."""
@@ -476,8 +521,8 @@ class Cast:
                 tint = tint.copy()
                 tint[:, :3] = np.concatenate([q[2] for q in rows])
                 r.draw_instanced(skin, self.skin, m, tint)
-                if steel is not None:
-                    r.draw_instanced(steel, self.hull if key == "ship" else self.steel, m)
+                if steel is not None and key in self.solid:
+                    r.draw_instanced(steel, self.hull if key == "ship" else self.steel, np.concatenate(self.solid[key]))
         if ground is not None:
             for places, light, reach in self.lamps:
                 ground.add(places, light, reach)

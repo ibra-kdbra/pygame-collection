@@ -444,8 +444,8 @@ def test_the_game_waits_until_there_is_a_yard(engine, monkeypatch):
 
 def test_quarters_are_made_once_and_in_the_order_they_come(monkeypatch):
     """The first game waits for its own quarter only; the rest go to the GPU in small pieces, and a later game finds them there."""
-    pieces = {k: [SimpleNamespace(uploaded=False) for _ in range(6)] for k in ("cast", "bits", "stock", *art3d.QUARTERS)}
-    order, done = [], {"cast", "stock", ("yard", "motel")}
+    pieces = {k: [SimpleNamespace(uploaded=False) for _ in range(6)] for k in ("cast", "bits", "stock", "folk", *art3d.QUARTERS)}
+    order, done = [], {"cast", "stock", "folk", ("yard", "motel")}
     clock = iter(np.arange(0.0, 99.0, 0.001))
     monkeypatch.setattr(view3d.time, "perf_counter", lambda: float(next(clock)))
     kit = view3d.Kit.__new__(view3d.Kit)
@@ -460,13 +460,13 @@ def test_quarters_are_made_once_and_in_the_order_they_come(monkeypatch):
     while not kit.get_ready("motel", 0.0035):
         frames += 1
         assert len(order) <= 4 * frames and frames < 40                          # never more than its share of a frame
-    assert set(order) == {"cast", "bits", "stock", "motel"} and lit == list(art3d.QUARTERS)
+    assert set(order) == {"cast", "bits", "stock", "folk", "motel"} and lit == list(art3d.QUARTERS)
     kit.go_on()
     assert "diner" not in order and not kit.warm("lucky")                        # not made yet: nobody waits for it
     done |= {("yard", k) for k in art3d.QUARTERS}
     for _ in range(40):
         kit.go_on()
-    assert order[-18:] == ["diner"] * 6 + ["lanes"] * 6 + ["lucky"] * 6 and len(order) == 42
+    assert order[-18:] == ["diner"] * 6 + ["lanes"] * 6 + ["lucky"] * 6 and len(order) == 48
     assert kit.get_ready("lucky", 0.0) and kit.get_ready("motel", 0.0)
 
 
@@ -502,6 +502,9 @@ def test_every_moment_leaves_something_in_the_air_for_a_while():
             fx = effects3d.Effects(3, density)
             happen(fx)
             assert _busy(fx) > 0, name
+            for _ in range(60 * 3):
+                fx.update(1 / 60)
+            assert _busy(fx) == len(fx.glass.alive), name                        # what is broken lies there a little longer
             for _ in range(60 * 3):
                 fx.update(1 / 60)
             assert _busy(fx) == 0, name
@@ -702,7 +705,7 @@ def test_whatever_moves_can_be_seen_while_the_yard_is_dark(engine):
     g = _open(engine, level=6, foes=foes, draw=True, calm=True)
     v = g.view
     lit = _picture(engine)
-    v.travel = lambda _dt: 0.0
+    v.travel = lambda _dt: v.feeds.__setitem__(slice(None), [0.0] * 5) or 0.0
     dark = _picture(engine)
     del v.travel
     frame = [(130, 104, 8, 60), (130, 104, 8, 60)]                               # the frame along the top, in the picture's pixels
