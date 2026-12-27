@@ -937,6 +937,16 @@ def stroke_outline(stroke: Stroke, r: float, dot: float) -> list:
     return out
 
 
+def skeleton(ch: str, weight: str = "bold") -> tuple[float, list]:
+    """(advance, strokes) of one character: the centre lines its outline is drawn round, for lettering that is bent from
+    something (neon tubes, rope, wire). A stroke has ``pts`` (y up, the baseline at 0) and ``closed``."""
+    w = WEIGHTS[weight]
+    m = _M(w)
+    width, lsb, rsb, fn = GLYPHS[ch]
+    dx = lsb + m.r
+    return lsb + width + w + rsb, [Stroke([(x + dx, y) for x, y in s.pts], s.closed) for s in fn(m, width)]
+
+
 @lru_cache(maxsize=8)
 def glyph_outlines(weight: str) -> dict:
     """{char: (advance, [contours])} for one weight, contours as integer point lists."""
