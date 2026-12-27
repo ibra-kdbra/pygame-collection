@@ -6,12 +6,14 @@ itself below; the engine window's scene (``view3d``) reads the same state and is
 
 from __future__ import annotations
 
+import functools
 import math
 import random
 
 import pygame
 
 from ...config import HEIGHT, WIDTH
+from ...core.input import PAD_A, PAD_B, PAD_LB, PAD_RB, PAD_X, PAD_Y
 from ...core.tween import approach, clamp, damp, lerp, out_back, out_cubic
 from ...gfx import draw, icons, theme
 from ...gfx import three as T
@@ -20,7 +22,7 @@ from ...ui import hud
 from ..base import GameScene
 from . import rules, sound
 from .levels import LEVELS, PARS
-from .rules import DIRS, DOWN, LEFT, LIE_X, RIGHT, STAND, UP, cells, solve, step
+from .rules import DIRS, DOWN, LEFT, LIE_X, RIGHT, STAND, UP, cells, solve, step, ways_home
 from .view import BLOCK_BAND, BLOCK_BODY, BLOCK_CAP, CUBE_COL, GROUP, PALETTES, Grid, LevelView, body_mesh
 
 FOV = 32.0
@@ -30,10 +32,17 @@ ROLL_TIME = 0.25
 HALF = 0.47               # half the block width (tiles are 1.0, so there is a little air around it)
 CENTER_Y = 340            # screen row the camera looks at (leaves room for the bottom controls)
 NLEVELS = len(LEVELS)
+DONE = 0.55                         # the engine window's panel over the finished level is its results: one can go on from here,
+CLICKS = 1.1                        # a click or a tap counts only when there is something to hit,
+STARS_AT = (1.25, 1.65, 2.05)       # and these are the moments the stars are awarded
+KEYS = {                            # what does what, for those who have keys or buttons
+    "keyboard": {"swap": "Tab", "undo": "U", "hint": "H", "restart": "R", "levels": "L", "rot_l": "Q", "rot_r": "E", "next": "Enter", "again": "R"},
+    "gamepad": {"swap": "A", "undo": "B", "hint": "X", "restart": "View", "levels": "Y", "rot_l": "LB", "rot_r": "RB", "next": "A", "again": "View"}}
 RUMBLE = {                          # what each moment does to a gamepad: (low, high, ms)
     "drop": (0.8, 0.4, 170), "stand": (0.55, 0.32, 100), "lie": (0.42, 0.36, 120), "cube": (0.22, 0.28, 70), "creak": (0.0, 0.26, 110),
     "blocked": (0.3, 0.5, 70), "undo": (0.0, 0.18, 45), "plate": (0.18, 0.5, 90), "bridge": (0.45, 0.15, 160), "crack": (0.5, 0.9, 230),
-    "fall": (0.3, 0.1, 180), "splash": (0.95, 0.4, 320), "split": (0.3, 0.6, 200), "join": (0.5, 0.6, 180), "home": (0.55, 0.5, 600)}
+    "fall": (0.3, 0.1, 180), "splash": (0.95, 0.4, 320), "split": (0.3, 0.6, 200), "join": (0.5, 0.6, 180), "home": (0.55, 0.5, 600),
+    "star": (0.12, 0.4, 90), "locked": (0.3, 0.35, 90)}
 
 _FWD = ((0, 1), (1, 0), (0, -1), (-1, 0))        # grid direction that is "up the screen" per camera step
 _RGT = ((1, 0), (0, -1), (-1, 0), (0, 1))
@@ -98,17 +107,40 @@ def clip_poly(poly, x0, z0, x1, z1):
     return poly
 
 
+def two_stars(par: int) -> int:
+    """The most moves that still give two stars; the fewest there are give three."""
+    return par + max(2, par // 2)
+
+
 def stars_for(moves, par):
-    if moves <= par:
-        return 3
-    return 2 if moves <= par + max(2, par // 2) else 1
+    return 3 if moves <= par else 2 if moves <= two_stars(par) else 1
+
+
+def count(n: int, what: str) -> str:
+    return f"{n} {what}{'' if n == 1 else 's'}"
+
+
+def goals(i: int) -> tuple[str, str, str]:
+    """What each star of a level is for."""
+    return "Get home", count(two_stars(PARS[i]), "move"), count(PARS[i], "move")
+
+
+@functools.lru_cache(maxsize=NLEVELS)
+def moves_home(i: int) -> dict:
+    """The fewest moves home from every state of a level."""
+    return ways_home(LEVELS[i])
+
+
+def lasting(seconds: float) -> str:
+    s = int(seconds)
+    return f"{s} s" if s < 60 else f"{s // 60}:{s % 60:02d}"
 
 
 # what a tip explains, on the level where it is new
 TIPS = {rules.FRAGILE: "Cracked floors break under the upright block: roll across them lying down.",
         rules.SOFT: "Round plates move the bridge of their colour. Anything that touches them will do.",
         rules.HARD: "Square plates need the whole block, standing upright.",
-        rules.TELE: "The splitter parts the block into two cubes. Press Tab or tap one to steer it."}
+        rules.TELE: "The splitter parts the block into two cubes."}
 FIRST = {kind: next(i for i, lv in enumerate(LEVELS) if any(k == kind for k, _g in lv.tiles.values())) for kind in TIPS}
 
 
@@ -382,6 +414,11 @@ class TumbleBlock(GameScene):
         self.screen = "select"
         if self.view is not None:
             self.view.browse()
+            stars, locks = self.view.menu.enter()
+            for n, after in enumerate(stars[:8]):
+                self.hear("tb_ring", 0.45, sound.SCALE[n], after=after)
+            for after in locks[:1]:
+                self.hear("tb_lock", 0.7, after=after)
         self.menu_t = 0.0
         TumbleBlock._resume = None
         self.particles.clear()
@@ -389,9 +426,17 @@ class TumbleBlock(GameScene):
     def pause_actions(self):
         return [("Level select", "grid", self._to_select)] if self.screen == "play" else []
 
+    def on_pause_request(self) -> bool:
+        """Esc in the level select leaves the game: there is nothing to pause."""
+        if self.screen == "select":
+            self.quit_to_menu()
+            return True
+        return False
+
     def _to_select(self):
         self.over = False
         self._results = None
+        self.sel, self.sel_t = self.idx, 0.0
         self._enter_select()
 
     def exit(self):
@@ -421,6 +466,9 @@ class TumbleBlock(GameScene):
         self.level_time = 0.0
         self.undos = 0
         self.hints = 0
+        self.falls = 0
+        self.done: dict | None = None       # how the level was cleared, from the moment the block is home
+        self.pick = 0                       # which of the ways on is chosen on the panel after that
         self.first_move = False
         self.hint = None
         self.hint_t = 0.0
@@ -542,16 +590,25 @@ class TumbleBlock(GameScene):
         if moved:
             self.audio.play("tick", 0.6)
             self.sel_t = 0.0
-        if inp.mouse_moved:
+        touch = self.view is not None and inp.last_device == "touch"
+        if inp.mouse_moved and not touch:
             i = self._card_at(inp.mouse_pos)
             if i is not None and i != self.sel:
                 self.sel = i
                 self.sel_t = 0.0
                 self.audio.play("hover", 0.5, cooldown=0.04)
+        if inp.pressed("back") or (inp.clicked(1) and self.view is not None and self.view.menu.back_rect().collidepoint(inp.mouse_pos)):
+            self.audio.play("click", 0.5)
+            self.quit_to_menu()
+            return
         if inp.clicked(1):
             i = self._card_at(inp.mouse_pos)
             if i is None and self.view is not None and self.view.menu.play_rect().collidepoint(inp.mouse_pos):
                 i = self.sel
+            elif touch and i is not None and i != self.sel:     # a finger can't hover: the first tap only shows the level
+                self.sel, self.sel_t = i, 0.0
+                self.audio.play("tick", 0.6)
+                i = None
             if i is not None:
                 self.sel = i
                 self._start_selected()
@@ -574,9 +631,10 @@ class TumbleBlock(GameScene):
     def _start_selected(self):
         if not self._unlocked(self.sel):
             self.audio.play("error", 0.5)
+            self.feel("locked")
             self.shake.add(0.06)
             self._tell("locked", level=self.sel)
-            self._say("Clear the previous level first")
+            self._say(f"Clear {LEVELS[self.sel - 1].name} first")
             return
         self.audio.play("click", 0.8)
         self.load_level(self.sel)
@@ -599,26 +657,39 @@ class TumbleBlock(GameScene):
         self._update_fx(dt)
         self._update_camera(dt)
 
+    def _pad(self, button: int) -> bool:
+        """Whether a button of the gamepad has just been pressed."""
+        return not self.input.consumed and button in self.input.pressed_pad
+
+    def key(self, what: str) -> str:
+        """The key or the gamepad's button for something; empty for a mouse or a finger."""
+        return KEYS.get(self.input.last_device, {}).get(what, "")
+
+    def how_to_swap(self) -> str:
+        device = self.input.last_device
+        return {"touch": "Tap a cube to steer it", "mouse": "Click a cube to steer it"}.get(device) or f"{self.key('swap')} steers the other cube"
+
     def _read_input(self, dt):
         inp = self.input
-        if self.over:
+        if self.over or self.phase == "win":
+            self.drag = None
             return
         for act, s in (("up", UP), ("down", DOWN), ("left", LEFT), ("right", RIGHT)):
             if inp.nav(act):
                 self._queue_dir(self._grid_dir(s))
-        if inp.key_pressed(pygame.K_q):
+        if inp.key_pressed(pygame.K_q) or self._pad(PAD_LB):
             self._rotate(-1)
-        if inp.key_pressed(pygame.K_e):
+        if inp.key_pressed(pygame.K_e) or self._pad(PAD_RB):
             self._rotate(1)
-        if inp.key_pressed(pygame.K_TAB):
+        if inp.key_pressed(pygame.K_TAB) or inp.key_pressed(pygame.K_SPACE) or self._pad(PAD_A):
             self._swap_cube()
-        if inp.key_pressed(pygame.K_u) or inp.key_pressed(pygame.K_z):
+        if inp.key_pressed(pygame.K_u) or inp.key_pressed(pygame.K_z) or self._pad(PAD_B):
             self._undo()
         if inp.pressed("restart"):
             self._restart()
-        if inp.key_pressed(pygame.K_h):
+        if inp.key_pressed(pygame.K_h) or self._pad(PAD_X):
             self._show_hint()
-        if inp.key_pressed(pygame.K_l) or inp.key_pressed(pygame.K_BACKSPACE):
+        if inp.key_pressed(pygame.K_l) or inp.key_pressed(pygame.K_BACKSPACE) or self._pad(PAD_Y):
             self._to_select()
             return
         self._read_pointer()
@@ -626,6 +697,10 @@ class TumbleBlock(GameScene):
     def _read_pointer(self):
         inp = self.input
         pos = inp.mouse_pos
+        if inp.clicked(1) and self.view is not None and self.view.hud.on_pause(pos):
+            self.drag = None
+            self.app.auto_pause()
+            return
         if inp.clicked(1):
             hit = next((b for b in self.buttons if self._button_on(b) and self._button_rect(b).collidepoint(pos)), None)
             if hit is not None:
@@ -649,7 +724,7 @@ class TumbleBlock(GameScene):
     def _button_on(self, b):
         if b.key == "swap":
             return self.state[0] == 1
-        return True
+        return self.view is None or self.view.hud.has(b.key)
 
     def _button_rect(self, b):
         return b.rect if self.view is None else self.view.hud.button_rect(b.key)
@@ -722,7 +797,7 @@ class TumbleBlock(GameScene):
         st, act, moves = self.undo.pop()
         self.state = st
         self.active = act
-        self.moves = moves
+        self._count(moves)
         self.undos += 1
         self.hint = None
         self._sync_bodies()
@@ -735,6 +810,14 @@ class TumbleBlock(GameScene):
             if sp:
                 self.particles.emit(sp[0], sp[1], 8, (230, 240, 255), speed=(40, 150), life=(0.2, 0.45), size=(2, 4),
                                     drag=3.0)
+
+    def _count(self, moves: int) -> None:
+        """So many moves have been made. A star goes with the first move too many for it, and comes back when that is undone."""
+        was, now = stars_for(self.moves, self.par), stars_for(moves, self.par)
+        self.moves = moves
+        if now != was:
+            self.hear("tb_ring", 0.5, 1.5 if now > was else 0.75, after=0.12)
+            self._tell("star", stars=now)
 
     def _bodies(self):
         return [self.block] if self.state[0] == 0 else self.cubes
@@ -753,9 +836,10 @@ class TumbleBlock(GameScene):
         self.hint_t = 0.0
         self.hear("tb_hint", 0.7, at=cells(self.state)[cube or 0])
         if cube is not None and cube != self.active:
-            self._say("Hint: switch cube first (Tab)", 2.4)
+            key = self.key("swap")
+            self._say(f"Hint: the other cube goes first{f' ({key})' if key else ''}", 2.4)
         else:
-            self._say(f"Hint: {len(path)} moves to go", 1.8)
+            self._say(f"Hint: {count(len(path), 'move')} to go", 2.4)
 
     def _start_roll(self, d):
         st = self.state
@@ -768,7 +852,7 @@ class TumbleBlock(GameScene):
             self._tell("blocked", d=d, which=which)
             return False
         self.undo.append((st, self.active, self.moves))
-        self.moves += 1
+        self._count(self.moves + 1)
         self.hint = None
         body = self._active_body()
         if st[0] == 0:
@@ -1024,8 +1108,12 @@ class TumbleBlock(GameScene):
             self.feel("splash", 1.0 if whole else 0.6)
             self._tell("splash", size=1.0 if whole else 0.7)
         if f["t"] > 0.95:
+            self.falls += 1
             self._restart_state(intro=False)
-            self._say("Fell off! Try again", 1.4)
+            if f["why"] == "fragile":
+                self._say("Cracked floors only hold the block lying down", 3.0)
+            else:
+                self._say("Over the edge! Back to the start", 1.8)
             self.audio.play("whoosh", 0.35)
 
     # -- split / merge
@@ -1081,7 +1169,7 @@ class TumbleBlock(GameScene):
             self.phase = "idle"
             self.phase_t = 0.0
             self.jolt(0.04)
-            self._say("Two cubes! Tab swaps them; line them up to merge", 3.0)
+            self._say(f"Two cubes! {self.how_to_swap()}; side by side they join again", 4.0)
 
     def _merge(self, res, raw):
         """``raw``: the two cubes where they touch, before they are one block again."""
@@ -1101,11 +1189,12 @@ class TumbleBlock(GameScene):
         self.flash.trigger((255, 255, 255), 0.08)
         self.active = 0
 
-    # -- win
+    # -- the end of a level
     def _begin_win(self):
         self.phase = "win"
         self.phase_t = 0.0
         self.win_t = 0.0
+        self._record()
         self.hear("tb_home", 0.8, at=self.level.goal)
         self.feel("home")
         self._tell("win")
@@ -1116,7 +1205,32 @@ class TumbleBlock(GameScene):
                                  colors=[(255, 214, 100), (255, 255, 255), self.board.pal["accent"]])
         self.flash.trigger((255, 230, 160), 0.18)
 
+    def _record(self):
+        """The block is home: what it was worth is saved there and then, whatever happens next."""
+        i, left = self.idx, moves_home(self.idx)
+        way = [left.get(st, 0) for st, _active, _moves in self.undo] + [0]          # how far it was from home, move by move
+        had, before, stars = self._stars(i), self._best_moves(i), stars_for(self.moves, self.par)
+        self.done = dict(stars=stars, had=had, moves=self.moves, before=before, new_best=before is None or self.moves < before,
+                         closer=[b < a for a, b in zip(way, way[1:], strict=False)])
+        self._prog()[str(i)] = dict(moves=self.moves if before is None else min(self.moves, before), stars=max(stars, had))
+        self.save()
+
+    def ending(self) -> tuple[str, str]:
+        """How the level went, in a few words, and what would make the next try better."""
+        d = self.done
+        if d["stars"] == 3:
+            title = "Every star" if self.undos or self.hints or self.falls else "Flawless"
+            if self.hints:
+                return title, f"Found with {count(self.hints, 'hint')}. Can you do it without?"
+            if d["before"] is None or d["before"] == d["moves"]:
+                return title, "There is no shorter way."
+            return title, f"{count(d['before'] - d['moves'], 'move')} fewer than ever before. There is no shorter way."
+        short = d["moves"] - (self.par if d["stars"] == 2 else two_stars(self.par))
+        left = f"You left the shortest way at move {d['closer'].index(False) + 1}."
+        return ("Well rolled", f"{count(short, 'move')} fewer for the third star. {left}") if d["stars"] == 2 else ("Home at last", f"{count(short, 'move')} fewer for the second star. {left}")
+
     def _update_win(self, dt):
+        was = self.win_t
         self.win_t += dt
         t = self.win_t
         b = self.block
@@ -1125,21 +1239,64 @@ class TumbleBlock(GameScene):
         e = k * k
         b.c = (gx, 1.0 * (1 - e) * 1.0 + 0.0, gz)
         b.scale = max(0.001, 1.0 - e)
-        if t > 1.15 and not self.over:
-            self._finish_level()
+        if self.view is None:
+            if t > 1.15 and not self.over:
+                self._finish_level(0.5)
+            return
+        if t > DONE and not self.over:
+            self._finish_level(math.inf)            # the panel over the level says it all, and asks where to go
+        for i, at in enumerate(STARS_AT[:self.done["stars"]]):
+            if was < at <= t:
+                self.hear("tb_ring", 0.8, sound.SCALE[2 * i])
+                self.feel("star", 1.0 + 0.4 * i)
+        if self.over:
+            self._choose()
 
-    def _finish_level(self):
-        i = self.idx
-        stars = stars_for(self.moves, self.par)
-        prog = self._prog()
-        e = prog.get(str(i)) if isinstance(prog.get(str(i)), dict) else {}
-        new_stars = max(int(e.get("stars", 0)), stars)
-        prog[str(i)] = dict(moves=min(self.moves, e.get("moves", self.moves)), stars=new_stars)
-        self.save()
+    @property
+    def toast_corner(self) -> bool:
+        """Trophies are told in the corner while that panel is up."""
+        return self.over
+
+    def choices(self) -> tuple:
+        """Where one can go from a finished level, in the engine window; the first is what most will want."""
+        return ("next", "again", "levels") if self.idx + 1 < NLEVELS else ("levels", "again")
+
+    def _choose(self):
+        inp, ways = self.input, self.choices()
+        rects = [self.view.hud.choice_rect(k) for k in ways]
+        if self.win_t > STARS_AT[0]:                # (whoever is still rolling hasn't seen them yet)
+            turn = inp.nav("right") - inp.nav("left")
+            if turn and 0 <= self.pick + turn < len(ways):
+                self.pick += turn
+                self.audio.play("tick", 0.6)
+        over = next((k for k, r in enumerate(rects) if r.collidepoint(inp.mouse_pos)), None)
+        if inp.mouse_moved and inp.last_device == "mouse" and over is not None and over != self.pick:
+            self.pick = over
+            self.audio.play("hover", 0.5, cooldown=0.04)
+        go = None
+        if inp.pressed("restart"):
+            go = "again"
+        elif inp.pressed("back") or inp.key_pressed(pygame.K_l) or self._pad(PAD_Y):
+            go = "levels"
+        elif inp.pressed("confirm"):
+            go = ways[self.pick]
+        elif inp.clicked(1) and over is not None and self.win_t > CLICKS:
+            go = ways[over]
+        if go is None:
+            return
+        self.audio.play("click", 0.8)
+        if go == "levels":
+            self._to_select()
+        else:
+            self._next(self.idx + (go == "next"))
+
+    def _finish_level(self, delay: float):
+        """The run is over and counted; the shared results follow after ``delay``."""
+        i, d = self.idx, self.done
         total = self._total_stars()
         self.score = total
         self.unlock("first_clear")
-        if stars == 3 and self.undos == 0 and self.hints == 0:
+        if d["stars"] == 3 and self.undos == 0 and self.hints == 0:
             self.unlock("par_clear")
         cleared = sum(1 for n in range(NLEVELS) if self._stars(n) > 0)
         if cleared >= 12:
@@ -1149,12 +1306,13 @@ class TumbleBlock(GameScene):
         if total >= 60:
             self.unlock("star_collector")
         nxt = i + 1 if i + 1 < NLEVELS else None
-        sub = f"Level {i + 1} - {stars} star{'s' if stars != 1 else ''}" + (", in the fewest moves" if stars == 3 else "")
-        self.game_over(total, won=True, title="Level clear" if nxt is not None else "All levels clear", subtitle=sub,
-                       stats=[("Moves", self.moves), ("Par", self.par), ("Undos", self.undos),
-                              ("Time", f"{int(self.level_time)}s")],
-                       next_action=(lambda: self._next(nxt)) if nxt is not None else None, next_label="Next level",
-                       delay=0.5)
+        title, tip = self.ending()
+        self.result_label = "Stars in all"
+        self.game_over(total, won=True, title=title if nxt is not None else f"{title}: all levels clear", subtitle=tip,
+                       stats=[(self.level.name, count(d["stars"], "star")), ("New best" if d["new_best"] and d["before"] is not None else "Moves", d["moves"]),
+                              ("Fewest there are", self.par), ("Time", lasting(self.level_time))],
+                       next_action=(lambda: self._next(nxt)) if nxt is not None else self._to_select,
+                       next_label="Next level" if nxt is not None else "Levels", delay=delay)
 
     def _next(self, i):
         self.over = False
@@ -1472,7 +1630,8 @@ class TumbleBlock(GameScene):
             return "Roll with the arrows or a swipe. Get the block upright into the glowing shaft."
         if self.idx == FIRST[rules.TELE] + 1:
             return "Two cubes that touch side by side join into the block again."
-        return next((TIPS[kind] for kind, i in FIRST.items() if i == self.idx), "")
+        words = next((TIPS[kind] for kind, i in FIRST.items() if i == self.idx), "")
+        return f"{words} {self.how_to_swap()}." if self.idx == FIRST[rules.TELE] else words
 
     def _draw_hud(self, surf):
         pal = self.board.pal

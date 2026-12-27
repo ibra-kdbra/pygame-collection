@@ -245,19 +245,31 @@ def solve(level: Level, state=None, limit: int = 400_000):
     return None
 
 
-def reachable_count(level: Level, limit: int = 400_000) -> int:
-    """Number of distinct states reachable from the start (a rough difficulty measure)."""
+def ways_home(level: Level) -> dict:
+    """The fewest moves home from every state one can get into (one with no way home is left out; no level has any)."""
     start = level.initial()
-    seen = {start}
+    before: dict = {start: []}                          # state -> those it can be come to from
+    left: dict = {}
     queue = deque([start])
-    while queue and len(seen) < limit:
+    while queue:
         s = queue.popleft()
         for cube in ((0,) if s[0] == 0 else (0, 1)):
             for d in range(4):
                 r = step(level, s, d, cube)
-                if r is None or r.fell or r.won:
+                if r is None or r.fell:
                     continue
-                if r.state not in seen:
-                    seen.add(r.state)
+                if r.won:
+                    left[s] = 1
+                    continue
+                if r.state not in before:
+                    before[r.state] = []
                     queue.append(r.state)
-    return len(seen)
+                before[r.state].append(s)
+    queue = deque(left)
+    while queue:
+        s = queue.popleft()
+        for b in before[s]:
+            if b not in left:
+                left[b] = left[s] + 1
+                queue.append(b)
+    return left

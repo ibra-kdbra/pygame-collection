@@ -5,12 +5,16 @@
     python tools/tumble_block_shots.py --headless           # offscreen (for checking the tool)
     python tools/tumble_block_shots.py --only fall,home     # just these; the sheet uses what is already in OUT
     python tools/tumble_block_shots.py --feel               # the Feel phase's moments instead (feel.png)
+    python tools/tumble_block_shots.py --interface          # the Interface phase's moments (interface.png)
     python tools/tumble_block_shots.py --pictures           # remake the pictures of the twenty-four levels
+    python tools/tumble_block_shots.py --cover --headless --size 2560x1440    # remake the launcher's picture
 
 The game is the real one: the level select, a locked level, a level coming up out of its lake, a roll, a floor that breaks, a
 fall into the water, a round plate and its bridge, the view turned, a square plate, a hint, the block split in two and joined
 again, the way home, and the results. In a window it plays for two seconds at each and prints the frame rate.
 ``--feel`` stages the moments the weight, the lakes' life and the effects are about, some of them seen from close by.
+``--interface`` stages the HUD, its hints and panels, for a keyboard, a gamepad and a finger, and the level select.
+``--cover`` renders the launcher's picture into ``arcadium/assets/covers``.
 ``--pictures`` renders the level select's view of every level, without the interface, into
 ``arcadium/assets/places/block_roll``. Uses a fresh save folder inside OUT, so your own progress is never touched.
 """
@@ -31,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("select", "locked", "rising", "roll", "breaking", "fall", "plate", "turned", "square", "hint", "split", "cubes", "joined", "home", "results")
 FEEL = ("landing", "bridge", "clay", "splash", "ice", "undo", "gold", "fish", "swallows", "frog", "gust", "hum")
+INTERFACE = ("name", "before", "calls", "path", "star", "steer", "turn", "award", "closer", "touch", "opened", "locked")
 STEP = 1 / 60
 
 
@@ -41,15 +46,18 @@ def main(argv=None) -> int:
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--only", help="which moments (or, with --pictures, which levels: 1,8), separated by commas (all of them)")
     p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
+    p.add_argument("--interface", action="store_true", help="stage the Interface phase's moments (interface.png)")
+    p.add_argument("--cover", action="store_true", help="render the launcher's picture of the game into arcadium/assets/covers")
     p.add_argument("--pictures", action="store_true", help="render the pictures of the levels into arcadium/assets/places")
     args = p.parse_args(argv)
-    names = tuple(str(n) for n in range(1, 25)) if args.pictures else FEEL if args.feel else NAMES
+    sheet = not (args.pictures or args.cover)
+    names = tuple(str(n) for n in range(1, 25)) if args.pictures else ("cover",) if args.cover else FEEL if args.feel else INTERFACE if args.interface else NAMES
     size = tuple(int(v) for v in args.size.lower().split("x"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
     if unknown:
         p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(names)})")
-    out = Path(tempfile.mkdtemp() if args.pictures else args.out).resolve()     # (the pictures go where the game keeps them)
+    out = Path(args.out if sheet else tempfile.mkdtemp()).resolve()             # (the pictures go where the game keeps them)
     out.mkdir(parents=True, exist_ok=True)
     os.environ["ARCADIUM_SAVE_DIR"] = str(out / "save")
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
@@ -84,14 +92,20 @@ def main(argv=None) -> int:
             path = FOLDER / f"{int(name):02d}.jpg"
             path.parent.mkdir(parents=True, exist_ok=True)
             pygame.image.save(pygame.transform.smoothscale(picture(), (1280, 720)), str(path))
+        elif args.cover:
+            from arcadium.gfx import covers
+
+            stage.cover()
+            path = covers.path("block_roll")
+            pygame.image.save(pygame.transform.smoothscale(picture(), (960, 540)), str(path))
         else:
-            getattr(stage, name)()
+            getattr(stage, ("ui_" if args.interface else "") + name)()
             path = out / f"{name}.png"
             pygame.image.save(_closer(picture(), stage.at), str(path))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
     done = [out / f"{n}.png" for n in names]
-    if not args.pictures and all(f.exists() for f in done):
-        path = out / ("feel.png" if args.feel else "temples.png")
+    if sheet and all(f.exists() for f in done):
+        path = out / ("feel.png" if args.feel else "interface.png" if args.interface else "temples.png")
         _sheet(pygame, [pygame.image.load(str(f)) for f in done], path)
         print(f"sheet: {path}")
     return 0
@@ -343,15 +357,139 @@ class Stager:
         self.shown()
 
     def results(self) -> None:
-        g_path = self.open(2, moves=4)
+        self.finish(2)
+
+    def finish(self, i: int, detour: tuple = (), **told) -> None:
+        """Level ``i`` cleared, with a few moves more than it takes, and the panel that says so."""
+        g_path = self.open(i)
         g = self.g
-        self.move(*g_path[0])
-        self.until(lambda: self.app.top is not g)
-        while not self.app.top.covers_below:                # drawn: the results blur what is behind them until they are open
-            self.app.step(1, STEP)
-        self.app.step(90, STEP)
-        self.app.toasts.items.clear()
-        self.app.step(2)
+        for cube, d in (*detour, *g_path):
+            self.move(cube, d)
+            self.until(lambda: g.phase in ("idle", "win"))
+        for name, value in told.items():
+            setattr(g, name, value)
+        self.until(lambda: g.phase == "win" and g.win_t > 3.2)
+        self.shown()
+
+    # ------------------------------------------------------------------ the interface
+    def ui_name(self) -> None:
+        """A new level comes up out of its lake, and its name with it."""
+        self.open(9, late=0.0)
+        self.run(0.75)
+        self.shown()
+
+    def ui_before(self) -> None:
+        self.open(0, late=3.0)
+        self.shown()
+
+    def ui_calls(self) -> None:
+        """What is new on a level, said where it lies."""
+        self.open(7, late=3.0)
+        self.shown()
+
+    def ui_path(self) -> None:
+        """On the way, on a level that was cleared before."""
+        from arcadium.games.block_roll.levels import PARS
+
+        path = self.open(5)
+        g = self.g
+        g._prog()["5"] = {"moves": PARS[5] + 1, "stars": 2}
+        for cube, d in path[:8]:
+            self.move(cube, d)
+            self.until(lambda: g.phase == "idle")
+        self.run(0.4)
+        self.shown()
+
+    def ui_star(self) -> None:
+        """One move too many: the third star falls off the path, and undo would bring it back."""
+        self.open(3)
+        g = self.g
+        while g.moves <= g.par:
+            for cube, d in self.there_and_back(3):
+                if g.moves <= g.par:
+                    self.move(cube, d)
+                    self.until(lambda: g.phase == "idle")
+        self.run(0.2)
+        self.shown()
+
+    def ui_steer(self) -> None:
+        """Two cubes to steer, one at a time, with a finger."""
+        self.cubes()
+
+    def ui_turn(self) -> None:
+        """A long way round, with a gamepad: how to look from another side."""
+        g_path = self.open(15)
+        g = self.g
+        g.input.last_device = "gamepad"
+        for cube, d in g_path[:12]:
+            self.move(cube, d)
+            self.until(lambda: g.phase == "idle")
+        self.run(3.0)
+        self.shown()
+
+    def ui_award(self) -> None:
+        self.finish(8)
+
+    def ui_closer(self) -> None:
+        """Home with moves to spare for one star less, on a gamepad."""
+        self.finish(13, self.there_and_back(13))
+
+    def there_and_back(self, i: int) -> tuple:
+        """Two moves that lead nowhere."""
+        from arcadium.games.block_roll import rules
+        from arcadium.games.block_roll.levels import LEVELS
+
+        lv = LEVELS[i]
+        way = next(d for d in range(4) for r in (rules.step(lv, lv.initial(), d, 0),) if r is not None and not r.fell and r.state[-1] == lv.initial()[-1])
+        return (None, way), (None, {rules.UP: rules.DOWN, rules.DOWN: rules.UP, rules.LEFT: rules.RIGHT, rules.RIGHT: rules.LEFT}[way])
+
+    def ui_touch(self) -> None:
+        """What the stars of a level are for, with a finger."""
+        self.open(19, late=0.0)
+        self.g.input.last_device = "touch"
+        self.run(3.0)
+        self.shown()
+
+    def ui_opened(self) -> None:
+        """Back to the levels: three new stars, and the next level's lock comes off."""
+        self.begin(cleared=10)
+        g = self.g
+        g._prog()["10"] = {"moves": 10, "stars": 3}
+        g._to_select()
+        g.sel = 10
+        self.run(1.62)
+        self.shown()
+
+    def ui_locked(self) -> None:
+        """A level that isn't open yet, asked for with a gamepad."""
+        self.begin(cleared=12)
+        self.g.input.last_device = "gamepad"
+        self.g.sel = 15
+        self.run(1.2)
+        self.g._start_selected()
+        self.run(0.4)
+        self.shown()
+
+    def cover(self) -> None:
+        """The block tipping over into the golden hole among the lanterns, from closer than the game ever gets; a little darker
+        than the game, to stand out small."""
+        from dataclasses import replace
+
+        from arcadium.engine.renderer3d import Camera
+        from arcadium.games.block_roll import art3d
+        from arcadium.games.block_roll.levels import PARS
+
+        cube, d = self.open(6, moves=PARS[6] - 1)[0]
+        self.move(cube, d)
+        self.run(0.1)
+        view = self.g.view
+        view.show_hud = False
+        look = art3d.LOOKS["dusk"]
+        art3d.LOOKS["dusk"] = replace(look, post={**look.post, "exposure": 0.9 * look.post.get("exposure", 1.0), "contrast": 1.1, "vignette": 0.45})
+        camera = Camera(position=(-4.27, 4.45, 5.24), target=(0.19, 0.55, 1.7), fov=34, near=0.3, far=260.0)
+        view.camera = lambda *_a: camera
+        self.shown()
+        art3d.LOOKS["dusk"] = look
 
     # ------------------------------------------------------------------ the feel of it
     def closer(self, x: float, y: float, z: float, much: float = 0.5) -> None:

@@ -4,10 +4,11 @@ import math
 
 import pygame
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ..base import Achievement, GameInfo
 from .rules import DIRS, LIE_X, LIE_Z, STAND, _roll_block
 
+COVER = covers.path("block_roll")
 _SKY = ((24, 40, 96), (110, 170, 200))
 _TOP = ((104, 204, 146), (92, 190, 134))
 _SIDE = (54, 120, 92)
@@ -88,7 +89,15 @@ def _hull(points):
 
 
 def thumbnail(surf, t):
-    """Hand-projected isometric preview: a block tipping along a floating path to a glowing hole."""
+    """The cover: the block about to stand up at home, rendered by the engine (``tools/tumble_block_shots.py --cover``)."""
+    art = covers.scaled(COVER, surf.get_size())
+    if art is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art, t)
+
+
+def _drawn(surf, t):
+    """Without the cover's file, a hand-projected preview: a block tipping along a floating path to a glowing hole."""
     w, h = surf.get_size()
     surf.blit(draw.vgradient((w, h), _SKY[0], _SKY[1]), (0, 0))
     u = min(w / 9.0, h / 7.2)
@@ -180,8 +189,8 @@ INFO = GameInfo(
     post_fx={'bloom': 0.3, 'threshold': 0.9, 'white': 0.05, 'vignette': 0.15},
     entry="game:TumbleBlock",
     controls=[("Arrows / WASD", "Roll the block"), ("Swipe / drag", "Roll toward the swipe"),
-              ("Q / E", "Turn the camera"), ("Tab", "Switch cube"), ("U / Z", "Undo"), ("R", "Restart level"),
-              ("H", "Show a hint"), ("Esc / P", "Pause")],
+              ("Q E / LB RB", "Turn the view"), ("Tab / A", "Steer the other cube"), ("U / B", "Undo"),
+              ("R / View", "Restart level"), ("H / X", "Show a hint"), ("L / Y", "Level select")],
     color=theme.AMBER,
     thumbnail=thumbnail,
     score_label="Stars",

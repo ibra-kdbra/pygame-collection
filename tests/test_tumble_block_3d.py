@@ -79,7 +79,8 @@ def test_three_stars_are_for_the_fewest_moves_and_the_results_say_so(app, monkey
         g._start_roll(d)
         app.step(12, 1 / 30)
     app.step(90, 1 / 30)
-    assert told["subtitle"] == "Level 1 - 3 stars, in the fewest moves"
+    assert told["title"] == "Flawless" and told["subtitle"] == "There is no shorter way."
+    assert told["stats"][:3] == [("First Roll", "3 stars"), ("Moves", PARS[0]), ("Fewest there are", PARS[0])]
 
 
 # ---------------------------------------------------------------- how it falls
@@ -280,16 +281,17 @@ def test_all_levels_from_the_first_to_the_last(engine):
                 for which, m in g.view.bodies():
                     off = m[:3, 3] - art3d.pose(level, g.state, which or 0)[:3, 3]
                     assert abs(off[0]) < 0.02 and abs(off[2]) < 0.02 and -0.07 < off[1] < 0.02         # but for the floor that gives a little
-        assert g.phase == "win" or g.over
-        _until(engine, lambda g=g: engine.top is not g)
+        assert g.phase == "win"
         entry = engine.storage.game_data("block_roll")["levels"][str(i)]
-        assert entry["stars"] == 3 and entry["moves"] == PARS[i]
-        if i + 1 < len(LEVELS):
-            engine.back_to_hub()
-            engine.launch(by_id("block_roll"))
-            g = engine.current_game
-            g.view.r.render = lambda _frame: None
-            g.load_level(i + 1)
+        assert entry["stars"] == 3 and entry["moves"] == PARS[i], "from the moment the block is home"
+        _until(engine, lambda: g.over)
+        engine.step(3)
+        assert engine.top is g, "the panel over the level is its results"
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0, unicode="", scancode=0))
+        engine.step(1)
+        pygame.event.post(pygame.event.Event(pygame.KEYUP, key=pygame.K_RETURN, mod=0, unicode="", scancode=0))
+        engine.step(1)
+    assert g.screen == "select" and g._total_stars() == 72 and engine.current_game is g
 
 
 # ---------------------------------------------------------------- the block, and which end of it is which
@@ -740,17 +742,18 @@ def test_the_hud_says_what_the_classic_one_does(engine, monkeypatch):
         assert all(w in said for w in words) and not any(w in said for w in never), (words, said)
 
     g.input.last_device = "keyboard"
-    engine.step(30)
-    now("MEADOW   ·   LEVEL 1", "First Roll", "Not cleared yet", "0", "moves", g.tip(), "Turn", never=("Other cube",))
+    engine.step(60, 1 / 30)
+    now("MEADOW   ·   LEVEL 1", "First Roll", "Not cleared yet", "0", "moves", "Get home", "4 moves", "2 moves", "Roll", "Turn the view", never=("A", "B"))
     g._undo()
     now("Nothing to undo")
     cube, d = rules.solve(g.level)[0]
     g._queue_dir(d)
     engine.step(1)
-    now("1", "move", never=(g.tip(),))
+    now("1", "move")
     _until(engine, lambda: g.phase == "idle")
     g._show_hint()
-    now("Hint: 1 moves to go" if "Hint: 1 moves to go" in g.toast else g.toast)
+    engine.step(20, 1 / 30)
+    now("Hint: 1 move to go", never=("Get home", "Turn the view"))
     g = _open(engine, 18, cleared=18)
     for cube, d in rules.solve(g.level):
         _go(engine, g, cube, d)
@@ -758,7 +761,7 @@ def test_the_hud_says_what_the_classic_one_does(engine, monkeypatch):
             break
     g.input.last_device = "keyboard"
     engine.step(30)
-    now("A", "B", "Other cube", "NEON   ·   LEVEL 19")
+    now("A", "B", "Tab", "NEON   ·   LEVEL 19", never=("Get home",))
 
 
 def test_the_loading_picture_names_the_level(engine, monkeypatch):
@@ -772,7 +775,7 @@ def test_the_loading_picture_names_the_level(engine, monkeypatch):
         g.view.kit._sent.discard(12)
         g.load_level(12)
         engine.step(20)
-        assert "LEVEL 13" in said and LEVELS[12].name in said
+        assert "FROST   ·   LEVEL 13" in said and LEVELS[12].name in said
     finally:
         g.view.kit.warm = keep
 
