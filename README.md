@@ -90,6 +90,10 @@ stars, and the panel at the end shows where you left the shortest way. The 24 le
 order that was measured. Try it with `arcadium --game block_roll`. How it was made:
 [docs/remakes/tumble-block.md](docs/remakes/tumble-block.md).
 
+**Neon Arena** is next, and the first of the flat games to become 3D: enemies made of real neon
+tubes, over a net of glowing wire in a yard full of old signs. Its direction is ready, with a
+target scene you can play: [docs/remakes/neon-arena.md](docs/remakes/neon-arena.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

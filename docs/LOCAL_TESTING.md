@@ -608,6 +608,14 @@ the monitor's refresh rate. Report any game that does not.
   - **A key held down,** or the stick of a gamepad: the block should roll on and stop at the edge.
   - **Fracture (level 23):** is it clear that the red floors have to be crossed lying down?
   - **If you had played before:** open the level select once. Your stars should be with the same levels as before, under their new numbers.
+- **D46** `python tools/demos/neon_arena_target.py`: the Neon Arena target scene, with the real game in it. Compare with `docs/remakes/media/neon-arena-target.jpg`, play for a few minutes with the mouse, look at each of the four yards (1 to 4), and note the frame rate at 1080p. Also try `--look cast`, `--look wells` and `--look bomb`, and press Space in the middle of a crowd:
+  - **Finding your ship:** in the thick of it, did you ever lose sight of it? In which yard?
+  - **Telling them apart:** could you always say what was coming at you? Did a painted advertisement, a mirror image in a puddle or a letter of the sign ever pass for an enemy?
+  - **Aiming:** do the shots go exactly where the pointer is, at the far edge of the field as well as at the near one?
+  - **The tilt:** does the field feel as fast at the far edge as at the near one?
+  - **The net:** does it show where a gravity well pulls, or does it get in the way?
+  - **The light:** is the ground too dark, too bright, or too busy? Say which yard.
+  - **Sharpness:** wires and thin tubes should stay smooth while they move, with no shimmer or crawling.
 
 ### 4.6 Automated tests (U)
 

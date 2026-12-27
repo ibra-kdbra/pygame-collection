@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the rest. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block and Neon Arena, then the rest. |
 
 ## Why a new engine
 
@@ -501,6 +501,17 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_tumble_block_playtest.py`. After changing a level, run the tool again, and take its picture again.
 
   **Tumble Block is the ninth game fully remade on the engine, and the last of the 3D games.** Its 60 fps target still has to be confirmed on real GPUs.
+
+- **Neon Arena, phase 1 (Direction)**: [remakes/neon-arena.md](remakes/neon-arena.md).
+  - A target frame in which the real game runs, with its own rules, in any of the four yards, a line-up of your ship and every enemy, and a mood board, rendered by the engine (`tools/demos/neon_arena_target.py`, `tools/demos/neon_arena_moodboard.py`).
+  - Art made in code, in `games/neon_arena/`: enemies, ship, shots and gems as neon tubes (`cast3d.py`), the net of wire (`net3d.py`, with the same methods as the classic `WarpGrid`), the yard, its sign and the frame (`yard3d.py`), the pictures on all of it (`surfaces3d.py`), and the four yards, their light and the camera (`art3d.py`).
+  - New in the engine:
+    - `groundlight.GroundLight`: the light of hundreds of lamps on a flat floor, worked out as one picture in a single draw. `Renderer3D.ground` holds it and `Material.ground_light` shows it. Use it in games seen from above, where the 64 lamps of a scene are not enough. A floor that mirrors the scene as well shows the lamps in the mirror, and no highlight on top.
+    - `wires.WireNet`: lines of light through a grid of knots that a game moves about.
+    - `Renderer3D.draw_extra(thing)`: something that draws itself among the see-through surfaces, and in the mirror.
+    - `typeface.skeleton(character)`: the centre lines of a letter, to bend it from something.
+
+  Tests: `tests/test_neon_arena_art.py`, `tests/test_engine_3d.py`, `tests/test_typeface.py`.
 
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.

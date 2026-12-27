@@ -55,3 +55,19 @@ def test_all_caps_labels_are_tracked():
     assert text.measure("SCORE", 14) >= f.size("SCORE")[0] + 4
     g, _px, _extra = text._setup("Score", 14, 0.9, 1.55)
     assert text.measure("Score", 14) == g.size("Score")[0]
+
+
+def test_a_letters_centre_lines_can_be_bent_from_something_else():
+    """Neon tubes, rope, wire: the lines an outline is drawn round, in the same places as the outline."""
+    outlines = typeface.glyph_outlines("bold")
+    for ch in "MOTELIB8&":
+        advance, strokes = typeface.skeleton(ch)
+        want, contours = outlines[ch]
+        assert strokes and advance == pytest.approx(want, abs=1.0)
+        line = [p for s in strokes for p in s.pts]
+        drawn = [p for c in contours for p in c]
+        for axis in (0, 1):
+            lo, hi = min(p[axis] for p in drawn), max(p[axis] for p in drawn)
+            assert lo < min(p[axis] for p in line) and max(p[axis] for p in line) < hi
+    assert typeface.skeleton("O")[1][0].closed and not typeface.skeleton("L")[1][0].closed
+    assert typeface.skeleton("O")[1][0].pts != typeface.skeleton("O", "regular")[1][0].pts
