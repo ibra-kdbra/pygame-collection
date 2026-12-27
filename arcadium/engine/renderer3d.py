@@ -18,6 +18,10 @@ Each frame:
      solid scene bent through those that are clear bodies (``Material.refraction``);
    * with ``dust``, the light of every lamp hanging in the air.
 
+A game seen from above can light its floor with any number of lamps
+(``ground``, a ``groundlight.GroundLight``), and ``draw_extra()`` takes things
+that draw themselves, such as a ``wires.WireNet``.
+
 Up to four point lights can cast shadows (``PointLight.shadows``), all round
 them: sharp where a thing touches what it shades and softer further away, the
 more so the bigger the lamp.
@@ -260,6 +264,9 @@ uniform vec4 rim;            // a glow along the silhouette: linear colour, how 
 uniform vec2 uv_scale;
 uniform vec2 uv_shift;
 uniform vec3 glass;          // a clear body: index of refraction (0: not one), its width, mip levels of what is behind
+uniform sampler2D ground_tex; // light on the floor from any number of lamps (GroundLight)
+uniform vec4 ground;         // the floor it is a picture of: its corner and one over its size
+uniform float ground_light;  // how much of it this surface shows
 uniform float translucency;  // light coming through a thin thing from its other side
 uniform float soft;          // how far off a solid thing a see-through surface begins to fade, or 0
 uniform sampler2D behind_tex;        // the solid scene and the sky, for seeing through clear bodies
@@ -480,6 +487,19 @@ void main() {
         if (le.z > 0.5 && dot(light, light) > 0.0)
             light *= lamp_seen(int(le.z + 0.5) - 1, lp.xyz, v_world, ng, range, le.w);
         color += light;
+    }
+
+    if (ground_light > 0.0) {
+        vec2 at = (v_world.xz - ground.xy) * ground.zw;
+        vec3 lit = textureLod(ground_tex, at, 0.0).rgb;
+        // the light gets brighter towards the lamp: so that is where it comes from
+        vec2 near = 1.0 / vec2(textureSize(ground_tex, 0));
+        vec2 slope = vec2(dot(textureLod(ground_tex, at + vec2(near.x, 0.0), 0.0).rgb - textureLod(ground_tex, at - vec2(near.x, 0.0), 0.0).rgb, vec3(1.0)),
+                          dot(textureLod(ground_tex, at + vec2(0.0, near.y), 0.0).rgb - textureLod(ground_tex, at - vec2(0.0, near.y), 0.0).rgb, vec3(1.0)));
+        slope *= ground.zw / near * 0.5 / max(dot(lit, vec3(1.0)), 1e-5);
+        vec3 from = normalize(vec3(slope.x, 1.1, slope.y));
+        // these lamps are things that can be seen: where the floor mirrors them, it shows no highlight on top of that
+        color += (refl_strength > 0.0 ? diffuse / PI * max(dot(n, from), 0.0) : shade(n, v, from, diffuse, f0, a)) * lit * ground_light / from.y;
     }
 
     float ao = mix(1.0, texture(occ_tex, uv).r, mparams.w);
@@ -907,6 +927,7 @@ class Renderer3D:
         self.wind = (0.0, 0.0)           # which way and how hard it blows (x, z), for plants (``Material.sway``)
         self.lean = (0.0, 0.0)           # how far every plant leans just now, wind or no wind: whatever it stands on was moved
         self.tread = None                # what has been rolled over: (picture, (x, z, width, depth)), the place it covers in the plants' own frame
+        self.ground = None               # a GroundLight: what glows lights the floor (``Material.ground_light``)
         self.reflection_plane = None     # mirror plane: a height (y up), a plane (nx, ny, nz, d) with n.p + d = 0, or None
         self.reflection_scale = 0.5      # reflection resolution as a share of the frame
         self._refl = None
@@ -935,6 +956,7 @@ class Renderer3D:
         _set(self.main, "behind_depth", 16)
         for prog in (self.main, self.prepass):
             _set(prog, "tread_tex", 17)
+        _set(self.main, "ground_tex", 18)
         for prog in (self.main, self.dust_prog):
             _set(prog, "lamp_shadow", 13)
             _set(prog, "lamp_depth", 14)
@@ -963,6 +985,7 @@ class Renderer3D:
         self.size = (0, 0)
         self.resize(size)
         self.items: list[_Item] = []
+        self.extras: list = []
         self.rows: list[np.ndarray] = []
         self.count = 0
         self.stats = {}
@@ -1027,8 +1050,14 @@ class Renderer3D:
         self.fog = fog
         self.time = time
         self.items = []
+        self.extras = []
         self.rows = []
         self.count = 0
+
+    def draw_extra(self, thing) -> None:
+        """Queue something that draws itself: ``thing.paint(renderer, mirrored)`` is called among the see-through surfaces
+        and again for the mirror, with the frame's view bound (``FRAME_BLOCK``) and whatever it draws added as light."""
+        self.extras.append(thing)
 
     def draw(self, mesh, material: Material, matrix=None, tint=(1.0, 1.0, 1.0, 1.0)) -> None:
         """Queue one mesh with a 4x4 world matrix (default: at the origin)."""
@@ -1188,6 +1217,8 @@ class Renderer3D:
                     self._draw_item(self.main, it, textures=True)
             _write(fbo, colour=True, depth=True)
             ctx.disable(ctx.BLEND)
+        if self.extras:
+            self._paint_extras(fbo, mirrored=False)
         ctx.disable(ctx.CULL_FACE)
         ctx.disable(ctx.DEPTH_TEST)
         # 7. the lamps' light in the air
@@ -1211,6 +1242,20 @@ class Renderer3D:
         tex.build_mipmaps(0, levels)
         tex.use(15)
         self.pre_depth.use(16)
+
+    def _paint_extras(self, fbo, mirrored: bool) -> None:
+        """Things that draw themselves, adding light."""
+        ctx = self.ctx
+        ctx.enable(ctx.BLEND | ctx.DEPTH_TEST)
+        ctx.disable(ctx.CULL_FACE)
+        ctx.blend_func = ctx.ONE, ctx.ONE
+        _write(fbo, colour=True, depth=False)
+        for thing in self.extras:
+            (self.frame_ubo_refl if mirrored else self.frame_ubo).bind_to_uniform_block(0)
+            thing.paint(self, mirrored)
+        _write(fbo, colour=True, depth=True)
+        ctx.disable(ctx.BLEND)
+        self._forget()
 
     def _env_mix(self) -> tuple:
         """The environment cross-faded with this one (an EnvironmentBlend's second) and how far, or itself and 0."""
@@ -1238,6 +1283,8 @@ class Renderer3D:
         picture, (x, z, w, d) = self.tread or (self.black, (0.0, 0.0, 0.0, 0.0))
         picture.use(17)
         _set(self.main, "tread", (float(x), float(z), 1.0 / w if w else 0.0, 1.0 / d if d else 0.0))
+        (self.black if self.ground is None else self.ground.texture).use(18)
+        _set(self.main, "ground", (0.0, 0.0, 0.0, 0.0) if self.ground is None else self.ground.mapping)
         second, mix = self._env_mix()
         second.specular.use(11)
         _set(self.main, "env_spec2", 11)
@@ -1298,6 +1345,8 @@ class Renderer3D:
         self._bind_sky()
         self._quad[self.sky_prog].render(vertices=3)
         ctx.depth_func = "<"
+        if self.extras:
+            self._paint_extras(fbo, mirrored=True)
         tex.build_mipmaps(0, self._refl[3])
         _set(self.main, "clip_on", 0)
         self.stats["reflected"] = True
@@ -1390,6 +1439,7 @@ class Renderer3D:
             put("glass", (float(mat.refraction), float(mat.thickness), float(self._behind[2]))
                 if mat.clear and self._behind else (0.0, 1.0, 0.0))
             put("translucency", float(mat.translucency))
+            put("ground_light", float(mat.ground_light) if self.ground is not None else 0.0)
             put("soft", float(mat.soft) if mat.transparent else 0.0)
             put("plant", (float(mat.sway), float(mat.trodden)))
 

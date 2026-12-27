@@ -270,6 +270,19 @@ def test_box_casts_a_shadow_on_the_ground(gpu):
     assert abs(with_box[far[1], far[0]].sum() - without[far[1], far[0]].sum()) < 12
 
 
+def test_a_shadowed_frame_leaves_no_opengl_error(gpu):
+    """The shadows' program takes no colours or pictures, so a mesh must not offer them to it."""
+    ctx = gpu["win"].ctx
+    ground, cube = mesh.Mesh(ctx, mesh.plane(40, 40)), mesh.Mesh(ctx, mesh.box(1, 1, 1))        # new ones: nothing is set up for them yet
+    grey = Material(base_color=(180, 180, 180), roughness=0.9)
+    while ctx.error != "GL_NO_ERROR":
+        pass
+    _render(gpu, _cam(position=(0, 8, 0.01), target=(0, 0, 0), fov=60), [lambda r: r.draw(ground, grey), lambda r: r.draw(cube, grey, m3.translate(0, 1.5, 0))])
+    assert ctx.error == "GL_NO_ERROR"
+    ground.release()
+    cube.release()
+
+
 def _proj_view(cam):
     return cam.projection(SIZE[0] / SIZE[1]) @ cam.view()
 
@@ -1033,3 +1046,126 @@ def test_copies_out_of_the_picture_are_skipped_without_changing_it(gpu):
         assert np.abs(picture - _render(gpu, cam, items)).max() <= 2
     finally:
         r._cull_instances = whole
+
+
+# ---------------------------------------------------------------------------- light on the floor, and nets of wire
+def _floor_light(gpu, area=(-8.0, -6.0, 16.0, 12.0), size=(256, 192)):
+    from arcadium.engine.groundlight import GroundLight
+
+    return GroundLight(gpu["win"].ctx, area, size)
+
+
+def _read(light):
+    w, h = light.texture.size
+    return np.frombuffer(light.texture.read(), np.float16).reshape(h, w, 4).astype(float)
+
+
+def test_lamps_on_the_floor_add_up_and_fade_with_distance(gpu):
+    light = _floor_light(gpu)
+    spots = [(-4.0, 1.0, 2.0), (4.0, 1.0, -2.0)]
+
+    def shot(*lamps):
+        light.begin()
+        for p, colour in lamps:
+            light.add([p], colour, 5.0)
+        light.render()
+        return _read(light)
+
+    one, two, both = shot((spots[0], (1, 0, 0))), shot((spots[1], (0, 0, 2))), shot((spots[0], (1, 0, 0)), (spots[1], (0, 0, 2)))
+    assert np.abs(one[..., :3] + two[..., :3] - both[..., :3]).max() < 2e-3 and light.count == 2
+    j, i = np.unravel_index(one[..., 0].argmax(), one.shape[:2])
+    x, z, sx, sz = light.mapping
+    assert ((i + 0.5) / 256 / sx + x, (j + 0.5) / 192 / sz + z) == pytest.approx((-4.0, 2.0), abs=0.07)      # brightest right below it
+    assert one[..., 0].max() == pytest.approx(1.0, abs=0.02)                                                # its own strength at one metre
+    row = one[j, i:, 0]
+    assert (np.diff(row) <= 1e-4).all() and row[-1] == 0                                                    # weaker all the way, then nothing
+    assert not shot()[..., :3].any()                                                                        # and dark again without lamps
+    many = np.random.default_rng(1).uniform((-7, 0.3, -5), (7, 2, 5), (900, 3))
+    light.begin()
+    light.add(many, (0.01, 0.01, 0.01))
+    light.render()                                                                                          # more than its buffer began with
+    assert light.count == 900 and _read(light)[..., 0].min() > 0 and gpu["win"].ctx.error == "GL_NO_ERROR"
+    light.add(np.empty((0, 3)), (1, 1, 1))
+    assert light.count == 900
+    light.release()
+
+
+def test_only_floors_that_ask_take_light_from_the_picture_and_mirrors_show_no_highlight(gpu):
+    from arcadium.engine.environment import Environment
+
+    r, floor = gpu["r"], _mesh(gpu, "ground", mesh.plane(40, 40))
+    dark = Environment.night(gpu["win"].ctx, size=(64, 32), samples=8, stars=0.0, moon_intensity=0.0, brightness=0.05)
+    light = _floor_light(gpu)
+    light.begin()
+    light.add([(0.0, 1.0, 0.0)], (6.0, 0.4, 0.4), 6.0)
+    light.render()
+    cam = _cam(position=(0, 12, 0.5), target=(0, 0, 0), fov=50)
+
+    def shot(**kw):
+        return _render(gpu, cam, [lambda r: r.draw(floor, Material(base_color=(120, 120, 120), **kw))], env=dark, ssao=False)
+
+    mid = (SIZE[1] // 2, SIZE[0] // 2)
+    r.ground = light
+    try:
+        without, lit = shot(roughness=1.0), shot(roughness=1.0, ground_light=1.0)
+        glossy = shot(roughness=0.25, ground_light=1.0)
+        r.reflection_plane = 0.0
+        mirror = shot(roughness=0.25, ground_light=1.0, planar_reflection=1.0)
+    finally:
+        r.ground = r.reflection_plane = None
+    assert lit[mid][0] > without[mid][0] + 40 and lit[mid][0] > 2 * lit[mid][1]
+    assert np.abs(lit[4, 4] - without[4, 4]).max() <= 2                                                     # out of its reach
+    assert glossy[mid][0] > mirror[mid][0] + 10                                                             # a plain wet floor has a highlight there
+    assert np.abs(shot(roughness=1.0, ground_light=1.0) - without).max() <= 1                               # and no picture, no light
+    light.release()
+    dark.release()
+
+
+def test_a_net_of_wires_glows_where_its_knots_are_and_shows_in_mirrors(gpu):
+    from arcadium.engine.environment import Environment
+    from arcadium.engine.wires import WireNet
+
+    ctx, r = gpu["win"].ctx, gpu["r"]
+    dark = Environment.night(ctx, size=(64, 32), samples=8, stars=0.0, moon_intensity=0.0, brightness=0.05)
+    net = WireNet(ctx, 9, 13, every=2, strong=2, width=(0.1, 0.1))
+    net.cold, net.hot = ((0.0, 0.6, 0.0), (0.0, 0.6, 0.0)), (3.0, 0.0, 0.0)
+    z, x = np.mgrid[-2:2:9j, -3:3:13j]
+    points = np.stack([x, np.ones_like(x), z], axis=-1)
+    cam = _cam(position=(0, 11, 0.01), target=(0, 0, 0), fov=40)
+    floor = _mesh(gpu, "ground", mesh.plane(40, 40))
+
+    def shot(at=points, heat=0.0, shown=True, **kw):
+        net.set(at, heat)
+        stone = Material(base_color=(10, 10, 10), roughness=0.05, metallic=1.0, **kw)
+        return _render(gpu, cam, [lambda r: r.draw(floor, stone)] + ([lambda r: r.draw_extra(net)] if shown else []), env=dark, ssao=False)
+
+    def there(img, p):
+        q = m3.transform_points(_proj_view(cam), [p])[0]
+        i, j = round((q[0] / 2 + 0.5) * SIZE[0]), round((0.5 - q[1] / 2) * SIZE[1])
+        return img[max(j - 1, 0):j + 2, max(i - 1, 0):i + 2].max(axis=(0, 1))
+
+    bare, cold = shot(shown=False), shot()
+    assert there(cold, points[4, 6])[1] > there(bare, points[4, 6])[1] + 40                                 # a wire runs through the middle
+    assert np.abs(there(cold, (0.75, 1.0, 0.25)) - there(bare, (0.75, 1.0, 0.25))).max() <= 4               # and none between them
+    heat = np.zeros((9, 13))
+    heat[4, 6] = 1.0
+    warm = shot(heat=heat)
+    assert there(warm, points[4, 6])[0] > there(cold, points[4, 6])[0] + 60
+    assert np.abs(there(warm, points[0, 0]) - there(cold, points[0, 0])).max() <= 3
+    pulled = points.copy()
+    pulled[:, 6, 0] += 0.4
+    moved = shot(pulled)
+    assert there(moved, (0.4, 1.0, 0.75))[1] > there(cold, (0.4, 1.0, 0.75))[1] + 25                        # it goes where its knots go
+    r.reflection_plane = 0.0
+    try:
+        low = points * (0.55, 1.0, 0.55)
+        wet = shot(low, planar_reflection=1.0) - shot(low, planar_reflection=1.0, shown=False)
+        spot = m3.transform_points(_proj_view(cam), [(low[0, 0] * (1, -1, 1))])[0]
+        i, j = round((spot[0] / 2 + 0.5) * SIZE[0]), round((0.5 - spot[1] / 2) * SIZE[1])
+        assert wet.max(axis=2)[j - 3:j + 4, i - 3:i + 4].max() > 3                                          # below the floor hangs its twin
+    finally:
+        r.reflection_plane = None
+    r.begin(cam, dark)
+    assert not r.extras                                                                                     # asked for anew every frame
+    net.release()
+    dark.release()

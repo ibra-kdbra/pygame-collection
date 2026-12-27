@@ -7,7 +7,7 @@ recording to build from.
 from __future__ import annotations
 
 import numpy as np
-from effects import FIELD, field, lay, low, play, rush, scale, sound
+from effects import FIELD, field, lay, low, ours, play, rush, scale, sound
 from kit import SR, TAU, band, drive, fade, midi, noise, stereo, varispeed
 from songs import hit
 from themes import accordion, kalimba, musicbox, string, whistle
@@ -84,6 +84,55 @@ each("flap", lambda k: lay((0, field(f"cloth-{k}", 1.5, 0.18), 1), (0, air(0.14,
 each("slice", lambda k: lay((0, field(f"draw-{k}", 1.3, 0.25), 0.9), (0, air(0.2, 1500, 6000, 0.35, k), 0.8)), (1, 2, 3))
 each("horn", lambda n: lay((0, drive(sum(accordion(m, 0.32) for m in n), 2.5), 1), (0, play("horn", n[0], 0.3, 0.95), 0.6)), ((65, 69), (64, 68)))
 # ---------------------------------------------------------------------------- one game each
+each("tb_thud", lambda k: lay((0, shut(k, 0.75), 1), (0, play("marimba", "D3", 0.25), 0.7)), (1, 2, 3), wet=0.12)
+each("tb_tick", lambda k: field(f"knock-{k}", 1.5, 0.1), (1, 2, 3))
+add("tb_slide", lambda: lay((0, field("draw-1", 0.6, 0.5), 0.8), (0, air(0.45, 400, 1500, 0.4), 0.5), (0.4, field("knock-2", 0.8), 0.6)))
+add("tb_fall", lambda: lay((0, glide(0.7, 620, 110, 1.3), 1), (0, air(0.7, 1800, 200, 0.3), 0.6)), wet=0.2, size=1.4)
+each("tb_crack", lambda k: lay((0, field(f"mine-{k}", 1.4, 0.25), 0.8), *glass(9, 0.15, k)), (1, 2, 3))
+# Tumble Block (in D) is made of finished ones from here on: glass and gold, four kinds of ground, and a lake
+def chime(steps: float, sec: float = 1.2) -> np.ndarray:
+    """A small bell with a harp under it, ``steps`` semitones over D."""
+    return ours("gq_chime", 1, 2 ** (steps / 12), sec)
+
+
+def chimes(steps, gap: float, sec: float = 1.2, at: float = 0.0, wide: float = 0.5) -> list:
+    return [(at + gap * i, chime(k, sec), 1.0 - 0.04 * i, wide * (2 * i / max(1, len(steps) - 1) - 1)) for i, k in enumerate(steps)]
+
+
+def drips(count: int, sec: float, seed: int, late: float = 1.0) -> list:
+    """Drops falling back into the water."""
+    rng = np.random.default_rng(seed)
+    return [(float(sec * rng.uniform() ** late), ours("sh_drip", i % 3, float(rng.uniform(0.7, 1.7)), 0.16), float(rng.uniform(0.15, 0.5)), float(rng.uniform(-0.8, 0.8))) for i in range(count)]
+
+
+each("tb_lime", lambda k: lay((0, ours("sh_step_stone", k, 0.8, 0.35), 1), (0.004, ours("mt_land", k % 3, 1.2, 0.1), 0.6), (0.05, ours("lm_pebble", k % 3, 1.3, 0.3), 0.2)), (0, 2, 4), wet=0.1)
+each("tb_sand", lambda k: lay((0, ours("dr_step", k, 0.62, 0.3), 1), (0, ours("sh_step_stone", k, 0.65, 0.3), 0.7)), (0, 2, 4))
+each("tb_snow", lambda k: lay((0, ours("mt_slip", 0, k, 0.36), 1), (0, band(ours("dr_step", 1, 0.8, 0.25), 1200), 0.35)), (1.25, 1.4, 1.12), wet=0.03)
+each("tb_slick", lambda k: lay((0, ours("sh_step_slate", k, 0.85, 0.25), 1), (0.004, ours("mt_tock", k, 0.9, 0.5), 0.5), (0.01, chime(24, 0.6), 0.16)), (0, 1, 2), wet=0.16)
+each("tb_ring", lambda k: lay((0, chime(0, 1.0), 1), (0, ours("mt_tock", k, 1.0, 0.25), 0.35)), (0, 1, 2), wet=0.12)
+each("tb_bump", lambda k: lay((0, ours("sh_clang", k, 1.5, 0.22), 0.8), (0, ours("wr_clunk", k, 1.2, 0.2), 0.8), (0.07, ours("sh_clang", k, 1.7, 0.12), 0.3)), (0, 1, 2))
+each("tb_press", lambda k: lay((0, ours("mt_gate", 0, k, 0.3), 0.7), (0, ours("sk_bolts", 0, 1.2 * k, 0.09), 0.5), (0.05, chime(0, 1.0), 0.7)), (1.3, 1.45), wet=0.14)
+add("tb_pour", lambda: lay((0, ours("splash", 1, 0.62, 1.3), 0.6), *[(0.17 * i, ours("lm_step_water", i % 3, 0.8 + 0.09 * i), 0.7 - 0.07 * i, 0.5 * (-1) ** i) for i in range(6)], *drips(14, 1.3, 3)), wet=0.12, size=1)
+add("tb_gulp", lambda: lay((0, ours("splash", 0, 0.5, 1.1), 0.7), (0.2, ours("lm_fill", 0, 0.72, 0.6), 1), (0.1, air(0.9, 1500, 250, 0.3), 0.4)), wet=0.12, size=1)
+each("tb_lock", lambda k: lay((0, ours("wr_clunk", k, 0.72, 0.4), 1), (0, ours("mt_rail", 0, 0.8), 0.5), (0, low(0.18, 130, 58, 0.07), 0.8), (0.02, chime(-5, 0.7), 0.2)), (0, 1, 2), wet=0.14)
+add("tb_rising", lambda: lay((0, ours("lm_slab", 0, 0.85, 1.7), 1), (0, ours("splash", 1, 0.5, 1.5), 0.45), (0.3, ours("splash", 0, 0.7, 1.0), 0.3, 0.4), *drips(16, 1.5, 5), (0.35, chime(-12, 1.4), 0.25), (0.5, chime(-5, 1.4), 0.25)), wet=0.16, size=1.2)
+each("tb_creak", lambda k: lay((0, ours("sh_crumble", k % 2, 1.35 + 0.1 * k, 0.4), 1), (0.03, ours("wr_creak", k, 1.7, 0.3), 0.35)), (0, 1, 2))
+each("tb_crumbs", lambda s: lay(*[(float(t), ours("mt_splash", 0, 1.5 + 0.17 * i, 0.3), 0.8 - 0.08 * i, 0.6 * (-1) ** i) for i, t in enumerate(np.sort(np.random.default_rng(s).uniform(0, 0.55, 7)))]), (1, 2, 3), wet=0.14)
+each("tb_splash", lambda k: lay((0, ours("splash", k, 0.62), 1), (0.03, ours("mt_splash", 0, 0.75), 0.6), (0, low(0.35, 130, 45, 0.13), 0.7), *drips(18, 1.3, 7 + k, 1.4)), (0, 1), wet=0.16, size=1)
+each("tb_ice", lambda k: lay((0, ours("sh_glass", k, 0.62, 1.5), 0.9), (0, ours("tb_crack", k, 0.7, 0.9), 0.9), (0.06, ours("splash", k % 2, 0.7), 0.6), (0, low(0.3, 150, 50, 0.1), 0.7), (0.05, glide(0.5, 2600, 300, 0.4), 0.25)), (0, 1, 2), wet=0.2, size=1.4)
+add("tb_split", lambda: lay((0, air(0.6, 500, 4200, 0.6), 0.4), (0, chime(0), 1), *chimes((2, 4, 7), 0.1, 1.2, 0.1, -0.7), *chimes((0, 4, 9), 0.1, 1.2, 0.14, 0.7)), wet=0.2, size=1.2)
+add("tb_join", lambda: lay((0, ours("sh_clang", 0, 1.5, 0.15), 0.4), (0, chime(7, 0.5), 0.6, -0.6), (0, chime(4, 0.5), 0.6, 0.6), (0.13, chime(0, 1.6), 1), (0.13, chime(-12, 1.6), 0.8)), wet=0.16)
+each("tb_pick", lambda k: lay((0, chime(0, 0.5), 1), (0, ours("mt_tock", k, 1.3, 0.12), 0.4)), (0, 1), wet=0.1)
+each("tb_undo", lambda k: lay((0, fade(ours("tb_thud", k, 1.2, 0.3)[::-1], 0.05, 0.01), 0.9), (0, fade(chime(-5, 0.3)[::-1], 0.05, 0.01), 0.5), (0.3, ours("tb_tick", k, 0.9), 0.4)), (0, 1), wet=0.03)
+add("tb_hint", lambda: lay(*chimes((7, 12), 0.11, 0.9)), wet=0.15)
+add("tb_home", lambda: lay((0, air(0.7, 1600, 200, 0.3), 0.6), (0, glide(0.6, 587, 147, 1.2), 0.3), (0.3, ours("sk_height", 0, 1.0), 0.9), *chimes((-12, -5, 0, 4, 7, 12, 16, 19, 24), 0.07, 1.8, 0.32, 0.7)), wet=0.22, size=1.6)
+each("tb_fish", lambda k: lay((0, ours("mt_slap", 0, 1.3 * k, 0.25), 0.4), (0.3, ours("mt_splash", 0, 1.1 * k, 0.6), 1), (0.32, low(0.08, 300, 700, 0.03), 0.4)), (1.0, 1.2, 0.88), wet=0.25, size=1.2)
+add("tb_bell", lambda: band(ours("lm_toll", 0, 1.0), 0, 1800), wet=0.5, size=2.4)
+each("tb_groan", lambda k: ours("lm_groan", k, 0.6), (0, 1, 2), wet=0.4, size=2.2)
+each("tb_gust", lambda k: lay((0, ours("sk_gust", k, 1.12), 1), (0.3, band(air(2.2, 2600, 5600, 0.5, k), 2000), 0.15)), (0, 1, 2))
+each("tb_drop", lambda k: lay((0, ours("lm_plink", k, 1.0), 1), (0.2, ours("lm_plink", k, 1.12), 0.35)), (0, 1, 2), wet=0.4, size=2.2)
+add("tb_shoal", lambda: lay((0, ours("lm_shimmer", 0, 1.0), 0.6, -0.6), (0.4, ours("lm_shimmer", 0, 1.125), 0.7, 0.0), (0.85, ours("lm_shimmer", 0, 1.0), 0.6, 0.6), (0, air(2.0, 700, 1400, 0.5), 0.3)), wet=0.25, size=1.8)
+# ----------------------------------------------------------------------------
 add("hd_boost", lambda: lay(*run("harp", "B3 F#4 B4 D5 F#5 B5", 0.03, 0.6), (0, air(0.6, 400, 6500, 0.3), 1), (0, low(0.4, 110, 45, 0.2), 0.8)), wet=0.16)
 each("hd_near", lambda s: air(0.24, 900, 5200, 0.4, s), (1, 2, 3))
 add("hd_sector", lambda: lay(*run("glock", "B5 D6 F#6 B6", 0.07, 0.8), *run("horn", "B3 F#4", 0.14, 0.6)), wet=0.2, size=1.4)
@@ -257,12 +306,63 @@ add("hx_best", lambda: lay((0, air(0.9, 300, 5200, 0.6), 0.9), *[(0.12 * i, fiel
 each("nc_x", lambda k: lay((0, field(f"draw-{k}", 1.6, 0.1), 0.8), (0.1, field(f"draw-{k}", 1.8, 0.1), 0.8), (0.1, play("marimba", "E5", 0.15), 0.6)), (1, 2, 3), wet=0.05)
 each("nc_o", lambda k: lay((0, field(f"draw-{k}", 0.9, 0.24), 0.9), (0.14, play("marimba", "C5", 0.15), 0.6)), (1, 2, 3), wet=0.05)
 add("nc_local", lambda: lay(*run("marimba", "C5 E5 G5", 0.07, 0.25)))
-each("ne_shot", lambda k: lay((0, stereo(string(72 + 2 * k, 0.08, 0.95)), 0.8), (0, hit("Snare2-HitNS_v3", 0.05, 1.5), 0.5)), (1, 2, 3), wet=0.03)
-each("ne_pop", lambda k: lay((0, low(0.12, 420 * k, 90, 0.04), 1), *glass(6, 0.12, int(10 * k)), (0, field("mine-2", 1.6 * k, 0.1), 0.6)), (1, 1.12, 0.9), wet=0.06)
-each("ne_geom", lambda n: play("glock", n, 0.2, 0.6), scale("C7 Eb7 G7"), wet=0.06)
-each("ne_hit", lambda k: field(f"clang-{k}", 1.6, 0.1), (1, 2, 3), wet=0.04)
-add("ne_spawn", lambda: lay((0, air(0.3, 300, 2600, 0.7), 1), (0.12, play("violins_pizz", "C5", 0.15), 0.6)))
-add("ne_bomb", lambda: lay((0, hit("BDrumNewhit_v7", 1.3, 0.7), 1), (0, low(1.0, 120, 32, 0.35), 1), (0, air(0.9, 7000, 250, 0.05), 0.9), *glass(16, 0.7, 5)), wet=0.18, size=1.4)
+# Neon Arena (in C minor) is made of finished ones: glass, steel, sparks, and the hum of a tube
+def tone_c(steps: float, sec: float = 1.0) -> np.ndarray:
+    """The small bell again, ``steps`` semitones over C."""
+    return chime(steps - 2, sec)
+
+
+def tones_c(steps, gap: float, sec: float = 1.0, at: float = 0.0, wide: float = 0.5) -> list:
+    return chimes([k - 2 for k in steps], gap, sec, at, wide)
+
+
+def tube(sec: float, hz: float = 130.8, to: float | None = None, attack: float = 0.01, bright: float = 2600) -> np.ndarray:
+    """Gas with current in it: a buzz at twice the mains, and its hiss."""
+    n = int(sec * SR)
+    f = np.geomspace(hz, to or hz, n)
+    p = np.cumsum(f) / SR
+    side = [band(2 * ((p * k + 0.3 * k) % 1) - 1, 90, bright) + 0.5 * band(noise(n, 7), 3000, 9000) * np.maximum(0, np.sin(TAU * p)) ** 4 for k in (1.0, 1.004)]
+    return fade(np.stack(side, 1), attack, sec * 0.5) * 0.25
+
+
+def sparks(k: int, speed: float = 1.0, sec: float = 0.2) -> np.ndarray:
+    """Current that jumps, without the hum under it."""
+    return band(ours("td_arc", k % 3, speed, sec), 1400)
+
+
+def shards(k: int, speed: float = 1.0, sec: float | None = None, start: float = 0.0) -> np.ndarray:
+    return ours("sh_glass", k % 3, speed, sec, start)
+
+
+each("ne_shot", lambda k: lay((0, drive(glide(0.07, 3100 * k, 900 * k, 0.5), 2), 0.3), (0, air(0.07, 7000, 2400, 0.05, int(10 * k)), 0.8), (0, ours("mt_tock", int(3 * k) % 3, 1.7 * k, 0.05), 0.35), (0, sparks(int(5 * k), 1.5, 0.05), 0.25)), (1, 1.06, 0.94, 1.03), wet=0.02)
+each("ne_tink", lambda k: lay((0, ours("wr_clink", 0, 2 ** (1 / 12), 0.3), 0.7), (0, ours("mt_rim", k, 1.1, 0.1), 0.6), (0, shards(k, 1.9, 0.12), 0.25)), (0, 1, 2), wet=0.05)
+each("ne_clink", lambda k: lay((0, ours("sh_clang", k, 2.1, 0.16), 1), (0.004, ours("mt_rim", k, 0.8, 0.14), 0.4)), (0, 1, 2), wet=0.05)
+each("ne_rail", lambda k: lay((0, ours("bk_metal", k, 0.62, 0.42), 1), (0, ours("tb_tick", k % 3, 1.2, 0.08), 0.3)), (0, 1, 2, 3), wet=0.14)
+each("ne_bulb", lambda k: lay((0, ours("wr_pop", k, 0.85, 0.12), 0.8), (0, low(0.09, 420, 150, 0.03), 0.8), (0.004, shards(k, 1.6, 0.35), 0.6)), (0, 1, 2), wet=0.08)
+each("ne_strike", lambda k: lay(*[(t, lay((0, ours("tb_tick", k, 2.6, 0.03), 0.5), (0.003, sparks(k + i, 1.2, 0.05), 0.5), (0.003, tube(0.05), 0.5)), g) for i, (t, g) in enumerate(((0, 0.8), (0.1 + 0.02 * k, 0.5), (0.2, 1.0)))]), (0, 1, 2), wet=0.06)
+each("ne_catch", lambda k: lay((0, ours("tb_tick", k, 2.3, 0.04), 0.5), (0, sparks(k, 1.0, 0.1), 0.35), (0.01, tube(0.34, attack=0.004), 0.9), (0.015, tone_c(7 + 5 * (k == 1), 0.3), 0.3)), (0, 1, 2), wet=0.08)
+each("ne_pop", lambda k: lay((0, low(0.13, 430 - 40 * k, 95, 0.045), 1), (0, ours("wr_pop", k % 3, 0.8, 0.1), 0.5), (0.003, shards(k, 1.18 + 0.07 * k, 0.5), 0.9), (0, air(0.2, 5000, 900, 0.05, k + 1), 0.45)), (0, 1, 2, 3), wet=0.08)
+each("ne_smash", lambda k: lay((0, low(0.26, 260, 58, 0.09), 1.1), (0, ours("tb_crack", k, 0.8, 0.5), 0.6), (0.004, shards(k, 0.85, 1.0), 0.9), (0, ours("sh_clang", k, 0.75, 0.3), 0.35), (0, air(0.35, 4200, 400, 0.05, k + 4), 0.5)), (0, 1, 2), wet=0.14, size=0.8)
+add("ne_burst", lambda: lay((0, ours("boom", 0, 0.8), 1.1), (0, low(0.9, 150, 31, 0.32), 1), (0, shards(0, 0.62, 2.2), 0.9, -0.5), (0.05, shards(1, 0.72, 2.0), 0.8, 0.5), (0.02, ours("tb_crack", 1, 0.55, 1.2), 0.6), (0, air(1.2, 3600, 180, 0.04, 8), 0.6), *tones_c((-12, -5, 3), 0.02, 1.8, 0.02)), wet=0.24, size=1.6)
+each("ne_link", lambda k: lay((0, ours("wr_pop", k, 1.25, 0.07), 0.7), (0, low(0.06, 640, 230, 0.02), 0.6), (0.003, shards(k + 1, 1.9, 0.16), 0.5)), (0, 1, 2), wet=0.06)
+each("ne_gem", lambda k: lay((0, tone_c(0, 0.36), 1), (0, ours("wr_clink", 0, 2 ** ((1 - 7) / 12), 0.2), 0.35), (0, ours("mt_tock", k, 1.5, 0.06), 0.3)), (0, 1, 2), wet=0.1)
+add("ne_step", lambda: lay(*tones_c((0, 7, 12), 0.045, 0.7), (0.02, air(0.4, 1800, 6000, 0.4, 3), 0.2)), wet=0.16)
+add("ne_bomb", lambda: lay((0, ours("boom", 0, 0.7), 1.2), (0, low(1.2, 130, 28, 0.42), 1.2), (0, sparks(0, 0.5, 0.7), 0.7, -0.4), (0.06, sparks(1, 0.45, 0.8), 0.6, 0.4), (0, tube(0.8, 65.4, attack=0.002, bright=1800), 1.1), (0, air(1.4, 7200, 210, 0.03, 5), 0.9), (0.12, shards(2, 0.7, 2.0), 0.5)), wet=0.24, size=1.8)
+each("ne_empty", lambda k: lay((0, ours("tb_tick", k, 1.4, 0.1), 1), (0.07, ours("tb_tick", k + 1, 1.1, 0.12), 0.7), (0, ours("mt_rim", k, 0.6, 0.06), 0.2)), (0, 1), wet=0.03)
+add("ne_lost", lambda: lay((0, ours("explode", 0, 0.8), 0.8), (0, low(0.7, 210, 38, 0.2), 1), (0, shards(0, 0.8, 1.9), 1, -0.3), (0.03, shards(2, 1.0, 1.5), 0.7, 0.4), (0, ours("tb_crack", 0, 0.75, 0.8), 0.6), (0.05, tube(1.3, 261.6, 39.2, 0.01, 1500), 0.9)), wet=0.2, size=1.4)
+add("ne_back", lambda: lay((0, tube(0.62, 130.8, 523.3, 0.3, 3800), 0.6), (0, air(0.62, 500, 4600, 0.9, 6), 0.8), *[(0.09 * i, sparks(i, 1.3, 0.05), 0.3) for i in range(6)], *tones_c((0, 7, 12), 0.0, 1.0, 0.58)), wet=0.2, size=1.1)
+add("ne_gift", lambda: lay(*tones_c((0, 3, 7, 12, 15), 0.07, 0.9), (0, ours("wr_clink", 0, 2 ** (1 / 12), 0.6), 0.3)), wet=0.2)
+each("ne_letter", lambda k: lay((0, ours("wr_clunk", k, 1.6, 0.12), 0.8), (0.03, sparks(k, 1.0, 0.09), 0.35), (0.14, sparks(k + 1, 1.2, 0.06), 0.3), (0.24, tube(1.0, 130.8, attack=0.008), 0.6), (0.24, tone_c(0, 1.3), 1), (0.24, tone_c(-12, 1.3), 0.5)), (0, 1), wet=0.24, size=1.2)
+add("ne_sign", lambda: lay(*tones_c((-5, -2, 0, 2, 7, 12), 0.08, 1.8), (0.3, tube(1.6, 130.8, attack=0.3), 0.4), *[(0.4 + 0.02 * i, tone_c(k, 2.0), 0.4, p) for i, (k, p) in enumerate(((-12, 0), (-5, -0.5), (3, 0.5), (10, -0.3), (14, 0.3)))]), wet=0.28, size=1.6)
+add("ne_off", lambda: lay((0, ours("sh_slam", 0, 1.0), 1), (0, ours("wr_clunk", 0, 0.8, 0.3), 0.8), (0, ours("bk_metal", 1, 0.5, 0.4), 0.25), (0.02, tube(0.95, 130.8, 32.7, 0.005, 1300), 1)), wet=0.32, size=1.9)
+add("ne_on", lambda: lay((0, ours("wr_clunk", 1, 0.9, 0.3), 1), (0, ours("bk_metal", 2, 0.55, 0.4), 0.25), *[(0.12 + 0.13 * i, lay((0, ours("tb_tick", i % 3, 1.5 + 0.08 * i, 0.06), 0.7), (0.004, sparks(i, 1.1, 0.05), 0.25)), 1, -0.7 + 0.35 * i) for i in range(5)], (0.1, tube(1.3, 32.7, 130.8, 0.5, 1500), 0.8)), wet=0.28, size=1.7)
+add("ne_wave", lambda: lay((0, tone_c(-5, 0.7), 0.7), (0.16, tone_c(0, 0.9), 1), (0.16, tone_c(-12, 0.9), 0.5), (0.1, tube(0.5, 130.8, attack=0.1), 0.25)), wet=0.2)
+each("ne_drip", lambda k: lay((0, ours("lm_plink", k, 0.9), 1), (0.24, ours("sh_drip", k, 1.2, 0.5), 0.4)), (0, 1, 2), wet=0.4, size=1.4)
+each("ne_buzz", lambda s: lay(*[(float(t), lay((0, ours("tb_tick", i % 3, 2.2, 0.04), 0.5), (0, sparks(i + s, 1.0, 0.09), 0.4), (0.004, tube(d + 0.03, attack=0.003), 1)), 1) for i, (t, d) in enumerate(zip(np.cumsum(np.random.default_rng(s).uniform(0.08, 0.3, 7)), (0.04, 0.08, 0.03, 0.4, 0.06, 0.12, 0.03), strict=True))]), (1, 2, 3), wet=0.2)
+each("ne_can", lambda s: lay(*[(float(t), ours("sh_clang", i % 3, float(1.75 + 0.1 * np.sin(i * 2.4)), 0.13), float((1 - t / 2) * (0.5 + 0.5 * (i % 2))), float(-0.6 + 0.6 * t)) for i, t in enumerate(np.cumsum(np.random.default_rng(s).uniform(0.06, 0.2, 12)))], (0, air(1.8, 500, 1400, 0.4, s), 0.25)), (1, 2), wet=0.2)
+each("ne_ball", lambda s: lay((0, band(ours("nh_rumble", 0, 0.7, 1.9), 40, 900), 0.8), (0, air(1.95, 180, 600, 0.85, s), 0.7), (1.86, ours("drop", s, 1.0, 0.2), 1), *[(float(1.86 + 0.6 * x ** 2), ours("mt_tock" if i % 3 else "drop", i % 3, float(0.42 + 0.3 * x), 0.2), float(1 - 0.6 * x), float(np.sin(i * 2.1))) for i, x in enumerate(np.random.default_rng(s).uniform(0, 1, 13))]), (1, 2), wet=0.4, size=2.0)
+each("ne_coin", lambda k: ours("coin", k, 0.9), (0, 1), wet=0.2)
+each("ne_cards", lambda s: lay((0, air(1.8, 350, 1300, 0.45, s), 0.5), *[(float(1.6 * x), ours("pt_flip", i % 4, float(0.9 + 0.5 * ((i * 0.37) % 1))), float(0.3 + 0.7 * np.sin(np.pi * x)), float(1.6 * x - 0.8)) for i, x in enumerate(np.sort(np.random.default_rng(s).uniform(0, 1, 18)))]), (1, 2), wet=0.12)
 each("pr_jump", lambda k: lay((0, glide(0.12, 380 * k, 800 * k, 0.8), 0.7), (0, field("cloth-3", 1.8, 0.1), 0.4)), (1, 1.08), wet=0.04)
 each("pr_land", lambda k: lay((0, field(f"thud-{k}", 1.3, 0.1), 1), (0, low(0.08, 140, 70, 0.03), 0.6)), (1, 2, 3), wet=0.03)
 add("pr_pad", lambda: boing(190, 0.3), wet=0.05)

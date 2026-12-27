@@ -83,10 +83,18 @@ finished tower shows how it went, floor by floor. Try it with
 `arcadium --game skyline_stack`. How it was made:
 [docs/remakes/skyline-stack.md](docs/remakes/skyline-stack.md).
 
-**Tumble Block** is next: a block of amber in a golden case, rolled
-along the tops of old pillars that stand in four lakes. It is playable on the engine, with its
-feel and interface still to come. Try it with `arcadium --game block_roll`:
+**Tumble Block** is the ninth, and the last of the 3D games: a block of amber in a golden case,
+rolled along the tops of old pillars that stand in four lakes. Floors give under its weight, and
+fish, frogs and swallows live round the pillars. Every move is a stone on the way to three
+stars, and the panel at the end shows where you left the shortest way. The 24 levels come in an
+order that was measured. Try it with `arcadium --game block_roll`. How it was made:
 [docs/remakes/tumble-block.md](docs/remakes/tumble-block.md).
+
+**Neon Arena** is a flat game being made again in 3D: enemies made of real neon
+tubes, over a net of glowing wire in a yard full of old signs. Every wave you clear lights
+another letter, and every fifth one leads on to another part of the yard. It is still being
+worked on, and already playable with `arcadium --game neon_arena`:
+[docs/remakes/neon-arena.md](docs/remakes/neon-arena.md).
 
 **Hex Pulse** is the first of the flat games made again in 3D: rings close in on the beat
 and you fall through five places, from a lacquer hall to a marble floor above the clouds. Try it with `arcadium --game hex_pulse`. How it was made:
@@ -160,15 +168,21 @@ The full catalogue with modes and controls is in [docs/GAMES.md](docs/GAMES.md).
 - **Every input works everywhere.** Keyboard, mouse, touch and gamepads (Xbox,
   PlayStation, Switch layouts) are mapped to the same actions; the on-screen hints follow
   the device you are using.
-- **No asset files.** All graphics, sound effects and music are generated in code, so the
-  whole project is a few hundred kilobytes of Python.
+- **Original, or public domain.** The graphics are drawn in code. The music and most sound
+  effects were made for Arcadium from CC0 recordings, every one of them credited in
+  [arcadium/assets/CREDITS.md](arcadium/assets/CREDITS.md). They are most of the download:
+  about 80 of the project's 140 MB.
 - **Its own typeface.** Arcadium Sans is a rounded sans (capitals, lowercase, figures and
   punctuation, with kerning) drawn as curves in code and compiled to TrueType at start-up.
 - **A quiet interface.** Graphite surfaces, light text, one warm accent and white focus
   rings; colour is left to the games.
-- **Sound design in code.** A small DSP engine (band-limited oscillators, envelopes,
-  filters, FM, modal mallets, plucked strings and convolution reverb) renders every effect
-  and each game's music, loudness-matched so nothing is shrill.
+- **A theme for every game.** Each has its own recorded music, which gets fuller when a lot is
+  going on; only Pulse Runner and Key Rush compose theirs in code, to keep to the beat. 271
+  effects are built from recordings, and a small DSP engine (band-limited oscillators,
+  envelopes, filters, FM, modal mallets, plucked strings and convolution reverb) makes the
+  rest, all of it loudness-matched so nothing is shrill.
+- **Fits your graphics card.** "3D graphics" in the settings goes from Low to High. Auto picks
+  for you: Low for graphics built into the processor, High for a card of its own.
 - **Low-poly 3D and pseudo-3D** games built on a small flat-shaded renderer, a raycaster
   and a classic road projector, all in plain Python.
 - **Level editor.** Platformers ship with an in-game editor: paint tiles, place objects,
@@ -197,13 +211,14 @@ Each game lists its own controls on its card and in its pause menu.
 
 ```
 arcadium/
-  core/      app services: scenes, input, audio (dsp, sfx, music), storage, tile maps, tweens
+  core/      app services: scenes, input, audio (recorded, dsp, sfx, music), storage, tile maps, tweens
   gfx/       drawing toolkit, typeface (Arcadium Sans), icons, particles, effects, 3D renderer
   ui/        widgets, HUD helpers and the tile level editor
   hub/       launcher, overlays (pause, results, help, settings), splash
   games/     one package per game, discovered automatically
 tests/       headless tests: engine, launcher, editor and every game with fuzzed input
-tools/       screenshot QA, web build, docs generator, sprite sheet slicer
+  assets/    recorded music and effects, covers and level pictures, with their credits
+tools/       screenshot QA, web build, docs generator, sprite sheet slicer, audio studio
 docs/        authoring guide, web notes, catalogue, audits
 ```
 

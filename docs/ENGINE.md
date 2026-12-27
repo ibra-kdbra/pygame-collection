@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games, Hex Pulse first. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games, Neon Arena and Hex Pulse first. |
 
 ## Why a new engine
 
@@ -478,6 +478,53 @@ Progress is recorded below as each phase lands.
   - New in the engine: while `Ahead` makes something on its thread, Python passes from thread to thread ten times as often. The frames drawn meanwhile no longer stutter nearly as much, in any of the remade games.
 
   Tests: `tests/test_tumble_block_3d.py`, `tests/test_engine_3d.py`. Screenshots of the places and moments: `python tools/tumble_block_shots.py`.
+- **Tumble Block, phase 3 (Feel)** ([remakes/tumble-block.md](remakes/tumble-block.md#phase-3-feel)):
+  - **Sound, in both windows** (`games/block_roll/sound.py`): an air for each of the four lakes, and a block that sounds of its weight, the floor and the amber. Most sounds have a recording, mixed from finished ones by `tools/audio/more_effects.py`.
+  - **Motion in the engine window** (`motion3d.py`): floors give on springs, the block rocks on its leading edge, and an undo rolls back over the same edge. None of it touches the rules or makes the game wait.
+  - **The lakes are alive** (`life3d.py`): whoever is heard is also seen. For this, `Life.look` is told where the camera is and what its frame holds, and `Life._seen` finds water in the picture that no pillar hides.
+  - New in the engine: `Mesh.vao` lays out only the data a program uses, so the shadow pass no longer causes an OpenGL error.
+
+  Tests: `tests/test_tumble_block_feel.py`, `tests/test_tumble_block_3d.py`, `tests/test_engine_3d.py`. Screenshots of the moments: `python tools/tumble_block_shots.py --feel`.
+- **Tumble Block, phase 4 (Interface)** ([remakes/tumble-block.md](remakes/tumble-block.md#phase-4-interface)):
+  - `hud3d.py` is the finished HUD: temple tablets with the moves as a way of stones, the level's name, a dial, what is new in a level pointed out where it is, hints, and the panel at the end. `menu3d.py` is the finished level select, where new stars and an opened lock arrive when you come back.
+  - `rules.ways_home` knows the fewest moves home from every state of a level, so the end can tell which moves brought the block closer.
+  - In the engine window the game's own panel stands in for the shared results: `game_over(delay=math.inf)` counts the run and its trophies, and `TumbleBlock._choose` goes on from there.
+  - The launcher cover is the game's own picture (`python tools/tumble_block_shots.py --cover`).
+
+  Tests: `tests/test_tumble_block_interface.py`, `tests/test_tumble_block_3d.py`. Screenshots of the moments: `python tools/tumble_block_shots.py --interface`.
+- **Tumble Block, phase 5 (Playtest)** ([remakes/tumble-block.md](remakes/tumble-block.md#phase-5-playtest)):
+  - **Measured:** `tools/tumble_block_playtest.py` (report in `remakes/tumble-block-playtest.md`) plays every level with three kinds of player who see only so far ahead: how hard each one is, whether they come in a good order, what a fall, an undo and a hint are worth, and how quick a hand the controls can follow. It checks itself against the game, roll by roll.
+  - **Changes in both windows:** a new order of levels in three of the four places; one step back after a fall; a hint for the third star; rolls that wait for each other, and faster ones while they do; a held key that stops at the edge; and clay in Fracture that has to be crossed.
+  - **Levels that move:** a save knows levels by their number. `levels.ORDER` says which order it was made in, and `levels.carried_over` moves what was won along, once. `Level.lake` keeps the surroundings of a level with it, wherever it comes.
+  - **For puzzles:** let `inp.pressed` act every time and `inp.nav` only where a repeat is harmless, and keep more than one input waiting while something is still moving.
+
+  Tests: `tests/test_tumble_block_playtest.py`. After changing a level, run the tool again, and take its picture again.
+
+  **Tumble Block is the ninth game fully remade on the engine, and the last of the 3D games.** Its 60 fps target still has to be confirmed on real GPUs.
+
+- **Neon Arena, phase 1 (Direction)**: [remakes/neon-arena.md](remakes/neon-arena.md).
+  - A target frame in which the real game runs, with its own rules, in any of the four yards, a line-up of your ship and every enemy, and a mood board, rendered by the engine (`tools/demos/neon_arena_target.py`, `tools/demos/neon_arena_moodboard.py`).
+  - Art made in code, in `games/neon_arena/`: enemies, ship, shots and gems as neon tubes (`cast3d.py`), the net of wire (`net3d.py`, with the same methods as the classic `WarpGrid`), the yard, its sign and the frame (`yard3d.py`), the pictures on all of it (`surfaces3d.py`), and the four yards, their light and the camera (`art3d.py`).
+  - New in the engine:
+    - `groundlight.GroundLight`: the light of hundreds of lamps on a flat floor, worked out as one picture in a single draw. `Renderer3D.ground` holds it and `Material.ground_light` shows it. Use it in games seen from above, where the 64 lamps of a scene are not enough. A floor that mirrors the scene as well shows the lamps in the mirror, and no highlight on top.
+    - `wires.WireNet`: lines of light through a grid of knots that a game moves about.
+    - `Renderer3D.draw_extra(thing)`: something that draws itself among the see-through surfaces, and in the mirror.
+    - `typeface.skeleton(character)`: the centre lines of a letter, to bend it from something.
+
+  Tests: `tests/test_neon_arena_art.py`, `tests/test_engine_3d.py`, `tests/test_typeface.py`.
+- **Neon Arena, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/neon-arena.md](remakes/neon-arena.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic.
+  - `games/neon_arena/view3d.py` is the scene: the yard, the sign's letters, the way to the next yard, and the pointer's place on the net. All four yards are made on a background thread, the first one while the game waits, and sent to the GPU a few milliseconds at a time. `effects3d.py` holds the sparks, gas, splinters and rings, `hud3d.py` a first HUD with the two thumb sticks.
+  - The game tells the scene of moments (`NeonArena._tell`).
+  - The daily challenge decides where a group comes when it is sent (`NeonArena._send`), with dice nothing else draws from, so it is the same for everybody.
+  - New in the engine: `textures.bleed_alpha` only works on the edges it fills in, about six times as fast on a large picture, with the same result. All remade games load their cut-out pictures faster.
+
+  Tests: `tests/test_neon_arena_3d.py`, `tests/test_engine_2d.py`. Screenshots of the yards and moments: `python tools/neon_arena_shots.py`.
+- **Neon Arena, phase 3 (Feel)** ([remakes/neon-arena.md](remakes/neon-arena.md#phase-3-feel)):
+  - **Sound, in both windows** (`games/neon_arena/sound.py`): an air for each of the four yards, tubes that hum louder the nearer they are, and a voice for each kind of glass. `NeonArena.hear` plays a sound from where it happens in the picture, `NeonArena.feel` shakes the gamepad and never lets a small moment cut a big one short. Most sounds have a recording, mixed from finished ones by `tools/audio/more_effects.py`.
+  - **Motion in the engine window** (`motion3d.py`): `Flight` is the ship's weight, `Glass` what hits do to the tubes, and `Current` the yard's wiring (letters that strike, lamps that come on one after another, lights that sag). None of it touches the rules.
+  - **The yards are alive** (`life3d.py`): whoever is heard is also seen, in the strip behind the net.
+
+  Tests: `tests/test_neon_arena_feel.py`, `tests/test_neon_arena_3d.py`. Screenshots of the moments: `python tools/neon_arena_shots.py --feel`.
 
 - **Hex Pulse, waiting for review after its second Rebuild** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): the first of the flat games made again in 3D. The classic window keeps its old look, and both share the game logic.
   - `games/hex_pulse/`: `track.py` (what comes and when), `places.py` (the five places and their walls), `view3d.py` (camera and falls), `sound.py`, `effects3d.py`, `hud3d.py`.

@@ -16,7 +16,7 @@ from arcadium.games.base import by_id
 from arcadium.games.block_roll import art3d, hud3d, menu3d, rules, view3d
 from arcadium.games.block_roll import game as tb
 from arcadium.games.block_roll import temple3d as tp
-from arcadium.games.block_roll.levels import LEVELS, PARS
+from arcadium.games.block_roll.levels import LEVELS, ORDER, PARS
 
 from .conftest import close_engine
 
@@ -45,7 +45,7 @@ def test_the_classic_window_still_draws_itself(app):
 def test_a_level_says_what_is_on_it():
     said = [tb.features(lv) for lv in LEVELS]
     assert said[0] == "Solid ground" and said[6] == "Breaking floors" and said[7] == "Round plates, bridges"
-    assert said[13] == "Round plates, square plates, bridges" and "a splitter" in said[18].lower()
+    assert said[16] == "Round plates, square plates, bridges" and "a splitter" in said[18].lower()
 
 
 def test_a_tip_comes_where_something_is_new(app):
@@ -79,7 +79,8 @@ def test_three_stars_are_for_the_fewest_moves_and_the_results_say_so(app, monkey
         g._start_roll(d)
         app.step(12, 1 / 30)
     app.step(90, 1 / 30)
-    assert told["subtitle"] == "Level 1 - 3 stars, in the fewest moves"
+    assert told["title"] == "Flawless" and told["subtitle"] == "There is no shorter way."
+    assert told["stats"][:3] == [("First Roll", "3 stars"), ("Moves", PARS[0]), ("Fewest there are", PARS[0])]
 
 
 # ---------------------------------------------------------------- how it falls
@@ -105,7 +106,7 @@ def _grid(half):
     return np.array(list(itertools.product(*(np.linspace(-0.98, 0.98, n) * h for n, h in zip((5, 9, 5), half, strict=True)))))
 
 
-@pytest.mark.parametrize("i", [2, 3, 5, 7, 10, 13, 16, 19, 23])
+@pytest.mark.parametrize("i", [2, 3, 5, 8, 9, 13, 16, 19, 22, 23])
 def test_what_falls_misses_every_post_and_ends_up_in_the_water(i):
     level = LEVELS[i]
     seen = set()
@@ -120,7 +121,7 @@ def test_what_falls_misses_every_post_and_ends_up_in_the_water(i):
         dx, dz = rules.DIRS[d]
         tip = view3d.Tip(level, got.state, None if whole else cube, m, (dx, -dz), got.why)
         assert np.allclose(tip.at(0.0), m, atol=1e-6), "it starts where it was"
-        assert tip.at(0.95)[1, 3] < tp.WATER, "it is in the lake before the level starts again"
+        assert tip.at(0.95)[1, 3] < tp.WATER, "it is in the lake before it is set back"
         if got.why == "fragile":
             continue
         pts = _grid((tp.HALF, 1.0 if whole else tp.HALF, tp.HALF))
@@ -178,7 +179,8 @@ def _open(app, level=None, cleared=0, draw=False):
         app.back_to_hub()
     data = app.storage.game_data("block_roll")
     data["levels"] = {str(i): {"moves": PARS[i] + 1, "stars": 2} for i in range(cleared)}
-    data["last"] = 0
+    data["last"], data["order"] = 0, ORDER
+    tb.TumbleBlock._resume = None                           # (what a restart goes on with: there is no hub here that would forget it)
     app.launch(by_id("block_roll"))
     g = app.current_game
     g.view.r.__dict__.pop("render", None)
@@ -227,7 +229,7 @@ def _state(g):
             [(b.vis, tuple(round(v, 9) for v in (*b.c, b.off_y))) for b in (g.block, *g.cubes)], {k: round(v, 9) for k, v in g.prog.items()})
 
 
-@pytest.mark.parametrize("level", [3, 10, 14, 20])
+@pytest.mark.parametrize("level", [3, 8, 14, 21])
 def test_both_windows_play_the_same_game(app, engine, level):
     """The same hand on the same level gives the same game, to the last decimal."""
     runs = []
@@ -257,6 +259,8 @@ def test_both_windows_play_the_same_game(app, engine, level):
             elif do < 0.95:
                 g._show_hint()
             a.step(7, 1 / 30)
+            if g.phase == "win":                            # (from here on each window has its own way of saying so)
+                break
             seen.append(_state(g))
         runs.append(seen)
     assert runs[0] == runs[1]
@@ -277,23 +281,25 @@ def test_all_levels_from_the_first_to_the_last(engine):
             _go(engine, g, cube, d)
             if g.phase == "idle":                           # it is drawn on the cells the rules say, and the bridges stand as they should
                 for which, m in g.view.bodies():
-                    assert np.allclose(m[:3, 3], art3d.pose(level, g.state, which or 0)[:3, 3], atol=1e-6)
-        assert g.phase == "win" or g.over
-        _until(engine, lambda g=g: engine.top is not g)
+                    off = m[:3, 3] - art3d.pose(level, g.state, which or 0)[:3, 3]
+                    assert abs(off[0]) < 0.02 and abs(off[2]) < 0.02 and -0.07 < off[1] < 0.02         # but for the floor that gives a little
+        assert g.phase == "win"
         entry = engine.storage.game_data("block_roll")["levels"][str(i)]
-        assert entry["stars"] == 3 and entry["moves"] == PARS[i]
-        if i + 1 < len(LEVELS):
-            engine.back_to_hub()
-            engine.launch(by_id("block_roll"))
-            g = engine.current_game
-            g.view.r.render = lambda _frame: None
-            g.load_level(i + 1)
+        assert entry["stars"] == 3 and entry["moves"] == PARS[i], "from the moment the block is home"
+        _until(engine, lambda: g.over)
+        engine.step(3)
+        assert engine.top is g, "the panel over the level is its results"
+        pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0, unicode="", scancode=0))
+        engine.step(1)
+        pygame.event.post(pygame.event.Event(pygame.KEYUP, key=pygame.K_RETURN, mod=0, unicode="", scancode=0))
+        engine.step(1)
+    assert g.screen == "select" and g._total_stars() == 72 and engine.current_game is g
 
 
 # ---------------------------------------------------------------- the block, and which end of it is which
 def test_the_block_never_jumps_and_its_ends_stay_where_they_come_to_lie(engine):
     """Followed from frame to frame through a whole level, no corner of the block moves farther than a roll can take it."""
-    g = _open(engine, 11)
+    g = _open(engine, 10)
     corners = np.array([(x, y, z, 1.0) for x in (-0.5, 0.5) for y in (-1.0, 1.0) for z in (-0.5, 0.5)])
     last, most, moves = None, 0.0, 0
     for _cube, d in rules.solve(g.level)[:-1]:
@@ -315,12 +321,13 @@ def test_undo_gives_the_ends_back_too(engine):
     lay = []
     way = rules.solve(g.level)[:5]
     for cube, d in way:
+        engine.step(60, 1 / 60)                             # until it has done rocking, and its floors swinging
         lay.append(g.view.bodies()[0][1])
         _go(engine, g, cube, d)
     for m in reversed(lay):
         g._undo()
-        engine.step(1, 1e-6)
-        assert np.allclose(g.view.bodies()[0][1][:3, :3] / g.block.scale, m[:3, :3], atol=1e-6)
+        engine.step(60, 1 / 60)
+        assert np.allclose(g.view.bodies()[0][1][:3, :3] / g.block.scale, m[:3, :3], atol=1e-4)
     assert g.moves == 0 and not g.view.past
 
 
@@ -381,7 +388,7 @@ def test_a_broken_floor_is_gone_and_comes_back(engine):
     first = v.lows(site, v._loose())[n]
     assert 2.0 < first < view3d.DEEP, "it comes up from where it had gone"
     engine.step(20, 1 / 60)
-    assert v.lows(site, v._loose())[n] == 0.0
+    assert abs(v.lows(site, v._loose())[n]) < 0.05
 
 
 def test_a_fall_makes_a_splash_once_and_in_frost_goes_through_the_ice(engine):
@@ -419,14 +426,14 @@ def test_bridges_come_up_with_the_game_and_never_jump(engine):
     while g.prog[group] < 1.0:
         engine.step(1, 1 / 60)
         now = v.lows(v.kit.site(7), {})
-        assert (now[mine] <= before[mine] + 1e-9).all() and (before[mine] - now[mine]).max() < 0.35 and not now[others].any()
+        assert (now[mine] <= before[mine] + 0.02).all() and (before[mine] - now[mine]).max() < 0.35 and np.abs(now[others]).max() < 0.07
         before = now
-    engine.step(2, 1 / 30)
-    assert not v.lows(v.kit.site(7), {}).any()
+    engine.step(60, 1 / 60)
+    assert np.abs(v.lows(v.kit.site(7), {})).max() < 0.01
     g._restart()
     engine.step(1, 1 / 60)
     low = v.lows(v.kit.site(7), {})[mine]
-    assert 0 < low.max() < 0.5, "after a restart they go down, and don't just vanish"
+    assert 0 < low.max() < 0.55, "after a restart they go down, and don't just vanish"
     engine.step(30, 1 / 60)
     assert np.allclose(v.lows(v.kit.site(7), {})[mine], tp.SUNK)
 
@@ -445,7 +452,8 @@ def test_a_new_level_comes_up_out_of_its_lake_before_the_block(engine):
     _until(engine, lambda: v.bodies() and v.bodies()[0][1][1, 3] < 3.0, step=1 / 60)
     assert np.abs(v.lows(site, {})).max() < 0.1, "before the block is down, its floors are up"
     _until(engine, lambda: g.phase == "idle", step=1 / 60)
-    assert not v.lows(site, {}).any()
+    engine.step(60, 1 / 60)
+    assert np.abs(v.lows(site, {})).max() < 0.01
 
 
 def test_the_way_home_ends_inside_the_shaft(engine):
@@ -688,7 +696,7 @@ def test_reduced_motion_keeps_everything_still_but_the_block(engine):
         g.load_level(9)
         engine.step(1)
         v = g.view
-        assert v.near == 1.0 and not v.lows(v.kit.site(9), {})[[n for n, k in enumerate(v.kit.site(9).board.group) if k == 3]].any()
+        assert v.near == 1.0 and not v.lows(v.kit.site(9), {})[[n for n, k in enumerate(v.kit.site(9).board.group) if k == -1]].any()
         _until(engine, lambda: g.phase == "idle")
         engine.step(60)
         eye = np.array(v.cam.position)
@@ -736,17 +744,18 @@ def test_the_hud_says_what_the_classic_one_does(engine, monkeypatch):
         assert all(w in said for w in words) and not any(w in said for w in never), (words, said)
 
     g.input.last_device = "keyboard"
-    engine.step(30)
-    now("MEADOW   ·   LEVEL 1", "First Roll", "Not cleared yet", "0", "moves", g.tip(), "Turn", never=("Other cube",))
+    engine.step(60, 1 / 30)
+    now("MEADOW   ·   LEVEL 1", "First Roll", "Not cleared yet", "0", "moves", "Get home", "4 moves", "2 moves, no hint", "Roll", "Turn the view", never=("A", "B"))
     g._undo()
     now("Nothing to undo")
     cube, d = rules.solve(g.level)[0]
     g._queue_dir(d)
     engine.step(1)
-    now("1", "move", never=(g.tip(),))
+    now("1", "move")
     _until(engine, lambda: g.phase == "idle")
     g._show_hint()
-    now("Hint: 1 moves to go" if "Hint: 1 moves to go" in g.toast else g.toast)
+    engine.step(20, 1 / 30)
+    now("Hint: 1 move to go. The third star is gone until you start again.", never=("Get home", "Turn the view"))
     g = _open(engine, 18, cleared=18)
     for cube, d in rules.solve(g.level):
         _go(engine, g, cube, d)
@@ -754,7 +763,7 @@ def test_the_hud_says_what_the_classic_one_does(engine, monkeypatch):
             break
     g.input.last_device = "keyboard"
     engine.step(30)
-    now("A", "B", "Other cube", "NEON   ·   LEVEL 19")
+    now("A", "B", "Tab", "NEON   ·   LEVEL 19", never=("Get home",))
 
 
 def test_the_loading_picture_names_the_level(engine, monkeypatch):
@@ -768,7 +777,7 @@ def test_the_loading_picture_names_the_level(engine, monkeypatch):
         g.view.kit._sent.discard(12)
         g.load_level(12)
         engine.step(20)
-        assert "LEVEL 13" in said and LEVELS[12].name in said
+        assert "FROST   ·   LEVEL 13" in said and LEVELS[12].name in said
     finally:
         g.view.kit.warm = keep
 
@@ -782,7 +791,7 @@ def _oklab(rgb) -> np.ndarray:
     return 100 * eye @ np.array([[0.2105, 0.7936, -0.0041], [1.978, -2.4286, 0.4506], [0.0259, 0.7828, -0.8087]]).T
 
 
-@pytest.mark.parametrize("level", [2, 10, 13, 16, 23])
+@pytest.mark.parametrize("level", [2, 8, 13, 16, 23])
 def test_floors_gaps_and_the_way_home_stand_apart_in_every_place_from_every_side(engine, level):
     g = _open(engine, level, draw=True)
     v, lv, k = g.view, g.level, SIZE[1] / 1080

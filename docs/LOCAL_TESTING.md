@@ -30,6 +30,8 @@ The branch `main` (same content as `arcadium`) contains:
 | Engine screens | Intro, pause, results, how to play, confirm, settings, daily challenge, profile and trophies, notifications | `arcadium/shell/screens.py`, `menus.py`, `intro.py`, `sheet.py`, `widgets.py`, `arcadium/hub/routes.py` |
 | Neon Highway remake | The first game remade on the engine: a 3D road from the track generator, a city per stage, real lights, the new HUD | `arcadium/games/neon_highway/` |
 | Hyperdrive remake | The second game remade on the engine: five sector worlds over a glowing grid, hazards at their exact sizes, the new ship, sound, effects and HUD | `arcadium/games/hyperdrive/` |
+| Recorded audio | A theme for the launcher and for every game but Key Rush and Pulse Runner (which play their own), and 271 effects built from CC0 recordings | `arcadium/core/recorded.py`, `arcadium/assets/audio/`, `tools/audio/` |
+| Graphics quality | "3D graphics" in the settings, copies out of view left out, and the NVIDIA card chosen by itself on Linux laptops | `arcadium/engine/frame.py`, `host.py`, `renderer3d.py`, `window.py` |
 | Demos and tools | Windowed engine demos, an automatic tour of every game, Neon Highway and Hyperdrive screenshots and playtest bots | `tools/demos/`, `tools/engine_tour.py`, `tools/neon_highway_shots.py`, `tools/hyperdrive_shots.py`, `tools/*_playtest.py` |
 
 The full plan is in [ENGINE.md](ENGINE.md). Reference pictures of how things
@@ -185,8 +187,9 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 - **S6** Settings:
   - **Sliders:** drag them with the mouse, or adjust with Left/Right when focused. Everything, Music and Effects change the sound at once.
   - **Switches:** they flip with Enter or a click. Full screen matches F11, Frame rate matches F3, and Scanlines draws lines over classic games.
+  - **3D graphics:** open it from the pause menu of a 3D game and try Low, Medium and High. The 3D picture should change at once, without a crash or a black frame, while text stays just as sharp. Auto should look like High on a graphics card of its own, and like Low on graphics built into the processor.
   - **Reset progress** asks to confirm first.
-  - The panel shows the name of the GPU drawing the picture.
+  - The panel shows the name of the GPU drawing the picture. On a laptop with two, it should name the NVIDIA one. If the classic window opens instead, start it with `__NV_PRIME_RENDER_OFFLOAD=0` (Linux) and report both console outputs.
 - **S7** Daily challenge:
   - today's date, a live preview of the game, today's best, the streaks, and dots for the last 14 days;
   - Play challenge starts it, and the result counts for today.
@@ -200,8 +203,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 ### 4.3 Games inside the engine window (C)
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 37 automatically; then play these by hand for a minute each:
-  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack (the finished remakes);
-  - Tumble Block (being remade; D42);
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block (the finished remakes);
   - Hex Pulse (compare with `docs/remakes/media/hex-pulse-rebuild.jpg`; say whether the places' sounds are good to listen to for ten minutes, whether each rule was clear without help, and whether an end ever felt unfair);
   - Neon Arena (mouse aiming), Paddle Duel, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
@@ -209,6 +211,8 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 - **C4** The pause menu, results screen, notifications and How to play appear over every game (spot-check while playing; S2 to S4 cover them in detail).
 - **C5** Sound and music play, and switch between launcher and games.
   - Pulse Runner is the one to push: start a level, die, restart, and go back to the launcher, a dozen times and quickly. There should be no crash, no silence, and never two songs at once for longer than a short fade.
+  - **Recorded themes:** play a few games with sound on. Say if any theme is louder than the rest, if you can hear where one starts again, or if one gets tiresome. It should get fuller with speed in Neon Highway and darker as the oil runs low in Lantern Maze; everywhere else it follows how many sounds are playing.
+  - **Recorded effects:** name any that is too loud, too quiet, late, or wrong for what it goes with.
 - **C6** On a screen that is not 16:9, games are letterboxed (bars), not stretched.
 
 ### 4.3b Neon Highway on the engine (N)
@@ -568,6 +572,69 @@ the monitor's refresh rate. Report any game that does not.
   - **Every way in:** play with the keyboard, by swiping with the mouse, and with a gamepad or touch screen if you have one. The cards, Play, the round buttons and the arrows should be hit where you see them, also after resizing the window and in fullscreen.
   - **Window shapes:** try a narrow and a very wide window. No level should be cut off, and there should be lake or land all the way to the edges.
   - **Reduced motion:** levels should no longer rise or turn, and the view should stay still.
+- **D43** `python tools/tumble_block_shots.py --feel`: stages twelve moments of how Tumble Block feels and saves a sheet (`feel.png`). Attach it. Then play the first level or two of each place you can reach with headphones, and say:
+  - **The block:** does it sound and look heavy? With your eyes shut, could you tell whether it came to rest standing or lying?
+  - **Repeats:** a level can take 30 rolls. Does any sound get on your nerves by then? Did you hear a loop start again?
+  - **The four lakes:** which one sounds best, and which one worst?
+  - **Company:** when you hear a fish, a frog, a dragonfly or the ice, can you find it? Does anybody ever pull your eye from the path, or swim through a pillar?
+  - **Clay:** lie across an orange floor. Do the creak and the crumbs tell you not to stand on it?
+  - **Undo:** take back ten moves quickly. The block should follow without falling behind, and it should look like the same roll backwards.
+  - **Giving floors:** does a floor that gives ever look as if it were about to break?
+  - **The way home:** is the wave of light and the gold dust easy to see, and is it over soon enough?
+  - **Rumble:** with a gamepad, a landing, a plate, creaking clay and a fall should each feel different. None should go on too long.
+  - **Reduced motion:** floors, fish, birds and snow should stay still, and every sound should still be there.
+- **D44** `python tools/tumble_block_shots.py --interface`: stages twelve moments of the interface and saves a sheet (`interface.png`). Attach it. Then play at least the first eight levels, and one that you clear with too many moves on purpose, and say:
+  - **The first level:** did you know what to do without reading How to play? Try it with a gamepad and with touch too: what to press should be named for what is in your hand.
+  - **The way of stones:** is it clear that each stone is a move, and where the stars are lost? Did you see one fall, and come back when you took the move back?
+  - **Something new:** in levels 1, 7, 8, 13 and 19, does what is pointed out tell you enough? Does it ever cover a floor you need to see?
+  - **The dial at the lower left:** did you look at it at all, and did it help after a turn?
+  - **When the block is home:** is the tip fair, and do the gold and grey moves tell you where you went wrong? Are the stars too slow or too quick?
+  - **Going on:** press Enter as soon as the panel is there. Did you ever go on by accident, or have to wait?
+  - **Level select:** go back to it after a clear. New stars should arrive on the card, then the next lock opens. Did you notice?
+  - **Gamepad:** play a level from start to finish without the keyboard, with A, B, X, Y, View, LB and RB. Does any button do something you didn't expect?
+  - **Touch screen, if you have one:** are the four arrows easy to hit, and do they point where the block goes? In the level select, the first tap shows a level and the second plays it.
+  - **Hints:** did one come at the right moment, or get in the way? None should come more than twice.
+  - **Windows:** tile the window to half the screen, then make it as wide as you can. Nothing should overlap.
+  - **Reduced motion:** with it on, nothing in the HUD should fly, roll or bounce.
+  - **The notes of the stars:** do they fit the music?
+  - **Launcher:** find Tumble Block and look at its card and the backdrop.
+- **D45** Tumble Block, after its playtest. Play one whole place that is new to you, from its first level to its last, and say:
+  - **The order:** did each level feel a little harder than the one before? Name any that felt too easy or too hard where it stands, and how long the longest one took.
+  - **Falls:** roll over an edge on purpose, on a cracked floor too, and with one of two cubes. The block should come down where it stood before, and nothing else should have changed.
+  - **Hints:** ask for one. Is it clear that the third star is gone, and how to get it back?
+  - **Quick hands:** play a level you know as quickly as you can. Did the block do exactly what you typed? Did it ever feel out of your hands?
+  - **A key held down,** or the stick of a gamepad: the block should roll on and stop at the edge.
+  - **Fracture (level 23):** is it clear that the red floors have to be crossed lying down?
+  - **If you had played before:** open the level select once. Your stars should be with the same levels as before, under their new numbers.
+- **D46** `python tools/demos/neon_arena_target.py`: the Neon Arena target scene, with the real game in it. Compare with `docs/remakes/media/neon-arena-target.jpg`, play for a few minutes with the mouse, look at each of the four yards (1 to 4), and note the frame rate at 1080p. Also try `--look cast`, `--look wells` and `--look bomb`, and press Space in the middle of a crowd:
+  - **Finding your ship:** in the thick of it, did you ever lose sight of it? In which yard?
+  - **Telling them apart:** could you always say what was coming at you? Did a painted advertisement, a mirror image in a puddle or a letter of the sign ever pass for an enemy?
+  - **Aiming:** do the shots go exactly where the pointer is, at the far edge of the field as well as at the near one?
+  - **The tilt:** does the field feel as fast at the far edge as at the near one?
+  - **The net:** does it show where a gravity well pulls, or does it get in the way?
+  - **The light:** is the ground too dark, too bright, or too busy? Say which yard.
+  - **Sharpness:** wires and thin tubes should stay smooth while they move, with no shimmer or crawling.
+- **D47** `python tools/neon_arena_shots.py`: stages eighteen moments of Neon Arena in the engine window, from the first move to the results, and saves a picture of each and a sheet (`arena.png`) in `neon-arena-shots/`. Attach the sheet, and the frame rates it prints, above all for `crowd` and `bomb`. Then play `arcadium --game neon_arena`, a few runs of Survival and one of Waves until you have seen at least two yards:
+  - **Loading:** say how long the letters of the sign showed before the first game, and whether you ever saw them again after that.
+  - **Another yard:** after five waves or levels the lights go out and the next yard comes on. Was there a hitch? Did you lose sight of anything in the dark?
+  - **Aiming:** do the shots go exactly where the pointer is, in a window, in fullscreen, and after resizing?
+  - **In a crowd:** did anything ever hide an enemy or your ship: sparks, points, the net, a bomb's rings?
+  - **Points:** is it clear what you got for what? Did you notice a bonus bomb, an extra ship and a higher multiplier without looking for them?
+  - **Every way in:** play with keyboard and mouse, with the arrow keys instead of the mouse, and with a gamepad or a touch screen if you have one. On a touch screen, both sticks and the bomb should work at the same time.
+  - **Window shapes:** try a narrow and a very wide window. The whole field and the sign should always be in view, with ground all the way to the edges.
+  - **Reduced motion:** the view should stay still, and nothing should flash white.
+- **D48** `python tools/neon_arena_shots.py --feel`: stages fifteen moments of how Neon Arena feels and saves a sheet (`feel.png`). Attach it. Then play Waves until you have seen at least two yards, and a few runs of Survival, with headphones, and say:
+  - **Shots:** you hear them all the time. Do they get on your nerves after ten minutes? Do they drown out anything that matters?
+  - **What is coming:** with your eyes on your ship, can you hear that something is about to appear, and on which side? Can you hear that a gravity well is near?
+  - **Each its own:** can you tell by ear whether a diamond, a pinwheel, a splitter or a snake has broken?
+  - **The ship:** does it feel light and quick, or does the banking make it look slow to answer? Does the flame help you see where you are going?
+  - **Flicker:** a tube with one hit left flickers. Did you notice, and did you ever lose sight of one?
+  - **The lights:** when a smart bomb dims the yard, and when the lights go out between two yards, do you always see what is after you?
+  - **Broken glass:** did you ever fly to a splinter because you took it for a gem?
+  - **Company:** when you hear the cat, the ball or the train, can you find them? Does anybody ever pull your eye from the fight?
+  - **The four airs:** which one sounds best, and which one worst? Did you hear a loop start again?
+  - **Rumble:** with a gamepad, a splitter, a gravity well, a smart bomb and a lost ship should each feel different. Does the soft pull near a well help or annoy?
+  - **Reduced motion:** nothing should flicker or rock, nobody should come by, and every sound should still be there.
 
 ### 4.6 Automated tests (U)
 
@@ -601,6 +668,7 @@ Send back one report in this shape:
 | lit_room demo | | | |
 | pbr_scene demo | | | |
 | Neon Highway (Neon Downtown) | | | |
+| `python tools/graphics_bench.py --quality low`, then `medium`, then `high` (paste its output) | 1920x1080 | | |
 | Hyperdrive (sectors 1 and 4) | | | |
 | Heaviest game in the tour | | | |
 

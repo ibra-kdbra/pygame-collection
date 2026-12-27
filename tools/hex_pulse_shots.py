@@ -43,6 +43,7 @@ def main(argv=None) -> int:
     if app.engine is None:
         print("The engine needs OpenGL 4.3.")
         return 1
+    app.engine.set_quality("high")
     app.input.last_device = "keyboard"
     random.seed(8)
     app.launch(by_id("hex_pulse"), "Normal")

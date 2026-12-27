@@ -1,6 +1,7 @@
 """The engine host: classic pygame scenes and engine scenes sharing one window."""
 
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -186,3 +187,11 @@ def test_a_laptop_with_two_cards_uses_the_nvidia_one(tmp_path, monkeypatch):
     assert chosen(["0x10de", "0x8086"]) == "1"
     assert chosen(["0x10de"]) is None
     assert chosen(["0x10de", "0x8086"], __NV_PRIME_RENDER_OFFLOAD="0") == "0"
+
+
+def test_tools_that_take_pictures_draw_them_at_high_quality():
+    """Where the processor draws them, the setting would choose Low by itself."""
+    tools = Path(__file__).resolve().parents[1] / "tools"
+    takers = [p for p in tools.glob("*_shots.py") if "engine=True" in p.read_text(encoding="utf-8")]
+    assert len(takers) >= 9
+    assert [p.name for p in takers if 'app.engine.set_quality("high")' not in p.read_text(encoding="utf-8")] == []

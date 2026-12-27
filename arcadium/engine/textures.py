@@ -68,20 +68,24 @@ def bleed_alpha(rgba: np.ndarray, passes: int = 8) -> np.ndarray:
     if known.all() or not known.any():
         return out
     rgb = out[..., :3].astype(np.float32)
+    h, w = known.shape
+    ways = ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1))
     for _ in range(passes):
-        missing = ~known
-        if not missing.any():
+        near = np.zeros_like(known)
+        for dy, dx in ways:
+            near |= np.roll(known, (dy, dx), (0, 1))
+        y, x = np.nonzero(near & ~known)                    # only the rim that grows: a picture is large, and its edges are not
+        if not len(y):
             break
-        total = np.zeros_like(rgb)
-        count = np.zeros(known.shape, np.float32)
-        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
-            k = np.roll(np.roll(known, dy, 0), dx, 1)
-            c = np.roll(np.roll(rgb, dy, 0), dx, 1)
-            total += c * k[..., None]
+        total, count = np.zeros((len(y), 3), np.float32), np.zeros(len(y), np.float32)
+        for dy, dx in ways:
+            v, u = (y - dy) % h, (x - dx) % w
+            k = known[v, u]
+            total += rgb[v, u] * k[:, None]
             count += k
-        grow = missing & (count > 0)
-        rgb[grow] = total[grow] / count[grow][:, None]
-        known = known | grow
+        rgb[y, x] = total / count[:, None]
+        known = known.copy()
+        known[y, x] = True
     if (~known).any():
         rgb[~known] = rgb[alpha > 0].mean(axis=0)
     out[..., :3] = np.clip(rgb + 0.5, 0, 255).astype(np.uint8)

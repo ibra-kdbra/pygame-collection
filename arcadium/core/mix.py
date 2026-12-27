@@ -40,22 +40,24 @@ ROLES = {
 }
 
 _NAMES = {
-    "alarm": """explode boom hurt lose lm_out lm_dark lm_through nh_crash ne_bomb pr_die kr_fail jl_crumble sa_alarm sh_slam
-        hx_end sh_shade_out sh_snuff sh_full sh_roar sk_end mt_fall mt_over tb_fall tb_break tb_break_ice wr_lost ad_wail_big""",
+    "alarm": """explode boom hurt lose lm_out lm_dark lm_through nh_crash ne_bomb ne_lost ne_off ne_burst pr_die kr_fail jl_crumble sa_alarm sh_slam
+        hx_end sh_shade_out sh_snuff sh_full sh_roar sk_end mt_fall mt_over tb_fall tb_crack tb_splash tb_ice wr_lost ad_wail_big""",
     "reward": """win powerup coin score bell clear hx_land hx_best lm_cluster lm_crystal lm_light lm_arrive hd_sector hd_warp mt_home
         mt_gem mt_star mt_all mt_cup pr_cp pr_perfect rb_flag rb_gate rb_ring sh_orb sh_dissolve sh_kindle sh_gather sk_true
-        sk_ten sk_height sk_best tb_complete sk_top sk_grow wr_solved wr_life wr_star gq_chime gc_make""",
+        sk_ten sk_height sk_best tb_home tb_rising ne_sign ne_letter ne_step ne_gift ne_back sk_top sk_grow wr_solved wr_life wr_star gq_chime gc_make""",
     "routine": """tick step hover flap engine heartbeat hx_beat_lacquer hx_beat_clockwork hx_beat_ice hx_beat_foundry
         hx_beat_above hx_off_lacquer hx_off_clockwork hx_off_ice hx_off_foundry hx_off_above ad_beat1 ad_beat2 ad_thrust dr_step lm_grit lm_hum lm_pebble lm_step_brick
         lm_step_earth lm_step_rock lm_step_stone lm_step_water lm_step_wet lm_rustle lm_swish lm_shimmer lm_low mt_tick mt_rail
-        mt_rim mt_litter ne_shot ne_hit ne_spawn ne_hum nh_tick nh_rumble pr_land pt_deal sa_shot sa_hit sh_step_grass sh_step_rug
-        sh_step_slate sh_step_stone sh_rung sh_warn tb_roll tb_clay tb_thin tb_no wr_pat wr_clink wr_lift
+        mt_rim mt_litter ne_shot ne_tink ne_clink ne_rail ne_bulb ne_strike ne_catch ne_link nh_tick nh_rumble pr_land pt_deal sa_shot sa_hit sh_step_grass sh_step_rug
+        sh_step_slate sh_step_stone sh_rung sh_warn tb_tick tb_crumbs tb_bump wr_pat wr_clink wr_lift
         wr_heart sk_go kr_tick""",
+    "note": "tb_ring ne_gem",
     "place": """lm_owl lm_wings lm_plink lm_chain lm_groan lm_slab lm_scurry lm_paper lm_toll lm_frog lm_gurgle lm_sigh lm_ring lm_gleam
         lm_burn lm_gutter mt_owl mt_chime mt_creak mt_swish mt_clouds mt_breaker mt_buoy mt_crow mt_cuckoo mt_frogs mt_geese mt_gull
         mt_hum mt_ice mt_lights mt_sheep mt_stream mt_swift sh_owl sh_drip sh_creak sh_flap sh_wail sh_bell sh_toll sh_paper
         sk_beep sk_clock sk_cooling sk_copter sk_gust sk_horn sk_jet sk_liner sk_pigeons sk_radio sk_siren sk_steel sk_swifts
-        sk_crash sk_thunder sk_tram sk_lights tb_bird tb_fish tb_frog tb_temple tb_icefar tb_gust tb_chime tb_bubble wr_chime wr_creak wr_cuckoo wr_fizz wr_gull wr_hoopoe wr_horn wr_pecker wr_purr
+        sk_crash sk_thunder sk_tram sk_lights tb_fish tb_swallow tb_dragonfly tb_frog tb_bell tb_sing tb_groan tb_gust tb_drop tb_hum tb_shoal
+        ne_drip ne_buzz ne_train ne_steam ne_can ne_cat ne_ball ne_coin ne_cards wr_chime wr_creak wr_cuckoo wr_fizz wr_gull wr_hoopoe wr_horn wr_pecker wr_purr
         wr_radio wr_trumpet""",
 }
 ROLE_OF = {name: role for role, names in _NAMES.items() for name in names.split()}

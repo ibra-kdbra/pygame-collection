@@ -299,7 +299,7 @@ Findings not acted on yet, kept so they are not lost:
 - **Tile Slide:** peeking is free.
 - **Noughts & Crosses:** one fixed CPU strength; draws score nothing.
 - **Patience:** free undo and hints; Draw 3 often falls back to an unverified deal.
-- **Tumble Block:** puzzles are small and the hint is free.
+- **Tumble Block:** puzzles are small and the hint is free. (Since the remake's [Playtest phase](remakes/tumble-block.md#phase-5-playtest) a hint costs the third star.)
 - **Sky Ace:** the first 20 s are harmless; two boss designs.
 - **Four Up:** no step between the standard and hard CPU; the score saturates at 3.
 - **Skyline Stack:** the 2.5 s pause before the result slows retries. (In the engine window any key goes on after a second, and R starts again at once, since the remake's [Interface phase](remakes/skyline-stack.md#phase-4-interface).)

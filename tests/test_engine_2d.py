@@ -48,6 +48,29 @@ def _read_float(tex):
 
 
 # ---------------------------------------------------------------------------- textures
+def test_bleed_grows_the_colour_ring_by_ring_and_round_the_edges():
+    """Against the plain way to say it: each empty pixel next to coloured ones takes their mean, once for every pass."""
+    rng = np.random.default_rng(4)
+    for h, w, share in ((9, 14, 0.15), (3, 20, 0.05), (12, 12, 0.5), (2, 5, 0.2)):
+        img = rng.integers(0, 256, (h, w, 4), np.uint8)
+        img[..., 3] = np.where(rng.random((h, w)) < share, 255, 0)
+        img[1, 1, 3] = 255
+        for passes in (1, 2, 8):
+            rgb, known = img[..., :3].astype(float), img[..., 3] > 0
+            mean = rgb[known].mean(axis=0)
+            for _ in range(passes):
+                was, had = rgb.copy(), known.copy()
+                for y in range(h):
+                    for x in range(w):
+                        near = [((y + dy) % h, (x + dx) % w) for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx]
+                        near = [was[p] for p in near if had[p]]
+                        if near and not had[y, x]:
+                            rgb[y, x], known[y, x] = np.mean(near, axis=0), True
+            rgb[~known] = mean
+            out = textures.bleed_alpha(img, passes)
+            assert np.abs(out[..., :3] - rgb).max() <= 0.51 and (out[..., 3] == img[..., 3]).all()
+
+
 def test_bleed_gives_transparent_pixels_their_neighbours_colour():
     img = np.zeros((8, 8, 4), np.uint8)
     img[2:6, 2:6] = (200, 40, 20, 255)

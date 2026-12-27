@@ -75,6 +75,7 @@ def main(argv=None) -> int:
     if app.engine is None:
         print("The engine window needs OpenGL 4.3.")
         return 1
+    app.engine.set_quality("high")          # the pictures show the game at its best, whatever draws them and whatever is set
     app.storage.game("lantern_maze")["seen_help"] = True
     stage = Stager(app, by_id("lantern_maze"), args.headless)
     for name in only:

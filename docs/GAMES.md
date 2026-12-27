@@ -62,6 +62,6 @@ Games marked with a legacy title replace an older prototype that used to live in
 | **Hex Pulse** | Five places, one beat. Be in the gap. | Normal, Hard, Hyper | Left / Right  ·  A / D: Rotate around the hexagon; Hold left / right side: Mouse or touch steering; Up / Down: Before the start: begin in a place you have reached | Hex Dash |
 | **Hyperdrive** | Race a neon grid and weave through the fog. | Normal, Insane | ← → / A D: Steer; Mouse: Move to steer; Touch: Hold left or right half | new |
 | **Neon Highway** | Race the clock through a synthwave sunset. | Arcade, Endless | Up / W: Accelerate; Down / S: Brake; Left / Right: Steer; C: Toggle auto-throttle; Hold mouse or touch: Drive; move sideways to steer | new |
-| **Tumble Block** | Tip the block home across floating tiles. | — | Arrows / WASD: Roll the block; Swipe / drag: Roll toward the swipe; Q / E: Turn the camera; Tab: Switch cube; U / Z: Undo; R: Restart level; H: Show a hint | new |
+| **Tumble Block** | Tip the block home across floating tiles. | — | Arrows / WASD: Roll the block; Swipe / drag: Roll toward the swipe; Q E / LB RB: Turn the view; Tab / A: Steer the other cube; U / B: Undo; R / View: Restart level; H / X: Show a hint; L / Y: Level select | new |
 | **Marble Garden** | Tilt the garden, roll the marble home. | Courses, Time Attack | Arrows / WASD: Tilt the board; Drag mouse or finger: Tilt toward the drag; Left stick: Tilt (gamepad); R / View: Restart course; L / Y: Course select | new |
 

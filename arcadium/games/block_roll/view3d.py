@@ -2,8 +2,9 @@
 
 The view only reads the game's state; the rules stay in ``rules.py`` and ``game.py`` and are the same in both windows. Moments
 it should react to (a plate, a fall, the way home) arrive through ``event``. The block stands and rolls exactly where the game
-has it. Two things the view works out for itself, as they change nothing: which way round the block has come to lie, since its
-two ends have different colours here, and how it tips off an edge once it has fallen.
+has it. What the view works out for itself changes nothing: which way round the block has come to lie, since its two ends have
+different colours here, how it tips off an edge once it has fallen, how the floors give under it (``motion3d``) and who else is
+on the lake (``life3d``). The camera only follows: a landing moves the floors, not the picture.
 
 Nothing is made while you play. ``Kit`` belongs to the window: it paints the four places and lays out the lakes on a
 background thread, the ones wanted soonest first, and sends them to the GPU a few milliseconds at a time.
@@ -20,11 +21,13 @@ from ...engine import math3d as m3
 from ...engine.ahead import Ahead
 from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import Camera, Renderer3D
-from . import art3d, motion3d, rules
+from . import art3d, rules
+from . import motion3d as mo
 from . import temple3d as tp
 from .effects3d import Bits, Effects
 from .hud3d import Hud, ease
 from .levels import LEVELS
+from .life3d import Folk, Life
 from .menu3d import Menu
 
 KEEP = 5                        # lakes kept, between 4 and 5 MB each
@@ -33,6 +36,7 @@ WAVE = 0.24                     # and how much later the farthest one starts tha
 DEEP = 5.0                      # from how far below
 MEND = 0.3                      # seconds bridges and floors take to go back when a level starts again
 PULSE = 0.9                     # seconds a bridge is lit after its plate was pressed
+HOME = 0.3                      # seconds into the way home at which its light starts out over the floors
 SWING = 0.3                     # how far the level select turns to either side
 FLIP = np.diag((1.0, 1.0, -1.0))                     # the classic window's z runs up the screen, the engine's down it
 WHOLE = np.eye(3)
@@ -43,8 +47,8 @@ class Site:
 
     def __init__(self, place: art3d.Kit, i: int):
         self.place, self.index, self.level = place, i, LEVELS[i]
-        self.board = art3d.Board(self.level, i)
-        self.lake = art3d.Lake(place, self.level, i)
+        self.board = art3d.Board(self.level, self.level.lake)
+        self.lake = art3d.Lake(place, self.level, self.level.lake)
         art3d.framing(self.level)                       # (it remembers)
         b = self.board
         start = tp.place(self.level, self.level.start)
@@ -75,6 +79,9 @@ class Kit:
     def bits(self) -> Bits:
         return self.ahead.get("bits", lambda: Bits(self.shared()))
 
+    def folk(self) -> Folk:
+        return self.ahead.get("folk", lambda: Folk(self.shared()))
+
     def place(self, key: str) -> art3d.Kit:
         return self.ahead.get(("place", key), lambda: art3d.Kit(self.shared(), key))
 
@@ -84,7 +91,7 @@ class Kit:
     def ask(self, i: int, first: bool = False) -> None:
         """Have a level's lake laid out, and its place painted if it isn't yet. ``first``: before everything else."""
         key = place_of(i)
-        jobs = [("shared", lambda: art3d.Shared(self.ctx)), ("bits", lambda: Bits(self.shared())),
+        jobs = [("shared", lambda: art3d.Shared(self.ctx)), ("bits", lambda: Bits(self.shared())), ("folk", lambda: Folk(self.shared())),
                 (("place", key), lambda: art3d.Kit(self.shared(), key)), (("level", i), lambda: Site(self.place(key), i))]
         for name, make in reversed(jobs) if first else jobs:        # the last to push in is the first to be made
             self.ahead.ask(name, make, first)
@@ -117,12 +124,12 @@ class Kit:
         if i in self._sent:
             return True
         key = place_of(i)
-        if not all(self.ahead.ready(n) for n in ("shared", "bits", ("place", key), ("level", i))):
+        if not all(self.ahead.ready(n) for n in ("shared", "bits", "folk", ("place", key), ("level", i))):
             return False
         whole = not self.ahead.threaded                         # all at once: tests and screenshots go by frames, not by seconds
         end = math.inf if whole else time.perf_counter() + seconds
         site = self.site(i)                                     # (made here and now when nothing is threaded)
-        for thing in [*self.shared().made, *self.bits().made, *site.place.made, *site.lake.made]:
+        for thing in [*self.shared().made, *self.bits().made, *self.folk().made, *site.place.made, *site.lake.made]:
             if not thing.uploaded:
                 thing.upload()
                 if time.perf_counter() > end:
@@ -241,6 +248,10 @@ class TempleView:
         self.r = self.kit.r
         self.ui_size = host.gfx.ui_size
         self.fx3d = Effects(29, game.app.settings["particles"])
+        self.life = Life(31, game.app.settings["particles"])
+        self.thrown: dict = {}                          # and how far its lights are from their places just now
+        self.weight: mo.Weight | None = None            # how the floors of the level that stands there give
+        self.swings = [mo.Swing(2), mo.Swing(1), mo.Swing(1)]       # the block, and the two cubes
         self.hud, self.menu = Hud(self, host), Menu(self, host)
         self.show_hud = True
         self.last, self.dt = None, 1 / 60
@@ -254,9 +265,6 @@ class TempleView:
         self.lost: dict = {}                            # floor -> how far it still is from its place after a fall
         self.pulses: dict = {}                          # group -> seconds since its plate was pressed
         self.cam = None
-        self.gives: list = []                           # floors settling: [cells, seconds since, depth, which body or -1]
-        self.plates: dict = {}                          # plate -> its spring
-        self.arrived = np.zeros(3)                      # how far up each group of bridges was, a frame ago
         self._fresh()
 
     def _fresh(self) -> None:
@@ -264,7 +272,9 @@ class TempleView:
         self.lie = [WHOLE, WHOLE, WHOLE]                # how the block and the two cubes have come to lie
         self.past: list = []                            # and how they lay before each move
         self.tip: Tip | None = None
-        self.wet = False                                # whether what fell has reached the water
+        self.rewind: dict = {}                          # which thing (0 the block, 1 and 2 the cubes) -> its last roll, going back
+        for s in self.swings:
+            s.still()
 
     @property
     def calm(self) -> bool:
@@ -301,81 +311,106 @@ class TempleView:
         if kind == "start":
             self._mend()
             self._fresh()
+        elif kind == "back":                            # it fell, and is where it was
+            self._mend()
+            if self.past:
+                self.lie = self.past.pop()
+            self.tip, self.rewind = None, {}
         elif kind == "roll":
             self.past.append(list(self.lie))
         elif kind == "landed":
             which = 0 if kw["whole"] else 1 + kw["roll"]["which"]
             self.lie[which] = kept(kw["roll"], self.lie[which])
+            if not kw["roll"]["res"].fell:
+                dx, dz = rules.DIRS[kw["roll"]["d"]]
+                raw = kw["roll"]["raw"]
+                under = rules.cells(raw) if which == 0 else (rules.cells(raw)[which - 1],)
+                self.swings[which].land(mo.leading_edge([self.spot(c, 0.0) for c in under], (dx, 0.0, -dz)), (dx, 0.0, -dz))
         elif kind == "undo":
-            if self.past:
-                self.lie = self.past.pop()
-            for b in () if self.calm else g._bodies():
-                fx.back((b.c[0], 0.3, -b.c[2]))
+            self._back(kw.get("before"))
         elif kind == "impact":
+            spots = [self.spot(c, 0.0) for c in kw["cells"]]
+            fx.thud(spots, look.floor[0], kw["power"])
             if not self.calm:
-                fx.thud([self.spot(c, 0.0) for c in kw["cells"]], look.floor[0], kw["power"])
-                self._give(kw["cells"], kw["power"])
+                dropped = g.phase in ("intro", "drop")
+                self.life.felt(spots, 1.0 if dropped else 0.55 if g.state[0] == 0 else 0.35)
+                if self.weight is not None:
+                    self.weight.land(kw["cells"], mo.FALL["drop" if dropped else "whole" if g.state[0] == 0 else "cube"])
+        elif kind == "creak":
+            fx.crumble([self.spot(c, 0.0) for c in kw["cells"]], look.clay)
+        elif kind == "blocked":
+            dx, dz = rules.DIRS[kw["d"]]
+            self.swings[1 + kw["which"]].push((dx, 0.0, -dz))
+        elif kind == "bridged":
+            if self.weight is not None:
+                self.weight.arrive(kw["group"])
+                fx.shed([self.spot(c, 0.0) for c, (k, group) in g.level.tiles.items() if k == rules.BRIDGE and group == kw["group"]], look.floor[0], 6)
+        elif kind == "splash":
+            at = self.tip.at(g.fall["t"])
+            fx.splash(float(at[0, 3]), float(at[2, 3]), kw["size"])
+            self.life.startle(float(at[0, 3]), float(at[2, 3]), 7.0)
+        elif kind == "heard":
+            self.life.heard(kw["what"], kw["pan"])
         elif kind == "toggled":
             for cell in kw["cells"]:
                 k, group = g.level.tiles[cell]
-                if k in (rules.SOFT, rules.HARD) and group in kw["groups"] and not self.calm:
+                if k in (rules.SOFT, rules.HARD) and group in kw["groups"]:
                     fx.press(self.spot(cell, 0.06), art3d.GROUPS[group])
             for group in kw["groups"]:
                 self.pulses[group] = 0.0
+                if not self.calm:                           # their pillars stir the water
+                    self.life.felt([self.spot(c, 0.0) for c, (k, of) in g.level.tiles.items() if k == rules.BRIDGE and of == group], 0.7)
         elif kind == "fall":
             a, res = kw["roll"], kw["roll"]["res"]
             whole = res.state[0] == 0
             body = a["body"]
             dx, dz = rules.DIRS[a["d"]]
             self.tip = Tip(g.level, res.state, None if whole else a["which"], self.matrix(body, 0 if whole else 1 + a["which"]), (dx, -dz), res.why)
-            self.wet = False
             if res.why == "fragile":
                 cell, site = g.broken, self.kit.site(g.idx)
                 turn = next(t for c, _k, _g, t in site.board.special if c == cell)
                 n = art3d.brittle_kind(cell)
-                fx.crack(site.board.at(cell, 0.0, turn), n, len(self.kit.shared().shards[n]), look.clay, dust=not self.calm)
-        elif kind == "heard":
-            if not self.calm and kw["what"] in ("tb_fish", "tb_bubble"):
-                fx.stir(g.level)
+                fx.crack(site.board.at(cell, 0.0, turn), n, len(self.kit.shared().shards[n]), look.clay)
         elif kind == "split":
-            if not self.calm:
-                fx.split(self.spot(kw["cell"], 0.6))
+            fx.split(self.spot(kw["cell"], 0.6))
             self.lie[1:] = [WHOLE, WHOLE]
         elif kind == "merge":
-            if not self.calm:
-                fx.join([self.spot(c, 0.5) for c in rules.cells(kw["state"])])
+            fx.join([self.spot(c, 0.5) for c in rules.cells(kw["state"])])
             self.lie[0] = joined(kw["before"])
         elif kind == "win":
-            if not self.calm:
-                fx.home(self.spot(g.level.goal, 0.1))
+            fx.home(self.spot(g.level.goal, 0.1))
         elif kind == "locked":
             self.menu.refuse(kw["level"])
         self.hud.event(kind, **kw)
 
-    def _give(self, cells, power: float) -> None:
-        """Something has come down on ``cells``: they give under it, and settle."""
-        g = self.game
-        upright = g.state[0] == 0 and len(cells) == 1
-        depth = motion3d.DROPPED if power >= 0.6 else motion3d.STOOD if upright else motion3d.LAID
-        which = -1
-        for i, b in enumerate((g.block,) if g.state[0] == 0 else g.cubes):
-            mine = rules.cells(g.state) if g.state[0] == 0 else (rules.cells(g.state)[i],)
-            if b.vis and set(cells) <= set(mine):
-                which = 0 if g.state[0] == 0 else 1 + i
-        self.gives.append([tuple(cells), 0.0, depth, which])
+    def _back(self, before) -> None:
+        """A move has been taken back: whatever moved rolls back, unless it was two things and is now one, or the other way."""
+        g, was = self.game, list(self.lie)
+        if self.past:
+            self.lie = self.past.pop()
+        for b in g._bodies():
+            self.fx3d.back((b.c[0], 0.3, -b.c[2]))
+        self.rewind = {}
+        if before is None or before[0] != g.state[0] or self.calm:
+            return
+        for i, b in ((0, g.block),) if before[0] == 0 else ((1, g.cubes[0]), (2, g.cubes[1])):
+            c, turn = g._pose(before, max(0, i - 1))
+            a = np.eye(4)
+            a[:3, :3], a[:3, 3] = classic(turn) @ was[i], (c[0], c[1], -c[2])
+            roll = mo.Rewind(a, self.matrix(b, i))
+            if roll.ok:
+                self.rewind[i] = roll
 
-    def _settle_floors(self, dt: float, want) -> None:
-        """Floors and plates coming to rest, and bridges that have just arrived."""
-        g = self.game
-        for k in range(3):
-            if want[k] >= 1.0 > self.arrived[k] and not self.calm:
-                cells = tuple(c for c, (kind, group) in g.level.tiles.items() if kind == rules.BRIDGE and group == k)
-                self.gives.append([cells, 0.0, motion3d.BRIDGED, -1])
-        self.arrived = np.array(want)
-        self.gives = [[c, age + dt, depth, which] for c, age, depth, which in self.gives if age + dt < motion3d.SETTLE and not self.calm]
+    def sunk(self) -> bool:
+        """Whether what fell has got down to the water."""
+        return self.tip is not None and float(self.tip.at(self.game.fall["t"])[1, 3]) < tp.WATER + 0.45
+
+    def rises(self) -> bool:
+        """Whether the level is only now coming up out of its lake: one that was looked at in the level select stands already."""
+        return not self.calm and (self.shown != self.game.idx or self.risen < 0.1)
 
     def _mend(self) -> None:
-        """A level starts again: what broke or gave way comes back up from where it is."""
+        """After a fall: what broke or gave way comes back up from where it is."""
         g = self.game
         if g.screen == "play" and self.tip is not None and self.shown == g.idx:
             self.lost = {c: d for c, d in self._loose().items() if d > 0}
@@ -452,9 +487,10 @@ class TempleView:
             self.rise = np.array([float(LEVELS[i].start_mask >> k & 1) for k in range(3)])
             self.lost, self.pulses, self.turned, self.stood = {}, {}, 0.0, None
             self.fx3d.clear()
-            self.gives, self.plates = [], {}
-            self.arrived = np.array([float(LEVELS[i].start_mask >> k & 1) for k in range(3)])
             self.fx3d.frozen = bool(art3d.LOOKS[place_of(i)].water.get("frozen"))
+            self.weight = mo.Weight(self.kit.site(i).board)
+            for s in self.swings:
+                s.still()
         return self.kit.site(i)
 
     def matrix(self, body, lie: int) -> np.ndarray:
@@ -463,6 +499,20 @@ class TempleView:
         m[:3, :3] = classic(body.R) @ self.lie[lie] * body.scale
         m[:3, 3] = body.c[0], body.c[1] + body.off_y, -body.c[2]
         return m
+
+    def settled(self, i: int, b) -> np.ndarray:
+        """Where the block (0) or a cube (1, 2) is drawn: where the game has it, and what its weight does to that."""
+        g, m = self.game, self.matrix(b, i)
+        if self.calm or self.weight is None or b.off_y > 0.0 or g.phase == "hop":
+            return m
+        if i in self.rewind:
+            m = self.rewind[i].matrix()
+        cells, k = rules.cells(g.state) if i == 0 else (rules.cells(g.state)[i - 1],), 1.0
+        if g.anim is not None and g.anim["body"] is b:   # it takes its floors' give with it, and loses it on the way
+            k = (1.0 - min(1.0, g.anim["t"])) ** 2
+        elif i not in self.rewind:
+            m = self.swings[i].matrix() @ m
+        return self.weight.ride(cells, k) @ m
 
     def bodies(self) -> list:
         """What stands, rolls or falls now: (which cube, or None for the whole block, its matrix)."""
@@ -480,7 +530,7 @@ class TempleView:
             if b.vis and b.off_y < 9.0:                  # (it hangs up there until its floor has come up)
                 which = None if b is g.block else g.cubes.index(b)
                 falls = g.phase == "fall" and self.tip is not None and b is g.fall["body"]
-                out.append((which, self.tip.at(g.fall["t"]) if falls else self.matrix(b, 0 if which is None else 1 + which)))
+                out.append((which, self.tip.at(g.fall["t"]) if falls else self.settled(0 if which is None else 1 + which, b)))
         return out
 
     def _loose(self) -> dict:
@@ -504,6 +554,8 @@ class TempleView:
         low = site.board.lows(self.rise)
         for c, d in {**self.lost, **loose}.items():
             low[site.board.where[c]] += d
+        if self.weight is not None and not self.calm:
+            low = low + self.weight.low
         if self.risen < RISE + WAVE:
             low += DEEP * (1.0 - _settle((self.risen - site.late) / RISE))
         return low
@@ -516,40 +568,45 @@ class TempleView:
         self.rise = want if self.calm else self.rise + np.clip(want - self.rise, -dt / MEND, dt / MEND)
         self.lost = {c: d - dt * DEEP / MEND for c, d in self.lost.items() if d > dt * DEEP / MEND and not self.calm}
         self.pulses = {k: t + dt for k, t in self.pulses.items() if t + dt < PULSE}
+        on = rules.cells(g.state) if g.phase in ("idle", "intro", "drop") or (g.phase == "win" and g.win_t <= 0.1) else ()
+        if g.phase in ("intro", "drop") and not g._dropped:
+            on = [c for c in on if c not in g.landing()]
+        self._settle(site, dt, on)
         bodies, loose = self.bodies(), self._loose()
-        if g.phase == "fall" and not self.wet:
-            m = next((m for i, m in bodies if (i is None) == (g.fall["body"] is g.block) and (i is None or g.cubes[i] is g.fall["body"])), None)
-            if m is not None and m[1, 3] < tp.WATER + 0.45:
-                self.wet = True
-                self.fx3d.splash(float(m[0, 3]), float(m[2, 3]), 1.0 if g.state[0] == 0 else 0.7)
-                g.splashed()
-        if not self.calm:
-            self.fx3d.live(dt, place_of(g.idx), g.level)
-        self.fx3d.update(dt)
-        self._settle_floors(dt, want)
-        cam = self.camera(g.idx, self.near)
-        down = g.phase in ("idle", "win") or (g.phase in ("intro", "drop") and g._dropped)
-        pressed = rules.cells(g.state) if down else ()
-        sunk = {}
-        for cell, (kind, _group) in g.level.tiles.items():
-            if kind in (rules.SOFT, rules.HARD):
-                to = motion3d.PLATE if cell in pressed else 0.0
-                spring = self.plates.setdefault(cell, motion3d.Spring(to))
-                if self.calm:
-                    spring.at = to
-                sunk[cell] = spring.at if self.calm else spring.update(to, dt)
         low = self.lows(site, loose)
-        for cells, age, depth, which in self.gives:
-            d = motion3d.give(age, depth)
-            for c in cells:
-                low[site.board.where[c]] += d
-            if which >= 0 and g.anim is None and g.phase != "win":           # what stands there goes down with its floor
-                for i, m in bodies:
-                    if (0 if i is None else 1 + i) == which:
-                        m[1, 3] -= d
-        show = dict(low=low, sunk=sunk, gone=(g.broken,) if g.broken else (),
-                    home=min(1.0, g.win_t / 1.1) if g.phase == "win" else 0.0)
-        self.scene(gfx, site, cam, bodies, dt, on=g.active, flare=g.undo_pop * 0.9 + g.merge_t * 1.6, **show)
+        self._pour(site, dt, low)
+        self.fx3d.update(dt)
+        show = dict(low=low, pressed=self.weight.pressed if not self.calm else on, gone=(g.broken,) if g.broken else (), home=min(1.0, g.win_t / 1.1) if g.phase == "win" else 0.0)
+        self.scene(gfx, site, self.camera(g.idx, self.near), bodies, dt, on=g.active, flare=g.undo_pop * 0.9 + g.merge_t * 1.6, **show)
+
+    def _settle(self, site: Site, dt: float, on) -> None:
+        """What has weight, and everything that gives under it."""
+        g, tiles = self.game, self.game.level.tiles
+        if self.calm:
+            self.weight.still()
+            self.rewind = {}
+            for s in self.swings:
+                s.still()
+            return
+        kinds = {c: tiles[c][0] for c in on if c in tiles}
+        self.weight.update(dt, on, [c for c, k in kinds.items() if k == rules.FRAGILE], [c for c, k in kinds.items() if k in (rules.SOFT, rules.HARD)])
+        self.rewind = {} if g.phase != "idle" else {i: w for i, w in self.rewind.items() if w.update(dt)}
+        for s in self.swings:
+            s.update(dt)
+
+    def _pour(self, site: Site, dt: float, low) -> None:
+        """Water off what is coming up out of the lake, all the floors or the pillars of a bridge, and gold dust out of the goal."""
+        g = self.game
+        if self.calm:
+            return
+        wet = (low > 0.4) & (low < -tp.WATER) & (site.board.group < 0)
+        if self.risen < RISE + WAVE and wet.any():
+            self.fx3d.pour(site.board.places[wet] - low[wet][:, None] * (0.0, 1.0, 0.0), dt)
+        for group, k in g.prog.items():
+            if 0.08 < k < 1.0 and g.state[-1] >> group & 1:
+                self.fx3d.pour(site.board.places[site.board.group == group] * (1, 0, 1) + (0.0, tp.WATER + tp.SUNK * k, 0.0), dt)
+        if self.risen > RISE + WAVE:
+            self.fx3d.rise(self.spot(g.level.goal, 0.15), dt, 60.0 if g.phase == "win" and 0.25 < g.win_t < 1.6 else 7.0)
 
     def preview(self, gfx, i: int, dt: float) -> None:
         """The level select's level, as it starts: nobody plays it, it only turns a little."""
@@ -559,6 +616,7 @@ class TempleView:
         start = np.array([float(LEVELS[i].start_mask >> k & 1) for k in range(3)])
         self.rise = self.rise + np.clip(start - self.rise, -dt / MEND, dt / MEND)
         self.lost, self.pulses = {}, {}
+        self.weight.still()
         self.fx3d.update(dt)
         up = 0.0 if self.calm else max(0.0, 1.0 - self.risen / 0.7) ** 2 * 9.0          # the block comes down when its floor is up
         block = m3.translate(0, up, 0) @ art3d.pose(LEVELS[i], LEVELS[i].initial())
@@ -569,6 +627,9 @@ class TempleView:
         t = 0.0 if self.calm else self.game.time
         self.risen += dt
         self.cam = cam
+        ahead, (w, h) = np.subtract(cam.target, cam.position), self.ui_size
+        self.life.update(dt, site, math.atan2(ahead[0], -ahead[2]), self.calm, cam.position, cam.projection(w / h) @ cam.view())
+        self.thrown = {which: self.swings[0 if which is None else 1 + which].throw(self.block.hearts(m, which is not None), dt) for which, m in bodies} if not self.calm else {}
         self.shoot(gfx, site, cam, bodies, t, on, flare, show)
 
     def shoot(self, gfx, site: Site, cam: Camera, bodies: list, t: float, on: int, flare: float, show: dict) -> None:
@@ -589,24 +650,29 @@ class TempleView:
                 lamps += block.light(look, m[:3, 3])
         r.begin(cam, env, lights=lamps + self.fx3d.lights(), fog=art3d.fog(look), time=t)
         block.eye = cam.position
-        site.lake.draw(r, t)
+        site.lake.draw(r, t, None if site is not self.life.site else self.life)
         lit = None
-        if self.pulses:
+        home = g.win_t - HOME if g.screen == "play" and g.phase == "win" and not self.calm else -1.0
+        if self.pulses or home > 0.0:
             lit = np.ones(len(site.board.order))
             for group, age in self.pulses.items():
                 lit[site.board.group == group] = 1.0 + 1.5 * (1.0 - age / PULSE) ** 2
+            if home > 0.0:                                                 # the whole temple knows it
+                lit += 1.1 * mo.wave(site.board.places, self.spot(g.level.goal, 0.0), home)
         site.board.draw(r, place, t=t, lit=lit, **show)
         for cell in show.get("gone", ()):                                  # what is left of a broken floor's post
             down = float(show["low"][site.board.where[cell]])
             if down < DEEP:
                 r.draw(kit.shared().brittle[art3d.brittle_kind(cell)]["stone"], place.stone, site.board.at(cell, -down))
         for which, m in bodies:
+            thrown = self.thrown.get(which)
             if which is None:
-                block.draw(r, m, t, flare)
+                block.draw(r, m, t, flare, thrown)
             else:
-                block.draw_cube(r, which, m, t, on=which == on, flare=flare if which == on else 0.0)
+                block.draw_cube(r, which, m, t, on=which == on, flare=flare if which == on else 0.0, thrown=thrown)
         if g.screen == "play" and g.hint is not None and g.phase == "idle" and not g.over:
             self._sign(r, g.hint, t)
+        self.life.draw(r, kit.folk(), kit.bits(), cam, self.calm)
         self.fx3d.draw(r, place, kit.bits(), cam)
         frame.begin()
         r.render(frame)

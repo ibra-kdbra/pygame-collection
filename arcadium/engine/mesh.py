@@ -525,8 +525,10 @@ class Mesh:
         v = self._vaos.get(id(prog))
         if v is None:
             self.upload()
-            v = self.ctx.vertex_array(prog, [(self.vbo, FORMAT, *ATTRIBUTES)], self.ibo, index_element_size=4,
-                                      skip_errors=True)
+            used = [name in prog for name in ATTRIBUTES]        # a shadow needs no colour: what a program leaves out is stepped over
+            layout = " ".join(part if on else f"{int(part[0]) * 4}x" for part, on in zip(FORMAT.split(), used, strict=True))
+            names = [name for name, on in zip(ATTRIBUTES, used, strict=True) if on]
+            v = self.ctx.vertex_array(prog, [(self.vbo, layout, *names)], self.ibo, index_element_size=4)
             self._vaos[id(prog)] = v
         return v
 
