@@ -16,7 +16,7 @@ from arcadium.games.base import by_id
 from arcadium.games.block_roll import art3d, hud3d, menu3d, rules, view3d
 from arcadium.games.block_roll import game as tb
 from arcadium.games.block_roll import temple3d as tp
-from arcadium.games.block_roll.levels import LEVELS, PARS
+from arcadium.games.block_roll.levels import LEVELS, ORDER, PARS
 
 from .conftest import close_engine
 
@@ -45,7 +45,7 @@ def test_the_classic_window_still_draws_itself(app):
 def test_a_level_says_what_is_on_it():
     said = [tb.features(lv) for lv in LEVELS]
     assert said[0] == "Solid ground" and said[6] == "Breaking floors" and said[7] == "Round plates, bridges"
-    assert said[13] == "Round plates, square plates, bridges" and "a splitter" in said[18].lower()
+    assert said[16] == "Round plates, square plates, bridges" and "a splitter" in said[18].lower()
 
 
 def test_a_tip_comes_where_something_is_new(app):
@@ -106,7 +106,7 @@ def _grid(half):
     return np.array(list(itertools.product(*(np.linspace(-0.98, 0.98, n) * h for n, h in zip((5, 9, 5), half, strict=True)))))
 
 
-@pytest.mark.parametrize("i", [2, 3, 5, 7, 10, 13, 16, 19, 23])
+@pytest.mark.parametrize("i", [2, 3, 5, 8, 9, 13, 16, 19, 22, 23])
 def test_what_falls_misses_every_post_and_ends_up_in_the_water(i):
     level = LEVELS[i]
     seen = set()
@@ -121,7 +121,7 @@ def test_what_falls_misses_every_post_and_ends_up_in_the_water(i):
         dx, dz = rules.DIRS[d]
         tip = view3d.Tip(level, got.state, None if whole else cube, m, (dx, -dz), got.why)
         assert np.allclose(tip.at(0.0), m, atol=1e-6), "it starts where it was"
-        assert tip.at(0.95)[1, 3] < tp.WATER, "it is in the lake before the level starts again"
+        assert tip.at(0.95)[1, 3] < tp.WATER, "it is in the lake before it is set back"
         if got.why == "fragile":
             continue
         pts = _grid((tp.HALF, 1.0 if whole else tp.HALF, tp.HALF))
@@ -179,7 +179,7 @@ def _open(app, level=None, cleared=0, draw=False):
         app.back_to_hub()
     data = app.storage.game_data("block_roll")
     data["levels"] = {str(i): {"moves": PARS[i] + 1, "stars": 2} for i in range(cleared)}
-    data["last"] = 0
+    data["last"], data["order"] = 0, ORDER
     tb.TumbleBlock._resume = None                           # (what a restart goes on with: there is no hub here that would forget it)
     app.launch(by_id("block_roll"))
     g = app.current_game
@@ -229,7 +229,7 @@ def _state(g):
             [(b.vis, tuple(round(v, 9) for v in (*b.c, b.off_y))) for b in (g.block, *g.cubes)], {k: round(v, 9) for k, v in g.prog.items()})
 
 
-@pytest.mark.parametrize("level", [3, 10, 14, 20])
+@pytest.mark.parametrize("level", [3, 8, 14, 21])
 def test_both_windows_play_the_same_game(app, engine, level):
     """The same hand on the same level gives the same game, to the last decimal."""
     runs = []
@@ -259,6 +259,8 @@ def test_both_windows_play_the_same_game(app, engine, level):
             elif do < 0.95:
                 g._show_hint()
             a.step(7, 1 / 30)
+            if g.phase == "win":                            # (from here on each window has its own way of saying so)
+                break
             seen.append(_state(g))
         runs.append(seen)
     assert runs[0] == runs[1]
@@ -297,7 +299,7 @@ def test_all_levels_from_the_first_to_the_last(engine):
 # ---------------------------------------------------------------- the block, and which end of it is which
 def test_the_block_never_jumps_and_its_ends_stay_where_they_come_to_lie(engine):
     """Followed from frame to frame through a whole level, no corner of the block moves farther than a roll can take it."""
-    g = _open(engine, 11)
+    g = _open(engine, 10)
     corners = np.array([(x, y, z, 1.0) for x in (-0.5, 0.5) for y in (-1.0, 1.0) for z in (-0.5, 0.5)])
     last, most, moves = None, 0.0, 0
     for _cube, d in rules.solve(g.level)[:-1]:
@@ -694,7 +696,7 @@ def test_reduced_motion_keeps_everything_still_but_the_block(engine):
         g.load_level(9)
         engine.step(1)
         v = g.view
-        assert v.near == 1.0 and not v.lows(v.kit.site(9), {})[[n for n, k in enumerate(v.kit.site(9).board.group) if k == 3]].any()
+        assert v.near == 1.0 and not v.lows(v.kit.site(9), {})[[n for n, k in enumerate(v.kit.site(9).board.group) if k == -1]].any()
         _until(engine, lambda: g.phase == "idle")
         engine.step(60)
         eye = np.array(v.cam.position)
@@ -743,7 +745,7 @@ def test_the_hud_says_what_the_classic_one_does(engine, monkeypatch):
 
     g.input.last_device = "keyboard"
     engine.step(60, 1 / 30)
-    now("MEADOW   ·   LEVEL 1", "First Roll", "Not cleared yet", "0", "moves", "Get home", "4 moves", "2 moves", "Roll", "Turn the view", never=("A", "B"))
+    now("MEADOW   ·   LEVEL 1", "First Roll", "Not cleared yet", "0", "moves", "Get home", "4 moves", "2 moves, no hint", "Roll", "Turn the view", never=("A", "B"))
     g._undo()
     now("Nothing to undo")
     cube, d = rules.solve(g.level)[0]
@@ -753,7 +755,7 @@ def test_the_hud_says_what_the_classic_one_does(engine, monkeypatch):
     _until(engine, lambda: g.phase == "idle")
     g._show_hint()
     engine.step(20, 1 / 30)
-    now("Hint: 1 move to go", never=("Get home", "Turn the view"))
+    now("Hint: 1 move to go. The third star is gone until you start again.", never=("Get home", "Turn the view"))
     g = _open(engine, 18, cleared=18)
     for cube, d in rules.solve(g.level):
         _go(engine, g, cube, d)
@@ -789,7 +791,7 @@ def _oklab(rgb) -> np.ndarray:
     return 100 * eye @ np.array([[0.2105, 0.7936, -0.0041], [1.978, -2.4286, 0.4506], [0.0259, 0.7828, -0.8087]]).T
 
 
-@pytest.mark.parametrize("level", [2, 10, 13, 16, 23])
+@pytest.mark.parametrize("level", [2, 8, 13, 16, 23])
 def test_floors_gaps_and_the_way_home_stand_apart_in_every_place_from_every_side(engine, level):
     g = _open(engine, level, draw=True)
     v, lv, k = g.view, g.level, SIZE[1] / 1080

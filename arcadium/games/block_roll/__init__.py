@@ -184,7 +184,7 @@ INFO = GameInfo(
     description="Roll a 1x2 block edge over edge across floating platforms and finish standing upright on the glowing "
                 "hole. Fragile tiles crack under the upright block, switches slide bridges in and out, and "
                 "teleporters split the block into two cubes you steer one at a time. 24 handmade levels with par "
-                "scores and a built-in hint.",
+                "scores, and hints for when you are stuck.",
     category="3d",
     post_fx={'bloom': 0.3, 'threshold': 0.9, 'white': 0.05, 'vignette': 0.15},
     entry="game:TumbleBlock",
@@ -201,7 +201,7 @@ INFO = GameInfo(
     year_style="3D rolling puzzle",
     achievements=[
         Achievement("first_clear", "First tumble", "Clear your first level."),
-        Achievement("par_clear", "Right on par", "Clear a level in par moves without undo or hints."),
+        Achievement("par_clear", "Right on par", "Win three stars without undo, a hint or a fall."),
         Achievement("halfway", "Halfway home", "Clear 12 levels."),
         Achievement("all_clear", "Block master", "Clear all 24 levels."),
         Achievement("star_collector", "Star collector", "Earn 60 stars across all levels."),

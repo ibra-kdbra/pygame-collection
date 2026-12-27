@@ -1,8 +1,8 @@
 # Tumble Block remake
 
-**Phase 4 (Interface) is ready for review** (see [below](#phase-4-interface)). Phases 1
-(Direction), 2 (Rebuild) and 3 (Feel) are approved. This is the ninth remake on the Arcadium engine and the last of the
-3D games, after [Neon Highway](neon-highway.md),
+**Phase 5 (Playtest) is ready for review** (see [below](#phase-5-playtest)). Phases 1
+(Direction), 2 (Rebuild), 3 (Feel) and 4 (Interface) are approved. This is the ninth remake on
+the Arcadium engine and the last of the 3D games, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
 [Lantern Maze](lantern-maze.md), [Marble Garden](marble-garden.md) and
@@ -61,6 +61,10 @@ makes every edge a real one.
 
 The rules (`rules.py`) and the levels (`levels.py`) already were files of their own. The
 target scene plays by them, and nothing in them changed.
+
+This was the plan for the picture, and it held until the last phase. Playing it through then
+gave reasons to change the order of the levels, one level, the price of a hint and what a fall
+costs: see [Phase 5](#phase-5-playtest).
 
 ## Scale and camera
 
@@ -132,7 +136,7 @@ This is a sketch. The final interface comes in phase 4.
 To be put right as the remake goes on:
 
 - The tip about fragile tiles shows on level 2, and the one about switches on level 3. The
-  first fragile tile is on level 7, and the first switch on level 8.
+  first fragile tile is on level 7, and the first switch on level 8. (They still are, in the order of today.)
 - Three stars are praised with "par beaten". Par is the best number there is, so it can be
   reached but never beaten.
 - A bridge that is down cannot be seen at all, so the first switch is a surprise.
@@ -290,8 +294,9 @@ New tests, in `tests/test_tumble_block_3d.py`:
   floor were hard to see.
 - **Interface** (done, see [below](#phase-4-interface)): the final design and motion of the HUD and the level select, the start and
   end panels, and the launcher cover.
-- **Playtest:** how hard the levels are, and in which order. The hint is free, which may make
-  stars too easy. A fall starts the level again, which costs a lot in the long ones.
+- **Playtest** (done, see [below](#phase-5-playtest)): how hard the levels are, and in which
+  order. The hint was free, which made stars too easy. A fall started the level again, which
+  cost a lot in the long ones.
 
 ## Phase 3: Feel
 
@@ -455,7 +460,8 @@ Five things are said when they matter, twice at most in all:
 - how to steer the other cube, if you have only moved one;
 - cubes join again side by side, and only the whole block gets home;
 - there is always a way home, and the hint shows the next move (after three falls, a minute
-  and a half, or more than twice the moves for two stars);
+  and a half, or more than twice the moves for two stars). Since Phase 5 it also says that
+  this costs the third star;
 - how to turn the view, if you never have.
 
 After a fall the game says why: over the edge, or standing on a cracked floor.
@@ -469,7 +475,8 @@ block closer to home, grey if they didn't.
 | Stars | Title | Tip |
 |---|---|---|
 | Three | Flawless | There is no shorter way. |
-| Three, after undos, hints or falls | Every star | Found with 2 hints. Can you do it without? (after hints) |
+| Three, after undos or falls | Every star | There is no shorter way. |
+| Two, with the fewest moves and a hint (since Phase 5) | Well rolled | The shortest way, with 2 hints. The third star is for finding it without. |
 | Two | Well rolled | 2 moves fewer for the third star. You left the shortest way at move 2. |
 | One | Home at last | 3 moves fewer for the second star. You left the shortest way at move 5. |
 
@@ -538,3 +545,142 @@ New tests are in `tests/test_tumble_block_interface.py`.
 
 LOCAL_TESTING.md lists what to check. `python tools/tumble_block_shots.py --interface` makes
 the pictures above.
+
+## Phase 5: Playtest
+
+![Before and after. The seconds an average player needs for each of the 24 levels: Frost used to begin with its hardest level, at 67 seconds, and end with its easiest, at 17; now it climbs from 17 to 64, and every place starts easy and ends hard. Levels cleared by somebody who types the known way: from five keys a second on only 3 of 24 or fewer, now all 24. Below, the block coming down again one step back after a fall, a hint that costs the third star, and the block lying on Fracture's new clay](media/tumble-block-playtest.jpg)
+
+### How it was measured
+
+`tools/tumble_block_playtest.py` plays all 24 levels by the game's own rules, 200 times with
+each of three made-up players, in a little over a minute. It also plays 72 of these goes again
+in the game itself, roll by roll, and all of them come out the same. The full tables are in
+[tumble-block-playtest.md](tumble-block-playtest.md).
+
+The players see where home is and what is in the way, but not how the block will lie when it
+gets there. They roll it on in their heads, go to the position that looks best, and look again:
+
+| Player | Positions thought through before each plan | Takes an edge for a floor | Presses the wrong key |
+|---|---|---|---|
+| Expert | 60 | hardly ever | hardly ever |
+| Average | 14 | 1 or 2 times in 100 | 6 times in 1,000 |
+| Beginner | 5 | 1 time in 20 | 1 or 2 times in 100 |
+
+How far somebody sees ahead is an assumption, and so are the seconds. What counts is one level
+against another, so the tool also changes every assumption, one after the other. For average
+players and beginners the order below held up: no change of that kind brought a place below 67
+in 100 pairs, and most stayed above 80.
+
+### What it found, and what changed
+
+Everything here changed in both windows.
+
+1. **Three places out of four got harder and easier at random.** Frost was nearly upside down:
+   its first two levels were the hardest of the whole game, and its last was as easy as the
+   first one in Dusk. For an average player, of all pairs of levels in Frost, only 7 in 100 had the harder one later.
+   - **Change:** new orders in Dusk, Frost and Neon. Meadow stays as it was.
+   - **Result:** 93 in 100 pairs in Dusk (it was 60), 100 in Frost (7) and 87 in Neon (73).
+     For a beginner it is 87, 100 and 87.
+   - **Not for experts:** they need 6 to 22 seconds for any level of Dusk and Frost, and find
+     no order there (53 in 100 pairs in both). In Dusk that is less than before, when it was 73.
+     The order is made for those who have to think longer.
+   - **What you have won goes along** with its level the first time you open the game. Every
+     level that was open stays open, also the one you were working on.
+2. **A fall was the harshest thing in the game.** Taking a move back is free, but one roll over
+   the edge cost the whole level. 36 of a beginner's 100 rolls only led back to where the block
+   had fallen, and 24 of an average player's.
+   - **Change:** after a fall the block comes down again where it stood before that roll. The
+     bridges are as they were, and undo still goes all the way back.
+   - **Result:** a beginner needs 39 rolls for a level instead of 64.
+   - **A fall still counts** for something: the trophy "Right on par" is for three stars
+     without undo, a hint or a fall.
+3. **The hint gave every star away.** Asking before each roll won all 72.
+   - **Change:** the first hint costs the third star of that go, and the game says so. Start
+     again and you can win it. Stars you have won already stay.
+   - **Result:** asking before each roll wins 48, so nobody is ever stuck, and the third star
+     means that you found the way.
+4. **Quick hands lost rolls.** Only one roll could wait for the one before it. At five keys a
+   second, somebody who knew the way got home on 3 levels of 24, and mostly fell because a roll
+   in between was gone.
+   - **Change:** three rolls can wait, and the block rolls faster while they do. Changing cubes
+     waits its turn as well, and undo first cancels whatever is still waiting.
+   - **Result:** all 24 levels, up to eight keys a second.
+5. **A key held down rolled the block into the lake,** after half a second, and again after
+   every fall: 31 times in three seconds on 18 levels.
+   - **Change:** a held key goes on rolling, but stops at the edge. Only a new press goes over.
+   - **Result:** no falls.
+6. **Fracture's cracked floors did nothing.** The shortest way never touched them, and with
+   ordinary floors in their place the level was just as hard, for everybody.
+   - **Change:** they lie across the first island now, and there is no way home that doesn't
+     cross one. The fewest moves are 19 instead of 15.
+   - **A best you already have** counts four moves more, which is what the new way costs.
+
+Three things are as they should be:
+
+- **No level has a dead end:** there is a way home from everywhere the block can stand.
+- **The number of moves for two stars** is in reach: an average player makes it on two first
+  goes of three, and a beginner on one of four.
+- **The first level of every place is a rest.** After Meadow, an average player needs 17 seconds
+  for each of them.
+
+### How hard it is now
+
+A first go at all 24 levels, before and after:
+
+| | Expert | Average | Beginner |
+|---|---|---|---|
+| Minutes | 4 → 4 | 12 → 11 | 35 → 29 |
+| Falls | 4 → 4 | 18 → 18 | 61 → 57 |
+| Stars, of 72 | 66 → 66 | 48 → 47 | 36 → 32 |
+
+- **A beginner wins a few stars less on the first go.** A fall used to start the count of moves
+  again as well, and now it goes on. Starting again is one key away, and the end says how many
+  moves too many it was.
+- **Not modelled:** getting better from level to level, giving up, and how much the lakes and
+  the turning view help or distract.
+
+### Found on the way
+
+- The labels that point out what is new could cover the very plate they were about, or the
+  goal. They now look for a free place, from every side of the level.
+- "And its bridge comes up" pointed at a bridge still under water, which floors can hide. It
+  now points at where the bridge will come up.
+- The pictures in the level select were taken from a slightly different place than the live
+  level that replaces them. They have been taken again, so nothing jumps.
+
+### Found in review
+
+An independent review of the code found these, all fixed:
+
+- a key held through the splitter drove the first cube on, and one held while the cubes joined
+  drove the block on. Now it ends there;
+- a tap on the other cube, while a roll still waited, gave that roll to the wrong cube;
+- a hint after too many moves took the third star without saying so, though undo could still
+  have brought it back;
+- whoever was working on a level that has moved could find it locked;
+- pressing Tab again and again made the next rolls faster;
+- of two keys held down, the first no longer went on when the second was let go;
+- one test compared nothing.
+
+One point stays as it is: rolls that wait while the block splits are played by the first cube.
+Keys act in the order they were pressed, which is also how the known way can be typed on the
+Neon levels.
+
+### Frame cost
+
+Nothing changed. On the development machine the interface takes 0.5 to 0.8 ms of a frame while
+you play, as before, and the level select 4.5 to 5. A frame has 16.7 ms at 60 fps. The
+development machine has no GPU, so 60 fps still has to be confirmed on real hardware.
+
+### Status against the Rebuild criteria
+
+| Criterion | Status |
+|---|---|
+| All 24 levels and the level select playable end to end on the engine, with stars, trophies and saves | Done; covered by tests, and all levels played through by the made-up players |
+| The four places look like their mood-board frames | Done |
+| Same rules, levels and timing | Done, with measured changes in both windows: the list above |
+| Floors, gaps, plates and bridges can be told apart in every place, from every side | Done; measured in the [Rebuild phase](#phase-2-rebuild) |
+| Opening a level never freezes the game | Done |
+| 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D41 to D45 |
+
+New tests are in `tests/test_tumble_block_playtest.py`.

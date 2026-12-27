@@ -39,11 +39,11 @@ NAMES = {(0, 3): "The block", (2, 3): "Blue cube", (4, 3): "Pink cube", (6, 3): 
 SCENES = {
     "hero": dict(place="meadow", level=5, moves=9, part=0.42),
     "meadow": dict(place="meadow", level=3, moves=4, part=0.0),
-    "dusk": dict(place="dusk", level=9, moves=6, part=0.0),
-    "frost": dict(place="frost", level=13, moves=8, part=0.0),
+    "dusk": dict(place="dusk", level=7, moves=6, part=0.0),
+    "frost": dict(place="frost", level=16, moves=8, part=0.0),
     "neon": dict(place="neon", level=19, moves=9, part=0.0),
-    "bridge": dict(place="dusk", level=7, moves=1, part=0.4),
-    "twins": dict(place="neon", level=22, moves=13, part=0.0),
+    "bridge": dict(place="dusk", level=9, moves=1, part=0.4),
+    "twins": dict(place="neon", level=20, moves=13, part=0.0),
 }
 
 
@@ -85,10 +85,10 @@ class Target(Demo):
             self.kits[self.place] = art3d.Kit(self.shared, self.place)
             self.envs[self.place] = art3d.environment(self.ctx, self.look)
         self.kit = self.kits[self.place]
-        self.board = art3d.Board(lv, self.number)
+        self.board = art3d.Board(lv, lv.lake)
         if hasattr(self, "lake"):
             self.lake.release()
-        self.lake = art3d.Lake(self.kit, lv, self.number)
+        self.lake = art3d.Lake(self.kit, lv, lv.lake)
         self.env = self.envs[self.place]
         self.frame.post.update(**{**art3d.POST, "exposure": 1.0, "saturation": 1.0, "contrast": 1.0, "tint": (1.0, 1.0, 1.0), **self.look.post})
         self.state, self.past, self.cube = lv.initial(), [], 0

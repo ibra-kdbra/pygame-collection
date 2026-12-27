@@ -272,7 +272,7 @@ def test_it_tips_over_its_edge_as_it_does_in_the_classic_window(classic):
     """All the way through every kind of roll the block is where the classic window has it, but for the 3 cm between its own edge,
     which it tips over here, and the line between two cells."""
     kinds = set()
-    for i in (3, 8, 13, 19, 22):
+    for i in (3, 11, 16, 19, 20):
         classic.load_level(i)
         lv = levels.LEVELS[i]
         for before, d, cube, got in _states(lv, 120):
@@ -297,7 +297,7 @@ def test_it_tips_over_its_edge_as_it_does_in_the_classic_window(classic):
     assert len(kinds) == 16
 
 
-@pytest.mark.parametrize("i", (2, 9, 16, 21))
+@pytest.mark.parametrize("i", (2, 7, 13, 22))
 def test_a_roll_starts_and_ends_where_the_block_lies_and_never_cuts_into_the_floor(i):
     lv = levels.LEVELS[i]
     for before, d, cube, got in _states(lv):
@@ -318,7 +318,7 @@ def test_the_camera_is_the_classic_games_own(classic, turn):
     """The same lens at the same angle, going along with the block as much; and from the same place, unless that cuts floors off."""
     from arcadium.games.block_roll.game import _FWD, _RGT, CENTER_Y
 
-    for i in (0, 2, 6, 9, 20):
+    for i in (0, 2, 6, 7, 21):
         classic.load_level(i)
         classic.phase, classic.plat_rise = "play", 1.0
         classic.cam_k = turn
@@ -329,7 +329,7 @@ def test_the_camera_is_the_classic_games_own(classic, turn):
         ahead = np.array((math.sin(old.yaw) * math.cos(old.pitch), math.sin(old.pitch), -math.cos(old.yaw) * math.cos(old.pitch)))
         back = np.array((old.pos[0], old.pos[1], -old.pos[2])) - new.position
         assert np.allclose(back, ahead * (back @ ahead), atol=0.02) and -0.02 < back @ ahead < 0.14 * classic.cam_dist
-        assert back @ ahead < 0.02 or i == 9                          # level 10 needs a step back, the others do not
+        assert back @ ahead < 0.02 or i == 7                          # level 8 needs a step back, the others do not
         way = np.subtract(new.target, new.position)
         assert np.allclose(way / np.linalg.norm(way), ahead, atol=1e-3)
         assert new.fov == pytest.approx(math.degrees(old.fov) if old.fov < 4 else old.fov)
