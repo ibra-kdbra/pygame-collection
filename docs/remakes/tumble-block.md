@@ -1,7 +1,8 @@
 # Tumble Block remake
 
-**Phase 1 (Direction) is approved. Phase 2 (Rebuild) is ready for review.** This is the ninth remake on the Arcadium
-engine and the last of the 3D games, after [Neon Highway](neon-highway.md),
+**Phase 3 (Feel) is ready for review** (see [below](#phase-3-feel)). Phases 1 (Direction) and
+2 (Rebuild) are approved. This is the ninth remake on the Arcadium engine and the last of the
+3D games, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
 [Lantern Maze](lantern-maze.md), [Marble Garden](marble-garden.md) and
@@ -284,9 +285,129 @@ New tests, in `tests/test_tumble_block_3d.py`:
 
 ### Left for later phases
 
-- **Feel:** the sound of amber on stone, a voice for each lake, how the block lands, and
-  rumble. The gold dust at the goal and the crumbs of a broken floor are still hard to see.
+- **Feel** (done, see [below](#phase-3-feel)): the sound of amber on stone, a voice for each
+  lake, how the block lands, and rumble. The gold dust at the goal and the crumbs of a broken
+  floor were hard to see.
 - **Interface:** the final design and motion of the HUD and the level select, the start and
   end panels, and the launcher cover.
 - **Playtest:** how hard the levels are, and in which order. The hint is free, which may make
   stars too easy.
+
+## Phase 3: Feel
+
+![Twelve moments: the block comes down on its long side, a bridge rises, a clay floor breaks under the block, the block goes into the lake, the block goes through the ice, a move rolls back, gold dust over the goal, a goldfish jumps beside a dragonfly, swallows between the pillars, a frog leaps from its pad, a crack runs through the ice, and crystals pass on their light. Nine of them are seen from closer](media/tumble-block-feel.jpg)
+
+### Sound
+
+Both windows get the new sound. Its recipes are in `games/block_roll/sound.py`, tuned to the
+key of the game's music. Most of them are played as recordings, put together by `tools/audio`
+from the recordings the other games already use.
+
+- **Four lakes, four airs.** One fades into the next when you go on to another place:
+
+  | Place | All the time | Now and then, far off |
+  |---|---|---|
+  | Meadow | Water against stone, a breeze, warblers | A fish jumps, swallows, a dragonfly |
+  | Dusk | A still lake, crickets, the first frogs | A fish jumps, a frog, a temple bell |
+  | Frost | Wind over ice, an icicle | The ice sings, the ice groans, a gust |
+  | Neon | Crystals humming to each other | A drop, a crystal that answers, a shoal of lights |
+
+- **The block** is three sounds at once: its weight, what it lands on (limestone, sandstone,
+  snow or polished stone), and the amber, which rings. The note is higher when it stands than
+  when it lies, and each cube has one of its own, so you can hear how it came to rest.
+- **Clay complains.** When the block lies across baked clay you hear it creak. That is the
+  warning not to stand on it.
+- **Plates and bridges:** each colour of plate has its own note. You hear the bridge slide,
+  the water run off it or close over it, and the bolt when it locks.
+- **Falling** ends in a splash, and in Frost in breaking ice.
+- **The way home** is one long chord, and the music steps back for it.
+
+### How heavy the block is
+
+`games/block_roll/motion3d.py`. The rules still decide where everything is. What is added is
+only for the eye:
+
+- **A floor gives** when the block lands on it: by six centimetres at most, where a floor is a
+  metre wide, with its neighbours giving a little less. However fast you play, it never adds
+  up, so a floor that gives never looks like one that breaks.
+- **The block rocks** once on its leading edge, by two degrees, and never sinks into the floor.
+  The two lights in the amber are thrown about and swing back.
+- **A cube that can't move** nudges the other one, so you see why nothing happened.
+- **Undo rolls back.** The block goes back over the same edge in 0.15 seconds. The game itself
+  is back at once, so you can already make the next move.
+
+### The lakes are alive
+
+`games/block_roll/life3d.py`. Whoever you hear, you also see, on the side you hear them from.
+Only the bell stays out of sight, and a frog where no lily pad is in view. Each looks for a
+place that is in the picture and not hidden behind a pillar, also after you turn the view.
+
+- **In the water:** goldfish and carp swim round the pillars, and make off when the block
+  comes down near them.
+- **On the water:** every landing sends a ring out from the pillars, and lilies, lotuses and
+  lanterns ride on it. Bridges send one out too when they move.
+- **Over the water:** a dragonfly, swallows, moths round the lanterns, and fireflies. They all
+  stay below the floors, so nobody ever hides the path.
+- **In Frost** it snows, gusts blow snow over the ice, and now and then a crack runs through
+  it.
+- **In Neon** one crystal lights up, and the light passes on to those round it.
+
+### Effects in the 3D world
+
+`games/block_roll/effects3d.py`.
+
+| Moment | Effect |
+|---|---|
+| A landing | Dust from under the edges, and grit off the pillars |
+| Lying on clay | Crumbs run out of the cracks |
+| A clay floor breaks | Bigger pieces, chips and a cloud of dust |
+| A level or a bridge rises | Water runs off the pillars (not in Frost) |
+| Home | Gold dust goes up, and a wave of light runs out over all the floors |
+
+The Particles setting thins the dust, drops, chips and specks, and the snow and fireflies too.
+
+### Camera and reduced motion
+
+- **The camera holds still** when the block lands. The floor takes the blow. The classic
+  window keeps its shake.
+- **Reduced motion:** no floor gives, nothing rocks or rolls back, nobody swims or flies past,
+  it doesn't snow, and the lake is still. All the sounds stay.
+
+### Gamepad rumble
+
+- **Landings:** a firm push, a little longer for lying down and light for a single cube.
+- **Warnings:** a high buzz when clay creaks, and a short knock when a cube is blocked.
+- **The temple:** a tap for a plate, and a low push when a bridge locks in.
+- **The end:** a sharp rattle when clay breaks, a heavy blow when the block reaches the lake,
+  and the longest one for the way home.
+
+### Fairness
+
+No rule or number changed. The same made-up hand played all 24 levels for 10,080 frames on the
+version approved last time and on this one, with rolls, undos, hints and turns. Every frame of
+the game came out the same.
+
+### Found on the way
+
+**An OpenGL error on every shadowed frame,** in all the 3D games: a mesh told the graphics
+card about data the shadow pass doesn't use. No picture was wrong, but on some drivers this
+can cost time or fill a log. A new engine test makes sure it stays away.
+
+### Performance
+
+- **CPU work:** what this phase adds takes 1.3 ms a frame in the Meadow, 1.0 at Dusk, 0.6 in
+  Frost and 0.4 in Neon, on the development machine, with somebody passing by all the time. A
+  frame has 16.7 ms at 60 fps.
+- **Whole frames** took the same time as before, within what the measurement can tell.
+- **Loops:** one at a time, and two while a lake fades over into the next.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The sounds are tested for seams,
+  level and clean ends, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Comfort:** whether the give, the rock and the roll back feel right needs a person.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/tumble_block_shots.py --feel` stages the
+moments above and saves the sheet at the top of this section.

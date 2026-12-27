@@ -4,11 +4,13 @@
     python tools/tumble_block_shots.py --size 2560x1440 --out shots
     python tools/tumble_block_shots.py --headless           # offscreen (for checking the tool)
     python tools/tumble_block_shots.py --only fall,home     # just these; the sheet uses what is already in OUT
+    python tools/tumble_block_shots.py --feel               # the Feel phase's moments instead (feel.png)
     python tools/tumble_block_shots.py --pictures           # remake the pictures of the twenty-four levels
 
 The game is the real one: the level select, a locked level, a level coming up out of its lake, a roll, a floor that breaks, a
 fall into the water, a round plate and its bridge, the view turned, a square plate, a hint, the block split in two and joined
 again, the way home, and the results. In a window it plays for two seconds at each and prints the frame rate.
+``--feel`` stages the moments the weight, the lakes' life and the effects are about, some of them seen from close by.
 ``--pictures`` renders the level select's view of every level, without the interface, into
 ``arcadium/assets/places/block_roll``. Uses a fresh save folder inside OUT, so your own progress is never touched.
 """
@@ -23,9 +25,12 @@ import tempfile
 import time
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("select", "locked", "rising", "roll", "breaking", "fall", "plate", "turned", "square", "hint", "split", "cubes", "joined", "home", "results")
+FEEL = ("landing", "bridge", "clay", "splash", "ice", "undo", "gold", "fish", "swallows", "frog", "gust", "hum")
 STEP = 1 / 60
 
 
@@ -35,9 +40,10 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="tumble-block-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--only", help="which moments (or, with --pictures, which levels: 1,8), separated by commas (all of them)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     p.add_argument("--pictures", action="store_true", help="render the pictures of the levels into arcadium/assets/places")
     args = p.parse_args(argv)
-    names = tuple(str(n) for n in range(1, 25)) if args.pictures else NAMES
+    names = tuple(str(n) for n in range(1, 25)) if args.pictures else FEEL if args.feel else NAMES
     size = tuple(int(v) for v in args.size.lower().split("x"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
@@ -70,6 +76,7 @@ def main(argv=None) -> int:
 
     for name in only:
         t0 = time.perf_counter()
+        stage.at = None
         if args.pictures:
             from arcadium.games.block_roll.menu3d import FOLDER
 
@@ -80,12 +87,13 @@ def main(argv=None) -> int:
         else:
             getattr(stage, name)()
             path = out / f"{name}.png"
-            pygame.image.save(picture(), str(path))
+            pygame.image.save(_closer(picture(), stage.at), str(path))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
     done = [out / f"{n}.png" for n in names]
     if not args.pictures and all(f.exists() for f in done):
-        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "temples.png")
-        print(f"sheet: {out / 'temples.png'}")
+        path = out / ("feel.png" if args.feel else "temples.png")
+        _sheet(pygame, [pygame.image.load(str(f)) for f in done], path)
+        print(f"sheet: {path}")
     return 0
 
 
@@ -96,6 +104,7 @@ class Stager:
         self.app, self.info, self.headless = app, info, headless
         self.g = None
         self.fps = None
+        self.at = None                                      # what the feel sheet looks closer at (0 to 1 across and down), and at how much of the picture
 
     def rate(self) -> str:
         return "" if self.fps is None else f"{self.fps:.0f} fps, "
@@ -225,11 +234,17 @@ class Stager:
         self.run(0.26)
         self.shown()
 
-    def _to_ruin(self, why: str, sideways: bool = False) -> None:
-        """The shortest way to lose the block: for ``sideways``, with one half still on a floor."""
+    def _to_ruin(self, why: str, sideways: bool = False, in_sight: bool = False) -> None:
+        """The shortest way to lose the block: for ``sideways``, with one half still on a floor; ``in_sight``: where one sees it reach the lake."""
         from arcadium.games.block_roll import rules
 
-        g = self.g
+        g, view = self.g, self.g.view
+
+        def shown(state, d: int) -> bool:                   # (it is thrown about a metre and a half further on)
+            x, _y, z = np.mean([view.spot(c, 0.0) for c in rules.cells(state)], axis=0) + np.array((rules.DIRS[d][0], 0.0, -rules.DIRS[d][1])) * 1.4
+            u, v = view.screen(x, -4.6, z)
+            return view.life._seen(x, z) and abs(u / view.ui_size[0] - 0.5) < 0.35 and abs(v / view.ui_size[1] - 0.5) < 0.38
+
         seen, queue = {g.state: ()}, [g.state]
         while queue:
             s = queue.pop(0)
@@ -239,7 +254,7 @@ class Stager:
                     if r is None or r.won:
                         continue
                     way = (*seen[s], (None if s[0] == 0 else cube, d))
-                    if r.fell and r.why == why and (not sideways or (len(way) > 2 and sum(g.level.has_floor(c, r.state[-1]) for c in rules.cells(r.state)) == 1)):
+                    if r.fell and r.why == why and (not sideways or (len(way) > 2 and sum(g.level.has_floor(c, r.state[-1]) for c in rules.cells(r.state)) == 1)) and (not in_sight or shown(r.state, d)):
                         for c, k in way[:-1]:
                             self.move(c, k)
                             self.until(lambda: g.phase == "idle")
@@ -337,6 +352,117 @@ class Stager:
         self.app.step(90, STEP)
         self.app.toasts.items.clear()
         self.app.step(2)
+
+    # ------------------------------------------------------------------ the feel of it
+    def closer(self, x: float, y: float, z: float, much: float = 0.5) -> None:
+        """A last frame without the interface, and a closer look at a place in the engine's world."""
+        view = self.g.view
+        view.show_hud = False
+        self.shown()
+        view.show_hud = True
+        u, v = view.screen(x, y, z)
+        w, h = view.ui_size
+        self.at = (u / w, v / h, much)
+
+    def block(self) -> None:
+        """A closer look at where the block is."""
+        at = self.g.view.bodies()[0][1][:3, 3]
+        self.closer(float(at[0]), 0.0, float(at[2]))
+
+    def visit(self, i: int, what: str, wait: float, pan: float = 0.5):
+        """Somebody of level ``i``'s lake is heard on one side, and is there; who is about."""
+        self.open(i, late=2.0)
+        self.g._tell("heard", what=what, pan=pan)
+        self.run(wait)
+        return self.g.view.life
+
+    def landing(self) -> None:
+        """The block comes down on its long side: dust from under its edges, and a floor that gives."""
+        cube, d = self.open(5, moves=9)[0]
+        self.move(cube, d)
+        self.until(lambda: self.g.phase == "idle")
+        self.run(0.1)
+        self.block()
+
+    def bridge(self) -> None:
+        """Water runs off the pillars of a bridge on its way up."""
+        self._to_plate(7, 0.3)
+
+    def clay(self) -> None:
+        self.open(6)
+        self._to_ruin("fragile")
+        self.run(0.5)
+        self.block()
+
+    def splash(self) -> None:
+        self.open(3)
+        self._to_ruin("void", in_sight=True)
+        self.until(lambda: self.g.fall["wet"], 2.0)
+        self.run(0.12)
+        self.shown()
+
+    def ice(self) -> None:
+        self.open(13)
+        self._to_ruin("void", in_sight=True)
+        self.until(lambda: self.g.fall["wet"], 2.0)
+        self.run(0.12)
+        self.shown()
+
+    def undo(self) -> None:
+        """A move is taken back: the block rolls back over the same edge."""
+        self.open(5, moves=9)
+        self.g._undo()
+        self.run(0.07)
+        self.block()
+
+    def gold(self) -> None:
+        """The way home: gold dust, and a wave of light over all the floors."""
+        left = self.open(4)
+        for cube, d in left:
+            self.until(lambda: self.g.phase == "idle")
+            self.move(cube, d)
+        self.until(lambda: self.g.phase == "win")
+        self.run(0.5)
+        self.closer(*self.g.view.spot(self.g.level.goal, 0.0))
+
+    def fish(self) -> None:
+        life = self.visit(2, "tb_fish", 0.25)
+        (x, z), *_ = life.leaps[0]
+        self.closer(float(x), -4.2, float(z), 0.36)
+
+    def swallows(self) -> None:
+        life = self.visit(5, "tb_swallow", 1.5)
+        at, way, far = life.birds[len(life.birds) // 2][:3]
+        self.closer(float(at[0] + way[0] * far), -3.4, float(at[1] + way[1] * far), 0.36)
+
+    def frog(self) -> None:
+        life = self.visit(8, "tb_frog", 0.7)
+        (x, z), *_ = life.leaps[0]
+        self.closer(float(x), -4.2, float(z), 0.27)
+
+    def gust(self) -> None:
+        """Snow blown over the ice, which has just cracked."""
+        life = self.visit(14, "tb_gust", 1.0)
+        life.heard("tb_sing", -0.5)
+        self.run(0.2)
+        x, z = life.cracks[-1][1][5]
+        self.closer(float(x), -4.6, float(z), 0.4)
+
+    def hum(self) -> None:
+        """A crystal answers, and a shoal of lights comes by."""
+        life = self.visit(20, "tb_shoal", 1.2)
+        life.heard("tb_hum", 0.5)
+        self.run(0.4)
+        _age, x, z = life.glows[-1]
+        self.closer(x, -4.6, z, 0.4)
+
+
+def _closer(shot, at):
+    if at is None:
+        return shot
+    w, h = shot.get_size()
+    cw, ch = round(w * at[2]), round(h * at[2])
+    return shot.subsurface((max(0, min(w - cw, round(at[0] * w - cw / 2))), max(0, min(h - ch, round(at[1] * h - ch / 2))), cw, ch))
 
 
 def _sheet(pygame, shots, path, cols: int = 3) -> None:

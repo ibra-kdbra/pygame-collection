@@ -270,6 +270,19 @@ def test_box_casts_a_shadow_on_the_ground(gpu):
     assert abs(with_box[far[1], far[0]].sum() - without[far[1], far[0]].sum()) < 12
 
 
+def test_a_shadowed_frame_leaves_no_opengl_error(gpu):
+    """The shadows' program takes no colours or pictures, so a mesh must not offer them to it."""
+    ctx = gpu["win"].ctx
+    ground, cube = mesh.Mesh(ctx, mesh.plane(40, 40)), mesh.Mesh(ctx, mesh.box(1, 1, 1))        # new ones: nothing is set up for them yet
+    grey = Material(base_color=(180, 180, 180), roughness=0.9)
+    while ctx.error != "GL_NO_ERROR":
+        pass
+    _render(gpu, _cam(position=(0, 8, 0.01), target=(0, 0, 0), fov=60), [lambda r: r.draw(ground, grey), lambda r: r.draw(cube, grey, m3.translate(0, 1.5, 0))])
+    assert ctx.error == "GL_NO_ERROR"
+    ground.release()
+    cube.release()
+
+
 def _proj_view(cam):
     return cam.projection(SIZE[0] / SIZE[1]) @ cam.view()
 

@@ -179,6 +179,7 @@ def _open(app, level=None, cleared=0, draw=False):
     data = app.storage.game_data("block_roll")
     data["levels"] = {str(i): {"moves": PARS[i] + 1, "stars": 2} for i in range(cleared)}
     data["last"] = 0
+    tb.TumbleBlock._resume = None                           # (what a restart goes on with: there is no hub here that would forget it)
     app.launch(by_id("block_roll"))
     g = app.current_game
     g.view.r.__dict__.pop("render", None)
@@ -277,7 +278,8 @@ def test_all_levels_from_the_first_to_the_last(engine):
             _go(engine, g, cube, d)
             if g.phase == "idle":                           # it is drawn on the cells the rules say, and the bridges stand as they should
                 for which, m in g.view.bodies():
-                    assert np.allclose(m[:3, 3], art3d.pose(level, g.state, which or 0)[:3, 3], atol=1e-6)
+                    off = m[:3, 3] - art3d.pose(level, g.state, which or 0)[:3, 3]
+                    assert abs(off[0]) < 0.02 and abs(off[2]) < 0.02 and -0.07 < off[1] < 0.02         # but for the floor that gives a little
         assert g.phase == "win" or g.over
         _until(engine, lambda g=g: engine.top is not g)
         entry = engine.storage.game_data("block_roll")["levels"][str(i)]
@@ -315,12 +317,13 @@ def test_undo_gives_the_ends_back_too(engine):
     lay = []
     way = rules.solve(g.level)[:5]
     for cube, d in way:
+        engine.step(60, 1 / 60)                             # until it has done rocking, and its floors swinging
         lay.append(g.view.bodies()[0][1])
         _go(engine, g, cube, d)
     for m in reversed(lay):
         g._undo()
-        engine.step(1, 1e-6)
-        assert np.allclose(g.view.bodies()[0][1][:3, :3] / g.block.scale, m[:3, :3], atol=1e-6)
+        engine.step(60, 1 / 60)
+        assert np.allclose(g.view.bodies()[0][1][:3, :3] / g.block.scale, m[:3, :3], atol=1e-4)
     assert g.moves == 0 and not g.view.past
 
 
@@ -381,7 +384,7 @@ def test_a_broken_floor_is_gone_and_comes_back(engine):
     first = v.lows(site, v._loose())[n]
     assert 2.0 < first < view3d.DEEP, "it comes up from where it had gone"
     engine.step(20, 1 / 60)
-    assert v.lows(site, v._loose())[n] == 0.0
+    assert abs(v.lows(site, v._loose())[n]) < 0.05
 
 
 def test_a_fall_makes_a_splash_once_and_in_frost_goes_through_the_ice(engine):
@@ -419,14 +422,14 @@ def test_bridges_come_up_with_the_game_and_never_jump(engine):
     while g.prog[group] < 1.0:
         engine.step(1, 1 / 60)
         now = v.lows(v.kit.site(7), {})
-        assert (now[mine] <= before[mine] + 1e-9).all() and (before[mine] - now[mine]).max() < 0.35 and not now[others].any()
+        assert (now[mine] <= before[mine] + 0.02).all() and (before[mine] - now[mine]).max() < 0.35 and np.abs(now[others]).max() < 0.07
         before = now
-    engine.step(2, 1 / 30)
-    assert not v.lows(v.kit.site(7), {}).any()
+    engine.step(60, 1 / 60)
+    assert np.abs(v.lows(v.kit.site(7), {})).max() < 0.01
     g._restart()
     engine.step(1, 1 / 60)
     low = v.lows(v.kit.site(7), {})[mine]
-    assert 0 < low.max() < 0.5, "after a restart they go down, and don't just vanish"
+    assert 0 < low.max() < 0.55, "after a restart they go down, and don't just vanish"
     engine.step(30, 1 / 60)
     assert np.allclose(v.lows(v.kit.site(7), {})[mine], tp.SUNK)
 
@@ -445,7 +448,8 @@ def test_a_new_level_comes_up_out_of_its_lake_before_the_block(engine):
     _until(engine, lambda: v.bodies() and v.bodies()[0][1][1, 3] < 3.0, step=1 / 60)
     assert np.abs(v.lows(site, {})).max() < 0.1, "before the block is down, its floors are up"
     _until(engine, lambda: g.phase == "idle", step=1 / 60)
-    assert not v.lows(site, {}).any()
+    engine.step(60, 1 / 60)
+    assert np.abs(v.lows(site, {})).max() < 0.01
 
 
 def test_the_way_home_ends_inside_the_shaft(engine):

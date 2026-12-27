@@ -478,6 +478,13 @@ Progress is recorded below as each phase lands.
   - New in the engine: while `Ahead` makes something on its thread, Python passes from thread to thread ten times as often. The frames drawn meanwhile no longer stutter nearly as much, in any of the remade games.
 
   Tests: `tests/test_tumble_block_3d.py`, `tests/test_engine_3d.py`. Screenshots of the places and moments: `python tools/tumble_block_shots.py`.
+- **Tumble Block, phase 3 (Feel)** ([remakes/tumble-block.md](remakes/tumble-block.md#phase-3-feel)):
+  - **Sound, in both windows** (`games/block_roll/sound.py`): an air for each of the four lakes, and a block that sounds of its weight, the floor and the amber. Most sounds have a recording, mixed from finished ones by `tools/audio/more_effects.py`.
+  - **Motion in the engine window** (`motion3d.py`): floors give on springs, the block rocks on its leading edge, and an undo rolls back over the same edge. None of it touches the rules or makes the game wait.
+  - **The lakes are alive** (`life3d.py`): whoever is heard is also seen. For this, `Life.look` is told where the camera is and what its frame holds, and `Life._seen` finds water in the picture that no pillar hides.
+  - New in the engine: `Mesh.vao` lays out only the data a program uses, so the shadow pass no longer causes an OpenGL error.
+
+  Tests: `tests/test_tumble_block_feel.py`, `tests/test_tumble_block_3d.py`, `tests/test_engine_3d.py`. Screenshots of the moments: `python tools/tumble_block_shots.py --feel`.
 
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.

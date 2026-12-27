@@ -435,9 +435,10 @@ class Board:
         return mats
 
     def draw(self, r, kit: Kit, rise=(0.0, 0.0, 0.0), t: float = 0.0, gone=(), pressed=(), low=None, lit=None, home: float = 0.0) -> None:
-        """``gone``: cells whose floor has broken; ``pressed``: plates with something on them; ``low``: how far down every floor
-        is, if not only the bridges are; ``lit``: how many times brighter than usual every floor is; ``home``: how far the block
-        has gone into the goal (0-1)."""
+        """``gone``: cells whose floor has broken; ``pressed``: plates with something on them, or how far each of them is in (0-1);
+        ``low``: how far down every floor is, if not only the bridges are; ``lit``: how many times brighter than usual every floor
+        is; ``home``: how far the block has gone into the goal (0-1)."""
+        pressed = pressed if isinstance(pressed, dict) else dict.fromkeys(pressed, 1.0)
         sh, look = kit.shared, kit.look
         low = self.lows(rise) if low is None else low
         tones = F32([_tint(c, look.bright) for c in look.floor])
@@ -468,7 +469,7 @@ class Board:
                     r.draw(sh.beam, sh.beams, m @ m3.scale(1.0, 1.7, 1.0), (*lin((255, 196, 104), k), 1.0))
             elif kind in (SOFT, HARD):
                 p = (sh.soft if kind == SOFT else sh.hard)[group]
-                m = self.at(cell, -down - (0.016 if cell in pressed else 0.0))
+                m = self.at(cell, -down - 0.016 * pressed.get(cell, 0.0))
                 for part, mat in (("bronze", sh.bronze), ("ivory", sh.ivory)):
                     r.draw(p[part], mat, m)
                 r.draw(p["enamel"], sh.enamel, m, colour)
@@ -526,7 +527,8 @@ class Lake(Maker):
             if thing == "boulder" and kit.key == "frost":
                 kit.shared.thing("snowcap", k)
 
-    def draw(self, r, t: float = 0.0) -> None:
+    def draw(self, r, t: float = 0.0, life=None) -> None:
+        """``life``: who is about (``life3d.Life``): it draws the moths itself, and says how lilies ride and crystals shine."""
         kit, sh, n = self.kit, self.kit.shared, self.kit.nature
         for kind, data in self.ground.items():
             if kind != "bed" or not self.kit.look.water.get("frozen"):
@@ -544,6 +546,13 @@ class Lake(Maker):
         r.reflection_plane = tp.WATER if n["water"].planar_reflection > 0 else None
         for (thing, k), (mats, tints) in self.things.items():
             got = sh.thing(thing, k)
+            if life is not None:
+                if thing == "moth":
+                    continue
+                if thing in ("pad", "lotus", "lantern"):
+                    mats = life.bob(mats)
+                if thing in ("shard", "lotus"):
+                    tints = life.shine(mats, tints)
             if thing == "lantern":
                 mats = mats.copy()
                 mats[:, 1, 3] += 0.02 * np.sin(t * 1.3 + np.arange(len(mats)) * 1.9)
@@ -574,21 +583,29 @@ class Block:
         """The matrices of its two halves: the blue one is below when it stands as it was set down."""
         return [m @ m3.translate(0, -1, 0), m @ m3.translate(0, 1, 0) @ m3.rotate_x(math.pi)]
 
-    def draw(self, r, m, t: float = 0.0, flare: float = 0.0) -> None:
-        """``flare``: how much brighter than usual its two lights burn."""
+    def hearts(self, m, cube: bool = False) -> list:
+        """Where the lights in it belong: two in the block, one in a cube."""
+        if cube:
+            return [np.asarray(m)[:3, 3] + np.asarray(m)[:3, 1] * (0.94 * 0.52 - tp.HALF)]
+        return [h[:3, 3] + h[:3, 1] * 0.52 for h in self.halves(np.asarray(m))]
+
+    def draw(self, r, m, t: float = 0.0, flare: float = 0.0, thrown=None) -> None:
+        """``flare``: how much brighter than usual its two lights burn; ``thrown``: how far each is from where it belongs."""
         for i, h in enumerate(self.halves(np.asarray(m))):
-            self._half(r, h, i, t, whole=True, flare=flare)
+            self._half(r, h, i, t, whole=True, flare=flare, thrown=None if thrown is None else thrown[i])
 
-    def draw_cube(self, r, which: int, m, t: float = 0.0, on: bool = True, flare: float = 0.0) -> None:
+    def draw_cube(self, r, which: int, m, t: float = 0.0, on: bool = True, flare: float = 0.0, thrown=None) -> None:
         """One of the two cubes, round its middle (0.94 high): a half, pushed together."""
-        self._half(r, np.asarray(m) @ m3.translate(0, -tp.HALF, 0) @ m3.scale(1, 0.94, 1), which, t, whole=False, on=on, flare=flare)
+        self._half(r, np.asarray(m) @ m3.translate(0, -tp.HALF, 0) @ m3.scale(1, 0.94, 1), which, t, whole=False, on=on, flare=flare, thrown=None if thrown is None else thrown[0])
 
-    def _half(self, r, m, i: int, t: float, whole: bool, on: bool = True, flare: float = 0.0) -> None:
+    def _half(self, r, m, i: int, t: float, whole: bool, on: bool = True, flare: float = 0.0, thrown=None) -> None:
         sh = self.shared
         for part in ("gold", "belt", "clasp"):
             r.draw(sh.half[part], sh.gold, m)
         k = (1.0 + 0.08 * math.sin(t * 2.2 + i * 2.0)) * (1.0 if on else 0.45) * (1.0 + flare)
         beat = m @ m3.translate(0, 0.52, 0) @ m3.rotate_y(t * 0.6 * (1 if i else -1)) @ m3.scale(0.24, 0.24, 0.24)
+        if thrown is not None:
+            beat[:3, 3] += thrown
         r.draw(sh.heart, sh.jewel, beat, (*lin(TWINS[i], 1.7 * k), 1.0))
         if self.eye is not None:                     # and the glow round it
             r.draw(sh.unit, sh.halos, _facing(beat[:3, 3], self.eye, 0.95), (*lin(TWINS[i], 0.8 * k), 1.0))
