@@ -616,6 +616,15 @@ the monitor's refresh rate. Report any game that does not.
   - **The net:** does it show where a gravity well pulls, or does it get in the way?
   - **The light:** is the ground too dark, too bright, or too busy? Say which yard.
   - **Sharpness:** wires and thin tubes should stay smooth while they move, with no shimmer or crawling.
+- **D47** `python tools/neon_arena_shots.py`: stages eighteen moments of Neon Arena in the engine window, from the first move to the results, and saves a picture of each and a sheet (`arena.png`) in `neon-arena-shots/`. Attach the sheet, and the frame rates it prints, above all for `crowd` and `bomb`. Then play `arcadium --game neon_arena`, a few runs of Survival and one of Waves until you have seen at least two yards:
+  - **Loading:** say how long the letters of the sign showed before the first game, and whether you ever saw them again after that.
+  - **Another yard:** after five waves or levels the lights go out and the next yard comes on. Was there a hitch? Did you lose sight of anything in the dark?
+  - **Aiming:** do the shots go exactly where the pointer is, in a window, in fullscreen, and after resizing?
+  - **In a crowd:** did anything ever hide an enemy or your ship: sparks, points, the net, a bomb's rings?
+  - **Points:** is it clear what you got for what? Did you notice a bonus bomb, an extra ship and a higher multiplier without looking for them?
+  - **Every way in:** play with keyboard and mouse, with the arrow keys instead of the mouse, and with a gamepad or a touch screen if you have one. On a touch screen, both sticks and the bomb should work at the same time.
+  - **Window shapes:** try a narrow and a very wide window. The whole field and the sign should always be in view, with ground all the way to the edges.
+  - **Reduced motion:** the view should stay still, and nothing should flash white.
 
 ### 4.6 Automated tests (U)
 

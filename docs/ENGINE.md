@@ -512,6 +512,13 @@ Progress is recorded below as each phase lands.
     - `typeface.skeleton(character)`: the centre lines of a letter, to bend it from something.
 
   Tests: `tests/test_neon_arena_art.py`, `tests/test_engine_3d.py`, `tests/test_typeface.py`.
+- **Neon Arena, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/neon-arena.md](remakes/neon-arena.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic.
+  - `games/neon_arena/view3d.py` is the scene: the yard, the sign's letters, the way to the next yard, and the pointer's place on the net. All four yards are made on a background thread, the first one while the game waits, and sent to the GPU a few milliseconds at a time. `effects3d.py` holds the sparks, gas, splinters and rings, `hud3d.py` a first HUD with the two thumb sticks.
+  - The game tells the scene of moments (`NeonArena._tell`).
+  - The daily challenge decides where a group comes when it is sent (`NeonArena._send`), with dice nothing else draws from, so it is the same for everybody.
+  - New in the engine: `textures.bleed_alpha` only works on the edges it fills in, about six times as fast on a large picture, with the same result. All remade games load their cut-out pictures faster.
+
+  Tests: `tests/test_neon_arena_3d.py`, `tests/test_engine_2d.py`. Screenshots of the yards and moments: `python tools/neon_arena_shots.py`.
 
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.

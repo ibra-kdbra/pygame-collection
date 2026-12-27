@@ -23,7 +23,7 @@ from .cast3d import DEAD, F32, glass, hot, lin, rod, tinted, tube_materials
 from .net3d import D, W
 
 FLOOR = -1.25                                        # the asphalt, below the net
-GROUND = (64.0, 44.0)                                # how much of it there is, and where its middle lies
+GROUND = (64.0, 44.0)                                # how much of it one picture of the puddles covers, and where its middle lies
 MIDDLE = -4.0
 BEAM = 0.09                                          # half the frame's pipe
 TALL = 1.75                                          # a letter of the sign, in metres
@@ -152,37 +152,50 @@ FRAME_LAMPS = np.array([(px, 0.06, sz * (D / 2 + BEAM)) for sz in (-1, 1) for px
 LAMPS = ((-9.0, 2.6, -11.0), (9.2, 2.6, -10.9), (-19.4, 2.4, -2.4), (19.4, 2.4, -1.4))          # old work lamps over the scrap
 
 
-class Yard:
-    """One quarter of the yard."""
+class Stock:
+    """What all the quarters share, made once: the asphalt and the water on it, sheet steel, and the frame with its tube."""
 
-    def __init__(self, ctx, look):
-        self.look = look
+    def __init__(self, ctx):
         later = functools.partial(textures.Later, ctx)
         flat = dict(srgb=False, bleed=False)
         rgb, normal, rough = sf.asphalt()
-        self.asphalt = Material("asphalt", base_color=look.ground, roughness=1.0, metallic=0.0, normal_scale=1.0, ground_light=1.0, planar_reflection=0.55,
-                                uv_scale=(1 / sf.ASPHALT, 1 / sf.ASPHALT),
-                                base_color_tex=later(rgb, repeat=True, bleed=False), normal_tex=later(normal, repeat=True, **flat),
-                                metal_rough_tex=later(rough, repeat=True, **flat))
+        self.asphalt = dict(base_color_tex=later(rgb, repeat=True, bleed=False), normal_tex=later(normal, repeat=True, **flat), metal_rough_tex=later(rough, repeat=True, **flat))
         rgb, normal, rough = sf.puddles()
+        water = dict(base_color_tex=later(rgb, repeat=True, bleed=False), normal_tex=later(normal, repeat=True, **flat), metal_rough_tex=later(rough, repeat=True, **flat))
         self.water = Material("puddles", base_color=(255, 255, 255), metallic=1.0, roughness=1.0, alpha_mode="blend", planar_reflection=1.0, normal_scale=0.6,
-                              uv_scale=(1 / GROUND[0], 1 / GROUND[1]),
-                              base_color_tex=later(rgb, bleed=False), normal_tex=later(normal, **flat), metal_rough_tex=later(rough, **flat), casts_shadow=False)
-        rgb, rough = sf.face(look.key, look.inks)
-        self.paint = Material("paint", base_color=(255, 255, 255), alpha=look.paint, roughness=1.0, alpha_mode="blend", ground_light=1.0, planar_reflection=0.25,
-                              uv_scale=(1 / sf.PAINT[0], 1 / sf.PAINT[1]),
-                              base_color_tex=later(rgb), metal_rough_tex=later(rough, **flat), casts_shadow=False)
+                              uv_scale=(1 / GROUND[0], 1 / GROUND[1]), casts_shadow=False, **water)
         rgb, normal, rough = sf.sheet((255, 255, 255), rust=0.3)
-        board = dict(base_color_tex=later(rgb, repeat=True, bleed=False), metal_rough_tex=later(rough, repeat=True, **flat))
-        self.board = Material("board", base_color=look.board, roughness=1.0, metallic=0.0, double_sided=True, **board)
-        self.dead = Material("dead board", base_color=(92, 88, 86), roughness=1.0, metallic=0.0, double_sided=True, **board)
+        self.board = dict(base_color_tex=later(rgb, repeat=True, bleed=False), metal_rough_tex=later(rough, repeat=True, **flat))
+        self.dead = Material("dead board", base_color=(92, 88, 86), roughness=1.0, metallic=0.0, double_sided=True, **self.board)
         self.steel = Material("pipe", base_color=(96, 100, 112), metallic=0.7, roughness=0.5)
         self.gas, self.skin = tube_materials()
-        self.floor = mesh.Mesh(ctx, mesh.plane(*GROUND))
-        self.sheet = mesh.Mesh(ctx, mesh.plane(*GROUND))
+        self.floor = mesh.Mesh(ctx, mesh.plane(GROUND[0] * 3, GROUND[1] * 3))         # (tall and very wide windows see far past the field)
         self.face = mesh.Mesh(ctx, mesh.plane(*sf.PAINT))
         steel, (gas, skin) = frame()
         self.frame, self.rail, self.rail_skin = (mesh.Mesh(ctx, m) for m in (steel, gas, skin))
+        self.made = [*self.asphalt.values(), *water.values(), *self.board.values(), self.floor, self.face, self.frame, self.rail, self.rail_skin]
+
+    def release(self) -> None:
+        for thing in self.made:
+            thing.release()
+
+
+class Yard:
+    """One quarter of the yard. ``stock`` is what it shares with the others (without one it makes its own)."""
+
+    def __init__(self, ctx, look, stock: Stock | None = None):
+        self.look = look
+        self.own = stock is None
+        k = self.stock = stock or Stock(ctx)
+        later = functools.partial(textures.Later, ctx)
+        self.asphalt = Material("asphalt", base_color=look.ground, roughness=1.0, metallic=0.0, normal_scale=1.0, ground_light=1.0, planar_reflection=0.55,
+                                uv_scale=(1 / sf.ASPHALT, 1 / sf.ASPHALT), **k.asphalt)
+        rgb, rough = sf.face(look.key, look.inks)
+        paint = dict(base_color_tex=later(rgb), metal_rough_tex=later(rough, srgb=False, bleed=False))
+        self.paint = Material("paint", base_color=(255, 255, 255), alpha=look.paint, roughness=1.0, alpha_mode="blend", ground_light=1.0, planar_reflection=0.25,
+                              uv_scale=(1 / sf.PAINT[0], 1 / sf.PAINT[1]), casts_shadow=False, **paint)
+        self.board = Material("board", base_color=look.board, roughness=1.0, metallic=0.0, double_sided=True, **k.board)
+        self.gas, self.skin = k.gas, k.skin
         # the sign: its letters, and the bars they lie against
         self.letters = []
         for i, ch in enumerate(look.word):
@@ -205,36 +218,45 @@ class Yard:
         for (x, z), ch in zip(spots, look.scrap, strict=False):
             m = lean(x + rng.uniform(-0.4, 0.4), FLOOR + 0.22, z + 0.8, rng.uniform(-0.7, 0.7), math.radians(rng.uniform(78, 88)), rng.uniform(-0.3, 0.3)) @ m3.scale(rng.uniform(1.1, 1.7))
             self.scrap.append((m, [mesh.Mesh(ctx, p) for p in letter(ch)[:3]]))
+        self.made = [*paint.values(), self.bars, *(p for _, parts in [*self.letters, *self.scrap] for p in parts)]
 
-    def lamps(self, lit) -> list:
-        """The sign's own light on its boards, and the yard's work lamps. ``lit``: how bright each letter is, 0 to 1."""
-        sign = [PointLight(tuple(at @ (0.0, TALL * 0.5, 0.95, 1.0))[:3], self.look.tubes[0], 2.6 * k, 4.2, soft=0.5)
-                for (at, _), k in zip(self.letters, lit, strict=True) if k > 0.01]
-        return sign + [PointLight(at, self.look.lamp, 16.0, 9.0, soft=1.6, seen=True) for at in LAMPS]
+    def release(self) -> None:
+        for thing in self.made:
+            thing.release()
+        if self.own:
+            self.stock.release()
 
-    def shine(self, ground, lit, pulse: float = 0.0) -> None:
+    def lamps(self, lit, power: float = 1.0) -> list:
+        """The sign's own light on its boards, and the yard's work lamps. ``lit``: how bright each letter is, 0 to 1, and
+        ``power`` how much of its current the yard has."""
+        sign = [PointLight(tuple(at @ (0.0, TALL * 0.5, 0.95, 1.0))[:3], self.look.tubes[0], 2.6 * k * power, 4.2, soft=0.5)
+                for (at, _), k in zip(self.letters, lit, strict=True) if k * power > 0.01]
+        return sign + [PointLight(at, self.look.lamp, 16.0 * power, 9.0, soft=1.6, seen=True) for at in LAMPS if power > 0.01]
+
+    def shine(self, ground, lit, pulse: float = 0.0, power: float = 1.0) -> None:
         """What the frame and the sign throw on the floor."""
-        ground.add(FRAME_LAMPS, lin(self.look.rail, 0.55 + 1.6 * pulse), 4.0)
-        ground.add([(x, FLOOR + 1.2, z) for x, _y, z in LAMPS], lin(self.look.lamp, 1.6), 6.5)
+        ground.add(FRAME_LAMPS, lin(self.look.rail, (0.55 + 1.6 * pulse) * power), 4.0)
+        ground.add([(x, FLOOR + 1.2, z) for x, _y, z in LAMPS], lin(self.look.lamp, 1.6 * power), 6.5)
         main, edge = (lin(c, 1.0) for c in self.look.tubes)
         for (at, _), k in zip(self.letters, lit, strict=True):
-            ground.add([(at @ (0.0, TALL * 0.5, 0.2, 1.0))[:3]], (main * 5.0 + edge * 1.6) * k, 9.0)
+            ground.add([(at @ (0.0, TALL * 0.5, 0.2, 1.0))[:3]], (main * 5.0 + edge * 1.6) * k * power, 9.0)
 
-    def draw(self, r, lit, pulse: float = 0.0) -> None:
-        r.draw(self.floor, self.asphalt, m3.translate(0, FLOOR, MIDDLE))
-        r.draw(self.face, self.paint, m3.translate(0, FLOOR + 0.004, 0))
-        r.draw(self.sheet, self.water, m3.translate(0, FLOOR + 0.008, MIDDLE))
-        r.draw(self.frame, self.steel)
-        glow = 0.5 + 1.8 * pulse
-        r.draw(self.rail, self.gas, tint=(*hot(self.look.rail, glow), 1.0))
-        r.draw(self.rail_skin, self.skin, tint=(*tinted(self.look.rail, glow), 1.0))
-        r.draw(self.bars, self.steel)
+    def draw(self, r, lit, pulse: float = 0.0, power: float = 1.0) -> None:
+        s = self.stock
+        r.draw(s.floor, self.asphalt, m3.translate(0, FLOOR, MIDDLE))
+        r.draw(s.face, self.paint, m3.translate(0, FLOOR + 0.004, 0))
+        r.draw(s.floor, s.water, m3.translate(0, FLOOR + 0.008, MIDDLE))
+        r.draw(s.frame, s.steel)
+        glow = (0.5 + 1.8 * pulse) * power
+        r.draw(s.rail, self.gas, tint=(*(hot(self.look.rail, glow) + DEAD * (1 - power)), 1.0))
+        r.draw(s.rail_skin, self.skin, tint=(*tinted(self.look.rail, glow), 1.0))
+        r.draw(self.bars, s.steel)
         for (at, (board, gas, skin, g2, s2)), k in zip(self.letters, lit, strict=True):
             r.draw(board, self.board, at)
-            for part, cover, colour, power in ((gas, skin, self.look.tubes[0], 1.0), (g2, s2, self.look.tubes[1], 0.7)):
-                r.draw(part, self.gas, at, tint=(*(hot(colour, power * k) + DEAD), 1.0))
-                r.draw(cover, self.skin, at, tint=(*(tinted(colour, power * k) + 0.02), 1.0))
+            for part, cover, colour, strong in ((gas, skin, self.look.tubes[0], 1.0), (g2, s2, self.look.tubes[1], 0.7)):
+                r.draw(part, self.gas, at, tint=(*(hot(colour, strong * k * power) + DEAD), 1.0))
+                r.draw(cover, self.skin, at, tint=(*(tinted(colour, strong * k * power) + 0.02), 1.0))
         for at, (board, gas, skin) in self.scrap:
-            r.draw(board, self.dead, at)
+            r.draw(board, s.dead, at)
             r.draw(gas, self.gas, at, tint=(*DEAD, 1.0))
             r.draw(skin, self.skin, at, tint=(0.02, 0.02, 0.024, 1.0))
