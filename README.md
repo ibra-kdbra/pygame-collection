@@ -85,8 +85,9 @@ finished tower shows how it went, floor by floor. Try it with
 
 **Tumble Block** is next, and the last of the 3D games: a block of amber in a golden case, rolled
 along the tops of old pillars that stand in four lakes. Floors give under its weight, and fish,
-frogs and swallows live round the pillars. It is playable on the engine, with its interface
-still to come. Try it with `arcadium --game block_roll`:
+frogs and swallows live round the pillars. Every move is a stone on the way to three stars, and
+the panel at the end shows where you left the shortest way. It is playable from start to
+finish, and only its playtest is still to come. Try it with `arcadium --game block_roll`:
 [docs/remakes/tumble-block.md](docs/remakes/tumble-block.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with

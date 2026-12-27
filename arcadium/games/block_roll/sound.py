@@ -107,6 +107,7 @@ def loops() -> dict:
 GROUND = {"meadow": "tb_lime", "dusk": "tb_sand", "frost": "tb_snow", "neon": "tb_slick"}
 PLATE = (1.0, 1.125, 0.75)                                                   # a note for each colour of plate
 NOTE = {"stand": 1.0, "lie": 0.75, "blue": 1.5, "pink": 1.25}               # over D5: D, the A under it, and A and F sharp for the cubes
+SCALE = (1.0, 1.125, 1.25, 1.333, 1.5, 1.667, 1.875, 2.0)                   # D major, for stars that light up one after another
 
 
 def _tick(sr, rng, p):

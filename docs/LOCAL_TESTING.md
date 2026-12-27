@@ -207,7 +207,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
   - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack (the finished remakes);
-  - Tumble Block (being remade; D42, D43);
+  - Tumble Block (being remade; D42, D43, D44);
   - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -586,6 +586,21 @@ the monitor's refresh rate. Report any game that does not.
   - **The way home:** is the wave of light and the gold dust easy to see, and is it over soon enough?
   - **Rumble:** with a gamepad, a landing, a plate, creaking clay and a fall should each feel different. None should go on too long.
   - **Reduced motion:** floors, fish, birds and snow should stay still, and every sound should still be there.
+- **D44** `python tools/tumble_block_shots.py --interface`: stages twelve moments of the interface and saves a sheet (`interface.png`). Attach it. Then play at least the first eight levels, and one that you clear with too many moves on purpose, and say:
+  - **The first level:** did you know what to do without reading How to play? Try it with a gamepad and with touch too: what to press should be named for what is in your hand.
+  - **The way of stones:** is it clear that each stone is a move, and where the stars are lost? Did you see one fall, and come back when you took the move back?
+  - **Something new:** in levels 7, 8, 13 and 19, does what is pointed out tell you enough? Does it ever cover a floor you need to see?
+  - **The dial at the lower left:** did you look at it at all, and did it help after a turn?
+  - **When the block is home:** is the tip fair, and do the gold and grey moves tell you where you went wrong? Are the stars too slow or too quick?
+  - **Going on:** press Enter as soon as the panel is there. Did you ever go on by accident, or have to wait?
+  - **Level select:** go back to it after a clear. New stars should arrive on the card, then the next lock opens. Did you notice?
+  - **Gamepad:** play a level from start to finish without the keyboard, with A, B, X, Y, View, LB and RB. Does any button do something you didn't expect?
+  - **Touch screen, if you have one:** are the four arrows easy to hit, and do they point where the block goes? In the level select, the first tap shows a level and the second plays it.
+  - **Hints:** did one come at the right moment, or get in the way? None should come more than twice.
+  - **Windows:** tile the window to half the screen, then make it as wide as you can. Nothing should overlap.
+  - **Reduced motion:** with it on, nothing in the HUD should fly, roll or bounce.
+  - **The notes of the stars:** do they fit the music?
+  - **Launcher:** find Tumble Block and look at its card and the backdrop.
 
 ### 4.6 Automated tests (U)
 

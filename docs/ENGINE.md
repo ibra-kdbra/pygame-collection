@@ -485,6 +485,13 @@ Progress is recorded below as each phase lands.
   - New in the engine: `Mesh.vao` lays out only the data a program uses, so the shadow pass no longer causes an OpenGL error.
 
   Tests: `tests/test_tumble_block_feel.py`, `tests/test_tumble_block_3d.py`, `tests/test_engine_3d.py`. Screenshots of the moments: `python tools/tumble_block_shots.py --feel`.
+- **Tumble Block, phase 4 (Interface)** ([remakes/tumble-block.md](remakes/tumble-block.md#phase-4-interface)):
+  - `hud3d.py` is the finished HUD: temple tablets with the moves as a way of stones, the level's name, a dial, what is new in a level pointed out where it is, hints, and the panel at the end. `menu3d.py` is the finished level select, where new stars and an opened lock arrive when you come back.
+  - `rules.ways_home` knows the fewest moves home from every state of a level, so the end can tell which moves brought the block closer.
+  - In the engine window the game's own panel stands in for the shared results: `game_over(delay=math.inf)` counts the run and its trophies, and `TumbleBlock._choose` goes on from there.
+  - The launcher cover is the game's own picture (`python tools/tumble_block_shots.py --cover`).
+
+  Tests: `tests/test_tumble_block_interface.py`, `tests/test_tumble_block_3d.py`. Screenshots of the moments: `python tools/tumble_block_shots.py --interface`.
 
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.

@@ -1,7 +1,7 @@
 # Tumble Block remake
 
-**Phase 3 (Feel) is ready for review** (see [below](#phase-3-feel)). Phases 1 (Direction) and
-2 (Rebuild) are approved. This is the ninth remake on the Arcadium engine and the last of the
+**Phase 4 (Interface) is ready for review** (see [below](#phase-4-interface)). Phases 1
+(Direction), 2 (Rebuild) and 3 (Feel) are approved. This is the ninth remake on the Arcadium engine and the last of the
 3D games, after [Neon Highway](neon-highway.md),
 [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
@@ -288,10 +288,10 @@ New tests, in `tests/test_tumble_block_3d.py`:
 - **Feel** (done, see [below](#phase-3-feel)): the sound of amber on stone, a voice for each
   lake, how the block lands, and rumble. The gold dust at the goal and the crumbs of a broken
   floor were hard to see.
-- **Interface:** the final design and motion of the HUD and the level select, the start and
+- **Interface** (done, see [below](#phase-4-interface)): the final design and motion of the HUD and the level select, the start and
   end panels, and the launcher cover.
 - **Playtest:** how hard the levels are, and in which order. The hint is free, which may make
-  stars too easy.
+  stars too easy. A fall starts the level again, which costs a lot in the long ones.
 
 ## Phase 3: Feel
 
@@ -411,3 +411,130 @@ can cost time or fill a log. A new engine test makes sure it stays away.
 
 LOCAL_TESTING.md lists what to check. `python tools/tumble_block_shots.py --feel` stages the
 moments above and saves the sheet at the top of this section.
+
+## Phase 4: Interface
+
+![Twelve moments: a level's name as it rises from its lake, the start of the first level, two things pointed out in the level that brings them, a level on its way with the best so far marked, a star lost, two cubes steered on a touch screen, a hint with a gamepad, three stars, two stars and what was missing, the start of a level on a touch screen, the level select with new stars and a level that has just opened, and one that is still locked](media/tumble-block-interface.jpg)
+
+The signs are tablets that might belong to the temple: a slab in the colour of the lake you are
+on, with a thin edge and a gold stud at each end (`games/block_roll/hud3d.py`).
+
+### While you play
+
+- **In the middle:** your moves, and the way they make. Every move is a stone, with a small
+  block on top that rolls along them, standing or lying as the real one does. The two stars
+  stand on the last stone that still earns them, with the number of moves below, and a white
+  diamond marks your best.
+- **A star is lost** when the block passes it: the star falls, with a low note. Take the move
+  back and it returns, with a high one.
+- **On the left:** the level's name, your stars and your best. The name first stands large
+  over the level as it rises, then flies to its tablet.
+- **At the lower left:** a dial with the level from above, turned the way you see it, and an
+  arrow on each side that turns the view.
+- **At the top right:** start again, undo, hint and level select. Undo is dim while there is
+  nothing to take back.
+- **With two cubes,** each carries its letter, and a small switch shows which one you steer.
+- **On a touch screen** there are four arrows, turned the way the floor is, and a pause button.
+
+What to press is named for the device in use: keys, gamepad buttons, or nothing for a mouse or
+a finger.
+
+### Before the first move
+
+- **A tablet at the bottom** says what each star is for, for example get home, 10 moves,
+  7 moves, and how to roll and to turn the view.
+- **Something new is pointed out** where it is, in the level that brings it: the goal, a
+  cracked floor, a round plate and its bridge, a square plate, and the ring that parts the
+  block. This happens until you have cleared the level.
+
+### Hints
+
+Five things are said when they matter, twice at most in all:
+
+- undo gives a lost star back;
+- how to steer the other cube, if you have only moved one;
+- cubes join again side by side, and only the whole block gets home;
+- there is always a way home, and the hint shows the next move (after three falls, a minute
+  and a half, or more than twice the moves for two stars);
+- how to turn the view, if you never have.
+
+After a fall the game says why: over the edge, or standing on a cracked floor.
+
+### When the block is home
+
+A panel comes up over the level. The stars light up one by one, each a note higher than the
+last, with what each was for. Under them are your moves once more: gold if they brought the
+block closer to home, grey if they didn't.
+
+| Stars | Title | Tip |
+|---|---|---|
+| Three | Flawless | There is no shorter way. |
+| Three, after undos, hints or falls | Every star | Found with 2 hints. Can you do it without? (after hints) |
+| Two | Well rolled | 2 moves fewer for the third star. You left the shortest way at move 2. |
+| One | Home at last | 3 moves fewer for the second star. You left the shortest way at move 5. |
+
+- **Going on:** the next level, again, or the level select. Enter and R work after half a
+  second, without waiting for the stars.
+- **Stars and best** are saved the moment the block is home. Until now, leaving in the second
+  after that lost them.
+
+### Level select
+
+- **New stars arrive** when you come back: they pop up on the card one after the other, and
+  the totals count along. Then the lock of the next level springs open, with a mark that says
+  New.
+- **The tablet beside the cards** shows what each star is for, your best, and what is in the
+  level.
+- **A locked level** says which one to clear first, by name.
+- **A gold edge** marks a level with all three stars.
+- **On a touch screen** the first tap shows a level and the second plays it.
+- **Esc, B or the arrow at the top left** goes back to the launcher.
+
+### Gamepad
+
+The gamepad could only roll until now. It has everything: A steers the other cube, B undoes,
+X shows a hint, Y goes to the level select, View starts again, and LB and RB turn the view.
+On a keyboard, Space steers the other cube too, like Tab.
+
+### Every window
+
+Nothing overlaps from half a 16:9 screen (8:9) to 32:9. In a narrow window the round buttons
+go down the right side, and the tablet in the level select goes under the cards.
+
+### What changed in the game logic
+
+No rule or number changed. The same made-up hand played all 24 levels for 10,080 frames on the
+version approved last time and on this one. Every frame of the game came out the same.
+
+In both windows: the gamepad's buttons, why you fell, saving at once, the titles and tips above
+on the results, and Esc in the level select, which leaves instead of pausing. The classic
+window keeps its own look and the shared results.
+
+### Launcher
+
+The launcher's card, backdrop and preview show cover art the engine rendered from the game: the
+block about to stand up at home in the Meadow (`arcadium/assets/covers/block_roll.jpg`, credited
+in `assets/CREDITS.md`). Without the file, the old drawing comes back.
+
+### Reduced motion
+
+Nothing flies, rolls, falls or pops. The name is on its tablet at once, the stars are lit, and
+the new ones in the level select are simply there.
+
+### Performance
+
+- **While you play,** drawing the interface takes 0.6 to 0.9 ms of a frame on the development
+  machine, where it was 0.4 before. A frame has 16.7 ms at 60 fps.
+- **The level select** takes about 4.5 ms, as before.
+
+New tests are in `tests/test_tumble_block_interface.py`.
+
+### Not verified here
+
+- **Touch and gamepad:** tested with made-up taps and button presses, not with real ones.
+- **The notes** of the stars are played from sounds the game already had, but nobody has
+  listened to them yet.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/tumble_block_shots.py --interface` makes
+the pictures above.
