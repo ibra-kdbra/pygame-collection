@@ -1,6 +1,7 @@
 # Neon Arena remake
 
-**Phase 1 (Direction) is ready for review.** This is the tenth remake on the Arcadium engine
+**Phase 1 (Direction) is approved, and [phase 2 (Rebuild)](#phase-2-rebuild) is ready for
+review.** This is the tenth remake on the Arcadium engine
 and the first of a game that was flat until now. The nine 3D games came before it:
 [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
@@ -153,7 +154,7 @@ Done for this phase:
   (`Renderer3D.draw_extra`).
 - **The centre lines of letters** (`typeface.skeleton`), for lettering bent from something.
 
-Needed in Rebuild:
+Needed in Rebuild (all there now, see [below](#phase-2-rebuild)):
 
 - the game's own state driving the scene in the engine window: spawns, hits, blasts, bombs,
   dying and coming back, and a new yard after every fifth level;
@@ -186,3 +187,120 @@ run any of it yet.
   enemies on the field.
 - **No stalls:** a new yard never freezes the game.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![Before the first move; the four yards with their enemies; seventy enemies at once; a gravity well breaking, a smart bomb, a ship lost; a wave done with, the lights going out, and the next yard; two thumbs on a touch screen; the last wave and the results, played in the engine window](media/neon-arena-rebuild.jpg)
+
+The game now runs on the engine in the engine window, from the first move to the results:
+
+- Survival, the 20 waves and the daily challenge, in the four yards from the Direction phase;
+- ship, enemies, shots and gems exactly where the rules have them;
+- sparks, gas and splinters of glass for everything that breaks;
+- a first version of the HUD.
+
+The classic window (`arcadium --classic`) keeps its old look. Both windows run the same game
+logic, so scores, trophies and saves are shared.
+
+### What you see
+
+| Moment | What you see |
+|---|---|
+| Something is coming | A dead tube where it will be. It flickers, closes in and catches |
+| A hit | Sparks fly back along the shot. A snake's links only make it glance off |
+| A kill | The tube bursts in its own colour: sparks, a puff of gas, splinters that fall on the ground, and light on the wet asphalt. A snake goes link by link |
+| A gravity well | It pulls a funnel into the net. When it breaks, a wave runs through the wires and takes what was near it along |
+| A smart bomb | Two rings of light run out, and everything they pass goes up |
+| Your ship is lost | It breaks in white and blue. The next one arrives in a ring that closes as its protection runs out |
+| A wave is done with, or a level | The next letter of the sign comes on |
+| Every fifth one | The whole sign burns, the yard's lights go out, and the next yard comes on |
+
+- **In the dark** between two yards, which lasts about a second, everything that moves still
+  shines by itself. The game never stops for it.
+- **Points** made in one place are added together and never cover each other. A new ship, a
+  bonus bomb or a higher multiplier shows where it is counted, not on the field.
+- **Reduced motion:** the view doesn't shake, nothing flashes white, and nothing in the
+  interface pops or slides.
+
+### Clear at a glance
+
+A test puts 70 enemies on the field, about as many as Survival ever sends, and looks at the
+finished picture in each of the four yards. Every one of them is far brighter than the yard
+behind it, and the five kinds keep their own colours. Another test looks at the moment in which
+the yard is dark.
+
+### Loading
+
+- **The first game** after the launcher opens took about 5 seconds to begin on the development
+  machine. Meanwhile the letters of the sign come on one after another, and no time runs.
+- **The other yards** are made while you play the first one, and were done 2 seconds after
+  that. The longest frame meanwhile took 66 ms. You need five waves or levels to reach the
+  second yard.
+- **If a yard were late,** the game would go on in the old one until it is there.
+- **Every remade game loads faster:** cut-out pictures need their edges filled in, which took
+  2.3 seconds for one painted sign and now takes 0.4, with the same result.
+
+### What changed in the game logic
+
+No rule, size, speed or wave changed. In both windows:
+
+- **The daily challenge is the same for everybody.** Where things came used to depend on how
+  often you had fired. Now the same day sends the same groups to the same places. In Survival
+  that holds as long as you keep up with them, because a full field holds the next group back.
+- **A group's places are settled when it is sent.** Only if your ship is in the way does
+  something come elsewhere.
+
+In `game.py`, these depend on the window:
+
+- **The mouse** always aims in the engine window, and pointing alone doesn't start the game.
+  The classic window, which also runs on phones, takes a mouse for a finger until you press a
+  key.
+- **Thumbs:** the sticks come down wherever you touch, in the window's own coordinates.
+- **Waiting:** nothing moves while the first yard is being made.
+
+New tests, in `tests/test_neon_arena_3d.py`:
+
+- the same hand in both windows, giving the same game to the last decimal, in Survival and
+  Waves, across a change of yard;
+- the daily challenge, played well and badly, in both windows;
+- mouse, keys, gamepad and two thumbs, each from the first move on. The shots go to the place
+  under the pointer to within a fiftieth of a radian, at the far edge as well as at the near one;
+- all 20 waves to the end, letter by letter and yard by yard;
+- loading, a yard that is late, and the next game finding nothing left of the last one;
+- 70 enemies told apart, and the dark, as above;
+- everything the HUD says, from 4:3 to 21:9 and in tall windows, with nothing cut off or on
+  top of anything else;
+- effects that end, and never touch the game's chance;
+- reduced motion.
+
+### Performance
+
+- **CPU work:** about 9 ms a frame with 70 enemies on the development machine, of the 16.7 ms
+  that 60 fps allow: 4.6 for the game, most of that the net, about 3 for the scene and 0.8 for
+  the HUD. With 12 enemies the game takes 2.4 ms.
+- **Drawing:** at most 67 draws with 70 enemies, 85 while a smart bomb goes off, and 47 into the
+  moon's shadow maps. More enemies don't take more draws.
+- **Not yet measured on real hardware.** The 60 fps target still has to be checked on a real
+  GPU; LOCAL_TESTING.md has the steps.
+
+### Against the list from the Direction phase
+
+| Asked for | Where it stands |
+|---|---|
+| Playable, with every device | Done. A real gamepad and a real touch screen have not been tried |
+| Matches the target | Done: the target frame and the same moment in the game were compared side by side |
+| Same game | Done, tested |
+| Clear at a glance | Done, tested with 70 enemies in every yard |
+| No stalls | Done here. To be confirmed on a real GPU |
+| Fast enough | The processor's part is. The graphics card's part has not been measured |
+
+`python tools/neon_arena_shots.py` stages the eighteen moments the picture is made from.
+
+### Left for later phases
+
+- **Feel:** the sound of neon and of the yard, how the ship and its shots feel, rumble, and how
+  the lights go out and come on.
+- **Interface:** the final design and motion of the HUD, the start and end panels, and the
+  launcher cover.
+- **Playtest:** how hard the waves and Survival are, and whether two fresh bombs after every
+  lost ship are fair.

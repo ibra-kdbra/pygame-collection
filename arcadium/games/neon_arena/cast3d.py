@@ -293,7 +293,12 @@ class Cast:
                              emissive_tex=textures.Later(ctx, sides, nearest=True, bleed=False))
         self.splinter = Material("splinter", base_color=(230, 240, 255), alpha=0.35, roughness=0.05, alpha_mode="blend", rim=(255, 255, 255), rim_strength=1.4,
                                  rim_power=1.2, double_sided=True, casts_shadow=False)
+        self.made = [*(m for parts in self.parts.values() for m in parts if m is not None), self.ball, self.bulb, self.gem, self.shard, self.bolt, self.lime.emissive_tex]
         self.begin()
+
+    def release(self) -> None:
+        for thing in self.made:
+            thing.release()
 
     def begin(self) -> None:
         self.copies: dict[str, list] = {}
