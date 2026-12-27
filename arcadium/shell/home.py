@@ -44,7 +44,7 @@ class Row:
 
 
 class ShellHome(EngineScene):
-    music = "menu"
+    music = "arcadium"
 
     def __init__(self, app):
         super().__init__(app)

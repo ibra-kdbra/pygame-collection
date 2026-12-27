@@ -12,6 +12,8 @@ tests and tools to render and read back frames without a display.
 from __future__ import annotations
 
 import os
+import sys
+from pathlib import Path
 
 GL_VERSION = (4, 3)
 
@@ -34,6 +36,7 @@ class Window:
             os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
             import pygame
 
+            _prefer_nvidia()
             pygame.display.init()
             pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MAJOR_VERSION, GL_VERSION[0])
             pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MINOR_VERSION, GL_VERSION[1])
@@ -87,6 +90,21 @@ class Window:
             import pygame
 
             pygame.display.toggle_fullscreen()
+
+
+def _prefer_nvidia(drm: Path = Path("/sys/class/drm"), driver: Path = Path("/proc/driver/nvidia/version")) -> None:
+    """On a Linux laptop with two graphics chips, open the window on the NVIDIA card (what ``prime-run`` does).
+
+    Without this the picture is drawn by the chip built into the processor, several times slower. A choice made
+    in the environment is left alone: ``__NV_PRIME_RENDER_OFFLOAD=0`` keeps the built-in chip.
+    """
+    if not sys.platform.startswith("linux") or "__NV_PRIME_RENDER_OFFLOAD" in os.environ or not driver.exists():
+        return
+    if "__GLX_VENDOR_LIBRARY_NAME" in os.environ:
+        return
+    if len({v.read_text().strip() for v in drm.glob("card*/device/vendor")}) > 1:
+        os.environ["__NV_PRIME_RENDER_OFFLOAD"] = "1"
+        os.environ["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
 
 
 def _standalone_context(moderngl):

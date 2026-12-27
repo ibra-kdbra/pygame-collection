@@ -479,6 +479,13 @@ Progress is recorded below as each phase lands.
 
   Tests: `tests/test_tumble_block_3d.py`, `tests/test_engine_3d.py`. Screenshots of the places and moments: `python tools/tumble_block_shots.py`.
 
+- **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
+  - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
+  - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.
+  - Auto picks Low for graphics built into the processor and High for a card of its own. On a Linux laptop with an NVIDIA card beside the built-in chip, the window opens on the NVIDIA card (`engine/window.py`); `__NV_PRIME_RENDER_OFFLOAD=0` keeps the built-in one.
+  - GPU particles wait for each step to be finished before the next one reads it.
+
+  Tests: `tests/test_engine_3d.py`, `tests/test_engine_host.py`, `tests/test_engine_2d.py`.
 - **Sound channels**. Two rules in `core/audio.py`, after a crash that came from breaking them:
   - Queued sound is always started with `Audio.start`, never `channel.play`. Playing over a channel that still has a sound queued corrupts memory inside pygame's mixer, and the program crashes a little later, somewhere unrelated.
   - A game that plays its own soundtrack (Pulse Runner) takes its channel from `Audio.track_channel`. Two are kept for this, so it never shares one with the launcher's song.

@@ -295,6 +295,7 @@ class Settings:
         "reduced_motion": False,
         "particles": 1.0,  # 0.25 .. 1.0 density
         "crt": False,
+        "graphics": "auto",  # 3D quality in the engine window: auto, low, medium or high
         "gpu": False,      # GPU effects (OpenGL / WebGL shaders)
     }
 
@@ -308,6 +309,8 @@ class Settings:
             elif isinstance(default, float):
                 value = float(value) if isinstance(value, int | float) and not isinstance(value, bool) else default
                 value = max(0.0, min(1.0, value))
+            elif not isinstance(value, str):
+                value = default
             s[key] = value
 
     def __getitem__(self, key: str):

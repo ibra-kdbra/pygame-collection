@@ -235,6 +235,7 @@ class LanternMaze(GameScene):
         for key, k in (("lm_burn", (1.0 - self._gutter) * (0.5 + 0.5 * self.fuel / MAX_FUEL)), ("lm_gutter", self._gutter * 1.15)):
             if k * burning > 0.0:
                 a.loop(key, loops[key], sound.FLAME * k * burning, 0.22)
+        a.intensity = clamp(1.0 - (self.fuel - self.low_at) / 12.0) if self.state == "play" else self._gutter     # the tune loses its nerve
         # the portal: the top of its chord only when it is ahead
         near = clamp(1.0 - (1.0 - self.exit_close) * HUM_RANGE / sound.RING_RANGE) if self.started and self.state == "play" else 0.0
         if near > 0.0:

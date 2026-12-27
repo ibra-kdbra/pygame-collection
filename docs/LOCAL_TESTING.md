@@ -30,6 +30,8 @@ The branch `main` (same content as `arcadium`) contains:
 | Engine screens | Intro, pause, results, how to play, confirm, settings, daily challenge, profile and trophies, notifications | `arcadium/shell/screens.py`, `menus.py`, `intro.py`, `sheet.py`, `widgets.py`, `arcadium/hub/routes.py` |
 | Neon Highway remake | The first game remade on the engine: a 3D road from the track generator, a city per stage, real lights, the new HUD | `arcadium/games/neon_highway/` |
 | Hyperdrive remake | The second game remade on the engine: five sector worlds over a glowing grid, hazards at their exact sizes, the new ship, sound, effects and HUD | `arcadium/games/hyperdrive/` |
+| Recorded audio | A theme for the launcher and for every game but Key Rush and Pulse Runner (which play their own), and 271 effects built from CC0 recordings | `arcadium/core/recorded.py`, `arcadium/assets/audio/`, `tools/audio/` |
+| Graphics quality | "3D graphics" in the settings, copies out of view left out, and the NVIDIA card chosen by itself on Linux laptops | `arcadium/engine/frame.py`, `host.py`, `renderer3d.py`, `window.py` |
 | Demos and tools | Windowed engine demos, an automatic tour of every game, Neon Highway and Hyperdrive screenshots and playtest bots | `tools/demos/`, `tools/engine_tour.py`, `tools/neon_highway_shots.py`, `tools/hyperdrive_shots.py`, `tools/*_playtest.py` |
 
 The full plan is in [ENGINE.md](ENGINE.md). Reference pictures of how things
@@ -188,8 +190,9 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 - **S6** Settings:
   - **Sliders:** drag them with the mouse, or adjust with Left/Right when focused. Master, Music and Effects change the sound at once.
   - **Switches:** they flip with Enter or a click. Fullscreen matches F11, Show FPS matches F3, and Retro scanlines draws lines over classic games.
+  - **3D graphics:** open it from the pause menu of a 3D game and try Low, Medium and High. The 3D picture should change at once, without a crash or a black frame, while text stays just as sharp. Auto should look like High on a graphics card of its own, and like Low on graphics built into the processor.
   - **Reset progress** asks to confirm first.
-  - The panel shows the name of the GPU drawing the picture.
+  - The panel shows the name of the GPU drawing the picture. On a laptop with two, it should name the NVIDIA one. If the classic window opens instead, start it with `__NV_PRIME_RENDER_OFFLOAD=0` (Linux) and report both console outputs.
 - **S7** Daily challenge:
   - today's date, a live preview of the game, today's best, the streaks, and dots for the last 14 days;
   - Play challenge starts it, and the result counts for today.
@@ -211,6 +214,8 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 - **C4** The pause menu, results screen, notifications and How to play appear over every game (spot-check while playing; S2 to S4 cover them in detail).
 - **C5** Sound and music play, and switch between launcher and games.
   - Pulse Runner is the one to push: start a level, die, restart, and go back to the launcher, a dozen times and quickly. There should be no crash, no silence, and never two songs at once for longer than a short fade.
+  - **Recorded themes:** play a few games with sound on. Say if any theme is louder than the rest, if you can hear where one starts again, or if one gets tiresome. It should get fuller with speed in Neon Highway and darker as the oil runs low in Lantern Maze; everywhere else it follows how many sounds are playing.
+  - **Recorded effects:** name any that is too loud, too quiet, late, or wrong for what it goes with.
 - **C6** On a screen that is not 16:9, games are letterboxed (bars), not stretched.
 
 ### 4.3b Neon Highway on the engine (N)
@@ -603,6 +608,7 @@ Send back one report in this shape:
 | lit_room demo | | | |
 | pbr_scene demo | | | |
 | Neon Highway (Neon Downtown) | | | |
+| `python tools/graphics_bench.py --quality low`, then `medium`, then `high` (paste its output) | 1920x1080 | | |
 | Hyperdrive (sectors 1 and 4) | | | |
 | Heaviest game in the tour | | | |
 

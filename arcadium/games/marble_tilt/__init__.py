@@ -174,7 +174,7 @@ INFO = GameInfo(
     # Courses scores total stars; Time Attack records the total time in milliseconds, lowest first.
     reverse_score_modes=("Time Attack",),
     format_mode_score=_format_result,
-    music="calm",
+    music="marble_tilt",
     order=31,
     year_style="3D tilt maze",
     achievements=[

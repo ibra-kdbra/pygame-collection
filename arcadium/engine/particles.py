@@ -300,6 +300,7 @@ class Particles:
         sp["inherit"].value = (float(velocity[0]), float(velocity[1]))
         self.buffer.bind_to_storage_buffer(0)
         sp.run((count + GROUP - 1) // GROUP)
+        self.ctx.memory_barrier()        # the next step must see these particles, not what was there before
         self.head = (self.head + count) % self.capacity
 
     def update(self, dt: float, gravity=(0.0, 600.0), wind=(0.0, 0.0), turbulence: float = 0.0,
@@ -316,11 +317,11 @@ class Particles:
         st["turbulence_scale"].value = float(turbulence_scale)
         self.buffer.bind_to_storage_buffer(0)
         st.run((self.capacity + GROUP - 1) // GROUP)
+        self.ctx.memory_barrier()
 
     def draw(self, fbo, size, offset=(0.0, 0.0), zoom: float = 1.0) -> None:
         """Draw into ``fbo`` (normally the frame's HDR scene). ``offset``/``zoom`` map world to screen."""
         ctx = self.ctx
-        ctx.memory_barrier()
         fbo.use()
         ctx.viewport = (0, 0, int(size[0]), int(size[1]))
         ctx.disable(ctx.DEPTH_TEST | ctx.CULL_FACE)

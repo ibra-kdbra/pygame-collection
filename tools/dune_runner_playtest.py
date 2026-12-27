@@ -537,6 +537,7 @@ def contrast(phase: float, app=None) -> dict:
     app = app or App(headless=True, audio=False, engine=True, window_size=(960, 540), storage=Storage(memory=True))
     if app.engine is None:
         return {}
+    app.engine.set_quality("high")
     app.storage.game("dune_runner")["seen_help"] = True
     random.seed(3)
     app.launch(by_id("dune_runner"), None)

@@ -19,7 +19,7 @@ import numpy as np
 
 from ..core.scene import Scene
 from .canvas import Canvas
-from .frame import Frame
+from .frame import QUALITIES, Frame
 from .window import Window
 
 UI_HEIGHT = 1080.0
@@ -133,7 +133,7 @@ class Gfx:
         return (self.size[0] / self.ui_scale, UI_HEIGHT)
 
     def frame(self, msaa: int = 4) -> Frame:
-        """The HDR frame at window size (made on first use)."""
+        """The HDR frame at window size, or for 3D (``msaa`` above 1) at the size the graphics quality allows."""
         return self.host.frame(msaa)
 
     def begin_ui(self):
@@ -186,6 +186,7 @@ class EngineHost:
         self.legacy_prog = self.ctx.program(vertex_shader=LEGACY_VS, fragment_shader=LEGACY_FS)
         self.legacy_vao = self.ctx.vertex_array(self.legacy_prog, [])
         self._frames: dict[int, Frame] = {}
+        self.quality = QUALITIES["high"]
         self.post = {}                  # effect preset for classic games (from gfx.gpu.preset_for)
         self.timings = {"upload": 0.0, "gpu": 0.0, "flip": 0.0}
         self._fade_tex = None
@@ -233,11 +234,26 @@ class EngineHost:
         return (pos[0] / k, pos[1] / k)
 
     def frame(self, msaa: int = 4) -> Frame:
+        w, h = size = self.window_size
+        if msaa > 1:
+            k = min(1.0, self.quality.lines / h)
+            size, msaa = (round(w * k), round(h * k)), min(msaa, self.quality.msaa)
         f = self._frames.get(msaa)
         if f is None:
-            f = self._frames[msaa] = Frame(self.ctx, self.window_size, msaa=msaa)
-        f.resize(self.window_size)
+            f = self._frames[msaa] = Frame(self.ctx, size, msaa=msaa)
+        f.quality, f.out_size = self.quality, (w, h)
+        f.resize(size)
         return f
+
+    def set_quality(self, name: str) -> None:
+        """"low", "medium" or "high"; anything else picks one that suits the graphics card."""
+        if name not in QUALITIES:
+            name = auto_quality(str(self.info.get("GL_RENDERER", "")))
+        if self.quality is not QUALITIES[name]:
+            self.quality = QUALITIES[name]
+            for f in self._frames.values():
+                f.release()
+            self._frames.clear()
 
     # ------------------------------------------------------------------ drawing
     def compose(self, scenes, after_legacy=None, on_top=None) -> None:
@@ -401,6 +417,14 @@ class EngineHost:
         self.legacy_tex.release()
         if self._fade_tex is not None:
             self._fade_tex.release()
+
+
+def auto_quality(renderer: str) -> str:
+    """Graphics built into the processor (or drawn by it) get the light settings, a card of its own the full ones."""
+    weak = ("intel", "llvmpipe", "softpipe", "swiftshader", "radeon graphics", "radeon(tm) graphics", "vega")
+    strong = ("arc(tm) a", "arc(tm) b", "vega 56", "vega 64")
+    r = renderer.lower()
+    return "low" if any(k in r for k in weak) and not any(k in r for k in strong) else "high"
 
 
 def _initial_size() -> tuple[int, int]:

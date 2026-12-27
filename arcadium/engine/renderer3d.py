@@ -40,6 +40,7 @@ MAX_LIGHTS = 64
 MODES = {"opaque": 0.0, "mask": 1.0, "blend": 2.0, "add": 3.0}
 MAX_CASCADES = 4
 MAX_LAMPS = 4                   # point lights with shadows
+CULL_FROM = 16                  # groups of this many copies or more are looked through one by one
 LAMP_NEAR = 0.05                # what is nearer to a lamp than this casts no shadow
 LAMP_GUARD = 0.05               # share of each of a lamp's views kept beyond its quarter turn, for soft edges
 INSTANCE_FLOATS = 20            # mat4 model + vec4 tint
@@ -847,6 +848,12 @@ class _Item:
     radius: float
     sort_key: float = 0.0
     tags: dict = field(default_factory=dict)
+    spread: tuple | None = None          # many copies: (each one's row, centre, radius and scale), to leave out those not seen
+    spans: list | None = None            # and then (first row, how many) for the camera and for each cascade
+
+    def span(self, view: int | None) -> tuple[int, int]:
+        """The instances to draw for a view: 0 the camera, 1 and up the cascades, None any other."""
+        return (self.base, self.count) if view is None or self.spans is None else self.spans[view]
 
 
 def _gl(tex, default):
@@ -883,7 +890,8 @@ class Renderer3D:
 
     def __init__(self, ctx, size, *, shadow_size: int = 2048, cascades: int = 3, ssao: bool = True):
         self.ctx = ctx
-        self.shadow_size = int(shadow_size)
+        self.full_shadow_size = int(shadow_size)      # at the highest graphics quality
+        self.shadow_size = 0
         self.cascades = max(0, min(MAX_CASCADES, int(cascades)))
         self.ssao = ssao
         self.shadow_near = 0.0           # nothing nearer than this needs a shadow (a side view's empty foreground)
@@ -937,11 +945,7 @@ class Renderer3D:
         self.white = ctx.texture((1, 1), 4, b"\xff\xff\xff\xff")
         self.flat = ctx.texture((1, 1), 4, bytes((128, 128, 255, 255)))
         self.black = ctx.texture((1, 1), 4, b"\x00\x00\x00\xff")
-        self.shadow_tex = ctx.depth_texture((self.shadow_size * 2, self.shadow_size * 2))
-        self.shadow_tex.compare_func = "<="
-        self.shadow_tex.filter = (ctx.LINEAR, ctx.LINEAR)
-        self.shadow_tex.repeat_x = self.shadow_tex.repeat_y = False
-        self.shadow_fbo = ctx.framebuffer(depth_attachment=self.shadow_tex)
+        self._shadow_target(self.full_shadow_size)
         self._lamp_atlas = None          # (texture, framebuffer, texels along a view, lamps it holds), made when needed
         self._no_lamps = ctx.depth_texture((1, 1))
         self._no_lamps.compare_func = "<="
@@ -963,6 +967,21 @@ class Renderer3D:
         self.stats = {}
 
     # ------------------------------------------------------------------ targets
+    def _shadow_target(self, texels: int) -> None:
+        """The sun's shadow atlas: up to four cascades of ``texels`` along each side."""
+        if texels == self.shadow_size:
+            return
+        if self.shadow_size:
+            self.shadow_fbo.release()
+            self.shadow_tex.release()
+        self.shadow_size = texels
+        ctx = self.ctx
+        self.shadow_tex = ctx.depth_texture((texels * 2, texels * 2))
+        self.shadow_tex.compare_func = "<="
+        self.shadow_tex.filter = (ctx.LINEAR, ctx.LINEAR)
+        self.shadow_tex.repeat_x = self.shadow_tex.repeat_y = False
+        self.shadow_fbo = ctx.framebuffer(depth_attachment=self.shadow_tex)
+
     def resize(self, size) -> None:
         size = (max(1, int(size[0])), max(1, int(size[1])))
         if size == self.size:
@@ -1038,15 +1057,17 @@ class Renderer3D:
         rows[:, :16] = mats.transpose(0, 2, 1).reshape(n, 16)          # column-major for GLSL
         rows[:, 16:] = 1.0 if tints is None else np.asarray(tints, np.float32).reshape(n, 4)
         centers = mats[:, :3, :3] @ mesh.center + mats[:, :3, 3]
-        scales = np.sqrt((mats[:, :3, :3] ** 2).sum(axis=1)).max(axis=1)
+        turns = mats[:, :3, :3]
+        scales = np.sqrt(np.einsum("nij,nij->nj", turns, turns)).max(axis=1)
         if n == 1:
             center, radius = centers[0], float(mesh.radius * scales[0])
         else:
-            reach = (mesh.radius * scales)[:, None]
-            lo, hi = (centers - reach).min(axis=0), (centers + reach).max(axis=0)
+            reach = mesh.radius * scales
+            lo, hi = (centers - reach[:, None]).min(axis=0), (centers + reach[:, None]).max(axis=0)
             center = (lo + hi) * 0.5
             radius = math.dist(lo, hi) * 0.5
-        self.items.append(_Item(mesh, material, self.count, n, center, radius))
+        self.items.append(_Item(mesh, material, self.count, n, center, radius,
+                                spread=(rows, centers, reach, scales) if n >= CULL_FROM else None))
         self.rows.append(rows)
         self.count += n
 
@@ -1063,6 +1084,9 @@ class Renderer3D:
         """Draw the queued frame into ``frame.scene_fbo`` (after ``frame.begin()``)."""
         ctx = self.ctx
         self.resize(frame.size)
+        self.quality = q = frame.quality
+        self._shadow_target(max(16, int(self.full_shadow_size * q.shadows)))
+        self._ao = self.ssao and q.ssao
         w, h = self.size
         aspect = w / h
         cam = self.camera
@@ -1072,9 +1096,10 @@ class Renderer3D:
         view_proj = proj @ view
         planes = m3.frustum_planes(view_proj)
         cascades = self._fit_cascades(view, aspect) if self.cascades else []
+        self.stats = {"items": len(self.items), "instances": self.count, "drawn": 0, "shadow_drawn": 0}
+        self._cull_instances([planes, *(c[2] for c in cascades)])
         self._upload(view, proj, view_proj, cascades)
         self._cascades = cascades
-        self.stats = {"items": len(self.items), "instances": self.count, "drawn": 0, "shadow_drawn": 0}
         self.items.sort(key=lambda it: (id(it.material), id(it.mesh)))
         self._forget()
         # every item's bounding sphere in two arrays, so each pass culls them all in one go
@@ -1102,9 +1127,9 @@ class Renderer3D:
         # 2. pre-pass + ambient occlusion
         see_through = any(it.material.clear for it in clear)
         soft = any(it.material.soft > 0.0 for it in clear)
-        if self.ssao or self.dust > 0 or see_through or soft:
+        if self._ao or self.dust > 0 or see_through or soft:
             self._prepass(opaque)
-        if self.ssao:
+        if self._ao:
             self._ssao_pass()
         # 3. the scene mirrored in the reflection plane, for wet roads and polished floors
         mirrors = self.reflection_plane is not None and any(it.material.planar_reflection > 0 for it in visible)
@@ -1217,13 +1242,14 @@ class Renderer3D:
         _set(self.main, "env_mix", mix)
         self.shadow_tex.use(7)
         self._bind_lamps(self.main)
-        (self.ao_tex if self.ssao else self.white).use(8)
+        (self.ao_tex if self._ao else self.white).use(8)
 
     def _reflection_pass(self, view, proj, cascades) -> None:
         """Draw everything above the reflection plane, mirrored, into the reflection texture."""
         ctx = self.ctx
         w, hh = self.size
-        rs = (max(1, int(w * self.reflection_scale)), max(1, int(hh * self.reflection_scale)))
+        scale = self.reflection_scale * self.quality.reflections
+        rs = (max(1, int(w * scale)), max(1, int(hh * scale)))
         if self._refl is None or self._refl[0].size != rs:
             self._release_reflection()
             tex = ctx.texture(rs, 4, dtype="f2")
@@ -1283,6 +1309,26 @@ class Renderer3D:
         if mask:
             return seen
         return [it for it, ok in zip(self.items, seen, strict=True) if ok]
+
+    def _cull_instances(self, views) -> None:
+        """Of every big group, line up the copies each view can see, so the graphics card skips the rest."""
+        groups = [it for it in self.items if it.spread is not None]
+        if not groups:
+            return
+        rows, centers, reach = (np.concatenate([it.spread[k] for it in groups]) for k in range(3))
+        # the shader moves a plant's tips: twice its sway where it is trodden, and with the wind on top
+        push = 2.0 + 1.3 * math.hypot(*self.wind) + math.hypot(*self.lean)
+        reach = reach + np.concatenate([it.spread[3] * (it.material.sway * push) for it in groups])
+        ends = np.cumsum([0] + [it.count for it in groups])
+        for it in groups:
+            it.spans = []
+        for planes in views:
+            seen = (centers @ planes[:, :3].T + planes[:, 3] >= -reach[:, None]).all(axis=1)
+            at = np.concatenate(([0], np.cumsum(seen)))[ends].tolist()
+            for it, first, end in zip(groups, at[:-1], at[1:], strict=True):
+                it.spans.append((self.count + first, end - first))
+            self.rows.append(rows[seen])
+            self.count += at[-1]
 
     def _release_reflection(self) -> None:
         if self._refl is not None:
@@ -1347,6 +1393,9 @@ class Renderer3D:
 
     def _draw_item(self, prog, it: _Item, textures: bool, count: bool = True) -> None:
         ctx = self.ctx
+        base, copies = it.span(0 if count else None)         # the mirrored view looks from elsewhere: all of them
+        if not copies:
+            return
         face = "neither" if it.material.double_sided else self._cull
         if face != self._face:
             self._face = face
@@ -1356,8 +1405,8 @@ class Renderer3D:
                 ctx.enable(ctx.CULL_FACE)
                 ctx.cull_face = face
         self._material_uniforms(prog, it.material)
-        prog["base"].value = it.base
-        it.mesh.vao(prog).render(instances=it.count)
+        prog["base"].value = base
+        it.mesh.vao(prog).render(instances=copies)
         if prog is self.main and count:
             self.stats["drawn"] += 1
 
@@ -1378,9 +1427,12 @@ class Renderer3D:
             for it, cast, ok in zip(self.items, casts, seen, strict=True):
                 if not (cast and ok):
                     continue
+                base, copies = it.span(i + 1)
+                if not copies:
+                    continue
                 self._material_uniforms(self.depth, it.material)
-                self.depth["base"].value = it.base
-                it.mesh.vao(self.depth).render(instances=it.count)
+                self.depth["base"].value = base
+                it.mesh.vao(self.depth).render(instances=copies)
                 self.stats["shadow_drawn"] += 1
         ctx.polygon_offset = (0.0, 0.0)
 
@@ -1398,7 +1450,7 @@ class Renderer3D:
     def _lamp_pass(self) -> None:
         """What each lamp that casts shadows sees, all round it."""
         ctx = self.ctx
-        s, n = int(self.lamp_shadow_size), len(self._lamps)
+        s, n = int(self.lamp_shadow_size * self.quality.shadows), len(self._lamps)
         if self._lamp_atlas is None or self._lamp_atlas[2] != s or self._lamp_atlas[3] < n:
             self._release_lamps()
             tex = ctx.depth_texture((s * 3, s * 2 * n))
@@ -1569,7 +1621,7 @@ class Renderer3D:
         return out
 
     def _upload(self, view, proj, view_proj, cascades) -> None:
-        self.frame_ubo.write(self._pack_frame(view, proj, view_proj, cascades, self.camera.position, self.ssao,
+        self.frame_ubo.write(self._pack_frame(view, proj, view_proj, cascades, self.camera.position, self._ao,
                                               self.size))
         self._upload_lights_and_instances()
 

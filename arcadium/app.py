@@ -154,6 +154,7 @@ class App:
             traceback.print_exc()
             self.engine = None
             return False
+        self.engine.set_quality(self.settings["graphics"])
         print(f"Engine on: {self.engine.info.get('GL_RENDERER')} / {self.engine.info.get('GL_VERSION')}")
         return True
 
@@ -260,6 +261,12 @@ class App:
             gpu.waves.clear()
             gpu.kick = 0.0
         gpu.update(dt)
+
+    def set_quality(self, name: str) -> None:
+        """How much the 3D pictures may cost: "auto", "low", "medium" or "high"."""
+        self.settings["graphics"] = name
+        if self.engine is not None:
+            self.engine.set_quality(name)
 
     def set_fullscreen(self, on: bool) -> None:
         if IS_WEB or self.headless:

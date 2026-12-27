@@ -16,13 +16,14 @@ from .kit import DIM, FAINT, TEXT, damp
 from .sheet import Sheet, eyebrow
 from .widgets import ROW_H, Button, Form, Slider, Switch
 
+GRAPHICS = ("auto", "low", "medium", "high")
 PARTICLE_LABELS = {0.25: "Low", 0.5: "Medium", 0.75: "High"}
 
 
 # ---------------------------------------------------------------------------- settings
 class SettingsSheet(Sheet):
     role = "settings"
-    W, H = 1280.0, 860.0
+    W, H = 1280.0, 890.0
 
     def __init__(self, app):
         super().__init__(app)
@@ -46,6 +47,9 @@ class SettingsSheet(Sheet):
         def set_particles(v):
             s["particles"] = max(0.25, v)
 
+        def set_graphics(v):
+            app.set_quality(GRAPHICS[round(v * 3)])
+
         top = 178.0
         self.heads = [(lx, top - 26, "Audio"), (rx, top - 26, "Motion and effects")]
         widgets = [
@@ -65,6 +69,10 @@ class SettingsSheet(Sheet):
             widgets.append(Switch(lx, dy, col, "Fullscreen", s["fullscreen"], app.set_fullscreen, note="F11"))
             dy += step
         widgets.append(Switch(lx, dy, col, "Show FPS", s["show_fps"], setter("show_fps"), note="F3"))
+        if app.engine is not None:
+            now = GRAPHICS.index(s["graphics"]) if s["graphics"] in GRAPHICS else 0
+            widgets.append(Slider(lx, dy + step, col, "3D graphics", now / 3, set_graphics, step=1 / 3,
+                                  fmt=lambda v: GRAPHICS[round(v * 3)].capitalize()))
         ry = top + step * 4 + 70
         self.heads.append((rx, ry - 26, "Data"))
         widgets.append(Button(rx, ry, col, ROW_H, "Reset progress", self.confirm_reset, "danger", "restart", 24))

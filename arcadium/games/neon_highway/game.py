@@ -628,6 +628,7 @@ class NeonHighway(GameScene):
         """The continuous sounds: engine layers crossfaded by speed, wind, tyres and (in the rain) rain."""
         from . import sound
 
+        self.audio.intensity = sp if self.state == "drive" else 0.5       # the faster, the more of the band plays
         loops = self._loop_sounds()
         level = (0.5 + 0.4 * sp) if throttle and self.started else (0.32 + 0.25 * sp)
         if self.state != "drive":
