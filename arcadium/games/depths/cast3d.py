@@ -744,8 +744,7 @@ class Cast:
             _p, mats, tints = by[(surface, id(part))]
             mats.append(m)
             tints.append(tint or (1.0, 1.0, 1.0, 1.0))
-        for (surface, _i), (part, mats, tints) in by.items():
-            r.draw_instanced(part, self.kit.surface(surface), np.array(mats, np.float32), np.array(tints, np.float32))
+        r.draw_groups([(part, self.kit.surface(surface), mats, tints) for (surface, _i), (part, mats, tints) in by.items()])
         self.queue = []
         return len(by)
 

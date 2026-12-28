@@ -112,7 +112,7 @@ class _Taker:
     def __init__(self):
         self.got = []
 
-    def draw_instanced(self, part, _mat, mats, tints=None):
+    def draw_instanced(self, part, _mat, mats, tints=None, still=None):
         self.got.append((id(part), sorted(map(tuple, np.round(np.asarray(mats)[:, :3, 3], 4).tolist())), None if tints is None else np.asarray(tints).shape))
 
 

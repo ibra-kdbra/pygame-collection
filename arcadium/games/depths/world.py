@@ -30,11 +30,12 @@ class Mon:
         self.x, self.y = x, y
         scale = 1.0 + 0.07 * max(0, depth - st["first"]) if not kind.startswith("boss") else 1.0
         self.max_hp = self.hp = max(1, int(round(st["hp"] * scale)))
-        bonus = depth // 4 if not kind.startswith("boss") else 0
+        # what armour stops grows as fast as armour does, or nothing but mages and wraiths would hurt far down
+        bonus = 0 if kind.startswith("boss") else depth // (4 if kind in data.PIERCING else 2)
         self.dmg = (st["dmg"][0] + bonus, st["dmg"][1] + bonus)
         self.awake = False
         self.alive = True
-        self.cd = 0
+        self.cd = 2                      # turns until somebody who aims from afar is ready
         self.uid = uid
         self.disguised = kind == "mimic"
         self.fuse = 0
@@ -180,6 +181,16 @@ class World:
         return MAX_DEPTH + 1 if self.won else max(self.depth, self.max_depth)
 
     @property
+    def bosses(self) -> int:
+        """How many of the two bosses you have felled."""
+        return self.kills_by.get("boss1", 0) + self.kills_by.get("boss2", 0)
+
+    @property
+    def score(self) -> int:
+        """1,000 for every floor and for every boss, 50 for everybody felled, and the gold."""
+        return (self.score_depth + self.bosses) * 1000 + self.kills * 50 + self.gold
+
+    @property
     def light_turns(self) -> int:
         """Turns of lantern oil left (0 once the flame is out)."""
         return int(self.oil / data.OIL_PER_TURN + 0.999) if self.oil > 0 else 0
@@ -208,6 +219,8 @@ class World:
             self.floor, self.mons, self.mon_at = saved["floor"], saved["mons"], saved["mon_at"]
             self.items, self.explored = saved["items"], saved["explored"]
             self.px, self.py = self.floor.exit if up else self.floor.start
+            for m in self.mons:
+                m.cd = max(m.cd, 2)
         else:
             self._make_floor()
         self._dm = None
@@ -614,7 +627,13 @@ class World:
         for m in self.mons:
             if m.alive and not m.awake and not m.disguised and \
                     (m.x - self.px) ** 2 + (m.y - self.py) ** 2 <= radius * radius:
-                m.awake = True
+                self._wake(m)
+
+    @staticmethod
+    def _wake(m: Mon) -> None:
+        """Nobody aims in the turn they wake."""
+        if not m.awake:
+            m.awake, m.cd = True, max(m.cd, 2)
 
     def _player_attack(self, m: Mon) -> None:
         lo, hi = self.atk_range
@@ -624,7 +643,7 @@ class World:
             dmg = int(dmg * 1.6) + 1
         if not m.awake:
             dmg += 2   # sneak attack on a sleeper
-        m.awake = True
+        self._wake(m)
         m.alert = 10
         self.events.append(("bump", "player", m.x, m.y))
         self._damage_mon(m, dmg, "crit" if crit else "hit")
@@ -643,7 +662,7 @@ class World:
         if m.hp <= 0:
             self._kill(m)
         else:
-            m.awake = True
+            self._wake(m)
             if m.kind == "boss1" and m.phase == 0 and m.hp < m.max_hp * 0.5:
                 m.phase = 1
                 self.say("The Warden roars and calls the hollow to its side!", C_BAD)
@@ -664,13 +683,17 @@ class World:
                 self.events.append(("summon", x, y))
                 made += 1
 
+    def _count(self, m: Mon) -> None:
+        """One more. A priest calls imps without end, so they are worth nothing: sparing it must not beat going on."""
+        self.kills_by[m.kind] = self.kills_by.get(m.kind, 0) + 1
+        self.kills += m.kind != "imp"
+
     def _kill(self, m: Mon) -> None:
         if not m.alive:
             return
         m.alive = False
         self.mon_at.pop((m.x, m.y), None)
-        self.kills += 1
-        self.kills_by[m.kind] = self.kills_by.get(m.kind, 0) + 1
+        self._count(m)
         self.events.append(("death", m))
         self.say(f"The {data.the(m.kind)} dies.", C_INFO)
         if m.kind in ("bloat",):
@@ -768,8 +791,10 @@ class World:
         self.refresh_vision()
         if skip_monsters:
             return
+        lit = self.light_radius()
         self._monsters_act()
-        self.refresh_vision()
+        if self.light_radius() != lit:          # (somebody has drunk of the oil: nothing else changes what is seen)
+            self.refresh_vision()
 
     def _dist_map(self) -> dict:
         if self._dm is None:
@@ -793,6 +818,9 @@ class World:
         return d2 <= sight * sight and dungeon.line_clear(self.floor, m.x, m.y, self.px, self.py)
 
     def _act(self, m: Mon, d2: float) -> None:
+        # Nobody aims at you from out of the dark: they have to come into your light (as it was when you took your turn), and only
+        # aim a turn after that.
+        m.cd = max(m.cd - 1, 0 if (m.x, m.y) in self.visible else 2)
         cheb = max(abs(m.x - self.px), abs(m.y - self.py))
         if m.disguised:
             if cheb <= 1 and self.rng.random() < 0.55:
@@ -804,6 +832,7 @@ class World:
             if sees and d2 <= 36 and self.rng.random() < (0.85 if d2 <= 9 else 0.3):
                 m.awake = True
                 m.alert = 10
+                m.cd = max(m.cd, 1)             # (nor does anybody aim in the turn they wake)
                 self.events.append(("alert", m))
             else:
                 return
@@ -845,11 +874,11 @@ class World:
             return True
         return False
 
-    def _step_away(self, m: Mon) -> bool:
+    def _step_away(self, m: Mon, within=None) -> bool:
         best, bd = None, (m.x - self.px) ** 2 + (m.y - self.py) ** 2
         for dx, dy in DIRS8:
             x, y = m.x + dx, m.y + dy
-            if not self._can_enter(x, y):
+            if not self._can_enter(x, y) or within is not None and (x, y) not in within:
                 continue
             if dx and dy and not self.floor.walkable(m.x + dx, m.y) and not self.floor.walkable(m.x, m.y + dy):
                 continue
@@ -920,7 +949,7 @@ class World:
             if cheb <= 2:
                 m.alive = False
                 self.mon_at.pop((m.x, m.y), None)
-                self.kills += 1
+                self._count(m)
                 self.events.append(("death", m))
                 self._explode(m)
                 return
@@ -935,32 +964,30 @@ class World:
             self._step_toward(m)
 
     def _ai_caster(self, m: Mon, cheb: int, sees: bool) -> None:
-        if m.cd > 0:
-            m.cd -= 1
+        lit = (m.x, m.y) in self.visible
         if sees and cheb <= 7 and m.cd == 0:
             m.cd = 4
             dmg = self.rng.randint(*m.dmg)
             self.events.append(("bolt", m.x, m.y, self.px, self.py, (150, 160, 255)))
             taken = self._hurt_player(dmg, data.some(m.kind), armour=False)
             self.say(f"The Glim Mage's bolt hits you for {taken}.", C_BAD)
-        elif cheb <= 2:
-            if not self._step_away(m) and cheb <= 1:
+        elif lit and cheb <= 2:
+            if not self._step_away(m, self.visible) and cheb <= 1:      # (no further than your light reaches, or they would never aim)
                 self._monster_hit(m)
-        elif cheb > 5:
+        elif cheb > 5 or not lit:
             self._step_toward(m)
 
     def _ai_summoner(self, m: Mon, cheb: int, sees: bool) -> None:
-        if m.cd > 0:
-            m.cd -= 1
         imps = sum(1 for o in self.mons if o.alive and o.kind == "imp")
+        lit = (m.x, m.y) in self.visible
         if sees and m.cd == 0 and imps < 4:
             m.cd = 5
             self.say("The Hollow Priest chants. Imps appear!", C_BAD)
             self._summon_around(m, "imp", 2)
-        elif cheb <= 2:
-            if not self._step_away(m) and cheb <= 1:
+        elif lit and cheb <= 2:
+            if not self._step_away(m, self.visible) and cheb <= 1:      # (no further than your light reaches, or they would never aim)
                 self._monster_hit(m)
-        elif cheb > 6:
+        elif cheb > 6 or not lit:
             self._step_toward(m)
 
     def _ai_wraith(self, m: Mon, cheb: int, sees: bool) -> None:
@@ -979,8 +1006,6 @@ class World:
                 return
 
     def _ai_boss1(self, m: Mon, cheb: int, sees: bool) -> None:
-        if m.cd > 0:
-            m.cd -= 1
         if m.wind:
             # the telegraphed charge: barrel along the chosen line
             m.wind = False
@@ -1019,8 +1044,6 @@ class World:
 
     def _ai_boss2(self, m: Mon, cheb: int, sees: bool) -> None:
         m.flip += 1
-        if m.cd > 0:
-            m.cd -= 1
         if m.flip % 9 == 0:
             self.oil = max(0.0, self.oil - 12)
             self.say("The Lantern Eater swallows your light!", C_BAD)

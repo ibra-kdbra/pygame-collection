@@ -1,8 +1,9 @@
 # Ember Depths remake
 
-**Phases 1 (Direction), [2 (Rebuild)](#phase-2-rebuild) and [3 (Feel)](#phase-3-feel) are approved,
-and [phase 4 (Interface)](#phase-4-interface) is ready for review.** This is the eleventh remake on
-the Arcadium engine. The ten before it:
+**Phases 1 (Direction), [2 (Rebuild)](#phase-2-rebuild), [3 (Feel)](#phase-3-feel) and
+[4 (Interface)](#phase-4-interface) are approved, and [phase 5 (Playtest)](#phase-5-playtest),
+the last one, is ready for review.** This is the eleventh remake on the Arcadium engine. The ten
+before it:
 [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
 [Lantern Maze](lantern-maze.md), [Marble Garden](marble-garden.md),
@@ -481,7 +482,7 @@ For example:
 | Creature | What it says |
 |---|---|
 | Moss Brute | Rears back before every blow. Step away, and it hits nothing. |
-| Glim Mage | Its bolts go through armour. Break its sight round a corner, then close in. |
+| Glim Mage | Its bolts go through armour, but it has to stand in your light to aim. Go straight for it. |
 | Powder Keg | Hisses, and bursts a turn later. Step away, or let it burst among others. |
 
 Nine things are said when they matter:
@@ -583,3 +584,139 @@ pictures above.
 
 - **Playtest:** how hard the ten floors are, whether the oil lasts, and the frame cost in the
   Sunken Halls.
+
+## Phase 5: Playtest
+
+![How many of a hundred runs get out alive before and after, by how good the player is: before, 12, 35, 45, 44 and 44 from beginner to expert, now 8, 30, 58, 63 and 72. What one blow of a Moss Brute takes from an average player on floors 3 to 10: before, it fell from 4.1 to 2.4, now it stays near 5. Below, a Glim Mage at the edge of the light, a priest with three imps, and the panel at the end with 1,000 points for a boss](media/ember-depths-playtest.jpg)
+
+### How it was measured
+
+`tools/ember_depths_playtest.py` lets made-up players go down by the game's own rules, without its
+picture and sound, on every core, in about six minutes. Both versions were measured with the same
+players, 100 runs each. The full tables are in
+[ember-depths-playtest.md](ember-depths-playtest.md).
+
+The players know what you would know and no more: the tiles they have seen, whoever is in the
+light, and what a potion looks like until they have tried it. They differ in how careful they are:
+
+| Player | Turns in a fight without a thought | Takes in a warning | Does something about it below | Thinks of the pack then | Tries unknown potions while well |
+|---|---|---|---|---|---|
+| Expert | 2 of 100 | 97 of 100 | 40% health | 95 of 100 | 95 of 100 |
+| Average | 11 of 100 | 60 of 100 | 33% health | 50 of 100 | 45 of 100 |
+| Beginner | 18 of 100 | 35 of 100 | 25% health | 30 of 100 | 30 of 100 |
+
+How good a real player is on this scale is an assumption, so the tables also go through the whole
+range from beginner to expert. What counts is one version against the other.
+
+### What it found, and what changed
+
+Everything here changed in both windows.
+
+1. **Getting better did not help.** Of 100 runs, 45 got out alive for a player half way between
+   beginner and expert, and 44 for the expert. What killed them could not be played against: the
+   Glim Mage's bolts ended 27 to 44 of 100 lost runs, armour does not stop them, and three of ten
+   came from somebody out in the dark whom you could not see.
+   - **Change:** whoever aims from afar has to stand in your light, and needs a turn after coming
+     into it, or after waking. That goes for mages, priests and both bosses. Mages and priests come to you
+     now instead of waiting in the dark, and do not back away further than your light reaches.
+   - **Result:** 58 of 100 get out half way up the scale, and 72 for the expert. No bolt comes out
+     of the dark, and mages end 4 to 17 of 100 lost runs. Of the health that creatures take, 3 to 4% goes to
+     somebody you had not seen, instead of 16 to 22%.
+2. **Armour outgrew the blows.** A Moss Brute took 4.1 health from an average player on floor 3,
+   and 2.4 on floor 10. From floor 5 on, most others took a single point. Only what goes through armour
+   still hurt.
+   - **Change:** blows that armour can stop now grow by one every two floors instead of four.
+   - **Result:** a brute takes about 5 all the way down, and a mimic deep down about 3 instead of 1.3.
+3. **The best way to score was not to go on.** A priest calls imps without end, and each was worth
+   50 points. An expert who let the priest live scored 26,400 instead of 24,500, and more than 40%
+   of it came from imps.
+   - **Change:** imps are worth nothing. The game says so when you first meet one.
+   - **Result:** letting the priest live brings 18,600 instead of 19,300.
+4. **Felling a boss was not worth it.** Whoever walked past both got out more often, 59 instead of
+   44 of 100 for the expert, with about the same score.
+   - **Change:** a boss is worth 1,000 points, as much as a floor. The panel at the end and the
+     results say so.
+   - **Result:** walking past them is still the safer way, and now costs points: an expert gets
+     out in 86 instead of 72 of 100 runs, and scores 17,800 instead of 19,300. That is a choice
+     we like.
+5. **Some of the advice was wrong.** The tips for mages, imps and the Lantern Eater, and the
+   description of the Powder Keg, now say what helps.
+
+### What got harder
+
+Beginners get out in 8 of 100 runs instead of 12, because blows no longer fade. They still reach
+floor 7 in the middle, instead of 8, and nearly nine of ten see the first boss. If it feels too hard, the
+line with `bonus` in `world.py` is the place to change it.
+
+### As it should be
+
+- **The oil lasts, but only just.** Seeing all of an empty floor takes 250 to 295 turns, and its
+  flasks burn for 256 to 371. Fights and rests take from what is left, and the dark ends 12 to 17
+  of 100 runs.
+- **Hurrying down does not pay.** An expert who takes the stairs as soon as they are found gets
+  out in 47 instead of 72 of 100 runs.
+- **Resting costs light.** An expert who always rests until well gets out in 58, and one who never
+  rests in 67.
+- **Unknown potions are worth trying.** An expert who never does gets out in 32 of 100 runs. A
+  beginner who tries every one gets out in 30 instead of 8.
+- **The Warden** is felled in 98, 87 and 64 of 100 runs, by expert, average player and beginner.
+- **Trophies.** The first comes after about 300 turns, whoever plays. Out of the dark is the hard one.
+- **The daily challenge.** Days differ by 0.6 floors, and players on the same day by 1.3: how you
+  play counts for more than the day.
+
+### How far players get
+
+The run in the middle, before and after:
+
+| | Expert | Average | Beginner |
+|---|---|---|---|
+| Runs that get out alive | 44% → 72% | 34% → 46% | 12% → 8% |
+| Runs that reach floor 10 | 78% → 95% | 60% → 70% | 28% → 24% |
+| Deepest floor | 10 → 10 | 10 → 10 | 8 → 7 |
+| Score | 24,000 → 19,300 | 19,000 → 17,800 | 13,100 → 10,700 |
+
+- **Best scores you have stay,** also those that imps helped with and that are harder to reach now.
+- **Not modelled:** getting tired, and learning from one run to the next.
+
+### Found in review
+
+An independent review of the code found these, all fixed:
+
+- mages, priests and bosses that were already awake could still aim the moment you saw them;
+- the turns were missing from the results after felling a boss. That is on purpose now: there is
+  room for four lines, and the boss's points matter more;
+- in the measurements, the players knew who stood on tiles they could not see, and missed what
+  happened while they had to wait. Both versions were measured again.
+
+Our own tests found one more: in a light of less than three tiles, mages stepped back and forth at
+its edge and never aimed.
+
+### Frame cost
+
+What does not change from one frame to the next is now worked out once (`still` and `draw_groups`
+in the renderer). The pictures are the same. Milliseconds of a frame on the development
+machine's processor, before and after:
+
+| Realm | In the middle | 95 of 100 frames are below |
+|---|---|---|
+| The Sunken Halls | 12.5 → 10.1 | 18 → 13.3 |
+| The Hollow | 9.4 → 7.4 | |
+| The Ember Deep | 8.7 → 6.8 | |
+| The Undercroft | 7.6 → 6.3 | |
+
+A turn takes 1.1 ms at the most, and there are as many draws as before, 132 at most. The
+development machine has no GPU, so 60 fps still has to be confirmed on real hardware.
+
+New tests are in `tests/test_ember_depths_playtest.py`.
+
+### Status against the Rebuild criteria
+
+| Criterion | Status |
+|---|---|
+| Playable, with every device | Done; covered by tests, and played through by the made-up players. A real gamepad and a real touch screen have not been tried |
+| Matches the target | Done |
+| Same game | Done, with measured changes in both windows: the list above |
+| Keeps its secrets | Done; covered by tests |
+| Clear at a glance | Done; measured in the [Rebuild phase](#phase-2-rebuild) |
+| No stalls | Done here. To be confirmed on a real GPU |
+| 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D51 to D55 |
