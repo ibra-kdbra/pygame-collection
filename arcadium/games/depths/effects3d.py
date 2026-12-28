@@ -21,8 +21,9 @@ from .stone3d import TILE
 F32 = np.float32
 FIRE, SPARK, VIOLET, MEND, GOLD = (255, 128, 44), (255, 214, 150), (156, 120, 255), (110, 255, 150), (255, 200, 90)
 BLOOD = (255, 84, 70)
+WATER, STONE, SOOT = (190, 224, 228), (196, 180, 156), (150, 118, 104)
+STEEL, GLASS = (206, 220, 255), (110, 214, 255)
 DYING, BOSS_DYING = 0.5, 1.5               # seconds it takes to be gone
-FLIGHT = 1.6                               # how much faster a shot is than the time the game gives it
 MOST_LIGHTS = 14
 
 
@@ -144,6 +145,63 @@ class Effects:
         self.burst(x, y, colour, 14, (1.0, 3.6), up=1.0, life=(0.15, 0.4), bright=(2.0, 6.0))
         self.light(x, y, colour, 40.0, 2.8, 0.25)
 
+    # ------------------------------------------------------------------ underfoot, and what comes down on the floor
+    def ripple(self, x, y, tiles: float, seconds: float = 0.7, k: float = 0.22) -> None:
+        self.ring(x, y, WATER, tiles, seconds, 0.02, k)
+
+    def splash(self, x, y, n: int, fast: float) -> None:
+        self.burst(x, y, WATER, n, (0.3 * fast, fast), up=0.06, life=(0.18, 0.42), bright=(0.15, 0.6), size=(0.014, 0.028))
+
+    def step(self, x, y, realm: str) -> None:
+        """A boot comes down: a ring in the water, a little dust, or cinders."""
+        if realm == "sunken":
+            self.ripple(x, y, 0.55)
+            self.splash(x, y, 6, 1.5)
+        elif realm == "ember":
+            self.burst(x, y, FIRE, 3, (0.3, 1.1), up=0.05, life=(0.2, 0.5), bright=(0.8, 2.4), size=(0.012, 0.022))
+        else:
+            self.puff(x, y, 1, 0.75 if realm == "undercroft" else 0.4, 0.08, 0.12, (0.14, 0.26), (0.35, 0.7))
+
+    def tread(self, x, y, realm: str) -> None:
+        """Somebody heavy does."""
+        if realm == "sunken":
+            self.ripple(x, y, 1.2, 0.9, 0.35)
+            self.splash(x, y, 12, 2.6)
+            return
+        self.puff(x, y, 3, 0.7 if realm == "undercroft" else 0.45, 0.12, 0.35, (0.22, 0.45), (0.5, 1.0))
+        self.burst(x, y, FIRE if realm == "ember" else STONE, 6, (0.6, 2.0), up=0.05, life=(0.2, 0.45), bright=(0.8, 2.4) if realm == "ember" else (0.1, 0.35))
+
+    def slam(self, x, y, realm: str) -> None:
+        """A blow that somebody drew back for comes down, on you or on the stones where you were."""
+        self.ring(x, y, WATER if realm == "sunken" else STONE, 1.1, 0.35, 0.06, 0.8)
+        self.burst(x, y, WATER if realm == "sunken" else STONE, 22, (1.0, 4.2), up=0.1, life=(0.25, 0.6), bright=(0.15, 0.7), size=(0.02, 0.045))
+        self.puff(x, y, 4, 0.7, 0.15, 0.4, (0.25, 0.5), (0.5, 1.0))
+        for _ in range(3):
+            self.burst(x, y, SPARK, 4, (1.0, 3.4), up=0.1, life=(0.12, 0.3), bright=(2.0, 5.0))
+
+    def trail(self, x0, y0, x1, y1, seconds: float, realm: str) -> None:
+        """Somebody has run from there to here."""
+        n = max(1, round(2 * max(abs(x1 - x0), abs(y1 - y0))))
+        for k in range(n):
+            x, y = x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n
+            self.then(seconds * k / n, lambda x=x, y=y: (self.tread(x, y, realm), self.burst(x, y, SPARK, 5, (0.6, 2.6), up=0.08, life=(0.15, 0.4), bright=(1.5, 5.0))))
+
+    # ------------------------------------------------------------------ and what a place does by itself (``life3d``)
+    def drop(self, x, y) -> None:
+        self.ripple(x, y, 0.45, 0.9, 0.28)
+        self.splash(x, y, 4, 0.9)
+
+    def grit(self, x, y) -> None:
+        self.burst(x, y, STONE, 12, (0.02, 0.25), up=2.3, life=(0.55, 0.9), bright=(0.10, 0.30), size=(0.012, 0.03))
+        self.puff(x, y, 2, 0.6, 1.9, 0.12, (0.2, 0.4), (0.8, 1.4))
+
+    def sparks(self, x, y) -> None:
+        self.rise(x, y, FIRE, 6, 0.3, (0.0, 0.1), (0.6, 1.5), (0.7, 1.5), (0.8, 2.4))
+
+    def flare(self, x, y) -> None:
+        self.rise(x, y, FIRE, 26, 0.10, (0.0, 0.15), (1.0, 2.8), (0.25, 0.6), (1.5, 4.5))
+        self.light(x, y, FIRE, 9.0, 2.0, 0.6, 0.4)
+
     def pickup(self, x, y, kind: str) -> None:
         self.rise(x, y, {"oil": FIRE}.get(kind, GOLD), 14, 0.3, (0.1, 0.6), (0.9, 2.2), (0.3, 0.7))
         if kind == "oil":
@@ -264,6 +322,17 @@ def shot(x0, y0, x1, y1, colour, u: float) -> tuple:
     at = np.array([x, 1.0, z]) - d[None] / far * back[:, None] * tail
     tint = np.concatenate([np.tile(art3d.lin(colour), (26, 1)) * (0.4 + 4.0 * (1 - back[:, None]) ** 2), np.ones((26, 1))], axis=1)
     return PointLight((x, 1.0, z), colour, 30.0, 4.0, soft=0.5, haze=0.10), _balls(at, 0.17 * (1 - back) ** 0.8 + 0.01), tint.astype(F32)
+
+
+def swoosh(points, fresh, colour, k: float) -> tuple:
+    """The air a blade has cut (``cast3d.Hero.sweep``, in the world): (matrices, tints) of the streaks it is drawn with."""
+    a, b = points[:, :-1].reshape(-1, 3), points[:, 1:].reshape(-1, 3)
+    rows, n = points.shape[0], points.shape[1] - 1
+    wide = float(np.linalg.norm(points[-1, -1] - points[0, -1])) / max(1, rows - 1)
+    far = np.linalg.norm(b - a, axis=1)
+    light = np.outer(np.linspace(0.35, 1.0, rows), np.asarray(fresh)[1:] ** 2).reshape(-1)
+    tint = np.concatenate([art3d.lin(colour)[None] * (k * light)[:, None], np.ones((rows * n, 1))], axis=1)
+    return fx3d.streak_matrices((a + b) / 2, b - a, far + 1e-4, np.full(len(a), wide), (0, 0, 0)), tint.astype(F32)
 
 
 def _balls(at, size) -> np.ndarray:

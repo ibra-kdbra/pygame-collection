@@ -14,13 +14,14 @@ import pygame
 
 from ...config import HEIGHT, WIDTH
 from ...core.input import PAD_A, PAD_B, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, PAD_X, PAD_Y
-from ...core.tween import clamp, damp
+from ...core.tween import approach, clamp, damp
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_paragraph, draw_text, draw_vtext, measure, wrap
 from ...ui import hud
 from ..base import GameScene
-from . import art, data, dungeon
+from . import art, data, dungeon, sound
 from .art import LEVELS, T
+from .beats import SWALLOW, beats, flight
 from .world import C_INFO, DIRS8, World
 
 ACCENT = theme.AMBER
@@ -48,6 +49,15 @@ MINI = pygame.Rect(WIDTH - MARGIN - dungeon.W * 3, 132, dungeon.W * 3, dungeon.H
 LOG_LINES = 5
 LOG_RECT = pygame.Rect(MARGIN, HEIGHT - MARGIN - LOG_LINES * 22 - 14, 560, LOG_LINES * 22 + 14)
 INV_PANEL = pygame.Rect((WIDTH - 700) // 2, 110, 700, 470)
+
+# how the gamepad shakes: the slow motor, the fast one, for how many milliseconds, and how much it matters
+RUMBLE = {
+    "bump": (0.2, 0.08, 60, 1), "hit": (0.16, 0.3, 70, 2), "crit": (0.45, 0.6, 130, 4), "hurt": (0.5, 0.3, 140, 5), "sick": (0.12, 0.0, 60, 1), "bite": (0.5, 0.0, 160, 3), "heart": (0.18, 0.0, 60, 1),
+    "find": (0.0, 0.2, 50, 1), "oil": (0.1, 0.24, 160, 2), "chest": (0.14, 0.3, 160, 2), "tread": (0.34, 0.0, 90, 2), "sign": (0.3, 0.12, 220, 3), "charge": (0.5, 0.2, 260, 4), "blast": (0.9, 0.7, 320, 6),
+    "fire": (0.5, 0.6, 360, 5), "spell": (0.16, 0.34, 220, 3), "drain": (0.4, 0.16, 300, 4), "stairs": (0.24, 0.06, 220, 3), "boss": (0.8, 0.6, 700, 7), "dead": (0.9, 0.5, 600, 8), "won": (0.2, 0.4, 600, 8),
+}
+RUSH = 20.0                 # tiles a second somebody charges at
+NEAR, HEARD = 6.0, 9.0      # tiles: from where on a sound is a good deal quieter, and how far to one side is all the way over there
 
 
 class LanternDepths(GameScene):
@@ -99,12 +109,14 @@ class LanternDepths(GameScene):
         self.hint_turns = 0
         self.last_heartbeat = -9
         self.dead_timer = 0.0
-        a = self.app.audio
-        a.warm("hit", "hurt", "step", "coin", "pickup")
-        a.define("dl_crit", wave="square", freq=420, freq_end=90, duration=0.16, volume=0.3, noise_mix=0.4)
-        a.define("dl_miss", wave="noise", freq=1800, freq_end=900, duration=0.08, volume=0.12, lowpass=0.4)
-        a.define("dl_drink", wave="sine", freq=300, freq_end=700, duration=0.25, volume=0.25, vibrato=1.5)
+        self.beats: list = []            # what this turn has brought and is not to be seen yet: [seconds, event, what brought it]
+        self.hp_seen = w.hp              # your health before whatever is still on its way
+        self.doomed: list = []           # who is dead by the rules and still standing: the blow has not landed yet
+        self._news: list = []            # what there is to read after each turn that is not over yet: [seconds, all of it]
+        self._known = self._now()        # and before them
+        self._pulse = False              # is your heart to be heard, once the blow has landed?
         w.events.clear()
+        self._make_sounds()
         self.view = None                 # the engine window's 3D scene (view3d)
         host = getattr(app, "engine", None)
         if host is None:
@@ -143,6 +155,15 @@ class LanternDepths(GameScene):
         w = self.w
         return w.score_depth * 1000 + w.gold + w.kills * 50
 
+    def _now(self) -> tuple:
+        """What there is to read: what was said last, the score, and how many are down."""
+        return [tuple(line) for line in self.w.log[-LOG_LINES:]], self._score_now(), self.w.kills
+
+    @property
+    def told(self) -> tuple:
+        """The same as far as you have seen: nobody reads of a blow before it lands."""
+        return self._known if self._news else self._now()
+
     # ------------------------------------------------------------------ geometry helpers
     def _w2s(self, tx: float, ty: float):
         return tx * T - self.cam[0], ty * T - self.cam[1]
@@ -161,6 +182,8 @@ class LanternDepths(GameScene):
                 self.play_time = 0.0
             return
         self._tween(dt)
+        self._beat(dt)
+        self._sounds(dt)
         self.hurt_flash = max(0.0, self.hurt_flash - dt * 2.2)
         if self.floor_banner:
             self.floor_banner[1] -= dt
@@ -405,8 +428,10 @@ class LanternDepths(GameScene):
             res = w.player_move(dx, dy)
             if res == "blocked":
                 # a nudge toward the wall and a soft sound say "no"; the log stays free of repeated messages
-                self.audio.play("error", 0.25, cooldown=0.12)
+                self.hear("ed_bump", 0.45, self._vary(), cooldown=0.2)
+                self.feel("bump")
                 self.pbump = (dx, dy, 0.18)
+                self._tell("bump", way=(dx, dy))
                 self.path = []
                 return res
             self.lock = 0.2 if res in ("attacked", "warned") else 0.11
@@ -495,7 +520,7 @@ class LanternDepths(GameScene):
     def _drop(self, i: int) -> None:
         w = self.w
         if w.drop_item(i):
-            self.audio.play("back", 0.5)
+            self.hear("ed_drop", 0.8)
             self.inv_sel = max(0, min(self.inv_sel, len(w.inv) - 1))
 
     # ------------------------------------------------------------------ events -> feel
@@ -509,192 +534,447 @@ class LanternDepths(GameScene):
         self.particles.emit(tx * T + T / 2, ty * T + T / 2, n, color, speed=speed, life=life, size=size, drag=3.0)
 
     def _events(self, prev) -> None:
+        """What a turn has brought: trophies at once, and everything there is to see and hear at its own moment (``beats``)."""
         w = self.w
-        audio = self.audio
-        ev = w.events
-        for e in ev:
-            k = e[0]
-            if k == "step":
-                audio.play("step", 0.3, pitch=0.9 + random.random() * 0.2, cooldown=0.05)
-            elif k == "bump":
-                who, tx, ty = e[1], e[2], e[3]
-                if who == "player":
-                    self.pbump = (tx - w.px, ty - w.py, 0.18)
-                else:
-                    who.bump = 0.2
-                    who.bx, who.by = tx - who.x, ty - who.y
-            elif k == "hit":
-                _, x, y, dmg, how, kind = e
-                col = theme.AMBER if how == "crit" else ((255, 150, 90) if how == "fire" else theme.WHITE)
-                self._pop(x, y, f"{dmg}{'!' if how == 'crit' else ''}", col, 28 if how == "crit" else 21, 1.0, 40)
-                self._tile_flash(x, y, col if how != "hit" else (255, 255, 255))
-                mcol = data.MONSTERS[kind]["color"]
-                self._burst(x, y, mcol, 8 if how == "crit" else 5)
-                self._tell("hit", at=(x, y), foe=kind, how=how)
-                if how == "crit":
-                    self.shake.add(0.2)
-                if how == "crit":
-                    self.hitstop(0.05)
-                    audio.play("dl_crit", 0.8)
-                else:
-                    audio.play("hit", 0.6, pitch=0.9 + random.random() * 0.25)
-            elif k == "hurt":
-                _, x, y, amt = e
-                self._pop(x, y, f"-{amt}", (255, 110, 110), 26, 1.0, 40)
-                self._tile_flash(x, y, theme.RED, 0.28)
-                self.hurt_flash = 1.0
-                self.shake.add(0.2)
-                self.flash.trigger(theme.RED, 0.07)
-                self._tell("hurt")
-                audio.play("hurt", 0.7, cooldown=0.1)
-            elif k == "death":
-                m = e[1]
-                if m.kind == "boss1":
-                    self.unlock("warden_felled")
-                self._tell("death", who=m)
-                self._burst(m.x, m.y, data.MONSTERS[m.kind]["color"], 12 if m.kind.startswith("boss") else 7,
-                            speed=(60, 220))
-                audio.play("pop", 0.5, pitch=0.8)
-                if m.kind.startswith("boss"):
-                    self.shake.add(0.8)
-                    self.hitstop(0.14)
-                    self.flash.trigger(theme.AMBER, 0.3)
-            elif k == "bolt":
-                _, x0, y0, x1, y1, col = e
-                self.bolts.append([x0, y0, x1, y1, col, 0.22, 0.22])
-                self._tell("bolt", line=(x0, y0, x1, y1, col))
-                audio.play("laser", 0.4, cooldown=0.1)
-            elif k == "explode":
-                _, x, y = e
-                self._burst(x, y, (255, 150, 70), 16, speed=(80, 280), life=(0.3, 0.7), size=(3, 6))
-                self._tell("explode", at=(x, y))
-                self.particles.emit(x * T + T / 2, y * T + T / 2, 1, (255, 200, 120), speed=(0, 0), life=(0.35, 0.35),
-                                    size=(T * 1.6, T * 1.6), end_size=0.15, kind="ring", drag=0)
-                self.shake.add(0.35)
-                self.flash.trigger((255, 170, 80), 0.2)
-                audio.play("boom", 0.8)
-            elif k == "pickup":
-                _, x, y, kind, n = e
-                if kind == "gold":
-                    self._pop(x, y, f"+{n}", theme.AMBER, 18)
-                    audio.play("coin", 0.6)
-                else:
-                    audio.play("pickup", 0.6)
-                self._burst(x, y, theme.AMBER, 6, speed=(30, 100))
-                self._tell("pickup", at=(x, y), what=kind)
-            elif k == "descend":
-                if e[1] >= 2:
-                    self.unlock("going_down")
-                if e[1] >= 5:
-                    self.unlock("halfway")
-                self.floor_banner = [f"Floor {e[1]}", 2.2, 2.2]
-                self.floor_sub = ("Back up. Rest here, then try again." if e[2] else "")
-                self.notice = None
-                self.tile_flashes.clear()
-                self.cam_snap = True
-                self.pops.clear()
-                self.bolts.clear()
-                self.particles.clear()
-                self.path = []
-                self.prx, self.pry = float(w.px), float(w.py)
-                self.mini.fill((0, 0, 0, 0))
-                self.mini_done = bytearray(dungeon.W * dungeon.H)
-                self.refresh_mini()
-                self._tell("floor")
-                if e[1] > 1:
-                    self.flash.trigger((255, 220, 150), 0.2)
-                    audio.play("open", 0.7)
-            elif k == "drink":
-                audio.play("dl_drink", 0.7)
-                self._burst(w.px, w.py, (180, 220, 255), 12)
-                self._tell("drink", potion=e[1] if len(e) > 1 else None)
-            elif k == "heal":
-                _, x, y, n = e
-                self._pop(x, y, f"+{n}", theme.GREEN, 20)
-                self.particles.emit(x * T + T / 2, y * T + T / 2, 10, theme.GREEN, speed=(20, 80), angle=(240, 300),
-                                    life=(0.5, 0.9), size=(2, 4), drag=1.5)
-                self._tell("heal")
-                audio.play("powerup", 0.5)
-            elif k == "teleport":
-                self.flash.trigger((150, 130, 255), 0.3)
-                self._tell("teleport", left=prev)
-                self.cam_snap = True
-                self.prx, self.pry = float(w.px), float(w.py)
-                self.path = []
-                audio.play("whoosh", 0.7)
-            elif k == "mapped":
-                self.flash.trigger((120, 220, 180), 0.15)
-                self._tell("mapped", at=(w.px, w.py))
-                audio.play("bell", 0.5)
-            elif k == "fire":
-                _, x, y = e
-                self.particles.emit(x * T + T / 2, y * T + T / 2, 1, (255, 150, 70), speed=(0, 0), life=(0.4, 0.4),
-                                    size=(T * 5, T * 5), end_size=0.1, kind="ring", drag=0)
-                self._burst(x, y, (255, 140, 60), 18, speed=(80, 300), life=(0.3, 0.7))
-                self._tell("fire", at=(x, y))
-                self.shake.add(0.25)
-                audio.play("explode", 0.7)
-            elif k == "reveal":
-                self.unlock("too_good")
-                self._tell("reveal", at=(e[1], e[2]))
-                self._pop(e[1], e[2], "Mimic!", theme.RED, 22, 1.1)
-                self.shake.add(0.2)
-                audio.play("horn", 0.5, pitch=1.6)
-            elif k == "alert":
-                m = e[1]
-                self._pop(m.x, m.y - 0.4, "!", theme.AMBER, 22, 0.8, 18)
-            elif k == "windup":
-                m = e[1]
-                self._pop(m.x, m.y - 0.4, "!!", theme.RED, 24, 0.9, 18)
-                audio.play("charge", 0.4)
-            elif k == "fuse":
-                audio.play("tick", 0.6, pitch=2)
-            elif k == "summon":
-                self._burst(e[1], e[2], (220, 110, 200), 10)
-                self._tell("summon", at=(e[1], e[2]))
-                audio.play("whoosh", 0.4, pitch=1.4, cooldown=0.1)
-            elif k == "drain":
-                self.flash.trigger((20, 10, 40), 0.25)
-                self._tell("drain")
-                audio.play("heartbeat", 0.6, pitch=0.6)
-            elif k == "poison":
-                self.hurt_flash = max(self.hurt_flash, 0.4)
-                self._tell("sicken")
-            elif k == "dark":
-                # the empty lantern bites: a violet cue so the player can tell it from a monster's blow
-                self._pop(w.px, w.py - 0.7, "The dark", theme.VIOLET, 15, 1.0, 20)
-                self.flash.trigger((40, 20, 70), 0.3)
-                self._tell("dark")
-                audio.play("heartbeat", 0.5, pitch=0.7)
-            elif k == "warn":
-                title = "The Warden waits below" if e[1] == 5 else "The Lantern Eater waits below"
-                self.notice = [title, "Heal up first. Step on the stairs again to go down.", 4.0, 4.0]
-                audio.play("horn", 0.5, pitch=0.7)
-            elif k == "boss_dead":
-                self.flash.trigger(theme.AMBER, 0.35)
-            elif k == "open":
-                audio.play("open", 0.5)
-                self._burst(e[1], e[2], theme.AMBER, 12)
-                self._tell("open", at=(e[1], e[2]))
-            elif k == "equip":
-                audio.play("powerup", 0.4, pitch=1.3)
-            elif k == "dead":
-                self.hitstop(0.1)
-                self.flash.trigger(theme.RED, 0.4)
-                self.shake.add(0.8)
-                audio.play("lose")
-            elif k == "won":
-                self.unlock("out_of_the_dark")
-                self.flash.trigger(theme.AMBER, 0.35)
-                audio.play("win")
-        ev.clear()
-        if w.hp <= w.max_hp * 0.3 and w.alive and self.time - self.last_heartbeat > 1.0:
-            self.last_heartbeat = self.time
-            audio.play("heartbeat", 0.4)
+        told = beats(w.events, w.px, w.py)
+        w.events.clear()
+        for _at, e, _by in told:
+            self._trophies(e)
+            if e[0] == "descend":                    # nothing follows you down the stairs
+                self.beats, self.doomed, self._news = [], [], []
+            elif e[0] == "death":
+                self.doomed.append(e[1])
+            elif e[0] == "hit":
+                e[6].flash = 0.0                     # (and nobody is lit up before it hits)
+        for at, e, by in told:
+            if at <= 0.0:
+                self._moment(e, by, prev)
+            else:
+                self.beats.append([at, e, by])
+        self._feet()
+        if w._low_oil_warned > self._warned:
+            self.hear("ed_out" if w.oil <= 0 else "ed_low", (0.4, 0.75, 0.9)[w._low_oil_warned - 1], after=0.1)
+        self._warned = w._low_oil_warned
+        self._pulse = True
+        late = max([at for at, e, _by in told if e[0] in ("hit", "hurt", "death", "heal")] + [n[0] for n in self._news], default=0.0)
+        if late > 0:
+            self._news.append([late, self._now()])
         if not w.alive and not self.ended:
             self._finish(False)
         elif w.won and not self.ended:
             self._finish(True)
+
+    def _trophies(self, e) -> None:
+        k = e[0]
+        if k == "death" and e[1].kind == "boss1":
+            self.unlock("warden_felled")
+        elif k == "descend":
+            if e[1] >= 2:
+                self.unlock("going_down")
+            if e[1] >= 5:
+                self.unlock("halfway")
+        elif k == "reveal":
+            self.unlock("too_good")
+        elif k == "won":
+            self.unlock("out_of_the_dark")
+
+    def health(self, who=None) -> int:
+        """Somebody's health as far as you have seen: what is still on its way has not hurt anybody yet. Without ``who``, yours."""
+        w = self.w
+        if who is not None:
+            return max(0, min(who.max_hp, who.hp + sum(e[3] for _t, e, _by in self.beats if e[0] == "hit" and e[6] is who)))
+        return min(w.max_hp, self.hp_seen) if self._owed() else w.hp
+
+    def _owed(self) -> bool:
+        return any(e[0] in ("hurt", "heal") for _t, e, _by in self.beats)
+
+    def _beat(self, dt: float) -> None:
+        """Let come what is due."""
+        due = [b for b in self.beats if b[0] <= dt]
+        self.beats = [[b[0] - dt, *b[1:]] for b in self.beats if b[0] > dt]
+        for _t, e, by in sorted(due, key=lambda b: b[0]):
+            self._moment(e, by)
+        w = self.w
+        if not self._owed():
+            self.hp_seen = w.hp
+            if self._pulse and w.alive and w.hp <= w.max_hp * 0.3 and self.time - self.last_heartbeat > 1.0:
+                self.last_heartbeat = self.time
+                self.audio.play("heartbeat", 0.4)
+                self.feel("heart")
+            self._pulse = False
+        for n in self._news:
+            n[0] -= dt
+        while self._news and self._news[0][0] <= 0:
+            self._known = self._news.pop(0)[1]
+        if not self._news:
+            self._known = self._now()
+
+    def _moment(self, e, by=None, prev=None) -> None:
+        """One thing happens, to be seen, heard and felt. ``by`` is what brought it about: a blow, a shot, a blast."""
+        w, k = self.w, e[0]
+        if k == "step":
+            self.hear(sound.STEPS[self.realm], 0.5, self._vary(), cooldown=0.05)
+            worn = sound.WORN[w.armour["tier"]]
+            if worn:
+                self.hear(worn, 0.6, self._vary(), after=0.03)
+            self._tell("step")
+        elif k == "bump":
+            who, tx, ty = e[1], e[2], e[3]
+            if who == "player":
+                swing, _blow, pitch = sound.BLADES[w.weapon["tier"]]
+                self.pbump = (tx - w.px, ty - w.py, 0.18)
+                self.hear(swing, 0.6, pitch * self._vary())
+            elif who.alive:
+                who.bump = 0.2
+                who.bx, who.by = tx - who.x, ty - who.y
+                big = who.kind in ("brute", "boss1", "boss2")
+                self.hear("ed_swing_big" if big else "ed_swing", 0.75 if big else 0.4, self._vary(), at=(who.x, who.y))
+            self._tell("blow", who=who, to=(tx, ty))
+        elif k == "hit":
+            _, x, y, dmg, how, kind, who = e
+            col = theme.AMBER if how == "crit" else ((255, 150, 90) if how == "fire" else theme.WHITE)
+            self._pop(x, y, f"{dmg}{'!' if how == 'crit' else ''}", col, 28 if how == "crit" else 21, 1.0, 40)
+            self._tile_flash(x, y, col if how != "hit" else (255, 255, 255))
+            self._burst(x, y, data.MONSTERS[kind]["color"], 8 if how == "crit" else 5)
+            who.flash = 0.15
+            self._tell("hit", at=(x, y), foe=kind, how=how, who=who, dealt=dmg)
+            if how == "fire":
+                self.hear("ed_sear", 0.7, self._vary(), at=(x, y), cooldown=0.04)
+            else:
+                _swing, blow, pitch = sound.BLADES[w.weapon["tier"]]
+                self.hear(blow, 0.8, pitch * self._vary(), at=(x, y))
+                self.hear(sound.FLESH[kind], 0.9, self._vary(), at=(x, y))
+                self.feel("crit" if how == "crit" else "hit")
+            if how == "crit":
+                self.shake.add(0.2)
+                self.hitstop(0.05)
+                self.hear("ed_crit", 0.9, at=(x, y))
+        elif k == "hurt":
+            self._hurt(e, by)
+        elif k == "death":
+            m = e[1]
+            if m in self.doomed:
+                self.doomed.remove(m)
+            boss = m.kind.startswith("boss")
+            self._tell("death", who=m)
+            self._burst(m.x, m.y, data.MONSTERS[m.kind]["color"], 12 if boss else 7, speed=(60, 220))
+            if boss:
+                self.shake.add(0.8)
+                self.hitstop(0.14)
+                self.flash.trigger(theme.AMBER, 0.3)
+                self.hear("ed_warden_down" if m.kind == "boss1" else "ed_eater_down", 1.0)
+                self.feel("boss")
+            else:
+                self.hear("ed_gone", 0.7, self._vary(), at=(m.x, m.y))
+                self.hear(sound.VOICES[m.kind], 0.45, 0.78, at=(m.x, m.y))
+        elif k == "bolt":
+            _, x0, y0, x1, y1, col = e
+            life = flight(x0, y0, x1, y1)
+            self.bolts.append([x0, y0, x1, y1, col, life, life])
+            self._tell("bolt", line=(x0, y0, x1, y1, col), life=life)
+            self.hear("ed_bolt" if col[2] > 200 else "ed_spit", 0.8, self._vary(), at=(x0, y0))
+        elif k == "explode":
+            _, x, y = e
+            self._burst(x, y, (255, 150, 70), 16, speed=(80, 280), life=(0.3, 0.7), size=(3, 6))
+            self._tell("explode", at=(x, y))
+            self.particles.emit(x * T + T / 2, y * T + T / 2, 1, (255, 200, 120), speed=(0, 0), life=(0.35, 0.35), size=(T * 1.6, T * 1.6), end_size=0.15, kind="ring", drag=0)
+            self.shake.add(0.35)
+            self.flash.trigger((255, 170, 80), 0.2)
+            self.hear("ed_blast", 1.0, self._vary(), at=(x, y))
+            self.feel("blast", 1.0 / (1.0 + math.dist((x, y), (w.px, w.py)) / 6.0))
+        elif k == "pickup":
+            _, x, y, kind, n = e
+            if kind == "gold":
+                self._pop(x, y, f"+{n}", theme.AMBER, 18)
+            self.hear(sound.FINDS[kind], 0.7, self._vary() if kind == "gold" else 1.0)
+            self.feel("oil" if kind == "oil" else "find")
+            self._burst(x, y, theme.AMBER, 6, speed=(30, 100))
+            self._tell("pickup", at=(x, y), what=kind)
+        elif k == "descend":
+            self._descended(e[1], e[2])
+        elif k == "drink":
+            self.hear("ed_drink", 0.8)
+            self.hear(sound.DRINKS[e[1]], 0.8, after=SWALLOW)
+            self._burst(w.px, w.py, (180, 220, 255), 12)
+            self._tell("drink", potion=e[1])
+        elif k == "heal":
+            _, _x, _y, n = e
+            self.hp_seen += n
+            x, y = w.px, w.py
+            self._pop(x, y, f"+{n}", theme.GREEN, 20)
+            self.particles.emit(x * T + T / 2, y * T + T / 2, 10, theme.GREEN, speed=(20, 80), angle=(240, 300), life=(0.5, 0.9), size=(2, 4), drag=1.5)
+            self._tell("heal")
+        elif k == "teleport":
+            self.flash.trigger((150, 130, 255), 0.3)
+            self._tell("teleport", left=prev)
+            self.cam_snap = True
+            self.prx, self.pry = float(w.px), float(w.py)
+            self.path = []
+            self.hear("ed_blink", 0.9)
+            self.feel("spell")
+        elif k == "mapped":
+            self.flash.trigger((120, 220, 180), 0.15)
+            self._tell("mapped", at=(w.px, w.py))
+            self.hear("ed_map", 0.8)
+            self.feel("spell")
+        elif k == "fire":
+            _, x, y = e
+            self.particles.emit(x * T + T / 2, y * T + T / 2, 1, (255, 150, 70), speed=(0, 0), life=(0.4, 0.4), size=(T * 5, T * 5), end_size=0.1, kind="ring", drag=0)
+            self._burst(x, y, (255, 140, 60), 18, speed=(80, 300), life=(0.3, 0.7))
+            self._tell("fire", at=(x, y))
+            self.shake.add(0.25)
+            self.hear("ed_fire", 0.95)
+            self.feel("fire")
+        elif k == "reveal":
+            self._tell("reveal", at=(e[1], e[2]))
+            self._pop(e[1], e[2], "Mimic!", theme.RED, 22, 1.1)
+            self.shake.add(0.2)
+            self.hear("ed_v_mimic", 0.95, at=(e[1], e[2]))
+            self.feel("sign")
+        elif k == "alert":
+            m = e[1]
+            self._pop(m.x, m.y - 0.4, "!", theme.AMBER, 22, 0.8, 18)
+            seen = w.monster_visible(m)
+            self.hear(sound.VOICES[m.kind] if seen else "ed_stir", 0.75, self._vary() if seen else 1.0, at=(m.x, m.y))
+            if m.kind.startswith("boss"):
+                self.feel("sign")
+            self._tell("alert", who=m)
+        elif k == "windup":
+            m = e[1]
+            self._pop(m.x, m.y - 0.4, "!!", theme.RED, 24, 0.9, 18)
+            low = m.kind == "boss1" and m.wind
+            self.hear("ed_horns" if low else "ed_rear", 0.95, at=(m.x, m.y))
+            if m.kind in ("brute", "boss2"):
+                self.hear(sound.VOICES[m.kind], 0.6, 1.12, at=(m.x, m.y))
+            self.feel("sign")
+        elif k == "charge":
+            m = e[1]
+            self.hear("ed_charge", 1.0, at=(m.x, m.y))
+            self.shake.add(0.15)
+            self.feel("charge")
+            self._tell("charge", who=m)
+        elif k == "fuse":
+            self.hear("ed_hiss_on", 0.95, at=(e[1].x, e[1].y))
+            self.feel("sign")
+        elif k == "summon":
+            self._burst(e[1], e[2], (220, 110, 200), 10)
+            self._tell("summon", at=(e[1], e[2]))
+            self.hear("ed_summon", 0.7, at=(e[1], e[2]), cooldown=0.1)
+            caller = by[6].kind if by and by[0] == "hit" and by[6].alive else "summoner"
+            self.hear(sound.VOICES[caller], 0.8, at=(e[1], e[2]), cooldown=0.5)
+        elif k == "drain":
+            self.flash.trigger((20, 10, 40), 0.25)
+            self._tell("drain")
+            self.hear("ed_drain" if by and by[0] == "bump" else "ed_swallow", 0.9)
+            self.feel("drain")
+        elif k == "poison":
+            self.hurt_flash = max(self.hurt_flash, 0.4)
+            self._tell("sicken")
+        elif k == "dark":
+            # the empty lantern bites: a violet cue so the player can tell it from a monster's blow
+            self._pop(w.px, w.py - 0.7, "The dark", theme.VIOLET, 15, 1.0, 20)
+            self.flash.trigger((40, 20, 70), 0.3)
+            self._tell("dark")
+        elif k == "warn":
+            title = "The Warden waits below" if e[1] == 5 else "The Lantern Eater waits below"
+            self.notice = [title, "Heal up first. Step on the stairs again to go down.", 4.0, 4.0]
+            self.hear("ed_warn", 0.8)
+            self.feel("sign")
+        elif k == "boss_dead":
+            self.flash.trigger(theme.AMBER, 0.35)
+        elif k == "open":
+            self.hear("ed_chest", 0.8, at=(e[1], e[2]))
+            self.feel("chest")
+            self._burst(e[1], e[2], theme.AMBER, 12)
+            self._tell("open", at=(e[1], e[2]))
+        elif k == "equip":
+            self.hear(sound.FINDS[e[1]], 0.8)
+            self.feel("find")
+            self._tell("equip")
+        elif k == "dead":
+            self.hitstop(0.1)
+            self.flash.trigger(theme.RED, 0.4)
+            self.shake.add(0.8)
+            self.hear("ed_dead", 1.0)
+            self.feel("dead")
+        elif k == "tread":                           # somebody heavy sets a foot down
+            m = e[1]
+            if m.alive and w.monster_visible(m):
+                self._tell("tread", who=m)
+                self.feel("tread", clamp(1.2 - math.dist((m.x, m.y), (w.px, w.py)) / 6.0))
+        elif k == "won":
+            self.flash.trigger(theme.AMBER, 0.35)
+            self.hear("ed_won", 0.9)
+            self.feel("won")
+
+    def _hurt(self, e, by) -> None:
+        """It reaches you: a blow, a shot, a blast, or something slower."""
+        w, amt = self.w, e[3]
+        self.hp_seen = max(int(w.alive), self.hp_seen - amt)
+        cause = by[0] if by else ""
+        x, y = w.px, w.py
+        self._pop(x, y, f"-{amt}", (255, 110, 110), 26, 1.0, 40)
+        self._tile_flash(x, y, theme.RED, 0.28)
+        if cause == "poison":
+            self.hurt_flash = max(self.hurt_flash, 0.6)
+            self.hear("ed_sick", 0.7, self._vary())
+            self.feel("sick")
+            return
+        self.hurt_flash = 1.0
+        self.shake.add(0.2)
+        self.flash.trigger(theme.RED, 0.07)
+        if cause == "dark":
+            self.hear("ed_bite", 0.9)
+            self.feel("bite")
+            self._tell("hurt", amount=amt, side=None)
+            return
+        if cause == "bolt":
+            self.hear("ed_bolt_hit" if by[5][2] > 200 else "ed_spit_hit", 0.8, self._vary())
+        self.hear("ed_hurt", clamp(0.5 + 0.05 * amt), self._vary(), cooldown=0.04)
+        if cause == "bump" and w.armour["tier"] >= 3:
+            self.hear("ed_ring", 0.6, self._vary())
+        self.feel("hurt", clamp(0.45 + 0.07 * amt))
+        side = {"bump": lambda: (by[1].x, by[1].y), "bolt": lambda: by[1:3], "explode": lambda: by[1:3]}.get(cause, lambda: None)()
+        self._tell("hurt", amount=amt, side=side)
+
+    def _descended(self, depth: int, up: bool) -> None:
+        w = self.w
+        self.floor_banner = [f"Floor {depth}", 2.2, 2.2]
+        self.floor_sub = ("Back up. Rest here, then try again." if up else "")
+        self.notice = None
+        self.tile_flashes.clear()
+        self.cam_snap = True
+        self.pops.clear()
+        self.bolts.clear()
+        self.particles.clear()
+        self.path = []
+        self.prx, self.pry = float(w.px), float(w.py)
+        self.mini.fill((0, 0, 0, 0))
+        self.mini_done = bytearray(dungeon.W * dungeon.H)
+        self.refresh_mini()
+        self._been = {}
+        self._tell("floor", up=up)
+        if depth > 1:
+            self.flash.trigger((255, 220, 150), 0.2)
+            self.hear("ed_down", 0.8, 1.12 if up else 1.0)
+            self.hear("ed_arrive", 0.7, after=0.55)
+            self.feel("stairs")
+
+    # ------------------------------------------------------------------ what moments sound and feel like
+    @property
+    def realm(self) -> str:
+        """The realm the floor is in, as ``sound`` calls it."""
+        d = self.w.depth
+        return "undercroft" if d <= 3 else "hollow" if d <= 5 else "sunken" if d <= 8 else "ember"
+
+    def _make_sounds(self) -> None:
+        a = self.audio
+        for name, recipe in sound.SHOTS.items():
+            a.define(name, recipe)
+        a.warm(*sound.SOON, "heartbeat")
+        self._loops = sound.loops()
+        first = (sound.air(self.realm), "ed_burn")
+        a.prepare_loops({k: self._loops[k] for k in sorted(self._loops, key=lambda k: k not in first)})      # what is heard first, first
+        self._ear = random.Random(self.w.seed + 0.25)   # what is heard has a chance of its own, never the run's
+        self._air: dict[str, float] = {}                # how loud each realm is just now
+        self._gutter = self._dark = self._hiss = 0.0    # how far the flame has gone to guttering, and out; and how loud a fuse is
+        self._loom = {"boss1": 0.0, "boss2": 0.0}
+        self._far_t, self._snore_t = self._ear.uniform(5.0, 9.0), self._ear.uniform(1.0, 2.5)
+        self._soon: list = []                           # sounds on their way: [seconds, name, volume, pitch, pan]
+        self._felt = [0, 0.0]                           # how much what the gamepad does now matters, and for how long still
+        self._been: dict[int, tuple] = {}               # where everybody was a turn ago
+        self._warned = 0
+        self.hear("ed_arrive", 0.7, after=0.2)
+
+    def feel(self, kind: str, k: float = 1.0) -> None:
+        """Shake the gamepad for a moment, ``k`` as hard as it can be, unless something that matters more is still doing so."""
+        low, high, ms, weight = RUMBLE[kind]
+        if self._felt[1] > 0.0 and weight < self._felt[0]:
+            return
+        self._felt = [weight, ms / 1000.0]
+        self.input.rumble(low * k, high * k, ms)
+
+    def hear(self, name: str, volume: float, pitch: float = 1.0, at: tuple | None = None, after: float = 0.0, cooldown: float = 0.0) -> None:
+        """Play a sound, now or ``after`` some seconds: from a tile of the floor (``at``), or else from where you stand."""
+        pan = 0.0
+        if at is not None:
+            dx, away = at[0] - self.w.px, math.dist(at, (self.w.px, self.w.py))
+            pan = clamp(dx / HEARD, -1.0, 1.0) * 0.8
+            volume /= 1.0 + (away / NEAR) ** 2
+        if after > 0.0:
+            self._soon.append([after, name, volume, pitch, pan])
+        else:
+            self.audio.play(name, volume, pitch=pitch, pan=pan, cooldown=cooldown)
+
+    def _vary(self) -> float:
+        """No two of them sound quite alike. (Only three pitches: each is worked out once and kept.)"""
+        return self._ear.choice((0.96, 1.0, 1.04))
+
+    def _feet(self) -> None:
+        """Whoever you see moving is heard moving: the nearest three of them. Nobody is ever heard whom you could not see."""
+        w = self.w
+        was, self._been = self._been, {m.uid: (m.x, m.y) for m in w.mons if m.alive and not m.disguised}
+        went = [m for m in w.mons if m.alive and m.kind in sound.FEET and was.get(m.uid, (m.x, m.y)) != (m.x, m.y) and w.monster_visible(m)]
+        for i, m in enumerate(sorted(went, key=lambda m: math.dist((m.x, m.y), (w.px, w.py)))[:3]):
+            name, volume, pitch = sound.FEET[m.kind]
+            self.hear(name, volume, pitch * self._vary(), at=(m.x, m.y), after=0.06 + 0.05 * i)
+            if name == "ed_tread":
+                self.beats.append([0.1, ("tread", m), None])
+
+    def _sounds(self, dt: float) -> None:
+        """What goes on and on: the realm, the flame or what comes instead of it, a fuse, a boss that breathes. Then something
+        far off now and then, somebody asleep, and whatever was on its way."""
+        a, w, loops = self.audio, self.w, self._loops
+        self._felt[1] = max(0.0, self._felt[1] - dt)
+        self._air.setdefault(self.realm, 0.0)
+        for name, level in list(self._air.items()):
+            here = name == self.realm
+            level = self._air[name] = approach(level, 1.0 if here else 0.0, dt * (0.8 if here else 1.2))
+            if level > 0.0:
+                a.loop(sound.air(name), loops[sound.air(name)], sound.BED_LEVEL[name] * level)
+            elif not here:
+                del self._air[name]
+        self._gutter = approach(self._gutter, 1.0 if w.oil < data.WARN_OIL else 0.0, dt * 1.5)
+        self._dark = approach(self._dark, 1.0 if w.oil <= 0 or not w.alive else 0.0, dt * 0.9)
+        lit = 1.0 - self._dark
+        for key, k in (("ed_burn", sound.FLAME * (1.0 - self._gutter) * (0.55 + 0.45 * w.oil / data.OIL_MAX) * lit), ("ed_gutter", sound.FLAME * 1.15 * self._gutter * lit), ("ed_dark", sound.DARK * self._dark * w.alive)):
+            if k > 0.0:
+                a.loop(key, loops[key], k)
+        seen = [m for m in w.mons if m.alive and not m.disguised and w.monster_visible(m)] if w.alive else []
+        lit_fuse = min((m for m in seen if m.kind == "bloat" and m.fuse), key=lambda m: math.dist((m.x, m.y), (w.px, w.py)), default=None)
+        self._hiss = approach(self._hiss, 1.0 if lit_fuse else 0.0, dt * 6)
+        if self._hiss > 0.0:
+            a.loop("ed_fuse", loops["ed_fuse"], sound.FUSE * self._hiss, self._side(lit_fuse))
+        for kind, key in (("boss1", "ed_warden"), ("boss2", "ed_eater")):
+            boss = next((m for m in seen if m.kind == kind), None)
+            far = 1.0 if boss is None else 1.0 + (math.dist((boss.x, boss.y), (w.px, w.py)) / NEAR) ** 2
+            self._loom[kind] = approach(self._loom[kind], 0.0 if boss is None else (1.0 if boss.awake else 0.45) / far, dt * 1.5)
+            if self._loom[kind] > 0.0:
+                a.loop(key, loops[key], sound.LOOM * self._loom[kind], self._side(boss))
+        awake = [m for m in seen if m.awake]
+        a.intensity = clamp(0.12 + 0.3 * bool(awake) + 0.05 * len(awake) + 0.5 * any(m.kind.startswith("boss") for m in awake)) if w.alive else 0.0
+        self._far_t -= dt
+        if self._far_t <= 0.0:
+            what, least, most = sound.FAR[self.realm]
+            self._far_t = self._ear.uniform(least, most)
+            name, volume = self._ear.choice(what)
+            if not self.over:
+                a.play(name, volume, pitch=self._ear.choice((0.94, 1.0, 1.06)), pan=self._ear.uniform(-0.8, 0.8))
+        self._snore_t -= dt
+        if self._snore_t <= 0.0:
+            self._snore_t = self._ear.uniform(2.2, 3.8)
+            asleep = [m for m in seen if not m.awake and m.kind != "wraith" and math.dist((m.x, m.y), (w.px, w.py)) < 7]
+            if asleep and not self.over:
+                m = self._ear.choice(asleep)
+                self.hear("ed_snore", 1.0 if m.kind.startswith("boss") else 0.7, {"boss1": 0.7, "boss2": 0.55, "brute": 0.8, "scuttler": 1.3, "imp": 1.3}.get(m.kind, 1.0), at=(m.x, m.y))
+        for it in self._soon:
+            it[0] -= dt
+        for _t, name, volume, pitch, pan in [it for it in self._soon if it[0] <= 0.0]:
+            a.play(name, volume, pitch=pitch, pan=pan)
+        self._soon = [it for it in self._soon if it[0] > 0.0]
+
+    def _side(self, m) -> float:
+        return 0.0 if m is None else clamp((m.x - self.w.px) / HEARD, -1.0, 1.0) * 0.8
 
     def _finish(self, won: bool) -> None:
         w = self.w
@@ -722,8 +1002,11 @@ class LanternDepths(GameScene):
         if bt > 0:
             self.pbump = (bx, by, max(0.0, bt - dt))
         for m in w.mons:
-            m.rx += (m.x - m.rx) * k
-            m.ry += (m.y - m.ry) * k
+            dx, dy = m.x - m.rx, m.y - m.ry
+            far = max(abs(dx), abs(dy))
+            j = min(k, RUSH * dt / far) if far > 1.2 else k      # (a charge is run, a tile after the other)
+            m.rx += dx * j
+            m.ry += dy * j
             if m.bump > 0:
                 m.bump = max(0.0, m.bump - dt)
             if m.flash > 0:
@@ -840,8 +1123,8 @@ class LanternDepths(GameScene):
             blit(img, (ix * T - camx + 6, iy * T - camy + 8 + bob))
         self._draw_danger(surf, camx, camy)
         # creatures
-        for m in sorted(w.mons, key=lambda q: q.ry):
-            if not m.alive or not w.monster_visible(m):
+        for m in sorted([*w.mons, *self.doomed], key=lambda q: q.ry):
+            if not (m.alive or m in self.doomed) or not w.monster_visible(m):
                 continue
             d = vis.get((m.x, m.y))
             lvl = LEVELS - 1 if d is None else self._level(d, rad)
@@ -872,12 +1155,12 @@ class LanternDepths(GameScene):
                 draw_vtext(surf, "Z", (px + 30, py + 2), 12, (200, 210, 255), anchor="center")
             if m.wind or m.rear:
                 draw_vtext(surf, "!", (px + T / 2, py - 8), 16, theme.RED, anchor="center")
-            if m.hp < m.max_hp and not m.disguised:
+            if self.health(m) < m.max_hp and not m.disguised:
                 bw = 30 if not m.kind.startswith("boss") else 50
                 bx = px + (T if not m.kind.startswith("boss") else 60) / 2 - bw / 2
                 by = py - 4
                 pygame.draw.rect(surf, (10, 12, 20), (bx - 1, by - 1, bw + 2, 6))
-                pygame.draw.rect(surf, theme.RED, (bx, by, int(bw * clamp(m.hp / m.max_hp)), 4))
+                pygame.draw.rect(surf, theme.RED, (bx, by, int(bw * clamp(self.health(m) / m.max_hp)), 4))
         # player
         if w.alive:
             px, py = self.prx * T - camx, self.pry * T - camy
@@ -897,8 +1180,8 @@ class LanternDepths(GameScene):
             u = 1 - life / mx
             a = (x0b * T + T / 2 - camx, y0b * T + T / 2 - camy)
             b = (x1b * T + T / 2 - camx, y1b * T + T / 2 - camy)
-            head = (a[0] + (b[0] - a[0]) * min(1, u * 1.6), a[1] + (b[1] - a[1]) * min(1, u * 1.6))
-            tail = (a[0] + (b[0] - a[0]) * max(0, u * 1.6 - 0.4), a[1] + (b[1] - a[1]) * max(0, u * 1.6 - 0.4))
+            head = (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u)
+            tail = (a[0] + (b[0] - a[0]) * max(0, u - 0.4), a[1] + (b[1] - a[1]) * max(0, u - 0.4))
             pygame.draw.line(surf, col, tail, head, 5)
             pygame.draw.line(surf, theme.WHITE, tail, head, 2)
         # particles and floating numbers live in world pixels
@@ -955,12 +1238,13 @@ class LanternDepths(GameScene):
         # status tile
         panel = pygame.Rect(MARGIN, MARGIN, 300, 100)
         hud.tile(surf, panel)
-        hp_frac = w.hp / w.max_hp
+        hp = self.health()
+        hp_frac = hp / w.max_hp
         icons.draw_icon(surf, "heart", (panel.x + 26, panel.y + 24), 20, theme.RED)
         low_hp = hp_frac < 0.3
         self._bar(surf, (panel.x + 46, panel.y + 19, 150, 10), hp_frac,
                   theme.RED if not low_hp or int(self.time * 4) % 2 else (255, 150, 150))
-        draw_vtext(surf, f"{w.hp}/{w.max_hp}", (panel.right - 16, panel.y + 24), 15, theme.TEXT, anchor="midright",
+        draw_vtext(surf, f"{hp}/{w.max_hp}", (panel.right - 16, panel.y + 24), 15, theme.TEXT, anchor="midright",
                    weight=1.15)
         oil_frac = w.oil / data.OIL_MAX
         icons.draw_icon(surf, "bulb", (panel.x + 26, panel.y + 52), 20, theme.AMBER)
@@ -984,9 +1268,9 @@ class LanternDepths(GameScene):
         hud.tile(surf, right)
         draw_vtext(surf, f"Floor {w.depth} / {data.MAX_DEPTH}", (right.x + 16, right.y + 24), 18, theme.TEXT,
                    anchor="midleft", weight=1.2)
-        draw_text(surf, f"Score {self.score:,}", (right.x + 16, right.y + 52), 14, theme.TEXT, anchor="midleft")
+        draw_text(surf, f"Score {self.told[1]:,}", (right.x + 16, right.y + 52), 14, theme.TEXT, anchor="midleft")
         draw_text(surf, f"Gold {w.gold}", (right.x + 16, right.y + 74), 14, theme.TEXT_DIM, anchor="midleft")
-        draw_text(surf, f"Kills {w.kills}", (right.x + 108, right.y + 74), 14, theme.TEXT_DIM, anchor="midleft")
+        draw_text(surf, f"Kills {self.told[2]}", (right.x + 108, right.y + 74), 14, theme.TEXT_DIM, anchor="midleft")
         if self.daily_run:
             draw_vtext(surf, "DAILY", (right.right - 16, right.y + 24), 10, theme.TEXT_FAINT, anchor="midright",
                        weight=1.05)
@@ -1010,7 +1294,7 @@ class LanternDepths(GameScene):
         hud.tile(surf, LOG_RECT, 190)
         # newest message at the bottom; long ones wrap onto a second line instead of being cut off
         rows = []
-        for age, (text, col, times) in enumerate(reversed(w.log[-LOG_LINES:])):
+        for age, (text, col, times) in enumerate(reversed(self.told[0])):
             if times > 1:
                 text = f"{text}  x{times}"
             for ln in reversed(wrap(text, 15, LOG_RECT.w - 28)):

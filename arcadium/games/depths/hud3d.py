@@ -162,9 +162,10 @@ class Hud:
         self.t += dt
         self.waited = 0.0
         quick = 1.0 if self.view.calm else 1 - math.exp(-14 * dt)
-        self.hp += (max(0.0, w.hp / w.max_hp) - self.hp) * quick
+        self.hp += (max(0.0, g.health() / w.max_hp) - self.hp) * quick
         self.oil += (w.oil / data.OIL_MAX - self.oil) * quick
-        said = (w.turn, w.log[-1][0], w.log[-1][2]) if w.log else None
+        log = g.told[0]
+        said = (w.turn, log[-1][0], log[-1][2]) if log else None
         self.quiet = self.quiet + dt if said == self.said else 0.0
         self.said = said
         for name, on in (("point_a", g.input.last_device in ("mouse", "touch") and not g.over), ("pack_a", g.inv_open), ("map_a", g.map_mode == 1)):
@@ -221,12 +222,12 @@ class Hud:
             c.rect(x + 42, y - 7, max(14.0, w * min(1.0, k)), 14, colour, radius=7, intensity=1.15)
 
     def _vitals(self, c) -> None:
-        w = self.game.w
+        w, health = self.game.w, self.game.health()
         left, long = self._edges()[0], 130.0 if self.upright else 250.0
         x = left + 42 + long + 14
-        beat = 1.0 if self.view.calm or w.hp > 0.3 * w.max_hp else 0.75 + 0.25 * math.sin(self.t * 8)
+        beat = 1.0 if self.view.calm or health > 0.3 * w.max_hp else 0.75 + 0.25 * math.sin(self.t * 8)
         self._bar(c, left, 62, long, self.hp, kit.mix((120, 30, 30), RED, beat), "heart")
-        hp = f"{max(0, w.hp)}"
+        hp = f"{max(0, health)}"
         c.text(hp, x, 72, 30, kit.TEXT, weight="bold")
         c.text(f"/ {w.max_hp}", x + 6 + c.measure(hp, 30, "bold"), 72, 20, kit.DIM, weight="semibold")
         low = w.oil <= data.WARN_OIL
@@ -255,9 +256,10 @@ class Hud:
         x = right - (2 * BUTTON + 18 if touch else 0)
         c.text(art3d.realm_for(w.depth).name.upper(), x, 48, 16, kit.DIM, weight="semibold", tracking=0.14, align="right")
         c.text(f"Floor {w.depth}", x, 94, 42, kit.TEXT, weight="bold", align="right")
-        c.text(f"{g.score:,}", x, 130, 24, AMBER, weight="bold", align="right")
+        score = f"{g.told[1]:,}"
+        c.text(score, x, 130, 24, AMBER, weight="bold", align="right")
         if g.daily_run:
-            c.text("DAILY", x - c.measure(f"{g.score:,}", 24, "bold") - 14, 130, 15, kit.DIM, weight="semibold", tracking=0.12, align="right")
+            c.text("DAILY", x - c.measure(score, 24, "bold") - 14, 130, 15, kit.DIM, weight="semibold", tracking=0.12, align="right")
         if touch:
             px, py, r = self._pause()
             kit.round_button(c, self.icons, px, py, r, "pause")
@@ -297,7 +299,7 @@ class Hud:
 
     def _boss(self, c) -> None:
         w = self.game.w
-        boss = next((m for m in w.mons if m.alive and m.kind.startswith("boss") and m.awake and w.monster_visible(m)), None)
+        boss = next((m for m in (*w.mons, *self.game.doomed) if m.kind.startswith("boss") and m.awake and (m.alive or m in self.game.doomed) and w.monster_visible(m)), None)
         a = 1.0 - ease(max(self.map_a, self.pack_a))
         if self.upright:                                                      # (what is said in the middle of the window goes first)
             a *= 1.0 - self._saying()
@@ -308,14 +310,14 @@ class Hud:
         y = 62.0 if W > 1240 else 372.0
         c.text(data.MONSTERS[boss.kind]["name"], W / 2, y, 28, kit.alpha(kit.TEXT, a), weight="bold", align="center", shadow=(0, 2, 6, (0, 0, 0, int(170 * a))))
         c.rect(W / 2 - room / 2, y + 16, room, 9, (255, 255, 255, int(40 * a)), radius=4.5)
-        c.rect(W / 2 - room / 2, y + 16, max(9.0, room * boss.hp / boss.max_hp), 9, kit.alpha(RED, a), radius=4.5, intensity=1.2)
+        c.rect(W / 2 - room / 2, y + 16, max(9.0, room * self.game.health(boss) / boss.max_hp), 9, kit.alpha(RED, a), radius=4.5, intensity=1.2)
 
     # ------------------------------------------------------------------ over their heads
     def _heads(self, c) -> None:
         g, w, view = self.game, self.game.w, self.view
         W, H = self.size
-        for m in w.mons:
-            if not m.alive or m.disguised or not w.monster_visible(m):
+        for m in (*w.mons, *g.doomed):
+            if not (m.alive or m in g.doomed) or m.disguised or not w.monster_visible(m):
                 continue
             x, y = view.screen(m.rx, m.ry, view.height(m))
             if not (-40 < x < W + 40 and -40 < y < H + 40):
@@ -325,9 +327,9 @@ class Hud:
                 c.text("z", x + 6, y + 2 + up, 26, (200, 212, 255, 210), weight="bold")
                 c.text("z", x + 22, y - 14 + up, 18, (200, 212, 255, 150), weight="bold")
                 continue
-            if m.hp < m.max_hp and not m.kind.startswith("boss"):
+            if g.health(m) < m.max_hp and not m.kind.startswith("boss"):
                 c.rect(x - 27, y - 4, 54, 7, (0, 0, 0, 150), radius=3.5)
-                c.rect(x - 26, y - 3, max(5.0, 52 * m.hp / m.max_hp), 5, RED, radius=2.5)
+                c.rect(x - 26, y - 3, max(5.0, 52 * g.health(m) / m.max_hp), 5, RED, radius=2.5)
             if (m.wind or m.rear or (m.kind == "bloat" and m.fuse)) and not g.over:
                 c.text("!", x, y - 12, 38, (*RED, 255), weight="bold", align="center", shadow=(0, 2, 5, (0, 0, 0, 200)), intensity=1.3)
 
@@ -369,7 +371,6 @@ class Hud:
 
     def _log(self, c) -> None:
         """The newest of it stands lowest, and it all steps back when nothing more is said."""
-        w = self.game.w
         left, right = self._edges()
         x, y, _size, _gap = self._slots()
         room = x - left - 36
@@ -379,7 +380,7 @@ class Hud:
             if self._stacked and self.point_a > 0.01:
                 room, base = (room, base - 84) if self.upright else (min(room, right - left - 340), base)
         rows = []
-        for age, (text, colour, times) in enumerate(reversed(w.log[-LINES:])):
+        for age, (text, colour, times) in enumerate(reversed(self.game.told[0][-LINES:])):
             for line in reversed(kit.wrap(c, text + (f"  \u00d7{times}" if times > 1 else ""), room, 22, "semibold", 2)):
                 rows.append((line, colour, age))
         old = 1.0 - 0.45 * ease((self.quiet - 5.0) / 2.0)

@@ -561,6 +561,13 @@ Progress is recorded below as each phase lands.
   - New in the engine: `ahead.Ahead.has` says whether something has been asked for.
 
   Tests: `tests/test_ember_depths_3d.py`. Screenshots of the realms and moments: `python tools/ember_depths_shots.py`.
+- **Ember Depths, phase 3 (Feel)** ([remakes/ember-depths.md](remakes/ember-depths.md#phase-3-feel)):
+  - **When things happen, in both windows** (`games/depths/beats.py`): the rules settle a turn at once, and `beats` says when each thing of it is seen, heard and felt. `LanternDepths.health` and `LanternDepths.told` give the health, messages and score as far as you have seen; whatever draws them should ask there, not the rules.
+  - **Sound, in both windows** (`sound.py`): an air for each of the four realms, the lantern's flame, steps by floor and armour, and a voice for everybody. `LanternDepths.hear` plays a sound from a tile, `LanternDepths.feel` shakes the gamepad and never lets a small moment cut a big one short. Many sounds have a recording, mixed from finished ones by `tools/audio/more_effects.py`.
+  - **Weight in the engine window** (`motion3d.py`): `Lantern` is a pendulum on the hero's crook, `Give` a body that is pushed or pressed, and `Eye` what the camera does besides following you. None of it touches the rules.
+  - **The realms are alive** (`life3d.py`): a moth, rats, bats, fish, drops and sparks, only where you see the floor.
+
+  Tests: `tests/test_ember_depths_feel.py`, `tests/test_ember_depths_3d.py`. Screenshots of the moments: `python tools/ember_depths_shots.py --feel`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.
