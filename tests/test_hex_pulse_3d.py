@@ -248,6 +248,8 @@ def test_the_end_says_what_would_have_helped(played):
     assert ending(g, 1, 0)[0] == "So close"
     g.view.hud.best_at_start = 20.0
     assert ending(g, 1, 0)[0] == "New best"
+    g.t, g.view.hud.best_at_start = 2.8, 3.1                 # everything is close to a best of three seconds
+    assert ending(g, 1, 0)[0] == "Caught"
 
 
 @pytest.mark.parametrize("side", [-1, 1])
@@ -393,3 +395,193 @@ def test_reduced_motion_keeps_the_air_and_the_lights_still(played):
     a.settings["reduced_motion"] = True
     g.view.life.draw = lambda *_: pytest.fail("the air moves")
     a.step(30)
+
+
+# ---------------------------------------------------------------- the interface
+def _click(a, x, y, hold=False):
+    """A click on what is at these UI pixels, by the window's own events."""
+    k = a.engine.window.size[1] / 1080
+    at = (round(x * k), round(y * k))
+    pygame.event.post(pygame.event.Event(pygame.MOUSEMOTION, pos=at, rel=(1, 1), buttons=(0, 0, 0), touch=False))
+    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=at, button=1, touch=False))
+    a.step(1)
+    if not hold:
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=at, button=1, touch=False))
+        a.step(1)
+
+
+def _press(a, key):
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=key, mod=0, unicode="", scancode=0))
+    a.step(1)
+    pygame.event.post(pygame.event.Event(pygame.KEYUP, key=key, mod=0, unicode="", scancode=0))
+    a.step(1)
+
+
+def _middle(r):
+    return r[0] + r[2] / 2, r[1] + r[3] / 2
+
+
+def _end(a, g):
+    """The run ends at the next wall."""
+    g.started, g._steer = True, lambda: 0.0
+    g._hits = lambda row: True
+    while not g.dead:
+        a.step(1)
+
+
+def test_a_place_is_chosen_by_clicking_its_picture_and_the_run_does_not_start(played):
+    a, g = played
+    _click(a, *_middle(g.view.hud.tiles()[2]), hold=True)
+    a.step(20)                                              # held down, it still does not steer
+    assert g.first == g.stage == g.view.stage == 2 and not g.started and g.visits == [(2, 0.0)]
+    g.reached = 2
+    pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=(0, 0), button=1, touch=False))
+    _click(a, *_middle(g.view.hud.tiles()[4]))              # one that is still locked
+    assert g.first == 2 and not g.started
+    _click(a, 700, 540, hold=True)                          # and anywhere else it does
+    assert g.started and g._steer() == -1
+
+
+def test_down_goes_on_to_the_next_picture(played):
+    a, g = played
+    _press(a, pygame.K_DOWN)
+    assert g.first == 1 and not g.started
+    _press(a, pygame.K_UP)
+    assert g.first == 0 and not g.started
+
+
+def test_the_next_try_begins_where_the_last_one_did(played):
+    a, g = played
+    g.begin_in(2)
+    _press(a, pygame.K_RIGHT)
+    assert g.started
+    _end(a, g)
+    a.step(60)
+    _press(a, pygame.K_r)
+    a.step(60)
+    n = a.current_game
+    assert n is not g and n.first == n.stage == n.view.stage == n.track.place == 2 and n.visits == [(2, 0.0)]
+    n.data["reached"] = 0                                   # a save that says less than it did
+    assert hp.HexPulse(a, by_id("hex_pulse"), "Normal").first == 0
+
+
+def test_the_end_remembers_the_way_the_run_went(played):
+    a, g = played
+    g.started, g._hits = True, lambda row: False
+    g._on_close_call(_row(100, 3))
+    g._on_close_call(_row(100, 3))
+    g._break(_row(100, 63, thin=(0,)), 0)
+    g.now = g.track.end - 0.5
+    g.rows.clear()
+    a.step(8)
+    assert [p for p, _t in g.visits] == [0, 1] and 0 < g.visits[1][1] <= g.t
+    assert [k for _t, k in g.marks] == ["close", "close", "break"] and g.best_run == 2
+
+
+@pytest.mark.parametrize("how", ["again", "results", "enter", "beside", "escape"])
+def test_the_ways_on_after_the_end(played, how):
+    a, g = played
+    if how in ("again", "results", "beside"):
+        a.input.last_device = "mouse"
+    _end(a, g)
+    a.step(60)
+    b = g.view.hud.buttons()
+    if how == "beside":                                     # whoever still holds a side has not asked to go on
+        _click(a, 300, 300)
+        a.step(20)
+        assert a.top is g
+        return
+    if how in b:
+        _click(a, *_middle(b[how]))
+    else:
+        _press(a, pygame.K_RETURN if how == "enter" else pygame.K_ESCAPE)
+    a.step(60)
+    if how == "again":
+        assert a.current_game is not g and not a.current_game.dead
+    else:
+        assert a.top is not g and a.current_game is g
+
+
+def test_touch_has_a_pause_button_that_does_not_steer(played):
+    a, g = played
+    g.started, g._hits = True, lambda row: False
+    a.step(2)
+    a.input.last_device = "touch"
+    x, y, _r = g.view.hud.pause_at()
+    assert g.view.hud.at((x, y)) == "pause"
+    a.input.last_device = "keyboard"
+    assert g.view.hud.at((x, y)) is None
+
+
+def c_time(c, t):
+    """How much of the panel the time takes, with the space after it."""
+    return max(c.measure(f"{int(t)}", 96, "bold") + c.measure(".0", 46, "bold"), 128) + 36
+
+
+@pytest.mark.parametrize("size", [(960, 1080), (1024, 768), (1280, 720), (2560, 1080), (3840, 1080)])
+def test_nothing_lies_over_anything_else_in_any_window(size):
+    a, g = _engine(size)
+    try:
+        hud = g.view.hud
+        for device in ("keyboard", "mouse", "touch", "gamepad"):
+            a.input.last_device = device
+            a.step(8)
+        W, H = g.view.ui_size
+        tiles = hud.tiles()
+        assert all(x >= 40 and y > 150 and x + w < W / 2 - 200 and y + h < H - 190 for x, y, w, h in tiles)
+        assert all(q[1] >= p[1] + p[3] + 10 for p, q in zip(tiles, tiles[1:], strict=False))
+        x, y, w, h = hud.panel()
+        assert x >= 40 and x + w <= W - 40 and y > H / 2
+        for bx, by, bw, bh in hud.buttons().values():
+            assert by >= y + h + 10 and bx >= x and bx + bw <= x + w and by + bh < H - 10
+        g.t, g.visits, g.marks, g.walls = 230.4, [(i % 5, i * 15.5) for i in range(15)], [(float(i), "close") for i in range(200)], 460
+        g.close_calls, g.best_run = 200, 12
+        _end(a, g)
+        a.step(100)
+        assert a.engine.read().std() > 5
+        c, room = a.engine.gfx.canvas, w - 80 - c_time(a.engine.gfx.canvas, g.t)
+        hud.title = "New best"
+        kept = hud.facts(c, room)
+        assert len(kept) >= 2 and sum(f[3] + 34 for f in kept) + c.measure(hud.title, 46, "bold") <= room
+        if hud.narrow:                                      # trophy notices are over the panel, not on its buttons
+            assert g.toast_low > H - y
+    finally:
+        close_engine(a)
+
+
+def test_what_a_place_asks_is_drawn_and_holds_still_for_reduced_motion():
+    from arcadium.games.hex_pulse import signs3d
+
+    class Lines(list):
+        def line(self, *p):
+            self.append(p)
+
+        def circle(self, *p):
+            self.append(p)
+
+    def drawn(place, t, still=False):
+        c = Lines()
+        signs3d.rule(c, 100, 100, 50, place, t, (255, 0, 0), 1.0, still)
+        assert all(0 <= v <= 200 for p in c for v in p[:2])      # inside its frame
+        return c
+
+    for place in range(5):
+        assert drawn(place, 0.4) != drawn(place, 1.1)
+        assert drawn(place, 0.4, True) == drawn(place, 1.1, True)
+
+
+def test_the_craft_in_the_drawings_is_never_in_a_wall():
+    """They teach the rule, so they keep it: where a ring is at the craft, the craft is in its gap."""
+    from arcadium.games.hex_pulse import signs3d
+
+    for place in range(5):
+        for i in range(400):
+            c = type("C", (list,), {"line": lambda s, *p: s.append(p), "circle": lambda s, *p: None})()
+            signs3d.rule(c, 0, 0, 100, place, i / 400 * signs3d.LOOP, (255, 0, 0))
+            craft = [p for p in c if abs(p[4] - 100 * 0.11 * 0.42) < 1e-6]
+            cx, cy = (sum(p[k] for p in craft) / 3 for k in (0, 1))
+            for p in c:
+                if abs(p[4] - 8.5) < 1e-6:                  # a side of a wall
+                    d = np.array((p[2] - p[0], p[3] - p[1]))
+                    k = np.clip(np.dot((cx - p[0], cy - p[1]), d) / (d @ d), 0, 1)
+                    assert math.hypot(cx - p[0] - d[0] * k, cy - p[1] - d[1] * k) > 9, (place, i / 400)

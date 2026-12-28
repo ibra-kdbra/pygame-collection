@@ -46,7 +46,8 @@ class HexPulse(GameScene):
         self.dice = random.Random(random.random())
         self.turns = random.Random(self.dice.random())
         self.reached = 0 if self.daily else max(0, min(len(PLACES) - 1, int(self.data.get("reached", 0))))
-        self.first = 0                    # the place a run begins in: any that has been reached before
+        # the place a run begins in: any that has been reached, and to begin with the one of the last run
+        self.first = 0 if self.daily else max(0, min(self.reached, int(self.data.get("first", 0))))
         self.seed = self.dice.random()
         self.track = Track(random.Random(self.seed), mode or "Normal", self.first)
         self.started = False
@@ -66,6 +67,10 @@ class HexPulse(GameScene):
         self.walls = 0
         self.close_calls = 0
         self.close_run = 0                # and how many of them one after another
+        self.best_run = 0
+        self.visits = [(self.first, 0.0)] # the way this run went, for its end: each place, and when it was reached
+        self.marks: list[tuple[float, str]] = []     # and when there was a ``close`` call or ice did ``break``
+        self.pressing = False             # the pointer went down on something of the interface: it does not steer
         self.touch_at = None              # the step the craft comes down on the next floor
         self.ear = random.Random(5)       # chances of what is only heard and seen
         self.far_at = 24.0                # when something far off is heard next, in steps
@@ -88,6 +93,13 @@ class HexPulse(GameScene):
             self.view_size = host.gfx.ui_size
             self.particles.limit = 0                        # sparks and pieces fly in the 3D shaft instead
             self.view = HexView(host, self)
+
+    @property
+    def toast_low(self) -> float:
+        """How far up trophy notices are: in a narrow window there is no room beside the words, or beside the buttons."""
+        if self.view is None or not self.view.hud.narrow:
+            return 40.0
+        return self.view.hud.panel()[3] + 124.0 if self.dead else 190.0
 
     def exit(self) -> None:
         super().exit()
@@ -114,9 +126,13 @@ class HexPulse(GameScene):
 
     def choose(self, way: int) -> None:
         """Before the first key: begin in another of the places reached so far."""
-        if self.started or not self.reached:
+        self.begin_in((self.first + way) % (self.reached + 1))
+
+    def begin_in(self, place: int) -> None:
+        if self.started or place == self.first or not 0 <= place <= self.reached:
             return
-        self.first = (self.first + way) % (self.reached + 1)
+        self.first = place
+        self.visits = [(place, 0.0)]
         self.track = Track(random.Random(self.seed), self.mode or "Normal", self.first)
         self.stage, self.accent = self.first, PALETTE[self.first]
         self._spin()
@@ -134,12 +150,26 @@ class HexPulse(GameScene):
             row.move(self.now, self.track.pace)
 
     # ------------------------------------------------------------------ helpers
+    def _pointer(self):
+        """What of the interface was just clicked or tapped, if anything: such a press neither steers nor starts."""
+        inp = self.input
+        if not inp.mouse_down(1):
+            self.pressing = False
+        on = self.view.hud.at(inp.mouse_pos) if self.view is not None and inp.clicked(1) else None
+        if on is not None:
+            self.pressing = True
+            if on == "pause":
+                self.app.auto_pause()
+            elif isinstance(on, int):
+                self.begin_in(on)
+        return on
+
     def _steer(self) -> float:
         """-1 (counter-clockwise), 0 or 1 from keyboard, pad or pointer."""
         inp = self.input
         left = inp.held("left")
         right = inp.held("right")
-        if inp.mouse_down(1):
+        if inp.mouse_down(1) and not self.pressing:
             if inp.mouse_pos[0] < self.view_size[0] / 2:
                 left = True
             else:
@@ -188,6 +218,7 @@ class HexPulse(GameScene):
         row.thin &= ~(1 << sector)
         row.broken |= 1 << sector
         self.chill = CHILL
+        self.marks.append((self.t, "break"))
         self._fx("break", row=row, sector=sector)
         self.app.audio.play("hx_break", 0.9, pan=0.35 * math.cos(self.rot + self.pa))
         self.feel("break")
@@ -196,6 +227,7 @@ class HexPulse(GameScene):
         self.track.next_place()
         self.stage = self.track.place
         self.accent = PALETTE[self.stage]
+        self.visits.append((self.stage, self.t))
         self._spin()
         self.pulse = 1.0
         if self.stage > self.data.get("reached", 0) and self.daily is None:
@@ -231,18 +263,19 @@ class HexPulse(GameScene):
         self.game_over(self.t, stats=[("Walls", self.walls), ("Close calls", self.close_calls),
                                       ("Places", self.level)],
                        title=self.view.hud.title if self.view is not None else None,
-                       subtitle=self.view.hud.tip if self.view is not None else "", delay=0.9 if self.view is None else 1.8)
+                       subtitle=self.view.hud.tip if self.view is not None else "", delay=0.9 if self.view is None else 6.0)
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
         self._felt[1] -= dt
         sound.place(self)
+        on = self._pointer()
         if self.dead and self.view is not None and self._results is not None and self.view.hud.end_age > 0.35:
-            if self.input.pressed("restart"):               # straight into the next try
+            if self.input.pressed("restart") or on == "again":      # straight into the next try
                 self.restart()
                 return
-            if self.view.hud.end_age > 0.6 and (self.input.pressed("confirm") or self.input.clicked()):
+            if on == "results" or (self.view.hud.end_age > 0.6 and (self.input.pressed("confirm") or self.input.pressed("pause"))):
                 self._results_delay = 0.0
         self.intro = min(1.0, self.intro + dt * 2.5)
         # the world breathes even before the first input and after the crash
@@ -272,11 +305,13 @@ class HexPulse(GameScene):
 
         steer = self._steer()
         if not self.started:
-            way = int(self.input.pressed("up")) - int(self.input.pressed("down"))
+            way = int(self.input.pressed("down")) - int(self.input.pressed("up"))      # as the pictures are listed
             if way and self.reached:
                 self.choose(way)
-            elif steer or self.input.any_pressed():
+            elif not self.pressing and (steer or self.input.any_pressed()):
                 self.started = True
+                if self.daily is None:
+                    self.data["first"] = self.first
                 self.app.audio.play("hx_start")
                 self._fx("start")
                 self.pulse = 1.0
@@ -375,6 +410,8 @@ class HexPulse(GameScene):
     def _on_close_call(self, row: Row) -> None:
         self.close_calls += 1
         self.close_run += 1
+        self.best_run = max(self.best_run, self.close_run)
+        self.marks.append((self.t, "close"))
         self._fx("close", row=row, side=self._near_side(row))
         if self.close_calls >= 8:
             self.unlock("hairline")

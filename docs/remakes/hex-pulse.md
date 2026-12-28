@@ -4,8 +4,9 @@
 |---|---|
 | 1. Direction | Approved: five places, walls on the beat, no instruments at all |
 | 2. Rebuild | Built |
-| 3. Feel | Built, waiting for review |
-| 4. Interface, 5. Playtest | Not started |
+| 3. Feel | Built |
+| 4. Interface | Built, waiting for review |
+| 5. Playtest | Not started |
 
 A first version was turned down: one black shaft recoloured six times, walls at random, sounds that did not belong to the
 game, and nobody had played it. This is a new design, not a repair of that one. See [ENGINE.md](../ENGINE.md) for how
@@ -67,7 +68,8 @@ The player asked for a game without music. Everything here is a recording of a t
 | `game.py` | The run: steering, hits, close calls, falls, the choice of a place, the classic window |
 | `places.py` | The five places and the walls, which are built anew every frame |
 | `view3d.py` | Camera, light, craft, the falls |
-| `effects3d.py`, `life3d.py`, `hud3d.py` | Sparks and splinters; the air, the lights and what is far off; what is written on the screen |
+| `effects3d.py`, `life3d.py` | Sparks and splinters; the air, the lights and what is far off |
+| `hud3d.py`, `signs3d.py` | The interface; the small moving drawings of what each place asks |
 | `sound.py` | What each place plays, and when |
 
 ## Timing
@@ -86,7 +88,7 @@ its last eight. A wall is laid only as soon as the longest way round can be flow
 
 ## Beginning in another place
 
-Once a place has been reached, Up and Down before the first key begin there. The daily challenge always begins in the
+Once a place has been reached, Up and Down (or a click on its picture) before the first key begin there. The daily challenge always begins in the
 Lacquer Hall, and its walls are the same for everybody.
 
 ## Camera
@@ -110,7 +112,6 @@ it moves to the craft, and the way that was open lights up green. Reduced motion
 
 ## Left for later
 
-- Interface: the choice of a place shown as pictures, the results, a new launcher picture.
 - Playtest: people. Bots cannot say whether it is fun, or whether the sound is good.
 
 # Phase 3: Feel
@@ -153,9 +154,57 @@ the landing, the end. A small one never cuts a bigger one short.
 With reduced motion the air, the lights and the wheels hold still, and the craft does not drop. The Particles setting thins
 out the air and the sparks.
 
+# Phase 4: Interface
+
+The middle of the picture belongs to the game. Everything else keeps to the edges, and nothing solid lies over the floor
+while walls are coming.
+
+![Twelve moments: the first game, choosing a place, a gamepad, touch, the daily challenge, flying, a new place, flying by touch, a short run, a run close to the best, a new best, the results](media/hex-pulse-interface.jpg)
+
+## Before the first key
+
+- **The five places as pictures**, taken in the game itself, from the first at the top. The chosen one is larger and edged in
+  its light. One that has not been reached is dark, and the next of them says how to get there.
+- **What the place asks**, as a small moving drawing with one line of words: the gap, the ring that turns, the thin side
+  that breaks, the lane, the other side. A test makes sure that the craft in the drawing keeps the rule it teaches.
+- Choose with Up and Down, the stick, a click or a tap. That never starts the run. The next
+  try begins in the same place.
+- The daily challenge has no choice and says that its walls are the same for everybody.
+
+## While flying
+
+- **Left:** the time, the place, and five short lines that fill as you go through the places.
+- **Right:** the best and how near it is, the close calls, and how many of them came in a row.
+- **A new place** says its name and its rule at the foot of the picture, and the drawing appears beside the floor. In a
+  narrow window, where there is no room beside it, the words are enough.
+- **Touch** gets a pause button.
+
+## After the end
+
+The camera goes to the craft and lights up the way that was open, as before. Under it a panel tells the run:
+
+- the time, counting up, with the title and what would have helped;
+- **the way you went**: a strip of the places, as long as the time you spent in each. Gold dots are close calls, pale blue
+  ones ice you broke, and a line marks your best;
+- walls, close calls, the longest row of them, and ice broken.
+
+R (View on a gamepad) flies again at once. Enter goes on to the results, which come by themselves after six seconds. With a
+mouse or on a touch screen there are two buttons instead, because whoever still holds a side has not asked to go on.
+
+## In the launcher
+
+A new picture: the craft on the lacquer floor, on its way to the only gap in the ring that comes in. It switches on like neon.
+
+## What changed in the game logic
+
+No rule, speed or wall. Down now goes to the next place and Up to the one before, as the pictures are listed. The run
+remembers when it reached each place and when there was a close call or broken ice (`visits`, `marks`), and the save
+remembers where the last run began (`first`). "So close" is only said to a best of ten seconds or more.
+
 # How to check it
 
 - `python tools/hex_pulse_playtest.py`: pilots of three skills from every place, and the check that every wall can be
   passed ([report](hex-pulse-playtest.md)).
-- `python tools/hex_pulse_shots.py`: the pictures of phase 2, and with `--feel` those of phase 3.
+- `python tools/hex_pulse_shots.py`: the pictures of phase 2, with `--feel` those of phase 3 and with `--interface` those
+  of phase 4. `--places` makes the pictures of the places the game shows.
 - `tests/test_hex_pulse_3d.py`.

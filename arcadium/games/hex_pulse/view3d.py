@@ -19,7 +19,7 @@ from ...engine.material import Material, srgb_to_linear
 from ...engine.renderer3d import Camera, PointLight, Renderer3D
 from .effects3d import Effects
 from .game import _ang_dist
-from .hud3d import Hud
+from .hud3d import Hud, Pictures
 from .life3d import Life
 from .places import FLOOR, UNIT, Place, Walls, craft
 from .render import HEX_A, ORBIT, SECTOR
@@ -112,7 +112,7 @@ class HexView:
         self.dt = 1 / 60
         self.view_proj = np.eye(4)
         self.exit_side = None                # after the end: (how far out, which way) the opening was
-        self.hud = Hud(self)
+        self.hud = Hud(self, host.gfx.icons, host.shared("hex_pulse.pictures", Pictures))
 
     # ------------------------------------------------------------------ moments
     def fx(self, kind: str, **kw) -> None:
@@ -194,7 +194,7 @@ class HexView:
         down, above = (q * lean for q in self.falling())
         eye = eye * (1 - down) + np.array((0.0, 1.5, 0.35)) * down + np.array((0.0, 24.0, 5.0)) * above
         at = at * (1 - down)
-        c = np.array(self.spot(0.3))
+        c = np.array(self.spot(0.3)) + (0.0, 0.0, 2.3)            # a little below the craft: the panel takes the foot of the picture
         q = 0.40 * self.dolly
         eye, at = eye * (1 - q) + (c + (0, 0, 1)) * q, at * (1 - 2 * q) + c * 2 * q
         ox, oy = g.shake.offset

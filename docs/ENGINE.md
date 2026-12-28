@@ -576,8 +576,8 @@ Progress is recorded below as each phase lands.
   - The launcher cover is the game's own picture (`python tools/ember_depths_shots.py --cover`).
 
   Tests: `tests/test_ember_depths_interface.py`, `tests/test_ember_depths_3d.py`. Screenshots of the moments: `python tools/ember_depths_shots.py --interface`.
-- **Hex Pulse, phase 3 (Feel), waiting for review** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): a flat game made again in 3D. The classic window keeps its old look, and both share the game logic.
-  - `games/hex_pulse/`: `track.py` (what comes and when), `places.py` (the five places and their walls), `view3d.py` (camera and falls), `life3d.py` (what is alive in each place), `sound.py`, `effects3d.py`, `hud3d.py`.
+- **Hex Pulse, phase 4 (Interface), waiting for review** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): a flat game made again in 3D. The classic window keeps its old look, and both share the game logic.
+  - `games/hex_pulse/`: `track.py` (what comes and when), `places.py` (the five places and their walls), `view3d.py` (camera and falls), `life3d.py` (what is alive in each place), `sound.py`, `effects3d.py`, `hud3d.py` (the interface), `signs3d.py` (what each place asks, as moving drawings).
   - New in the sound: `Audio.instead` puts a game's own sounds in the place of shared ones while it is open.
   - Measured by `tools/hex_pulse_playtest.py` (report in `remakes/hex-pulse-playtest.md`).
 

@@ -1039,50 +1039,59 @@ elif which == 'spectre_hunter':
     area((-12, -4, 14), (0, 2, 1), 2.5, (0.45, 0.62, 1), 2900)
     camera((-1.7, -9.4, 1.5), (0.35, 0.5, 2.35), 38, (-0.55, 0, 1.4), 2.0, (-0.24, 0.0))
 elif which == 'hex_pulse':
-    world((0.02, 0.01, 0.02), 0.05)
-    blk = mat('black', (0.012, 0.01, 0.014), 0.12, 0.0, coat=1)
-    pink = mat('pink', (1, 0.1, 0.35), 0.4, emit=(1, 0.018, 0.17), power=3.6)
-    core = mat('core', (1, 0.1, 0.35), 0.3, emit=(1, 0.03, 0.2), power=1.3)
-    white = mat('white', (1, 1, 1), 0.25, emit=(1, 0.9, 0.95), power=5)
+    # the Lacquer Hall from close to its floor: the craft, on its way to the only gap in the ring that comes in
+    world((0.03, 0.012, 0.05), 0.05)
+    black = mat('black', (0.003, 0.0015, 0.006), 0.07, 0.0, coat=1)
+    lacquer = mat('lacquer', (0.022, 0.003, 0.05), 0.24, 0.0, coat=1)
+    wall = mat('wall', (0.2, 0.0006, 0.022), 0.16, 0.0, coat=1, emit=(1, 0.004, 0.08), power=0.05)
+    pink = mat('pink', (1, 0.1, 0.35), 0.4, emit=(1, 0.02, 0.17), power=3.2)
+    thin = mat('thin', (1, 0.1, 0.35), 0.4, emit=(1, 0.02, 0.16), power=0.5)
+    core = mat('core', (1, 0.5, 0.7), 0.3, emit=(1, 0.42, 0.62), power=13)
+    white = mat('white', (0.92, 0.93, 0.96), 0.2, coat=1)
+    flame = mat('flame', (1, 0.1, 0.35), 0.4, emit=(1, 0.12, 0.35), power=14)
+    TURN = 0.16
 
-    def side(r, i, z, wd, dp, turn, strip=True):
-        a = i * math.tau / 6 + turn
-        L = 2 * r * math.tan(math.pi / 6)
-        q = (r * math.cos(a), z, r * math.sin(a))
-        box((wd, dp, L + wd * 1.12), blk, q, (0, -a, 0), 0.025)
-        if strip:
-            for e in (-1,):
-                rr = r - wd / 2 - 0.004
-                LL = 2 * rr * math.tan(math.pi / 6)
-                box((0.022, 0.03, LL + 0.01), pink, (rr * math.cos(a), z - dp / 2 + 0.03, rr * math.sin(a)), (0, -a, 0), 0.004)
-    gaps = [1, 1, 4, 2, 5, 0, 3, 1, 4]
-    for k in range(9):
-        r = 1.02 + k * 0.0
-        z = -0.6 + k * 1.25
+    def side(r, i, z, wd, high, m, bev=0.02):
+        """One side of a hexagon whose sides are ``r`` out, standing on ``z``."""
+        a = i * math.tau / 6 + TURN
+        box((wd, 2 * (r + wd / 2) * math.tan(math.pi / 6), high), m, (r * math.cos(a), r * math.sin(a), z + high / 2), (0, 0, a), bev)
+
+    def ring(r, gaps, wd=0.42, high=0.5):
         for i in range(6):
-            if i != gaps[k]:
-                side(1.25 + 0.02 * k, i, z, 0.42, 0.34, 0.05 * k + 0.09)
+            if i not in gaps:
+                side(r, i, 0.0, wd, high, wall, 0.03)
+                side(r - wd / 2 + 0.07, i, high - 0.014, 0.022, 0.03, pink, 0.004)
     for i in range(6):
-        side(0.36, i, 0.4, 0.05, 0.2, 0.09, True)
-    hx = [(0.24 * math.cos(i * math.tau / 6 + 0.09 + math.pi / 6), 0, 0.24 * math.sin(i * math.tau / 6 + 0.09 + math.pi / 6)) for i in range(6)]
+        for k in range(7):                                   # the steps of the hall, each with its line of light
+            side(6.5 + 1.15 * k, i, -0.4, 1.12, 0.62 + 0.46 * k, lacquer, 0.03)
+            side(5.965 + 1.15 * k, i, 0.2 + 0.46 * k, 0.022, 0.022, pink, 0.004)
+        for r in (1.7, 3.5, 5.2):
+            side(r, i, 0.002, 0.014, 0.006, thin, 0.001)
+        side(0.62, i, 0.0, 0.028, 0.04, pink, 0.006)
+    box((40, 40, 0.1), black, (0, 0, -0.05), bev=0.001)
+    ring(2.35, (4,))
+    ring(4.7, (1, 2))
+    hx = [(0.27 * math.cos(i * math.tau / 6 + TURN), 0.27 * math.sin(i * math.tau / 6 + TURN)) for i in range(6)]
     me = bpy.data.meshes.new('h')
-    me.from_pydata([(x, 0.3, z) for x, _, z in hx] + [(x, 0.5, z) for x, _, z in hx], [], [(5, 4, 3, 2, 1, 0), (6, 7, 8, 9, 10, 11)] + [(i, (i + 1) % 6, (i + 1) % 6 + 6, i + 6) for i in range(6)])
-    bevel(add(me, 'h', core), 0.02)
-    a = math.tau / 6 + 0.09 - 0.35
-    r = 0.62
-    P = Vector((r * math.cos(a), 0.15, r * math.sin(a)))
-    d = Vector((math.cos(a), 0, math.sin(a)))
-    n = Vector((-d.z, 0, d.x))
-    T = [P + d * 0.12, P - d * 0.055 + n * 0.1, P - d * 0.02, P - d * 0.055 - n * 0.1]
+    me.from_pydata([(x, y, 0.12) for x, y in hx] + [(x, y, 0.5) for x, y in hx], [], [(5, 4, 3, 2, 1, 0), (6, 7, 8, 9, 10, 11)] + [(i, (i + 1) % 6, (i + 1) % 6 + 6, i + 6) for i in range(6)])
+    bevel(add(me, 'h', core), 0.03)
+    a = 4 * math.tau / 6 + TURN - 0.3
+    P, d = Vector((1.5 * math.cos(a), 1.5 * math.sin(a), 0.32)), Vector((math.cos(a + 0.2), math.sin(a + 0.2), 0))
+    n, up = Vector((-d.y, d.x, 0)), Vector((0, 0, 1))
+    T = [P + d * 0.62, P - d * 0.38 + n * 0.4, P - d * 0.06 + up * 0.17, P - d * 0.38 - n * 0.4, P - d * 0.06 - up * 0.07]
     me = bpy.data.meshes.new('ship')
-    me.from_pydata([tuple(t) for t in T] + [tuple(t + Vector((0, 0.06, 0))) for t in T], [], [(0, 1, 2), (0, 2, 3), (4, 6, 5), (4, 7, 6), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
-    bevel(add(me, 'ship', white), 0.008)
-    point((0, 11, 0), (1, 0.1, 0.35), 2600, 1.2)
-    area((-3, -4.5, 3), (0, 1, 0), 2.2, (0.4, 0.5, 1), 420)
-    area((3.2, -4, -2), (0, 1, 0), 1.6, (0.55, 0.4, 1), 160)
-    camera((0.0, -5.2, -0.0), (0.0, 0, 0.0), 42, tuple(P), 1.4, (-0.2, 0))
+    me.from_pydata([tuple(t) for t in T], [], [(0, 1, 2), (0, 2, 3), (0, 4, 1), (0, 3, 4), (1, 4, 3, 2)])
+    bevel(add(me, 'ship', white), 0.012)
+    box((0.1, 0.16, 0.05), flame, tuple(P - d * 0.14 + up * 0.02), (0, 0, math.atan2(d.y, d.x)), 0.02)
+    point((0, 0, 1.0), (1, 0.08, 0.32), 90, 0.3)
+    area((-7, -7, 7), (0, 0, 0), 3.0, (0.45, 0.5, 1), 170)
+    area((8, 6, 8), (0, 0, 0), 2.5, (0.6, 0.4, 1), 260)
+    area(tuple(P + Vector((-1.2, 1.6, 2.2))), tuple(P), 0.5, (0.9, 0.93, 1), 75)
+    for o in bpy.data.objects:                               # no lamp is seen in the lacquer, only what glows
+        if o.type == 'LIGHT':
+            o.visible_glossy = False
+    camera((-1.5, -5.0, 4.5), (0.0, -0.45, 0.1), 28, tuple(P), 1.8, (-0.2, 0))
 
-# ---------------------------------------------------------------------------- one light at a time
 KEYS = {'lantern_maze': lambda o: o.data.energy == 330, 'marble_tilt': lambda o: o.data.energy == 5200, 'hex_pulse': lambda o: o.data.type == 'POINT'}.get(which, lambda o: 'own' in o)
 sc.view_settings.view_transform = 'Raw'
 f = sc.render.image_settings
