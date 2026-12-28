@@ -26,7 +26,7 @@ import numpy as np
 
 from ...shell import kit
 from . import art, art3d, yard3d
-from .game import ARENA, CLOSE, KINDS, LIFE_EVERY, SKIP_AFTER, count
+from .game import ARENA, CLOSE, KINDS, SKIP_AFTER, count
 from .waves import PLACES, WAVES
 
 LIME, GOLD, CYAN, PINK = (190, 255, 104), (255, 210, 104), (96, 214, 255), (255, 120, 170)
@@ -39,7 +39,6 @@ SIGN_W, SIGN_H = 442.0, 146.0                           # and how large they are
 STEPS = 10                      # gems for one step of the multiplier
 MOST = 40                       # and the highest there is
 ROUND = 64.0                    # how big the round sign for it is
-GIFT = 25000                    # points from one smart bomb to the next
 STICK, KNOB = 111.0, 39.0       # how wide a stick is, and its knob
 BOMB_R = 63.0                   # and the bomb's button
 BUTTON = 32.0                   # and the one for a pause
@@ -557,9 +556,9 @@ class Hud:
         return x + i * step, step - 34 * self.k, x + (i + 1) * step - 19 * self.k
 
     def _gifts(self, c, x: float, y: float, room: float, a: float) -> None:
-        """Every 25,000 points bring a smart bomb, and every third time a ship as well."""
+        """How far it is to the next two smart bombs, and to the third, which brings a ship as well."""
         g, k = self.game, self.k
-        done = (g.score % LIFE_EVERY) / GIFT if g.score >= 0 else 0.0
+        done = g.toward
         for i in range(3):
             at, long, icon = self._gift_at(x, room, i)
             much = max(0.0, min(1.0, done - i))
@@ -600,14 +599,19 @@ class Hud:
         at, line = x - 26 * k, y + h + 15
         if self.narrow:
             at -= (2 * BUTTON + 16) * self.touch_a
-        said = [("bomb", "Bombs full" if self.full["bomb"] else "Bonus bomb", GOLD), ("ship", "Ships full" if self.full["ship"] else "Extra ship", LIME),
-                ("empty", "No smart bomb left", PINK)]
+        sign = self.frame.sign
+        ends = sign[2] if sign[1] - 12 * k < line < sign[3] + 12 * k else self._edges()[0]
+        said = [("bomb", "Bombs full" if self.full["bomb"] else "Bonus bomb", GOLD),
+                ("ship", "Ships full" if self.full["ship"] else f"Extra ship, next at {g.next_ship:,}", LIME), ("empty", "No smart bomb left", PINK)]
         for what, words, colour in said:
             age = self.since[what]
             if 0.0 <= age < NEWS:
+                wide = c.measure(words, 19 * k, "bold")
+                if at - wide < ends:                        # (three at once are too many for some windows)
+                    break
                 b = a * min(1.0, age / 0.12 + float(calm), (NEWS - age) / 0.4)
                 c.text(words, at, line, 19 * k, kit.alpha(colour, b), weight="bold", align="right", anchor="middle", shadow=(0, 1, 8, (0, 0, 0, int(220 * b))))
-                at -= c.measure(words, 19 * k, "bold") + 18
+                at -= wide + 18
 
     def _stock(self, c, x: float, y: float, room: float, a: float) -> None:
         """The ships still to come, not the one you fly, and the smart bombs. One that has just been won flies here from where it
@@ -643,7 +647,7 @@ class Hud:
             if not on_way[what] or what not in spots:
                 continue
             t = ease(1.0 + self.since[what] / FLY)
-            i = int(g.score % LIFE_EVERY // GIFT - 1) % 3 if i is None else i
+            i = (g.gifts - 1) % 3 if i is None else i
             sx = self._gift_at(left, room, i)[2]
             px, py = sx + (spots[what] - sx) * t, y - 74 * k * math.sin(math.pi * t)
             c.glow(px, py, 30 * k, (*(GOLD if what == "bomb" else LIME), int(90 * a)))

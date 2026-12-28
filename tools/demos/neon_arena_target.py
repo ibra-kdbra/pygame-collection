@@ -253,7 +253,7 @@ class Target(Demo):
         self.game = g = self._run()
         g.started, g.queue, g.play_t = True, [], (s["level"] - 1) * 45.0 + 20
         g.score, g.geom_count, g.best_mult = s["score"], 74, 8
-        g.next_bomb_score = g.next_life_score = 10 ** 9
+        g.gifts = 90                        # (no more smart bombs or ships)
         g.px, g.py = s["ship"]
         g.aim, g.dir_t, g.invuln = s["aim"], 99.0, 0.0
         for kind, x, y in s["foes"]:
@@ -455,7 +455,7 @@ class Target(Demo):
         for what, _n, x, z in CAST:
             px, py = net3d.back(x, z)
             if what == "ship":
-                cast._pose_ship(SimpleNamespace(px=px, py=py, aim=-0.45, pvx=0.0, pvy=0.0, invuln=0.0, moving=True), t)
+                cast._pose_ship(SimpleNamespace(px=px, py=py, aim=-0.45, pvx=0.0, pvy=0.0, shield=0.0, moving=True), t)
             elif what == "gem":
                 cast._pose_gems([[px + i * 30 - 30, py + (i % 2) * 22, 0, 0, 5.0, i * 1.1] for i in range(3)], t)
             elif what == "bolt":

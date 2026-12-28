@@ -54,8 +54,8 @@ should look are in [docs/media/engine/](media/engine/):
 - Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- Only the nine remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
-  Spectre Hunter and Word Rescue. The classic GPU 3D path and the classic CRT, shockwave and
+- Only the ten remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
+  Spectre Hunter, Word Rescue and Neon Arena. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -206,8 +206,8 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 ### 4.3 Games inside the engine window (C)
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
-  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block (the finished remakes);
-  - Neon Arena (mouse aiming), Paddle Duel, Blockfall, Jungle Leap.
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena (the finished remakes);
+  - Astro Drift, Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
 - **C4** The pause menu, results screen, notifications and How to play appear over every game (spot-check while playing; S2 to S4 cover them in detail).
@@ -652,6 +652,14 @@ the monitor's refresh rate. Report any game that does not.
   - **Reduced motion:** with it on, nothing in the HUD should fly, fall or bounce.
   - **The sound of a new best:** does it fit the music?
   - **Launcher:** find Neon Arena and look at its card and the backdrop.
+- **D50** Neon Arena, after its playtest. Play Survival until your best stops going up quickly, and Waves until you have seen wave 15 or run out of patience, and say:
+  - **How long a run is:** note the time, level and score of five runs of Survival. Did the last minute feel like you had lost control, or like you could have done better?
+  - **Extra ships:** the first comes at 75,000 points, the next at 225,000, then 525,000. Did you notice that each takes longer, and did it seem fair? The bars under the score fill more slowly after every ship.
+  - **Smart bombs:** use one early, as soon as it gets crowded, not only at the last moment. Do the three quiet seconds after it feel like a relief, or like a gap? Did you see that a new ship keeps the bombs you had saved?
+  - **A new ship:** were you ever hit right after its protection ended, with no way to get out? When something sits on top of it, the ring stays until you are free, for a second at most. Was that clear?
+  - **Waves:** which wave was the hardest? Name any that felt too easy or too hard for where it comes.
+  - **The daily challenge:** if somebody else can play the same day, compare what came in the first two minutes. It should be the same, in the same order.
+  - **A slower or faster screen:** if you can, play once at 30 and once at 120 pictures a second or more. Firing should feel the same.
 
 ### 4.6 Automated tests (U)
 

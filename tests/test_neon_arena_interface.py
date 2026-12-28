@@ -119,7 +119,7 @@ def test_what_happened_is_counted_as_it_happens(app):
 
 ENDINGS = [                                             # score, best so far, ships lost (by, bombs left, multiplier), bombs used, gems (got, gone), seconds, what it says
     (0, None, [("c", 2, 1)], 0, (0, 0), 20, "Lights out at The Motel", "Moving and firing are apart: do both at once."),
-    (900, None, [("c", 2, 1), ("w", 2, 1), ("s", 2, 1)], 0, (0, 0), 20, "Lights out at The Motel", "You still had 2 smart bombs. A new ship brings its own."),
+    (900, None, [("c", 2, 1), ("w", 2, 1), ("s", 2, 1)], 0, (0, 0), 20, "Lights out at The Motel", "You still had 2 smart bombs. Every new ship has at least 2."),
     (900, 40_000, [("n", 1, 2), ("n", 0, 1), ("c", 0, 1)], 2, (0, 0), 250, "Lights out at The Diner", "Snakes took 2 of your 3 ships. Only the head can be hurt."),
     (900, None, [("n", 1, 2), ("w", 0, 1), ("c", 3, 1)], 2, (0, 0), 20, "Lights out at The Motel", "You still had 3 smart bombs when the last ship was lost."),
     (900, None, [("n", 1, 2), ("w", 0, 1), ("c", 1, 1)], 2, (10, 90), 20, "Lights out at The Motel", "90 of 100 gems went out before you got there."),
@@ -285,13 +285,14 @@ def _over(engine, mode="Survival", score=48_000, best=None, seconds=190.0, mults
 def test_the_signs_leave_each_other_room_in_every_window(engine, monkeypatch, ui):
     _window(engine, monkeypatch, ui)
     said = _Said(monkeypatch)
-    for mode, level, best, score in (("Survival", 14.5, 23_400_000, 21_987_654), ("Waves", 20, None, 0)):
+    for mode, level, best, score, lives in (("Survival", 14.5, 23_400_000, 21_987_654, 6), ("Survival", 14.5, 23_400_000, 21_987_654, 3), ("Waves", 20, None, 0, 6)):
         if best:
             engine.storage.game("neon_arena")[f"best:{mode}"] = best
         g = _alone(engine, mode, level)
         g.input.last_device = "touch"
-        g.lives, g.bombs, g.geom_count = 6, 5, 395
+        g.lives, g.bombs, g.geom_count = lives, 5, 395
         g.score = g.view.hud.shown = score
+        g.gifts = 24 if score else 0
         engine.step(60)
         for what in ("bomb", "ship"):
             g._tell("bonus", what=what)
@@ -299,7 +300,8 @@ def test_the_signs_leave_each_other_room_in_every_window(engine, monkeypatch, ui
         g._tell("empty")
         engine.step(20)
         words = said.now(engine)
-        assert {f"{score:,}", "×40", "MOST", "Bombs full", "Ships full", "No smart bomb left"} <= words
+        assert {f"{score:,}", "×40", "MOST", "Bombs full", "Ships full" if lives == 6 else "Extra ship, next at 38,325,000"} <= words
+        assert "No smart bomb left" in words or lives == 3, "there is not always room for the longest three"
         assert (f"{best - score + 1:,} TO A NEW BEST" if best else "SCORE") in words
         _clear(said.boxes, ui)
         x, y, r = g.view.hud.pause_at()
@@ -421,7 +423,7 @@ def test_a_new_bomb_flies_to_the_others(engine, monkeypatch):
     monkeypatch.setattr(hud3d.kit.Icons, "draw", lambda self, c, name, x, y, *a, **k: (drawn.append((name, x, y)), real(self, c, name, x, y, *a, **k))[1])
     for calm in (False, True):
         g = _alone(engine, calm=calm)
-        g.score, g.bombs = hud3d.GIFT - 5, 1
+        g.score, g.bombs = ng.BOMB_EVERY - 5, 1
         engine.step(30)
         g._add_score(5, 640, 390)
         assert g.bombs == 2
@@ -450,8 +452,11 @@ def test_what_is_said_on_the_field_steps_aside(engine):
     g.py = 600.0
     engine.step(40)
     assert hud.free["news"] > 0.95
-    g.enemies.append(_enemy(g, "w", 640, 130))
-    engine.step(20)
+    e = _enemy(g, "w", 640, 130)
+    g.enemies.append(e)
+    for _ in range(20):
+        e.x, e.y = 640.0, 130.0                             # (it would wander off)
+        engine.step(1)
     assert hud.free["news"] < 0.3, "somebody else is"
 
 

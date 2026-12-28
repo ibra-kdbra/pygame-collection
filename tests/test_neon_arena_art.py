@@ -80,7 +80,7 @@ def _enemy(kind, x=640.0, y=390.0, **kw):
 
 def _state(**kw):
     """What of a game the picture reads."""
-    base = dict(enemies=[], spawns=[], bullets=[], geoms=[], alive=True, px=640.0, py=390.0, aim=0.0, pvx=0.0, pvy=0.0, invuln=0.0, moving=False)
+    base = dict(enemies=[], spawns=[], bullets=[], geoms=[], alive=True, px=640.0, py=390.0, aim=0.0, pvx=0.0, pvy=0.0, shield=0.0, moving=False)
     return SimpleNamespace(**{**base, **kw})
 
 
@@ -233,7 +233,7 @@ def test_a_ship_that_cannot_be_hurt_blinks_and_an_empty_field_draws(cast):
     seen = set()
     for t in np.arange(0, 1, 0.05):
         r = Recorder()
-        cast.pose(_state(invuln=1.0), t)
+        cast.pose(_state(shield=0.4), t)
         cast.draw(r)
         seen.add(tuple(np.round(r.of(cast.parts["ship"][1])[0][1][0, :3], 3)))
     assert len(seen) == 2
