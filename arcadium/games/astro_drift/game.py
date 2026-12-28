@@ -15,12 +15,13 @@ import random
 import pygame
 
 from ...config import HEIGHT, WIDTH
-from ...core.tween import clamp
+from ...core.tween import approach, clamp
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_text, draw_vtext
 from ...ui import hud
 from ..base import GameScene
 from . import shapes as sh
+from . import sound
 
 SHIP_R = 12.0
 TURN_KEYS = 4.6          # rad/s with keys / stick
@@ -47,6 +48,12 @@ BTN_FIRE = pygame.Rect(1110, 530, 130, 130)
 BTN_JUMP = pygame.Rect(980, 590, 96, 96)
 ROCK_SCORE = [20, 50, 100]
 CHILD_SPEED = [(40, 85), (75, 135), (110, 185)]
+CLOSE = 26.0             # pixels between your hull and a rock's when it is a close shave
+RISING = 1.45            # seconds before a wave begins that it is heard on its way up
+RUMBLE = {               # what each moment does to a gamepad: (low, high, ms), and how much it matters: a small thing never cuts a big one short
+    "beat": (0.12, 0.0, 60, 0), "fly": (0.24, 0.08, 600, 0), "kick": (0.14, 0.0, 90, 1), "wait": (0.0, 0.25, 50, 1), "step": (0.0, 0.22, 60, 1), "small": (0.0, 0.2, 45, 1),
+    "near": (0.22, 0.05, 130, 1), "go": (0.1, 0.25, 110, 1), "middle": (0.14, 0.24, 70, 2), "large": (0.38, 0.26, 130, 3), "gift": (0.12, 0.4, 170, 3), "clear": (0.18, 0.32, 260, 3),
+    "jump": (0.25, 0.6, 300, 4), "arrive": (0.5, 0.45, 190, 4), "wreck": (0.55, 0.5, 260, 5), "back": (0.25, 0.45, 220, 5), "lost": (1.0, 0.85, 640, 7)}
 
 
 class Rock:
@@ -68,7 +75,7 @@ class Rock:
 
 
 class Saucer:
-    __slots__ = ("x", "y", "vx", "vy", "big", "r", "turn_t", "shot_t", "hum_t", "t", "dice")
+    __slots__ = ("x", "y", "vx", "vy", "big", "r", "turn_t", "shot_t", "t", "dice")
 
     def __init__(self, big, from_left, y, dice=random):
         self.big = big
@@ -80,7 +87,6 @@ class Saucer:
         self.vy = 0.0
         self.turn_t = dice.uniform(0.6, 1.4)
         self.shot_t = dice.uniform(0.7, 1.3)
-        self.hum_t = 0.0
         self.t = 0.0
 
 
@@ -115,10 +121,9 @@ class AstroDrift(GameScene):
         self.invuln = 0.0
         self.respawn_t = 0.0
         self.fire_cd = 0.0
-        self.thrusting = False
+        self.thrusting = self.braking = False
         self.jump_t = 0.0
         self.jump_cd = 0.0
-        self.engine_t = 0.0
         self.beat_t = 1.0
         self.beat_i = 0
         self.saucer_t = 14.0
@@ -137,7 +142,7 @@ class AstroDrift(GameScene):
         self.fingers: dict = {}            # where fingers are in the engine window, which has no bars at its sides
         self.jump_buf = 0.0
         self._bg = None
-        self._define_sounds()
+        self._make_sounds()
         self._spawn_wave(1)
         host = getattr(app, "engine", None)
         if host is None:
@@ -172,28 +177,135 @@ class AstroDrift(GameScene):
         self.view.event(kind, **kw)
         return True
 
-    # ------------------------------------------------------------------ audio
-    def _define_sounds(self):
+    # ------------------------------------------------------------------ what is heard, and felt
+    def _make_sounds(self) -> None:
         a = self.audio
-        a.define("ad_fire", wave="square", freq=1100, freq_end=260, duration=0.09, attack=0.001, decay=0.06,
-                 sustain=0.0, release=0.02, volume=0.09, duty=0.25)
-        a.define("ad_thrust", wave="noise", freq=500, freq_end=300, duration=0.14, attack=0.01, decay=0.1,
-                 sustain=0.2, release=0.04, volume=0.1, lowpass=0.12)
-        a.define("ad_pop", wave="noise", freq=700, freq_end=120, duration=0.18, attack=0.001, decay=0.1,
-                 sustain=0.0, release=0.06, volume=0.3, lowpass=0.25)
-        a.define("ad_beat1", wave="sine", freq=58, freq_end=48, duration=0.12, attack=0.002, decay=0.08,
-                 sustain=0.2, release=0.03, volume=0.5)
-        a.define("ad_beat2", wave="sine", freq=49, freq_end=40, duration=0.12, attack=0.002, decay=0.08,
-                 sustain=0.2, release=0.03, volume=0.5)
-        a.define("ad_wail_big", wave="triangle", freq=420, freq_end=560, duration=0.3, attack=0.01, decay=0.1,
-                 sustain=0.6, release=0.1, volume=0.11, vibrato=1.2, vibrato_rate=14)
-        a.define("ad_wail_small", wave="triangle", freq=820, freq_end=1020, duration=0.22, attack=0.01, decay=0.08,
-                 sustain=0.6, release=0.08, volume=0.1, vibrato=1.2, vibrato_rate=18)
-        a.define("ad_efire", wave="saw", freq=600, freq_end=300, duration=0.12, attack=0.001, decay=0.08,
-                 sustain=0.1, release=0.03, volume=0.1)
-        a.define("ad_jump", wave="sine", freq=300, freq_end=1500, duration=0.35, attack=0.005, decay=0.2,
-                 sustain=0.2, release=0.1, volume=0.25, vibrato=2, vibrato_rate=24)
-        a.warm("ad_fire", "ad_pop", "ad_thrust", "ad_beat1", "ad_beat2", "explode")
+        for name, recipe in sound.SHOTS.items():
+            a.define(name, recipe)
+        here = "home" if self.zen else sound.PLACES[0]
+        a.warm(*sound.SOON, sound.CRUSTS[here])
+        self._loops = sound.loops()
+        first = sound.air(here)
+        a.prepare_loops({k: self._loops[k] for k in sorted(self._loops, key=lambda k: k != first)})     # what is heard first, first
+        self._ear = random.Random(random.random())      # what is heard has a chance of its own
+        self._air: dict[str, float] = {}                # how loud the radio plays each place just now
+        self._level = {"ad_burn": 0.0, "ad_jets": 0.0, "ad_big": 0.0, "ad_small": 0.0}       # and how loud what goes on and on is
+        self._side = dict.fromkeys(self._level, 0.0)    # and where
+        self._heading = self.sang                       # where the ship pointed when it was last listened to
+        self._far_t = self._ear.uniform(6.0, 10.0)
+        self._last_far = ""
+        self._soon: list = []                           # sounds on their way: [seconds, name, volume, pitch, pan]
+        self._row = [0, 9.0]                            # hearts that rang one after another: [how many, seconds since the last]
+        self._felt = [0, 0.0]                           # how much the rumble matters that is still going, and its seconds left
+        self._close: dict = {}                          # rocks next to the ship: id -> [rock, pixels between them, whether it came nearer]
+
+    def place(self) -> str:
+        """The place the game is in, or on its way to."""
+        return sound.place(self.coming_wave if self.wave_state == "gap" else self.wave, self.zen)
+
+    def feel(self, kind: str, k: float = 1.0) -> None:
+        """Shake the gamepad for a moment, ``k`` as hard as it can be, unless something that matters more is still doing so."""
+        low, high, ms, weight = RUMBLE[kind]
+        if self._felt[1] > 0.0 and weight < self._felt[0]:
+            return
+        self._felt = [weight, ms / 1000.0]
+        self.input.rumble(low * k, high * k, ms)
+
+    def hear(self, name: str, volume: float, pitch: float = 1.0, at: float | None = None, after: float = 0.0, cooldown: float = 0.0) -> None:
+        """Play a sound, now or ``after`` some seconds, from where ``at`` (an x on the field) is in the picture."""
+        pan = 0.0 if at is None else self._pan(at)
+        if after > 0.0:
+            self._soon.append([after, name, volume, pitch, pan])
+        else:
+            self.audio.play(name, volume, pitch=pitch, pan=pan, cooldown=cooldown)
+
+    @staticmethod
+    def _pan(x: float) -> float:
+        return clamp((x - WIDTH / 2) / (WIDTH / 2), -1.0, 1.0) * 0.7
+
+    def _vary(self) -> float:
+        """No two of them sound quite alike. (Only three pitches: each is worked out once and kept.)"""
+        return self._ear.choice((0.96, 1.0, 1.04))
+
+    def _hums(self, dt: float) -> dict:
+        """How loud what goes on and on ought to be, and from where: the engine, the gas that turns the ship, and saucers."""
+        flying = self.alive and self.jump_t <= 0 and self.started and not self.over
+        turned = abs((self.sang - self._heading + math.pi) % math.tau - math.pi)
+        self._heading = self.sang
+        turning = min(1.0, turned / max(dt, 1e-3) / TURN_KEYS) if turned < 2.0 * TURN_POINTER * max(dt, 1 / 60) else 0.0
+        me = self._pan(self.sx)
+        out = {"ad_burn": (0.36 * (flying and self.thrusting), me), "ad_jets": (0.10 * max(turning, 0.8 * self.braking) * flying, me)}
+        for name, big, loud in (("ad_big", True, 0.26), ("ad_small", False, 0.24)):
+            best = (0.0, 0.0)
+            for s in self.saucers:
+                if s.big == big and self.started and not self.over:
+                    inside = clamp((min(s.x, WIDTH - s.x) + 60.0) / 90.0)
+                    near = clamp(1.0 - math.hypot(s.x - self.sx, wrap_d(s.y, self.sy, HEIGHT)) / 700.0)
+                    best = max(best, (loud * inside * (0.6 + 0.4 * near), self._pan(s.x)))
+            out[name] = best
+        return out
+
+    def _sounds(self, dt: float) -> None:
+        """What goes on and on: the radio, the engine, saucers. Then something far off now and then, and whatever was on its way."""
+        a, here = self.audio, self.place() if self.view is None else self.view.here
+        self._air.setdefault(here, 0.0)
+        for name in list(self._air):
+            level = self._air[name] = approach(self._air[name], 1.0 if name == here else 0.0, dt * (0.7 if name == here else 1.2))
+            if level > 0.0:
+                a.loop(sound.air(name), self._loops[sound.air(name)], sound.BED_LEVEL[name] * level)
+            elif name != here:
+                del self._air[name]
+        for name, (want, pan) in self._hums(dt).items():
+            level = self._level[name] = self._level[name] + (want - self._level[name]) * min(1.0, dt * (18.0 if want > self._level[name] else 9.0))
+            if want > 0.0:
+                self._side[name] = pan
+            if level > 0.004:
+                a.loop(name, self._loops[name], level, self._side[name])
+        self._far_t -= dt
+        if self.wave_state == "gap" and self.place() != sound.place(self.wave, self.zen):
+            self._far_t = max(self._far_t, 4.0)         # (not on the way from one place to another)
+        if self._far_t <= 0.0 and not self.over:
+            what, least, most = sound.FAR[here]
+            self._far_t = self._ear.uniform(least, most)
+            name, volume = self._ear.choice([w for w in what if w[0] != self._last_far])          # (never the same one twice in a row)
+            self._last_far = name
+            pan = self._ear.uniform(*sound.WHERE.get(name, (-0.85, 0.85)))
+            pan = math.copysign(max(0.25, abs(pan)), pan)                   # (where the one who makes it is to be seen, and never in the middle)
+            self._tell("heard", what=name, pan=pan)
+            a.play(name, volume, pitch=self._ear.uniform(0.95, 1.05), pan=pan)
+        self._row[1] += dt
+        self._felt[1] -= dt
+        for it in self._soon:
+            it[0] -= dt
+        for _t, name, volume, pitch, pan in [it for it in self._soon if it[0] <= 0.0]:
+            a.play(name, volume, pitch=pitch, pan=pan)
+        self._soon = [it for it in self._soon if it[0] > 0.0]
+
+    def _shaves(self) -> None:
+        """A rock that only just missed you is heard, at the moment it is nearest."""
+        if not self.alive or self.over or self.jump_t > 0 or self.invuln > 0 or not self.started:
+            self._close = {}
+            return
+        close = {}
+        for r in self.rocks:
+            gap = math.hypot(wrap_d(self.sx, r.x, WIDTH), wrap_d(self.sy, r.y, HEIGHT)) - r.r - SHIP_R
+            if gap > 3.0 * CLOSE:
+                continue
+            was = self._close.get(id(r))
+            came = was is not None and (gap < was[1] or was[2])
+            if came and gap > was[1] and was[1] < CLOSE:
+                fast = clamp(math.hypot(r.vx - self.svx, r.vy - self.svy) / 260.0, 0.35, 1.0)
+                self.hear("ad_near", (0.9, 0.7, 0.5)[r.size] * fast, (0.8, 1.0, 1.3)[r.size], r.x, cooldown=0.12)
+                self.feel("near", (1.0, 0.75, 0.5)[r.size] * fast)
+                self._tell("near", rock=r)
+                came = False                            # (once each time it comes)
+            close[id(r)] = [r, gap, came]
+        self._close = close
+
+    def fly(self) -> None:
+        """Off to another place. (In the engine window the picture says when: it waits until the next world is there.)"""
+        self.hear("ad_fly", 0.8)
+        self.feel("fly")
 
     # ------------------------------------------------------------------ input
     def _buttons_visible(self):
@@ -330,7 +442,7 @@ class AstroDrift(GameScene):
         self.banner_t = 2.2
         self._tell("wave")
         if n > 1:
-            self.audio.play("pickup", 0.5, pitch=0.9)
+            self.hear("ad_wave", 0.6)
 
     # ------------------------------------------------------------------ main loop
     def update(self, dt):
@@ -338,6 +450,7 @@ class AstroDrift(GameScene):
         if self.view is not None and not self.view.loaded:
             self.play_time = 0.0
             return                                 # the rocks are still being made: nothing moves until they show
+        self._sounds(dt)
         self._update_stars(dt)
         self._update_shards(dt)
         c = self._controls()
@@ -345,6 +458,10 @@ class AstroDrift(GameScene):
         self.jump_buf = max(0.0, self.jump_buf - dt)
         if c["jump"]:
             self.jump_buf = 0.2
+            if self.jump_cd > 0.2 and self.jump_t <= 0 and self.alive and self.started and not self.over:
+                self._tell("wait")
+                self.hear("ad_wait", 0.7, cooldown=0.1)
+                self.feel("wait")
         if self.frozen:
             return
         c["jump"] = self.jump_buf > 0
@@ -354,24 +471,33 @@ class AstroDrift(GameScene):
             self.jump_buf, c["jump"] = 0.0, False  # the key that starts the run must not risk a jump as well,
             self.invuln = SAFE                     # and rocks have drifted about since the field was laid out
             self._tell("go")
+            self.hear("ad_wave", 0.6)
+            self.feel("go")
         self.tutorial_t += dt if self.started else 0.0
         self.banner_t = max(0.0, self.banner_t - dt)
-        self.jump_cd = max(0.0, self.jump_cd - dt)
+        if self.jump_cd > 0.0:
+            self.jump_cd = max(0.0, self.jump_cd - dt)
+            if self.jump_cd == 0.0 and self.alive and not self.over:
+                self._tell("ready")
+                self.hear("ad_ready", 0.7)
         self.invuln = max(0.0, self.invuln - dt)
         if self.zen and self.started and not self.over:
             self.zen_left -= dt
             if self.zen_left <= 0:
                 self._finish_zen()
-        if not self.over:
+        if self.over:
             if self.alive:
-                self._update_ship(dt, c)
-            else:
-                self._update_respawn(dt)
+                self._drift(dt)
+        elif self.alive:
+            self._update_ship(dt, c)
+        else:
+            self._update_respawn(dt)
         self._update_rocks(dt)
         self._update_bullets(dt)
         if not self.zen:
             self._update_saucers(dt)
         self._collisions()
+        self._shaves()
         self._update_wave(dt)
         self._beat(dt)
 
@@ -406,14 +532,14 @@ class AstroDrift(GameScene):
         if c["rot"]:
             self.sang += c["rot"] * TURN_KEYS * dt
         # thrust and drag
-        self.thrusting = bool(c["thrust"]) and self.started
+        was, self.thrusting = self.thrusting, bool(c["thrust"]) and self.started
+        self.braking = bool(c["brake"]) and self.started
+        if self.thrusting and not was:
+            self.hear("ad_kick", 0.6, at=self.sx, cooldown=0.25)
+            self.feel("kick")
         if self.thrusting:
             self.svx += math.cos(self.sang) * THRUST * dt
             self.svy += math.sin(self.sang) * THRUST * dt
-            self.engine_t -= dt
-            if self.engine_t <= 0:
-                self.engine_t = 0.12
-                self.audio.play("ad_thrust", 0.5, cooldown=0.1)
             bx = self.sx - math.cos(self.sang) * 14
             by = self.sy - math.sin(self.sang) * 14
             self.particles.emit(bx, by, 1, FLAME, speed=(60, 150), angle=(math.degrees(self.sang) + 160,
@@ -436,6 +562,12 @@ class AstroDrift(GameScene):
         if c["jump"] and self.jump_cd <= 0 and self.started:
             self._jump()
 
+    def _drift(self, dt):
+        """Three quiet minutes are over: the engine is off, and the ship glides on."""
+        self.thrusting = self.braking = False
+        self.sx = (self.sx + self.svx * dt) % WIDTH
+        self.sy = (self.sy + self.svy * dt) % HEIGHT
+
     def _fire(self):
         self.fire_cd = FIRE_CD
         ca, sa = math.cos(self.sang), math.sin(self.sang)
@@ -443,7 +575,7 @@ class AstroDrift(GameScene):
                              sa * BULLET_SPEED + self.svy * 0.4, BULLET_LIFE])
         self.shots += 1
         self._tell("fire")
-        self.audio.play("ad_fire", 0.8, pitch=random.choice((0.96, 1.0, 1.04)), cooldown=0.05)
+        self.hear("ad_fire", 0.75, self._vary(), self.sx, cooldown=0.05)
         # tiny recoil keeps the ship feeling heavy
         self.svx -= ca * 6
         self.svy -= sa * 6
@@ -453,7 +585,8 @@ class AstroDrift(GameScene):
         self.jump_t = JUMP_TIME
         self.jump_cd = JUMP_COOLDOWN
         self._tell("jump", x=self.sx, y=self.sy)
-        self.audio.play("ad_jump", 0.8)
+        self.hear("ad_jump", 0.8, at=self.sx)
+        self.feel("jump")
         self.particles.emit(self.sx, self.sy, 12, theme.CYAN, speed=(60, 260), life=(0.25, 0.5), size=(1.5, 3), drag=3)
         self.particles.emit(self.sx, self.sy, 1, theme.CYAN, kind="ring", size=(50, 50), end_size=0.2, life=(0.35, 0.35),
                             speed=(0, 0), drag=0)
@@ -468,7 +601,8 @@ class AstroDrift(GameScene):
         self.particles.emit(self.sx, self.sy, 1, theme.CYAN, kind="ring", size=(70, 70), end_size=0.2, life=(0.4, 0.4),
                             speed=(0, 0), drag=0)
         self.particles.emit(self.sx, self.sy, 10, theme.CYAN, speed=(50, 200), life=(0.25, 0.5), size=(1.5, 3), drag=3)
-        self.audio.play("zap", 0.5)
+        self.hear("ad_arrive", 0.8, at=self.sx)
+        self.feel("arrive")
         if self.luck.random() < self.jump_risk:
             if not self._tell("failed", x=self.sx, y=self.sy):
                 self.floaters.add(self.sx, self.sy - 30, "Jump failed", theme.RED, 18, 1.0, 30)
@@ -491,20 +625,21 @@ class AstroDrift(GameScene):
             self._tell("back", x=self.sx, y=self.sy)
             self.particles.emit(self.sx, self.sy, 1, theme.WHITE, kind="ring", size=(90, 90), end_size=0.2,
                                 life=(0.5, 0.5), speed=(0, 0), drag=0)
-            self.audio.play("pickup", 0.5)
+            self.hear("ad_back", 0.8)
+            self.feel("back")
 
     def _kill_ship(self):
         if not self.alive:
             return
-        self.alive = False
+        self.alive = self.thrusting = self.braking = False
         x, y = self.sx, self.sy
         self._tell("lost", x=x, y=y)
         self.shake.add(0.8)
         self.shockwave(x, y, 1.3)
         self.hitstop(0.09)
         self.flash.trigger(theme.RED, 0.3)
-        self.audio.play("explode", 0.9)
-        self.audio.play("hurt", 0.5)
+        self.hear("ad_lost", 1.0, at=x)
+        self.feel("lost")
         pts = sh.xform(sh.SHIP_PTS, x, y, self.sang)
         for i in range(4):
             a, b = pts[i], pts[(i + 1) % 4]
@@ -559,17 +694,25 @@ class AstroDrift(GameScene):
         if not self._tell("points", points=gain, x=x, y=y, colour=color):
             self.floaters.add(x, y - 10, f"+{gain}", color, 14 if pts < 100 else 18, 0.8, 34)
         if self.zen:
-            self.mult = min(5.0, round(self.mult + 0.1, 1))
-            self.best_mult = max(self.best_mult, self.mult)
-            if self.mult >= 5.0:
-                self.unlock("full_multiplier")
+            self._count_more(0.1)
         elif self.score >= self.next_life:
             self.next_life += EXTRA_LIFE_EVERY
             self.lives += 1
             if not self._tell("ship"):
                 self.floaters.add(WIDTH / 2, 150, "Extra ship", theme.LIME, 24, 1.6, 30)
-            self.audio.play("powerup", 0.8)
+            self.hear("ad_gift", 0.8)
+            self.feel("gift")
             self.flash.trigger(theme.LIME, 0.15)
+
+    def _count_more(self, by: float) -> None:
+        """(Zen) Everything counts for a little more from now on."""
+        old, self.mult = self.mult, min(5.0, round(self.mult + by, 1))
+        self.best_mult = max(self.best_mult, self.mult)
+        if self.mult >= 5.0:
+            self.unlock("full_multiplier")
+        if int(self.mult) > int(old):
+            self.hear("ad_step", 0.7, sound.MINOR[(int(self.mult) - 2) % 5])
+            self.feel("step")
 
     # ------------------------------------------------------------------ rocks / bullets / saucers
     def _update_rocks(self, dt):
@@ -602,6 +745,7 @@ class AstroDrift(GameScene):
                 self.saucers.append(Saucer(big, dice.random() < 0.5, dice.uniform(100, HEIGHT - 100), dice))
                 self.saucer_t = max(6.0, dice.uniform(14, 22) - self.wave)
                 self._tell("saucer", saucer=self.saucers[-1])
+                self.hear("ad_come", 0.7, 1.0 if big else 1.33, self.saucers[-1].x)
         keep = []
         for s in self.saucers:
             s.t += dt
@@ -611,10 +755,6 @@ class AstroDrift(GameScene):
             if s.turn_t <= 0:
                 s.turn_t = s.dice.uniform(0.8, 1.8)
                 s.vy = s.dice.choice((-1, 0, 1)) * (110 if s.big else 150)
-            s.hum_t -= dt
-            if s.hum_t <= 0 and self.started:
-                s.hum_t = 0.34 if s.big else 0.26
-                self.audio.play("ad_wail_big" if s.big else "ad_wail_small", 0.6, cooldown=0.1)
             s.shot_t -= dt
             # (from outside the field its shot would come out of nowhere on the far side)
             if s.shot_t <= 0 and self.alive and 0 <= s.x <= WIDTH:
@@ -638,8 +778,8 @@ class AstroDrift(GameScene):
             ang += s.dice.uniform(-1, 1) * max(0.06, 0.34 - 0.025 * self.wave)
             sp = 380.0
         self.ebullets.append([s.x, s.y, math.cos(ang) * sp, math.sin(ang) * sp, 2.0])
-        self._tell("shot_at", saucer=s)
-        self.audio.play("ad_efire", 0.6, cooldown=0.1)
+        self._tell("shot_at", saucer=s, way=ang)
+        self.hear("ad_efire" if s.big else "ad_dart", 0.65, self._vary(), s.x, cooldown=0.1)
 
     # ------------------------------------------------------------------ collisions
     def _collisions(self):
@@ -709,7 +849,13 @@ class AstroDrift(GameScene):
                             size=(1.5, 3), drag=2.5)
         self.particles.emit(rk.x, rk.y, 1, sh.ROCK_COLORS[size], kind="ring", size=(rk.r * 2.4,) * 2, end_size=0.2,
                             life=(0.28, 0.28), speed=(0, 0), drag=0)
-        self.audio.play("ad_pop", (0.9, 0.7, 0.55)[size], pitch=(0.7, 1.0, 1.5)[size], cooldown=0.03)
+        near = 1.0 if scored else 0.6                   # (saucers shoot rocks as well)
+        self.hear(sound.CRUSTS[self.place()], (0.9, 0.7, 0.5)[size] * near, sound.SIZE[size] * self._vary(), rk.x, cooldown=0.03)
+        if size == 2:                                   # the last of it: its heart is free
+            self._row = [self._row[0] + 1 if self._row[1] < 1.6 else 0, 0.0]
+            self.hear("ad_heart", 0.6 * near, sound.climb(self._row[0]), rk.x, cooldown=0.03)
+        if scored:
+            self.feel(("large", "middle", "small")[size])
         self.shake.add((0.1, 0.0, 0.0)[size])
         if size == 0:
             self.hitstop(0.02)
@@ -721,6 +867,7 @@ class AstroDrift(GameScene):
                 sp = dice.uniform(*CHILD_SPEED[size + 1]) * self.speed_factor
                 self.rocks.append(Rock(rk.x, rk.y, math.cos(a) * sp + rk.vx * 0.3, math.sin(a) * sp + rk.vy * 0.3,
                                        size + 1, dice))
+            self._tell("pieces", rocks=self.rocks[-2:])
 
     def _kill_saucer(self, s: Saucer):
         if s not in self.saucers:
@@ -732,7 +879,8 @@ class AstroDrift(GameScene):
         self._add_score(pts, s.x, s.y, ENEMY)
         self.shake.add(0.2)
         self.hitstop(0.05)
-        self.audio.play("explode", 0.7, pitch=1.3)
+        self.hear("ad_wreck", 0.9, 1.0 if s.big else 1.2, s.x)
+        self.feel("wreck")
         self.particles.emit(s.x, s.y, 16, ENEMY, speed=(60, 320), life=(0.3, 0.8), size=(1.5, 3.2), drag=2.5)
         self.particles.emit(s.x, s.y, 1, ENEMY, kind="ring", size=(100, 100), end_size=0.2, life=(0.4, 0.4),
                             speed=(0, 0), drag=0)
@@ -756,14 +904,16 @@ class AstroDrift(GameScene):
                     self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, f"Flawless +{bonus}" if bonus else "Wave clear",
                                       theme.LIME if bonus else theme.CYAN, 22, 1.8, 20)
                 if self.zen:
-                    self.mult = min(5.0, round(self.mult + 0.3, 1))
-                    self.best_mult = max(self.best_mult, self.mult)
-                    if self.mult >= 5.0:
-                        self.unlock("full_multiplier")
-                self.audio.play("win", 0.5)
+                    self._count_more(0.3)
+                self.hear("ad_flawless" if bonus else "ad_clear", 0.75, after=0.2)
+                self.feel("clear")
+                if self.view is None and self.place() != sound.place(self.wave, self.zen):
+                    self.fly()
                 self.ebullets.clear()
         elif self.wave_state == "gap":
-            self.wave_t -= dt
+            before, self.wave_t = self.wave_t, self.wave_t - dt
+            if self.wave_t <= RISING < before:
+                self.hear("ad_rise", 0.7)
             if self.wave_t <= 0:
                 self._spawn_wave(self.wave + 1)
 
@@ -776,7 +926,10 @@ class AstroDrift(GameScene):
             weight = sum((3, 2, 1)[r.size] for r in self.rocks)
             self.beat_t = clamp(0.35 + weight * 0.022, 0.35, 1.0)
             self.beat_i ^= 1
-            self.audio.play("ad_beat1" if self.beat_i else "ad_beat2", 0.55)
+            self._tell("beat")
+            self.hear("ad_beat1" if self.beat_i else "ad_beat2", 0.55)
+            if self.beat_t < 0.5:                       # hardly anything left: now you can feel it as well
+                self.feel("beat")
 
     # ------------------------------------------------------------------ drawing
     def _background(self):

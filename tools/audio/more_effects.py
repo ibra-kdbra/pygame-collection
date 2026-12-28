@@ -260,12 +260,6 @@ add("wr_clink", lambda: lay((0, play("glock", "F#7", 0.7), 1), (0.015, play("glo
 add("wr_star", lambda: lay(*run("glock", "D7 B6 A6 F#6 E6 D6 B5 A5", 0.09, 0.8, 0.6), (0, air(1.0, 6500, 1500, 0.2), 0.3)), wet=0.25, size=1.6)
 add("wr_chime", lambda: lay((0, play("glock", "D5", 1.6), 1), (0.8, play("glock", "D5", 1.6), 0.9)), wet=0.25, size=1.2)
 # ---------------------------------------------------------------------------- the smaller games' own
-add("ad_beat1", lambda: hit("BDrumNewhit_v4", 0.3, 0.9), wet=0.04)
-add("ad_beat2", lambda: hit("BDrumNewhit_v4", 0.3, 0.78), wet=0.04)
-each("ad_fire", lambda k: lay((0, stereo(string(64 * 1.0 + 5 * k, 0.12, 0.9)), 0.8), (0, glide(0.12, 1300, 350, 0.5), 0.6), (0, field(f"thud-{k}", 1.8, 0.06), 0.5)), (1, 2, 3), wet=0.04)
-each("ad_efire", lambda k: lay((0, glide(0.14, 700 * k, 260 * k, 0.6), 0.8), (0, hit("Quinto-HitN_v3", 0.12, 0.9), 0.6)), (1, 1.12), wet=0.04)
-add("ad_jump", lambda: lay((0, air(0.45, 300, 7000, 0.6), 1), *run("harp", "E4 B4 E5 B5", 0.05, 0.5)), wet=0.18)
-each("ad_pop", lambda k: lay((0, field(f"mine-{k}", 0.8, 0.35), 1), (0, low(0.25, 140, 45, 0.09), 1), *many("mine", 4, 0.25, 1.2, 1.8, k, 0.12)), (1, 2, 3), wet=0.1)
 each("bk_brick", lambda k: lay((0, field(f"mine-{k}", 1.35, 0.14), 0.9), (0, hit("Claves1_Hit_v3", 0.08, 0.8 + 0.06 * k), 0.5)), (1, 2, 3, 4), wet=0.04)
 each("bk_tough", lambda k: lay((0, field(f"mine-{k}", 0.85, 0.2), 1), (0, field(f"thud-{k}", 1.1, 0.1), 0.6)), (1, 2, 3), wet=0.04)
 each("bk_metal", lambda k: lay((0, field(f"clang-{k}", 1.0, 0.2), 1), (0, hit("Anvil_Hit1_v1", 0.2, 1.2), 0.3)), (1, 2, 3, 4))
@@ -472,3 +466,58 @@ each("sh_crumble", lambda s: lay(*many("mine", 9, 0.45, 0.6, 1.4, s, 0.2)), (1, 
 each("sh_dissolve", lambda s: lay((0, air(0.4, 1500, 6000, 0.3, s), 0.8), *glass(8, 0.3, s, 100, 114)), (1, 2), wet=0.15)
 add("sh_warn", lambda: lay(*[(0.13 * i, play("violins_spic", n, 0.12, 0.95), 1) for i, n in enumerate(("D5", "Ab5", "D5"))]))
 add("sk_go", lambda: lay(*[(0.03 * i, field(f"clang-{1 + i}", 1.5, 0.08), 0.8, 0.5 - 0.33 * i) for i in range(4)], (0.05, air(0.6, 1500, 300, 0.1), 0.5)))
+# Astro Drift (in E minor) is made of finished ones: stone, ice, iron and glass, brass plates, and gas
+def tone_e(steps: float, sec: float = 1.0) -> np.ndarray:
+    """The small bell once more, ``steps`` semitones over the E in the middle."""
+    return chime(steps - 10, sec)
+
+
+def tones_e(steps, gap: float, sec: float = 1.0, at: float = 0.0, wide: float = 0.5) -> list:
+    return chimes([k - 10 for k in steps], gap, sec, at, wide)
+
+
+def debris(name: str, takes: int, count: int, sec: float, seed: int, lo: float, hi: float, cut: float = 0.14, late: float = 1.7) -> list:
+    """What comes off, and patters on the hull."""
+    rng = np.random.default_rng(seed)
+    return [(float(0.012 + sec * t), ours(name, i % takes, float(rng.uniform(lo, hi)), cut), float(rng.uniform(0.2, 0.75)) * float(1 - 0.7 * t), float(rng.uniform(-0.8, 0.8))) for i, t in enumerate(np.sort(rng.uniform(0, 1, count) ** late))]
+
+
+each("ad_fire", lambda k: lay((0, drive(glide(0.1, 2300 * k, 480 * k, 0.45), 2.2), 0.42), (0, ours("bk_laser", int(9 * k) % 2, 1.7 * k, 0.1), 0.5), (0, air(0.08, 6500, 1800, 0.05, int(10 * k)), 0.7), (0, low(0.05, 260, 110, 0.02), 0.35)), (1, 1.05, 0.95, 1.02), wet=0.04)
+each("ad_kick", lambda k: lay((0, ours("sh_thud", k, 1.15, 0.2), 1), (0, air(0.34, 1700, 300, 0.1, k + 1), 0.8), (0, ours("ed_flare", 0, 0.6, 0.3), 0.25)), (0, 1), wet=0.03)
+each("ad_near", lambda k: lay((0, air(0.6, 170, 95, 0.45, k), 1.6), (0.03, ours("hd_near", k, 0.55), 0.35), (0, ours("sh_crumble", k % 2, 0.7, 0.55), 0.35)), (0, 1, 2), wet=0.05)
+add("ad_jump", lambda: lay((0, glide(0.52, 165, 1319, 1.7, 0.02), 0.6), (0, glide(0.52, 247, 1978, 1.7, 0.02), 0.25), (0, air(0.54, 260, 6400, 0.92, 3), 1.1), (0, fade(ours("lm_crystal", 0, 0.9, 0.52)[::-1], 0.3, 0.01), 0.7), (0.5, ours("td_arc", 1, 1.6, 0.06), 0.4)), wet=0.16, size=1.1)
+add("ad_arrive", lambda: lay((0, ours("bk_tough", 0, 0.8, 0.3), 1), (0, low(0.24, 180, 52, 0.09), 1), (0, air(0.55, 6400, 420, 0.04, 6), 0.8), *tones_e((0, 7, 12), 0.012, 1.0), (0, ours("sh_dissolve", 0, 1.1, 0.9), 0.3)), wet=0.22, size=1.3)
+add("ad_ready", lambda: lay((0, tone_e(0, 0.4), 0.7, -0.3), (0.07, tone_e(7, 0.5), 0.9, 0.3)), wet=0.1)
+each("ad_wait", lambda k: lay((0, ours("tb_tick", k, 1.3, 0.1), 1), (0.07, ours("tb_tick", k + 1, 1.0, 0.12), 0.7), (0, ours("bk_metal", k, 0.55, 0.08), 0.25)), (0, 1), wet=0.03)
+add("ad_lost", lambda: lay((0, ours("nh_crash", 1, 0.8, 1.9), 1), (0, ours("explode", 0, 0.75), 0.8), (0, low(0.8, 190, 34, 0.24), 0.9), *debris("bk_metal", 4, 16, 1.2, 3, 0.4, 1.0, 0.3), (0.05, ours("sh_glass", 2, 0.9, 1.4), 0.4, 0.3), (0.3, glide(1.3, 659, 165, 0.8, 0.012), 0.22)), wet=0.22, size=1.6)
+add("ad_back", lambda: lay((0, air(0.2, 600, 4300, 0.85, 4), 1.0), (0.16, ours("sh_thud", 1, 1.1, 0.25), 0.8), (0.17, air(0.45, 2600, 500, 0.06, 5), 0.4), *tones_e((0, 7, 12), 0.0, 1.0, 0.16)), wet=0.2, size=1.1)
+# (five kinds of rock: each cracks, thumps and falls to pieces in its own way)
+each("ad_stone", lambda k: lay((0, ours("bk_brick", k, 0.8), 1), (0, low(0.2, 170, 62, 0.07), 0.9), (0, ours("ed_step_rock", k, 0.8, 0.5), 0.6), *debris("lm_pebble", 3, 9, 0.35, k, 0.6, 1.3, 0.2), (0, air(0.4, 1800, 350, 0.05, k), 0.3)), (0, 1, 2), wet=0.12, size=0.9)
+each("ad_ice", lambda k: lay((0, ours("tb_ice", k, 1.15, 0.9), 0.9), (0, low(0.18, 210, 80, 0.06), 0.8), (0, ours("tb_crack", k, 1.0, 0.4), 0.6), *debris("sh_glass", 3, 8, 0.4, 7 + k, 1.1, 2.0, 0.2)), (0, 1, 2), wet=0.18, size=1.1)
+each("ad_basalt", lambda k: lay((0, ours("bk_tough", k, 0.75), 1), (0, ours("ed_crack", k, 0.7, 0.8), 0.7), (0, low(0.26, 130, 44, 0.09), 0.8), (0.03, ours("ed_hiss", k % 2, 1.1, 0.9), 0.4), *debris("ed_step_rock", 4, 7, 0.4, 17 + k, 0.45, 0.8, 0.25)), (0, 1, 2), wet=0.12, size=1)
+each("ad_moss", lambda k: lay((0, ours("ed_wood", k, 0.9), 0.9), (0, ours("ed_shell", k, 0.8), 0.9), (0, low(0.22, 260, 123, 0.09), 0.8), (0.03, low(0.2, 420, 196, 0.07), 0.35), *debris("ed_shell", 3, 8, 0.4, 27 + k, 1.3, 2.4, 0.12), (0, air(0.35, 1500, 420, 0.06, k + 3), 0.3)), (0, 1, 2), wet=0.24, size=1.4)
+each("ad_iron", lambda k: lay((0, ours("ed_iron", k, 0.62), 0.9), (0, ours("sh_clang", k, 0.6, 0.6), 0.5), (0, low(0.22, 190, 70, 0.08), 0.9), *debris("bk_metal", 4, 7, 0.4, 37 + k, 0.7, 1.4, 0.16), (0, air(0.3, 2400, 600, 0.05, k + 6), 0.25)), (0, 1, 2), wet=0.18, size=1.2)
+each("ad_heart", lambda k: lay((0, tone_e(0, 1.0), 1), (0, ours("wr_clink", 0, 2 ** (-14 / 12), 0.35), 0.35), (0, ours("mt_tock", k, 1.4, 0.08), 0.25), (0.02, tone_e(12, 0.6), 0.2, 0.4)), (0, 1, 2), wet=0.24, size=1.3)
+add("ad_come", lambda: lay((0, glide(0.62, 1319, 330, 0.7, 0.03), 0.8), (0, air(0.6, 5200, 700, 0.1, 8), 0.8), (0, ours("td_arc", 2, 0.8, 0.2), 0.4)), wet=0.24, size=1.4)
+each("ad_efire", lambda k: lay((0, drive(glide(0.24, 494 * k, 165 * k, 0.8), 2.5), 0.45), (0, ours("ed_shell", int(3 * k) % 3, 1.1, 0.15), 0.6), (0, low(0.14, 260 * k, 110, 0.06), 0.6)), (1, 1.07), wet=0.1)
+each("ad_dart", lambda k: lay((0, drive(glide(0.17, 1700 * k, 390 * k, 0.6), 3), 0.45), (0, ours("bk_laser", 1, 1.25 * k, 0.18), 0.6), (0, air(0.12, 7000, 2200, 0.05, int(12 * k)), 0.5)), (1, 1.08), wet=0.08)
+each("ad_wreck", lambda k: lay((0, ours("explode", 0, 1.0), 0.8), (0, ours("sk_crash", k, 1.2, 1.1), 0.5), (0, ours("sh_clang", k, 0.55, 0.65), 0.6), *debris("bk_metal", 4, 14, 0.9, 47 + k, 0.45, 1.1, 0.26), (0.02, ours("sh_glass", k, 0.9, 1.2), 0.45), (0.04, glide(0.7, 659, 165, 0.7, 0.05), 0.35)), (0, 1), wet=0.2, size=1.3)
+add("ad_beat1", lambda: lay((0, ours("heartbeat", 0, 1.0, 0.3), 1), (0, low(0.24, 124, 82.4, 0.12), 0.8)), wet=0.05)
+add("ad_beat2", lambda: lay((0, ours("heartbeat", 0, 0.944, 0.3), 1), (0, low(0.24, 117, 77.8, 0.12), 0.8)), wet=0.05)
+add("ad_rise", lambda: lay((0, air(1.5, 60, 240, 0.88, 2), 2.0), (0, fade(ours("boom", 0, 0.75, 1.5)[::-1], 0.8, 0.02), 0.6), (0.1, air(1.4, 240, 1300, 0.9, 5), 0.35), (0, glide(1.45, 41.2, 82.4, 1.4), 0.7)), wet=0.18, size=1.5)
+add("ad_wave", lambda: lay((0, tone_e(-5, 0.7), 0.7), (0.16, tone_e(0, 0.9), 1), (0.16, tone_e(-12, 0.9), 0.5)), wet=0.22, size=1.2)
+add("ad_clear", lambda: lay(*tones_e((-12, -5, -2, 3), 0.08, 1.7), (0.05, ours("lm_shimmer", 0, 0.75), 0.14), (0.1, glide(1.5, 165, 165), 0.16), (0.1, glide(1.5, 247, 247), 0.12)), wet=0.28, size=1.7)
+add("ad_flawless", lambda: lay(*tones_e((-12, -8, -5, 0, 4, 7, 12), 0.075, 1.8, 0.0, 0.7), (0.3, ours("lm_shimmer", 0, 1.0), 0.2), (0.1, glide(1.7, 165, 165), 0.16), (0.1, glide(1.7, 247, 247), 0.12)), wet=0.28, size=1.7)
+add("ad_fly", lambda: lay((0, air(1.15, 110, 1500, 0.96, 1), 1.5), (1.02, air(1.45, 1500, 100, 0.04, 2), 1.5), (0.1, air(2.2, 2200, 6000, 0.45, 3), 0.35), (0, glide(1.05, 82.4, 165, 1.6), 0.55), (1.05, glide(1.4, 165, 82.4, 0.6), 0.55), (1.02, ours("boom", 0, 0.9), 0.55), (0.2, fade(ours("hd_warp", 0, 0.9, 1.0)[::-1], 0.6, 0.05), 0.2)), wet=0.24, size=1.8)
+add("ad_gift", lambda: lay(*tones_e((0, 3, 7, 12, 15), 0.07, 0.9), (0, ours("wr_clink", 0, 2 ** (-14 / 12), 0.6), 0.3)), wet=0.2)
+add("ad_step", lambda: lay(*tones_e((0, 7, 12), 0.045, 0.8), (0.02, air(0.4, 1800, 6000, 0.4, 3), 0.2)), wet=0.18)
+each("ad_grains", lambda s: lay((0, air(2.2, 1400, 3000, 0.5, s), 0.35), *[(float(0.1 + 2.0 * t), ours(("lm_pebble", "ed_patter")[i % 2], i % 3, 1.5 + 0.5 * ((i * 0.37) % 1), 0.07), float(0.15 + 0.7 * np.sin(np.pi * t)), float(1.6 * t - 0.8)) for i, t in enumerate(np.sort(np.random.default_rng(s).uniform(0, 1, 30)))]), (1, 2), wet=0.14)
+each("ad_crack", lambda k: lay((0, glide(0.55, 3400, 140, 0.3), 0.8), (0, ours("tb_ice", k, 0.6, 1.6), 0.8), (0.34, glide(0.5, 4100, 180, 0.3), 0.4, 0.4), (0.52, glide(0.5, 2700, 120, 0.3), 0.3, -0.4), (0.1, air(1.6, 110, 60, 0.2, k), 0.8)), (0, 1), wet=0.45, size=2.4)
+add("ad_geyser", lambda: lay((0, air(3.0, 170, 420, 0.2, 1), 1.1), (0.1, air(3.0, 1600, 5200, 0.28, 2), 0.9), (0, ours("tb_pour", 0, 0.6, 1.6), 0.5), *[(float(1.0 + 0.17 * i), tone_e(float((12, 15, 19, 22, 24)[(3 * i) % 5]), 0.5), 0.13, float(0.6 * np.sin(i * 2.1))) for i in range(11)]), wet=0.35, size=2)
+add("ad_comet", lambda: lay((0, air(3.4, 900, 2600, 0.5, 4), 0.8), (0.3, ours("lm_shimmer", 0, 0.75), 0.25, -0.5), (1.3, ours("lm_shimmer", 0, 0.67), 0.25, 0.5), *[(at, tone_e(k, 1.1), 0.16) for at, k in ((0.2, 0), (0.7, 7), (1.1, 10), (1.5, 12), (2.0, 7), (2.4, 3))]), wet=0.36, size=2)
+each("ad_erupt", lambda k: lay((0, ours("sk_thunder", k, 0.7, 3.6), 1), (0, low(1.2, 90, 30, 0.5), 0.8), (0.1, ours("ed_blast", 0, 0.6), 0.6), *[(0.3 + 0.17 * i, band(ours("tb_crack", i % 3, 1.2, 0.08), 0, 2400), 0.4 - 0.03 * i, 0.5 * (-1) ** i) for i in range(12)]), (0, 2), wet=0.4, size=2.2)
+each("ad_bolt", lambda k: lay(*[(float(t), ours("td_arc", i % 3, float(1.2 + 0.4 * (i % 4)), 0.05), float(0.8 - 0.6 * t), float(np.sin(i * 1.7))) for i, t in enumerate(np.sort(np.random.default_rng(k).uniform(0, 0.95, 18) ** 1.6))], (0, air(0.6, 2400, 700, 0.05, k), 0.3)), (0, 1), wet=0.12)
+add("ad_slag", lambda: lay((0, ours("ed_hiss", 0, 0.8), 0.5), *[(float(0.05 + 2.1 * t), ours("bk_metal", i % 4, float(0.55 + 0.5 * ((i * 0.37) % 1)), 0.09), float(0.6 - 0.4 * t), float(0.8 - 1.6 * t)) for i, t in enumerate(np.sort(np.random.default_rng(5).uniform(0, 1, 22) ** 1.5))]), wet=0.18)
+each("ad_storm", lambda k: lay((0, ours("sk_thunder", k, 0.85), 1), (0, band(air(2.6, 420, 70, 0.05, k), 0, 1500), 0.7)), (0, 1, 2), wet=0.45, size=2.4)
+add("ad_spores", lambda: lay(*[(float(2.0 * i / 17), tone_e(float((-5, 0, 3, 5, 7, 10, 12)[(5 * i) % 7]), 0.7), float(0.15 + 0.5 * np.sin(np.pi * (i + 1) / 19)), float(0.8 * np.sin(i * 1.3))) for i in range(18)]), wet=0.4, size=2)
+add("ad_rocket", lambda: lay((0, band(air(3.8, 80, 300, 0.3, 2), 0, 2400), 1.4), (0.1, band(ours("sk_thunder", 0, 0.6, 3.6), 0, 1600), 0.6), (0.2, air(3.5, 500, 1500, 0.35, 3), 0.35)), wet=0.35, size=2.2)

@@ -21,7 +21,7 @@ from . import field3d as fd
 from .art3d import lin
 from .cast3d import BALL, DART, ORANGE, WHITE
 from .rocks3d import _crystal
-from .shapes import ROCK_RADIUS
+from .shapes import ROCK_RADIUS, wrapped_delta
 from .sky3d import _card, _cards
 
 F32 = np.float32
@@ -30,6 +30,8 @@ FIRE, BRASS, GREEN, STEEL = (255, 170, 80), (255, 190, 88), (70, 255, 140), (150
 # what a rock of each size breaks into: chips of crust, splinters of its heart, puffs of dust
 SPLIT = ((26, 14, 9), (12, 20, 5), (5, 16, 2))
 RINGS, LAMPS = 24, 12                                # at most
+SINK, DARK = 2.4, 6.0                                # what breaks off sinks away from the field, faster and faster, and at this many metres down it is out of the light
+EMBERS = 70                                          # a second, behind the engine
 
 
 def _chip(rng) -> mesh.MeshData:
@@ -76,16 +78,19 @@ class Effects:
     def __init__(self, look, seed: int = 0, density: float = 1.0):
         self.look, self.density = look, density      # (density: the player's Particles setting)
         self.rng = np.random.default_rng(seed)
-        self.crust, self.heart, self.plates = fx3d.Pool(420, drag=0.7), fx3d.Pool(420, drag=0.7), fx3d.Pool(90, drag=0.6)
+        self.crust, self.heart, self.plates = fx3d.Pool(420, SINK, 0.7), fx3d.Pool(420, SINK, 0.7), fx3d.Pool(90, SINK, 0.6)
         self.sparks, self.dust = fx3d.Pool(900, drag=2.2), fx3d.Pool(160, drag=2.4)
-        self.pools = (self.crust, self.heart, self.plates, self.sparks, self.dust)
+        self.embers = fx3d.Pool(260, drag=1.4)       # (as sparks, but small and slow: the engine's, and what a rock that goes by takes along)
+        self.pools = (self.crust, self.heart, self.plates, self.sparks, self.embers, self.dust)
         self.rings: list[list] = []                  # x, y, age, life, how wide (m), light, whether it closes in
         self.flashes: list[list] = []                # x, y, age, life, how wide (m), light, how far it lights others up, how strongly
+        self.dashes: list[list] = []                 # x, y, age, life, how long (m), light, which way, whether it draws together
+        self.owed = 0.0                              # embers the engine has not left behind yet
 
     def clear(self) -> None:
         for p in self.pools:
             p.clear()
-        self.rings, self.flashes = [], []
+        self.rings, self.flashes, self.dashes = [], [], []
 
     # ------------------------------------------------------------------ what they are made from
     def _many(self, n: float) -> int:
@@ -101,7 +106,7 @@ class Effects:
         pool.spawn(np.stack([wx + np.cos(a) * k, rng.uniform(-0.5, 0.6, n) * reach, wz + np.sin(a) * k], axis=1),
                    np.stack([np.cos(a) * v + drift[0] / M, rng.uniform(*up, n), np.sin(a) * v + drift[1] / M], axis=1), rng.uniform(*life, n), rng.uniform(*scale, n), colour, **kw)
 
-    def spray(self, x, y, n, colours, speed, life=(0.25, 0.7), way: float | None = None, spread: float = 0.5, drift=(0.0, 0.0)) -> None:
+    def spray(self, x, y, n, colours, speed, life=(0.25, 0.7), way: float | None = None, spread: float = 0.5, drift=(0.0, 0.0), pool=None) -> None:
         """Sparks, all round or, with ``way`` (an angle of the game's), in a cone that way. Speeds are metres a second."""
         rng, n = self.rng, self._many(n)
         if n <= 0:
@@ -110,7 +115,7 @@ class Effects:
         a = rng.uniform(0, math.tau, n) if way is None else way + rng.normal(0, spread, n)
         v = rng.uniform(*speed, n)
         light = np.array([lin(c) for c in colours])[rng.integers(0, len(colours), n)] * rng.uniform(3.0, 7.0, (n, 1))
-        self.sparks.spawn(np.tile((wx, 0.0, wz), (n, 1)), np.stack([np.cos(a) * v + drift[0] / M, rng.uniform(-0.3, 0.6, n) * v, np.sin(a) * v + drift[1] / M], axis=1),
+        (pool or self.sparks).spawn(np.tile((wx, 0.0, wz), (n, 1)), np.stack([np.cos(a) * v + drift[0] / M, rng.uniform(-0.3, 0.6, n) * v, np.sin(a) * v + drift[1] / M], axis=1),
                           rng.uniform(*life, n), rng.uniform(0.018, 0.034, n), np.concatenate([light, np.ones((n, 1))], axis=1))
 
     def hoop(self, x, y, wide: float, colour, life: float = 0.3, strong: float = 1.6, closing: bool = False) -> None:
@@ -126,8 +131,8 @@ class Effects:
         chips, splinters, puffs = SPLIT[size]
         k, drift = 0.7 + 0.5 * size, (rock.vx, rock.vy)
         fast, small = (0.8 * k, 5.0 * k), (1.0, 0.8, 0.62)[size]
-        self._burst(self.crust, rock.x, rock.y, chips, r, fast, (0.5, 1.3), (0.035 * small, 0.105 * small), (1, 1, 1, 1), drift=drift)
-        self._burst(self.heart, rock.x, rock.y, splinters, r, fast, (0.5, 1.3), (0.05 * small, 0.12 * small), (1, 1, 1, 1), drift=drift)
+        self._burst(self.crust, rock.x, rock.y, chips, r, fast, (0.9, 2.3), (0.035 * small, 0.105 * small), (1, 1, 1, 1), drift=drift)
+        self._burst(self.heart, rock.x, rock.y, splinters, r, fast, (0.9, 2.3), (0.05 * small, 0.12 * small), (1, 1, 1, 1), drift=drift)
         grey = lin(self.look.stops[2][1])
         self._burst(self.dust, rock.x, rock.y, puffs, r * 0.45, (0.3, 1.7), (0.5, 1.0), (0.9 * r, 1.5 * r), (*grey, 0.42), up=(0.0, 0.5), drift=drift, grow=1.6)
         glow = self.look.heart[0][1]
@@ -137,7 +142,7 @@ class Effects:
     def _wreck(self, x, y, n, colours, speed, scale, drift) -> None:
         """Plates of a ship."""
         for c in colours:
-            self._burst(self.plates, x, y, n / len(colours), 0.3, speed, (0.9, 1.9), scale, (*lin(c), 1.0), up=(-1.0, 1.5), drift=drift)
+            self._burst(self.plates, x, y, n / len(colours), 0.3, speed, (1.4, 2.8), scale, (*lin(c), 1.0), up=(-1.0, 1.5), drift=drift)
 
     def wreck(self, s) -> None:
         """A saucer breaks up."""
@@ -163,26 +168,68 @@ class Effects:
         self.hoop(x, y, 4.6, DART, 0.8, 1.4)
         self.flash(x, y, 4.2, FIRE, 0.30, 12.0, 60.0)
 
-    def back(self, x, y) -> None:
+    def back(self, x, y, way: float = -math.pi / 2) -> None:
         """And the next one arrives."""
+        self.dash(x, y, way, 7.0, together=True)
         self.hoop(x, y, 2.6, DART, 0.5, 2.6, closing=True)
         self.spray(x, y, 18, (WHITE, DART), (1.0, 5.0), (0.3, 0.6))
         self.flash(x, y, 2.2, DART, 0.25, 7.0, 16.0)
 
-    def jump(self, x, y) -> None:
+    def jump(self, x, y, way: float = 0.0) -> None:
         """Your ship leaves for somewhere else."""
+        self.dash(x, y, way, 9.0)
         self.hoop(x, y, 1.7, DART, 0.40, 3.0, closing=True)
         self.spray(x, y, 26, (DART, WHITE), (1.5, 7.0), (0.25, 0.55))
         self.flash(x, y, 2.4, DART, 0.18, 6.0, 20.0)
 
-    def arrive(self, x, y) -> None:
+    def arrive(self, x, y, way: float = 0.0) -> None:
         """And turns up there."""
+        self.dash(x, y, way, 9.0, together=True)
         self.hoop(x, y, 2.2, DART, 0.45, 3.4)
         self.spray(x, y, 22, (DART, WHITE), (1.0, 6.0), (0.25, 0.55))
         self.flash(x, y, 2.8, DART, 0.24, 7.0, 26.0)
 
+    def dash(self, x, y, way: float, long: float, together: bool = False) -> None:
+        """A line of light, where something shot off along ``way``, or came to a stop (it draws ``together`` then)."""
+        self.dashes = [*self.dashes[-7:], [x, y, 0.0, 0.26, long, lin(DART, 2.4), way, together]]
+
     def muzzle(self, x, y, way: float) -> None:
         self.spray(x, y, 3, (DART,), (2.0, 6.0), (0.06, 0.16), way, 0.35)
+
+    def shot_at(self, s, way: float) -> None:
+        """A saucer fires."""
+        x, y = s.x + math.cos(way) * s.r, s.y + math.sin(way) * s.r
+        self.spray(x, y, 5, (BALL,), (1.5, 5.0), (0.08, 0.2), way, 0.4)
+        self.flash(x, y, 1.1, BALL, 0.12, 4.0, 9.0)
+
+    def wake(self, x, y, way: float, vx: float, vy: float, dt: float) -> None:
+        """The engine burns: embers stay behind."""
+        self.owed += EMBERS * self.density * dt
+        n = int(self.owed)
+        self.owed -= n
+        if n <= 0:
+            return
+        rng = self.rng
+        wx, wz = fd.place(x, y)
+        a, v = way + math.pi + rng.normal(0, 0.16, n), rng.uniform(2.5, 7.5, n)
+        light = lin((255, 150, 60))[None] * rng.uniform(0.8, 3.2, (n, 1))
+        self.embers.spawn(np.tile((wx - math.cos(way) * 0.5, 0.0, wz - math.sin(way) * 0.5), (n, 1)), np.stack([np.cos(a) * v + vx / M, rng.uniform(-1.6, 0.2, n), np.sin(a) * v + vy / M], axis=1),
+                          rng.uniform(0.25, 0.9, n), rng.uniform(0.012, 0.024, n), np.concatenate([light, np.ones((n, 1))], axis=1))
+
+    def near(self, x, y, rock) -> None:
+        """A rock went by so close that some of its dust came along."""
+        dx, dy = wrapped_delta(x, rock.x, fd.WIDTH), wrapped_delta(y, rock.y, fd.HEIGHT)
+        far = max(1.0, math.hypot(dx, dy))
+        self.spray(x + dx / far * 13.0, y + dy / far * 13.0, 14, (self.look.rim, self.look.heart[0][1]), (0.3, 2.2), (0.3, 0.8), drift=(rock.vx * 0.7, rock.vy * 0.7), pool=self.embers)
+
+    def ready(self, x, y) -> None:
+        """You could jump again."""
+        self.hoop(x, y, 0.95, DART, 0.4, 0.9, closing=True)
+
+    def gift(self, x, y) -> None:
+        """One more ship to lose."""
+        for wide, life in ((1.2, 0.5), (2.2, 0.75)):
+            self.hoop(x, y, wide, (150, 255, 90), life, 1.6)
 
     def come(self, s) -> None:
         """A saucer comes out of nowhere."""
@@ -199,10 +246,10 @@ class Effects:
     def update(self, dt: float) -> None:
         for p in self.pools:
             p.update(dt)
-        for group in (self.rings, self.flashes):
+        for group in (self.rings, self.flashes, self.dashes):
             for f in group:
                 f[2] += dt
-        self.rings, self.flashes = [r for r in self.rings if r[2] < r[3]], [f for f in self.flashes if f[2] < f[3]]
+        self.rings, self.flashes, self.dashes = ([f for f in group if f[2] < f[3]] for group in (self.rings, self.flashes, self.dashes))
 
     @staticmethod
     def _seen(pos, reach, view) -> tuple:
@@ -242,15 +289,17 @@ class Effects:
             m = m[which]
             m[:, :3, 3] = at
             tint = p.color[i][which]
-            tint[:, :3] *= light[:, None]
+            tint[:, :3] *= (light * np.clip(1.0 + at[:, 1] / DARK, 0.0, 1.0) ** 1.5)[:, None]
             r.draw_instanced(shape, mat, m.astype(F32), tint)
-        p, i = self.sparks, self.sparks.alive
-        if len(i):
+        for p, long in ((self.sparks, 0.05), (self.embers, 0.012)):
+            i = p.alive
+            if not len(i):
+                continue
             which, at, light = self._seen(p.pos[i], np.full(len(i), 0.4), view)
             i = i[which]
             tint = p.color[i].copy()
             tint[:, :3] *= (p.fade(i) ** 0.8 * light)[:, None]
-            r.draw_instanced(bits.box, bits.hot, fx3d.streak_matrices(at, p.vel[i], 0.05 + np.linalg.norm(p.vel[i], axis=1) * 0.05, p.scale[i], (0, 0, 0)).astype(F32), tint)
+            r.draw_instanced(bits.box, bits.hot, fx3d.streak_matrices(at, p.vel[i], long * (1.0 + np.linalg.norm(p.vel[i], axis=1)), p.scale[i], (0, 0, 0)).astype(F32), tint)
         p, i = self.dust, self.dust.alive
         if len(i):
             which, at, light = self._seen(p.pos[i], p.scale[i], view)
@@ -263,5 +312,10 @@ class Effects:
             q = t / life
             far, bright = (wide * (1 - q) + 0.1, q ** 0.5) if closing else (wide * (0.35 + 0.75 * q ** 0.5), (1 - q) ** 2)
             r.draw(bits.ring, bits.glow, m3.translate(x, 0.05, z) @ m3.scale(far), (*(light * bright * k), 1.0))
+        for (_x, _y, t, life, long, light, way, together), x, z, k in self._around(self.dashes, view):
+            q = 1 - t / life
+            far = long * q if together else long * (0.4 + 0.6 * (1 - q) ** 0.5)
+            m = m3.translate(x, 0.05, z) @ m3.rotate_y(-way) @ m3.translate(-far / 2 if together else far / 2, 0, 0) @ m3.rotate_x(-math.pi / 2) @ m3.scale(far, 0.34 * q ** 0.5 + 0.02, 1)
+            r.draw(bits.card, bits.glow, m, (*(light * q ** 1.5 * k), 1.0))
         for (_x, _y, t, life, wide, light, _r, _s), x, z, k in self._around(self.flashes, view):
             r.draw(bits.card, bits.glow, m3.translate(x, 0.4, z) @ m3.rotate_x(-math.pi / 2) @ m3.scale(wide), (*(light * 2.2 * (1 - t / life) ** 2 * k), 1.0))

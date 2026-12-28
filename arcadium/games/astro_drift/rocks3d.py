@@ -295,10 +295,9 @@ class Rocks:
         self.made = [] if ctx is None else self.pictures + [p for shapes in self.shapes for parts in shapes for p in parts if isinstance(p, mesh.Mesh)]
 
     def draw(self, r, posed) -> None:
-        """``posed``: {(size, shape): (matrices, tints)}."""
-        for (size, i), (mats, tints) in posed.items():
-            crust, heart = self.shapes[size][i]
-            for part, mat in ((crust, self.crust), (heart, self.heart)):
+        """``posed``: {(size, shape): (matrices, tints of the crust, tints of the heart)}."""
+        for (size, i), (mats, *both) in posed.items():
+            for part, mat, tints in zip(self.shapes[size][i], (self.crust, self.heart), both, strict=True):
                 if not isinstance(part, mesh.MeshData) or len(part.indices):
                     r.draw_instanced(part, mat, mats, tints)
 

@@ -24,7 +24,7 @@ from ...engine.ahead import Ahead
 from ...engine.environment import EnvironmentBlend
 from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import Renderer3D
-from . import art3d, cast3d, rocks3d, sky3d
+from . import art3d, cast3d, life3d, motion3d, rocks3d, sky3d
 from .effects3d import Bits, Effects
 from .field3d import METRE
 from .game import ZEN_SECONDS
@@ -36,6 +36,7 @@ RISE = 1.25                     # seconds the rocks of a wave take to come up to
 CATCH_UP = 0.22                 # and one that had to go elsewhere at the last moment, because your ship was in its way
 DAWN = 1.8                      # seconds a world takes to come out of the dark when it was not ready in time
 FAR_STARS = 0.35                # how much slower than the worlds the stars go by
+BACK = 0.05                     # how much further away the camera is halfway there
 
 
 class Kit:
@@ -53,9 +54,10 @@ class Kit:
 
     # ------------------------------------------------------------------ things, by name
     def _make_stock(self) -> tuple:
-        """What is the same in every place: the ships (dressed for one place or another), the stars, and what flies off things."""
+        """What is the same in every place: the ships (dressed for one place or another), the stars, what flies off things, and whoever else
+        is out there."""
         look = art3d.LOOKS["rings"]
-        return cast3d.Cast(self.ctx, look, rocks3d.Rocks(None, look)), sky3d.Space(self.ctx), Bits(self.ctx)
+        return cast3d.Cast(self.ctx, look, rocks3d.Rocks(None, look)), sky3d.Space(self.ctx), Bits(self.ctx), life3d.Folk(self.ctx)
 
     @property
     def stock(self) -> tuple:
@@ -134,6 +136,9 @@ class DriftView:
         self.last, self.dt = None, 1 / 60
         self.cam = art3d.camera(self.aspect)
         self.fx = Effects(self.look, 31, game.app.settings["particles"])
+        self.flight, self.sway, self.fresh, self.gaze = motion3d.Flight(), motion3d.Sway(), motion3d.Fresh(), motion3d.Gaze()
+        self.life = life3d.Life(47, game.app.settings["particles"])
+        self.pulse = 0.0                                # how much brighter than usual the lamps of the edge are
         self.hud = Hud(self, host)
         self.show_hud = True
         self.dressed = None
@@ -180,10 +185,34 @@ class DriftView:
         elif kind == "fire":
             x, y, vx, vy, _t = g.bullets[-1]
             fx.muzzle(x, y, math.atan2(vy, vx))
+            self.flight.fired(self.calm)
+        elif kind == "pieces":
+            self.fresh.born(kw["rocks"])
+        elif kind == "shot_at":
+            fx.shot_at(kw["saucer"], kw["way"])
+            self.sway.fired(kw["saucer"], kw["way"], self.calm)
+        elif kind == "near":
+            fx.near(g.sx, g.sy, kw["rock"])
+            if not self.calm:
+                self.flight.shiver((1.0, 0.7, 0.4)[kw["rock"].size])
+        elif kind == "wait":
+            if not self.calm:
+                self.flight.shiver(0.5)
+        elif kind == "ready":
+            fx.ready(g.sx, g.sy)
+        elif kind == "ship":
+            fx.gift(g.sx, g.sy)
+        elif kind == "heard":
+            if self.trip is None:
+                self.life.heard(kw["what"], kw["pan"], self.aspect, self.calm)
+        elif kind in ("beat", "step"):
+            self.pulse = 0.5 if kind == "beat" else 1.6
         elif kind == "lost":
             fx.lost(kw["x"], kw["y"], g.svx, g.svy)
         elif kind in ("back", "jump", "arrive"):
-            getattr(fx, kind)(kw["x"], kw["y"])
+            getattr(fx, kind)(kw["x"], kw["y"], g.sang)
+            if kind != "jump":
+                self.flight.arrive()
         elif kind == "saucer":
             fx.come(kw["saucer"])
         elif kind in ("gone", "wreck"):
@@ -205,8 +234,7 @@ class DriftView:
         self.fx.update(dt)
         self.travel(dt)
         self.rise(dt)
-        sway = (0.0, 0.0) if self.calm else tuple(v / METRE for v in g.shake.offset)
-        self.cam = art3d.camera(self.aspect, sway)
+        self.move(dt)
         self.shoot(gfx)
         if self.show_hud:
             self.hud.draw(gfx, dt)
@@ -216,6 +244,32 @@ class DriftView:
         self.fx.clear()
         self.depth = {}
 
+    def move(self, dt: float) -> None:
+        """How the ships and rocks hang together, what goes on below them, and where the camera is because of all that."""
+        g, calm = self.game, self.calm
+        flying = cast3d.here(g)
+        if flying:
+            self.flight.update(g, dt, calm)
+            if g.thrusting and not calm:
+                self.fx.wake(g.sx, g.sy, g.sang, g.svx, g.svy, dt)
+        self.sway.update(g.saucers, dt, calm)
+        self.fresh.update(g.rocks, dt)
+        self.pulse *= math.exp(-6.0 * dt)
+        self.life.update(dt, self.here, self.aspect, self.speed(), calm)
+        lean = self.gaze.update(g, dt, calm)
+        if calm:
+            self.cam = art3d.camera(self.aspect)
+            return
+        shake = tuple(v / METRE for v in g.shake.offset)
+        back = 0.0 if self.trip is None else BACK * math.sin(math.pi * min(1.0, self.trip[2] / TRIP)) ** 2
+        self.cam = art3d.camera(self.aspect, (lean[0] + shake[0], lean[1] + shake[1]), back)
+
+    def speed(self) -> float:
+        """How fast the worlds go by on a trip, in half pictures' heights a second."""
+        if self.trip is None or self.calm:
+            return 0.0
+        return 2.0 * self._room() * (1.0 - math.cos(math.tau * min(1.0, self.trip[2] / TRIP))) / TRIP
+
     def travel(self, dt: float) -> None:
         """The way to the next place, and the place after that, made in good time."""
         kit, key = self.kit, self.where()
@@ -224,6 +278,7 @@ class DriftView:
                 kit.want(key)
                 if kit.warm(("rocks", key), 0.004):
                     self.trip = [self.here, key, 0.0]
+                    self.game.fly()
             elif not self.game.zen and kit.ahead.threaded:                              # (otherwise it is made when it is needed)
                 after = art3d.PLACES[(art3d.PLACES.index(self.here) + 1) % len(art3d.PLACES)]
                 kit.want(after)
@@ -270,7 +325,7 @@ class DriftView:
 
     def shoot(self, gfx) -> None:
         r, g, cam, look = self.r, self.game, self.cam, self.look
-        cast, space, bits = self.kit.stock
+        cast, space, bits, folk = self.kit.stock
         if self.dressed != self.here:
             cast.wear(look, self.kit.rocks(self.here))
             self.dressed = self.here
@@ -282,8 +337,11 @@ class DriftView:
         far = math.dist(cam.position, cam.target)
         r.shadow_near, r.shadow_distance = far - 12.0, far + 12.0
         cast.depth, cast.lights = self.depth, []
+        cast.flight, cast.sway, cast.fresh, cast.calm = self.flight, self.sway, self.fresh, self.calm
         r.begin(cam, env, time=clock)
         self._sky(r, env, k, clock, space, cast)
+        if not self.calm:
+            self.life.draw(r, folk, self.aspect, self.speed())
         cast.draw(r, g, view, g.time)
         self.fx.draw(r, bits, cast.rocks, view)
         r.lights = (cast.lights + self.fx.lamps(view))[:64]
@@ -302,11 +360,11 @@ class DriftView:
                 way = 2.0 * self._room()
                 done = k - math.sin(math.tau * k) / math.tau
                 slide = way * ((0.0 if self.here == self.trip[0] else 1.0) - done)
-                gone, speed = -slide * FAR_STARS, way * FAR_STARS * (1.0 - math.cos(math.tau * k)) / TRIP
+                gone, speed = -slide * FAR_STARS, FAR_STARS * self.speed()
                 gas = ease(abs(1.0 - 2.0 * k) * 1.4)
         if self.dawn > 0.0:
             self.kit.sky(self.here).draw(r, self.cam, clock, env.sun, ease(self.dawn) * shine, slide, gas)
-        space.draw(r, self.look, cast.everything(self.game), self._lamps(space), gone, speed, shine)
+        space.draw(r, self.look, cast.everything(self.game), self._lamps(space) * (1.0 + self.pulse), gone, speed, shine)
 
     def _room(self) -> float:
         """How far a world has to go, in half pictures' heights, so that the old one is out of the picture and the new one not in it yet."""

@@ -734,6 +734,19 @@ the monitor's refresh rate. Report any game that does not.
   - **Every way in:** play with the arrow keys alone, with the mouse, and with a gamepad or a touch screen if you have one. On a touch screen, steering and both buttons should work at the same time.
   - **Zen:** does the light move so slowly that you never see it move, and is it clearly different at the end?
   - **Reduced motion:** the view should stay still, and one place should fade into the next.
+- **D58** `python tools/astro_drift_shots.py --feel --size 3840x2160`: stages eighteen moments of how Astro Drift feels and saves a sheet (`feel.png`). Attach it. Then play a few runs with headphones, if you can as far as wave 7, and one of Zen, and say:
+  - **The tug:** does it feel like something with weight, and still answer at once? Is the lean in a turn right, or too much?
+  - **The engine:** does it get on your nerves after ten minutes? Do you like how it lights and goes out?
+  - **Shots:** you hear them a lot. Are they too loud, or too much alike?
+  - **Rocks:** with your eyes closed, can you tell a large one from a small one, and stone from ice? Do hearts that climb a scale make you want to be quick?
+  - **Saucers:** do you know which of the two is there before you see it, and from which side it comes? Did you see its lamps gather before it fired?
+  - **Close shaves:** do you hear one when it is one? Did you ever hear one and not know why?
+  - **Hyperspace:** do you hear when you can jump again?
+  - **Company:** did you see the train, a crack in the ice, the comet, a mountain blowing up, the rays, a rocket and the station? Did you ever take one of them for a rock or a saucer?
+  - **The five airs:** which one sounds best, and which one worst? Did you hear a loop start again?
+  - **The camera:** it leans a little after the tug. Pleasant, or too much? With a mouse, do you always hit where you point?
+  - **Rumble:** with a gamepad, a small rock, a large one, a jump and a lost ship should each feel different.
+  - **Reduced motion:** nothing should lean or swing, nobody should come by, and every sound should still be there.
 
 ### 4.6 Automated tests (U)
 

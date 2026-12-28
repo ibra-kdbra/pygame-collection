@@ -4,11 +4,15 @@
     python tools/astro_drift_shots.py --size 2560x1440 --out shots
     python tools/astro_drift_shots.py --headless           # offscreen (for checking the tool)
     python tools/astro_drift_shots.py --only trip,forge    # just these; the sheet uses what is already in OUT
+    python tools/astro_drift_shots.py --feel               # the Feel phase's moments instead (feel.png)
 
 The game is the real one: before the first move, the five places with their rocks and saucers, a rock and a saucer going to
 pieces, losing a ship and getting the next, a jump, a wave done with, the way to another place, the next wave's rocks on their
 way up, thirty rocks at once, a finger on a touch screen, and the results. In a window it draws two seconds of each and prints
 the frame rate. Uses a fresh save folder inside OUT, so your own progress is never touched.
+
+``--feel`` stages the moments the tug's weight, hot rocks, saucers and whoever else is out there are about, the small ones seen
+from closer by (they are sharper in a large picture: --size 3840x2160).
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("ready", "rings", "thaw", "forge", "reef", "crowd", "split", "wreck", "jump", "lost", "back", "clear", "trip", "rise", "dawn", "home", "thumb", "results")
+FEEL = ("turn", "fire", "brake", "hot", "near", "charge", "leave", "arrive", "away", "train", "crack", "geyser", "comet", "erupt", "song", "storm", "rocket", "station")
 STEP = 1 / 60
 
 
@@ -32,13 +37,15 @@ def main(argv=None) -> int:
     p.add_argument("--size", default="1920x1080", help="window size, WxH")
     p.add_argument("--out", default="astro-drift-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
-    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else NAMES
-    unknown = set(only) - set(NAMES)
+    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "drift.png")
+    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
+    unknown = set(only) - set(names)
     if unknown:
-        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(NAMES)})")
+        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(names)})")
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     os.environ["ARCADIUM_SAVE_DIR"] = str(out / "save")
@@ -61,15 +68,16 @@ def main(argv=None) -> int:
     stage = Stager(app, by_id("astro_drift"), args.headless)
     for name in only:
         t0 = time.perf_counter()
+        stage.at = None
         getattr(stage, name)()
         img = app.engine.read()
         path = out / f"{name}.png"
-        pygame.image.save(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), str(path))
+        pygame.image.save(_closer(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), stage.at), str(path))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
-    done = [out / f"{n}.png" for n in NAMES]
+    done = [out / f"{n}.png" for n in names]
     if all(f.exists() for f in done):
-        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "drift.png")
-        print(f"sheet: {out / 'drift.png'}")
+        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
+        print(f"sheet: {out / sheet}")
     return 0
 
 
@@ -80,6 +88,7 @@ class Stager:
         self.app, self.info, self.headless = app, info, headless
         self.g = None
         self.fps = None
+        self.at = None                                      # what the feel sheet looks closer at (0 to 1 across and down), and at how much of the picture
 
     def rate(self) -> str:
         return "" if self.fps is None else f"{self.fps:.0f} fps, "
@@ -134,7 +143,7 @@ class Stager:
         g.__dict__.pop("_controls", None)
         g.view.__dict__.pop("shoot", None)
 
-    def shown(self, thrust: bool = False) -> None:
+    def shown(self, thrust: bool = False, turn: float = 0.0, brake: bool = False) -> None:
         """A last frame for the picture, without the trophy notices a fresh save would show."""
         g = self.g
         if not self.headless:
@@ -145,7 +154,7 @@ class Stager:
         if g.alive and g.invuln < 0.1:
             g.invuln = 0.0
         self.app.toasts.items.clear()
-        g._controls = lambda: {"rot": 0.0, "thrust": thrust, "brake": False, "fire": False, "jump": False, "aim": None, "any": False}
+        g._controls = lambda: {"rot": turn, "thrust": thrust, "brake": brake, "fire": False, "jump": False, "aim": None, "any": False}
         self.app.step(1, 1 / 480)
         g.__dict__.pop("_controls", None)
 
@@ -295,6 +304,133 @@ class Stager:
         self.app.step(50, 1 / 30)
         self.app.toasts.items.clear()
         self.app.step(2)
+
+    # ------------------------------------------------------------------ the feel of it
+    def closer(self, x: float, y: float, much: float = 0.16, **hand) -> None:
+        """A last frame without the interface, and a closer look at a place of the field."""
+        view = self.g.view
+        view.show_hud = False
+        self.shown(**hand)
+        view.show_hud = True
+        (u, v), (w, h) = view.screen(x, y), view.ui_size
+        self.at = (u / w, v / h, much)
+
+    def flight(self, wave: int, way: float, speed: float, seconds: float, much: float = 0.12, fire: bool = False, thrust: bool = False, turn: float = 0.0, brake: bool = False) -> None:
+        """The tug from close by, after so long with the controls like that."""
+        self.begin(wave, seed=4, ship=(640, 380, way, speed), rocks=[(0, 100, 640, 0, 0)])
+        g = self.g
+        g.view.shoot = lambda *_a: None
+        g._controls = lambda: {"rot": turn, "thrust": thrust, "brake": brake, "fire": fire, "jump": False, "aim": None, "any": False}
+        self.app.step(round(seconds / STEP), STEP)
+        del g.view.shoot, g._controls
+        self.closer(g.sx, g.sy, much, thrust=thrust, turn=turn, brake=brake)
+
+    def turn(self) -> None:
+        self.flight(1, -1.2, 120, 0.4, thrust=True, turn=1.0)
+
+    def fire(self) -> None:
+        self.flight(11, -0.3, 60, 0.42, 0.2, fire=True)
+
+    def brake(self) -> None:
+        self.flight(5, -0.5, 420, 0.25, turn=-0.6, brake=True)
+
+    def hot(self) -> None:
+        """What a shot has just broken off glows."""
+        self.begin(2, seed=4, ship=(330, 560, -0.6, 60), rocks=[(1, 640, 360, 200, 40)])
+        self.run(0.1)
+        self.g._break_rock(self.g.rocks[0], math.cos(-0.6), math.sin(-0.6), True)
+        self.g.view.hud.notes = []
+        self.run(0.3)
+        self.closer(self.g.rocks[0].x / 2 + self.g.rocks[1].x / 2, self.g.rocks[0].y / 2 + self.g.rocks[1].y / 2, 0.24)
+
+    def near(self) -> None:
+        self.begin(8, seed=4, ship=(640, 380, -1.57, 0), rocks=[(0, 480, 300, 0, 170)])
+        g = self.g
+        g.view.shoot = lambda *_a: None
+        for _ in range(200):
+            self.app.step(1, STEP)
+            if len(g.view.fx.embers.alive):
+                break
+        self.app.step(5, STEP)
+        del g.view.shoot
+        self.closer(g.sx, g.sy - 20, 0.16)
+
+    def charge(self) -> None:
+        """All its lamps at once: it is about to fire."""
+        self.begin(10, seed=4, ship=(1100, 600, -1.57, 0), rocks=[(0, 100, 640, 0, 0)], saucers=[(True, 500, 330), (False, 700, 380)])
+        for s in self.g.saucers:
+            s.shot_t = 0.28
+        self.run(0.2)
+        self.closer(610, 355, 0.24)
+
+    def leave(self) -> None:
+        self.begin(8, seed=4, ship=(560, 420, -0.5, 0), rocks=[(0, 860, 330, 200, 40), (1, 330, 260, 30, 80), (0, 480, 600, 300, 40)])
+        self.run(0.1)
+        self.g._jump()
+        self.run(0.07)
+        self.closer(640, 380, 0.4)
+
+    def arrive(self) -> None:
+        self.begin(8, seed=4, ship=(560, 420, -0.5, 0), rocks=[(0, 860, 330, 200, 40), (1, 330, 260, 30, 80), (0, 480, 600, 300, 40)])
+        g = self.g
+        g.jump_t = STEP
+        g.luck = random.Random(12)
+        g.luck.random = lambda: 1.0                         # (it goes well)
+        self.run(STEP)
+        self.run(0.05)
+        self.closer(g.sx, g.sy, 0.4)
+
+    def away(self) -> None:
+        """The way to another place."""
+        self._last_rock(6, 30150, 0.86)
+        self.closer(640, 380, 1.0)
+
+    def visit(self, wave: int, what: str, wait: float, pan: float = 0.6, seed: int = 47) -> None:
+        """The radio picks something up on one side, and there it is."""
+        from arcadium.games.astro_drift.life3d import Life
+
+        self.begin(wave, "Zen" if wave == 1 else "Classic", seed=11, ship=(640, 400, -0.6, 60), left=100.0 if wave == 1 else None, rocks=[
+            (0, 190, 200, 20, 40), (0, 1060, 560, 200, 50), (1, 980, 190, 330, 60), (1, 300, 560, 80, 60), (2, 460, 250, 120, 60)])
+        self.g.view.life = Life(seed)
+        self.run(0.3)
+        self.g._tell("heard", what=what, pan=pan)
+        self.run(wait)
+        self.shown()
+
+    def train(self) -> None:
+        self.visit(2, "ad_train", 6.5)
+
+    def crack(self) -> None:
+        self.visit(5, "ad_crack", 0.7, -0.5)
+
+    def geyser(self) -> None:
+        self.visit(5, "ad_geyser", 2.2, -0.4)
+
+    def comet(self) -> None:
+        self.visit(5, "ad_comet", 4.0, -0.6)
+
+    def erupt(self) -> None:
+        self.visit(8, "ad_erupt", 1.4, 0.4)
+
+    def song(self) -> None:
+        self.visit(11, "ad_song", 6.0, -0.6)
+
+    def storm(self) -> None:
+        self.visit(11, "ad_storm", 0.06, 0.5)
+
+    def rocket(self) -> None:
+        self.visit(1, "ad_rocket", 3.6, -0.5)
+
+    def station(self) -> None:
+        self.visit(1, "ad_voice", 11.0)
+
+
+def _closer(shot, at):
+    if at is None or at[2] >= 1.0:
+        return shot
+    w, h = shot.get_size()
+    cw, ch = round(w * at[2]), round(h * at[2])
+    return shot.subsurface((max(0, min(w - cw, round(at[0] * w - cw / 2))), max(0, min(h - ch, round(at[1] * h - ch / 2))), cw, ch))
 
 
 def _sheet(pygame, shots, path, cols: int = 3) -> None:

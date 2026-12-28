@@ -347,12 +347,14 @@ def test_the_ship_points_where_it_flies_and_blinks_while_it_is_safe(cast):
 
 
 def test_a_flame_only_when_it_thrusts(cast):
-    def names(**kw):
-        r = Recorder()
-        cast.draw(r, _state(alive=True, **kw), (0, 0, WIDTH, HEIGHT), 0.0)
+    def names(thrusting: bool):
+        r, state = Recorder(), _state(alive=True, thrusting=thrusting, braking=False)
+        for _ in range(30):
+            cast.flight.update(state, 1 / 60)
+        cast.draw(r, state, (0, 0, WIDTH, HEIGHT), 0.0)
         return {n for n, *_rest in r.calls}
 
-    assert "fire" in names(thrusting=True) and "fire" not in names()
+    assert "fire" in names(True) and "fire" not in names(False)
 
 
 def test_your_shots_and_theirs_cannot_be_mixed_up():

@@ -606,6 +606,12 @@ Progress is recorded below as each phase lands.
   - New in the engine: `textures.Later.upload_part` sends a large picture to the GPU a few rows at a time, over several frames. A world is 18 MB.
 
   Tests: `tests/test_astro_drift_3d.py`, `tests/test_engine_3d.py`. Screenshots of the places and moments: `python tools/astro_drift_shots.py`.
+- **Astro Drift, phase 3 (Feel)** ([remakes/astro-drift.md](remakes/astro-drift.md#phase-3-feel)):
+  - **Sound, in both windows** (`sound.py`): an air for each of the five places, a stone for each kind of rock, and a voice for each saucer. `AstroDrift.hear` plays a sound from a place on the field, and `AstroDrift.feel` shakes the gamepad and never lets a small moment cut a big one short. Many sounds have a recording, mixed from finished ones by `tools/audio/more_effects.py`.
+  - **Weight in the engine window** (`motion3d.py`): `Flight` is the tug, `Sway` the saucers, `Fresh` the pieces of a rock that has just broken, and `Gaze` the camera. None of it touches the rules.
+  - **The places are alive** (`life3d.py`): what the radio picks up can be seen far below the field, on the side it is heard from. The game tells the scene with a `heard` event; `sound.WHERE` keeps each to the part of the picture where its world is.
+
+  Tests: `tests/test_astro_drift_feel.py`. Screenshots of the moments: `python tools/astro_drift_shots.py --feel`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.
