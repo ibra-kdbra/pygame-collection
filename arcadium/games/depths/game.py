@@ -68,13 +68,13 @@ HELPS = {                   # what helps against whoever has got you
     "scuttler": "Don't chase a Scuttler: wait, and strike when it is beside you.",
     "bloat": "A Powder Keg bursts a turn after it hisses: step away from it.",
     "mimic": "From floor 3 on a chest may have teeth. Open them while you are well.",
-    "caster": "A Glim Mage's bolts go through armour: get round a corner.",
+    "caster": "A Glim Mage has to stand in your light to aim: go straight for it.",
     "brute": "A Moss Brute rears back before every blow: step away from it.",
     "wraith": "A Pale Wraith's touch goes through armour, and drinks your oil.",
     "summoner": "A Hollow Priest calls imps again and again: reach it first.",
-    "imp": "Imps keep coming while their priest lives: go for the priest.",
+    "imp": "Imps are worth no points, and there is no end to them: go for the priest.",
     "boss1": "When the Warden raises its axe, step away. It hits nothing.",
-    "boss2": "The stairs behind you lead back up, away from the Lantern Eater.",
+    "boss2": "You need not fell the Lantern Eater: the way out is open.",
     "poison": "Try a potion you don't know while you are well and alone.",
 }
 NEAR, HEARD = 6.0, 9.0      # tiles: from where on a sound is a good deal quieter, and how far to one side is all the way over there
@@ -177,8 +177,7 @@ class LanternDepths(GameScene):
 
     # ------------------------------------------------------------------ score
     def _score_now(self) -> int:
-        w = self.w
-        return w.score_depth * 1000 + w.gold + w.kills * 50
+        return self.w.score
 
     def _best_before(self) -> int | None:
         """The best so far as this run begins: today's, in the daily challenge."""
@@ -1058,9 +1057,12 @@ class LanternDepths(GameScene):
         w = self.w
         self.ended = True
         self.score = self._score_now()
-        # the score formula, shown as its parts so the total is no mystery
-        stats = [("Depth x 1,000", f"{w.score_depth * 1000:,}"), ("Gold", f"+{w.gold:,}"),
-                 ("Kills x 50", f"+{w.kills * 50:,}"), ("Turns", f"{w.turn:,}")]
+        # the score formula, shown as its parts so the total is no mystery (there is room for four: the turns give way to a boss)
+        stats = [("Depth x 1,000", f"{w.score_depth * 1000:,}"), ("Gold", f"+{w.gold:,}"), ("Kills x 50", f"+{w.kills * 50:,}")]
+        if w.bosses:
+            stats.insert(1, ("Bosses x 1,000", f"+{w.bosses * 1000:,}"))
+        else:
+            stats.append(("Turns", f"{w.turn:,}"))
         deepest = self.data.get("deepest")
         self.data["deepest"] = {**(deepest if isinstance(deepest, dict) else {}), self.mode or "Normal": max(self.deepest, w.max_depth)}
         self.save()

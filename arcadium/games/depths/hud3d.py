@@ -45,9 +45,9 @@ TIP_TIME, TIP_GAP, TIMES = 7.0, 6.0, 2           # seconds a hint stays, seconds
 MEET = {                               # what helps against somebody, said the first times you see them
     "grunt": "Slow and simple. In a passage they can only come one by one.", "scuttler": "Bites and darts away. Wait, and strike when it is beside you.",
     "bloat": "Hisses, and bursts a turn later. Step away, or let it burst among others.", "mimic": "It only looked like a chest. Slow to begin with: hit it, or leave it.",
-    "caster": "Its bolts go through armour. Break its sight round a corner, then close in.", "brute": "Rears back before every blow. Step away, and it hits nothing.",
+    "caster": "Its bolts go through armour, but it has to stand in your light to aim. Go straight for it.", "brute": "Rears back before every blow. Step away, and it hits nothing.",
     "wraith": "Comes through walls and drinks your oil. Strike it as soon as it is near.", "summoner": "Calls imps to its side. Reach it first and leave them for later.",
-    "imp": "Weak, but there will be more while the priest lives.", "boss1": "Step aside when it raises its axe, and out of its line when it lowers its head.",
+    "imp": "Weak, and worth no points. There will be more while the priest lives.", "boss1": "Step aside when it raises its axe, and out of its line when it lowers its head.",
     "boss2": "Drinks your oil and calls wraiths. The way back up is behind you, and it won't follow."}
 TIPS = ("heal", "brute", "sleep", "many", "oil", "boss", "full", "try", "rest")
 

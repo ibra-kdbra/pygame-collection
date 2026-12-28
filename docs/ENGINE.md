@@ -576,6 +576,17 @@ Progress is recorded below as each phase lands.
   - The launcher cover is the game's own picture (`python tools/ember_depths_shots.py --cover`).
 
   Tests: `tests/test_ember_depths_interface.py`, `tests/test_ember_depths_3d.py`. Screenshots of the moments: `python tools/ember_depths_shots.py --interface`.
+- **Ember Depths, phase 5 (Playtest)** ([remakes/ember-depths.md](remakes/ember-depths.md#phase-5-playtest)):
+  - **Measured:** `tools/ember_depths_playtest.py` (report in `remakes/ember-depths-playtest.md`) lets made-up players go down by the game's own rules: how deep they get, what ends their runs, whether the oil lasts, what the bosses, the potions and different ways to play are worth, and how far daily challenges differ.
+  - **Changes in both windows:** nobody aims from out of the dark (`World._act`, `World._wake`), blows that armour can stop grow as fast as armour does (`data.PIERCING` names those it cannot), imps are worth nothing, and a boss is worth as much as a floor (`World.score`).
+  - **New in the renderer:**
+    - `draw_instanced(..., still={})`: keep one dict for each group of copies that does not change, and what was worked out for it is used again.
+    - `draw_groups`: many small groups in one call, which costs less than a call for each.
+  - **For games where not seeing is the danger:** whoever harms you from afar should have to be seen first, and by a turn or a moment, not by the same one. Otherwise getting better does not help.
+
+  Tests: `tests/test_ember_depths_playtest.py`, `tests/test_engine_3d.py`. After changing a number in `data.py` or `world.py`, run the tool again.
+
+  **Ember Depths is the eleventh game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

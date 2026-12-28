@@ -54,8 +54,8 @@ should look are in [docs/media/engine/](media/engine/):
 - Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- Only the ten remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
-  Spectre Hunter, Word Rescue and Neon Arena. The classic GPU 3D path and the classic CRT, shockwave and
+- Only the eleven remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
+  Spectre Hunter, Word Rescue, Neon Arena and Ember Depths. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -206,7 +206,7 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 ### 4.3 Games inside the engine window (C)
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
-  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena (the finished remakes);
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths (the finished remakes);
   - Astro Drift, Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
@@ -707,6 +707,15 @@ the monitor's refresh rate. Report any game that does not.
   - **Reduced motion:** with it on, nothing in the interface should fly, swing or grow.
   - **The sound of a new best:** does it fit the music?
   - **Launcher:** find Ember Depths and look at its card and the backdrop.
+- **D55** Ember Depths, after its playtest. Play until you have reached floor 7 or run out of patience, and say:
+  - **How far you get:** note the floor and score of five runs, and what ended each. Could you have done better, or did it feel like bad luck?
+  - **Glim Mages:** did a bolt ever come from somebody you could not see? None should. Once a mage stands in your light you have a turn: did you use it, and was it enough?
+  - **Hollow Priests:** did you go for the priest, or fight its imps? Did you notice that imps bring no points?
+  - **The bosses:** you can walk past both. Did you know? Did 1,000 points make you want to fight?
+  - **Far down:** with good armour, do brutes and mimics still worry you on floors 8 to 10? Too much?
+  - **The oil:** did it run out? If so, did you see it coming, and what would you do differently?
+  - **The Sunken Halls** (floors 6 to 8) are the hardest to draw. Turn on Show FPS (F3) and note the lowest number there.
+  - **The daily challenge:** if somebody else can play the same day, compare the first floor. It should be the same.
 
 ### 4.6 Automated tests (U)
 

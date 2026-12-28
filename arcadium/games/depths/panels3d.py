@@ -534,13 +534,14 @@ class Panels:
         else:
             under = f"Your {best} is {e['best']:,}" if e["best"] else "The first one to beat"
         c.text(under, x, y + (206 if small else 232), 20, gold if e["beaten"] else dim, weight="semibold", anchor="middle")
-        parts = ((count(w.score_depth, "floor") if not w.won else "All ten floors", w.score_depth * 1000), ("Gold", w.gold), (count(w.kills, "creature"), w.kills * 50))
-        px, wide_, py, step = (x + room * 0.58, room * 0.42, y + 128, 29) if small else (x, room, y + 278, 32)
+        parts = ((count(w.score_depth, "floor") if not w.won else "All ten floors", w.score_depth * 1000), *([(count(w.bosses, "boss", "bosses"), w.bosses * 1000)] if w.bosses else []),
+                 ("Gold", w.gold), (count(w.kills, "creature"), w.kills * 50))
+        px, wide_, py, step = (x + room * 0.58, room * 0.42, y + 128, 29) if small else (x, room, y + 278 - 4 * (len(parts) - 3), 32 - 3 * (len(parts) - 3))
         for i, (label, n) in enumerate(parts):
             c.text(label, px, py + i * step, 19, dim, weight="semibold", anchor="middle")
             c.text(f"{round(n * shown):,}", px + wide_, py + i * step, 20, ink, weight="bold", align="right", anchor="middle")
             if not small:
-                c.rect(px, py + i * step + 15, wide_, 1.2, (255, 255, 255, int(20 * a)))
+                c.rect(px, py + i * step + step / 2 - 1, wide_, 1.2, (255, 255, 255, int(20 * a)))
         ty, size = (y + 252, 20) if small else (y + 398, 22)
         for n, line in enumerate(kit.wrap(c, tip, room - 38, size, "semibold", lines=3)):
             if not n:
@@ -645,9 +646,10 @@ class Panels:
     def _whom(self, c, x, y, w, size: float, a: float, t: float) -> None:
         """Whom you felled, and how many of each."""
         e = self.ended
-        n = self.game.w.kills
+        run = self.game.w
+        whom = [count(n, one) for n, one in ((run.kills, "creature"), (run.kills_by.get("imp", 0), "imp")) if n]        # (imps are worth nothing)
         c.text("FELLED", x, y, 15, kit.alpha(kit.DIM, a), weight="semibold", tracking=0.12, anchor="middle")
-        c.text(count(n, "creature") if n else "Nobody", x + w, y, 18, kit.alpha(kit.TEXT, a), weight="semibold", align="right", anchor="middle")
+        c.text(" and ".join(whom) or "Nobody", x + w, y, 18, kit.alpha(kit.TEXT, a), weight="semibold", align="right", anchor="middle")
         col = min(w / max(1, len(e["felled"])), size * 1.75)
         for i, (kind, many) in enumerate(e["felled"]):
             k = 1.0 if self.view.calm else ease((t - 0.6 - 0.06 * i) / 0.25)
