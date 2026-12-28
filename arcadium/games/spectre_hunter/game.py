@@ -687,12 +687,12 @@ class SpectreHunter(GameScene):
         p1 = beam.end
         hit_any = False
         for e in self.enemies:
-            if e.dead or id(e) in beam.hit:
+            if e.dead or e in beam.hit:
                 continue
             r = e.shot_rect().inflate(12, 12)
             if r.clipline(p0, p1) and e.hurt(self, 3, 1 if math.cos(beam.ang) >= 0 else -1):
                 hit_any = True
-                beam.hit.add(id(e))
+                beam.hit.add(e)
         for s in self.eshots:
             if not s.dead and pygame.Rect(int(s.x - 14), int(s.y - 14), 28, 28).clipline(p0, p1):
                 self._break_shot(s)
@@ -1161,13 +1161,13 @@ class SpectreHunter(GameScene):
                 continue
             self.particles.trail(b.x, b.y, (255, 214, 120), 3.5 if b.big else 2.8, 0.18)
             for e in self.enemies:
-                if e.dead or id(e) in b.hit or not e.active:
+                if e.dead or e in b.hit or not e.active:
                     continue
                 if e.shot_rect().collidepoint(b.x, b.y):
                     if e.hurt(self, b.dmg, 1 if b.vx > 0 else -1):
                         if not b.hit:
                             self.shots_hit += 1
-                        b.hit.add(id(e))
+                        b.hit.add(e)
                         if b.pierce > 0:
                             b.pierce -= 1
                         else:
