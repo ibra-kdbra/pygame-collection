@@ -100,8 +100,9 @@ measured with made-up players. Try it with `arcadium --game neon_arena`. How it 
 **Ember Depths** is next: a dungeon of ten floors in four realms, seen from above by the light of
 the one lantern you carry. The light reaches as far as your oil lasts, and you never see what
 you have not found. Every realm sounds of its own stone and water, and the lantern swings as you
-walk. It is still being worked on, and already playable with
-`arcadium --game depths`: [docs/remakes/ember-depths.md](docs/remakes/ember-depths.md).
+walk. When a run is over, a panel shows the way you went and what took your health. It is still
+being worked on, and already playable with `arcadium --game depths`:
+[docs/remakes/ember-depths.md](docs/remakes/ember-depths.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and

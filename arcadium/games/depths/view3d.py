@@ -45,6 +45,7 @@ PICTURE = 192                   # pixels of a thing's picture in the pack
 TALL = {"boss1": 2.3, "boss2": 2.1, "brute": 1.7, "summoner": 1.85, "caster": 1.75, "wraith": 1.75}      # where a sign over somebody goes: metres
 WINDS = ("brute", "boss1", "boss2")
 STANDS = {"boss1": 0.3, "boss2": 0.2, "brute": 0.5, "wraith": 0.6, "scuttler": 1.3, "imp": 1.4}      # how far a blow drives somebody, of what is usual
+CALLS = {"summoner": "imp", "boss1": "grunt", "boss2": "wraith"}        # and whom they call
 LANDS = 0.055                   # seconds until the foot is down that you have set out with
 
 
@@ -75,6 +76,8 @@ class Kit:
         self.glow = Material("mark", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), alpha_mode="add", casts_shadow=False)
         self.plan = ctx.texture((dungeon.W, dungeon.H), 4)                  # the map, a dot to a tile
         self.plan.filter = (ctx.NEAREST, ctx.NEAREST)
+        self.plans = ctx.texture((dungeon.W * 5, dungeon.H * 2), 4)         # and those of all ten floors, for when a run is over
+        self.plans.filter = (ctx.LINEAR, ctx.LINEAR)
         self._small = (Renderer3D(ctx, (PICTURE, PICTURE), shadow_size=16, cascades=0, ssao=False), Frame(ctx, (PICTURE, PICTURE)))       # for pictures of things
         self._pictures: dict = {}
         self._sent: set = set()                                             # what is on the GPU to the last piece
@@ -156,20 +159,32 @@ class Kit:
         if key not in self._pictures:
             if not may_make:
                 return None
-            self._pictures[key] = self._take(self.stones.thing(name, make), tints)
+            self._pictures[key] = self._take([(s, p, m3.identity(), tints.get(s)) for s, p in self.stones.thing(name, make)])
         return self._pictures[key]
 
-    def _take(self, parts, tints):
+    def portrait(self, kind: str, may_make: bool = True):
+        """And one of somebody, turned a little to one side ("player" is you)."""
+        if kind not in self._pictures:
+            if not may_make:
+                return None
+            someone = self.cast[kind]
+            pose = {"sleep": 0.0, "wind": 0.35} if kind == "mimic" else {"sleep": 0.0}
+            self._pictures[kind] = self._take([(s, p, m3.rotate_y(0.45) @ own, tint) for s, p, own, tint in someone.pose(0.4, **pose)], close=True)
+        return self._pictures[kind]
+
+    def _take(self, parts, close: bool = False):
+        """``parts``: (surface, mesh, where it goes, tint). ``close``: with no room left round them."""
         ctx, size = self.ctx, (PICTURE, PICTURE)
         r, frame = self._small
-        lo, hi = np.min([p.bounds[0] for _s, p in parts], axis=0), np.max([p.bounds[1] for _s, p in parts], axis=0)
+        ends = np.array([[(m @ np.array([p.bounds[i][0], p.bounds[j][1], p.bounds[k][2], 1.0]))[:3] for i in (0, 1) for j in (0, 1) for k in (0, 1)] for _s, p, m, _tint in parts]).reshape(-1, 3)
+        lo, hi = ends.min(axis=0), ends.max(axis=0)
         mid, far = (lo + hi) / 2, float(np.linalg.norm((hi - lo) * (1, 0.9, 1))) / 2
         cam = Camera(position=(mid[0], mid[1] + far * 3.6, mid[2] + far * 4.6), target=tuple(mid), fov=21.0, near=0.05, far=50.0)
         self.env.intensity = 0.8                                            # (every frame sets it to what its realm wants)
         frame.post = {**DEFAULT_POST, **art3d.POST, "vignette": 0.0, "bloom": 0.0, "exposure": 1.5}
         r.begin(cam, self.env, lights=[PointLight((mid[0] - 1.2, mid[1] + 2.4, mid[2] + 1.6), art3d.FLAME, 60.0, 20.0, soft=1.0, haze=0.0)])
-        for s, p in parts:
-            r.draw(p, self.stones.surface(s), m3.identity(), tint=tints.get(s, (1, 1, 1, 1)))
+        for s, p, m, tint in parts:
+            r.draw(p, self.stones.surface(s), m, tint=tint or (1, 1, 1, 1))
         texture = ctx.texture(size, 4)
         texture.filter = (ctx.LINEAR, ctx.LINEAR)
         target = ctx.framebuffer([texture])
@@ -178,13 +193,22 @@ class Kit:
         frame.end(target)
         img = np.frombuffer(target.read(components=4), np.uint8).reshape(*size, 4)[::-1].copy()          # (from the top down, like any other picture)
         img[..., 3] = np.clip(img[..., :3].max(axis=2).astype(np.int32) * 12 - 30, 0, 255)          # what is black is not there
-        texture.write(img.tobytes())
         target.release()
+        if close:                                                           # cut out the square they are in
+            rows, cols = np.nonzero(img[..., 3].max(axis=1) > 40)[0], np.nonzero(img[..., 3].max(axis=0) > 40)[0]
+            if len(rows) and len(cols):
+                n = min(PICTURE, max(int(rows[-1] - rows[0]), int(cols[-1] - cols[0])) + 7)
+                top, left = (int(np.clip((e[0] + e[-1] + 1 - n) // 2, 0, PICTURE - n)) for e in (rows, cols))
+                texture.release()
+                img = np.ascontiguousarray(img[top:top + n, left:left + n])
+                texture = ctx.texture((n, n), 4)
+                texture.filter = (ctx.LINEAR, ctx.LINEAR)
+        texture.write(img.tobytes())
         return texture
 
     def release(self) -> None:
         self.ahead.release()
-        for thing in (*self._pictures.values(), *self._small, self.plan, self.mark, self.pane, self.bits, self.beasts, self.sight, self.env, self.r, self.cast, self.stones):
+        for thing in (*self._pictures.values(), *self._small, self.plan, self.plans, self.mark, self.pane, self.bits, self.beasts, self.sight, self.env, self.r, self.cast, self.stones):
             thing.release()
 
 
@@ -535,14 +559,19 @@ class DepthsView:
 
     # ------------------------------------------------------------------ the picture
     def shoot(self, gfx) -> None:
-        w, r, kit, t = self.game.w, self.r, self.kit, self.clock
+        g, w, r, kit, t = self.game, self.game.w, self.r, self.kit, self.clock
         frame = gfx.frame(4)
         frame.post = {**DEFAULT_POST}                                       # the frame is everybody's: start from its own look
-        for it in w.inv:                                                    # a thing new in the pack has its picture taken: one in a frame
+        for it in (*w.inv, w.weapon, w.armour):                                                    # a thing new in the pack has its picture taken: one in a frame
             look = w.look.get(it.get("id"))
             if kit.picture(it, look, may_make=False) is None:
                 kit.picture(it, look)
                 break
+        else:                                                               # and so has whoever is about on this floor, or may be called to it
+            who = {m.kind for m in w.mons} | (set(w.kills_by) | {k for k in data.MONSTERS if data.some(k) in w.hurt_by} | {"bloat"} if g.over else set())
+            new = next((k for k in ("player", *sorted(who | {CALLS[k] for k in who if k in CALLS})) if kit.portrait(k, may_make=False) is None), None)
+            if new:
+                kit.portrait(new)
         cam, sight = self.cam, kit.sight
         sight.glows, self.tails = [], []
         lights = self._people(t)

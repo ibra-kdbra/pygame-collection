@@ -48,15 +48,35 @@ BTN_RECTS = {n: pygame.Rect(WIDTH - MARGIN - 4 * BTN_W - 3 * 6 + i * (BTN_W + 6)
 MINI = pygame.Rect(WIDTH - MARGIN - dungeon.W * 3, 132, dungeon.W * 3, dungeon.H * 3)
 LOG_LINES = 5
 LOG_RECT = pygame.Rect(MARGIN, HEIGHT - MARGIN - LOG_LINES * 22 - 14, 560, LOG_LINES * 22 + 14)
+MAP_TILE = 14
+BIG_MAP = pygame.Rect((WIDTH - dungeon.W * MAP_TILE) // 2, (HEIGHT - dungeon.H * MAP_TILE) // 2, dungeon.W * MAP_TILE, dungeon.H * MAP_TILE)
 INV_PANEL = pygame.Rect((WIDTH - 700) // 2, 110, 700, 470)
 
 # how the gamepad shakes: the slow motor, the fast one, for how many milliseconds, and how much it matters
 RUMBLE = {
     "bump": (0.2, 0.08, 60, 1), "hit": (0.16, 0.3, 70, 2), "crit": (0.45, 0.6, 130, 4), "hurt": (0.5, 0.3, 140, 5), "sick": (0.12, 0.0, 60, 1), "bite": (0.5, 0.0, 160, 3), "heart": (0.18, 0.0, 60, 1),
-    "find": (0.0, 0.2, 50, 1), "oil": (0.1, 0.24, 160, 2), "chest": (0.14, 0.3, 160, 2), "tread": (0.34, 0.0, 90, 2), "sign": (0.3, 0.12, 220, 3), "charge": (0.5, 0.2, 260, 4), "blast": (0.9, 0.7, 320, 6),
+    "find": (0.0, 0.2, 50, 1), "best": (0.3, 0.45, 240, 3), "oil": (0.1, 0.24, 160, 2), "chest": (0.14, 0.3, 160, 2), "tread": (0.34, 0.0, 90, 2), "sign": (0.3, 0.12, 220, 3), "charge": (0.5, 0.2, 260, 4), "blast": (0.9, 0.7, 320, 6),
     "fire": (0.5, 0.6, 360, 5), "spell": (0.16, 0.34, 220, 3), "drain": (0.4, 0.16, 300, 4), "stairs": (0.24, 0.06, 220, 3), "boss": (0.8, 0.6, 700, 7), "dead": (0.9, 0.5, 600, 8), "won": (0.2, 0.4, 600, 8),
 }
 RUSH = 20.0                 # tiles a second somebody charges at
+LOOK_FOR = 14.0             # seconds the engine window shows how the run went before it goes on to the results,
+SKIP_AFTER = 2.0            # unless something is pressed after this much of it; R starts again without them
+CLOSE = 0.1                 # this near to your best (a share of it) is close
+PLACES = {"undercroft": "the Undercroft", "hollow": "the Hollow", "sunken": "the Sunken Halls", "ember": "the Ember Deep"}
+HELPS = {                   # what helps against whoever has got you
+    "grunt": "Gloomlings are weak alone: meet them in a passage, one by one.",
+    "scuttler": "Don't chase a Scuttler: wait, and strike when it is beside you.",
+    "bloat": "A Powder Keg bursts a turn after it hisses: step away from it.",
+    "mimic": "From floor 3 on a chest may have teeth. Open them while you are well.",
+    "caster": "A Glim Mage's bolts go through armour: get round a corner.",
+    "brute": "A Moss Brute rears back before every blow: step away from it.",
+    "wraith": "A Pale Wraith's touch goes through armour, and drinks your oil.",
+    "summoner": "A Hollow Priest calls imps again and again: reach it first.",
+    "imp": "Imps keep coming while their priest lives: go for the priest.",
+    "boss1": "When the Warden raises its axe, step away. It hits nothing.",
+    "boss2": "The stairs behind you lead back up, away from the Lantern Eater.",
+    "poison": "Try a potion you don't know while you are well and alone.",
+}
 NEAR, HEARD = 6.0, 9.0      # tiles: from where on a sound is a good deal quieter, and how far to one side is all the way over there
 
 
@@ -115,6 +135,11 @@ class LanternDepths(GameScene):
         self._news: list = []            # what there is to read after each turn that is not over yet: [seconds, all of it]
         self._known = self._now()        # and before them
         self._pulse = False              # is your heart to be heard, once the blow has landed?
+        self.before = self._best_before()           # what there is to beat, and the deepest floor you had seen
+        self.deepest = self._deepest()
+        self.beaten = False
+        self.story: list[tuple] = []     # how every turn ended: (floor, health, the most there can be of it, oil)
+        self.over_t = 0.0                # seconds since the run ended
         w.events.clear()
         self._make_sounds()
         self.view = None                 # the engine window's 3D scene (view3d)
@@ -155,6 +180,27 @@ class LanternDepths(GameScene):
         w = self.w
         return w.score_depth * 1000 + w.gold + w.kills * 50
 
+    def _best_before(self) -> int | None:
+        """The best so far as this run begins: today's, in the daily challenge."""
+        best = self.best if self.daily is None else (self.app.progress.day_entry(self.daily.key) or {}).get("best")
+        return int(best) if isinstance(best, int | float) and best > 0 else None
+
+    def _deepest(self) -> int:
+        """The deepest floor any run of this mode has got to. 0: nobody has been down there yet."""
+        saved = self.data.get("deepest")
+        n = saved.get(self.mode or "Normal", 0) if isinstance(saved, dict) else 0
+        return n if isinstance(n, int) else 0
+
+    def _beat_best(self) -> None:
+        """Whether that is more than ever before: said once, when you have seen what brought it."""
+        if self.before and self.told[1] > self.before and not self.beaten:
+            self.beaten = True
+            self.hear("ed_best", 0.8, after=0.25)
+            self.feel("best")
+            self._tell("best")
+            if self.view is None:
+                self.notice = ["New best" if self.daily is None else "Today's best", f"More than {self.before:,}.", 2.4, 2.4]
+
     def _now(self) -> tuple:
         """What there is to read: what was said last, the score, and how many are down."""
         return [tuple(line) for line in self.w.log[-LOG_LINES:]], self._score_now(), self.w.kills
@@ -190,6 +236,8 @@ class LanternDepths(GameScene):
             if self.floor_banner[1] <= 0:
                 self.floor_banner = None
         if self.over:
+            self.over_t += dt
+            self._look_on()
             return
         self.lock = max(0.0, self.lock - dt)
         if self.frozen:
@@ -271,6 +319,9 @@ class LanternDepths(GameScene):
         if self.inv_open:
             self._inv_input()
             return
+        if self.map_mode == 1 and (inp.key_pressed(pygame.K_RETURN) or self._pad(PAD_A)):
+            self._to_stairs()
+            return
         # --- pointer
         mp = inp.mouse_pos
         mouse_dev = inp.last_device in ("mouse", "touch")
@@ -340,7 +391,7 @@ class LanternDepths(GameScene):
                     self._act("wait")
                 elif name == "get":
                     self._act("pickup")
-                elif name == "bag":
+                elif name in ("bag", "weapon", "armour"):
                     self._toggle_inv()
                 else:
                     self.map_mode = (self.map_mode + 1) % 3
@@ -349,8 +400,11 @@ class LanternDepths(GameScene):
             if self._slot_rect(i).collidepoint(pos):
                 self._use_slot(i)
                 return
-        if self.map_mode == 1:
+        if self.map_mode == 1:                       # on the big map: there, if you have been there
+            at = self._map_tile(pos)
             self.map_mode = 0
+            if at is not None and w.explored[at[1] * dungeon.W + at[0]] and w.floor.walkable(*at) and at != (w.px, w.py):
+                self._walk_to(*at)
             return
         tx, ty = self._s2t(pos)
         if not (0 <= tx < dungeon.W and 0 <= ty < dungeon.H):
@@ -371,6 +425,11 @@ class LanternDepths(GameScene):
         if not w.explored[ty * dungeon.W + tx] or not w.floor.walkable(tx, ty) and mon is None:
             self._deny(tx, ty)
             return
+        self._walk_to(tx, ty)
+
+    def _walk_to(self, tx: int, ty: int) -> None:
+        """Set out for a tile you know, by the shortest way you could go. You stop as soon as somebody turns up."""
+        w = self.w
         blocked = frozenset((m.x, m.y) for m in w.mons if m.alive and (w.monster_visible(m) or m.disguised) and
                             (m.x, m.y) != (tx, ty))
         if w.depth in (5, 10) and (tx, ty) != w.floor.start:
@@ -384,6 +443,22 @@ class LanternDepths(GameScene):
         self.path_seen = w.hostile_visible_ids()
         self.path_hp = w.hp
         self.audio.play("tick", 0.4)
+
+    def _to_stairs(self) -> None:
+        """Set out for the stairs down, once you have found them."""
+        self.map_mode = 0
+        if self.w.stairs_known():
+            self._walk_to(*self.w.floor.exit)
+        else:
+            self.audio.play("error", 0.3)
+            self._say("You have not found the stairs yet.")
+
+    def _map_tile(self, pos) -> tuple | None:
+        """The tile under a point of the big map."""
+        if self.view is not None:
+            return self.view.hud.map_tile(pos)
+        x, y = int((pos[0] - BIG_MAP.x) // MAP_TILE), int((pos[1] - BIG_MAP.y) // MAP_TILE)
+        return (x, y) if BIG_MAP.collidepoint(pos) else None
 
     def _say(self, text: str) -> None:
         self.w.say(text, C_INFO)
@@ -556,6 +631,8 @@ class LanternDepths(GameScene):
             self.hear("ed_out" if w.oil <= 0 else "ed_low", (0.4, 0.75, 0.9)[w._low_oil_warned - 1], after=0.1)
         self._warned = w._low_oil_warned
         self._pulse = True
+        if w.turn > len(self.story):
+            self.story.append((w.depth, max(0, w.hp), w.max_hp, w.oil))
         late = max([at for at, e, _by in told if e[0] in ("hit", "hurt", "death", "heal")] + [n[0] for n in self._news], default=0.0)
         if late > 0:
             self._news.append([late, self._now()])
@@ -608,6 +685,7 @@ class LanternDepths(GameScene):
             self._known = self._news.pop(0)[1]
         if not self._news:
             self._known = self._now()
+        self._beat_best()
 
     def _moment(self, e, by=None, prev=None) -> None:
         """One thing happens, to be seen, heard and felt. ``by`` is what brought it about: a blow, a shot, a blast."""
@@ -980,17 +1058,67 @@ class LanternDepths(GameScene):
         w = self.w
         self.ended = True
         self.score = self._score_now()
-        killer = w.last_hit_by or "the dark"
         # the score formula, shown as its parts so the total is no mystery
         stats = [("Depth x 1,000", f"{w.score_depth * 1000:,}"), ("Gold", f"+{w.gold:,}"),
                  ("Kills x 50", f"+{w.kills * 50:,}"), ("Turns", f"{w.turn:,}")]
-        if won:
-            self.game_over(self.score, won=True, title="You escaped",
-                           subtitle="You walked out of the Depths with your lantern still burning.", stats=stats,
-                           delay=1.2)
-        else:
-            self.game_over(self.score, won=False, title="Lost in the dark",
-                           subtitle=f"Slain by {killer} on floor {w.depth}.", stats=stats, delay=1.3)
+        deepest = self.data.get("deepest")
+        self.data["deepest"] = {**(deepest if isinstance(deepest, dict) else {}), self.mode or "Normal": max(self.deepest, w.max_depth)}
+        self.save()
+        title, tip = self.ending()
+        self.game_over(self.score, won=won, title=title, subtitle=tip, stats=stats, delay=LOOK_FOR if self.view is not None else 1.2 if won else 1.3)
+
+    # ------------------------------------------------------------------ the end of a run
+    skip_after = SKIP_AFTER
+
+    @property
+    def killer(self) -> str:
+        """Who or what it was, as ``HELPS`` calls it; "dark" for the dark."""
+        by = self.w.last_hit_by
+        if by == "an exploding Powder Keg":
+            return "bloat"
+        return next((k for k in data.MONSTERS if data.some(k) == by), "poison" if by == "poison" else "dark")
+
+    def ending(self) -> tuple[str, str]:
+        """How the run went, in a few words, and what would help the next one."""
+        w, n, before = self.w, self.score, self.before
+        best = "your best" if self.daily is None else "today's best"
+        if w.won:
+            return "Out of the dark", f"Ten floors in {w.turn:,} turns, with {w.hp} health left."
+        if before is not None and n > before:
+            return "Your best yet" if self.daily is None else "Today's best", self.advice()
+        if before is not None and n >= before * (1.0 - CLOSE):
+            return ("So close", f"{before - n:,} more to reach {best}.") if n < before else (f"Level with {best}", "One more creature would have beaten it.")
+        return f"Lost in {PLACES[self.realm]}", self.advice()
+
+    def advice(self) -> str:
+        """What would have helped: the first of these that fits."""
+        w, killer = self.w, self.killer
+        potions = [it["id"] for it in w.inv if it["k"] == "potion"]
+        scrolls = [it["id"] for it in w.inv if it["k"] == "scroll"]
+        new = [p for p in potions if p not in w.known]
+        if "heal" in potions and "heal" in w.known:
+            return "You still had a potion of Healing."
+        if killer == "dark":
+            return f"One flask of oil burns for {round(data.OIL_FLASK / data.OIL_PER_TURN)} turns. Take every one that you see."
+        if "teleport" in scrolls:
+            return "You still had a scroll of Teleport. It takes you out of any fight."
+        if "fire" in scrolls and killer in data.MONSTERS:
+            return "You still had a scroll of Fire. It burns whoever you see."
+        if new and "heal" not in w.known:
+            return f"You never tried the {'potion' if len(new) == 1 else f'{len(new)} potions'} you carried. Many of them heal."
+        return HELPS[killer]
+
+    def _look_on(self) -> None:
+        """How the run went is up for a look, in the engine window: a press goes on to the results, and R starts again without
+        them."""
+        if self.view is None or self._results is None:
+            return
+        if self.over_t > 0.6 and self.input.pressed("restart"):
+            self.input.consume()
+            self.restart()
+        elif self.over_t > SKIP_AFTER and (self.input.any_pressed() or self.input.pressed("pause")):
+            self.input.consume()
+            self._results_delay = 0.0
 
     # ------------------------------------------------------------------ tween / camera
     def _tween(self, dt: float) -> None:
@@ -1428,11 +1556,9 @@ class LanternDepths(GameScene):
     # ------------------------------------------------------------------ big map
     def _draw_big_map(self, surf):
         w = self.w
-        scale = 14
-        size = (dungeon.W * scale, dungeon.H * scale)
+        scale, size = MAP_TILE, BIG_MAP.size
         draw.dim(surf, 190)
-        rect = pygame.Rect(0, 0, size[0] + 24, size[1] + 24)
-        rect.center = (WIDTH // 2, HEIGHT // 2)
+        rect = BIG_MAP.inflate(24, 24)
         draw.round_rect(surf, rect, (*theme.SURFACE, 245), theme.RADIUS_L)
         big = pygame.transform.scale(self.mini, size)
         surf.blit(big, (rect.x + 12, rect.y + 12))
@@ -1449,8 +1575,10 @@ class LanternDepths(GameScene):
         for m in w.mons:
             if m.alive and w.monster_visible(m) and not m.disguised:
                 pygame.draw.circle(surf, theme.RED, (rect.x + 12 + m.x * scale + scale // 2, rect.y + 12 + m.y * scale + scale // 2), 4)
-        draw_vtext(surf, "Map", (WIDTH // 2 - 16, rect.y - 24), 16, theme.TEXT, anchor="midright", weight=1.2)
-        hud.keycaps(surf, [("M", "Close")], (WIDTH // 2 + 16, rect.y - 24))
+        keys = [("Click", "Walk there"), *([("Enter", "Down the stairs")] if w.stairs_known() else []), ("M", "Close")]
+        long = hud.keycaps_width(keys)
+        draw_vtext(surf, "Map", (WIDTH // 2 - long // 2 - 24, rect.y - 24), 16, theme.TEXT, anchor="center", weight=1.2)
+        hud.keycaps(surf, keys, (WIDTH // 2 - long // 2 + 10, rect.y - 24))
 
     # ------------------------------------------------------------------ inventory
     def _draw_inventory(self, surf):

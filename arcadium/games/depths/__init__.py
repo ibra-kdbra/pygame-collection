@@ -4,12 +4,22 @@ import math
 
 import pygame
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ..base import Achievement, GameInfo
+
+COVER = covers.path("depths")
 
 
 def thumbnail(surf, t):
-    """A lantern-lit room: the glow reveals tiles, a hero and a lurking monster."""
+    """The cover: the hero holds the lantern up, and four come up behind, rendered by the engine (``tools/ember_depths_shots.py --cover``)."""
+    art = covers.scaled(COVER, surf.get_size())
+    if art is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art, t)
+
+
+def _drawn(surf, t):
+    """Without the cover's file, a preview drawn by hand: the glow reveals tiles, a hero and a lurking monster."""
     w, h = surf.get_size()
     surf.fill((6, 7, 14))
     cols, rows = 16, 10
@@ -66,8 +76,8 @@ INFO = GameInfo(
     daily='Daily',
     entry="game:LanternDepths",
     controls=[("Arrows / WASD", "Move and attack"), ("Q E Z C", "Diagonals"), ("Space", "Wait a turn"),
-              ("G", "Pick up"), ("I / 1-8", "Pack / use item"), ("M", "Map"), ("Tap", "Walk or attack"),
-              ("Esc / P", "Pause")],
+              ("G", "Pick up"), ("I / 1-8", "Pack / use item"), ("M", "Map"), ("Click / Tap", "Walk or attack"),
+              ("Gamepad", "Stick walk, A pick up or wait, X pack, Y map"), ("Esc / P", "Pause")],
     color=theme.AMBER,
     thumbnail=thumbnail,
     modes=["Normal", "Daily"],

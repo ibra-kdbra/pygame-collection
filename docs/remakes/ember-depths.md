@@ -1,7 +1,8 @@
 # Ember Depths remake
 
-**Phases 1 (Direction) and [2 (Rebuild)](#phase-2-rebuild) are approved, and
-[phase 3 (Feel)](#phase-3-feel) is ready for review.** This is the eleventh remake on the Arcadium engine. The ten before it:
+**Phases 1 (Direction), [2 (Rebuild)](#phase-2-rebuild) and [3 (Feel)](#phase-3-feel) are approved,
+and [phase 4 (Interface)](#phase-4-interface) is ready for review.** This is the eleventh remake on
+the Arcadium engine. The ten before it:
 [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
 [Lantern Maze](lantern-maze.md), [Marble Garden](marble-garden.md),
@@ -432,9 +433,153 @@ health, the oil, the score and the chance to come. A few more points are tested:
 LOCAL_TESTING.md lists what to check. `python tools/ember_depths_shots.py --feel` stages the
 moments above and saves a sheet of them. The tests are in `tests/test_ember_depths_feel.py`.
 
-### Left for later phases
+## Phase 4: Interface
 
-- **Interface:** the final design and motion of the HUD, the start and end panels, and the
-  launcher cover.
+![Twelve moments: the first game with its three drawings, a later game with a mouse, a creature that is new, a hint, finds on their way to the pack, who is near in a fight, what an unknown potion may be, a better weapon, the big plan of a floor, a new best, and the end of two runs](media/ember-depths-interface.jpg)
+
+The lantern is the heart of the interface as well: it hangs in the top left corner with as much oil
+in it as yours has, and swings when yours does (`games/depths/hud3d.py`). The middle stays free.
+
+### While you play
+
+- **Top left:** the lantern, your health, and how many turns the light still lasts. What you just
+  lost stays on the bar for a moment, pale. Whatever ails or helps you is listed below, with the
+  turns that are left of it.
+- **Top right:** the realm and the floor, ten marks for the way down, the score, and how far it is
+  to your best. Below is a small plan of what you have seen.
+- **Who is near:** up to four of those you see, with a picture and their health. Whoever is about
+  to strike or burst comes first, and it says so. Whoever sleeps comes last.
+- **At the bottom:** what you wield and wear in two places of their own, the eight slots of the
+  pack, and what has just happened.
+- **What you find** flies from the floor to where it is kept: gold to the score, oil to the
+  lantern, everything else to its slot.
+- **A new best** is marked the moment you pass your old one, with a sound of its own and a push on
+  the gamepad.
+
+### The pack and the big plan
+
+- **An unknown potion** shows what it may still be, and how likely each is, worked out from what
+  you already know. It never depends on what this one really is.
+- **Weapons and armour** are compared with what you have: Better, Weaker or The same, with a bar
+  for each.
+- **The big plan** marks where a passage leads on into the dark. Enter (A on a gamepad) takes you
+  to the stairs once you have found them, and a click or a tap takes you to any tile you know.
+
+### Before the first step
+
+- **Three small moving drawings** show all there is to know: nothing moves until you do, every turn
+  burns oil, and you strike by walking into somebody. They are there for the first three games of
+  each mode.
+- **After that,** one line says what there is to beat, and how deep you have been.
+- **What to press** is named for the device in use.
+
+### Who is new, and hints
+
+Everybody is introduced the first time you see them, with a picture and what helps against them.
+For example:
+
+| Creature | What it says |
+|---|---|
+| Moss Brute | Rears back before every blow. Step away, and it hits nothing. |
+| Glim Mage | Its bolts go through armour. Break its sight round a corner, then close in. |
+| Powder Keg | Hisses, and bursts a turn later. Step away, or let it burst among others. |
+
+Nine things are said when they matter:
+
+- you are badly hurt and carry a potion of Healing: which button drinks it;
+- a Moss Brute has its fists up: step away;
+- somebody is asleep: your first blow does more;
+- three or more stand beside you: back into a passage;
+- the oil runs low and you have passed a flask: in which direction it is;
+- half your health is gone and a boss is awake: you can go back up and rest;
+- your pack is full;
+- you are well and alone, with a potion you don't know: a good time to try it;
+- you are hurt and alone: how resting works.
+
+Each introduction and each hint comes in two games at most, and then never again. A chest with
+teeth is never given away: not by a hint, not by the list of who is near, and not on the plan.
+
+### When a run is over
+
+One panel tells how it went:
+
+- **The way down:** the plans of all ten floors, as far as you saw them, in the colours of their
+  realms.
+- **Your health and your light,** turn by turn, in two lines one above the other.
+- **What took your health,** by who or what it was.
+- **Whom you felled,** by kind.
+- **Where the score comes from,** and a title and a tip:
+
+| How it went | Title | Tip |
+|---|---|---|
+| All ten floors | Out of the dark | Ten floors in 1,701 turns, with 20 health left. |
+| Higher than ever | Your best yet | The first of the tips below that fits |
+| As high as your best | Level with your best | One more creature would have beaten it. |
+| Up to a tenth below it | So close | 451 more to reach your best. |
+| Any other run | Lost in the Undercroft, the Hollow, the Sunken Halls or the Ember Deep | The first of the tips below that fits |
+
+1. You still had a potion of Healing.
+2. One flask of oil burns for 80 turns. Take every one that you see. (The dark took you.)
+3. You still had a scroll of Teleport. It takes you out of any fight.
+4. You still had a scroll of Fire. It burns whoever you see.
+5. You never tried the 2 potions you carried. Many of them heal.
+6. What helps against whoever it was. There are twelve of these.
+
+- **The daily challenge** measures you by today's best instead.
+- **Going on:** any key, click, tap or button goes on after two seconds, and it goes on by itself
+  after 14. R (View on a gamepad) starts again at once, without the results.
+
+### Every window
+
+Nothing overlaps from 9:16 to 32:9. In an upright window the pack and the end panel are as tall as
+a page, and whoever is near stands in a row beside the plan. Touch screens get a pause button.
+
+### What changed in the game logic
+
+No rule or number changed. The same made-up hand played 24 runs on the version approved last time
+and on this one, and every turn was the same.
+
+In both windows:
+
+- **The results** have the titles and tips above.
+- **A new best** is marked as it happens.
+- **From the big map** you can set out for the stairs.
+- **The wording** of what has just happened is right for everybody. It used to say "a Imp" and "The
+  The Lantern Eater".
+
+Only in the engine window: the look at how the run went, the ways to skip it, and the pause button.
+The classic window keeps its pace and its own look.
+
+### Launcher
+
+The launcher's card, backdrop and preview show cover art the engine rendered from the game: you
+hold the lantern up, and four creatures come up behind you
+(`arcadium/assets/covers/depths.jpg`, credited in `assets/CREDITS.md`). Without the file, the old
+drawing comes back.
+
+### Reduced motion
+
+Nothing flies, swings or grows: numbers change, panels are simply there, and the drawings stand
+still at their most telling moment.
+
+### Performance
+
+- **Processor:** 6 to 9 ms a frame on the development machine in three of the realms and 12 ms in
+  the Sunken Halls, as before. Drawing the interface takes 1 to 2 ms of it.
+- **Drawing:** at most 132 draws in the 3D scene, the same as before.
+
+New tests are in `tests/test_ember_depths_interface.py`.
+
+### Not verified here
+
+- **Touch and gamepad:** tested with made-up touches and button presses, not with real ones.
+- **The new sound** for a best has been measured, but nobody has listened to it yet.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/ember_depths_shots.py --interface` makes the
+pictures above.
+
+### Left for the last phase
+
 - **Playtest:** how hard the ten floors are, whether the oil lasts, and the frame cost in the
   Sunken Halls.

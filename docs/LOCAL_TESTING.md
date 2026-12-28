@@ -692,6 +692,21 @@ the monitor's refresh rate. Report any game that does not.
   - **Low oil:** does the guttering make you nervous before you look at the number? And how is the dark?
   - **Rumble:** with a gamepad, a blow you deal, one you take, a blast and a falling boss should each feel different.
   - **Reduced motion:** nothing should swing or lean, nobody should come by, and every sound should still be there.
+- **D54** `python tools/ember_depths_shots.py --interface`: stages twelve moments of the interface and saves a sheet (`interface.png`). Attach it. Then play a few runs, and say:
+  - **The first game:** did you know what to do without reading How to play? Try it with the mouse, a gamepad and touch too: what to press should be named for what is in your hand.
+  - **The lantern in the corner:** did you know how much light was left without reading the number? Is its swing pleasant, or does it draw your eye away?
+  - **Who is near:** did the list ever warn you before you saw it on the floor? In a crowd, is the right one at the top?
+  - **Somebody new:** did the introduction help, or get in the way? Did any stay too long?
+  - **Hints:** did one come at the right moment? None should come in more than two games.
+  - **Unknown potions:** did you look at what one may be before you drank it, and did it change what you did?
+  - **Weapons and armour:** is Better or Weaker always what you would say yourself?
+  - **The big plan:** find the stairs, go somewhere else, press M and Enter. Do you get there? Click on a far room as well.
+  - **When a run is over:** is the tip fair? Do you understand the two lines and the ten plans? Is there too much on the panel?
+  - **Going on:** keep pressing while you die. Did you ever go on by accident, or have to wait? Does R start the next run at once?
+  - **Windows:** make the window narrow and upright, then as wide as you can. Nothing should overlap.
+  - **Reduced motion:** with it on, nothing in the interface should fly, swing or grow.
+  - **The sound of a new best:** does it fit the music?
+  - **Launcher:** find Ember Depths and look at its card and the backdrop.
 
 ### 4.6 Automated tests (U)
 

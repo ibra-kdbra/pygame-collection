@@ -568,6 +568,14 @@ Progress is recorded below as each phase lands.
   - **The realms are alive** (`life3d.py`): a moth, rats, bats, fish, drops and sparks, only where you see the floor.
 
   Tests: `tests/test_ember_depths_feel.py`, `tests/test_ember_depths_3d.py`. Screenshots of the moments: `python tools/ember_depths_shots.py --feel`.
+- **Ember Depths, phase 4 (Interface)** ([remakes/ember-depths.md](remakes/ember-depths.md#phase-4-interface)):
+  - `hud3d.py` is the finished HUD: your lantern with its oil, your health, the way down, who is near, the pack with what you wield and wear, introductions and hints. `panels3d.py` holds what opens over it: the panel before the first step, the pack, the big plan, and one panel at the end with the plans of all floors, your health and light turn by turn, and what took your health.
+  - `plan3d.py` paints the plans, small, large and at the end, from what has been explored and nothing else. A chest with teeth is a chest there.
+  - The pictures of creatures and finds are the 3D figures themselves, drawn once each (`view3d.Kit`).
+  - The game remembers what the panel tells: `LanternDepths.story` (one entry a turn), `World.hurt_by`, `World.kills_by`. `LanternDepths.ending` is the title and the tip, the same in both windows.
+  - The launcher cover is the game's own picture (`python tools/ember_depths_shots.py --cover`).
+
+  Tests: `tests/test_ember_depths_interface.py`, `tests/test_ember_depths_3d.py`. Screenshots of the moments: `python tools/ember_depths_shots.py --interface`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.
