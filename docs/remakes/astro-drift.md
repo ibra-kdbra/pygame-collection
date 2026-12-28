@@ -1,7 +1,7 @@
 # Astro Drift remake
 
-**Phase 1 (Direction) is approved. Phase 2 (Rebuild) is ready for review.** This is the twelfth
-remake on the Arcadium engine.
+**Phases 1 (Direction) and 2 (Rebuild) are approved. Phase 3 (Feel) is ready for review.** This is
+the twelfth remake on the Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -324,3 +324,130 @@ New tests, in `tests/test_astro_drift_3d.py`:
   launcher cover. Rocks can still pass under the letters in the corners.
 - **Playtest:** how hard the waves are, whether waves differ enough from wave 10 on, and whether
   the risk of a jump is fair now that it is shown.
+
+## Phase 3: Feel
+
+![Eighteen moments: the tug turns hard with its engine lit, fires, brakes with gas from its nose, two pieces of a rock still glow, a rock just misses, a saucer's lamps gather, a jump begins and ends, the flight to another place, an ore train over the giant, ice that cracks, a geyser, a comet, a mountain that blows its top off, three rays, lightning in the storm, a rocket on its way up from home, and the station](media/astro-drift-feel.jpg)
+
+### Sound
+
+There is nothing to hear out here. What you hear is the tug's hull, which passes every knock on to
+your seat, and its old radio, which turns whatever the worlds give off into something for the ear.
+Both windows get the new sound. Its recipes are in `games/astro_drift/sound.py`, tuned to E minor,
+the key of the game's music. Most of them are played as recordings, put together by `tools/audio`
+from the recordings the other games already use.
+
+- **Five places, five airs.** Rocks sound of what they are made of there:
+
+  | Place | All the time | Now and then | A rock breaks like |
+  |---|---|---|---|
+  | The Rings | A slow chord from the giant, and a road of gravel | Grains on the hull, an ore train, a whistle from a storm | Stone |
+  | The Thaw | Northern lights that hiss and sing | Ice that cracks for miles, a geyser, a comet | Ice |
+  | The Forge | A world that mutters and spits | A mountain blowing up, lightning, slag | Basalt |
+  | The Reef | A storm heard through a wall | Rays that sing, lightning, spores | Wet moss on rock |
+  | Home | A warm chord, and too many stations at once | A satellite, a rocket, somebody talking | Iron |
+
+- **Rocks** are deep when they are large and high when they are small, and you hear each from where
+  it is. When the last of a rock goes, its heart rings. Hearts that ring one after another climb a
+  scale.
+- **Saucers** have a voice each. The large one rocks between two low notes and the small one runs up
+  and down a high one, so you know which of them it is, and where, before you look.
+- **The field's heartbeat** is faster the emptier it gets.
+- **A close shave:** a rock that misses you by less than a metre is heard at the moment it is
+  nearest, once each time it comes.
+- **Hyperspace** has a way out, a way back, a click when you ask too early, and a note when you can
+  jump again.
+
+### The tug
+
+`games/astro_drift/motion3d.py`. The rules still decide where everything is. What is added is only
+for the eye:
+
+- **It leans** into a turn, swings a little past, and comes back.
+- **Gas turns it:** small jets at its nose and tail blow the way they have to, and two at the front
+  slow it down.
+- **The engine** takes a moment to light and gulps when it does. Its nozzle stays hot for a while
+  after, and embers stay behind.
+- **Every shot** flashes at the nose and knocks the tug back by up to 4.5 cm, where it is about a
+  metre long.
+- **A rock that only just misses** shakes it, and takes a few embers along.
+- **A jump** draws the tug out into a streak and puts it back together at the other end.
+- **When Zen's three minutes are over** the engine goes out, and the tug glides on.
+
+### Rocks and saucers
+
+- **New pieces** spin from the blow, and their hearts glow and cool down in about two seconds.
+- **What breaks off** sinks and gets darker, so that nobody takes it for a rock.
+- **A saucer** leans when it changes course and rocks when it fires. Its lamps gather for almost half
+  a second before each shot, and only when there will be one.
+- **The edge's lamps** beat with the field.
+
+### The places are alive
+
+`games/astro_drift/life3d.py`. Whatever the radio picks up, you can also see, on the side you hear it
+from:
+
+- **The Rings:** an ore train on its way along the ring, a stream of grains, and a storm on the giant
+  that flashes when it whistles.
+- **The Thaw:** a crack runs through the ice from one end to the other, a geyser stands up at the
+  world's edge, and a comet passes.
+- **The Forge:** a mountain blows its top off, lightning runs through the smoke, and slag drifts by.
+- **The Reef:** three great rays that sing to each other, lightning deep in the storm, and glowing
+  spores.
+- **Home:** a satellite, a rocket on its way up, and the station somebody is talking from.
+
+All of it is far below the field, small and dim, and passes under everything, so nobody ever gets in
+the way. Dust in between shows how deep it goes. The Particles setting thins out dust, streams and
+plumes.
+
+**The camera** leans up to about half a metre after the tug, and on the way to another place it draws
+back by 5 %. The whole field stays in the picture, and you still hit what you point at.
+
+### Reduced motion
+
+Nothing leans, swings, spins or recoils, the camera stands still, and nobody comes by. All the sounds
+stay.
+
+### Gamepad rumble
+
+- **Small:** the engine as it lights, a small rock, a close shave, a jump asked for too early, a whole
+  step of Zen's multiplier, the first move, and the last beats before the field is empty.
+- **Middle:** a rock of middle size, a large one, an extra ship, and a wave cleared.
+- **Big:** both ends of a jump, a saucer, the next ship, and a lost ship, which is the longest.
+- **All the way:** a murmur while you fly to another place.
+
+A small one never cuts a bigger one short. Your shots don't shake the gamepad, and neither does what a
+saucer breaks.
+
+### Fairness
+
+No rule or number changed. The same made-up hand played two games of Classic and one of Zen, 39,500
+frames in all, on the version approved last time and on this one. Both gave the same ship, the same
+rocks and saucers in the same places, and the same score. What sounds and passes by draws from a
+chance of its own. Two things are new, and neither helps nor hurts: close shaves are heard, and the
+tug glides on once Zen is over.
+
+### Performance
+
+- **CPU work,** with 30 rocks on the development machine: preparing the scene takes about a third of a
+  millisecond longer than before, about 4 ms in all. The rules still take 0.1 ms.
+- **Drawing:** at most 52 draws while playing waves 3, 9 and 14, and 96 when twelve rocks break at the
+  same moment, one more than before.
+- **Slow frames:** in the first 15 seconds of a game two or three frames take longer than they should,
+  as they did before this phase. It is when a finished world is handed over and its smaller copies are
+  made, which the processor has to do here and a graphics card does itself.
+- **Loops of sound:** five at most: the place, the engine, the gas and both saucers. Two places are
+  only heard at once on the way from one to the other, when no saucer is about. The mixer has room
+  for six.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The sounds are tested for seams, level and
+  clean ends, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Comfort:** whether the leaning of ship and camera feels right over a long game needs a person.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/astro_drift_shots.py --feel` stages the moments
+above and saves the sheet at the top of this section. The tests are in
+`tests/test_astro_drift_feel.py`.

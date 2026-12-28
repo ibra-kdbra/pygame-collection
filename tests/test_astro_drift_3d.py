@@ -331,8 +331,12 @@ def test_the_view_never_touches_the_games_chance(engine):
     dice = g.dice.getstate()
     for kind in ("lost", "back", "jump", "arrive", "failed"):
         v.event(kind, x=200.0, y=300.0)
-    for kind in ("saucer", "gone", "wreck", "shot_at"):
+    for kind in ("saucer", "gone", "wreck"):
         v.event(kind, saucer=s)
+    v.event("shot_at", saucer=s, way=1.0)
+    v.event("heard", what="ad_crack", pan=-0.5)
+    v.event("near", rock=g.rocks[0])
+    v.event("pieces", rocks=g.rocks[-2:])
     v.event("split", rock=g.rocks[0], way=1.0)
     v.event("points", points=500, x=300, y=300, colour=(255, 0, 0))
     for _ in range(3):
@@ -541,7 +545,7 @@ def test_a_trip_slides_one_world_out_and_the_next_one_in(engine):
     """Nothing jumps on the way, and no world is in the picture when one takes the other's place."""
     g = _open(engine, wave=3)
     v = g.view
-    cast, space, _bits = v.kit.stock
+    cast, space, *_rest = v.kit.stock
     drawn = []
     r = SimpleNamespace(draw=lambda *_a: None, draw_instanced=lambda *_a: None)
     say = sky3d.Sky.draw
@@ -570,7 +574,7 @@ def test_a_trip_slides_one_world_out_and_the_next_one_in(engine):
 def test_with_less_motion_one_place_fades_into_the_other(engine):
     g = _open(engine, wave=3, calm=True)
     v = g.view
-    cast, space, _bits = v.kit.stock
+    cast, space, *_rest = v.kit.stock
     slid, light = [], []
     r = SimpleNamespace(draw=lambda *_a: None, draw_instanced=lambda *_a: None)
     say, stars = sky3d.Sky.draw, sky3d.Space.draw
@@ -617,7 +621,7 @@ def test_a_world_that_is_late_never_holds_the_game_up(engine, monkeypatch):
     drawn = []
     monkeypatch.setattr(sky3d.Sky, "draw", lambda *_a: drawn.append(1))
     r = SimpleNamespace(draw=lambda *_a: None, draw_instanced=lambda *_a: None)
-    cast, space, _bits = v.kit.stock
+    cast, space, *_rest = v.kit.stock
     v._sky(r, *v.light(), 0.0, space, cast)
     assert not drawn
     late[0] = False
@@ -770,14 +774,15 @@ def test_every_moment_leaves_something_to_see(engine):
     s = ad.Saucer(True, True, 300.0, random.Random(1))
     g.bullets = [[640.0, 360.0, 800.0, 0.0, 1.0]]
     moments = [("split", dict(rock=g.rocks[0], way=0.0)), ("fire", {}), ("lost", dict(x=640.0, y=360.0)), ("back", dict(x=640.0, y=360.0)), ("jump", dict(x=640.0, y=360.0)),
-               ("arrive", dict(x=640.0, y=360.0)), ("saucer", dict(saucer=s)), ("gone", dict(saucer=s)), ("wreck", dict(saucer=s))]
+               ("arrive", dict(x=640.0, y=360.0)), ("saucer", dict(saucer=s)), ("gone", dict(saucer=s)), ("wreck", dict(saucer=s)),
+               ("shot_at", dict(saucer=s, way=1.0)), ("near", dict(rock=g.rocks[1])), ("ready", {}), ("ship", {})]
     for kind, kw in moments:
         fx.clear()
         v.event(kind, **kw)
         assert any(len(p.alive) for p in fx.pools) or fx.rings or fx.flashes, kind
-        for _ in range(150):
+        for _ in range(180):
             fx.update(1 / 60)
-        assert not any(len(p.alive) for p in fx.pools) and not fx.rings and not fx.flashes, kind          # and clears up after itself
+        assert not any(len(p.alive) for p in fx.pools) and not fx.rings and not fx.flashes and not fx.dashes, kind          # and clears up after itself
     fx.density = 0.0
     fx.split(g.rocks[0])
     assert not any(len(p.alive) for p in fx.pools) and fx.rings                  # with particles off, only the ring and the flash

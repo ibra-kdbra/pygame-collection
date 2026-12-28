@@ -184,10 +184,10 @@ def framing(aspect: float) -> tuple:
     return far, float((low + high) / 2 - (TOP + BOTTOM) / 2)
 
 
-def camera(aspect: float, sway=(0.0, 0.0)) -> Camera:
-    """The view of the whole field. ``sway`` moves it a little (metres), for shakes."""
+def camera(aspect: float, sway=(0.0, 0.0), back: float = 0.0) -> Camera:
+    """The view of the whole field. ``sway`` moves it a little (metres), for shakes; ``back`` takes it so much further away."""
     far, shift = framing(round(float(aspect), 4))
-    return _look_down(far, shift, sway)
+    return _look_down(far * (1.0 + back), shift, sway)
 
 
 def aim(cam: Camera, aspect: float, u: float, v: float) -> tuple:

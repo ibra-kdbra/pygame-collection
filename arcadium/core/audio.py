@@ -38,6 +38,7 @@ LOOP_CHANNELS = 6            # channels kept for looping sounds (engines, wind, 
 LOOP_FADE_MS = 160           # a loop nobody refreshed this frame fades out over this long
 DUCK = {"nh_crash": 0.6, "explode": 0.35, "boom": 0.35, "win": 0.45, "lose": 0.6, "lm_out": 0.6, "lm_through": 0.4, "tb_home": 0.45,
         "ne_lost": 0.6, "ne_bomb": 0.5, "ne_burst": 0.4, "ne_sign": 0.45, "ne_off": 0.7,
+        "ad_lost": 0.6, "ad_wreck": 0.3, "ad_jump": 0.35, "ad_fly": 0.5, "ad_flawless": 0.4,
         "ed_blast": 0.4, "ed_fire": 0.4, "ed_v_boss1": 0.4, "ed_v_boss2": 0.4, "ed_warden_down": 0.6, "ed_eater_down": 0.6, "ed_out": 0.5, "ed_dead": 0.7, "ed_won": 0.45}
 DUCK_SECONDS = 1.4           # how long the music takes to come back after one of those
 TRACK_CHANNELS = 2           # channels kept for a soundtrack a game plays itself (one can fade as the next starts)
