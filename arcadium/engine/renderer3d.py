@@ -267,6 +267,8 @@ uniform vec3 glass;          // a clear body: index of refraction (0: not one), 
 uniform sampler2D ground_tex; // light on the floor from any number of lamps (GroundLight)
 uniform vec4 ground;         // the floor it is a picture of: its corner and one over its size
 uniform float ground_light;  // how much of it this surface shows
+uniform float ground_wrap;   // how much of it reaches round to what stands upright or faces away (GroundLight.wrap)
+uniform float ground_veil;   // how far that picture's alpha hides what is not to be seen yet (GroundLight.veil)
 uniform float translucency;  // light coming through a thin thing from its other side
 uniform float soft;          // how far off a solid thing a see-through surface begins to fade, or 0
 uniform sampler2D behind_tex;        // the solid scene and the sky, for seeing through clear bodies
@@ -499,7 +501,9 @@ void main() {
         slope *= ground.zw / near * 0.5 / max(dot(lit, vec3(1.0)), 1e-5);
         vec3 from = normalize(vec3(slope.x, 1.1, slope.y));
         // these lamps are things that can be seen: where the floor mirrors them, it shows no highlight on top of that
-        color += (refl_strength > 0.0 ? diffuse / PI * max(dot(n, from), 0.0) : shade(n, v, from, diffuse, f0, a)) * lit * ground_light / from.y;
+        vec3 fallen = refl_strength > 0.0 ? diffuse / PI * max(dot(n, from), 0.0) : shade(n, v, from, diffuse, f0, a);
+        if (ground_wrap > 0.0) fallen = mix(fallen, diffuse / PI * (0.5 + 0.5 * dot(n, from)), ground_wrap);
+        color += fallen * lit * ground_light / from.y;
     }
 
     float ao = mix(1.0, texture(occ_tex, uv).r, mparams.w);
@@ -524,6 +528,7 @@ void main() {
     color += emissive_factor * texture(emissive_tex, uv).rgb * v_tint.rgb;     // tints colour the glow too
     float edge = rim.w > 0.0 ? pow(1.0 - clamp(dot(n, v), 0.0, 1.0), rim.w) : 0.0;
     color += rim.rgb * v_tint.rgb * edge;
+    if (ground_veil > 0.0 && ground_light > 0.0) color *= mix(1.0, textureLod(ground_tex, (v_world.xz - ground.xy) * ground.zw, 0.0).a, ground_veil);
     vec3 fogged = apply_fog(color, v_world, 1e9);
     if (mode == 3) fogged -= apply_fog(vec3(0.0), v_world, 1e9);     // added light dims with distance, no more
     color = mix(color, fogged, fog_amount);
@@ -1283,6 +1288,8 @@ class Renderer3D:
         _set(self.main, "tread", (float(x), float(z), 1.0 / w if w else 0.0, 1.0 / d if d else 0.0))
         (self.black if self.ground is None else self.ground.texture).use(18)
         _set(self.main, "ground", (0.0, 0.0, 0.0, 0.0) if self.ground is None else self.ground.mapping)
+        _set(self.main, "ground_wrap", float(getattr(self.ground, "wrap", 0.0)))
+        _set(self.main, "ground_veil", float(getattr(self.ground, "veil", 0.0)))
         second, mix = self._env_mix()
         second.specular.use(11)
         _set(self.main, "env_spec2", 11)

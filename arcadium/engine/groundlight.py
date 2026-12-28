@@ -60,6 +60,8 @@ class GroundLight:
         self.ctx = ctx
         self.area = tuple(float(v) for v in area)            # x, z, width, depth
         self.floor = float(floor)                            # how high the floor is
+        self.wrap = 0.0                                      # how much of the light reaches what stands upright on it, or faces away (0 to 1)
+        self.veil = 0.0                                      # a picture of one's own may hide things too: how much of all light its alpha takes away
         self.prog = ctx.program(vertex_shader=SPOT_VS, fragment_shader=SPOT_FS)
         self.texture = ctx.texture(size, 4, dtype="f2")
         self.texture.filter = (ctx.LINEAR, ctx.LINEAR)
