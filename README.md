@@ -105,8 +105,9 @@ it is was measured with made-up players. Try it with `arcadium --game depths`. H
 [docs/remakes/ember-depths.md](docs/remakes/ember-depths.md).
 
 **Astro Drift** is next: real rocks with crystals inside, broken open in one hard sun, far above
-worlds with rings, ice, fire and storms. The target scene and the plan are in
-[docs/remakes/astro-drift.md](docs/remakes/astro-drift.md).
+worlds with rings, ice, fire and storms. The next rocks rise out of the dark, and after every
+third wave you fly on to another world. It is still being worked on, and already playable with
+`arcadium --game astro_drift`: [docs/remakes/astro-drift.md](docs/remakes/astro-drift.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and

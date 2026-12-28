@@ -724,6 +724,16 @@ the monitor's refresh rate. Report any game that does not.
   - **Their shots:** did one ever hit you that you had not seen? In which place?
   - **The worlds:** is any of them so bright or busy that it gets in the way?
   - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the field always whole, and are the repeats clearly darker?
+- **D57** `python tools/astro_drift_shots.py`: stages eighteen moments of Astro Drift in the engine window, from the first move to the results, and saves a picture of each and a sheet (`drift.png`) in `astro-drift-shots/`. Attach the sheet, and the frame rates it prints, above all for `crowd` and `trip`. Then play `arcadium --game astro_drift`, a few runs of Classic until you have seen at least two places, and one of Zen:
+  - **Loading:** say how long it took until the first game could be played, and how long until the world came out of the dark. Was there a hitch when it did?
+  - **Another place:** after wave 3 the stars draw out and the next world slides in. Did it stutter? Did you lose sight of your ship?
+  - **The next wave:** did you see its rocks rise before they could touch you? Did one ever start too close?
+  - **The edge:** when something breaks right at the edge, is it clear on both sides? Did a saucer ever hit you from the other side of the screen? It should not.
+  - **Hyperspace:** did you see the risk in the corner before you jumped, and when you could jump again?
+  - **Aiming:** does the ship turn exactly to the pointer, in a window, in fullscreen, and after resizing?
+  - **Every way in:** play with the arrow keys alone, with the mouse, and with a gamepad or a touch screen if you have one. On a touch screen, steering and both buttons should work at the same time.
+  - **Zen:** does the light move so slowly that you never see it move, and is it clearly different at the end?
+  - **Reduced motion:** the view should stay still, and one place should fade into the next.
 
 ### 4.6 Automated tests (U)
 

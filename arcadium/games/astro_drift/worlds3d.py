@@ -186,14 +186,24 @@ WORLDS = {
 }
 
 
-def paint(kind: str, w: int = 3072, h: int = 1536) -> tuple:
-    """(colour, glow or None) of one of the game's worlds. Strips of it are painted at the same time, on as many threads as there
-    are processors for."""
+class Stopped(Exception):
+    """Nobody wants the painting any more."""
+
+
+def paint(kind: str, w: int = 3072, h: int = 1536, hands: int | None = None, stop=None) -> tuple:
+    """(colour, glow or None) of one of the game's worlds. Strips of it are painted at the same time, on ``hands`` threads, or as
+    many as there are processors for. It ends with ``Stopped`` soon after ``stop()`` is true."""
     if kind not in WORLDS:
         raise ValueError(f"no such world: {kind!r}")
     q, paint_ = ball(w, h), WORLDS[kind]
-    with ThreadPoolExecutor(max(1, min(8, (os.cpu_count() or 2) - 1))) as pool:
-        parts = list(pool.map(lambda i: paint_(q[i:i + 96]), range(0, h, 96)))
+
+    def strip(i: int):
+        if stop is not None and stop():
+            raise Stopped
+        return paint_(q[i:i + 96])
+
+    with ThreadPoolExecutor(hands or max(1, min(8, (os.cpu_count() or 2) - 1))) as pool:
+        parts = list(pool.map(strip, range(0, h, 96)))
     if isinstance(parts[0], tuple):
         return tuple(np.concatenate([p[k] for p in parts]) for k in (0, 1))
     return np.concatenate(parts), None

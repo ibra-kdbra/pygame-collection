@@ -15,15 +15,16 @@ import numpy as np
 from . import mesh, textures
 
 
-def soft_disc(ctx, size: int = 64):
-    """A white disc fading to clear at its edge, for smoke and spray."""
+def soft_disc(ctx, size: int = 64, later: bool = False):
+    """A white disc fading to clear at its edge, for smoke and spray. ``later``: made on any thread, and sent to the GPU when it
+    is first drawn."""
     y, x = np.mgrid[0:size, 0:size]
     r = np.hypot(x - size / 2 + 0.5, y - size / 2 + 0.5) / (size / 2)
     a = np.clip(1.0 - r, 0.0, 1.0) ** 1.6
     rgba = np.zeros((size, size, 4), np.uint8)
     rgba[..., :3] = 255
     rgba[..., 3] = (a * 255).astype(np.uint8)
-    return textures.from_array(ctx, rgba, bleed=False)
+    return (textures.Later if later else textures.from_array)(ctx, rgba, bleed=False)
 
 
 class Pool:

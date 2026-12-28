@@ -240,6 +240,7 @@ class Target(Demo):
         self.r = r = Renderer3D(self.ctx, self.size, shadow_size=2048, cascades=1)
         r.ssao_radius, r.ssao_strength, r.shadow_softness = 0.35, 1.0, 1.2
         self.kept: dict = {}
+        self.space = sky3d.Space(self.ctx)
         self.hands = Hands()
         self.hud = True
         self._open("hero" if self.line_up else look)
@@ -256,7 +257,7 @@ class Target(Demo):
         which = (key, None if day is None else round(day, 2))
         if which not in self.kept:
             pictures = next((k[3] for (name, _d), k in self.kept.items() if name == key), None) or sky3d.paint(self.look)
-            self.kept[which] = (sky3d.Sky(self.ctx, self.look, day, pictures), art3d.environment(self.ctx, self.look, day), cast3d.Cast(self.ctx, self.look), pictures)
+            self.kept[which] = (sky3d.Sky(self.ctx, self.look, pictures), art3d.environment(self.ctx, self.look, day), cast3d.Cast(self.ctx, self.look), pictures)
         self.sky, self.env, self.cast, _p = self.kept[which]
         self.bits = Bits(self.ctx, self.cast, self.look)
         self.frame.post.update(**{**art3d.POST, **self.look.post})
@@ -274,8 +275,8 @@ class Target(Demo):
         g.wave, g.score, g.next_life, g.banner_t, g.saucer_t = s["wave"], s["score"], (s["score"] // 10000 + 1) * 10000, 0.0, 9.0
         if zen is not None:
             g.zen_left, g.mult = zen, 2.4 if s["score"] else 1.0
-        g.rnd = random.Random(s["seed"])
-        g.rocks = [rules.Rock(x, y, math.cos(math.radians(a)) * v, math.sin(math.radians(a)) * v, size, g.rnd) for size, x, y, a, v in s["rocks"]]
+        dice = random.Random(s["seed"])
+        g.rocks = [rules.Rock(x, y, math.cos(math.radians(a)) * v, math.sin(math.radians(a)) * v, size, dice) for size, x, y, a, v in s["rocks"]]
         x, y, aim, speed = s["ship"]
         for big, sx, sy in s["saucers"]:
             c = rules.Saucer(big, True, sy)
@@ -381,7 +382,8 @@ class Target(Demo):
         r.shadow_near, r.shadow_distance = far - 12.0, far + 12.0
         self.cast.lights = []
         r.begin(cam, self.env, time=self.clock)
-        self.sky.draw(r, cam, self.cast.everything(g), self.clock)
+        self.sky.draw(r, cam, self.clock, art3d.sun_of(self.look, self.day)[0])
+        self.space.draw(r, self.look, self.cast.everything(g))
         self.cast.draw(r, g, view, self.clock)
         self.bits.draw(r)
         r.lights = (self.cast.lights + self.bits.lamps())[:64]
@@ -457,7 +459,7 @@ class Target(Demo):
                 ship = (px, py)
             elif what in ("big", "small"):
                 s = rules.Saucer(what == "big", True, py)
-                s.x, s.vy = px, 60.0
+                s.x, s.vy, s.t = px, 60.0, 1.0
                 saucers.append(s)
             elif isinstance(what, int):
                 n = (2, 3, 3)[what]

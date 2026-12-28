@@ -1,6 +1,7 @@
 # Astro Drift remake
 
-**Phase 1 (Direction) is ready for review.** This is the twelfth remake on the Arcadium engine.
+**Phase 1 (Direction) is approved. Phase 2 (Rebuild) is ready for review.** This is the twelfth
+remake on the Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -122,14 +123,17 @@ This is a sketch. The final interface comes in phase 4.
 
 ## Found in today's game
 
-To be put right as the remake goes on:
+Put right in the engine window by [Rebuild](#phase-2-rebuild):
 
 - The tiles of the HUD lie over the field, and rocks pass under them unseen.
 - What comes round the edge is only seen once it touches the edge.
 - When a wave begins, some rocks are suddenly there, just inside the edge: they are put 40
-  pixels outside it and come round at once. In Rebuild, they can rise into the field instead.
+  pixels outside it and come round at once. Now they rise into the field.
 - Hyperspace fails one time in eight at first and nearly one in three later on, and nothing on
   the screen tells you.
+
+Still open:
+
 - From wave 7 on there are always ten large rocks, and from wave 10 on always three medium ones
   with them. After that only speeds and saucers change. The playtest phase will look at whether
   that is enough.
@@ -186,3 +190,137 @@ No real GPU has run any of it yet.
   rocks on the field.
 - **No stalls:** a new place never freezes the game.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![Before the first move; the five places with their rocks and saucers; thirty rocks at once; a rock and a saucer breaking, a jump, a ship lost and the next one; a wave done with, the way to the next place, and its rocks on their way up; Zen at dawn and later; a touch screen; the results, played in the engine window](media/astro-drift-rebuild.jpg)
+
+The game now runs on the engine in the engine window, from the first move to the results:
+
+- Classic, Zen and the daily challenge, in the five places from the Direction phase;
+- ship, rocks, saucers and shots exactly where the rules have them;
+- crust, crystals, wreckage and light for everything that breaks, across the edge as well;
+- a first version of the HUD.
+
+The classic window (`arcadium --classic`) keeps its old look. Both windows run the same game
+logic, so scores, trophies and saves are shared.
+
+### What you see
+
+| Moment | What you see |
+|---|---|
+| A rock is hit | It breaks open. Crust and crystals fly off, and a ring in the colour of its heart runs out |
+| A small one | Nothing but crystals and light |
+| A saucer comes | It streaks in from far away, just outside the field, and leaves the same way |
+| A saucer is hit | Plates, sparks and smoke in its own colours |
+| Your ship is lost | It breaks up in orange and blue. The next one arrives in a ring that stays while it is protected |
+| You jump | A ring closes where you were, and another opens where you are |
+| A wave is done with | The next wave's rocks rise out of the dark, each one where it will start |
+| Every third one | The stars draw out into lines. One world slides away, the next one comes in |
+
+- **The way to the next place** takes 2.1 seconds and fits into the pause of 2.4 seconds between
+  two waves. You can fly all the while.
+- **Rising rocks** are dark, small and far below at first. They can't touch you until they are
+  up, and that is when the wave starts.
+- **At the edge** a rock that breaks is seen, and gives light, on both sides.
+- **Zen's sun** moves all the time, by less than you could notice from one second to the next.
+- **Reduced motion:** the view doesn't shake, nothing flies past, and nothing in the interface
+  pops or slides. One place goes dark and the next one comes out of it.
+
+### Clear at a glance
+
+A test puts 30 rocks on the field in the four places of Classic and looks at the finished
+picture. Every rock has a bright side and differs clearly from what is behind it, and so does
+your ship. The tests of the Direction phase, which look at every rock, ship and saucer one by
+one in all five places, still pass.
+
+### Loading
+
+- **The first game** after the launcher opens could be played 1.9 seconds after it was chosen, on
+  the development machine. No time runs until then.
+- **The world below** takes longer to paint. The game begins under the stars, and 3.4 seconds
+  later the world comes out of the dark.
+- **The next place** is made while you play, and was ready 17 seconds after the first game was
+  chosen. Nobody clears three waves that fast.
+- **If a world were late,** the game would go on without it, and it would come out of the dark
+  when it is there. The game never waits for one.
+- **The longest frame** meanwhile took 44 ms here, when a world went to the graphics card. That is
+  a program doing a graphics card's work, so a real one should be faster.
+- **Leaving** stops whatever is still being painted.
+
+### What changed in the game logic
+
+No size, speed, number of rocks or points changed. In both windows, these are put right:
+
+- **A wave no longer starts on top of you.** Rocks were placed just outside the edge, and what is
+  outside one edge is inside the opposite one. In 4 to 9 of 100 waves a rock lay on your ship as
+  the wave began, depending on the wave, and in 14 to 28 of 100 one was less than 60 pixels away.
+  Now every rock starts at least 260 pixels from you, measured across the edge as well.
+- **No two rocks start inside each other.**
+- **Saucers can't reach across the sides.** They wait outside the field, and could hit a ship at
+  the far side from there, or fire out of it. Over the top and the bottom they still can, where
+  they are in the field.
+- **The daily challenge is the same for everybody.** What came used to depend on how often you had
+  fired. Now the same day sends the same rocks and saucers to the same places, and a rock breaks
+  the same way whoever hits it. Only a rock that would start too close to you is put elsewhere.
+- **The key that starts a game does nothing else.** Starting with the key for a jump used to jump
+  at once, and one jump in eight fails.
+- **A game starts with 2.8 seconds of protection,** because the rocks drift while you read how
+  to play.
+- **When a run is over, the score is settled.** Shots still in flight used to add points on the
+  screen that were missing from the results.
+
+In `game.py`, these depend on the window:
+
+- **The mouse** steers in the engine window until you turn the ship with a key. The keys for
+  thrust, fire and jump can be used with it. Pointing alone doesn't start the game.
+- **Touch:** the ship flies to a finger on the field and fires. Two buttons fire and jump.
+- **Hyperspace** shows its risk under your ships, and an arc round the ship while it recharges.
+- **Waiting:** nothing moves while the first rocks are being made.
+
+New tests, in `tests/test_astro_drift_3d.py`:
+
+- the same hand in both windows, giving the same game to the last decimal, in Classic and Zen,
+  with jumps, saucers and several waves;
+- the daily challenge, flown carefully and carelessly, in both windows;
+- where waves start, saucers at the sides, the first key, and the score at the end, as above;
+- mouse, keys, gamepad and touch, each from the first move on;
+- 13 waves from place to place, and that no world is in the picture when one takes the other's
+  place;
+- a world that is late, waiting for the first rocks, and leaving while a world is being painted;
+- rocks on their way up, also when your ship is where one would come up;
+- everything the HUD says, from 1:1 to 21:9, with nothing cut off or on top of anything else;
+- effects that end, are seen on both sides of the edge, and never touch the game's chance;
+- 30 rocks told apart, and reduced motion.
+
+### Performance
+
+- **CPU work:** about 5 ms a frame with 30 rocks on the development machine, of the 16.7 ms that
+  60 fps allow: 0.1 for the rules, 4.2 for the scene and 0.5 for the HUD. Sending the finished
+  scene to the graphics card is not in that number.
+- **Drawing:** at most 53 draws, and 36 into the sun's shadow map, in 45 seconds each of waves 3, 9
+  and 14. When twelve rocks break at the same moment, it takes 95.
+- **Not yet measured on real hardware.** The 60 fps target still has to be checked on a real
+  GPU; LOCAL_TESTING.md has the steps.
+
+### Against the list from the Direction phase
+
+| Asked for | Where it stands |
+|---|---|
+| Playable, with every device | Done. A real gamepad and a real touch screen have not been tried |
+| Matches the target | Done: the target frame and the same place in the game were compared side by side |
+| Same game | Done, tested. What was put right is listed above |
+| Clear at a glance | Done, tested with 30 rocks in every place of Classic |
+| No stalls | Done here. To be confirmed on a real GPU |
+| Fast enough | The processor's part is. The graphics card's part has not been measured |
+
+`python tools/astro_drift_shots.py` stages the eighteen moments the picture is made from.
+
+### Left for later phases
+
+- **Feel:** the sound of rocks, engine and the five places, how the ship and its shots feel, and
+  rumble.
+- **Interface:** the final design and motion of the HUD, the start and end panels, and the
+  launcher cover. Rocks can still pass under the letters in the corners.
+- **Playtest:** how hard the waves are, whether waves differ enough from wave 10 on, and whether
+  the risk of a jump is fair now that it is shown.
