@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena and Ember Depths, then the rest. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths and Astro Drift, then the rest. |
 
 ## Why a new engine
 
@@ -587,6 +587,17 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_ember_depths_playtest.py`, `tests/test_engine_3d.py`. After changing a number in `data.py` or `world.py`, run the tool again.
 
   **Ember Depths is the eleventh game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Astro Drift, phase 1 (Direction)**: [remakes/astro-drift.md](remakes/astro-drift.md).
+  - A target frame in which the real game runs, with its own rules, in five places, a line-up of everything that flies, and a mood board, rendered by the engine (`tools/demos/astro_drift_target.py`, `tools/demos/astro_drift_moodboard.py`).
+  - Art made in code, in `games/astro_drift/`: the rocks and what is in them (`rocks3d.py`), the tug, the saucers and the shots (`cast3d.py`), five worlds painted with numbers (`worlds3d.py`), the sky they hang in with the lamps of the edge (`sky3d.py`), how the sky repeats (`field3d.py`), and the places and the camera (`art3d.py`).
+  - New in the engine:
+    - `mesh.icosphere`: a ball of even triangles without poles, as points and corners, to push into shape.
+    - `procedural.noise3`: fractal noise in space, for boulders and planets, whose skin should have no seams.
+  - Good to know:
+    - A card laid on by adding (`alpha_mode="add"`) still picks up a sheen of the surroundings all over. Give it a base texture whose alpha is how much light there is, as `sky3d.light_only` does, and there is nothing where it is black.
+    - A field that wraps round needs its edge in the picture, or things appear from nowhere. `field3d.copies` says where everything is to be seen, and how bright.
+
+  Tests: `tests/test_astro_drift_art.py`, `tests/test_engine_3d.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

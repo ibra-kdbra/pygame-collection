@@ -1,0 +1,316 @@
+"""Who flies over Astro Drift's field: your tug, the saucers, and what they fire at each other.
+
+The tug is painted by hand in warm white and orange, with chequers across its tail, so it is found at a glance on any sky. The
+large saucer is old brass under a green dome; the small one, which aims, is black and chrome with a red eye. What you fire is a
+long white-blue dart, what they fire a round red ball: told apart by shape as well as by colour.
+
+Each is exactly as big as its classic outline (``shapes.py``), because that is what the rules hit. Shapes lie in the x-z plane
+with their nose along +x, as the game's angle 0 has it.
+"""
+
+from __future__ import annotations
+
+import functools
+import math
+
+import numpy as np
+
+from ...engine import fx3d, mesh, textures
+from ...engine import math3d as m3
+from ...engine.material import Material
+from ...engine.renderer3d import PointLight
+from . import field3d as fd
+from . import rocks3d
+from .art3d import lin
+from .sky3d import light_only
+
+F32 = np.float32
+M = fd.METRE
+BIG, SMALL = 24.0 / M, 15.0 / M                      # the saucers' radii
+WHITE, ORANGE, INK = (240, 232, 214), (244, 96, 24), (34, 40, 58)
+DART, BALL = (150, 226, 255), (255, 62, 74)          # your shots, and theirs
+PLAN = 512                                           # pixels a metre of the tug's paintwork
+
+
+# ---------------------------------------------------------------------------- the tug
+@functools.lru_cache(maxsize=1)
+def paintwork() -> np.ndarray:
+    """The tug's paint, seen from above: a metre square, its nose to the right."""
+    import pygame
+
+    s = pygame.Surface((PLAN, PLAN))
+    s.fill(WHITE)
+
+    def at(x, z):
+        return (x + 0.42) * PLAN, (z + 0.5) * PLAN
+
+    def shape(colour, *pts):
+        pygame.draw.polygon(s, colour, [at(*p) for p in pts])
+
+    for k in (-1, 1):
+        shape(ORANGE, (0.06, 0.09 * k), (-0.06, 0.09 * k), (-0.40, 0.21 * k), (-0.40, 0.40 * k), (-0.33, 0.40 * k))          # a broad band down each wing
+        shape(WHITE, (-0.02, 0.09 * k), (-0.045, 0.09 * k), (-0.40, 0.235 * k), (-0.40, 0.262 * k))                          # and a thin one left out of it
+        for i in range(7):                                                                                                 # chequers across the tail
+            for j in range(2):
+                x, z = -0.372 + j * 0.036, (0.105 + i * 0.030) * k
+                shape(INK if (i + j) % 2 else WHITE, (x, z), (x + 0.036, z), (x + 0.036, z + 0.030 * k), (x, z + 0.030 * k))
+        shape(INK, (0.33, 0.03 * k), (-0.24, 0.052 * k), (-0.24, 0.066 * k), (0.33, 0.042 * k))                              # a line along the body
+    shape(ORANGE, (0.60, -0.1), (0.405, -0.1), (0.405, 0.1), (0.60, 0.1))                                                    # the nose
+    shape(INK, (0.405, -0.1), (0.388, -0.1), (0.388, 0.1), (0.405, 0.1))
+    for x in (-0.12, 0.02):                                                                                                # seams between the plates
+        pygame.draw.line(s, (168, 158, 144), at(x, -0.4), at(x, 0.4), 2)
+    return textures.surface_to_rgba(s)
+
+
+def _plan(data: mesh.MeshData) -> mesh.MeshData:
+    """Its paint laid on from above."""
+    p = data.positions
+    return mesh.MeshData(p, data.normals, np.stack([p[:, 0] + 0.42, p[:, 2] + 0.5], axis=1), data.indices)
+
+
+def _flat(points, thick: float, y: float, bevel: float = 0.012) -> mesh.MeshData:
+    """A plate lying in the x-z plane, its middle ``y`` high."""
+    parts = mesh.extrude([(x, -z) for x, z in points], thick, bevel)
+    return mesh.merge(parts).transformed(m3.translate(0, y - thick / 2, 0) @ m3.rotate_x(-math.pi / 2))
+
+
+def _along(profile, sides: int = 20) -> mesh.MeshData:
+    """A body along +x through ``profile``: (x, half its width, half its height, how high its middle is)."""
+    t = -np.arange(sides) * math.tau / sides
+    rings = [np.stack([np.full(sides, x), y + np.sin(t) * h, np.cos(t) * w], axis=1) for x, w, h, y in profile]
+    return mesh.loft(rings)
+
+
+@functools.lru_cache(maxsize=1)
+def tug() -> dict:
+    """The ship in its parts, by what they are made of."""
+    body = _along([(-0.27, 0.070, 0.055, 0.02), (-0.22, 0.100, 0.082, 0.025), (0.0, 0.104, 0.092, 0.03), (0.2, 0.086, 0.078, 0.02), (0.36, 0.056, 0.050, 0.008),
+                   (0.48, 0.030, 0.028, 0.0), (0.535, 0.013, 0.013, 0.0), (0.55, 0.003, 0.003, 0.0)])
+    wing = [(0.30, 0.0), (0.24, 0.10), (-0.32, 0.300), (-0.372, 0.325), (-0.372, 0.235), (-0.23, 0.09)]
+    wing = _flat(wing + [(x, -z) for x, z in reversed(wing[1:])], 0.046, 0.0)
+    pods, tips, dark = [], [], []
+    for k in (-1, 1):
+        pods.append(_along([(-0.31, 0.030, 0.030, 0.032), (-0.29, 0.040, 0.040, 0.032), (-0.05, 0.040, 0.040, 0.032), (0.0, 0.028, 0.028, 0.032), (0.022, 0.006, 0.006, 0.032)], 14)
+                    .transformed(m3.translate(0, 0, 0.175 * k)))
+        tips.append(mesh.box(0.13, 0.085, 0.016).transformed(m3.translate(-0.31, 0.045, 0.309 * k)))
+        dark.append(_along([(-0.345, 0.026, 0.026, 0.032), (-0.30, 0.022, 0.022, 0.032)], 14).transformed(m3.translate(0, 0, 0.175 * k)))
+    bell = mesh.revolve([(0.030, 0.0), (0.040, 0.0), (0.050, 0.03), (0.078, 0.11), (0.070, 0.11), (0.040, 0.03)], 24).transformed(
+        m3.translate(-0.25, 0.02, 0) @ m3.rotate_z(math.pi / 2))
+    hatch = mesh.box(0.075, 0.012, 0.075).transformed(m3.translate(-0.09, 0.122, 0))
+    return {
+        "paint": _plan(mesh.merge([body, wing] + pods)),
+        "fin": mesh.merge(tips),
+        "metal": mesh.merge([bell, hatch] + dark),
+        "glass": mesh.sphere(1.0, 24, 14).transformed(m3.translate(0.155, 0.078, 0) @ m3.scale(0.125, 0.052, 0.054)),
+        "hot": mesh.sphere(0.036, 14, 8).transformed(m3.translate(-0.30, 0.02, 0) @ m3.scale(0.4, 1, 1)),
+    }
+
+
+# ---------------------------------------------------------------------------- the saucers
+@functools.lru_cache(maxsize=1)
+def big_saucer() -> dict:
+    """Old brass, riveted together from twelve plates, with lamps running round its rim."""
+    r = BIG
+    hull = mesh.revolve([(0.0, -0.12), (0.18, -0.12), (0.30, -0.085), (r * 0.94, -0.012), (r, 0.0), (r * 0.94, 0.018), (0.34, 0.075), (0.25, 0.10), (0.0, 0.10)], 72)
+    ribs = []
+    for i in range(12):
+        rib = mesh.box(0.215, 0.014, 0.015).transformed(m3.rotate_z(-0.24) @ m3.translate(0, 0, 0))
+        ribs.append(rib.transformed(m3.rotate_y(i * math.tau / 12) @ m3.translate(0.445, 0.052, 0)))
+    trim = [mesh.torus(r - 0.014, 0.014, 72, 10), mesh.torus(0.235, 0.022, 48, 10).transformed(m3.translate(0, 0.10, 0)), mesh.torus(0.345, 0.010, 60, 8).transformed(m3.translate(0, 0.076, 0))]
+    return {"brass": hull, "copper": mesh.merge(ribs + trim), "dome": _dome(0.215, 0.17, 0.10)}
+
+
+@functools.lru_cache(maxsize=1)
+def small_saucer() -> dict:
+    """Black and chrome: a dish slung in a ring by three struts."""
+    r = SMALL
+    hull = mesh.revolve([(0.0, -0.075), (0.12, -0.07), (0.255, -0.008), (0.262, 0.0), (0.255, 0.010), (0.15, 0.055), (0.0, 0.062)], 48)
+    ring_ = mesh.torus(r - 0.017, 0.017, 64, 10)
+    struts = [mesh.box(0.13, 0.018, 0.034).transformed(m3.rotate_y(i * math.tau / 3) @ m3.translate(0.31, 0, 0)) for i in range(3)]
+    return {"black": hull, "chrome": mesh.merge([ring_, mesh.torus(0.14, 0.011, 40, 8).transformed(m3.translate(0, 0.058, 0))] + struts), "eye": _dome(0.115, 0.10, 0.058)}
+
+
+def _dome(radius: float, high: float, y: float) -> mesh.MeshData:
+    t = np.linspace(math.pi / 2, 0.02, 9)
+    return mesh.revolve([(0.0, 0.0)] + [(math.sin(v) * radius, math.cos(v) * high) for v in t] + [(0.0, high)], 36).transformed(m3.translate(0, y, 0))
+
+
+def flame_picture(size: int = 96) -> np.ndarray:
+    """A jet of fire, from its root on the left: white and blue where it is hottest, orange where it goes out."""
+    x = np.linspace(0, 1, size * 2, dtype=F32)[None]
+    y = np.linspace(-1, 1, size, dtype=F32)[:, None]
+    wide = 0.62 * (1 - x) ** 0.7 * (0.55 + 0.45 * np.minimum(x * 7, 1)) + 1e-3
+    body = np.clip(1 - (np.abs(y) / wide) ** 1.6, 0, 1) * np.clip(1.15 - x, 0, 1) ** 1.2
+    core = np.clip(1 - np.abs(y) / (wide * 0.5), 0, 1) * np.clip(1 - x * 1.7, 0, 1)
+    out = np.zeros((size, size * 2, 3), F32)
+    out[..., 0] = np.clip(body * (0.55 + 0.5 * x) + core, 0, 1)
+    out[..., 1] = np.clip(body * (0.42 - 0.18 * x) + core, 0, 1)
+    out[..., 2] = np.clip(body * np.clip(0.95 - 1.7 * x, 0.05, 1) + core, 0, 1)
+    return light_only(out)
+
+
+# ---------------------------------------------------------------------------- everything that moves
+def turned(x, z, angle: float, y: float = 0.0, roll: float = 0.0, scale: float = 1.0) -> np.ndarray:
+    """A thing at a place of the field (metres), its nose at the game's ``angle``, rolled over its own length."""
+    return m3.translate(x, y, z) @ m3.rotate_y(-angle) @ m3.rotate_x(roll) @ m3.scale(scale)
+
+
+def banked(x, z, vx: float, vy: float, spin: float, lean: float) -> np.ndarray:
+    """A saucer: turning on the spot, tipped the way it flies."""
+    a = math.atan2(vy, vx)
+    return m3.translate(x, 0, z) @ m3.rotate_y(-a) @ m3.rotate_z(-lean) @ m3.rotate_y(a + spin)
+
+
+class Cast:
+    """Everything on the field, drawn from the game's state and nothing else. ``view`` is what of the sky the picture shows."""
+
+    def __init__(self, ctx, look):
+        def up(data):
+            return data if ctx is None else mesh.Mesh(ctx, data)
+
+        self.ctx = ctx
+        self.rocks = rocks3d.Rocks(ctx, look)
+        self.known: dict = {}                        # each rock's shape and tumble, for as long as it is on the field
+        self.tug, self.big, self.small = ({k: up(v) for k, v in parts.items()} for parts in (tug(), big_saucer(), small_saucer()))
+        self.bulb, self.dart = up(mesh.sphere(1.0, 12, 8)), up(mesh.sphere(1.0, 12, 8))
+        self.card = up(mesh.plane(1.0, 1.0, uv_scale=1.0))
+        self.hoop = up(fx3d.hoop(72, 0.16).transformed(m3.rotate_x(-math.pi / 2)))
+        paint = None if ctx is None else textures.from_array(ctx, paintwork())
+        fire = None if ctx is None else textures.from_array(ctx, flame_picture())
+        soft = None if ctx is None else fx3d.soft_disc(ctx)
+        self.pictures = [t for t in (paint, fire, soft) if t is not None]
+        add = dict(base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), alpha_mode="add", double_sided=True, casts_shadow=False, fog=0.0)
+        rim = dict(rim=look.rim, rim_strength=0.12, rim_power=2.5, fog=0.0)
+        self.mats = {
+            "paint": Material("paint", roughness=0.42, base_color_tex=paint, emissive=(255, 255, 255), emissive_strength=0.12, emissive_tex=paint, **rim),        # (its own lamps light it a little)
+            "fin": Material("fin", base_color=ORANGE, roughness=0.42, emissive=ORANGE, emissive_strength=0.12, **rim),
+            "metal": Material("metal", base_color=(120, 122, 130), roughness=0.35, metallic=0.9, **rim),
+            "glass": Material("glass", base_color=(10, 26, 48), roughness=0.07, emissive=(30, 110, 210), emissive_strength=0.30, rim=(150, 215, 255), rim_strength=0.5, rim_power=2.0, fog=0.0),
+            "hot": Material("hot", base_color=(20, 20, 24), roughness=1.0, emissive=(130, 200, 255), emissive_strength=1.0, casts_shadow=False, fog=0.0),
+            "brass": Material("brass", base_color=(255, 190, 88), roughness=0.32, metallic=0.30, **rim),
+            "copper": Material("copper", base_color=(142, 62, 34), roughness=0.36, metallic=0.35, **rim),
+            "dome": Material("dome", base_color=(8, 60, 30), roughness=0.08, emissive=(60, 255, 130), emissive_strength=0.42, rim=(190, 255, 210), rim_strength=0.7, rim_power=1.8, fog=0.0),
+            "black": Material("black", base_color=(84, 90, 116), roughness=0.26, metallic=0.2, **rim),
+            "chrome": Material("chrome", base_color=(226, 230, 240), roughness=0.18, metallic=0.55, emissive=(255, 30, 40), emissive_strength=0.22, rim=(255, 120, 110), rim_strength=0.5, rim_power=1.6, fog=0.0),
+            "eye": Material("eye", base_color=(70, 4, 8), roughness=0.10, emissive=(255, 26, 34), emissive_strength=1.3, rim=(255, 170, 160), rim_strength=0.7, rim_power=1.8, fog=0.0),
+            "bulb": Material("bulb", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), casts_shadow=False, fog=0.0),
+            "fire": Material("fire", emissive_tex=fire, base_color_tex=fire, **add),
+            "glow": Material("glow", base_color_tex=soft, **add),
+        }
+        self.lights: list = []
+
+    def release(self) -> None:
+        self.rocks.release()
+        for part in [*self.tug.values(), *self.big.values(), *self.small.values(), self.bulb, self.dart, self.card, self.hoop, *self.pictures]:
+            if hasattr(part, "release"):
+                part.release()
+
+    # ---- what is where
+    def everything(self, g) -> tuple:
+        """(x, y, radius) of all that may come through the edge: rocks, saucers and the ship."""
+        things = [(r.x, r.y, r.r) for r in g.rocks] + [(s.x, s.y, s.r) for s in g.saucers]
+        if g.alive:
+            things.append((g.sx, g.sy, 14.0))
+        p = np.array(things, np.float64).reshape(-1, 3)
+        return p[:, 0], p[:, 1], p[:, 2]
+
+    def lie(self, r) -> tuple:
+        """(which shape, 3 x 3 turned and sized) of a rock just now."""
+        if self.known.get(id(r), (None,))[0] is not r:
+            self.known[id(r)] = (r, *rocks3d.character(r))
+        _r, which, axis, q = self.known[id(r)]
+        turn = m3.quat_matrix(m3.quat_axis(axis, -r.ang)) @ m3.quat_matrix(q)
+        return which, turn[:3, :3] * (r.r / M)
+
+    def draw(self, r, g, view, time: float) -> None:
+        self.lights = []
+        self._rocks(r, g, view)
+        self._saucers(r, g, view, time)
+        self._shots(r, g, view)
+        if g.alive:
+            self._ship(r, g, view, time)
+
+    def _rocks(self, r, g, view) -> None:
+        if not g.rocks:
+            self.known.clear()
+            return
+        lain = [self.lie(k) for k in g.rocks]
+        if len(self.known) > 4 * len(g.rocks) + 40:
+            live = {id(k) for k in g.rocks}
+            self.known = {k: v for k, v in self.known.items() if k in live}
+        which, px, py, light = fd.copies([k.x for k in g.rocks], [k.y for k in g.rocks], [k.r for k in g.rocks], view)
+        x, z = fd.place(px, py)
+        m = np.zeros((len(which), 4, 4), F32)
+        m[:, :3, :3] = np.stack([q for _w, q in lain])[which]
+        m[:, 0, 3], m[:, 2, 3], m[:, 3, 3] = x, z, 1.0
+        flash = np.array([1 + 2.5 * max(0.0, k.flash) for k in g.rocks])
+        tint = np.ones((len(which), 4), F32)
+        tint[:, :3] = (light * flash[which])[:, None]
+        keys = np.array([k.size * 10 + w for k, (w, _q) in zip(g.rocks, lain, strict=True)])[which]
+        self.rocks.draw(r, {(int(k) // 10, int(k) % 10): (m[keys == k], tint[keys == k]) for k in np.unique(keys)})
+
+    def _saucers(self, r, g, view, time) -> None:
+        for s in g.saucers:
+            _w, px, py, light = fd.copies(s.x, s.y, s.r, view, sideways=False)
+            parts = self.big if s.big else self.small
+            lean = 0.30 + 0.06 * math.sin(time * 2.1 + s.x * 0.01)
+            for x, y, k in zip(px, py, light, strict=True):
+                wx, wz = fd.place(x, y)
+                m = banked(wx, wz, s.vx, s.vy, time * (0.9 if s.big else -2.6), lean)
+                for name, data in parts.items():
+                    r.draw(data, self.mats[name], m, (k, k, k, 1.0))
+                n = 12 if s.big else 3               # the lamps run round the rim against its turn
+                a = (np.arange(n) + 0.5) * math.tau / n
+                on = (0.5 + 0.5 * np.cos(a * (2 if s.big else 1) + time * 7)) ** 3 * k
+                far, high = (0.515, 0.036) if s.big else (SMALL - 0.017, 0.016)
+                spot = np.tile(m, (n, 1, 1)) @ np.stack([m3.translate(math.cos(t) * far, high, math.sin(t) * far) @ m3.scale(0.026 if s.big else 0.024) for t in a])
+                tint = np.ones((n, 4), F32)
+                tint[:, :3] = lin((255, 214, 130) if s.big else (255, 60, 60)) * (0.35 + 5.0 * on)[:, None] * k
+                r.draw_instanced(self.bulb, self.mats["bulb"], spot, tint)
+                if k > 0.9:
+                    self.lights.append(PointLight((wx, 0.35, wz), (90, 255, 150) if s.big else (255, 50, 50), 0.35, 2.6, 0.3))
+
+    def _shots(self, r, g, view) -> None:
+        for shots, colour, long, wide in ((g.bullets, DART, 0.26, 0.036), (g.ebullets, BALL, 0.088, 0.088)):
+            if not shots:
+                continue
+            p = np.array([b[:4] for b in shots], np.float64)
+            which, px, py, light = fd.copies(p[:, 0], p[:, 1], 14.0, view)
+            x, z = fd.place(px, py)
+            a = np.arctan2(p[:, 3], p[:, 2])[which]
+            m = np.zeros((len(which), 4, 4), F32)
+            m[:, 0, 0], m[:, 2, 0], m[:, 1, 1], m[:, 0, 2], m[:, 2, 2] = np.cos(a) * long, np.sin(a) * long, wide, -np.sin(a) * wide, np.cos(a) * wide
+            m[:, 0, 3], m[:, 2, 3], m[:, 3, 3] = x, z, 1.0
+            tint = np.ones((len(which), 4), F32)
+            tint[:, :3] = (lin(colour, 3.4) + 0.8) * light[:, None]
+            r.draw_instanced(self.dart, self.mats["bulb"], m, tint)
+            halo = m.copy()
+            halo[:, :3, 0] *= 4.4 if long > wide else 5.6
+            halo[:, :3, 2] *= 9.0 if long > wide else 5.6
+            halo[:, 1, 1] = 1.0
+            tint = tint.copy()
+            tint[:, :3] = lin(colour, 0.55) * light[:, None]
+            r.draw_instanced(self.card, self.mats["glow"], halo, tint)
+            self.lights += [PointLight((float(wx), 0.25, float(wz)), colour, 2.2, 3.2, 0.25) for wx, wz, k in zip(x[:12], z[:12], light[:12], strict=True) if k > 0.9]
+
+    def _ship(self, r, g, view, time) -> None:
+        shown = g.invuln <= 0 or int(g.invuln * 12) % 2 == 0 or g.invuln < 0.02
+        _w, px, py, light = fd.copies(g.sx, g.sy, 24.0, view)
+        for x, y, k in zip(px, py, light, strict=True):
+            wx, wz = fd.place(x, y)
+            m = turned(wx, wz, g.sang)
+            full = k if shown else k * 0.35
+            for name, data in self.tug.items():
+                push = 7.0 if name == "hot" and g.thrusting else 1.0
+                r.draw(data, self.mats[name], m, (full * push, full * push, full * push, 1.0))
+            if g.thrusting:
+                long = 0.62 + 0.12 * math.sin(time * 61) + 0.07 * math.sin(time * 97)
+                for wide, tall, glow in ((0.34, 1.0, 1.5), (0.16, 0.62, 2.6)):
+                    fire = m @ m3.translate(-0.33 - long * tall / 2, 0.02, 0) @ m3.rotate_y(math.pi) @ m3.scale(long * tall, 1, wide)
+                    r.draw(self.card, self.mats["fire"], fire, (glow * k, glow * k, glow * k, 1.0))
+                tail = m @ np.array((-0.62, 0.15, 0, 1.0))
+                if k > 0.9:
+                    self.lights.append(PointLight(tuple(float(v) for v in tail[:3]), (255, 170, 90), 5.0, 4.0, 0.3))
+            if g.invuln > 0:                         # what keeps the ship safe is a thin shell that fades with it
+                left = min(1.0, g.invuln / 1.0) * k
+                r.draw(self.hoop, self.mats["glow"], m3.translate(wx, 0.02, wz) @ m3.scale(0.82), (*(lin(DART, 1.4) * left), 1.0))

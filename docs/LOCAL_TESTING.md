@@ -716,6 +716,14 @@ the monitor's refresh rate. Report any game that does not.
   - **The oil:** did it run out? If so, did you see it coming, and what would you do differently?
   - **The Sunken Halls** (floors 6 to 8) are the hardest to draw. Turn on Show FPS (F3) and note the lowest number there.
   - **The daily challenge:** if somebody else can play the same day, compare the first floor. It should be the same.
+- **D56** `python tools/demos/astro_drift_target.py`: the Astro Drift target scene, with the real game in it. Compare with `docs/remakes/media/astro-drift-target.jpg`, play for a few minutes, press 1 to 5 to see each of the five places, and note the frame rate at 1080p. Also try `--look crowd`, `--look edge`, `--look dawn` and `--look cast`:
+  - **Rocks:** do they look like stone in the sun, and round? Is the dark side ever too dark to see where the rock ends?
+  - **Size:** can you tell large, medium and small apart without thinking, by colour alone as well?
+  - **The edge:** when something comes round, did you see it coming? Did you ever steer round a repeat that was not there?
+  - **Finding your ship:** after a jump (X), how long do you look for it? Over which world is it hardest?
+  - **Their shots:** did one ever hit you that you had not seen? In which place?
+  - **The worlds:** is any of them so bright or busy that it gets in the way?
+  - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the field always whole, and are the repeats clearly darker?
 
 ### 4.6 Automated tests (U)
 
