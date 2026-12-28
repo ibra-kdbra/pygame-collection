@@ -17,7 +17,7 @@ import numpy as np
 
 from ...engine import math3d as m3
 from ...engine import mesh
-from ...engine.figure import Figure, between, limb
+from ...engine.figure import Figure, between, drape, limb
 from ...engine.fx3d import hoop
 from ...engine.material import Material
 from .art3d import M, lin
@@ -29,39 +29,6 @@ BOXES = {"wisp": (30 / M, 30 / M), "shade": (28 / M, 56 / M), "poltergeist": (36
          "boss": (76 / M, 140 / M)}
 HUNTER_H = 1.85                # to the top of the hat, about the height of the classic sprite
 MUZZLE = 0.85                  # from the shoulder to the blaster's mouth: 34 px in the classic game
-
-
-def drape(top, hem, height: float, arc=(0.0, math.tau), folds: int = 9, depth: float = 0.08, rows: int = 10,
-          sides: int = 48, flare: float = 1.6, wave: float = 0.0) -> mesh.MeshData:
-    """Hanging cloth from radii ``top`` (x, z) at y = 0 down to ``hem`` at y = -``height``, pleated more the lower
-    it falls. ``arc`` leaves it open (a coat's front); ``wave`` lifts the hem in scallops. UV v runs 0 (top) to 1."""
-    pos, uv, idx = [], [], []
-    closed = arc[1] - arc[0] >= math.tau - 1e-6
-    for j in range(rows + 1):
-        v = j / rows
-        k = v ** flare
-        for i in range(sides + 1):
-            u = i / sides
-            a = arc[0] + (arc[1] - arc[0]) * u
-            fold = 1.0 + depth * k * math.cos(a * folds)
-            rx = (top[0] + (hem[0] - top[0]) * k) * fold
-            rz = (top[1] + (hem[1] - top[1]) * k) * fold
-            y = -height * v + wave * k * math.cos(a * folds)
-            pos.append((rx * math.cos(a), y, -rz * math.sin(a)))
-            uv.append((u, 0.004 + 0.988 * v))              # off the very edge, where the hem texture wraps
-    n = sides + 1
-    for j in range(rows):
-        for i in range(sides):
-            a, b, c, d = j * n + i, j * n + i + 1, (j + 1) * n + i, (j + 1) * n + i + 1
-            idx += [a, c, b, b, c, d]
-    data = mesh.MeshData(pos, None, uv, idx)
-    if closed:                                              # the seam's two columns share a normal
-        nrm = data.normals.reshape(rows + 1, n, 3)
-        s = nrm[:, 0] + nrm[:, -1]
-        s /= np.maximum(np.linalg.norm(s, axis=1, keepdims=True), 1e-9)
-        nrm[:, 0] = nrm[:, -1] = s
-        data = mesh.MeshData(data.positions, nrm.reshape(-1, 3), data.uvs, data.indices)
-    return data
 
 
 # ---------------------------------------------------------------------------- the hunter

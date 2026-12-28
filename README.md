@@ -97,6 +97,10 @@ panel shows how your multiplier climbed and what each lost ship cost. How hard i
 measured with made-up players. Try it with `arcadium --game neon_arena`. How it was made:
 [docs/remakes/neon-arena.md](docs/remakes/neon-arena.md).
 
+**Ember Depths** is next: a dungeon of ten floors in four realms, seen from above by the light of
+the one lantern you carry. How it should look is ready:
+[docs/remakes/ember-depths.md](docs/remakes/ember-depths.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

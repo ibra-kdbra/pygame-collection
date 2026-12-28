@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block and Neon Arena, then the rest. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena and Ember Depths, then the rest. |
 
 ## Why a new engine
 
@@ -542,6 +542,17 @@ Progress is recorded below as each phase lands.
 
   **Neon Arena is the tenth game fully remade on the engine, and the first of the flat ones.** Its 60 fps target still has to be confirmed on real GPUs.
 
+- **Ember Depths, phase 1 (Direction)**: [remakes/ember-depths.md](remakes/ember-depths.md).
+  - A target frame in which the real game runs, with its own rules, on any of the ten floors, line-ups of everyone and everything in it, and a mood board, rendered by the engine (`tools/demos/ember_depths_target.py`, `tools/demos/ember_depths_moodboard.py`).
+  - Art made in code, in `games/depths/`: the stones of four realms and their pictures (`stone3d.py`), what stands and hangs about and everything to be found (`props3d.py`), you, the creatures and the bosses (`cast3d.py`), a floor of the game as a place, with its light (`halls3d.py`), and the realms, the lantern and the camera (`art3d.py`).
+  - New in the engine:
+    - `masonry`: building in cut stone. It was Lantern Maze's own until now, and its halls come out exactly as before.
+    - `GroundLight.wrap`: how much of the light on the floor walls and figures take as well, 0 to 1.
+    - `GroundLight.veil`: how much the alpha of that picture hides. At 1, nothing shows where the alpha is 0, whatever lights it. Use it in games where the player must not see what they have not found.
+    - `figure.drape`: cloth on a body, which came over from Spectre Hunter.
+    - The first two are 0 unless a game sets them, and they only touch materials with `ground_light`.
+
+  Tests: `tests/test_ember_depths_art.py`, `tests/test_engine_3d.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

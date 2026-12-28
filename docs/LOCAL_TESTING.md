@@ -660,6 +660,15 @@ the monitor's refresh rate. Report any game that does not.
   - **Waves:** which wave was the hardest? Name any that felt too easy or too hard for where it comes.
   - **The daily challenge:** if somebody else can play the same day, compare what came in the first two minutes. It should be the same, in the same order.
   - **A slower or faster screen:** if you can, play once at 30 and once at 120 pictures a second or more. Firing should feel the same.
+- **D51** `python tools/demos/ember_depths_target.py`: the Ember Depths target scene, with the real game in it. Compare with `docs/remakes/media/ember-depths-target.jpg`, walk about for a few minutes, press N to see each of the four realms (floors 1, 4, 6 and 9), and note the frame rate at 1080p, above all on floors 6 to 8, where the water mirrors. Also try `--look warden`, `--look eater`, `--look dark` and `--look cast`:
+  - **The dark:** is it black enough to feel like a dungeon, and still light enough to play? Say on which screen. Can you make out the rooms you have left?
+  - **Secrets:** did you ever see an edge, a glow or a shadow of something you had not found yet?
+  - **Oil:** hold P until the lantern is nearly out. Does the picture draw in smoothly, and does it make you nervous?
+  - **Walls:** they sink where they would hide a floor. Did that ever confuse you about where you can walk?
+  - **Telling them apart:** could you name every creature at the edge of the light? Which two did you mix up?
+  - **Danger:** let a Moss Brute rear up, or the Warden lower its horns. Is it clear which tiles to leave?
+  - **Pointing:** click on tiles near the edges of the picture. Do you walk to the one you clicked?
+  - **Shadows:** walk past a pillar and past a creature. Do the shadows turn smoothly, without crawling or flicker?
 
 ### 4.6 Automated tests (U)
 
