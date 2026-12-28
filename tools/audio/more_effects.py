@@ -414,6 +414,7 @@ add("ed_clarity", lambda: lay(*tones_c((7, 14, 19, 24), 0.09, 1.4), (0, ours("lm
 add("ed_map", lambda: lay((0, ours("sh_paper", 0, 0.9), 0.5), *tones_c((0, 7, 10, 14), 0.08, 1.2, 0.12), (0.1, ours("lm_shimmer", 0, 1.0), 0.3)), wet=0.24, size=1.2)
 add("ed_down", lambda: lay(*[(0.17 * i, ours("lm_step_stone", i, 0.86 - 0.04 * i), 0.9 - 0.13 * i) for i in range(5)], (0.1, air(1.3, 900, 160, 0.4, 8), 0.6), (0.2, low(0.9, 90, 38, 0.35), 0.5), (0.1, tone_c(-12, 1.6), 0.3)), wet=0.3, size=1.8)
 add("ed_arrive", lambda: lay((0, ours("lm_slab", 0, 0.9, 1.0), 0.8), (0.5, ours("sh_step_stone", 1, 0.7, 0.3), 0.6), (0.3, tone_c(-12, 1.6), 0.4), (0.3, tone_c(-5, 1.6), 0.3)), wet=0.24, size=1.6)
+add("ed_best", lambda: lay(*tones_c((0, 3, 7, 12, 19), 0.09, 1.3), (0, ours("sh_kindle", 0, 1.1), 0.5), (0.3, ours("wr_clink", 0, 2 ** (1 / 12), 0.7), 0.3), *tones_c((-12, -5), 0.0, 1.7, 0.5)), wet=0.24, size=1.4)
 add("ed_won", lambda: lay(*tones_c((-12, -5, 0, 4, 7, 12, 16, 19, 24), 0.09, 2.0), (0.1, air(1.4, 500, 5200, 0.6, 9), 0.4), (0.7, ours("sh_kindle", 0, 0.9), 0.4)), wet=0.26, size=1.6)
 each("ed_drip", lambda k: lay((0, ours("lm_plink", k, 0.94), 1), (0.22, ours("sh_drip", k, 1.0, 0.5), 0.35)), (0, 1, 2), wet=0.45, size=2.2)
 each("ed_slab", lambda k: lay((0, band(ours("lm_slab", 0, k, 1.8), 0, 1600), 1), (0.2, ours("lm_pebble", 1, 0.9), 0.2)), (0.75, 0.9), wet=0.4, size=2.2)

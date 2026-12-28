@@ -341,7 +341,7 @@ def test_all_ten_floors_down_and_out_into_the_day(engine, monkeypatch):
         realms.setdefault(v.realm.key, set()).add(g.w.depth)
     assert g.w.won and realms == {"undercroft": {1, 2, 3}, "hollow": {4, 5}, "sunken": {6, 7, 8}, "ember": {9, 10}}
     assert told.count("floor") == 9 and {"hit", "death", "bolt", "pickup"} <= set(told)
-    for _ in range(300):
+    for _ in range(round(60 * (dg.LOOK_FOR + 1))):                               # (how it went is up for a look first)
         if engine.top is not g:
             break
         engine.step(1)
@@ -923,10 +923,12 @@ def test_the_interface_says_what_matters_when_it_matters(engine, monkeypatch):
     spy = _Spy(monkeypatch)
     g = _open(engine, 1, empty=True)
     words = lambda: (spy.said.clear(), engine.step(1), spy.words())[2]  # noqa: E731
+    engine.step(60)
     assert {"Arrows", "Walk and strike", "Floor 1", "THE UNDERCROFT"} <= set(words())
     g.input.last_device = "gamepad"
     assert {"Stick", "Pick up or wait"} <= set(words())
     g.w.turn = 30
+    engine.step(20)
     assert "Stick" not in words()
     g.w.oil = 12.0
     assert f"The lantern dies in {g.w.light_turns} turns" in words()
@@ -937,6 +939,7 @@ def test_the_interface_says_what_matters_when_it_matters(engine, monkeypatch):
     g.w.items[(g.w.px, g.w.py)] = FloorItem(g.w.px, g.w.py, "scroll", {"id": "fire"})
     assert "Pick up: Scroll of Fire" in words()
     _room(g)
+    g.view.hud.new = set()                                                       # (somebody new is told of besides)
     boss = _foe(g, "boss2", 1, 0)
     assert data.MONSTERS["boss2"]["name"] in words()
     boss.awake = False

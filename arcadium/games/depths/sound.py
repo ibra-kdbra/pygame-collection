@@ -974,6 +974,16 @@ def _won(sr, rng, p):
     return s.out, -20, 0.3
 
 
+def _best(sr, rng, p):
+    """Nobody has got this far. The flame leaps, and its glass rings."""
+    s = Shot(sr, rng, 2.2)
+    s.rush(260 * p, 1300 * p, 0.6, 0.0, 1.0, 0.7, 0.2)
+    for step, at in ((1.0, 0.04), (EB, 0.13), (G, 0.22), (2.0, 0.31), (2 * G, 0.42)):
+        s.knock(C5 * step * p, at, 0.7, dsp.GLASS, 0.8, 0.9)
+        s.tone(C4 * step * p, 1.1, at, 0.22, 0.06, 1.0, ((1, 1.0), (2, 0.4), (3, 0.2)))
+    return s.out, -22, 0.4
+
+
 def _dead(sr, rng, p):
     """You go down. The lantern goes down a moment later, and rolls."""
     s = Shot(sr, rng, 3.0)
@@ -1147,7 +1157,7 @@ SHOTS = {
     "ed_low": _low, "ed_out": _out, "ed_bite": _bite, "ed_oil": _oil,
     "ed_gold": _gold, "ed_bottle": _bottle, "ed_scroll": _scroll, "ed_take_steel": _take_steel, "ed_take_armour": _take_armour, "ed_chest": _chest, "ed_drop": _drop,
     "ed_drink": _drink, "ed_heal": _heal, "ed_might": _might, "ed_clarity": _clarity, "ed_poison": _poison, "ed_murk": _murk, "ed_sick": _sick, "ed_blink": _blink, "ed_map": _map,
-    "ed_down": _down, "ed_arrive": _arrive, "ed_warn": _warn, "ed_won": _won, "ed_dead": _dead,
+    "ed_down": _down, "ed_arrive": _arrive, "ed_warn": _warn, "ed_won": _won, "ed_best": _best, "ed_dead": _dead,
     "ed_drip": _drip, "ed_slab": _slab, "ed_sigh": _sigh, "ed_chain": _chain, "ed_door": _door, "ed_moan": _moan, "ed_gulp": _gulp, "ed_frog": _frog, "ed_crack": _crack, "ed_groan": _groan, "ed_hiss": _hiss,
     "ed_scurry": _scurry, "ed_wings": _wings, "ed_fish": _fish, "ed_flare": _flare}
 SOON = ("ed_step_stone", "ed_swing", "ed_cut", "ed_soft", "ed_hurt", "ed_gone", "ed_gold", "ed_bump", "ed_oil", "ed_arrive")       # heard within moments: made before the game opens
