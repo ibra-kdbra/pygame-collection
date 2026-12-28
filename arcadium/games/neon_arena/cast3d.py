@@ -473,7 +473,7 @@ class Cast:
         else:
             tilt, roll, push = f.tilt, f.roll, f.push
             x, z = x - ca * f.back, z - sa * f.back
-        safe = game.invuln > 0 and (0.5 if self.calm else int(t * 12) % 2 == 0)
+        safe = game.shield > 0 and (0.5 if self.calm else int(t * 12) % 2 == 0)
         gas = tuple(c + (d - c) * safe for c, d in zip(SHIP, (70, 200, 255), strict=True))
         self.add("ship", placed(x, RIDE + 0.04, z, game.aim, 1.0, tilt, roll), gas, 0.9)
         self.shine([(x, RIDE + 0.1, z)], lin(SHIP, 16.0), 5.0)

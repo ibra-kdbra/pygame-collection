@@ -53,8 +53,8 @@ should look are in [docs/media/engine/](media/engine/):
   the level editors (Rebound, Jungle Leap) and their share-code dialog.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- Only the nine remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
-  Spectre Hunter and Word Rescue. The classic GPU 3D path and the classic CRT, shockwave and
+- Only the ten remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
+  Spectre Hunter, Word Rescue and Neon Arena. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -203,9 +203,9 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 ### 4.3 Games inside the engine window (C)
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 37 automatically; then play these by hand for a minute each:
-  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block (the finished remakes);
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena (the finished remakes);
   - Hex Pulse (compare with `docs/remakes/media/hex-pulse-feel.jpg`; with a gamepad, a wall that lands is a soft tap; say whether the places' sounds are good to listen to for ten minutes, whether each rule was clear without help, and whether an end ever felt unfair);
-  - Neon Arena (mouse aiming), Paddle Duel, Jungle Leap.
+  - Astro Drift, Paddle Duel, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
 - **C4** The pause menu, results screen, notifications and How to play appear over every game (spot-check while playing; S2 to S4 cover them in detail).
@@ -635,6 +635,76 @@ the monitor's refresh rate. Report any game that does not.
   - **The four airs:** which one sounds best, and which one worst? Did you hear a loop start again?
   - **Rumble:** with a gamepad, a splitter, a gravity well, a smart bomb and a lost ship should each feel different. Does the soft pull near a well help or annoy?
   - **Reduced motion:** nothing should flicker or rock, nobody should come by, and every sound should still be there.
+- **D49** `python tools/neon_arena_shots.py --interface`: stages twelve moments of the interface and saves a sheet (`interface.png`). Attach it. Then play a few runs of Survival and one of Waves, and say:
+  - **The first game:** did you know what to do without reading How to play? Try it with a gamepad and with touch too: what to press should be named for what is in your hand.
+  - **The multiplier:** did you ever look at it in a fight, and did it make you go for gems? After a lost ship, did you notice what it cost?
+  - **The three bars under the score:** is it clear, without being told, that they lead to a smart bomb and a ship? Did you see the new one fly over?
+  - **Words on the field:** did "2 ships left", a new wave or a new best ever hide something you needed to see?
+  - **A new kind of enemy:** did the small sign beside it help, or get in the way?
+  - **Hints:** did one come at the right moment? None should come in more than two games.
+  - **When a run is over:** is the tip fair? Do you understand the line of the multiplier and the marks under it? Is there too much on the panel?
+  - **Going on:** keep firing while you lose the last ship. Did you ever go on by accident, or have to wait? Does R start the next run at once?
+  - **Gamepad:** try LB and RB for a smart bomb. Did you ever set one off without meaning to?
+  - **Touch screen, if you have one:** are the smart bomb and the pause button easy to hit, and never by accident?
+  - **Windows:** tile the window to half the screen, then make it as wide as you can. Nothing should overlap.
+  - **Reduced motion:** with it on, nothing in the HUD should fly, fall or bounce.
+  - **The sound of a new best:** does it fit the music?
+  - **Launcher:** find Neon Arena and look at its card and the backdrop.
+- **D50** Neon Arena, after its playtest. Play Survival until your best stops going up quickly, and Waves until you have seen wave 15 or run out of patience, and say:
+  - **How long a run is:** note the time, level and score of five runs of Survival. Did the last minute feel like you had lost control, or like you could have done better?
+  - **Extra ships:** the first comes at 75,000 points, the next at 225,000, then 525,000. Did you notice that each takes longer, and did it seem fair? The bars under the score fill more slowly after every ship.
+  - **Smart bombs:** use one early, as soon as it gets crowded, not only at the last moment. Do the three quiet seconds after it feel like a relief, or like a gap? Did you see that a new ship keeps the bombs you had saved?
+  - **A new ship:** were you ever hit right after its protection ended, with no way to get out? When something sits on top of it, the ring stays until you are free, for a second at most. Was that clear?
+  - **Waves:** which wave was the hardest? Name any that felt too easy or too hard for where it comes.
+  - **The daily challenge:** if somebody else can play the same day, compare what came in the first two minutes. It should be the same, in the same order.
+  - **A slower or faster screen:** if you can, play once at 30 and once at 120 pictures a second or more. Firing should feel the same.
+- **D51** `python tools/demos/ember_depths_target.py`: the Ember Depths target scene, with the real game in it. Compare with `docs/remakes/media/ember-depths-target.jpg`, walk about for a few minutes, press N to see each of the four realms (floors 1, 4, 6 and 9), and note the frame rate at 1080p, above all on floors 6 to 8, where the water mirrors. Also try `--look warden`, `--look eater`, `--look dark` and `--look cast`:
+  - **The dark:** is it black enough to feel like a dungeon, and still light enough to play? Say on which screen. Can you make out the rooms you have left?
+  - **Secrets:** did you ever see an edge, a glow or a shadow of something you had not found yet?
+  - **Oil:** hold P until the lantern is nearly out. Does the picture draw in smoothly, and does it make you nervous?
+  - **Walls:** they sink where they would hide a floor. Did that ever confuse you about where you can walk?
+  - **Telling them apart:** could you name every creature at the edge of the light? Which two did you mix up?
+  - **Danger:** let a Moss Brute rear up, or the Warden lower its horns. Is it clear which tiles to leave?
+  - **Pointing:** click on tiles near the edges of the picture. Do you walk to the one you clicked?
+  - **Shadows:** walk past a pillar and past a creature. Do the shadows turn smoothly, without crawling or flicker?
+- **D52** `python tools/ember_depths_shots.py`: stages eighteen moments of Ember Depths in the engine window, from the first floor to the results, and saves a picture of each and a sheet (`depths.png`) in `ember-depths-shots/`. Attach the sheet, and the frame rates it prints, above all for `sunken` and `fire`. Then play `arcadium --game depths` for a few runs, until you have seen floor 6 or given up, and say:
+  - **Loading:** how long did the flame burn before the first floor? Did you ever have to wait at the stairs?
+  - **Stairs:** was there a hitch as you came to a new floor, above all to floors 4, 6 and 9, where another realm begins?
+  - **Walking:** hold a direction, tap it, and walk on the slant with two arrow keys. Did you ever go where you did not mean to?
+  - **Danger:** did anything ever hit you that you could not see coming? What was it?
+  - **Finds:** could you tell a potion, a scroll, a weapon and an armour apart on the floor and in the pack?
+  - **Clarity:** when you find that potion, is it clear whom you see and whom you only feel?
+  - **Every way in:** play a floor with the keyboard, one with the mouse alone, and one with a gamepad or a touch screen if you have one.
+  - **Window shapes:** try a narrow and a very wide window. Nothing should be cut off or lie over anything else.
+  - **Reduced motion:** the picture should not shake, and the lantern should not flicker.
+- **D53** `python tools/ember_depths_shots.py --feel`: stages fifteen moments of how Ember Depths feels and saves a sheet (`feel.png`). Attach it. Then play a few runs with headphones, if you can as far as floor 6, and say:
+  - **Blows:** do you hear a blow exactly when you see it land? Try a slow and a fast weapon, and hold a direction against somebody strong. Did the game ever feel slow to answer?
+  - **Shots:** when a Glim Mage shoots, does it hurt when the bolt arrives, not before?
+  - **Steps:** you hear them all the time. Do they get on your nerves after ten minutes? Can you hear which realm you are in, and what you wear?
+  - **Who is it:** with your eyes closed, can you tell a Gloomling, a Scuttler, a Powder Keg and a Moss Brute apart?
+  - **What is coming:** did you ever miss that a Brute reared up, a fuse burned or the Warden lowered its horns?
+  - **The lantern:** does its swing look right as you set out, turn and stop? Do the swaying shadows ever make you dizzy?
+  - **The camera:** with the keyboard it leans to where you go. Pleasant, or too much? With a mouse it should hold still: do you always hit the tile you point at?
+  - **Company:** did you see the moth, a rat, bats and a fish? Did you ever take one of them for an enemy?
+  - **The four airs:** which one sounds best, and which one worst? Did you hear a loop start again?
+  - **Low oil:** does the guttering make you nervous before you look at the number? And how is the dark?
+  - **Rumble:** with a gamepad, a blow you deal, one you take, a blast and a falling boss should each feel different.
+  - **Reduced motion:** nothing should swing or lean, nobody should come by, and every sound should still be there.
+- **D54** `python tools/ember_depths_shots.py --interface`: stages twelve moments of the interface and saves a sheet (`interface.png`). Attach it. Then play a few runs, and say:
+  - **The first game:** did you know what to do without reading How to play? Try it with the mouse, a gamepad and touch too: what to press should be named for what is in your hand.
+  - **The lantern in the corner:** did you know how much light was left without reading the number? Is its swing pleasant, or does it draw your eye away?
+  - **Who is near:** did the list ever warn you before you saw it on the floor? In a crowd, is the right one at the top?
+  - **Somebody new:** did the introduction help, or get in the way? Did any stay too long?
+  - **Hints:** did one come at the right moment? None should come in more than two games.
+  - **Unknown potions:** did you look at what one may be before you drank it, and did it change what you did?
+  - **Weapons and armour:** is Better or Weaker always what you would say yourself?
+  - **The big plan:** find the stairs, go somewhere else, press M and Enter. Do you get there? Click on a far room as well.
+  - **When a run is over:** is the tip fair? Do you understand the two lines and the ten plans? Is there too much on the panel?
+  - **Going on:** keep pressing while you die. Did you ever go on by accident, or have to wait? Does R start the next run at once?
+  - **Windows:** make the window narrow and upright, then as wide as you can. Nothing should overlap.
+  - **Reduced motion:** with it on, nothing in the interface should fly, swing or grow.
+  - **The sound of a new best:** does it fit the music?
+  - **Launcher:** find Ember Depths and look at its card and the backdrop.
 
 ### 4.6 Automated tests (U)
 

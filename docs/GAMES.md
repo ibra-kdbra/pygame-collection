@@ -17,7 +17,7 @@ Games marked with a legacy title replace an older prototype that used to live in
 | **Key Rush** | Tap the tiles, play the tune. | Classic, Zen, Rush | D F J K  /  1 2 3 4: Hit a lane; Arrow keys: Left, down, up, right; Click / tap a lane: Hit that lane | Piano Tiles |
 | **Tile Rush** | Hop, grab, never look back. | — | Arrows / WASD: Hop one tile; Click / Tap a tile: Hop there (finds a safe path) | HyperTile Dash |
 | **Astro Drift** | Glide, turn and shoot rocks that split apart. | Classic, Zen | Arrows / WASD: Turn and thrust; Space / J: Fire; K / Shift: Hyperspace (risky: it can fail); Mouse / touch: Aim at pointer, hold to thrust and fire | new |
-| **Neon Arena** | Twin-stick shooter on a grid that bends. | Survival, Waves | WASD / left stick: Move; Mouse or arrow keys: Aim and fire; Space / right click: Smart bomb; Touch: two thumbs: Left stick moves, right stick aims | new |
+| **Neon Arena** | Twin-stick shooter on a grid that bends. | Survival, Waves | WASD / left stick: Move; Mouse or arrow keys: Aim and fire; Space / right click / A: Smart bomb; Touch: two thumbs: Left stick moves, right stick aims | new |
 | **Flutter** | Flap through the lit gates. | Normal, Hard | Space / Up / Click / Tap: Flap | Flappy Bird |
 | **Dune Runner** | Sprint a fox across the endless dunes. | — | Space / Up / W: Jump (hold to go higher and farther); Down / S: Duck, or drop fast in the air; Tap / hold below: Jump / duck (mouse, touch); Type a code: IMMORTAL · NIGHTFALL · AUTOPILOT · TURBO | Dino |
 
@@ -28,7 +28,7 @@ Games marked with a legacy title replace an older prototype that used to live in
 | **Grove Quest** | Mend a sick forest, one room at a time. | Adventure, Hard | WASD / Arrows: Move; Space / J: Attack, talk, open; K / X: Use selected item; Q / E: Cycle items; Tab / M: Map; Drag left, buttons right: Mouse and touch | Zelda-2d |
 | **Jungle Leap** | Vault gaps, swing up vines and find the hidden gems. | Adventure, Create, My Levels | Left / Right  or  A / D: Run; Space / Up / W: Jump (hold for height); Up / Down at vines: Climb; Down + Jump: Drop through planks; Jump on a wall: Wall jump; Backspace: Level select; Touch / mouse: On-screen buttons | Jungle Dash |
 | **Sky Ace** | Shoot down waves and bosses. | Normal, Hard | Arrows / WASD: Fly; Hold Space / Z: Fire; X / Shift / Right click: Bomb; Mouse / touch drag: Fly and auto-fire | Aeroblasters |
-| **Ember Depths** | Ten floors down, one failing flame. | Normal, Daily | Arrows / WASD: Move and attack; Q E Z C: Diagonals; Space: Wait a turn; G: Pick up; I / 1-8: Pack / use item; M: Map; Tap: Walk or attack | new |
+| **Ember Depths** | Ten floors down, one failing flame. | Normal, Daily | Arrows / WASD: Move and attack; Q E Z C: Diagonals; Space: Wait a turn; G: Pick up; I / 1-8: Pack / use item; M: Map; Click / Tap: Walk or attack; Gamepad: Stick walk, A pick up or wait, X pack, Y map | new |
 | **Rebound** | Roll, bounce and spring through ring-gated levels. | Campaign, Create, My Levels | Left / Right  (A / D): Roll the ball; Up / W / Space: Jump. Hold as you land to bounce higher; Down / S: Fall faster, drop through ledges, dive in water; Hold mouse / Touch pads: Roll toward the cursor, aim above the ball to jump; Backspace: Back to level select | Bounce |
 | **Spectre Hunter** | Run, jump and light up a haunted night. | Story, Endless | Arrows / A D: Run; Up / W / X / K: Jump, climb ladders; Down / S: Climb down, drop through; Space / J / Z / Click: Fire, hold to charge | GhostBusters |
 

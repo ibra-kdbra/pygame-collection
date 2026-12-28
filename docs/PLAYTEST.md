@@ -304,7 +304,7 @@ Findings not acted on yet, kept so they are not lost:
 - **Four Up:** no step between the standard and hard CPU; the score saturates at 3.
 - **Skyline Stack:** the 2.5 s pause before the result slows retries. (In the engine window any key goes on after a second, and R starts again at once, since the remake's [Interface phase](remakes/skyline-stack.md#phase-4-interface).)
 - **Hyperdrive:** orbs are almost worthless; the ramp ends around two minutes.
-- **Neon Arena:** dying refills smart bombs; the multiplier readout is small.
+- **Neon Arena:** dying refills smart bombs; the multiplier readout is small. (Since the remake the multiplier is one of the largest things on the screen, and saved bombs are kept: see its [Playtest phase](remakes/neon-arena.md#phase-5-playtest).)
 - **Jungle Leap and Rebound:** the launcher best is one level's score, not campaign progress.
 - **Grove Quest:** score is only recorded on a win; Hard only changes numbers.
 - **Spectre Hunter:** Endless reached full difficulty in about a minute, and kills scored nothing. Both were fixed in the remake's [Playtest phase](remakes/spectre-hunter.md#phase-5-playtest).

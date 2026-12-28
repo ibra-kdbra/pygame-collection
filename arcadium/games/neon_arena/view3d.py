@@ -30,7 +30,6 @@ from .hud3d import Hud, ease
 ALL_LIT = 1.5                   # seconds the whole sign burns before the yard goes dark, when it hasn't yet
 OUT, DARK, IN = 0.22, 0.12, 0.8  # seconds the current takes to go, how long it is gone, and to come back
 SETTLE = 0.9                    # and until the last of the lamps burns as it should
-SAFE = 2.6                      # seconds nothing can touch a ship that has just arrived (as the rules have it)
 PIXELS = 40.0                   # of the classic window's shake in a metre
 
 
@@ -321,8 +320,8 @@ class ArenaView:
         self.life.draw(r, kit.folk, bits, ground, look, burns)
         kit.cast.draw(r, ground)
         self.fx.draw(r, bits, ground)
-        if g.alive and g.invuln > 0:
-            self.fx.shield(r, bits, g.px, g.py, min(1.0, g.invuln / SAFE))
+        if g.alive and g.shield > 0:
+            self.fx.shield(r, bits, g.px, g.py, min(1.0, g.shield))
         if g.bomb_t >= 0:
             t = min(1.0, g.bomb_t / BOMB_TIME)
             self.fx.blast(r, bits, ground, g.px, g.py, BOMB_RADIUS * out_cubic(t), t)

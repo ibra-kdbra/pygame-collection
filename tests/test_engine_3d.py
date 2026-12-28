@@ -3,6 +3,7 @@
 import math
 import sys
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -1088,6 +1089,40 @@ def test_lamps_on_the_floor_add_up_and_fade_with_distance(gpu):
     light.add(np.empty((0, 3)), (1, 1, 1))
     assert light.count == 900
     light.release()
+
+
+def test_a_picture_of_light_can_reach_round_things_and_hide_what_is_not_known(gpu):
+    """``wrap``: walls and figures take the light of the floor as well. ``veil``: where the picture's alpha is 0 nothing is lit, not
+    even by a lamp or by itself. Both are off unless a picture asks for them."""
+    from arcadium.engine.environment import Environment
+    from arcadium.engine.renderer3d import PointLight
+
+    r, floor, wall = gpu["r"], _mesh(gpu, "ground", mesh.plane(40, 40)), _mesh(gpu, "standing", mesh.box(2.0, 4.0, 0.2))
+    dark = Environment.night(gpu["win"].ctx, size=(64, 32), samples=8, stars=0.0, moon_intensity=0.0, brightness=0.02)
+    texture = gpu["win"].ctx.texture((2, 1), 4, np.array([[1, 1, 1, 1], [1, 1, 1, 0]], np.float16).tobytes(), dtype="f2")
+    texture.filter = (gpu["win"].ctx.NEAREST, gpu["win"].ctx.NEAREST)
+    cam, stone = _cam(position=(0, 5, 14), target=(0, 1.5, 0), fov=50), Material(base_color=(160, 160, 160), roughness=1.0, ground_light=1.0, emissive=(40, 40, 40))
+    lamp = [PointLight((0.0, 3.0, 4.0), (255, 255, 255), 60.0, 20.0)]
+
+    def shot(**kw):
+        r.ground = SimpleNamespace(texture=texture, mapping=(-20.0, -20.0, 1 / 40, 1 / 40), **kw)
+        scene = [lambda r: r.draw(floor, stone)] + [lambda r, x=x: r.draw(wall, stone, m3.translate(x, 2.0, 0.0)) for x in (-3.0, 3.0)]
+        try:
+            return _render(gpu, cam, scene, lights=lamp, env=dark, ssao=False).astype(float)
+        finally:
+            r.ground = None
+
+    def spot(img, x, y, z):
+        q = m3.transform_points(cam.projection(SIZE[0] / SIZE[1]) @ cam.view(), np.array([[x, y, z]], np.float32))[0]
+        i, j = int((q[0] + 1) / 2 * SIZE[0]), int((1 - q[1]) / 2 * SIZE[1])
+        return img[j - 2:j + 3, i - 2:i + 3].mean()
+
+    plain, same, wrapped, veiled = shot(), shot(wrap=0.0, veil=0.0), shot(wrap=0.8), shot(veil=1.0)
+    assert np.abs(plain - same).max() <= 2                                                      # (the picture is dithered)
+    assert spot(wrapped, -3.0, 2.0, 0.1) > spot(plain, -3.0, 2.0, 0.1) + 8                      # the front of what stands there
+    assert spot(veiled, -3.0, 2.0, 0.1) == pytest.approx(spot(plain, -3.0, 2.0, 0.1), abs=2.5)  # known: as it was
+    assert spot(plain, 3.0, 2.0, 0.1) > 20 and spot(veiled, 3.0, 2.0, 0.1) < 2 and spot(veiled, 5.0, 0.0, 2.0) < 2
+    texture.release()
 
 
 def test_only_floors_that_ask_take_light_from_the_picture_and_mirrors_show_no_highlight(gpu):

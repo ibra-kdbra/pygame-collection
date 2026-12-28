@@ -6,6 +6,8 @@ Kinds: c chaser, w wanderer, s splitter, n snake, h black hole.
 Patterns: edge (along the walls), corners, ring (around the arena), rand.
 """
 
+PLACES = {"motel": "The Motel", "diner": "The Diner", "lanes": "The Lanes", "lucky": "Lucky"}      # the quarters of the yard, five waves each
+
 WAVES: list[list[tuple]] = [
     [(0, "c", 5, "edge", 0.5)],
     [(0, "c", 6, "corners", 0.3), (5, "w", 4, "rand", 0.5)],

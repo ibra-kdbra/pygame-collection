@@ -40,6 +40,16 @@ MONSTERS = {
                   blurb="Spits bolts, devours your oil and summons wraiths."),
 }
 
+def the(kind: str) -> str:
+    """Somebody's name as it is said after "the"."""
+    return MONSTERS[kind]["name"].removeprefix("The ")
+
+
+def some(kind: str) -> str:
+    """And as it is said of somebody you have not met yet. There is only one of either boss."""
+    return ("the " if kind.startswith("boss") else "an " if the(kind)[0] in "AEIOU" else "a ") + the(kind)
+
+
 # --------------------------------------------------------------------------- items
 POTIONS = {
     "heal": dict(name="Healing", info="Restores 18 health.", weight=34),

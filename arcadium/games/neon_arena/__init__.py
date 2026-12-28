@@ -4,9 +4,10 @@ import math
 
 import pygame
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ..base import Achievement, GameInfo
 
+COVER = covers.path("neon_arena")
 _C = {"c": (90, 170, 255), "w": (196, 124, 255), "s": (90, 238, 150), "n": (255, 164, 72), "h": (255, 96, 176)}
 _BG = (6, 8, 20)
 
@@ -34,6 +35,15 @@ def _warp(x, y, sources):
 
 
 def thumbnail(surf, t):
+    """The cover: the first yard with its sign burning, rendered by the engine (``tools/neon_arena_shots.py --cover``)."""
+    art = covers.scaled(COVER, surf.get_size())
+    if art is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art, t)
+
+
+def _drawn(surf, t):
+    """Without the cover's file, a preview drawn by hand: the ship firing round it on a net that bends."""
     w, h = surf.get_size()
     u = h / 112.0
     surf.blit(draw.vgradient((w, h), (14, 14, 38), _BG), (0, 0))
@@ -108,13 +118,13 @@ INFO = GameInfo(
     id="neon_arena",
     title="Neon Arena",
     tagline="Twin-stick shooter on a grid that bends.",
-    description="Move and aim separately in a glowing arena whose grid ripples with every blast. Chasers, pinwheels, splitters, snakes and gravity wells arrive behind spawn rings. Collect geoms for a multiplier and save a smart bomb.",
+    description="Move and aim separately over a net of light that ripples with every blast, in a yard full of old neon signs. Diamonds, pinwheels, splitters, snakes and gravity wells arrive behind rings of light. Collect gems for a multiplier and save a smart bomb.",
     category="arcade",
     post_fx={'bloom': 1.1, 'spread': 1.35, 'threshold': 0.48, 'white': 0.3},
     daily=True,
     entry="game:NeonArena",
-    controls=[("WASD / left stick", "Move"), ("Mouse or arrow keys", "Aim and fire"), ("Space / right click", "Smart bomb"),
-              ("Touch: two thumbs", "Left stick moves, right stick aims"), ("Esc / P", "Pause")],
+    controls=[("WASD / left stick", "Move"), ("Mouse or arrow keys", "Aim and fire"), ("Space / right click / A", "Smart bomb"),
+              ("Touch: two thumbs", "Left stick moves, right stick aims"), ("Esc / P / Start", "Pause")],
     color=theme.BLUE,
     thumbnail=thumbnail,
     modes=["Survival", "Waves"],
@@ -125,7 +135,7 @@ INFO = GameInfo(
     achievements=[
         Achievement("first_blast", "First blast", "Destroy an enemy."),
         Achievement("well_breaker", "Well breaker", "Shoot down a gravity well."),
-        Achievement("multiplier_x8", "Geom magnet", "Reach a x8 multiplier in one run."),
+        Achievement("multiplier_x8", "Gem magnet", "Reach a x8 multiplier in one run."),
         Achievement("wave_ten", "Wave ten", "Clear wave 10 in Waves."),
         Achievement("long_stand", "Long stand", "Last five minutes in Survival."),
     ],

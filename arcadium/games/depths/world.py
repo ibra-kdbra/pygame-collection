@@ -96,6 +96,7 @@ class World:
         self._uid = 0
         self.kills_by: dict[str, int] = {}
         self.damage_taken = 0
+        self.hurt_by: dict[str, int] = {}    # and by whom, in the words of ``last_hit_by``
         self.regen_t = 0
         self._low_oil_warned = 0
         self.dark_turns = 0              # consecutive turns spent with an empty lantern
@@ -208,15 +209,7 @@ class World:
             self.items, self.explored = saved["items"], saved["explored"]
             self.px, self.py = self.floor.exit if up else self.floor.start
         else:
-            rng = random.Random(self.seed * 7919 + depth * 104729)
-            boss = depth in (5, 10)
-            self.floor = dungeon.generate(rng, depth, boss)
-            self.mons = []
-            self.mon_at = {}
-            self.items = {}
-            self.explored = bytearray(dungeon.W * dungeon.H)
-            self.px, self.py = self.floor.start
-            self._populate(rng)
+            self._make_floor()
         self._dm = None
         self.events.append(("descend", depth, up))
         if depth == 1:
@@ -226,6 +219,26 @@ class World:
         else:
             self.say(f"Floor {depth}.", C_INFO)
         self.refresh_vision()
+
+    def _make_floor(self) -> None:
+        """The floor at ``depth``, as it is before anybody has been there. It comes from the run's seed alone."""
+        rng = random.Random(self.seed * 7919 + self.depth * 104729)
+        self.floor = dungeon.generate(rng, self.depth, self.depth in (5, 10))
+        self.mons = []
+        self.mon_at = {}
+        self.items = {}
+        self.explored = bytearray(dungeon.W * dungeon.H)
+        self.px, self.py = self.floor.start
+        self._populate(rng)
+
+    @classmethod
+    def peek(cls, seed: int, depth: int) -> World:
+        """A floor of a run and all that is on it, made apart from the run: for a scene that builds floors before they are needed.
+        It is not a world to play in."""
+        w = cls.__new__(cls)
+        w.seed, w.depth, w._uid = seed, depth, 0
+        w._make_floor()
+        return w
 
     def _free_cells(self, rng, avoid_start=True):
         f = self.floor
@@ -487,7 +500,7 @@ class World:
             self._read(it["id"])
         elif k in ("weapon", "armour"):
             self._equip(it, slot=index)
-            self.events.append(("equip",))
+            self.events.append(("equip", k))
         self._end_turn()
         return True
 
@@ -624,9 +637,9 @@ class World:
         m.flash = 0.15
         if m.disguised:
             m.disguised = False
-        self.events.append(("hit", m.x, m.y, dmg, how, m.kind))
+        self.events.append(("hit", m.x, m.y, dmg, how, m.kind, m))
         verb = "critically hit" if how == "crit" else ("burn" if how == "fire" else "hit")
-        self.say(f"You {verb} the {m.name} for {dmg}.", C_GOOD if how != "crit" else C_WARN)
+        self.say(f"You {verb} the {data.the(m.kind)} for {dmg}.", C_GOOD if how != "crit" else C_WARN)
         if m.hp <= 0:
             self._kill(m)
         else:
@@ -659,7 +672,7 @@ class World:
         self.kills += 1
         self.kills_by[m.kind] = self.kills_by.get(m.kind, 0) + 1
         self.events.append(("death", m))
-        self.say(f"The {m.name} dies.", C_INFO)
+        self.say(f"The {data.the(m.kind)} dies.", C_INFO)
         if m.kind in ("bloat",):
             self._explode(m)
         if m.kind.startswith("boss"):
@@ -694,6 +707,7 @@ class World:
             amount = max(1, amount - self.defence)
         self.hp -= amount
         self.damage_taken += amount
+        self.hurt_by[source] = self.hurt_by.get(source, 0) + amount
         self.last_hit_by = source
         self.events.append(("hurt", self.px, self.py, amount))
         if self.hp <= 0:
@@ -857,8 +871,8 @@ class World:
         lo, hi = m.dmg
         dmg = self.rng.randint(lo, hi) + bonus
         self.events.append(("bump", m, self.px, self.py))
-        taken = self._hurt_player(dmg, "a " + MONSTERS[m.kind]["name"], armour=armour)
-        self.say(f"The {MONSTERS[m.kind]['name']} hits you for {taken}.", C_BAD)
+        taken = self._hurt_player(dmg, data.some(m.kind), armour=armour)
+        self.say(f"The {data.the(m.kind)} hits you for {taken}.", C_BAD)
 
     # -- behaviours ----------------------------------------------------------------
     def _ai_grunt(self, m: Mon, cheb: int, sees: bool) -> None:
@@ -927,7 +941,7 @@ class World:
             m.cd = 4
             dmg = self.rng.randint(*m.dmg)
             self.events.append(("bolt", m.x, m.y, self.px, self.py, (150, 160, 255)))
-            taken = self._hurt_player(dmg, "a Glim Mage", armour=False)
+            taken = self._hurt_player(dmg, data.some(m.kind), armour=False)
             self.say(f"The Glim Mage's bolt hits you for {taken}.", C_BAD)
         elif cheb <= 2:
             if not self._step_away(m) and cheb <= 1:
@@ -1026,7 +1040,7 @@ class World:
             m.cd = 3
             dmg = self.rng.randint(3, 6)
             self.events.append(("bolt", m.x, m.y, self.px, self.py, (255, 190, 80)))
-            taken = self._hurt_player(dmg, "the Lantern Eater", armour=False)
+            taken = self._hurt_player(dmg, data.some(m.kind), armour=False)
             self.say(f"A bolt of fire hits you for {taken}.", C_BAD)
         else:
             self._step_toward(m)

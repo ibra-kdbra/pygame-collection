@@ -5,6 +5,8 @@
     python tools/neon_arena_shots.py --headless           # offscreen (for checking the tool)
     python tools/neon_arena_shots.py --only bomb,lucky    # just these; the sheet uses what is already in OUT
     python tools/neon_arena_shots.py --feel               # the Feel phase's moments instead (feel.png)
+    python tools/neon_arena_shots.py --interface          # and the Interface phase's (interface.png)
+    python tools/neon_arena_shots.py --cover --headless --size 2560x1440    # remake the launcher's picture
 
 The game is the real one: before the first move, the four quarters of the yard with their enemies, a gravity well breaking, a
 smart bomb, losing a ship and getting the next, a wave done with, the way to another quarter, as many enemies as there can be,
@@ -13,6 +15,9 @@ save folder inside OUT, so your own progress is never touched.
 
 ``--feel`` stages the moments the ship's weight, the glass, the yard's wiring and its night life are about, most of them seen
 from closer by.
+
+``--interface`` stages what the interface says before the first move, on the way and at the end. ``--cover`` renders the
+launcher's picture into ``arcadium/assets/covers``.
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("ready", "motel", "diner", "lanes", "lucky", "crowd", "well", "burst", "bomb", "lost", "back", "clear", "dark", "next", "thumbs", "waves", "last", "results")
 FEEL = ("turn", "fire", "rock", "broken", "letter", "sag", "relays", "drip", "buzz", "train", "cat", "kitchen", "ball", "coin", "cards")
+INTERFACE = ("first", "later", "fingers", "step", "gift", "meet", "hint", "loss", "close", "best", "over", "won")
 STEP = 1 / 60
 
 
@@ -38,10 +44,13 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="neon-arena-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
+    p.add_argument("--interface", action="store_true", help="stage what the interface says (interface.png)")
+    p.add_argument("--cover", action="store_true", help="render the launcher's picture of the game into arcadium/assets/covers")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
-    names = FEEL if args.feel else NAMES
+    names, sheet = ((("cover",), None) if args.cover else (FEEL, "feel.png") if args.feel else
+                    (INTERFACE, "interface.png") if args.interface else (NAMES, "arena.png"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
     if unknown:
@@ -71,12 +80,16 @@ def main(argv=None) -> int:
         stage.at = None
         getattr(stage, name)()
         img = app.engine.read()
-        path = out / f"{name}.png"
-        pygame.image.save(_closer(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), stage.at), str(path))
+        path, shot = out / f"{name}.png", pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
+        if args.cover:
+            from arcadium.gfx import covers
+
+            path, shot = covers.path("neon_arena"), pygame.transform.smoothscale(shot, (960, 540))
+        pygame.image.save(_closer(shot, stage.at), str(path))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
     done = [out / f"{n}.png" for n in names]
-    if all(f.exists() for f in done):
-        path = out / ("feel.png" if args.feel else "arena.png")
+    if sheet and all(f.exists() for f in done):
+        path = out / sheet
         _sheet(pygame, [pygame.image.load(str(f)) for f in done], path)
         print(f"sheet: {path}")
     return 0
@@ -96,13 +109,18 @@ class Stager:
 
     # ------------------------------------------------------------------ helpers
     def begin(self, level: float = 1, mode: str = "Survival", score: int = 0, gems: int = 0, foes=(), calls=(), ship=(640, 390), aim: float = -1.57,
-              seed: int = 5, device: str = "gamepad", best: int = 402300, started: bool = True) -> None:
-        """A game that has got as far as ``level``, or that wave, with so many ``foes`` on the field (kind, x, y) and others about to come."""
+              seed: int = 5, device: str = "gamepad", best: int = 402300, started: bool = True, new: bool = False) -> None:
+        """A game that has got as far as ``level``, or that wave, with so many ``foes`` on the field (kind, x, y) and others about to come.
+        ``new``: for somebody who has never played this."""
         from arcadium.games.neon_arena import art3d
         from arcadium.games.neon_arena import game as rules
 
         self.fps = None
-        self.app.storage.submit("neon_arena", best, mode)
+        if best:
+            self.app.storage.submit("neon_arena", best, mode)
+        told = self.app.storage.game_data("neon_arena")
+        told.update({"shown": {}, "met": {}, "tips": {}} if new else {"shown": dict.fromkeys(("Survival", "Waves"), 9), "met": dict.fromkeys("cwsnh", 9),
+                                                                   "tips": dict.fromkeys(("bomb", "head", "gems", "still"), 9)})
         random.seed(seed)
         self.app.launch(self.info, mode)
         g = self.g = self.app.current_game
@@ -113,7 +131,7 @@ class Stager:
             time.sleep(0.005)
         g.started = started
         g.score, g.geom_count, g.best_mult = score, gems, 1 + gems // 10
-        g.next_bomb_score, g.next_life_score = (rules.BOMB_EVERY * (score // rules.BOMB_EVERY + 1), rules.LIFE_EVERY * (score // rules.LIFE_EVERY + 1))
+        g.gifts = next(n for n in range(99) if rules.gift_at(n + 1) > score)
         if g.waves_mode:
             g._start_wave(int(level))
             g.play_t = 34.0 * level
@@ -127,7 +145,9 @@ class Stager:
         view = g.view
         view.here, n = view.where()
         view.lit = [1.0 if i < n else 0.0 for i in range(5)]
-        view.hud.shown, view.hud.news = float(score), None
+        hud = view.hud
+        hud.shown, hud.news, hud.coming, hud.seen = float(score), None, [], 9.0
+        g.beaten = bool(g.before) and score > g.before
         self.app.engine._fade = 0.0
         view.kit.yard(art3d.quarter(level)[0])
         for kind, x, y in foes:
@@ -323,6 +343,152 @@ class Stager:
         self.app.step(50, 1 / 30)
         self.app.toasts.items.clear()
         self.app.step(2)
+
+    # ------------------------------------------------------------------ what the interface says
+    CROWD = (("c", 300, 250), ("c", 980, 300), ("c", 430, 560), ("w", 220, 420), ("w", 1060, 560), ("s", 900, 600), ("n", 1080, 180), ("w", 640, 180))
+
+    def first(self) -> None:
+        """Somebody who has never played this."""
+        self.begin(started=False, device="keyboard", best=0, new=True)
+        self.g.kb_used = True
+        self.g.before = None
+        self.run(1.55)
+        self.shown()
+
+    def later(self) -> None:
+        self.begin(mode="Waves", started=False, device="gamepad", best=214900)
+        self.run(1.0)
+        self.shown()
+
+    def fingers(self) -> None:
+        self.begin(started=False, device="touch", new=True)
+        self.run(1.55)
+        self.shown()
+
+    def step(self) -> None:
+        """The tenth gem: the multiplier goes up."""
+        self.begin(9.6, score=141200, gems=119, seed=3, ship=(560, 430), aim=0.4, foes=self.CROWD)
+        self.run(0.5, 0.4)
+        g = self.g
+        g.geoms = [[g.px + 6, g.py, 0.0, 0.0, 5.0, 0.0], *([g.px + 60 + 24 * i, g.py - 30 * (-1) ** i, 0.0, 0.0, 5.0, i] for i in range(3))]
+        self.run(0.12, 0.4)
+        self.shown()
+
+    def gift(self) -> None:
+        """Enough points for a smart bomb: it is on its way to where they are counted."""
+        self.begin(10.3, score=324900, gems=132, seed=3, ship=(560, 430), aim=0.4, foes=self.CROWD)
+        g = self.g
+        g.bombs = 2
+        self.run(0.3, 0.4)
+        g._add_score(400, 700, 380, (90, 170, 255))
+        self.run(0.27, 0.4)
+        self.shown()
+
+    def meet(self) -> None:
+        """The first snake anybody has seen."""
+        self.begin(5.4, score=61800, gems=58, seed=3, ship=(480, 470), aim=0.0, foes=[k for k in self.CROWD if k[0] != "n"])
+        g = self.g
+        from arcadium.games.neon_arena import game as rules
+
+        g.view.hud.strange = {"n"}
+        e = rules.Enemy("n", 860, 420)
+        g._init_enemy(e)
+        g.enemies.append(e)
+        self.run(1.0, 2.9)
+        self.shown()
+
+    def hint(self) -> None:
+        """Surrounded, and nobody has ever set off a smart bomb."""
+        self.begin(12.2, score=286400, gems=147, seed=3, ship=(640, 420), device="keyboard", foes=[
+            ("c", 560, 360), ("c", 720, 370), ("w", 540, 450), ("c", 730, 480), ("s", 640, 300), ("c", 620, 540), ("w", 780, 420), *self.CROWD])
+        self.g.data["tips"] = {}
+        self.g.view.hud.tip_wait = 0.0
+        self.run(0.45, -0.8)
+        self.shown()
+
+    def loss(self) -> None:
+        self.begin(14.2, score=371950, gems=214, seed=8, ship=(720, 430), foes=self.CROWD)
+        self.run(0.3)
+        self.g._kill_player("n")
+        self.run(0.42, safe=False)
+        self.shown()
+
+    def close(self) -> None:
+        """The last ship, and hardly anything to go."""
+        self.begin(16.7, score=391150, gems=163, seed=8, ship=(520, 430), aim=0.2, foes=self.CROWD)
+        self.g.lives = 1
+        self.run(0.8, 0.2)
+        self.shown()
+
+    def best(self) -> None:
+        self.begin(16.9, score=402100, gems=171, seed=8, ship=(520, 430), aim=0.2, foes=self.CROWD)
+        self.run(0.3, 0.2)
+        self.g._add_score(1500, 900, 600, (90, 238, 150))
+        self.run(0.45, 0.2)
+        self.shown()
+
+    def past(self, seconds: float, ships: tuple, bombs: tuple, seed: int = 4) -> None:
+        """What a run of so many seconds has behind it, with ships lost at some of them (when, to what kind)."""
+        from arcadium.games.neon_arena import game as rules
+
+        g, rng = self.g, random.Random(seed)
+        gems, got, gone, t, lost = 0, 0, 0, 4.0, list(ships)
+        g.climb, g.losses, g.bombed = [(0.0, 1)], [], [s for s in bombs]
+        while t < seconds:
+            if lost and t >= lost[0][0]:
+                at, by = lost.pop(0)
+                had = 1 + gems // 10
+                gems //= 2
+                g.losses.append(rules.Loss(at, by, had, 1 + gems // 10, rng.randint(0, 2)))
+                g.climb.append((at, 1 + gems // 10))
+                t = at + 3.0
+                continue
+            before = 1 + gems // 10
+            gems, got, gone = gems + 1, got + 1, gone + int(rng.random() < 0.28)
+            if 1 + gems // 10 > before:
+                g.climb.append((t, 1 + gems // 10))
+            t += rng.uniform(0.6, 2.8)
+        g.play_t, g.geom_count, g.best_mult = seconds, gems, max(m for _t, m in g.climb)
+        g.gems_got, g.gems_gone = got, gone
+        k = seconds / 60
+        g.downed = {"c": int(38 * k), "w": int(21 * k), "s": int(9 * k), "m": int(23 * k), "n": int(5 * k), "h": int(0.9 * k)}
+        g.kills = sum(g.downed.values())
+
+    def ended(self, seconds: float = 4.0) -> None:
+        self.run(seconds, safe=False)
+        self.shown()
+
+    def over(self) -> None:
+        """A run is over: how it went."""
+        self.begin(10.4, score=248650, gems=118, seed=8, ship=(720, 430), foes=self.CROWD)
+        self.past(422.0, ((118.0, "c"), (301.0, "n")), (96.0, 240.0, 372.0))
+        self.g.lives = 1
+        self.g._kill_player("n")
+        self.ended()
+
+    def won(self) -> None:
+        self.begin(20, "Waves", score=618300, gems=312, best=402300, foes=[("s", 900, 300)], ship=(560, 420))
+        self.past(804.0, ((290.0, "s"), (655.0, "h")), (188.0, 420.0, 590.0, 777.0), 7)
+        for e in list(self.g.enemies):
+            e.mini = True
+            self.g._kill_enemy(e)
+        self.ended()
+
+    def cover(self) -> None:
+        """The first yard with its whole sign burning, from over the ship's shoulder: a gravity well pulls the net down."""
+        from arcadium.engine.renderer3d import Camera
+        from arcadium.games.neon_arena import art3d
+
+        self.begin(5, "Waves", seed=5, ship=(545, 350), aim=-0.32, foes=[
+            ("h", 830, 215), ("c", 690, 330), ("c", 640, 205), ("c", 470, 225), ("w", 420, 300), ("w", 720, 420), ("s", 560, 175), ("s", 900, 360), ("n", 330, 200),
+            ("c", 960, 280)])
+        g = self.g
+        g.wave_state, g.wave_t, g.view.lit, g.view.show_hud = "break", 99.0, [1.0] * 5, False
+        self.run(0.45, -0.32)
+        plain, camera = art3d.camera, Camera(position=(-3.5, 5.3, 4.1), target=(0.42, 0.0, -3.98), fov=41, near=0.3, far=400.0)
+        art3d.camera = lambda *_a, **_k: camera
+        self.shown()
+        art3d.camera = plain
 
     # ------------------------------------------------------------------ the feel of it
     def closer(self, x: float, y: float, much: float = 0.3) -> None:

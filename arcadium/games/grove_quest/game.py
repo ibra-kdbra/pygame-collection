@@ -1144,9 +1144,9 @@ class GroveQuest(GameScene):
         else:
             hr = pygame.Rect(int(x + 2), int(y - 30), 64, 60)
         for e in room.enemies:
-            if e.dead or id(e) in p.swing_hit or not e.rect.colliderect(hr):
+            if e.dead or e in p.swing_hit or not e.rect.colliderect(hr):
                 continue
-            p.swing_hit.add(id(e))
+            p.swing_hit.add(e)
             e.hurt(self, 1, e.x - x, e.y - y, "sword")
         for s in room.shots:
             if s.hostile and hr.collidepoint(s.x, s.y):

@@ -90,11 +90,19 @@ stars, and the panel at the end shows where you left the shortest way. The 24 le
 order that was measured. Try it with `arcadium --game block_roll`. How it was made:
 [docs/remakes/tumble-block.md](docs/remakes/tumble-block.md).
 
-**Neon Arena** is a flat game being made again in 3D: enemies made of real neon
-tubes, over a net of glowing wire in a yard full of old signs. Every wave you clear lights
-another letter, and every fifth one leads on to another part of the yard. It is still being
-worked on, and already playable with `arcadium --game neon_arena`:
+**Neon Arena** is the tenth, and the first of the flat games to become 3D: enemies made of real
+neon tubes, over a net of glowing wire in a yard full of old signs. Every wave you clear lights
+another letter, and every fifth one leads on to another part of the yard. When a run is over, a
+panel shows how your multiplier climbed and what each lost ship cost. How hard it gets was
+measured with made-up players. Try it with `arcadium --game neon_arena`. How it was made:
 [docs/remakes/neon-arena.md](docs/remakes/neon-arena.md).
+
+**Ember Depths** is next: a dungeon of ten floors in four realms, seen from above by the light of
+the one lantern you carry. The light reaches as far as your oil lasts, and you never see what
+you have not found. Every realm sounds of its own stone and water, and the lantern swings as you
+walk. When a run is over, a panel shows the way you went and what took your health. It is still
+being worked on, and already playable with `arcadium --game depths`:
+[docs/remakes/ember-depths.md](docs/remakes/ember-depths.md).
 
 **Hex Pulse** is another flat game being made again in 3D: rings close in on the beat
 and you fall through five places, from a lacquer hall to a marble floor above the clouds. Try it with `arcadium --game hex_pulse`. How it was made:

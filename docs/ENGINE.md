@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games, Neon Arena and Hex Pulse first. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games: Neon Arena, Hex Pulse and Ember Depths first. |
 
 ## Why a new engine
 
@@ -525,14 +525,63 @@ Progress is recorded below as each phase lands.
   - **The yards are alive** (`life3d.py`): whoever is heard is also seen, in the strip behind the net.
 
   Tests: `tests/test_neon_arena_feel.py`, `tests/test_neon_arena_3d.py`. Screenshots of the moments: `python tools/neon_arena_shots.py --feel`.
+- **Neon Arena, phase 4 (Interface)** ([remakes/neon-arena.md](remakes/neon-arena.md#phase-4-interface)):
+  - `hud3d.py` is the finished HUD: two neon signs in the far corners with the multiplier in ten tubes, the way to the next smart bomb and ship, the level or wave, and what is left; new kinds of enemies introduced where they are; hints; and one panel at the end with how the multiplier climbed.
+  - `hud3d.frame(size)` works out where the field and the old sign are in a window, so everything is placed round them. Words on the field go through `Hud._room`, which fades them as long as your ship or an enemy is under them.
+  - The game remembers what the panel tells: `NeonArena.climb`, `losses`, `bombed`, `downed` and the gems. `NeonArena.ending` is the title and the tip, the same in both windows.
+  - The launcher cover is the game's own picture (`python tools/neon_arena_shots.py --cover`).
 
+  Tests: `tests/test_neon_arena_interface.py`, `tests/test_neon_arena_3d.py`. Screenshots of the moments: `python tools/neon_arena_shots.py --interface`.
+- **Neon Arena, phase 5 (Playtest)** ([remakes/neon-arena.md](remakes/neon-arena.md#phase-5-playtest)):
+  - **Measured:** `tools/neon_arena_playtest.py` (report in `remakes/neon-arena-playtest.md`) lets made-up players fly in the game itself: how far they get in Survival and Waves, what takes their ships, what smart bombs are worth, how a new ship fares, aiming with keys, slow and fast computers, and how far daily challenges differ.
+  - **Changes in both windows:** every extra ship takes twice the points of the last (`gift_at`), so that a run has an end; saved smart bombs are kept; a bomb brings three seconds in which nobody else is sent out in Survival; a new ship's protection lasts while something is on top of it; the same rate of fire on every computer; and a daily challenge that sends the same groups to everybody.
+  - **For games with fast shots:** `NeonArena.update` works long frames out in parts of 1/50 s, and carries what is left of a wait over to the next (`fire_cd`, `dir_t`). Setting a timer back to its full length instead makes everything a little slower, and by how much depends on the computer. What is drawn once a picture, like the net's dents, has to stay outside the parts.
+  - **For a day that is the same for everybody:** draw from a seeded source only what does not depend on the player. Here a group is chosen by when it was due, not by when it could come.
+
+  Tests: `tests/test_neon_arena_playtest.py`. After changing a number in `game.py` or `waves.py`, run the tool again.
+
+  **Neon Arena is the tenth game fully remade on the engine, and the first of the flat ones.** Its 60 fps target still has to be confirmed on real GPUs.
+
+- **Ember Depths, phase 1 (Direction)**: [remakes/ember-depths.md](remakes/ember-depths.md).
+  - A target frame in which the real game runs, with its own rules, on any of the ten floors, line-ups of everyone and everything in it, and a mood board, rendered by the engine (`tools/demos/ember_depths_target.py`, `tools/demos/ember_depths_moodboard.py`).
+  - Art made in code, in `games/depths/`: the stones of four realms and their pictures (`stone3d.py`), what stands and hangs about and everything to be found (`props3d.py`), you, the creatures and the bosses (`cast3d.py`), a floor of the game as a place, with its light (`halls3d.py`), and the realms, the lantern and the camera (`art3d.py`).
+  - New in the engine:
+    - `masonry`: building in cut stone. It was Lantern Maze's own until now, and its halls come out exactly as before.
+    - `GroundLight.wrap`: how much of the light on the floor walls and figures take as well, 0 to 1.
+    - `GroundLight.veil`: how much the alpha of that picture hides. At 1, nothing shows where the alpha is 0, whatever lights it. Use it in games where the player must not see what they have not found.
+    - `figure.drape`: cloth on a body, which came over from Spectre Hunter.
+    - The first two are 0 unless a game sets them, and they only touch materials with `ground_light`.
+
+  Tests: `tests/test_ember_depths_art.py`, `tests/test_engine_3d.py`.
+- **Ember Depths, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/ember-depths.md](remakes/ember-depths.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic.
+  - `games/depths/view3d.py` is the scene: the floor, everybody on it, the lantern, and the pointer's place on the tiles. `effects3d.py` holds the chips, sparks, smoke, rings and bolts, `hud3d.py` a first HUD with the pack and the map.
+  - The next floor is made on a background thread from `World.peek`, which looks at a floor without touching the run's own dice, and sent to the GPU a few milliseconds at a time.
+  - The game tells the scene of moments (`LanternDepths._tell`).
+  - The choice of stones and the picture of the light are kept from frame to frame, and only worked out again when something has changed (`halls3d.Halls.draw`, `halls3d.Sight`).
+  - New in the engine: `ahead.Ahead.has` says whether something has been asked for.
+
+  Tests: `tests/test_ember_depths_3d.py`. Screenshots of the realms and moments: `python tools/ember_depths_shots.py`.
+- **Ember Depths, phase 3 (Feel)** ([remakes/ember-depths.md](remakes/ember-depths.md#phase-3-feel)):
+  - **When things happen, in both windows** (`games/depths/beats.py`): the rules settle a turn at once, and `beats` says when each thing of it is seen, heard and felt. `LanternDepths.health` and `LanternDepths.told` give the health, messages and score as far as you have seen; whatever draws them should ask there, not the rules.
+  - **Sound, in both windows** (`sound.py`): an air for each of the four realms, the lantern's flame, steps by floor and armour, and a voice for everybody. `LanternDepths.hear` plays a sound from a tile, `LanternDepths.feel` shakes the gamepad and never lets a small moment cut a big one short. Many sounds have a recording, mixed from finished ones by `tools/audio/more_effects.py`.
+  - **Weight in the engine window** (`motion3d.py`): `Lantern` is a pendulum on the hero's crook, `Give` a body that is pushed or pressed, and `Eye` what the camera does besides following you. None of it touches the rules.
+  - **The realms are alive** (`life3d.py`): a moth, rats, bats, fish, drops and sparks, only where you see the floor.
+
+  Tests: `tests/test_ember_depths_feel.py`, `tests/test_ember_depths_3d.py`. Screenshots of the moments: `python tools/ember_depths_shots.py --feel`.
+- **Ember Depths, phase 4 (Interface)** ([remakes/ember-depths.md](remakes/ember-depths.md#phase-4-interface)):
+  - `hud3d.py` is the finished HUD: your lantern with its oil, your health, the way down, who is near, the pack with what you wield and wear, introductions and hints. `panels3d.py` holds what opens over it: the panel before the first step, the pack, the big plan, and one panel at the end with the plans of all floors, your health and light turn by turn, and what took your health.
+  - `plan3d.py` paints the plans, small, large and at the end, from what has been explored and nothing else. A chest with teeth is a chest there.
+  - The pictures of creatures and finds are the 3D figures themselves, drawn once each (`view3d.Kit`).
+  - The game remembers what the panel tells: `LanternDepths.story` (one entry a turn), `World.hurt_by`, `World.kills_by`. `LanternDepths.ending` is the title and the tip, the same in both windows.
+  - The launcher cover is the game's own picture (`python tools/ember_depths_shots.py --cover`).
+
+  Tests: `tests/test_ember_depths_interface.py`, `tests/test_ember_depths_3d.py`. Screenshots of the moments: `python tools/ember_depths_shots.py --interface`.
 - **Hex Pulse, phase 3 (Feel), waiting for review** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): a flat game made again in 3D. The classic window keeps its old look, and both share the game logic.
   - `games/hex_pulse/`: `track.py` (what comes and when), `places.py` (the five places and their walls), `view3d.py` (camera and falls), `life3d.py` (what is alive in each place), `sound.py`, `effects3d.py`, `hud3d.py`.
   - New in the sound: `Audio.instead` puts a game's own sounds in the place of shared ones while it is open.
   - Measured by `tools/hex_pulse_playtest.py` (report in `remakes/hex-pulse-playtest.md`).
 
   Tests: `tests/test_hex_pulse_3d.py`. Screenshots: `python tools/hex_pulse_shots.py`.
-
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.
