@@ -22,6 +22,7 @@ from .track import LENGTH, MODES, NAMES, PLACES, TOUCH, Row, Track
 SPAWN_R = 820.0           # the flat window shows walls up to this distance from the centre
 HIT_MARGIN = 0.075        # half width of the triangle in radians
 CHILL = 0.7               # seconds the craft steers slowly after breaking thin ice
+BACK = (0.45, 1.5)        # seconds after a pause: time stands still until the first, and runs as ever from the second on
 SLOW = 0.55               # and how well it still steers
 # each place's own light
 PALETTE = [(255, 72, 146), (255, 196, 104), (128, 220, 255), (255, 122, 44), (255, 222, 160)]
@@ -60,6 +61,7 @@ class HexPulse(GameScene):
         self.pa = 0.5 * SECTOR            # player angle in world space
         self.pv = 0.0
         self.chill = 0.0
+        self.back = BACK[1]               # seconds since the last pause
         self.idle = 0.0                   # steps gone by before the first key
         self.pulse = 0.0
         self.rings: list[float] = []      # expanding beat echoes (0..1)
@@ -106,6 +108,11 @@ class HexPulse(GameScene):
         sound.end(self.app.audio)
         if self.view is not None:
             self.view.release()
+
+    def resume(self) -> None:
+        super().resume()
+        if self.started:
+            self.back = 0.0
 
     def _fx(self, kind: str, **kw) -> None:
         """Tell the 3D view about a moment worth showing (``start``, ``level``, ``wall``, ``beat``, ``far``, ``touch``, ``break``, ``close``, ``end``)."""
@@ -288,6 +295,9 @@ class HexPulse(GameScene):
         self.press_r = damp(self.press_r, 0.0, 9, dt)
         if self.frozen:
             return
+        if self.started and self.back < BACK[1]:            # back from a pause: a moment to find the craft and the walls
+            self.back += dt
+            dt *= clamp((self.back - BACK[0]) / (BACK[1] - BACK[0])) ** 2
         if not self.dead:
             if not self.started:                            # the place already keeps time
                 was, self.idle = self.idle, self.idle + dt / self.track.step
@@ -320,6 +330,14 @@ class HexPulse(GameScene):
                 self.pa += steer * self.omega * 0.6 * dt
             return
 
+        self._fly(dt, steer)
+        if self.dead:
+            return
+        px, py = self._player_screen()
+        self.particles.emit(px, py, 1, theme.mix(theme.WHITE, self.accent, 0.4), speed=(0, 20), life=(0.2, 0.35),
+                            size=(2.5, 3.5), drag=0.0)
+
+    def _fly(self, dt: float, steer: float) -> None:
         self.chill = max(0.0, self.chill - dt)
         self.pv = damp(self.pv, steer * self.omega * (SLOW if self.chill > 0 else 1.0), 30, dt)
         if steer < 0:
@@ -334,10 +352,6 @@ class HexPulse(GameScene):
             self._advance(h)
             if self.dead:
                 return
-
-        px, py = self._player_screen()
-        self.particles.emit(px, py, 1, theme.mix(theme.WHITE, self.accent, 0.4), speed=(0, 20), life=(0.2, 0.35),
-                            size=(2.5, 3.5), drag=0.0)
 
     @staticmethod
     def _hand(step: float) -> float:

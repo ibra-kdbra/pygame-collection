@@ -5,8 +5,8 @@
 | 1. Direction | Approved: five places, walls on the beat, no instruments at all |
 | 2. Rebuild | Built |
 | 3. Feel | Built |
-| 4. Interface | Built, waiting for review |
-| 5. Playtest | Not started |
+| 4. Interface | Built |
+| 5. Playtest | Measured with made-up players and changed; waiting for people |
 
 A first version was turned down: one black shaft recoloured six times, walls at random, sounds that did not belong to the
 game, and nobody had played it. This is a new design, not a repair of that one. See [ENGINE.md](../ENGINE.md) for how
@@ -84,7 +84,8 @@ that, so it cannot drift off the beat whatever the frame rate.
 | Hyper | 138 | 335 | 6.6 |
 
 Each new place adds 2 beats a minute and 4.5% speed. The first wall of a place lands after twelve steps, and none lands in
-its last eight. A wall is laid only as soon as the longest way round can be flown, with 1.7 times that time to begin with.
+its last eight. A wall is laid only as soon as the longest way round can be flown. How much more time than that it
+leaves is told under [Phase 5](#phase-5-playtest).
 
 ## Beginning in another place
 
@@ -201,9 +202,55 @@ No rule, speed or wall. Down now goes to the next place and Up to the one before
 remembers when it reached each place and when there was a close call or broken ice (`visits`, `marks`), and the save
 remembers where the last run began (`first`). "So close" is only said to a best of ten seconds or more.
 
+# Phase 5: Playtest
+
+![Where runs in Normal end, one dot a run, before and after. The first go of a beginner: 10 seconds before, 22 after. An average player: nearly all runs ended between 82 and 90 seconds, now they spread from 78 to 121](media/hex-pulse-playtest.jpg)
+
+`tools/hex_pulse_playtest.py` flies the game's own rules, about a minute for the whole
+[report](hex-pulse-playtest.md). Four made-up players look at the next wall once the last one is behind them, let go of a
+key a little too soon or too late, go the wrong way now and then, and don't know on their first goes that the clockwork's
+rings still turn. How quick and steady they are is an assumption; nobody real has been measured yet.
+
+## What it found, and what changed
+
+Everything here changed in both windows, in all modes, and in the daily challenge.
+
+1. **A first go was over before it began.** A beginner's lasted 10 seconds in the middle, and half ended sooner.
+   - **Change:** the first walls of a run leave much more time (`WELCOME`), for about twenty seconds in Normal and less in
+     the harder modes.
+   - **Result:** 22 seconds, and one go in eight ends within ten.
+2. **There was a cliff.** Every wall came as soon as the rules allowed, so when that became too soon for somebody it was too
+   soon every time. Half of an average player's runs ended between 82 and 90 seconds.
+   - **Change:** some phrases press and others let you breathe (`TIGHT`, `WIDE`). From 80 seconds on there is less and less
+     room to breathe, and by 170 every phrase presses (`LATE`).
+   - **Result:** half of the runs end between 78 and 121 seconds, and a good one gets to 150.
+3. **Coming back from a pause was a trap.** Everything went on at full speed in the same moment.
+   - **Change:** time stands still for half a second and is up to speed after a second and a half, the craft with it.
+
+## As it should be
+
+- **No wall is impossible:** 30 endless runs of 330 seconds, worked out exactly. That holds for a perfect player who starts
+  turning at once; a person needs to be quicker and quicker, and that is what ends a run.
+- **No place is a trap:** an average player in Normal lasts 91 to 106 seconds wherever a run begins, so beginning further on
+  neither helps nor costs the best time. The first seconds in a new place are no more dangerous than the rest.
+- **A slow computer costs nothing:** at 30 pictures a second the numbers are the same.
+- **Hyper stays hard:** a beginner lasts 5 seconds there. That is what it is for.
+- **The very best** get to four minutes in the middle, and 7 runs in 100 pass 400 seconds. Before it was 4.
+
+## Speed
+
+On an RTX 2060, with the laptop quiet: in a real window of 1920x1080 a picture every 16.7 ms, 0.6% of them late by more than
+half a picture. At 3840x2160, without a window, the five places take 7 to 14 ms in the middle, and the slowest one in twenty
+15 ms at most.
+
+## Still open
+
+- Whether it is fun, and whether the sounds are good to listen to for ten minutes: only people can tell.
+- A real gamepad, a real touch screen, other graphics cards.
+
 # How to check it
 
-- `python tools/hex_pulse_playtest.py`: pilots of three skills from every place, and the check that every wall can be
+- `python tools/hex_pulse_playtest.py`: made-up players of four skills from every place, and the check that every wall can be
   passed ([report](hex-pulse-playtest.md)).
 - `python tools/hex_pulse_shots.py`: the pictures of phase 2, with `--feel` those of phase 3 and with `--interface` those
   of phase 4. `--places` makes the pictures of the places the game shows.

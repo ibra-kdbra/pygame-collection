@@ -587,10 +587,11 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_ember_depths_playtest.py`, `tests/test_engine_3d.py`. After changing a number in `data.py` or `world.py`, run the tool again.
 
   **Ember Depths is the eleventh game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
-- **Hex Pulse, phase 4 (Interface), waiting for review** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): a flat game made again in 3D. The classic window keeps its old look, and both share the game logic.
+- **Hex Pulse, phase 5 (Playtest), waiting for review** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): a flat game made again in 3D. The classic window keeps its old look, and both share the game logic.
   - `games/hex_pulse/`: `track.py` (what comes and when), `places.py` (the five places and their walls), `view3d.py` (camera and falls), `life3d.py` (what is alive in each place), `sound.py`, `effects3d.py`, `hud3d.py` (the interface), `signs3d.py` (what each place asks, as moving drawings).
   - New in the sound: `Audio.instead` puts a game's own sounds in the place of shared ones while it is open.
-  - Measured by `tools/hex_pulse_playtest.py` (report in `remakes/hex-pulse-playtest.md`).
+  - Measured by `tools/hex_pulse_playtest.py` (report in `remakes/hex-pulse-playtest.md`). After changing a number in `track.py`, run it again.
+  - For games that get faster: when everything always comes as soon as the rules allow, each player meets a wall at one and the same second. Let the pressure vary, and more and more of it press.
 
   Tests: `tests/test_hex_pulse_3d.py`. Screenshots: `python tools/hex_pulse_shots.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).

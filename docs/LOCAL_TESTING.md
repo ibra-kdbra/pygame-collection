@@ -53,8 +53,8 @@ should look are in [docs/media/engine/](media/engine/):
   the level editors (Rebound, Jungle Leap) and their share-code dialog.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- Only the eleven remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
-  Spectre Hunter, Word Rescue, Neon Arena and Ember Depths. The classic GPU 3D path and the classic CRT, shockwave and
+- Only the twelve remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
+  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths and Hex Pulse. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 

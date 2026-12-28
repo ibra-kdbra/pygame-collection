@@ -128,6 +128,45 @@ def test_every_wall_can_be_passed(app):
             assert least > 0.05
 
 
+def test_the_first_walls_wait_and_a_run_comes_to_an_end():
+    import random
+
+    from arcadium.games.hex_pulse import track as tr
+
+    t = tr.Track(random.Random(1))
+    t.press = 0.0
+    assert t.slack(0.0) > 1.4 * t.slack(0.25) > 1.4 * t.slack(1.2)              # nobody is hurried at first
+    loose = t.slack(0.9)
+    t.press = 1.0
+    assert t.slack(0.9) < loose - 0.3                                           # some phrases press, others let you breathe
+    early = t.need({0}, {1}, 1.2)
+    t.press, t.seconds = 0.0, tr.LATE[2]
+    assert t.slack(1.2) == pytest.approx(1.0) and t.need({0}, {1}, 1.2) < early  # and in the end all of them press
+
+
+def test_time_gathers_speed_again_after_a_pause(app):
+    g = _classic(app)
+    g.resume()
+    assert g.back >= hp.BACK[1]                                 # nothing to come back to before the first key
+    g.started = True
+    g._hits = lambda row: False
+    for _ in range(60):
+        g.update(1 / 60)
+    t = g.t
+    g.resume()
+    for _ in range(24):
+        g.update(1 / 60)
+    assert g.t == t
+    for _ in range(36):
+        g.update(1 / 60)
+    assert t < g.t < t + 0.4
+    for _ in range(60):
+        g.update(1 / 60)
+    t = g.t
+    g.update(1 / 60)
+    assert g.t == pytest.approx(t + 1 / 60)
+
+
 def test_the_bright_edge_of_a_gap_tells_which_side_was_close(app):
     g = _classic(app)
     row = _row(ORBIT, 0b111110)                     # sector 0 is open

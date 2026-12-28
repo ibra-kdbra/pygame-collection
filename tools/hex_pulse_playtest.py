@@ -1,9 +1,12 @@
-"""Bots fly Hex Pulse's own rules, with no window, and check that every wall can be got through.
+"""Made-up players fly Hex Pulse's own rules, with no window, and every wall is checked for a way through.
 
-    python tools/hex_pulse_playtest.py                       # prints the report
-    python tools/hex_pulse_playtest.py --runs 24 --out docs/remakes/hex-pulse-playtest.md
+    python tools/hex_pulse_playtest.py                       # prints the report, on eight cores
+    python tools/hex_pulse_playtest.py --out docs/remakes/hex-pulse-playtest.md
 
-Fairness is worked out exactly, not left to a bot: from the start of a run the tool keeps every angle a perfect player
+The players look at a wall only once the one before it is behind them, let go of a key a little too soon or too late, go
+the wrong way now and then, and on their first goes don't know that the clockwork's rings still turn.
+
+Fairness is worked out exactly, not left to them: from the start of a run the tool keeps every angle a perfect player
 could be at, spreads it by the game's own steering and takes away what each wall hits. If nothing were ever left, the
 game would have made a wall nobody could pass. Thin ice counts as solid there: the way round it must always be open too.
 """
@@ -15,8 +18,10 @@ import math
 import os
 import random
 import sys
+from multiprocessing import get_context
 from pathlib import Path
 from statistics import median
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
@@ -26,8 +31,22 @@ import numpy as np  # noqa: E402
 
 DT = 1 / 60
 SPOTS = 720
-# how long before it answers what it sees, how far out it looks (game units), how many walls ahead it plans
-BOTS = {"expert": (0.13, 520.0, 3), "average": (0.22, 440.0, 2), "novice": (0.33, 360.0, 1)}
+
+
+class Player(NamedTuple):
+    """Somebody made up. All times in seconds."""
+
+    turn: float          # from one wall being past to answering the next, and how much that varies
+    vary: float
+    hand: float          # a key is let go this much too soon or too late
+    slip: float          # chance, at each wall, of going the wrong way at first
+    notice: float        # and how long until that is noticed
+    plan: int            # how many walls ahead count when there are two ways to go
+
+
+PLAYERS = {"master": Player(0.035, 0.012, 0.008, 0.0005, 0.12, 3), "expert": Player(0.07, 0.03, 0.015, 0.002, 0.16, 3), "average": Player(0.16, 0.06, 0.030, 0.010, 0.24, 2),
+           "beginner": Player(0.28, 0.10, 0.050, 0.030, 0.34, 1)}
+SEASONED = 20            # goes after which nobody gets any better here
 
 
 def fresh(app, mode: str, seed: int, first: int = 0):
@@ -88,83 +107,165 @@ def fairness(app, mode: str, seed: int, seconds: float, first: int = 0) -> tuple
     return least, when
 
 
-def fly(app, mode: str, bot: str, seed: int, limit: float, first: int = 0):
-    """One run of a bot that steers like a hand on two keys. Returns the game when it is over."""
-    from arcadium.games.hex_pulse.game import ORBIT, SLOW
+class End(NamedTuple):
+    t: float
+    dead: bool
+    level: int
+    close: int
+    ice: int
+    place: int           # where it ended
+    inside: float        # and how long after getting there
+    sides: int           # how many sides away the way out was when the wall before it was past
+    spent: tuple         # seconds flown in each place
+    why: str             # "slip", "late" (it was on its way) or "hand" (it stood there, not well enough)
+
+
+def fly(app, mode: str, who: Player, seed: int, limit: float, first: int = 0, go: int = SEASONED, dt: float = DT) -> End:
+    """One run of a made-up player, on its ``go``-th try."""
+    from arcadium.games.hex_pulse.game import ORBIT
     from arcadium.games.hex_pulse.render import SECTOR
 
-    late, sight, plan = BOTS[bot]
     g = fresh(app, mode, seed, first)
     rng = random.Random(seed * 7 + 1)
-    keys: list = [0.0] * max(1, round(late / DT))              # what it decided is pressed this much later
-    aim = 0.0
+    green = 0.5 * math.exp(-(go - 1) / 6)                     # what is still new costs time
+    row = None                                                 # the wall it is looking at
+    act_at, aim, press, let_go, slipped, sides = 0.0, 0.0, 0.0, 0.0, False, 0
+
+    def off(angle: float) -> float:
+        return (angle - g.pa + math.pi) % math.tau - math.pi
+
+    def choose(ahead) -> float:
+        """The middle of the side it goes for."""
+        r = ahead[0]
+        shown = g._shown(r) if go <= 3 else r.mask            # a beginner goes where the gap is just now
+        gaps = [s for s in range(6) if not (r.mask >> s) & 1 or not (shown >> s) & 1] if shown == r.mask else [s for s in range(6) if not (shown >> s) & 1]
+        joined = len(ahead) > 1 and ahead[1].T == ahead[0].T + ahead[0].D
+
+        def cost(s: int) -> float:
+            c, at = abs(off((s + 0.5) * SECTOR)), s
+            for i, q in enumerate(ahead[1:max(who.plan, 2 if joined else 1)]):
+                hop = min(min((o - at) % 6, (at - o) % 6) for o in range(6) if not (q.mask >> o) & 1)
+                c += (1.5 if joined and not i else 0.35) * hop * SECTOR
+            return c
+
+        best = min(gaps, key=cost)
+        if r.thin:                                             # not enough time to go round: through the ice
+            left = (r.a - ORBIT) / g.track.pace * g.track.step
+            if abs(off((best + 0.5) * SECTOR)) / g.omega > left:
+                best = min(gaps + [s for s in range(6) if (r.thin >> s) & 1], key=lambda s: abs(off((s + 0.5) * SECTOR)))
+        return (best + 0.5) * SECTOR
+
     while not g.dead and g.t < limit:
-        ahead = [r for r in g.rows if r.a + r.th > ORBIT * 0.87 - 9 and r.a < sight and r.mask]
-        bend = len(ahead) > 1 and ahead[1].T == ahead[0].T + ahead[0].D      # a lane that goes on, a side further along
-        ahead = ahead[:max(plan, 2 if bend else 1)]
-        want = 0.0
-        if ahead:
-            # by the time a key is felt the craft has moved on: decide from there
-            now = g.pa + sum(keys) * g.omega * DT
-            best = None
-            for s in range(6):
-                if (ahead[0].mask >> s) & 1:
-                    continue
-                d = ((s + 0.5) * SECTOR - now + math.pi) % math.tau - math.pi
-                cost = abs(d)
-                at = s
-                for i, r in enumerate(ahead[1:]):              # and how far the walls after it would be from there
-                    gaps = [q for q in range(6) if not (r.mask >> q) & 1]
-                    hop = min(gaps, key=lambda q: min((q - at) % 6, (at - q) % 6))
-                    cost += (1.5 if bend and not i else 0.35) * min((hop - at) % 6, (at - hop) % 6) * SECTOR
-                    at = hop
-                if best is None or cost < best[0]:
-                    best = (cost, d)
-            if rng.random() < DT * 2:
-                aim = rng.uniform(-1, 1) * {"expert": 0.08, "average": 0.16, "novice": 0.24}[bot]
-            if best is not None and abs(best[1] + aim) > 0.10:
-                want = math.copysign(1.0, best[1] + aim)
-        keys.append(want)
-        g.chill = max(0.0, g.chill - DT)
-        g.pv += (keys.pop(0) * g.omega * (SLOW if g.chill > 0 else 1.0) - g.pv) * (1 - math.exp(-30 * DT))
-        for _ in range(2):
-            g._advance(DT / 2)
-            if g.dead:
-                break
-    return g
+        ahead = [r for r in g.rows if r.a + r.th > ORBIT * 0.87 - 9 and r.mask]
+        if ahead and ahead[0] is not row:
+            row = ahead[0]
+            act_at = g.t + max(0.02, rng.gauss(who.turn, who.vary) * (1 + green))
+            slipped, sides = False, min(round(abs(off((s + 0.5) * SECTOR)) / SECTOR) for s in range(6) if not (row.mask >> s) & 1)
+        if row is not None and g.t >= act_at and row.a < 700:
+            aim = choose(ahead) if ahead else aim
+            d = off(aim)
+            if press == 0.0 and abs(d) > 0.2:
+                press = math.copysign(1.0, d)
+                let_go = rng.gauss(0.0, who.hand) * g.omega
+                if not slipped and rng.random() < who.slip * (1 + green):
+                    slipped, press = True, -press
+                    act_at = g.t + who.notice                  # not looked at again until then
+            elif press and (abs(d) < 0.10 + let_go or d * press < 0) and abs(d) < 2.6:
+                press = 0.0
+                act_at = g.t + who.turn * 0.6                  # is it well placed? If not, a second press
+        g._fly(dt, press)
+    ice = sum(k == "break" for _t, k in g.marks)
+    spent = [0.0] * 5
+    for (place, since), until in zip(g.visits, [t for _p, t in g.visits[1:]] + [g.t], strict=True):
+        spent[place] += until - since
+    return End(g.t, g.dead, g.level, g.close_calls, ice, g.stage, g.t - g.visits[-1][1], sides, tuple(spent), "slip" if slipped else "late" if press or g.t < act_at else "hand")
+
+
+_app = None
+
+
+def _start() -> None:
+    from arcadium.app import App
+    from arcadium.core.storage import Storage
+
+    global _app
+    _app = App(headless=True, audio=False, engine=False, storage=Storage(memory=True))
+
+
+def _job(job):
+    kind, *args = job
+    return fly(_app, *args) if kind == "fly" else fairness(_app, *args)
+
+
+def mid(xs, q: float = 0.5) -> float:
+    return float(np.quantile(list(xs), q))
 
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--runs", type=int, default=16)
-    p.add_argument("--limit", type=float, default=120.0, help="seconds after which a run is stopped")
+    p.add_argument("--runs", type=int, default=60, help="runs behind each number")
+    p.add_argument("--limit", type=float, default=400.0, help="seconds after which a run is stopped")
     p.add_argument("--fair", type=int, default=10, help="endless runs per mode for the fairness check")
     p.add_argument("--modes", default="Normal,Hard,Hyper")
+    p.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1))
     p.add_argument("--out")
     args = p.parse_args(argv)
 
-    from arcadium.app import App
-    from arcadium.core.storage import Storage
     from arcadium.games.hex_pulse.track import NAMES
 
-    app = App(headless=True, audio=False, engine=False, storage=Storage(memory=True))
     modes, places = args.modes.split(","), range(len(NAMES))
-    lines = [f"Made by `python tools/hex_pulse_playtest.py --runs {args.runs}`: bots flying the game's own rules.", "",
-             "| Mode | Pilot | Time, s (median, range) | Places seen (median) | Close calls (median) | Still flying at the end |", "|---|---|---|---|---|---|"]
-    for mode in modes:
-        for bot in BOTS:
-            runs = [fly(app, mode, bot, s, args.limit) for s in range(1, args.runs + 1)]
-            ts = [g.t for g in runs]
-            lines.append(f"| {mode} | {bot} | {median(ts):.1f} ({min(ts):.1f}–{max(ts):.1f}) | {median(g.level for g in runs):g} | "
-                         f"{median(g.close_calls for g in runs):g} | {sum(not g.dead for g in runs)} of {len(runs)} |")
-    lines += ["", "How long an average pilot lasts when a run begins in each place, in seconds (median):", "",
-              "| Mode | " + " | ".join(NAMES) + " |", "|---" * (len(NAMES) + 1) + "|"]
-    for mode in modes:
-        lines.append(f"| {mode} | " + " | ".join(f"{median(fly(app, mode, 'average', s, args.limit, i).t for s in range(1, args.runs + 1)):.1f}" for i in places) + " |")
+    seeds = range(1, args.runs + 1)
+    want = {}                                                  # what is asked for: a name -> jobs
+    for m in modes:
+        for who, player in PLAYERS.items():
+            for go in (1, SEASONED):
+                want[m, who, go] = [("fly", m, player, s, args.limit, 0, go) for s in seeds]
+        for i in places:
+            want[m, "from", i] = [("fly", m, PLAYERS["average"], s, args.limit, i) for s in seeds]
+        want[m, "slow"] = [("fly", m, PLAYERS["average"], s, args.limit, 0, SEASONED, 1 / 30) for s in seeds]
+        want[m, "fair"] = [("fair", m, 100 + s, 330.0, s % len(NAMES)) for s in range(args.fair)]
+    flat = sorted(((k, i, j) for k, js in want.items() for i, j in enumerate(js)), key=lambda x: x[2][0] != "fair" and not {"expert", "master"} & set(x[0]))
+    with get_context("spawn").Pool(args.jobs, initializer=_start) as pool:
+        got = {(k, i): r for (k, i, _), r in zip(flat, pool.map(_job, [j for *_, j in flat], chunksize=4), strict=True)}
+    res = {k: [got[k, i] for i in range(len(js))] for k, js in want.items()}
+
+    lines = [f"Made by `python tools/hex_pulse_playtest.py`: made-up players on the game's own rules, {args.runs} runs behind each number.", "",
+             "| Mode | Player | First go, s | After twenty goes, s (half of them between) | Places | Close calls | Ice broken | Over in 10 s | Still flying after "
+             f"{args.limit:g} s |", "|---|---|---|---|---|---|---|---|---|"]
+    share = lambda xs: f"{100 * sum(xs) / len(xs):.0f}%"        # noqa: E731
+    for m in modes:
+        for who in PLAYERS:
+            new, old = res[m, who, 1], res[m, who, SEASONED]
+            lines.append(f"| {m} | {who} | {mid(e.t for e in new):.0f} | {mid(e.t for e in old):.0f} ({mid((e.t for e in old), .25):.0f}–{mid((e.t for e in old), .75):.0f}) | "
+                         f"{mid(e.level for e in old):.0f} | {mid(e.close for e in old):.0f} | {np.mean([e.ice for e in old]):.1f} | {share([e.t < 10 for e in new])} of first goes, "
+                         f"{share([e.t < 10 for e in old])} later | {share([not e.dead for e in old])} |")
+    lines += ["", "What ends a run (after twenty goes): the way out was so many sides away when the wall before was past, and what went wrong.", "",
+              "| Mode | Player | 0 | 1 | 2 | 3 | Wrong way at first | Not there in time | Not well placed |", "|---|---|---|---|---|---|---|---|---|"]
+    for m in modes:
+        for who in PLAYERS:
+            es = [e for e in res[m, who, SEASONED] if e.dead]
+            if es:
+                lines.append(f"| {m} | {who} | " + " | ".join(share([e.sides == k for e in es]) for k in range(4)) + " | "
+                             + " | ".join(share([e.why == k for e in es]) for k in ("slip", "late", "hand")) + " |")
+    lines += ["", "Ends for every minute flown in a place, over all runs of average players and beginners:", "",
+              "| Mode | Player | " + " | ".join(NAMES) + " | First 3 s of a place | The rest of it |", "|---" * (len(NAMES) + 4) + "|"]
+    for m in modes:
+        for who in ("average", "beginner"):
+            es = [e for go in (1, SEASONED) for e in res[m, who, go]] + ([e for i in places for e in res[m, "from", i]] if who == "average" else [])
+            rate = [60 * sum(e.dead and e.place == i for e in es) / max(1e-9, sum(e.spent[i] for e in es)) for i in places]
+            young = sum(e.dead and e.inside < 3 for e in es) / max(1e-9, sum(3 * (e.level - 1) + min(3, e.inside) for e in es) / 60)
+            rest = sum(e.dead and e.inside >= 3 for e in es) / max(1e-9, sum(e.t - 3 * (e.level - 1) - min(3, e.inside) for e in es) / 60)
+            lines.append(f"| {m} | {who} | " + " | ".join(f"{x:.1f}" for x in (*rate, young, rest)) + " |")
+    lines += ["", "How long an average player lasts when a run begins in each place, in seconds:", "", "| Mode | " + " | ".join(NAMES) + " | From the first, at 30 pictures a second |",
+              "|---" * (len(NAMES) + 2) + "|"]
+    for m in modes:
+        lines.append(f"| {m} | " + " | ".join(f"{mid(e.t for e in res[m, 'from', i]):.0f}" for i in places) + f" | {mid(e.t for e in res[m, 'slow']):.0f} |")
     lines += ["", "| Mode | Runs checked | Walls nobody could pass | Least of the circle ever left to a perfect player |", "|---|---|---|---|"]
-    for mode in modes:
-        got = [fairness(app, mode, 100 + s, args.limit, s % len(NAMES)) for s in range(args.fair)]
-        lines.append(f"| {mode} | {len(got)} of {args.limit:g} s | {sum(x == 0 for x, _ in got)} | {min(got)[0]:.1%}, {min(got)[1]:.0f} s in |")
+    for m in modes:
+        f = res[m, "fair"]
+        if not f:
+            continue
+        lines.append(f"| {m} | {len(f)} of 330 s | {sum(x == 0 for x, _ in f)} | {min(f)[0]:.1%}, {min(f)[1]:.0f} s in |")
     text = "\n".join(lines)
     print(text)
     if args.out:

@@ -104,8 +104,9 @@ you walk. When a run is over, a panel shows the way you went and what took your 
 it is was measured with made-up players. Try it with `arcadium --game depths`. How it was made:
 [docs/remakes/ember-depths.md](docs/remakes/ember-depths.md).
 
-**Hex Pulse** is another flat game being made again in 3D: rings close in on the beat
-and you fall through five places, from a lacquer hall to a marble floor above the clouds. Try it with `arcadium --game hex_pulse`. How it was made:
+**Hex Pulse** is the twelfth: rings close in on the beat and you fall through five places, from a
+lacquer hall to a marble floor above the clouds. There is no music: the places themselves keep time.
+How hard it gets was measured with made-up players. Try it with `arcadium --game hex_pulse`. How it was made:
 [docs/remakes/hex-pulse.md](docs/remakes/hex-pulse.md).
 
 Jump straight into a game with `arcadium --game orbit_dash`, list all games with

@@ -22,6 +22,10 @@ OUT = 8                     # no wall lands in the last steps: the fall into the
 TOUCH = 4                   # and this many steps into a place the craft comes down on its floor
 CLICK = 8                   # a ring of the clockwork turns this many steps before it lands, always on a beat
 THICK = 34.0                # an ordinary wall, in the game's units
+TIGHT, WIDE = (1.6, 1.0), (2.1, 1.5)    # time between walls, as a multiple of the least: when a phrase presses and when not, early and late
+LATE = (80.0, 170.0, 300.0) # seconds: from the first on there is less and less room to breathe, by the second none; by the third no time to look
+WELCOME = 1.3               # and how much more than that the first walls of a run leave
+REACT = (0.13, 0.05)        # seconds of that least for seeing the next wall, until LATE begins and when it is over
 NOSE = 6.0                  # a wall that lands is this far off the middle of the craft
 
 # per mode: beats a minute, how fast walls come (units a second), steering (radians a second), how hard it begins
@@ -92,6 +96,7 @@ class Track:
         self.pace = self.speed * self.step
         self.free = self.start + LEAD                         # the first step the next wall may land on
         self.queue: list = []
+        self.press = 0.0                                      # 0 to 1: how closely the walls of this phrase follow each other
         self.way = self.dice.choice((-1, 1))                  # which way the clockwork turns
         self.full, self.first_wall = False, True
 
@@ -101,11 +106,18 @@ class Track:
         return clamp(self.cfg["diff"] * clamp(0.3 + t / 14.0) + t / 95.0, 0.0, 1.2)
 
     # ------------------------------------------------------------------ is there time?
+    def slack(self, d: float) -> float:
+        """How many times the least it takes a phrase leaves between its walls. The first walls of a run wait for somebody new;
+        later some phrases press and others let the player breathe, and more and more of them press."""
+        tight, wide = lerp(TIGHT[0], TIGHT[1], clamp(d / 0.8)), lerp(WIDE[0], WIDE[1], clamp(d / 1.2))
+        wide = lerp(wide, tight, clamp((self.seconds - LATE[0]) / (LATE[1] - LATE[0])))
+        return lerp(wide, tight, self.press) + WELCOME * clamp(1 - d / 0.2)
+
     def need(self, prev: set, nxt: set, d: float) -> float:
         """Steps from the back of a wall open at ``prev`` to the front of one open at ``nxt``, for the longest way round."""
         worst = max(min(circ(p, q) for q in nxt) for p in prev)
         travel = worst * SECTOR + 0.16 if worst else 0.1
-        return (0.13 + travel / self.cfg["omega"]) * lerp(1.7, 1.0, clamp(d)) / self.step
+        return (lerp(REACT[0], REACT[1], clamp((self.seconds - LATE[0]) / (LATE[2] - LATE[0]))) + travel / self.cfg["omega"]) * self.slack(d) / self.step
 
     # ------------------------------------------------------------------ walls
     def fill(self, now: float, ahead: float) -> list:
@@ -115,7 +127,7 @@ class Track:
             fresh = not self.queue
             d = self.diff(self.free)
             if fresh:
-                self.queue = self.phrase(d)
+                self.queue, self.press = self.phrase(d), self.dice.random()
             opens, D, thin, joined = self.queue.pop(0)
             if joined:
                 T = self.free
