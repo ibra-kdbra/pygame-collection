@@ -98,8 +98,9 @@ measured with made-up players. Try it with `arcadium --game neon_arena`. How it 
 [docs/remakes/neon-arena.md](docs/remakes/neon-arena.md).
 
 **Ember Depths** is next: a dungeon of ten floors in four realms, seen from above by the light of
-the one lantern you carry. How it should look is ready:
-[docs/remakes/ember-depths.md](docs/remakes/ember-depths.md).
+the one lantern you carry. The light reaches as far as your oil lasts, and you never see what
+you have not found. It is still being worked on, and already playable with
+`arcadium --game depths`: [docs/remakes/ember-depths.md](docs/remakes/ember-depths.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and

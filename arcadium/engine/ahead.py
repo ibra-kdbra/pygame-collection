@@ -82,6 +82,10 @@ class Ahead:
         with self._lock:
             return self._worker is None and not self._queue
 
+    def has(self, name) -> bool:
+        """Whether it has been asked for, made or not, and not been let go of."""
+        return name in self._items
+
     def ready(self, name) -> bool:
         """Whether ``get(name)`` would return without a wait (always, when nothing is threaded)."""
         if not self.threaded:

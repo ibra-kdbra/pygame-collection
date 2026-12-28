@@ -183,6 +183,70 @@ def explore(w, steps: int) -> None:
         w.refresh_vision()
 
 
+def near(w, want, used) -> tuple:
+    """The open tile nearest to one."""
+    f = w.floor
+    return min(((x, y) for y in range(1, dungeon.H - 1) for x in range(1, dungeon.W - 1) if f.at(x, y) == dungeon.FLOOR and (x, y) not in used), key=lambda p: (math.dist(p, want), p))
+
+
+def compose(g, s: dict, cleared: bool = False) -> None:
+    """Bring a run to a scene: the real floor, with who and what is about put where the picture wants them. ``cleared``: whoever
+    kept the way out is gone."""
+    w = g.w
+    while w.depth < s["depth"]:
+        w.descend_to(w.depth + 1)
+    w.inv = [{"k": k, **d} for k, d in s["inv"]]
+    w.weapon, w.armour = {"k": "weapon", "tier": s["weapon"]}, {"k": "armour", "tier": s["armour"]}
+    w.inv += [w.weapon, w.armour]
+    w.oil = 110.0
+    if cleared:
+        w.mons = [m for m in w.mons if not m.kind.startswith("boss")]
+    explore(w, s["walked"])
+    f = w.floor
+    if s["room"] == "large":
+        x, y, rw, rh = max((r for r in f.rooms if not (r[0] <= f.start[0] < r[0] + r[2] and r[1] <= f.start[1] < r[1] + r[3])), key=lambda r: min(r[2], 11) * min(r[3], 9))
+    elif s["room"] == "exit":
+        x, y, rw, rh = f.exit[0], f.exit[1], 1, 1
+    else:
+        x, y, rw, rh = f.boss_room or next(r for r in f.rooms if r[0] <= f.exit[0] < r[0] + r[2] and r[1] <= f.exit[1] < r[1] + r[3])
+    goal = near(w, (x + rw // 2 + s["stand"][0], y + rh // 2 + s["stand"][1]), set())
+    for step in dungeon.find_path(f, (w.px, w.py), goal, frozenset()) or []:       # and there on foot, so that the way is known
+        w.px, w.py = step
+        w.refresh_vision()
+    w.px, w.py = goal
+    w.mons = [m for m in w.mons if max(abs(m.x - goal[0]), abs(m.y - goal[1])) > 9 and not m.kind.startswith("boss")]
+    w.mon_at = {(m.x, m.y): m for m in w.mons}
+    w.items = {p: i for p, i in w.items.items() if max(abs(p[0] - goal[0]), abs(p[1] - goal[1])) > 7}
+    used = {goal}
+    for kind, dx, dy, more in s["foes"]:
+        at = near(w, (goal[0] + dx, goal[1] + dy), used)
+        used.add(at)
+        m = w.spawn_mon(kind, *at, awake=True)
+        for name, value in more.items():
+            setattr(m, name, value)
+    for k, dx, dy, d in s["loot"]:
+        at = near(w, (goal[0] + dx, goal[1] + dy), used)
+        used.add(at)
+        w.items[at] = FloorItem(*at, k, dict(d))
+    w.oil, w.hp, w.gold, w.kills = float(s["oil"]), s["hp"], s["gold"], s["kills"]
+    w.refresh_vision()
+    w.events.clear()
+    w.log = [[text, col, 1] for text, col in s["log"]]
+    g.prx, g.pry, g.rad_show, g.floor_banner = float(w.px), float(w.py), w.light_radius(), None
+    g.score = g._score_now()
+    g.refresh_mini()
+    if s.get("bolt"):
+        m = w.mons[-len(s["foes"])]
+        g.bolts.append([m.x, m.y, w.px, w.py, s["bolt"], 0.12, 0.22])
+    if s.get("hit"):                                                 # a blow just landing
+        m = w.mons[s["hit"][0] - len(s["foes"])]
+        g.pbump, m.flash = (m.x - w.px, m.y - w.py, 0.08), 0.0
+        g._pop(m.x, m.y, s["hit"][1], (255, 255, 255), 24)
+        for share, n, color in ((0.6, 16, (255, 214, 140)), (0.9, 10, (150, 255, 190))):
+            g.particles.emit((m.x * share + w.px * (1 - share) + 0.5) * T, (m.y * share + w.py * (1 - share) + 0.5) * T, n, color)
+        g.particles.update(0.12)
+
+
 class Target(Demo):
     title = "Ember Depths · target scenes"
     help_lines = ("WASD walk · QEZC slant · Space wait · G pick up · click walks or strikes", "N next floor · O P oil · R again · H HUD")
@@ -221,74 +285,16 @@ class Target(Demo):
         return g
 
     def _open(self, key: str) -> None:
-        """A scene as it was composed: the real floor, with who and what is about put where the picture wants them."""
+        """A scene as it was composed."""
         s = self.scene = SCENES[key]
         self.key = key
         self.game = g = self._run(s["seed"])
-        w = g.w
-        while w.depth < s["depth"]:
-            w.descend_to(w.depth + 1)
-        w.inv = [{"k": k, **d} for k, d in s["inv"]]
-        w.weapon, w.armour = {"k": "weapon", "tier": s["weapon"]}, {"k": "armour", "tier": s["armour"]}
-        w.inv += [w.weapon, w.armour]
-        w.oil = 110.0
-        if s["depth"] == 10 and key == "dawn":
-            w.mons = [m for m in w.mons if not m.kind.startswith("boss")]
-        explore(w, s["walked"])
-        f = w.floor
-        if s["room"] == "large":
-            x, y, rw, rh = max((r for r in f.rooms if not (r[0] <= f.start[0] < r[0] + r[2] and r[1] <= f.start[1] < r[1] + r[3])), key=lambda r: min(r[2], 11) * min(r[3], 9))
-        elif s["room"] == "exit":
-            x, y, rw, rh = f.exit[0], f.exit[1], 1, 1
-        else:
-            x, y, rw, rh = f.boss_room or next(r for r in f.rooms if r[0] <= f.exit[0] < r[0] + r[2] and r[1] <= f.exit[1] < r[1] + r[3])
-        goal = self._near((x + rw // 2 + s["stand"][0], y + rh // 2 + s["stand"][1]), set())
-        for step in dungeon.find_path(f, (w.px, w.py), goal, frozenset()) or []:       # and there on foot, so that the way is known
-            w.px, w.py = step
-            w.refresh_vision()
-        w.px, w.py = goal
-        w.mons, w.mon_at = [m for m in w.mons if max(abs(m.x - goal[0]), abs(m.y - goal[1])) > 9 and not m.kind.startswith("boss")], {}
-        w.mon_at = {(m.x, m.y): m for m in w.mons}
-        w.items = {p: i for p, i in w.items.items() if max(abs(p[0] - goal[0]), abs(p[1] - goal[1])) > 7}
-        used = {goal}
-        for kind, dx, dy, more in s["foes"]:
-            at = self._near((goal[0] + dx, goal[1] + dy), used)
-            used.add(at)
-            m = w.spawn_mon(kind, *at, awake=True)
-            for name, value in more.items():
-                setattr(m, name, value)
-        for k, dx, dy, d in s["loot"]:
-            at = self._near((goal[0] + dx, goal[1] + dy), used)
-            used.add(at)
-            w.items[at] = FloorItem(*at, k, dict(d))
-        w.oil, w.hp, w.gold, w.kills = float(s["oil"]), s["hp"], s["gold"], s["kills"]
-        w.refresh_vision()
-        w.events.clear()
-        w.log = [[text, col, 1] for text, col in s["log"]]
-        g.prx, g.pry, g.rad_show, g.floor_banner = float(w.px), float(w.py), w.light_radius(), None
-        g.score = g._score_now()
-        g.refresh_mini()
+        compose(g, s, key == "dawn")
         self.clock, self.yaws = s["t"], {}
         self.facing = math.atan2(*s["face"])
         self.cam_at = [g.prx, g.pry]
         self.wide = art3d.width(g.rad_show)
-        if s.get("bolt"):
-            m = w.mons[-len(s["foes"])]
-            g.bolts.append([m.x, m.y, w.px, w.py, s["bolt"], 0.12, 0.22])
-        if s.get("hit"):                                             # a blow just landing
-            m = w.mons[s["hit"][0] - len(s["foes"])]
-            g.pbump, m.flash = (m.x - w.px, m.y - w.py, 0.08), 0.0
-            g._pop(m.x, m.y, s["hit"][1], (255, 255, 255), 24)
-            for share, n, color in ((0.6, 16, (255, 214, 140)), (0.9, 10, (150, 255, 190))):
-                self.sparks.emit((m.x * share + w.px * (1 - share) + 0.5) * T, (m.y * share + w.py * (1 - share) + 0.5) * T, n, color)
-            self.sparks.update(0.12)
         self._floor()
-
-    def _near(self, want, used) -> tuple:
-        """The open tile nearest to one."""
-        f = self.game.w.floor
-        return min(((x, y) for y in range(1, dungeon.H - 1) for x in range(1, dungeon.W - 1) if f.at(x, y) == dungeon.FLOOR and (x, y) not in used),
-                   key=lambda p: (math.dist(p, want), p))
 
     def _floor(self) -> None:
         w = self.game.w
@@ -594,7 +600,7 @@ class Target(Demo):
             x = x0 + i * (size + gap)
             c.rect(x, y0, size, size, (6, 7, 11, 150), radius=16, border=1.5, border_color=(255, 255, 255, 26))
             if i < len(w.inv):
-                c.image(pics[i], x + 9, y0 + 11, size - 16, size - 16, radius=8)
+                c.image(pics[i], x + 9, y0 + 11, size - 16, size - 16, radius=8, src=(0.0, 1.0, 1.0, 0.0))          # (it was drawn from the bottom up)
                 if w.inv[i] is w.weapon or w.inv[i] is w.armour:
                     c.circle(x + size - 13, y0 + 13, 4.5, amber)
             c.text(str(i + 1), x + 9, y0 + 20, 15, (255, 255, 255, 170), weight="semibold")

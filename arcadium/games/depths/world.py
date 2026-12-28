@@ -208,15 +208,7 @@ class World:
             self.items, self.explored = saved["items"], saved["explored"]
             self.px, self.py = self.floor.exit if up else self.floor.start
         else:
-            rng = random.Random(self.seed * 7919 + depth * 104729)
-            boss = depth in (5, 10)
-            self.floor = dungeon.generate(rng, depth, boss)
-            self.mons = []
-            self.mon_at = {}
-            self.items = {}
-            self.explored = bytearray(dungeon.W * dungeon.H)
-            self.px, self.py = self.floor.start
-            self._populate(rng)
+            self._make_floor()
         self._dm = None
         self.events.append(("descend", depth, up))
         if depth == 1:
@@ -226,6 +218,26 @@ class World:
         else:
             self.say(f"Floor {depth}.", C_INFO)
         self.refresh_vision()
+
+    def _make_floor(self) -> None:
+        """The floor at ``depth``, as it is before anybody has been there. It comes from the run's seed alone."""
+        rng = random.Random(self.seed * 7919 + self.depth * 104729)
+        self.floor = dungeon.generate(rng, self.depth, self.depth in (5, 10))
+        self.mons = []
+        self.mon_at = {}
+        self.items = {}
+        self.explored = bytearray(dungeon.W * dungeon.H)
+        self.px, self.py = self.floor.start
+        self._populate(rng)
+
+    @classmethod
+    def peek(cls, seed: int, depth: int) -> World:
+        """A floor of a run and all that is on it, made apart from the run: for a scene that builds floors before they are needed.
+        It is not a world to play in."""
+        w = cls.__new__(cls)
+        w.seed, w.depth, w._uid = seed, depth, 0
+        w._make_floor()
+        return w
 
     def _free_cells(self, rng, avoid_start=True):
         f = self.floor
