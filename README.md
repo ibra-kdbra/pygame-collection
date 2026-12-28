@@ -104,6 +104,10 @@ you walk. When a run is over, a panel shows the way you went and what took your 
 it is was measured with made-up players. Try it with `arcadium --game depths`. How it was made:
 [docs/remakes/ember-depths.md](docs/remakes/ember-depths.md).
 
+**Astro Drift** is next: real rocks with crystals inside, broken open in one hard sun, far above
+worlds with rings, ice, fire and storms. The target scene and the plan are in
+[docs/remakes/astro-drift.md](docs/remakes/astro-drift.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

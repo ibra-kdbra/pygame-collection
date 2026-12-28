@@ -248,6 +248,28 @@ def sphere(radius: float = 0.5, segments: int = 48, rings: int = 24) -> MeshData
     return MeshData(nor * radius, nor, np.stack([u, v], axis=1), tri.reshape(-1))
 
 
+@lru_cache(maxsize=8)
+def icosphere(cuts: int = 3) -> tuple:
+    """A ball of even triangles, with no poles: (N x 3 points on the unit sphere, T x 3 corners). Every cut makes four triangles of
+    each: 20, 80, 320, 1280, 5120. It is what to start from for boulders, bubbles and anything else pushed into shape."""
+    g = (1 + math.sqrt(5)) / 2
+    p = np.array([(-1, g, 0), (1, g, 0), (-1, -g, 0), (1, -g, 0), (0, -1, g), (0, 1, g), (0, -1, -g), (0, 1, -g), (g, 0, -1), (g, 0, 1), (-g, 0, -1), (-g, 0, 1)],
+                 np.float64)
+    t = np.array([(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8),
+                  (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)], np.int64)
+    p /= np.linalg.norm(p, axis=1, keepdims=True)
+    for _ in range(max(0, int(cuts))):
+        sides = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1)
+        pairs, which = np.unique(sides[:, 0] * len(p) + sides[:, 1], return_inverse=True)
+        mid = p[pairs // len(p)] + p[pairs % len(p)]
+        a, b, c = which.reshape(3, -1) + len(p)
+        p = np.concatenate([p, mid / np.linalg.norm(mid, axis=1, keepdims=True)])
+        t = np.concatenate([np.stack(q, axis=1) for q in ((t[:, 0], a, c), (t[:, 1], b, a), (t[:, 2], c, b), (a, b, c))])
+    p.setflags(write=False)
+    t.setflags(write=False)
+    return p, t
+
+
 def cylinder(radius: float = 0.5, height: float = 1.0, segments: int = 32, caps: bool = True) -> MeshData:
     """An upright cylinder with smooth sides and flat caps."""
     seg = max(3, segments)

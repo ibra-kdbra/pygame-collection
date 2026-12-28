@@ -54,6 +54,48 @@ def fbm(w: int, h: int, cells: int = 4, octaves: int = 5, gain: float = 0.5, see
     return (out - lo) / max(hi - lo, 1e-6)
 
 
+def noise3(points, octaves: int = 1, gain: float = 0.5, seed: int = 0, ridged: bool = False) -> np.ndarray:
+    """Fractal noise in space (about 0..1, the first octave one bump a unit) at each of ``points`` (... x 3): for boulders and planets,
+    whose skin has neither seams nor poles in it. ``ridged`` folds it into sharp crests."""
+    p = np.asarray(points, np.float32)
+    shape = p.shape[:-1]
+    p = p.reshape(-1, 3)
+    rng = np.random.default_rng(seed)
+    out = np.empty(len(p), np.float32)
+    lattices = [rng.random(32 ** 3, dtype=np.float32) for _ in range(octaves)]
+    shifts = rng.uniform(0, 32, (octaves, 3)).astype(np.float32)
+    total = sum(gain ** o for o in range(octaves))
+    for a in range(0, len(p), 32768):                       # (in parts that fit the processor's cache)
+        q = p[a:a + 32768]
+        acc = np.zeros(len(q), np.float32)
+        for o, grid in enumerate(lattices):
+            v = q * np.float32(2.03 ** o) + shifts[o]
+            cell = np.floor(v)
+            f = v - cell
+            f *= f * (3 - 2 * f)
+            i = cell.astype(np.int32) & 31
+            j = (i + 1) & 31
+            x0, x1, y0, y1, z0, z1 = i[:, 0], j[:, 0], i[:, 1] << 5, j[:, 1] << 5, i[:, 2] << 10, j[:, 2] << 10
+            fx, fy, fz = f[:, 0], f[:, 1], f[:, 2]
+            layers = []
+            for z in (z0, z1):
+                rows = []
+                for y in (y0, y1):
+                    left = grid.take(z + y + x0)
+                    left += (grid.take(z + y + x1) - left) * fx
+                    rows.append(left)
+                rows[0] += (rows[1] - rows[0]) * fy
+                layers.append(rows[0])
+            layers[0] += (layers[1] - layers[0]) * fz
+            n = layers[0]
+            if ridged:
+                n = (1 - np.abs(n * 2 - 1)) ** 2
+            acc += n * np.float32(gain ** o)
+        out[a:a + 32768] = acc
+    out /= total
+    return out.reshape(shape)
+
+
 def colorize(values: np.ndarray, stops) -> np.ndarray:
     """Map 0..1 values through colour stops [(t, (r, g, b)), ...] to H x W x 4 uint8."""
     ts = np.array([s[0] for s in stops], np.float32)

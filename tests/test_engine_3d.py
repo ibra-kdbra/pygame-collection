@@ -35,6 +35,35 @@ def test_quaternion_matches_axis_rotation_and_slerp_halves():
     assert np.allclose(m3.transform_points(m, [(1, 0, 0)])[0], (1, 2, 1), atol=1e-5)
 
 
+def test_a_ball_of_even_triangles():
+    """``icosphere``: closed, facing outwards, and with triangles of about one size, unlike ``sphere``."""
+    for cuts in range(5):
+        p, t = mesh.icosphere(cuts)
+        assert len(t) == 20 * 4 ** cuts and len(p) == len(t) // 2 + 2                           # (closed: Euler's formula)
+        assert np.allclose(np.linalg.norm(p, axis=1), 1) and len(np.unique(t)) == len(p)
+        a, b, c = p[t[:, 0]], p[t[:, 1]], p[t[:, 2]]
+        n = np.cross(b - a, c - a)
+        assert ((n * (a + b + c)).sum(axis=1) > 0).all()
+        area = np.linalg.norm(n, axis=1)
+        assert area.max() < 2.2 * area.min()
+    with pytest.raises(ValueError):
+        mesh.icosphere(1)[0][0] = 0                                                             # (kept for the next one who asks, so nobody may change it)
+
+
+def test_noise_in_space_has_no_seams_and_is_the_same_every_time():
+    from arcadium.engine.procedural import noise3
+
+    rng = np.random.default_rng(1)
+    p = rng.uniform(-40, 40, (40000, 3)).astype(np.float32)                                     # (more than it works on at once)
+    v = noise3(p, 4, seed=3)
+    assert v.shape == (40000,) and 0 <= v.min() < 0.25 and 0.75 < v.max() <= 1 and abs(v.mean() - 0.5) < 0.05
+    assert np.array_equal(v, noise3(p, 4, seed=3)) and np.array_equal(v[35000:], noise3(p[35000:], 4, seed=3))
+    assert np.corrcoef(v, noise3(p, 4, seed=4))[0, 1] < 0.1
+    assert np.abs(noise3(p + 0.001, 4, seed=3) - v).max() < 0.02                                # no jumps anywhere, below zero either
+    folded = noise3(p.reshape(200, 200, 3), 3, seed=3, ridged=True)
+    assert folded.shape == (200, 200) and folded.min() >= 0 and folded.max() <= 1
+
+
 def test_frustum_culls_spheres_outside():
     vp = m3.perspective(math.radians(60), 1.0, 0.1, 50) @ m3.look_at((0, 0, 5), (0, 0, 0))
     planes = m3.frustum_planes(vp)
