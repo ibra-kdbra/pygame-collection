@@ -164,7 +164,7 @@ CASES = {
     "potions nobody tried": (None, "a Scuttler", [("potion", "vigor"), ("potion", "murk")], "Lost in the Undercroft", "You never tried the 2 potions you carried."),
     "close": (1050, "a Scuttler", [], "So close", "50 more to reach your best."),
     "level": (1000, "a Scuttler", [], "Level with your best", "One more creature"),
-    "better": (900, "the Lantern Eater", [], "Your best yet", "The stairs behind you lead back up"),
+    "better": (900, "the Lantern Eater", [], "Your best yet", "You need not fell the Lantern Eater"),
     "far off": (9000, "a Pale Wraith", [], "Lost in the Undercroft", "A Pale Wraith's touch"),
 }
 
@@ -618,7 +618,7 @@ def test_the_end_tells_how_it_went(engine, monkeypatch):
     w, words, e = g.w, _words(engine, spy), g.view.hud.ended
     assert e["best"] == 700 and {"New best. It was 700", "Your best yet"} <= words
     assert {f"{w.score_depth} floors", f"{w.score_depth * 1000:,}", f"{w.gold:,}", f"{w.kills * 50:,}", f"{w.kills} creatures", f"{w.damage_taken:,} in all"} <= words
-    assert sum(n for n, *_ in e["hurt"]) == w.damage_taken and sum(n for _k, n in e["felled"]) == w.kills
+    assert sum(n for n, *_ in e["hurt"]) == w.damage_taken and sum(n for k, n in e["felled"] if k != "imp") == w.kills
     assert [f is not None for f in e["floors"]] == [i < w.depth for i in range(10)]
     plans = np.frombuffer(g.view.kit.plans.read(), np.uint8).reshape(2 * dungeon.H, 5 * dungeon.W, 4)[..., 3] > 0
     for i, f in enumerate(e["floors"]):

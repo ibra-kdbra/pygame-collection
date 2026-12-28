@@ -446,8 +446,8 @@ class Halls:
                 abs(at[0] - c[1][0]) + reach[0] <= c[2][0] and abs(at[1] - c[1][1]) + reach[1] <= c[2][1] and math.dist(at, c[1]) + light <= c[2][2])):
             room = (reach[0] + SLACK, reach[1] + SLACK, light + SLACK)       # (a little more, so that it holds for a few steps)
             c = self._choice = (explored, None if at is None else tuple(at), room, *self._choose(explored, at, room))
-        for part, mat, mats, tints in c[3]:
-            r.draw_instanced(part, mat, mats, tints)
+        for part, mat, mats, tints, still in c[3]:
+            r.draw_instanced(part, mat, mats, tints, still=still)
         return c[4]
 
     def _choose(self, explored: bytes, at, room: tuple) -> tuple:
@@ -467,12 +467,12 @@ class Halls:
             m = mats[keep]                                           # (a copy)
             if kind != "still":
                 m[:, 1, 3] -= down[own[keep, 0]]
-            out.append((part, mat, m, tints[keep]))
+            out.append((part, mat, m, tints[keep], {}))
             tris += len(keep) * (len(part.indices) if hasattr(part, "indices") else part.index_count) // 3
         for part, mats, own in self.stops:
             keep = np.ones(len(mats), bool) if at is None else np.hypot(own[:, 0] - at[0], own[:, 1] - at[1]) <= room[2]
             if keep.any():
-                out.append((part, self.kit.stop, mats[keep], None))
+                out.append((part, self.kit.stop, mats[keep], None, {}))
         return out, tris
 
 

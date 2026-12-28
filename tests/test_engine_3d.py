@@ -368,6 +368,50 @@ def test_instancing_draws_many_copies_in_one_call(gpu):
     assert runs >= 9                                         # separate spheres across the row
 
 
+def test_many_small_draws_at_once_are_the_same_as_one_by_one(gpu):
+    ball, cube = _mesh(gpu, "small", mesh.sphere(0.2, 12, 8)), _mesh(gpu, "cube", mesh.box(1, 1, 1))
+    red, blue = Material(base_color=(220, 60, 40)), Material(base_color=(60, 80, 220))
+    turned = [m3.translate(x * 0.5 - 2, 0.3 * x - 1, 0.1 * x) @ m3.rotate_y(0.4 * x) @ m3.scale(0.3 + 0.05 * x, 0.4, 0.2) for x in range(9)]
+    many = [m3.translate(x * 0.2 - 2, -1.2, 0) for x in range(20)]                       # enough of them to be looked through one by one
+    groups = [(cube, red, turned[:1], [(1.0, 0.5, 1.0, 1.0)]), (ball, blue, [], []), (ball, red, many, [(1.0, 1.0, 1.0, 1.0)] * 20),
+              (cube, blue, turned[1:], [(0.2 * i, 1.0, 1.0, 1.0) for i in range(8)])]
+    cam = _cam(position=(0, 0, 6), target=(0, 0, 0))
+
+    def look(*things):
+        img = _render(gpu, cam, things)
+        r = gpu["r"]
+        items = sorted(((it.base, it.count, *np.round(it.center, 4).tolist(), round(it.radius, 4), it.spread is not None) for it in r.items), key=lambda i: i[:2])
+        return img, items, np.concatenate(r.rows)
+
+    one = look(*(lambda r, g=g: r.draw_instanced(*g) for g in groups))
+    all_ = look(lambda r: r.draw_groups(groups))
+    # (a big group's rows are lined up again for each view, after the ones that were handed in)
+    assert one[1] == all_[1] and np.allclose(one[2], all_[2]) and np.abs(one[0] - all_[0]).max() <= 1
+    assert (one[0].sum(axis=2) != _render(gpu, cam, [lambda r: r.draw_groups([])]).sum(axis=2)).mean() > 0.02, "and something is to be seen"
+
+
+@pytest.mark.parametrize("copies", [1, 5, 30])
+def test_copies_that_do_not_change_are_worked_out_once(gpu, copies):
+    ball, white = _mesh(gpu, "small", mesh.sphere(0.2, 12, 8)), Material(base_color=(255, 255, 255))
+    mats = np.array([m3.translate(x * 0.2 - 1, 0, 0) for x in range(copies)])
+    tints = np.array([(1.0, 0.1 * (x % 10), 0.5, 1.0) for x in range(copies)])
+    cam = _cam(position=(0, 0, 6), target=(0, 0, 0))
+    plain = _render(gpu, cam, [lambda r: r.draw_instanced(ball, white, mats, tints)])
+    still: dict = {}
+    first = _render(gpu, cam, [lambda r: r.draw_instanced(ball, white, mats, tints, still=still)])
+    assert set(still) == {"kept"}
+    again = _render(gpu, cam, [lambda r: r.draw_instanced(ball, white, None, still=still)])           # (it does not even look)
+    behind = _render(gpu, cam, [lambda r: r.draw(ball, white, m3.translate(0, 1, 0)), lambda r: r.draw_instanced(ball, white, None, still=still),
+                                lambda r: r.draw(ball, white, m3.translate(0, -1, 0))])
+    above, below = (behind[int(SIZE[1] * k)].sum(axis=1).max() for k in (0.5 - 0.5 / 6 / math.tan(math.radians(cam.fov / 2)), 0.5 + 0.5 / 6 / math.tan(math.radians(cam.fov / 2))))
+    assert abs(int(above) - int(below)) < 260 and min(above, below) > 200, "and whatever comes after it is where it belongs"
+    assert np.abs(plain - first).max() <= 1 and np.abs(plain - again).max() <= 1
+    row = SIZE[1] // 2
+    assert np.abs(behind[row] - plain[row]).max() <= 1, "wherever in the frame it comes"
+    moved = _render(gpu, cam, [lambda r: r.draw_instanced(ball, white, mats + m3.translate(0, 1, 0) - np.eye(4), tints, still={})])
+    assert np.abs(moved - plain).max() > 50
+
+
 def test_normal_map_tilts_light_the_right_way(gpu):
     ground = _mesh(gpu, "ground", mesh.plane(40, 40))
     from arcadium.engine import textures
@@ -803,6 +847,20 @@ def test_an_empty_room_shows_no_seams_and_no_stripes(night):
         diff = np.abs(on - off).max(axis=-1)
         assert corner.mean() < 0.3 and diff[~corner].max() <= 6, target
         assert diff.max() <= 40
+
+
+def test_a_lamp_sees_through_what_is_cut_away_and_nothing_else(night):
+    ground, cube = _mesh(night, "ground", mesh.plane(40, 40)), _mesh(night, "cube", mesh.box(1, 1, 1))
+    grey, gone = Material(base_color=(200, 200, 200), roughness=1.0), Material(base_color=(200, 200, 200), alpha=0.1, alpha_mode="mask")
+    cam, small = _cam(**_TOP), m3.scale(0.5)
+    spots = [(-1.4, 1.5, 0.3), (1.4, 1.5, 0.3), (0.2, 1.5, 1.4), (0.2, 1.5, -1.4)]
+    for solid in ((0, 1), (2, 3), (0, 3)):
+        img, bare = (_render(night, cam, [lambda r: r.draw(ground, grey)] + things, lights=[_lamp()], ssao=False) for things in (
+            [lambda r, m=grey if i in solid else gone, p=p: r.draw(cube, m, m3.translate(*p) @ small) for i, p in enumerate(spots)], []))
+        for i, (x, _y, z) in enumerate(spots):
+            px, py = _pixel(cam, (2 * x, 0, 2 * z))
+            dark = img[py, px].sum() < bare[py, px].sum() * 0.35
+            assert dark == (i in solid)
 
 
 def test_a_shadow_goes_soft_with_distance_and_with_the_size_of_the_lamp(night):

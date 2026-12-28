@@ -21,7 +21,7 @@ MONSTERS = {
     "scuttler": dict(name="Scuttler", hp=4, dmg=(1, 2), sight=9, color=(240, 170, 90), first=1, weight=7,
                      blurb="Fast and skittish: bites, then darts away."),
     "bloat": dict(name="Powder Keg", hp=6, dmg=(3, 5), sight=7, color=(255, 120, 80), first=2, weight=5,
-                  blurb="Fuses when close and bursts in a 3x3 area. Kill it from range or step away."),
+                  blurb="Hisses when close and bursts a turn later, in a 3x3 area. Step away from it."),
     "mimic": dict(name="Mimic", hp=14, dmg=(2, 5), sight=2, color=(205, 150, 70), first=3, weight=2,
                   blurb="Looks exactly like a treasure chest."),
     "caster": dict(name="Glim Mage", hp=6, dmg=(2, 3), sight=8, color=(150, 160, 255), first=4, weight=4,
@@ -39,6 +39,9 @@ MONSTERS = {
     "boss2": dict(name="The Lantern Eater", hp=100, dmg=(6, 10), sight=14, color=(255, 190, 80), first=99, weight=0,
                   blurb="Spits bolts, devours your oil and summons wraiths."),
 }
+
+PIERCING = ("bloat", "caster", "wraith")            # armour is no help against what these do
+
 
 def the(kind: str) -> str:
     """Somebody's name as it is said after "the"."""

@@ -70,7 +70,7 @@ class Recorder:
     def __init__(self):
         self.calls = []
 
-    def draw_instanced(self, data, mat, mats, tints=None):
+    def draw_instanced(self, data, mat, mats, tints=None, still=None):
         assert tints is None or len(tints) == len(mats)
         assert np.isfinite(mats).all()
         self.calls.append((mat, data, np.asarray(mats)))

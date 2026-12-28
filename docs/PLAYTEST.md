@@ -309,6 +309,6 @@ Findings not acted on yet, kept so they are not lost:
 - **Grove Quest:** score is only recorded on a win; Hard only changes numbers.
 - **Spectre Hunter:** Endless reached full difficulty in about a minute, and kills scored nothing. Both were fixed in the remake's [Playtest phase](remakes/spectre-hunter.md#phase-5-playtest).
 - **Astro Drift:** waves vary little after wave 6.
-- **Ember Depths:** the Glim Mage's bolt ignores armour and is the top killer on floors 4-9.
+- **Ember Depths:** the Glim Mage's bolt ignores armour and is the top killer on floors 4-9. (Since the remake it has to stand in your light to aim: see its [Playtest phase](remakes/ember-depths.md#phase-5-playtest).)
 - **Word Rescue:** Space has the smallest list (123 words), so it repeats soonest.
 - **Spin Cycle:** a player who only taps to dodge still scores about 85% of a cut-seeker; the gap could be wider.

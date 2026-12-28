@@ -576,6 +576,17 @@ Progress is recorded below as each phase lands.
   - The launcher cover is the game's own picture (`python tools/ember_depths_shots.py --cover`).
 
   Tests: `tests/test_ember_depths_interface.py`, `tests/test_ember_depths_3d.py`. Screenshots of the moments: `python tools/ember_depths_shots.py --interface`.
+- **Ember Depths, phase 5 (Playtest)** ([remakes/ember-depths.md](remakes/ember-depths.md#phase-5-playtest)):
+  - **Measured:** `tools/ember_depths_playtest.py` (report in `remakes/ember-depths-playtest.md`) lets made-up players go down by the game's own rules: how deep they get, what ends their runs, whether the oil lasts, what the bosses, the potions and different ways to play are worth, and how far daily challenges differ.
+  - **Changes in both windows:** nobody aims from out of the dark (`World._act`, `World._wake`), blows that armour can stop grow as fast as armour does (`data.PIERCING` names those it cannot), imps are worth nothing, and a boss is worth as much as a floor (`World.score`).
+  - **New in the renderer:**
+    - `draw_instanced(..., still={})`: keep one dict for each group of copies that does not change, and what was worked out for it is used again.
+    - `draw_groups`: many small groups in one call, which costs less than a call for each.
+  - **For games where not seeing is the danger:** whoever harms you from afar should have to be seen first, and by a turn or a moment, not by the same one. Otherwise getting better does not help.
+
+  Tests: `tests/test_ember_depths_playtest.py`, `tests/test_engine_3d.py`. After changing a number in `data.py` or `world.py`, run the tool again.
+
+  **Ember Depths is the eleventh game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 - **Hex Pulse, phase 4 (Interface), waiting for review** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): a flat game made again in 3D. The classic window keeps its old look, and both share the game logic.
   - `games/hex_pulse/`: `track.py` (what comes and when), `places.py` (the five places and their walls), `view3d.py` (camera and falls), `life3d.py` (what is alive in each place), `sound.py`, `effects3d.py`, `hud3d.py` (the interface), `signs3d.py` (what each place asks, as moving drawings).
   - New in the sound: `Audio.instead` puts a game's own sounds in the place of shared ones while it is open.

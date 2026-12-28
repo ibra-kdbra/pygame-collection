@@ -1078,12 +1078,20 @@ class Renderer3D:
         self.rows.append(row)
         self.count += 1
 
-    def draw_instanced(self, mesh, material: Material, matrices, tints=None) -> None:
+    def draw_instanced(self, mesh, material: Material, matrices, tints=None, still: dict | None = None) -> None:
         """Queue many copies of a mesh in one draw (N x 4 x 4 matrices, optional N x 4 linear tints).
 
         A tint multiplies the base colour and the emissive light, so one glowing material can take many colours.
         Its alpha fades each copy: see-through materials by their opacity, solid ones by dissolving.
+        ``still``: a dict of the caller's own, for copies that are drawn again and again without a change. What is worked out about
+        them the first time is kept in it: hand in an empty one when anything about them has changed.
         """
+        if still:
+            center, radius, spread, rows = still["kept"]
+            self.items.append(_Item(mesh, material, self.count, len(rows), center, radius, spread=spread))
+            self.rows.append(rows)
+            self.count += len(rows)
+            return
         mats = np.asarray(matrices, np.float32).reshape(-1, 4, 4)
         n = len(mats)
         if not n:
@@ -1101,10 +1109,44 @@ class Renderer3D:
             lo, hi = (centers - reach[:, None]).min(axis=0), (centers + reach[:, None]).max(axis=0)
             center = (lo + hi) * 0.5
             radius = math.dist(lo, hi) * 0.5
-        self.items.append(_Item(mesh, material, self.count, n, center, radius,
-                                spread=(rows, centers, reach, scales) if n >= CULL_FROM else None))
+        spread = (rows, centers, reach, scales) if n >= CULL_FROM else None
+        if still is not None:
+            still["kept"] = center, radius, spread, rows
+        self.items.append(_Item(mesh, material, self.count, n, center, radius, spread=spread))
         self.rows.append(rows)
         self.count += n
+
+    def draw_groups(self, groups) -> None:
+        """Queue many small draws at once: (mesh, material, [4 x 4 matrices], [linear tints]) each. The same as ``draw_instanced`` for
+        every one of them, but the arithmetic is done for all together: figures are made of dozens of pieces."""
+        groups = [g for g in groups if len(g[2])]
+        if not groups:
+            return
+        sizes = [len(g[2]) for g in groups]
+        mats = np.array([m for g in groups for m in g[2]], np.float32)
+        total = len(mats)
+        rows = np.empty((total, INSTANCE_FLOATS), np.float32)
+        rows[:, :16] = mats.transpose(0, 2, 1).reshape(total, 16)
+        rows[:, 16:] = np.array([t for g in groups for t in g[3]], np.float32)
+        turns = mats[:, :3, :3]
+        middle = np.repeat(np.array([g[0].center for g in groups], np.float32), sizes, axis=0)
+        centers = (turns @ middle[:, :, None])[:, :, 0] + mats[:, :3, 3]
+        scales = np.sqrt(np.einsum("nij,nij->nj", turns, turns)).max(axis=1)
+        reach = np.repeat(np.array([g[0].radius for g in groups], np.float32), sizes) * scales
+        lo, hi = centers - reach[:, None], centers + reach[:, None]
+        at = 0
+        for (mesh, material, _m, _t), n in zip(groups, sizes, strict=True):
+            end = at + n
+            if n == 1:
+                center, radius = centers[at], float(reach[at])
+            else:
+                a, b = lo[at:end].min(axis=0), hi[at:end].max(axis=0)
+                center, radius = (a + b) * 0.5, math.dist(a, b) * 0.5
+            self.items.append(_Item(mesh, material, self.count + at, n, center, radius,
+                                    spread=(rows[at:end], centers[at:end], reach[at:end], scales[at:end]) if n >= CULL_FROM else None))
+            at = end
+        self.rows.append(rows)
+        self.count += total
 
     def draw_model(self, model, matrix=None) -> None:
         """Queue every part of an uploaded glTF model."""
@@ -1525,7 +1567,7 @@ class Renderer3D:
         self.instance_ssbo.bind_to_storage_buffer(2)
         self._forget()
         casts = np.array(self._casters(), bool)
-        drawn = 0
+        drawn, ready, base, last = 0, {}, self.depth["base"], None
         for k, lamp in enumerate(self._lamps):
             at = np.asarray(lamp.position, np.float32)
             near = casts & (np.linalg.norm(self._centers - at, axis=1) < self._radii + lamp.range) if len(casts) else casts
@@ -1539,11 +1581,16 @@ class Renderer3D:
                     continue
                 ctx.viewport = ((f % 3) * s, (k * 2 + f // 3) * s, s, s)
                 self.depth["light_vp"].write(m3.gl(vp))
-                for i in np.nonzero(seen)[0]:
-                    it = self.items[i]
-                    self._material_uniforms(self.depth, it.material)
-                    self.depth["base"].value = it.base
-                    it.mesh.vao(self.depth).render(instances=it.count)
+                for i in np.nonzero(seen)[0].tolist():
+                    it = ready.get(i)                       # (most things are seen from several of a lamp's six sides)
+                    if it is None:
+                        it = self.items[i]
+                        it = ready[i] = it.base, it.count, it.mesh.vao(self.depth), it.material
+                    if it[3] is not last:
+                        last = it[3]
+                        self._material_uniforms(self.depth, last)
+                    base.value = it[0]
+                    it[2].render(instances=it[1])
                     drawn += 1
         self.stats["lamp_drawn"] = drawn
         ctx.polygon_offset = (0.0, 0.0)
