@@ -26,7 +26,8 @@ from .waves import PLACES, WAVES
 ARENA = pygame.Rect(40, 90, 1200, 600)
 PLAYER_R = 9.0
 MOVE_SPEED = 400.0
-FIRE_CD = 0.085
+FIRE_CD = 0.1           # seconds from one pair of shots to the next, however many pictures a second there are
+STEP = 1 / 50           # and a longer one than this is worked out in parts, or fast shots would jump over what they hit
 BULLET_SPEED = 1000.0
 BOMB_BTN = pygame.Rect(1136, 392, 84, 84)
 STICK_HINT = {"L": (220, 570), "R": (1060, 570)}
@@ -36,11 +37,15 @@ SCORE_BASE = {"c": 50, "w": 60, "s": 100, "m": 40, "n": 400, "h": 500}
 SPAWN_TIME = {"c": 1.0, "w": 1.0, "s": 1.1, "n": 1.3, "h": 1.5}
 BOMB_TIME = 0.7
 BOMB_RADIUS = 820.0
-START_BOMBS = 2
+BREATH = 3.0            # seconds after a smart bomb in which nobody else is sent out in Survival
+START_BOMBS = 2         # what a new ship has at least
+SAFE = 2.6              # seconds nothing can touch it,
+COVER = 1.0             # and up to so many more while something is on top of it
 GEOMS_PER_MULT = 10
+LINK = 25               # points for each link of a snake
+LEVEL = 45.0            # seconds from one level of Survival to the next
 MAX_MULT = 40
-BOMB_EVERY = 25000
-LIFE_EVERY = 75000
+BOMB_EVERY = 25000      # points to the first smart bomb (``gift_at``)
 LOOK_FOR = 9.0          # seconds the engine window shows how the run went before it goes on to the results,
 SKIP_AFTER = 1.6        # unless something is pressed after this much of it; R starts again without them
 CLOSE = 0.1             # this near to your best (a share of it) is close
@@ -54,6 +59,13 @@ RUMBLE = {                          # what each moment does to a gamepad: (low, 
 
 def count(n: int, what: str, many: str = "") -> str:
     return f"{n:,} {what if n == 1 else many or what + 's'}"
+
+
+def gift_at(n: int) -> int:
+    """The score that brings the ``n``-th smart bomb. Every third one comes with a ship, and after each ship all of them take
+    twice the points."""
+    ships, more = divmod(n, 3)
+    return BOMB_EVERY * (3 * (2 ** ships - 1) + more * 2 ** ships)
 
 
 class Loss(NamedTuple):
@@ -132,10 +144,12 @@ class NeonArena(GameScene):
         self.over_t = 0.0                   # seconds since the run ended
         self.pause_req = False
         self.bomb_t = -1.0
-        self.next_bomb_score = BOMB_EVERY
-        self.next_life_score = LIFE_EVERY
+        self.gifts = 0                      # smart bombs the score has brought, every third one with a ship
+        self.cover = COVER                  # how much longer a new ship's protection can go on,
+        self.covering = False               # and whether that is what keeps it safe just now
         self.play_t = 0.0
-        self.dir_t = 1.5
+        self.dir_t = 1.5                    # until the next group is sent out in Survival,
+        self.rested = 0.0                   # and how much later smart bombs have made that
         self.wave = 0
         self.wave_state = "intro"
         self.wave_t = 0.0
@@ -318,7 +332,7 @@ class NeonArena(GameScene):
     # ------------------------------------------------------------------ difficulty
     @property
     def level(self) -> float:
-        return float(self.wave) if self.waves_mode else 1.0 + self.play_t / 45.0
+        return float(self.wave) if self.waves_mode else 1.0 + self.play_t / LEVEL
 
     @property
     def mult(self) -> int:
@@ -457,6 +471,20 @@ class NeonArena(GameScene):
             self._tell("go")
             self.hear("ne_wave", 0.7)
             self.feel("go")
+        parts = max(1, math.ceil(dt / STEP))
+        for i in range(parts):
+            if i and self.frozen:
+                break
+            self._play(dt / parts, mx, my, aim_vec, fire, bomb and i == 0)
+        # the grid reacts to the ship and to every gravity well
+        if self.alive:
+            self.grid.well(self.px, self.py, 7.0, 70.0)
+        for e in self.enemies:
+            if e.kind == "h":
+                self.grid.well(e.x, e.y, -34.0, 230.0)
+
+    def _play(self, dt, mx, my, aim_vec, fire, bomb):
+        """One small step of the game."""
         if self.over:
             self._update_world(dt)
             return
@@ -477,7 +505,14 @@ class NeonArena(GameScene):
             self._update_spawner(dt)
         self._update_world(dt)
         if self.alive and self.invuln <= 0:
-            self._player_contacts()
+            by = self._touching()
+            self.covering = by is not None and self.cover > 0.0     # it was there already when the protection ran out:
+            if self.covering:                                       # nobody could have got away
+                self.cover -= dt
+            else:
+                self.cover = 0.0
+                if by is not None:
+                    self._kill_player(by)
         self._update_wave_state(dt)
 
     def _update_world(self, dt):
@@ -490,12 +525,6 @@ class NeonArena(GameScene):
         self._update_delayed(dt)
         if any(e.dead for e in self.enemies):
             self.enemies = [e for e in self.enemies if not e.dead]
-        # the grid reacts to the ship and to every gravity well
-        if self.alive:
-            self.grid.well(self.px, self.py, 7.0, 70.0)
-        for e in self.enemies:
-            if e.kind == "h":
-                self.grid.well(e.x, e.y, -34.0, 230.0)
 
     # ------------------------------------------------------------------ player
     def _update_player(self, dt, mx, my, aim_vec, fire):
@@ -525,12 +554,12 @@ class NeonArena(GameScene):
             diff = (want - self.aim + math.pi) % math.tau - math.pi
             self.aim += diff * min(1.0, dt * 6)
         self.firing = bool(fire) and self.started
-        self.fire_cd -= dt
+        self.fire_cd = max(self.fire_cd - dt, -dt)
         if self.firing and self.fire_cd <= 0:
             self._shoot()
 
     def _shoot(self):
-        self.fire_cd = FIRE_CD
+        self.fire_cd += FIRE_CD
         ca, sa = math.cos(self.aim), math.sin(self.aim)
         for side in (-1, 1):
             a = self.aim + random.uniform(-0.035, 0.035)
@@ -568,6 +597,7 @@ class NeonArena(GameScene):
         self.firing = False
         self.sticks = {"L": None, "R": None}
         if self.lives <= 0:
+            self._last_links()
             title, tip = self.ending()
             self.game_over(title=title, subtitle=tip, delay=self._look_for(1.6),
                            stats=[("Wave", self.wave) if self.waves_mode else ("Level", int(self.level)), *self._stats()])
@@ -603,7 +633,7 @@ class NeonArena(GameScene):
         if not self.kills:
             return "Moving and firing are apart: do both at once."
         if last is not None and last.bombs >= 2 and not self.bombed:
-            return f"You still had {count(last.bombs, 'smart bomb')}. A new ship brings its own."
+            return f"You still had {count(last.bombs, 'smart bomb')}. Every new ship has at least {START_BOMBS}."
         by = [k.by for k in self.losses]
         worst = max(KINDS, key=by.count)
         if by.count(worst) >= 2 and by.count(worst) * 2 > len(by):
@@ -613,8 +643,8 @@ class NeonArena(GameScene):
             return f"You still had {count(last.bombs, 'smart bomb')} when the last ship was lost."
         if self.gems_gone >= 30 and self.gems_gone > self.gems_got:
             return f"{self.gems_gone} of {self.gems_got + self.gems_gone} gems went out before you got there."
-        if not self.waves_mode and (1.0 - self.level % 1.0) * 45.0 <= 12.0:
-            return f"{math.ceil((1.0 - self.level % 1.0) * 45.0)} s short of level {int(self.level) + 1}."
+        if not self.waves_mode and (1.0 - self.level % 1.0) * LEVEL <= 12.0:
+            return f"{math.ceil((1.0 - self.level % 1.0) * LEVEL)} s short of level {int(self.level) + 1}."
         dear = max(self.losses, key=lambda k: k.mult - k.left, default=None)
         if dear is not None and dear.mult - dear.left >= 3:
             return f"A lost ship took your multiplier from x{dear.mult} to x{dear.left}."
@@ -654,8 +684,8 @@ class NeonArena(GameScene):
         self.alive = True
         self.px, self.py = ARENA.centerx, ARENA.centery
         self.pvx = self.pvy = 0.0
-        self.invuln = 2.6
-        self.bombs = START_BOMBS
+        self.invuln, self.cover = SAFE, COVER
+        self.bombs = max(self.bombs, START_BOMBS)
         x, y = self.px, self.py
         # a soft clear so a new ship never appears inside a swarm
         for e in self.enemies:
@@ -669,7 +699,13 @@ class NeonArena(GameScene):
         self.hear("ne_back", 0.8)
         self.feel("back")
 
-    def _player_contacts(self):
+    @property
+    def shield(self) -> float:
+        """How much is left of what keeps the ship safe: 1 to 0. It does not go out while something is still on top of it."""
+        return max(self.invuln / SAFE, 0.2 * self.covering)
+
+    def _touching(self) -> str | None:
+        """What kind of thing touches the ship just now."""
         px, py = self.px, self.py
         rr = PLAYER_R * 0.85
         for e in self.enemies:
@@ -677,13 +713,10 @@ class NeonArena(GameScene):
                 continue
             reach = e.r * (0.7 if e.kind in ("c", "w") else 0.85) + rr
             if (e.x - px) ** 2 + (e.y - py) ** 2 <= reach * reach:
-                self._kill_player(e.kind)
-                return
-            if e.kind == "n":
-                for sx, sy in e.segs:
-                    if (sx - px) ** 2 + (sy - py) ** 2 <= (7 + rr) ** 2:
-                        self._kill_player(e.kind)
-                        return
+                return e.kind
+            if e.kind == "n" and any((sx - px) ** 2 + (sy - py) ** 2 <= (7 + rr) ** 2 for sx, sy in e.segs):
+                return e.kind
+        return None
 
     # ------------------------------------------------------------------ spawning
     def _send(self, delay, kind, count, pattern, gap, dice):
@@ -770,8 +803,11 @@ class NeonArena(GameScene):
             e.b = random.uniform(1.0, 2.4)
 
     def _director(self, dt):
-        lvl = self.level
+        """Sends out one group after the other. Who comes depends on when a group was due and on nothing else, so that a day is
+        the same for everybody who keeps up with it, however fast their computer is and however many smart bombs they set off."""
         self.dir_t -= dt
+        late = -self.dir_t if -self.dir_t <= STEP else 0.0      # (longer than that: the field was full)
+        lvl = 1.0 + (self.play_t - self.rested - late) / LEVEL
         alive = len(self.enemies) + len(self.spawns) + len(self.queue)
         if self.dir_t > 0 or alive >= min(70, 8 + 3 * lvl):
             return
@@ -784,15 +820,17 @@ class NeonArena(GameScene):
             pool.append(("s", 2.0))
         if lvl >= 3.0:
             pool.append(("n", 1.5))
-        if lvl >= 4.0 and holes < 1 + int(lvl) // 6:
+        if lvl >= 4.0:
             pool.append(("h", 1.0))
         kind = dice.choices([k for k, _ in pool], [w for _, w in pool])[0]
+        self.dir_t = max(1.5, 4.4 - 0.4 * (lvl - 1)) * dice.uniform(0.8, 1.2) - late
+        if kind == "h" and holes >= 1 + int(lvl) // 6:
+            kind = "c"                              # (enough of those)
         count = {"c": 3 + int(lvl * 1.3), "w": 3 + int(lvl), "s": 1 + int(lvl) // 3, "n": 1 + int(lvl) // 6,
                  "h": 1}[kind]
         pattern = dice.choice(("edge", "corners", "ring", "rand")) if kind in ("c", "w") else dice.choice(("edge", "rand"))
         gap = 0.3 if kind in ("c", "w") else 1.0
         self._send(0.0, kind, count, pattern, gap, dice)
-        self.dir_t = max(1.5, 4.4 - 0.4 * (lvl - 1)) * dice.uniform(0.8, 1.2)
 
     # ------------------------------------------------------------------ enemies
     def _build_buckets(self):
@@ -998,7 +1036,8 @@ class NeonArena(GameScene):
         if e.dead:
             return
         e.dead = True
-        self.kills += 1 if score else 0
+        score = score and not self.over             # (shots go on after the last ship, but nobody counts any more)
+        self.kills += int(score)
         if score:
             self.unlock("first_blast")
         col = art.COLORS[e.kind]
@@ -1050,6 +1089,11 @@ class NeonArena(GameScene):
                 if not o.dead and o is not e and o.kind != "h" and math.hypot(o.x - e.x, o.y - e.y) < 170:
                     self._kill_enemy(o)
 
+    def _last_links(self):
+        """The run is over: what is still on its way to go off counts now, and nothing does after that."""
+        self.score += LINK * self.mult * len(self.delayed)
+        self._beat()
+
     def _update_delayed(self, dt):
         if not self.delayed:
             return
@@ -1060,7 +1104,7 @@ class NeonArena(GameScene):
                 self._tell("link", x=d[1], y=d[2])
                 self.particles.emit(d[1], d[2], 8, d[3], speed=(50, 220), life=(0.2, 0.5), size=(1.5, 2.8), kind="spark",
                                     drag=3)
-                self._add_score(25 * self.mult, d[1], d[2], d[3], quiet=True)
+                self._add_score(LINK * self.mult, d[1], d[2], d[3], quiet=True)
                 self.hear("ne_link", 0.6, 1.0 + 0.06 * min(14, self._in_a_row("link", 0.2)), d[1], cooldown=0.03)
                 self.grid.bump(d[1], d[2], 8)
             else:
@@ -1069,26 +1113,42 @@ class NeonArena(GameScene):
 
     # ------------------------------------------------------------------ score, geoms
     def _add_score(self, pts, x, y, col=theme.WHITE, quiet=False):
+        if self.over:
+            return
         self.score += pts
         shown = not quiet and (pts >= 200 or random.random() < 0.45)
         # (the engine window's HUD adds together what belongs together, and shows it all)
         if not self._tell("points", points=pts, x=x, y=y, colour=col) and shown:
             self.floaters.add(x, y - 12, f"+{pts:,}", col, 14 if pts < 500 else 20, 0.7, 36)
-        if self.score >= self.next_bomb_score:
-            self.next_bomb_score += BOMB_EVERY
+        self._gifts()
+        self._beat()
+
+    @property
+    def toward(self) -> float:
+        """How far it is to the next ship, counted in smart bombs: 0 to 3."""
+        first = self.gifts // 3 * 3
+        return clamp(3.0 * (self.score - gift_at(first)) / (gift_at(first + 3) - gift_at(first)), 0.0, 3.0)
+
+    @property
+    def next_ship(self) -> int:
+        """The score that brings the next ship."""
+        return gift_at(self.gifts // 3 * 3 + 3)
+
+    def _gifts(self) -> None:
+        """The smart bombs and ships this score brings."""
+        while self.score >= gift_at(self.gifts + 1):
+            self.gifts += 1
             self.bombs = min(5, self.bombs + 1)
             if not self._tell("bonus", what="bomb"):
                 self.floaters.add(WIDTH / 2, 130, "Bonus bomb", theme.AMBER, 20, 1.5, 24)
             self.hear("ne_gift", 0.7)
             self.feel("gift")
-        if self.score >= self.next_life_score:
-            self.next_life_score += LIFE_EVERY
-            self.lives = min(6, self.lives + 1)
-            if not self._tell("bonus", what="ship"):
-                self.floaters.add(WIDTH / 2, 160, "Extra ship", theme.LIME, 22, 1.6, 24)
-            self.hear("ne_gift", 0.8, 1.2)
-            self.feel("gift")
-        self._beat()
+            if self.gifts % 3 == 0:
+                self.lives = min(6, self.lives + 1)
+                if not self._tell("bonus", what="ship"):
+                    self.floaters.add(WIDTH / 2, 160, f"Extra ship, next at {self.next_ship:,}", theme.LIME, 22, 1.6, 24)
+                self.hear("ne_gift", 0.8, 1.2)
+                self.feel("gift")
 
     def _update_geoms(self, dt):
         keep = []
@@ -1138,6 +1198,8 @@ class NeonArena(GameScene):
         self.bombs -= 1
         self.bombed.append(self.play_t)
         self.bomb_t = 0.0
+        self.rested += max(0.0, BREATH - max(0.0, self.dir_t))
+        self.dir_t = max(self.dir_t, BREATH)
         self._tell("bomb")
         self.invuln = max(self.invuln, 0.8)
         self.hear("ne_bomb", 1.0, at=self.px)
@@ -1188,6 +1250,7 @@ class NeonArena(GameScene):
                 self.wave_t = 2.6
                 bonus = 250 * self.wave
                 self.score += bonus
+                self._gifts()
                 self._beat()
                 if not self._tell("clear", wave=self.wave, bonus=bonus):
                     self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, f"Wave clear  +{bonus}", theme.LIME, 24, 2.0, 20)
@@ -1196,6 +1259,7 @@ class NeonArena(GameScene):
                 if self.wave >= 10:
                     self.unlock("wave_ten")
                 if self.wave >= len(WAVES):
+                    self._last_links()
                     title, tip = self.ending()
                     self.game_over(won=True, title=title, subtitle=tip, delay=self._look_for(1.4), stats=[("Waves", self.wave), *self._stats()])
         elif self.wave_state == "break":
@@ -1225,9 +1289,9 @@ class NeonArena(GameScene):
         for b in self.bullets:
             art.draw_bullet(surf, b, ox, oy)
         if self.alive:
-            blink = self.invuln > 0 and int(t * 14) % 2 == 0
+            blink = self.shield > 0 and int(t * 14) % 2 == 0
             art.draw_player(surf, self.px, self.py, self.aim, ox, oy, blink, self.moving, t)
-            if self.invuln > 0.9:
+            if self.invuln > 0.9 or self.covering:
                 pygame.draw.circle(surf, theme.mix(art.BG, theme.CYAN, 0.5), (self.px + ox, self.py + oy), 22, 1)
         if self.bomb_t >= 0:
             self._draw_bomb(surf, ox, oy)

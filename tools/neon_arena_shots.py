@@ -131,7 +131,7 @@ class Stager:
             time.sleep(0.005)
         g.started = started
         g.score, g.geom_count, g.best_mult = score, gems, 1 + gems // 10
-        g.next_bomb_score, g.next_life_score = (rules.BOMB_EVERY * (score // rules.BOMB_EVERY + 1), rules.LIFE_EVERY * (score // rules.LIFE_EVERY + 1))
+        g.gifts = next(n for n in range(99) if rules.gift_at(n + 1) > score)
         if g.waves_mode:
             g._start_wave(int(level))
             g.play_t = 34.0 * level
@@ -375,8 +375,8 @@ class Stager:
         self.shown()
 
     def gift(self) -> None:
-        """25,000 points more: a smart bomb is on its way to where they are counted."""
-        self.begin(10.3, score=249900, gems=132, seed=3, ship=(560, 430), aim=0.4, foes=self.CROWD)
+        """Enough points for a smart bomb: it is on its way to where they are counted."""
+        self.begin(10.3, score=324900, gems=132, seed=3, ship=(560, 430), aim=0.4, foes=self.CROWD)
         g = self.g
         g.bombs = 2
         self.run(0.3, 0.4)

@@ -532,6 +532,15 @@ Progress is recorded below as each phase lands.
   - The launcher cover is the game's own picture (`python tools/neon_arena_shots.py --cover`).
 
   Tests: `tests/test_neon_arena_interface.py`, `tests/test_neon_arena_3d.py`. Screenshots of the moments: `python tools/neon_arena_shots.py --interface`.
+- **Neon Arena, phase 5 (Playtest)** ([remakes/neon-arena.md](remakes/neon-arena.md#phase-5-playtest)):
+  - **Measured:** `tools/neon_arena_playtest.py` (report in `remakes/neon-arena-playtest.md`) lets made-up players fly in the game itself: how far they get in Survival and Waves, what takes their ships, what smart bombs are worth, how a new ship fares, aiming with keys, slow and fast computers, and how far daily challenges differ.
+  - **Changes in both windows:** every extra ship takes twice the points of the last (`gift_at`), so that a run has an end; saved smart bombs are kept; a bomb brings three seconds in which nobody else is sent out in Survival; a new ship's protection lasts while something is on top of it; the same rate of fire on every computer; and a daily challenge that sends the same groups to everybody.
+  - **For games with fast shots:** `NeonArena.update` works long frames out in parts of 1/50 s, and carries what is left of a wait over to the next (`fire_cd`, `dir_t`). Setting a timer back to its full length instead makes everything a little slower, and by how much depends on the computer. What is drawn once a picture, like the net's dents, has to stay outside the parts.
+  - **For a day that is the same for everybody:** draw from a seeded source only what does not depend on the player. Here a group is chosen by when it was due, not by when it could come.
+
+  Tests: `tests/test_neon_arena_playtest.py`. After changing a number in `game.py` or `waves.py`, run the tool again.
+
+  **Neon Arena is the tenth game fully remade on the engine, and the first of the flat ones.** Its 60 fps target still has to be confirmed on real GPUs.
 
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.

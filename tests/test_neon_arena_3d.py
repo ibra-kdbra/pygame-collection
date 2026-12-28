@@ -63,8 +63,8 @@ def test_the_classic_window_still_draws_itself(app, monkeypatch, mode):
     g.started = True
     app.step(900)
     assert g.kills > 3 and g.particles.limit > 0
-    g._add_score(ng.LIFE_EVERY, 640, 390)
-    assert {"Extra ship", "Bonus bomb"} <= {f[2] for f in g.floaters.items}, "it shows its own notes"
+    g._add_score(ng.gift_at(3), 640, 390)
+    assert {"Extra ship, next at 225,000", "Bonus bomb"} <= {f[2] for f in g.floaters.items}, "it shows its own notes"
     g.draw(pygame.Surface((ng.WIDTH, ng.HEIGHT)))
 
 
@@ -530,7 +530,7 @@ def test_moments_of_the_game_reach_the_scene(engine):
     engine.step(3)
     g._kill_enemy(e["n"])
     g._bomb()
-    g.score = ng.LIFE_EVERY - 10
+    g.gifts, g.score = 2, ng.gift_at(3) - 10
     engine.step(80)
     g.px, g.py = g.geoms[0][0], g.geoms[0][1]
     g.geom_count = 9

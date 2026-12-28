@@ -90,11 +90,11 @@ stars, and the panel at the end shows where you left the shortest way. The 24 le
 order that was measured. Try it with `arcadium --game block_roll`. How it was made:
 [docs/remakes/tumble-block.md](docs/remakes/tumble-block.md).
 
-**Neon Arena** is next, and the first of the flat games to become 3D: enemies made of real neon
-tubes, over a net of glowing wire in a yard full of old signs. Every wave you clear lights
+**Neon Arena** is the tenth, and the first of the flat games to become 3D: enemies made of real
+neon tubes, over a net of glowing wire in a yard full of old signs. Every wave you clear lights
 another letter, and every fifth one leads on to another part of the yard. When a run is over, a
-panel shows how your multiplier climbed and what each lost ship cost. It is still being worked
-on, and already playable with `arcadium --game neon_arena`:
+panel shows how your multiplier climbed and what each lost ship cost. How hard it gets was
+measured with made-up players. Try it with `arcadium --game neon_arena`. How it was made:
 [docs/remakes/neon-arena.md](docs/remakes/neon-arena.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with
