@@ -19,7 +19,7 @@ Games marked with a legacy title replace an older prototype that used to live in
 | **Key Rush** | Tap the tiles, play the tune. | Classic, Zen, Rush | D F J K  /  1 2 3 4: Hit a lane; Arrow keys: Left, down, up, right; Click / tap a lane: Hit that lane | Piano Tiles |
 | **Tile Rush** | Hop, grab, never look back. | — | Arrows / WASD: Hop one tile; Click / Tap a tile: Hop there (finds a safe path) | HyperTile Dash |
 | **Astro Drift** | Glide, turn and shoot rocks that split apart. | Classic, Zen | Arrows / WASD: Turn and thrust; Space / J: Fire; K / Shift: Hyperspace (risky: it can fail); Mouse / touch: Aim at pointer, hold to thrust and fire | new |
-| **Neon Arena** | Twin-stick shooter on a grid that bends. | Survival, Waves | WASD / left stick: Move; Mouse or arrow keys: Aim and fire; Space / right click: Smart bomb; Touch: two thumbs: Left stick moves, right stick aims | new |
+| **Neon Arena** | Twin-stick shooter on a grid that bends. | Survival, Waves | WASD / left stick: Move; Mouse or arrow keys: Aim and fire; Space / right click / A: Smart bomb; Touch: two thumbs: Left stick moves, right stick aims | new |
 | **Flutter** | Flap through the lit gates. | Normal, Hard | Space / Up / Click / Tap: Flap | Flappy Bird |
 | **Dune Runner** | Sprint a fox across the endless dunes. | — | Space / Up / W: Jump (hold to go higher and farther); Down / S: Duck, or drop fast in the air; Tap / hold below: Jump / duck (mouse, touch); Type a code: IMMORTAL · NIGHTFALL · AUTOPILOT · TURBO | Dino |
 

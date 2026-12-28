@@ -525,6 +525,13 @@ Progress is recorded below as each phase lands.
   - **The yards are alive** (`life3d.py`): whoever is heard is also seen, in the strip behind the net.
 
   Tests: `tests/test_neon_arena_feel.py`, `tests/test_neon_arena_3d.py`. Screenshots of the moments: `python tools/neon_arena_shots.py --feel`.
+- **Neon Arena, phase 4 (Interface)** ([remakes/neon-arena.md](remakes/neon-arena.md#phase-4-interface)):
+  - `hud3d.py` is the finished HUD: two neon signs in the far corners with the multiplier in ten tubes, the way to the next smart bomb and ship, the level or wave, and what is left; new kinds of enemies introduced where they are; hints; and one panel at the end with how the multiplier climbed.
+  - `hud3d.frame(size)` works out where the field and the old sign are in a window, so everything is placed round them. Words on the field go through `Hud._room`, which fades them as long as your ship or an enemy is under them.
+  - The game remembers what the panel tells: `NeonArena.climb`, `losses`, `bombed`, `downed` and the gems. `NeonArena.ending` is the title and the tip, the same in both windows.
+  - The launcher cover is the game's own picture (`python tools/neon_arena_shots.py --cover`).
+
+  Tests: `tests/test_neon_arena_interface.py`, `tests/test_neon_arena_3d.py`. Screenshots of the moments: `python tools/neon_arena_shots.py --interface`.
 
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.

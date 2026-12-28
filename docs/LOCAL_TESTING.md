@@ -637,6 +637,21 @@ the monitor's refresh rate. Report any game that does not.
   - **The four airs:** which one sounds best, and which one worst? Did you hear a loop start again?
   - **Rumble:** with a gamepad, a splitter, a gravity well, a smart bomb and a lost ship should each feel different. Does the soft pull near a well help or annoy?
   - **Reduced motion:** nothing should flicker or rock, nobody should come by, and every sound should still be there.
+- **D49** `python tools/neon_arena_shots.py --interface`: stages twelve moments of the interface and saves a sheet (`interface.png`). Attach it. Then play a few runs of Survival and one of Waves, and say:
+  - **The first game:** did you know what to do without reading How to play? Try it with a gamepad and with touch too: what to press should be named for what is in your hand.
+  - **The multiplier:** did you ever look at it in a fight, and did it make you go for gems? After a lost ship, did you notice what it cost?
+  - **The three bars under the score:** is it clear, without being told, that they lead to a smart bomb and a ship? Did you see the new one fly over?
+  - **Words on the field:** did "2 ships left", a new wave or a new best ever hide something you needed to see?
+  - **A new kind of enemy:** did the small sign beside it help, or get in the way?
+  - **Hints:** did one come at the right moment? None should come in more than two games.
+  - **When a run is over:** is the tip fair? Do you understand the line of the multiplier and the marks under it? Is there too much on the panel?
+  - **Going on:** keep firing while you lose the last ship. Did you ever go on by accident, or have to wait? Does R start the next run at once?
+  - **Gamepad:** try LB and RB for a smart bomb. Did you ever set one off without meaning to?
+  - **Touch screen, if you have one:** are the smart bomb and the pause button easy to hit, and never by accident?
+  - **Windows:** tile the window to half the screen, then make it as wide as you can. Nothing should overlap.
+  - **Reduced motion:** with it on, nothing in the HUD should fly, fall or bounce.
+  - **The sound of a new best:** does it fit the music?
+  - **Launcher:** find Neon Arena and look at its card and the backdrop.
 
 ### 4.6 Automated tests (U)
 

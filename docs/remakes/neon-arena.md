@@ -1,8 +1,8 @@
 # Neon Arena remake
 
-**Phases 1 (Direction) and [2 (Rebuild)](#phase-2-rebuild) are approved, and
-[phase 3 (Feel)](#phase-3-feel) is ready for review.** This is the tenth remake on the Arcadium
-engine and the first of a game that was flat until now. The nine 3D games came before it:
+**Phases 1 (Direction), [2 (Rebuild)](#phase-2-rebuild) and [3 (Feel)](#phase-3-feel) are
+approved, and [phase 4 (Interface)](#phase-4-interface) is ready for review.** This is the tenth
+remake on the Arcadium engine and the first of a game that was flat until now. The nine 3D games came before it:
 [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
 [Lantern Maze](lantern-maze.md), [Marble Garden](marble-garden.md),
@@ -114,7 +114,7 @@ The target frame shows a first HUD in the launcher's style:
 - **top right:** the yard, the level or wave, smart bombs and ships;
 - **on the field:** points, small and stacked beside each other.
 
-This is a sketch. The final interface comes in phase 4.
+This was a sketch. The final interface is in [phase 4](#phase-4-interface).
 
 ## Found in today's game
 
@@ -299,8 +299,7 @@ New tests, in `tests/test_neon_arena_3d.py`:
 ### Left for later phases
 
 - **Feel:** done since, see [below](#phase-3-feel).
-- **Interface:** the final design and motion of the HUD, the start and end panels, and the
-  launcher cover.
+- **Interface:** done since, see [below](#phase-4-interface).
 - **Playtest:** how hard the waves and Survival are, and whether two fresh bombs after every
   lost ship are fair.
 
@@ -420,3 +419,139 @@ a chance of their own.
 LOCAL_TESTING.md lists what to check. `python tools/neon_arena_shots.py --feel` stages the
 moments above and saves the sheet at the top of this section. The tests are in
 `tests/test_neon_arena_feel.py`.
+
+## Phase 4: Interface
+
+![Twelve moments: the first game with its three drawings, a later game with a gamepad, a touch screen, the multiplier going up, a new smart bomb on its way to the others, a snake that is new, a hint in a tight spot, a lost ship and what it cost, the last ship near a new best, a new best, and the end of two runs](media/neon-arena-interface.jpg)
+
+The signs are the yard's own kind: dark glass with a neon tube bent round its edge, in the colour
+of the field's frame (`games/neon_arena/hud3d.py`). They hang in the two far corners, and the
+field stays free.
+
+### While you play
+
+- **On the left:** the multiplier, large, in a ring of ten tubes. Each gem lights one, and when
+  all ten burn, the number goes up. Beside it are the score, how far it is to your best, and three
+  short bars: two to a smart bomb, and the third to a bomb and a ship.
+- **On the right:** the level or wave in a ring that fills up, the name of the yard, the time or how
+  many enemies are left, and your ships and smart bombs. A new one flies over from the bar that
+  brought it. With no ship in reserve it says Last ship.
+- **On the field:** only points, small and added together. A lost ship, a new wave, a new yard and
+  a new best are written under the old sign for about two seconds. As soon as your ship or an
+  enemy is under the words, they fade to a fifth.
+- **When a ship is lost,** the old multiplier falls off its ring, and the words say what it cost:
+  Multiplier ×22 to ×11.
+- **A new best** is marked the moment you pass your old one, with a sound of its own and a push on
+  the gamepad. From a tenth below it, the sign counts what is missing.
+
+### Before the first move
+
+- **Three small moving drawings** show all there is to know: you fly one way and fire another, ten
+  gems raise what every hit is worth, and a smart bomb clears the field round you. They are there
+  for the first three games of each mode.
+- **After that,** one line says what there is to beat.
+- **What to press** is named for the device in use, and so are the three controls.
+
+### Who is new, and hints
+
+The first time a kind of enemy comes, a small sign on a line goes with it for three seconds:
+
+| Kind | What it says |
+|---|---|
+| Diamond | Comes straight for you |
+| Pinwheel | Drifts about, and never follows you |
+| Splitter | Three hits, and three small ones come out |
+| Snake | Only the head can be hurt |
+| Gravity well | 14 hits. It pulls in all that comes near |
+
+Four things are said when they matter:
+
+- five enemies are close and you have never used a smart bomb: which button it is;
+- your shots keep bouncing off a snake: aim for its head;
+- most gems go out before you get there: ten of them raise the multiplier;
+- you have not moved for five seconds: keep moving.
+
+Each of these signs and hints comes in two games at most, and then never again.
+
+### When a run is over
+
+One panel tells how it went:
+
+- **The four old signs,** with the letters this run lit.
+- **How the multiplier climbed,** second by second, with a mark for every smart bomb and every lost
+  ship. The one that cost most is named.
+- **The gems** you picked up, out of all there were.
+- **What you shot down,** by kind.
+- **A title and a tip:**
+
+| How it went | Title | Tip |
+|---|---|---|
+| Higher than ever | Brighter than ever | 12,400 above your best so far. |
+| As high as your best | Level with your best | One more diamond would have beaten it. |
+| Up to a tenth below it | So close | 9,451 more to reach your best. |
+| All 20 waves | Arena cleared | All 20 waves, with 2 ships lost. |
+| Any other run | Lights out at The Motel, The Diner, The Lanes or Lucky | The first of the tips below that fits |
+
+1. Moving and firing are apart: do both at once. (Nothing was shot down.)
+2. You still had 2 smart bombs. A new ship brings its own. (None was ever used.)
+3. Snakes took 2 of your 3 ships. Only the head can be hurt.
+4. You still had 3 smart bombs when the last ship was lost.
+5. 90 of 100 gems went out before you got there.
+6. 8 s short of level 3.
+7. A lost ship took your multiplier from x22 to x11.
+8. Ten gems raise the multiplier, and it counts for every hit.
+
+- **The daily challenge** measures you by today's best instead.
+- **Going on:** any key, click, tap or button goes on after 1.6 seconds, and it goes on by itself
+  after nine. R (View on a gamepad) starts again at once, without the results.
+
+### Every window
+
+Nothing overlaps from 3:4 to 32:9. In a narrow window the signs get smaller and the end panel is
+as tall as a page. On a touch screen the start panel stays clear of both thumbs.
+
+### What changed in the game logic
+
+No rule or number changed. The same made-up hand played three games of Survival and two of Waves
+on the version approved last time and on this one, and both came out the same, shot for shot.
+
+One old mistake is fixed: once in a while, an enemy that came while a smart bomb was still going off
+could not be hurt by it. Now the bomb takes everybody it reaches.
+
+In both windows:
+
+- **The results** have the titles and tips above.
+- **A new best** is marked as it happens.
+- **LB and RB** set off a smart bomb as well as A, so both thumbs can stay on the sticks.
+
+Only in the engine window: the look at how the run went, the ways to skip it, and a pause button on
+touch screens. The classic window keeps its pace and its own look.
+
+### Launcher
+
+The launcher's card, backdrop and preview show cover art the engine rendered from the game: The
+Motel with its whole sign burning, and a gravity well that pulls the net down
+(`arcadium/assets/covers/neon_arena.jpg`, credited in `assets/CREDITS.md`). Without the file, the
+old drawing comes back.
+
+### Reduced motion
+
+Nothing flies, falls, rolls or swells: numbers change, new ships and bombs are simply there, and
+the drawings stand still at their most telling moment.
+
+### Performance
+
+- **While you play,** drawing the interface takes 1.0 ms of a frame with 70 enemies on the
+  development machine, where it was 0.5 before. A frame has 16.7 ms at 60 fps.
+- **The 3D scene** costs what it did, with the same number of draws.
+
+New tests are in `tests/test_neon_arena_interface.py`.
+
+### Not verified here
+
+- **Touch and gamepad:** tested with made-up touches and button presses, not with real ones.
+- **The new sound** for a best has been measured, but nobody has listened to it yet.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/neon_arena_shots.py --interface` makes the
+pictures above.
