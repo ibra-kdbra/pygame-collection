@@ -553,6 +553,14 @@ Progress is recorded below as each phase lands.
     - The first two are 0 unless a game sets them, and they only touch materials with `ground_light`.
 
   Tests: `tests/test_ember_depths_art.py`, `tests/test_engine_3d.py`.
+- **Ember Depths, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/ember-depths.md](remakes/ember-depths.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic.
+  - `games/depths/view3d.py` is the scene: the floor, everybody on it, the lantern, and the pointer's place on the tiles. `effects3d.py` holds the chips, sparks, smoke, rings and bolts, `hud3d.py` a first HUD with the pack and the map.
+  - The next floor is made on a background thread from `World.peek`, which looks at a floor without touching the run's own dice, and sent to the GPU a few milliseconds at a time.
+  - The game tells the scene of moments (`LanternDepths._tell`).
+  - The choice of stones and the picture of the light are kept from frame to frame, and only worked out again when something has changed (`halls3d.Halls.draw`, `halls3d.Sight`).
+  - New in the engine: `ahead.Ahead.has` says whether something has been asked for.
+
+  Tests: `tests/test_ember_depths_3d.py`. Screenshots of the realms and moments: `python tools/ember_depths_shots.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

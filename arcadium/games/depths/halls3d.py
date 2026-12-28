@@ -29,6 +29,7 @@ F32 = np.float32
 SIDES = ((0, 1), (1, 0), (0, -1), (-1, 0))          # south, east, north, west: (x, y) of the game, and the way a wall there faces
 NEAR = 0.17                    # how far behind its face a wall stops the light
 SINK = HIGH - LOW              # how far down a wall goes that would hide a floor
+SLACK = 1.5                    # tiles more than asked for are made ready to draw, so that it holds for a few steps
 
 # ---------------------------------------------------------------------------- pieces and surfaces
 PIECES = {                                                       # name -> (how many different ones, maker)
@@ -44,7 +45,9 @@ PIECES = {                                                       # name -> (how 
 
 
 class Kit:
-    """Pieces and surfaces, made when first asked for and kept. Without a context the pieces are plain data."""
+    """Pieces and surfaces, made when first asked for and kept. Without a context the pieces are plain data.
+
+    Two threads may ask at once, as the next floor is built while this one is played: whoever is done first has made it."""
 
     def __init__(self, ctx=None):
         self.ctx = ctx
@@ -61,40 +64,40 @@ class Kit:
         count, make = PIECES[name]
         key = (name, pick % count)
         if key not in self._pieces:
-            self._pieces[key] = self._up(make(zlib.crc32(name.encode()) % 997 + 31 * key[1]))
+            return self._pieces.setdefault(key, self._up(make(zlib.crc32(name.encode()) % 997 + 31 * key[1])))
         return self._pieces[key]
 
     def prop(self, name: str, pick: int = 0) -> list:
         count, make = props3d.ALL[name]
         key = (name, pick % count)
         if key not in self._props:
-            self._props[key] = [(s, self._up(d)) for s, d in make(zlib.crc32(name.encode()) % 997 + 31 * key[1])]
+            return self._props.setdefault(key, [(s, self._up(d)) for s, d in make(zlib.crc32(name.encode()) % 997 + 31 * key[1])])
         return self._props[key]
 
     def thing(self, name, make) -> list:
         """Any other model of (surface, mesh) pairs, kept under a name."""
         if name not in self._props:
-            self._props[name] = [(s, self._up(d)) for s, d in make()]
+            return self._props.setdefault(name, [(s, self._up(d)) for s, d in make()])
         return self._props[name]
 
     def picture(self, name: str) -> list:
         """A surface's pictures: colour, normals and (for some) roughness."""
         if name not in self._pictures:
             made = {"stone": st.sandstone, "clay": st.brick, "basalt": st.basalt, "rock": st.rock, "moss": st.moss, "wood": st.wood, "cloth": st.cloth}[name]()
-            self._pictures[name] = [None if self.ctx is None else textures.Later(self.ctx, img, repeat=True, bleed=False, srgb=i == 0, name=f"{name}{i}") for i, img in enumerate(made)]
+            return self._pictures.setdefault(name, [None if self.ctx is None else textures.Later(self.ctx, img, repeat=True, bleed=False, srgb=i == 0, name=f"{name}{i}") for i, img in enumerate(made)])
         return self._pictures[name]
 
     def _single(self, name: str, make, repeat: bool, srgb: bool):
         key = "one " + name
         if key not in self._pictures:
-            self._pictures[key] = [None if self.ctx is None else textures.Later(self.ctx, make(), repeat=repeat, bleed=False, srgb=srgb, name=name)]
+            return self._pictures.setdefault(key, [None if self.ctx is None else textures.Later(self.ctx, make(), repeat=repeat, bleed=False, srgb=srgb, name=name)])[0]
         return self._pictures[key][0]
 
     def surface(self, name: str, realm: Realm | None = None) -> Material:
         colour = realm.colours.get(name) if realm is not None else None
         key = (name, colour)
         if key not in self._surfaces:
-            self._surfaces[key] = self._make(name, colour)
+            return self._surfaces.setdefault(key, self._make(name, colour))
         return self._surfaces[key]
 
     def _make(self, name: str, colour) -> Material:
@@ -110,6 +113,8 @@ class Kit:
             if kw.pop("molten", False):
                 kw |= {"emissive_tex": self._single("embers", st.embers, True, True)}
             return of(kw.pop("picture"), kw.pop("base_color"), kw.pop("roughness"), **{k: v for k, v in kw.items() if k != "ground_light"}) if "picture" in kw else Material(name, **kw)
+        if name == "felt":                                           # someone you do not see, but know to be there
+            return Material(name, base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), emissive_strength=0.10, rim=(255, 255, 255), rim_strength=0.9, rim_power=1.6, alpha_mode="add", casts_shadow=False)
         if name == "water":
             return Material(name, base_color=(16, 58, 62), metallic=0.0, roughness=0.10, alpha=0.66, alpha_mode="blend", normal_tex=self._single("ripples", st.ripples, True, False), normal_scale=1.0,
                             planar_reflection=0.9, casts_shadow=False, ground_light=0.6)
@@ -169,6 +174,9 @@ class Sight:
         self.veil = 1.0                               # and what is not known yet is not to be seen by any light
         self.glows: list = []                         # (tile x, tile y, light, reach in tiles): what glows by itself
         self.image = np.zeros((2 * H + 1, 2 * W + 1, 4), np.float16)
+        self._visible, self._radius, self._known = None, 0.0, None      # what it was last told, so that nothing is worked out twice
+        self._want = self._lit = None
+        self._there, self._stale, self._as = False, True, None
         self.texture = None
         if ctx is not None:
             self.texture = ctx.texture((2 * W + 1, 2 * H + 1), 4, dtype="f2")
@@ -183,17 +191,31 @@ class Sight:
 
     def follow(self, world, radius: float, dt: float | None = None) -> None:
         """Ease towards what the game says is seen now, and how far the lantern reaches. Without ``dt``: be there at once."""
-        want = np.frombuffer(bytes(world.explored), np.uint8).reshape(H, W).astype(F32)
-        lit = np.zeros((H, W), F32)
-        if world.visible:
-            keys = np.array(list(world.visible), np.int32)
-            far = np.fromiter(world.visible.values(), F32, len(keys))
-            lit[keys[:, 1], keys[:, 0]] = np.clip(1.12 - far / max(radius, 1.0), 0.10, 1.0)
-        if dt is None:
-            self.seen, self.lit = want, lit
-        else:
-            self.seen += np.clip(want - self.seen, -1, dt * 5.0)
-            self.lit += (lit - self.lit) * min(1.0, dt * 9.0)
+        radius, known = round(radius, 2), bytes(world.explored)
+        if world.visible is not self._visible or radius != self._radius or known != self._known:
+            self._visible, self._radius, self._known, self._there = world.visible, radius, known, False
+            self._want = np.frombuffer(known, np.uint8).reshape(H, W).astype(F32)
+            self._lit = np.zeros((H, W), F32)
+            if world.visible:
+                keys = np.array(list(world.visible), np.int32)
+                far = np.fromiter(world.visible.values(), F32, len(keys))
+                self._lit[keys[:, 1], keys[:, 0]] = np.clip(1.12 - far / max(radius, 1.0), 0.10, 1.0)
+        elif self._there and dt is not None:
+            return
+        self._stale = True
+        if dt is not None:
+            to, warm = self._want - self.seen, self._lit - self.lit
+            self._there = float(np.abs(to).max()) < 1e-3 and float(np.abs(warm).max()) < 4e-3
+            if not self._there:
+                self.seen += np.clip(to, -1, dt * 5.0)
+                self.lit += warm * min(1.0, dt * 9.0)
+                return
+        self.seen, self.lit, self._there = self._want.copy(), self._lit.copy(), True
+
+    def forget(self) -> None:
+        """Another floor: it is dark, and nothing on it is known."""
+        self.seen, self.lit = np.zeros((H, W), F32), np.zeros((H, W), F32)
+        self._visible, self._stale = None, True
 
     @staticmethod
     def _spread(a, how) -> np.ndarray:
@@ -207,20 +229,28 @@ class Sight:
         return out
 
     def paint(self, realm: Realm, warm=(1.0, 0.80, 0.58), memory: float = 1.1, now: float = 1.0) -> np.ndarray:
-        """Draw it. ``memory`` and ``now`` are how bright a remembered tile is and one right by the lantern."""
+        """Draw it, unless it would come out just as it is. ``memory`` and ``now`` are how bright a remembered tile is and one right
+        by the lantern. Returns the light of every dot."""
+        glows = [(x, y, tuple(float(v) for v in light), far) for x, y, light, far in self.glows]
+        ask = (realm.key, tuple(warm), memory, now, glows)
+        if not self._stale and ask == self._as:
+            return self._light
+        self._stale, self._as = False, ask
         known = self._spread(self.seen, np.minimum)
         lit = self._spread(self.lit, lambda a, b: (a + b) * 0.5) * known
-        rgb = known[..., None] * np.array(realm.memory, F32) * memory * (1 - 0.7 * np.clip(lit * 1.6, 0, 1))[..., None]
-        rgb = rgb + lit[..., None] * np.array(warm, F32) * now
-        if self.glows:
-            gy, gx = np.mgrid[0:2 * H + 1, 0:2 * W + 1].astype(F32) / 2 - 0.5
-            for x, y, light, far in self.glows:
-                d2 = ((gx - x) ** 2 + (gy - y) ** 2) / (far * far)
-                rgb = rgb + (np.clip(1 - d2, 0, 1) ** 2 * known)[..., None] * np.asarray(light, F32)
+        rgb = (known * (1 - 0.7 * np.clip(lit * 1.6, 0, 1)))[..., None] * np.array(realm.memory, F32) * memory
+        rgb += lit[..., None] * (np.array(warm, F32) * now)
+        for x, y, light, far in glows:                               # each only where it reaches
+            c0, c1 = max(0, math.floor(2 * (x - far) + 1)), min(2 * W + 1, math.ceil(2 * (x + far) + 2))
+            r0, r1 = max(0, math.floor(2 * (y - far) + 1)), min(2 * H + 1, math.ceil(2 * (y + far) + 2))
+            gx, gy = np.arange(c0, c1, dtype=F32) / 2 - 0.5 - x, np.arange(r0, r1, dtype=F32) / 2 - 0.5 - y
+            k = np.clip(1 - (gx[None] ** 2 + gy[:, None] ** 2) / (far * far), 0, 1) ** 2 * known[r0:r1, c0:c1]
+            rgb[r0:r1, c0:c1] += k[..., None] * np.array(light, F32)
         self.image[..., :3] = rgb
         self.image[..., 3] = known * known * (3 - 2 * known)
         if self.texture is not None:
             self.texture.write(self.image.tobytes())
+        self._light = rgb
         return rgb
 
     def release(self) -> None:
@@ -242,6 +272,9 @@ class Halls:
         self.wall = np.frombuffer(bytes(floor.tiles), np.uint8).reshape(H, W) == WALL
         self.rng = np.random.default_rng(zlib.crc32(bytes(floor.tiles) + bytes(floor.variant)))
         self.drop = np.zeros(H * W + 1, F32)                       # how far each wall has gone down, 0 to 1
+        self._known, self._want = None, np.zeros(H * W, F32)
+        self._still = True                                         # whether every wall is where it should be
+        self._choice = None                                        # what is drawn, for as long as that stays the same
         self.taken = {(int(x), int(y)) for x, y in taken} | {tuple(floor.start), tuple(floor.exit)}
         self.lone: set = set()                                     # walls that stand alone in a room: columns
         self.stairs: list = []                                     # (kind, x, y): down, out, landing or back
@@ -377,47 +410,70 @@ class Halls:
     # ---------------------------------------------------------------- keeping up with the game
     def follow(self, explored, dt: float | None = None) -> None:
         """A wall goes down as soon as you know of a floor behind it. Without ``dt``: it is down at once."""
-        known = np.frombuffer(bytes(explored), np.uint8).reshape(H, W) > 0
-        want = np.zeros((H, W), bool)
-        want[1:] = self.wall[1:] & ~self.wall[:-1] & known[:-1]
-        want = want.reshape(-1)
+        explored = bytes(explored)
+        if explored != self._known:
+            self._known, self._still, self._choice = explored, False, None
+            known = np.frombuffer(explored, np.uint8).reshape(H, W) > 0
+            want = np.zeros((H, W), F32)
+            want[1:] = self.wall[1:] & ~self.wall[:-1] & known[:-1]
+            self._want = want.reshape(-1)
+        if self._still:
+            return
         if dt is None:
-            self.drop[:-1] = want
+            self.drop[:-1] = self._want
         else:
-            self.drop[:-1] += np.clip(want - self.drop[:-1], -dt * 3.0, dt * 3.0)
+            self.drop[:-1] += np.clip(self._want - self.drop[:-1], -dt * 3.0, dt * 3.0)
+        self._still, self._choice = bool((self.drop[:-1] == self._want).all()), None
 
     def sunk(self) -> np.ndarray:
         """How far each wall is down, eased, in metres."""
         k = self.drop
         return k * k * (3 - 2 * k) * SINK
 
+    def top(self, x: int, y: int) -> float:
+        """How high the stone stands on a tile: 0 where there is none."""
+        if self._open(x, y) or not (0 <= x < W and 0 <= y < H):
+            return 0.0
+        k = float(self.drop[y * W + x])
+        return HIGH - k * k * (3 - 2 * k) * SINK
+
     def draw(self, r, explored, at=None, reach: tuple = (15.0, 11.0), light: float = 10.0) -> int:
         """Queue what is known of the floor within ``reach`` tiles of ``at`` (``art3d.in_view``), and what stops the light
         within ``light`` tiles of it. Returns how many triangles that is."""
-        known = np.append(np.frombuffer(bytes(explored), np.uint8) > 0, False)
+        explored = bytes(explored)
+        c = self._choice
+        if c is None or c[0] != explored or (at is None) != (c[1] is None) or (at is not None and not (
+                abs(at[0] - c[1][0]) + reach[0] <= c[2][0] and abs(at[1] - c[1][1]) + reach[1] <= c[2][1] and math.dist(at, c[1]) + light <= c[2][2])):
+            room = (reach[0] + SLACK, reach[1] + SLACK, light + SLACK)       # (a little more, so that it holds for a few steps)
+            c = self._choice = (explored, None if at is None else tuple(at), room, *self._choose(explored, at, room))
+        for part, mat, mats, tints in c[3]:
+            r.draw_instanced(part, mat, mats, tints)
+        return c[4]
+
+    def _choose(self, explored: bytes, at, room: tuple) -> tuple:
+        known = np.append(np.frombuffer(explored, np.uint8) > 0, False)
         if at is not None:
             gy, gx = np.mgrid[0:H, 0:W]
-            known[:-1] &= ((np.abs(gx - at[0]) <= reach[0]) & (np.abs(gy - at[1]) <= reach[1])).reshape(-1)
+            known[:-1] &= ((np.abs(gx - at[0]) <= room[0]) & (np.abs(gy - at[1]) <= room[1])).reshape(-1)
         down = self.sunk()
-        tris = 0
+        out, tris = [], 0
         for part, mat, kind, mats, own, tints in self.batches:
-            keep = known[own].all(axis=1)
+            keep = known[own[:, 0]] & known[own[:, 1]]
             if kind == "step":
                 keep &= down[own[:, 0]] < down[own[:, 1]] - 0.02
-            n = int(np.count_nonzero(keep))
-            if not n:
+            keep = np.nonzero(keep)[0]
+            if not len(keep):
                 continue
-            m = mats[keep]
+            m = mats[keep]                                           # (a copy)
             if kind != "still":
-                m = m.copy()
                 m[:, 1, 3] -= down[own[keep, 0]]
-            r.draw_instanced(part, mat, m, tints[keep])
-            tris += n * (len(part.indices) if hasattr(part, "indices") else part.index_count) // 3
+            out.append((part, mat, m, tints[keep]))
+            tris += len(keep) * (len(part.indices) if hasattr(part, "indices") else part.index_count) // 3
         for part, mats, own in self.stops:
-            keep = np.ones(len(mats), bool) if at is None else np.hypot(own[:, 0] - at[0], own[:, 1] - at[1]) <= light
+            keep = np.ones(len(mats), bool) if at is None else np.hypot(own[:, 0] - at[0], own[:, 1] - at[1]) <= room[2]
             if keep.any():
-                r.draw_instanced(part, self.kit.stop, mats[keep])
-        return tris
+                out.append((part, self.kit.stop, mats[keep], None))
+        return out, tris
 
 
 def glow_of(colour, k: float = 1.0) -> np.ndarray:

@@ -1,4 +1,8 @@
-"""Ember Depths scene: input, camera, tweens and HUD around the turn-based ``World``."""
+"""Ember Depths scene: input, camera, tweens and HUD around the turn-based ``World``.
+
+It plays the same in both windows. The classic window draws itself below; the engine window shows the same run in 3D (``view3d``,
+``hud3d``), and its scene says where its buttons are and which tile the pointer lies on.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +13,7 @@ import random
 import pygame
 
 from ...config import HEIGHT, WIDTH
+from ...core.input import PAD_A, PAD_B, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_UP, PAD_X, PAD_Y
 from ...core.tween import clamp, damp
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_paragraph, draw_text, draw_vtext, measure, wrap
@@ -27,6 +32,9 @@ MOVE_KEYS = {
     pygame.K_q: (-1, -1), pygame.K_KP7: (-1, -1), pygame.K_e: (1, -1), pygame.K_KP9: (1, -1),
     pygame.K_z: (-1, 1), pygame.K_KP1: (-1, 1), pygame.K_c: (1, 1), pygame.K_KP3: (1, 1),
 }
+PAD_WAYS = {PAD_UP: (0, -1), PAD_DOWN: (0, 1), PAD_LEFT: (-1, 0), PAD_RIGHT: (1, 0)}
+STICK = 0.55                # how far a gamepad's stick goes before it counts
+SETTLE = 0.045              # seconds a gamepad has to make a slant out of two directions
 DIGITS = [pygame.K_1 + i for i in range(8)]
 SLOT = 44
 MARGIN = 24
@@ -59,6 +67,10 @@ class LanternDepths(GameScene):
         self.cam = [w.px * T + T / 2 - WIDTH / 2, w.py * T + T / 2 - HEIGHT / 2]
         self.cam_snap = True
         self.lock = 0.0
+        self.pad_way = (0, 0)            # where a gamepad points, and for how long it has
+        self.pad_time = 0.0
+        self.pad_went = False
+        self.pad_hold = 0.0              # until it steps again
         self.queued: tuple | None = None
         self.hold = 0.0
         self.path: list = []
@@ -93,9 +105,38 @@ class LanternDepths(GameScene):
         a.define("dl_miss", wave="noise", freq=1800, freq_end=900, duration=0.08, volume=0.12, lowpass=0.4)
         a.define("dl_drink", wave="sine", freq=300, freq_end=700, duration=0.25, volume=0.25, vibrato=1.5)
         w.events.clear()
-        art.prewarm()
+        self.view = None                 # the engine window's 3D scene (view3d)
+        host = getattr(app, "engine", None)
+        if host is None:
+            art.prewarm()
         self.refresh_mini()
         self.score = self._score_now()
+        if host is not None:
+            from .view3d import DepthsView
+
+            self.native = True
+            self.particles.limit = 0     # the scene has its own
+            self.view = DepthsView(host, self)
+
+    # ------------------------------------------------------------------ the engine window
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the dungeon, everybody in it, and the HUD (``view3d``)."""
+        self.view.draw(gfx)
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    @property
+    def toast_low(self) -> float:
+        """How far over the lower edge of the engine window trophy notices begin: clear of the pack, and of what is said over it."""
+        return 40.0 if self.view is None else self.view.hud.notices()
+
+    def _tell(self, kind: str, **kw) -> None:
+        """Let the engine window's scene react to a moment."""
+        if self.view is not None:
+            self.view.event(kind, **kw)
 
     # ------------------------------------------------------------------ score
     def _score_now(self) -> int:
@@ -107,12 +148,18 @@ class LanternDepths(GameScene):
         return tx * T - self.cam[0], ty * T - self.cam[1]
 
     def _s2t(self, pos):
+        if self.view is not None:
+            return self.view.tile(pos)
         return int((pos[0] + self.cam[0]) // T), int((pos[1] + self.cam[1]) // T)
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
         w = self.w
+        if self.view is not None and not self.view.loaded:       # the engine window is still building this floor
+            if w.turn == 0:
+                self.play_time = 0.0
+            return
         self._tween(dt)
         self.hurt_flash = max(0.0, self.hurt_flash - dt * 2.2)
         if self.floor_banner:
@@ -147,12 +194,52 @@ class LanternDepths(GameScene):
                 dy += my
         return max(-1, min(1, dx)), max(-1, min(1, dy))
 
-    def _input(self, dt: float) -> None:
+    def _pad(self, button: int) -> bool:
+        """Whether a button of the gamepad has just been pressed."""
+        return not self.input.consumed and button in self.input.pressed_pad
+
+    def _pad_step(self, dt: float) -> tuple:
+        """The way a gamepad's stick or cross has just been pushed: once, and again and again while it is held (a tap counts
+        too). Two directions one shortly after the other make a slant."""
         inp = self.input
+        ways = [w for b, w in PAD_WAYS.items() if b in inp.held_pad]
+        way = (sum(x for x, _y in ways), sum(y for _x, y in ways))
+        x, y = inp.axes[0], inp.axes[1]
+        if way == (0, 0) and math.hypot(x, y) > STICK:
+            turn = math.radians(45 * round(math.degrees(math.atan2(y, x)) / 45))
+            way = (round(math.cos(turn)), round(math.sin(turn)))
+        old, self.pad_way = self.pad_way, way
+        if way == (0, 0):
+            if old != (0, 0):
+                return (0, 0) if self.pad_went else old                       # let go before it had settled: a tap
+            taps = [w for b, w in PAD_WAYS.items() if self._pad(b)]           # or down and up again within a frame
+            return (max(-1, min(1, sum(t[0] for t in taps))), max(-1, min(1, sum(t[1] for t in taps)))) if taps else (0, 0)
+        if old == (0, 0):
+            self.pad_time, self.pad_went = 0.0, False
+        elif way != old and self.pad_went:
+            less = all(a in (0, b) for a, b in zip(way, old, strict=True))    # one of two let go: no new step yet
+            self.pad_time, self.pad_went, self.pad_hold = 0.0, less, 0.26
+        if not self.pad_went:
+            self.pad_time += dt
+            if self.pad_time < SETTLE:
+                return 0, 0
+            self.pad_went, self.pad_hold = True, 0.26
+            return way
+        self.pad_hold -= dt                                                   # (counted as for a held key: neither walks faster)
+        if self.pad_hold <= 0:
+            self.pad_hold = 0.1
+            return way
+        return 0, 0
+
+    def _input(self, dt: float) -> None:
+        inp, w = self.input, self.w
         # --- hotkeys that work anywhere
         if inp.key_pressed(pygame.K_i):
             self._toggle_inv()
-        if inp.key_pressed(pygame.K_m):
+        elif self._pad(PAD_X) and not self.inv_open:
+            self._toggle_inv()
+            return
+        if inp.key_pressed(pygame.K_m) or (self._pad(PAD_Y) and not self.inv_open):
             self.map_mode = (self.map_mode + 1) % 3
             self.audio.play("tick", 0.4)
         for i, key in enumerate(DIGITS):
@@ -168,7 +255,7 @@ class LanternDepths(GameScene):
         self.hover_slot = -1
         self.hover_tile = None
         if mouse_dev:
-            for name, r in BTN_RECTS.items():
+            for name, r in self._btn_rects().items():
                 if r.collidepoint(mp):
                     self.hover_btn = name
             for i in range(data.INV_SLOTS):
@@ -196,6 +283,14 @@ class LanternDepths(GameScene):
                     self.hold = 0.1
         else:
             self.hold = 0.0
+        step = self._pad_step(dt)
+        if step != (0, 0):
+            self.path = []
+            self.queued = step
+        if self._pad(PAD_A):
+            self.path = []
+            here = w.items.get((w.px, w.py))
+            self._act("pickup" if here is not None else "wait")
         if inp.key_pressed(pygame.K_SPACE) or inp.key_pressed(pygame.K_KP5) or inp.key_pressed(pygame.K_PERIOD):
             self.path = []
             self._act("wait")
@@ -212,7 +307,10 @@ class LanternDepths(GameScene):
 
     def _click(self, pos) -> None:
         w = self.w
-        for name, r in BTN_RECTS.items():
+        if self.view is not None and self.view.hud.on_pause(pos):
+            self.app.auto_pause()
+            return
+        for name, r in self._btn_rects().items():
             if r.collidepoint(pos):
                 self.audio.play("click", 0.5)
                 if name == "wait":
@@ -343,10 +441,17 @@ class LanternDepths(GameScene):
         self.inv_sel = max(0, min(self.inv_sel, len(w.inv) - 1))
         self.score = self._score_now()
 
+    def _btn_rects(self) -> dict:
+        return BTN_RECTS if self.view is None else self.view.hud.buttons()
+
     def _inv_rows(self):
+        if self.view is not None:
+            return self.view.hud.rows()
         return [pygame.Rect(INV_PANEL.x + 20, INV_PANEL.y + 96 + i * 42, 330, 38) for i in range(data.INV_SLOTS)]
 
     def _inv_buttons(self):
+        if self.view is not None:
+            return self.view.hud.pack_buttons()
         x = INV_PANEL.x + 372
         y = INV_PANEL.bottom - 70
         return {"use": pygame.Rect(x, y, 100, 48), "drop": pygame.Rect(x + 108, y, 100, 48),
@@ -355,7 +460,7 @@ class LanternDepths(GameScene):
     def _inv_input(self) -> None:
         inp, w = self.input, self.w
         n = len(w.inv)
-        if inp.key_pressed(pygame.K_BACKSPACE):
+        if inp.key_pressed(pygame.K_BACKSPACE) or self._pad(PAD_B):
             self._toggle_inv()
             return
         if n:
@@ -367,11 +472,12 @@ class LanternDepths(GameScene):
                 self.audio.play("tick", 0.4)
             if inp.pressed("confirm") or inp.key_pressed(pygame.K_RETURN):
                 self._use_slot(self.inv_sel)
-            if inp.key_pressed(pygame.K_x) or inp.key_pressed(pygame.K_DELETE):
+            if inp.key_pressed(pygame.K_x) or inp.key_pressed(pygame.K_DELETE) or self._pad(PAD_X):
                 self._drop(self.inv_sel)
         if inp.clicked(1):
             pos = inp.mouse_pos
             btns = self._inv_buttons()
+            panel = INV_PANEL if self.view is None else self.view.hud.panel()
             for i, r in enumerate(self._inv_rows()):
                 if r.collidepoint(pos) and i < n:
                     if self.inv_sel == i and inp.last_device == "touch":
@@ -383,7 +489,7 @@ class LanternDepths(GameScene):
                 self._use_slot(self.inv_sel)
             elif btns["drop"].collidepoint(pos) and n:
                 self._drop(self.inv_sel)
-            elif btns["close"].collidepoint(pos) or not INV_PANEL.collidepoint(pos):
+            elif btns["close"].collidepoint(pos) or not panel.collidepoint(pos):
                 self._toggle_inv()
 
     def _drop(self, i: int) -> None:
@@ -424,6 +530,7 @@ class LanternDepths(GameScene):
                 self._tile_flash(x, y, col if how != "hit" else (255, 255, 255))
                 mcol = data.MONSTERS[kind]["color"]
                 self._burst(x, y, mcol, 8 if how == "crit" else 5)
+                self._tell("hit", at=(x, y), foe=kind, how=how)
                 if how == "crit":
                     self.shake.add(0.2)
                 if how == "crit":
@@ -438,11 +545,13 @@ class LanternDepths(GameScene):
                 self.hurt_flash = 1.0
                 self.shake.add(0.2)
                 self.flash.trigger(theme.RED, 0.07)
+                self._tell("hurt")
                 audio.play("hurt", 0.7, cooldown=0.1)
             elif k == "death":
                 m = e[1]
                 if m.kind == "boss1":
                     self.unlock("warden_felled")
+                self._tell("death", who=m)
                 self._burst(m.x, m.y, data.MONSTERS[m.kind]["color"], 12 if m.kind.startswith("boss") else 7,
                             speed=(60, 220))
                 audio.play("pop", 0.5, pitch=0.8)
@@ -453,10 +562,12 @@ class LanternDepths(GameScene):
             elif k == "bolt":
                 _, x0, y0, x1, y1, col = e
                 self.bolts.append([x0, y0, x1, y1, col, 0.22, 0.22])
+                self._tell("bolt", line=(x0, y0, x1, y1, col))
                 audio.play("laser", 0.4, cooldown=0.1)
             elif k == "explode":
                 _, x, y = e
                 self._burst(x, y, (255, 150, 70), 16, speed=(80, 280), life=(0.3, 0.7), size=(3, 6))
+                self._tell("explode", at=(x, y))
                 self.particles.emit(x * T + T / 2, y * T + T / 2, 1, (255, 200, 120), speed=(0, 0), life=(0.35, 0.35),
                                     size=(T * 1.6, T * 1.6), end_size=0.15, kind="ring", drag=0)
                 self.shake.add(0.35)
@@ -470,6 +581,7 @@ class LanternDepths(GameScene):
                 else:
                     audio.play("pickup", 0.6)
                 self._burst(x, y, theme.AMBER, 6, speed=(30, 100))
+                self._tell("pickup", at=(x, y), what=kind)
             elif k == "descend":
                 if e[1] >= 2:
                     self.unlock("going_down")
@@ -488,36 +600,43 @@ class LanternDepths(GameScene):
                 self.mini.fill((0, 0, 0, 0))
                 self.mini_done = bytearray(dungeon.W * dungeon.H)
                 self.refresh_mini()
+                self._tell("floor")
                 if e[1] > 1:
                     self.flash.trigger((255, 220, 150), 0.2)
                     audio.play("open", 0.7)
             elif k == "drink":
                 audio.play("dl_drink", 0.7)
                 self._burst(w.px, w.py, (180, 220, 255), 12)
+                self._tell("drink", potion=e[1] if len(e) > 1 else None)
             elif k == "heal":
                 _, x, y, n = e
                 self._pop(x, y, f"+{n}", theme.GREEN, 20)
                 self.particles.emit(x * T + T / 2, y * T + T / 2, 10, theme.GREEN, speed=(20, 80), angle=(240, 300),
                                     life=(0.5, 0.9), size=(2, 4), drag=1.5)
+                self._tell("heal")
                 audio.play("powerup", 0.5)
             elif k == "teleport":
                 self.flash.trigger((150, 130, 255), 0.3)
+                self._tell("teleport", left=prev)
                 self.cam_snap = True
                 self.prx, self.pry = float(w.px), float(w.py)
                 self.path = []
                 audio.play("whoosh", 0.7)
             elif k == "mapped":
                 self.flash.trigger((120, 220, 180), 0.15)
+                self._tell("mapped", at=(w.px, w.py))
                 audio.play("bell", 0.5)
             elif k == "fire":
                 _, x, y = e
                 self.particles.emit(x * T + T / 2, y * T + T / 2, 1, (255, 150, 70), speed=(0, 0), life=(0.4, 0.4),
                                     size=(T * 5, T * 5), end_size=0.1, kind="ring", drag=0)
                 self._burst(x, y, (255, 140, 60), 18, speed=(80, 300), life=(0.3, 0.7))
+                self._tell("fire", at=(x, y))
                 self.shake.add(0.25)
                 audio.play("explode", 0.7)
             elif k == "reveal":
                 self.unlock("too_good")
+                self._tell("reveal", at=(e[1], e[2]))
                 self._pop(e[1], e[2], "Mimic!", theme.RED, 22, 1.1)
                 self.shake.add(0.2)
                 audio.play("horn", 0.5, pitch=1.6)
@@ -532,16 +651,20 @@ class LanternDepths(GameScene):
                 audio.play("tick", 0.6, pitch=2)
             elif k == "summon":
                 self._burst(e[1], e[2], (220, 110, 200), 10)
+                self._tell("summon", at=(e[1], e[2]))
                 audio.play("whoosh", 0.4, pitch=1.4, cooldown=0.1)
             elif k == "drain":
                 self.flash.trigger((20, 10, 40), 0.25)
+                self._tell("drain")
                 audio.play("heartbeat", 0.6, pitch=0.6)
             elif k == "poison":
                 self.hurt_flash = max(self.hurt_flash, 0.4)
+                self._tell("sicken")
             elif k == "dark":
                 # the empty lantern bites: a violet cue so the player can tell it from a monster's blow
                 self._pop(w.px, w.py - 0.7, "The dark", theme.VIOLET, 15, 1.0, 20)
                 self.flash.trigger((40, 20, 70), 0.3)
+                self._tell("dark")
                 audio.play("heartbeat", 0.5, pitch=0.7)
             elif k == "warn":
                 title = "The Warden waits below" if e[1] == 5 else "The Lantern Eater waits below"
@@ -552,6 +675,7 @@ class LanternDepths(GameScene):
             elif k == "open":
                 audio.play("open", 0.5)
                 self._burst(e[1], e[2], theme.AMBER, 12)
+                self._tell("open", at=(e[1], e[2]))
             elif k == "equip":
                 audio.play("powerup", 0.4, pitch=1.3)
             elif k == "dead":
@@ -957,6 +1081,8 @@ class LanternDepths(GameScene):
         self._bar(surf, (rect.x + 16, rect.y + 31, rect.w - 32, 10), boss.hp / boss.max_hp, theme.RED)
 
     def _slot_rect(self, i: int) -> pygame.Rect:
+        if self.view is not None:
+            return self.view.hud.slot(i)
         return pygame.Rect(QB_X + i * (SLOT + 5), QB_Y, SLOT, SLOT)
 
     def _draw_hint(self, surf):

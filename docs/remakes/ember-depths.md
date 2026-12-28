@@ -1,6 +1,7 @@
 # Ember Depths remake
 
-**Phase 1 (Direction) is ready for review.** This is the eleventh remake on the Arcadium engine. The ten before it:
+**Phase 1 (Direction) is approved, and [phase 2 (Rebuild)](#phase-2-rebuild) is ready for
+review.** This is the eleventh remake on the Arcadium engine. The ten before it:
 [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
 [Lantern Maze](lantern-maze.md), [Marble Garden](marble-garden.md),
@@ -150,7 +151,7 @@ Done for this phase:
 
 All of it is off unless a game asks for it, and the other remakes look as they did.
 
-Needed in Rebuild:
+Needed in Rebuild (all there now, see [below](#phase-2-rebuild)):
 
 - the game's own turns driving the scene in the engine window: steps, blows, spells, stairs
   and falls, each at its own pace while the rules wait for nobody;
@@ -187,3 +188,126 @@ any of it yet.
   lantern and at the edge of its light.
 - **No stalls:** a new floor never freezes the game.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![The first floor; fights in the four realms; both bosses; the lantern nearly out; whom you only feel through Clarity; a scroll of Fire and a Powder Keg; a new floor, the pack, the map and the touch buttons; a run lost, the way out and the results, played in the engine window](media/ember-depths-rebuild.jpg)
+
+The game now runs on the engine in the engine window, from the first floor to the way out:
+
+- Normal and Daily, on all ten floors in the four realms from the Direction phase;
+- you, the creatures, both bosses and everything to be found, exactly where the rules have them;
+- blows, bolts, spells, blasts, deaths, chests, stairs and falls;
+- a first version of the HUD, with the pack, the map and buttons for mouse and touch.
+
+The classic window (`arcadium --classic`) keeps its old look. Both windows run the same game
+logic, so scores, trophies and saves are shared.
+
+### What you see
+
+| Moment | What you see |
+|---|---|
+| A step | You walk from tile to tile, and turn to where you go or strike. The camera follows |
+| Someone comes out of the dark | They fade in at the edge of the light, and out again when you lose them. Nobody is followed into the dark |
+| Someone is about to strike hard | They rear back, and the tiles that will be hit burn red |
+| A blow | Chips fly in the victim's own colour, and the number stands over its head |
+| A bolt | It flies as a streak of light, and lights the floor under it |
+| A Powder Keg | It hisses and swells. Then a ring of fire, sparks and smoke take everything beside it |
+| Clarity | Whoever you feel but cannot see is a violet outline, unlike anyone in the light |
+| A wraith in a wall | It stands out of the top of the wall, where you can see and strike it |
+| A new floor | The lantern opens on it from your feet, under the floor's name |
+| The oil runs low | The light draws in and flickers, and so does the picture. A label counts the turns left |
+| You fall | You go over sideways with the lantern beside you, and the light closes |
+| The way out | You climb the steps into the day |
+
+- **A mimic gives nothing away.** Asleep, it has the look, the glow and the description of a
+  chest, and it stays on a floor you remember just as a chest does. The classic window forgets
+  it there, which tells it from the real thing.
+- **What you remember** is dim and still. Finds you have seen stay visible, but creatures don't.
+- **Numbers** over one head stack up and never cover each other.
+- **Reduced motion:** nothing shakes, flickers, floats, slides or fades in.
+
+### The pack, the map and the hands
+
+- **The pack** shows a picture of each real thing. Open, it says what is known about the one you
+  choose. The map grows in the corner, and opens large.
+- **Mouse:** a click walks there, strikes, picks up or waits, on the tile under the pointer.
+  Pointing at someone says who it is.
+- **Touch:** the same with a tap, and buttons for waiting, picking up, the pack, the map and
+  pause.
+- **Gamepad:** the cross and the stick now walk, in eight directions. A picks up or waits, X
+  opens the pack, Y the map, and B closes the pack. This works in both windows.
+- **Every shape of window**, from 32:9 to an upright 9:16. On an upright one the parts have
+  places of their own. In the Direction phase they lay over each other there.
+
+### Loading
+
+Times are from the development machine, which has no graphics card:
+
+- **The first floor** is there about 2 seconds after the start of the first run. The flame
+  burns meanwhile, and no turn passes.
+- **The next floor** is made while you play, on a background thread. It was ready at most half a
+  second after you arrived on the one before it. A floor takes far longer than that to cross.
+- **No stalls:** the longest frame while a floor was being made took 100 ms, once, as the stones
+  of the Hollow came in. Most stayed under 25 ms.
+- **If a floor were late,** the game would wait for it at the stairs, with the flame burning,
+  and lose nothing.
+
+### What changed in the game logic
+
+No rule, number or floor changed. In both windows:
+
+- **The gamepad walks**, as above. Holding a direction walks as fast as holding a key.
+
+In `world.py`, `World.peek` looks at a floor before you get there, for the background thread. A
+test compares every floor of several runs with the one you then come to.
+
+In `game.py`, the engine window tells the scene of moments, waits while a floor is being made,
+and shows a pause button on a touch screen.
+
+New tests, in `tests/test_ember_depths_3d.py`:
+
+- the same hand in both windows, giving the same run turn by turn, in Normal and Daily;
+- all ten floors down and out into the day, with the trophies on the way;
+- floors made ahead, a floor that is late, and leaving a boss and coming back;
+- keys, mouse, touch and gamepad, with slants, taps and holding;
+- nothing on the stage that the run does not know of, on a floor of every realm;
+- the mimic, the outlines of Clarity, and the wraith in a wall;
+- the whole interface in seven shapes of window with four devices, with nothing cut off or on
+  top of anything else;
+- effects that end, and never touch the game's chance;
+- reduced motion.
+
+### Performance
+
+- **Processor:** 7 to 8 ms a frame on the development machine in three of the realms, of the
+  16.7 ms that 60 fps allow, and 11 ms in the Sunken Halls, where the water mirrors. The slowest
+  frames there took 14 to 17 ms. The HUD takes 1 ms of it, and a turn of the rules 1 to 3.
+- **Walls and light are only worked out again when something has changed**, and the tests compare
+  what is kept with what would come out anew.
+- **Drawing:** at most 132 draws, and about 390 into the lantern's shadow maps.
+- **Not yet measured on real hardware.** The 60 fps target still has to be checked on a real
+  GPU; LOCAL_TESTING.md has the steps.
+
+### Against the list from the Direction phase
+
+| Asked for | Where it stands |
+|---|---|
+| Playable, with every device | Done. A real gamepad and a real touch screen have not been tried |
+| Matches the target | Done: the same scenes were compared in the game and in the target |
+| Same game | Done, tested |
+| Keeps its secrets | Done, tested on a floor of every realm |
+| Clear at a glance | Looked at in all four realms. The Playtest phase will measure it |
+| No stalls | Done here. To be confirmed on a real GPU |
+| Fast enough | The processor's part is, with little to spare in the Sunken Halls. The graphics card's part has not been measured |
+
+`python tools/ember_depths_shots.py` stages the eighteen moments the picture is made from.
+
+### Left for later phases
+
+- **Feel:** the sound of the four realms and of the lantern, the weight of steps and blows, a
+  bolt that lands before it hurts, rumble, and how the camera moves.
+- **Interface:** the final design and motion of the HUD, the start and end panels, and the
+  launcher cover.
+- **Playtest:** how hard the ten floors are, whether the oil lasts, and the frame cost in the
+  Sunken Halls.

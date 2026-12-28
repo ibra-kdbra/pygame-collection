@@ -669,6 +669,16 @@ the monitor's refresh rate. Report any game that does not.
   - **Danger:** let a Moss Brute rear up, or the Warden lower its horns. Is it clear which tiles to leave?
   - **Pointing:** click on tiles near the edges of the picture. Do you walk to the one you clicked?
   - **Shadows:** walk past a pillar and past a creature. Do the shadows turn smoothly, without crawling or flicker?
+- **D52** `python tools/ember_depths_shots.py`: stages eighteen moments of Ember Depths in the engine window, from the first floor to the results, and saves a picture of each and a sheet (`depths.png`) in `ember-depths-shots/`. Attach the sheet, and the frame rates it prints, above all for `sunken` and `fire`. Then play `arcadium --game depths` for a few runs, until you have seen floor 6 or given up, and say:
+  - **Loading:** how long did the flame burn before the first floor? Did you ever have to wait at the stairs?
+  - **Stairs:** was there a hitch as you came to a new floor, above all to floors 4, 6 and 9, where another realm begins?
+  - **Walking:** hold a direction, tap it, and walk on the slant with two arrow keys. Did you ever go where you did not mean to?
+  - **Danger:** did anything ever hit you that you could not see coming? What was it?
+  - **Finds:** could you tell a potion, a scroll, a weapon and an armour apart on the floor and in the pack?
+  - **Clarity:** when you find that potion, is it clear whom you see and whom you only feel?
+  - **Every way in:** play a floor with the keyboard, one with the mouse alone, and one with a gamepad or a touch screen if you have one.
+  - **Window shapes:** try a narrow and a very wide window. Nothing should be cut off or lie over anything else.
+  - **Reduced motion:** the picture should not shake, and the lantern should not flicker.
 
 ### 4.6 Automated tests (U)
 

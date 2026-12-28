@@ -540,5 +540,3 @@ def block() -> mesh.MeshData:
 
 def drum(radius: float = 0.40, tall: float = 4.0, sides: int = 14) -> mesh.MeshData:
     return mesh.merge([mesh.tube([(0.0, radius, radius), (tall, radius, radius)], sides), mesh.box(1.02, 0.36, 1.02).transformed(m3.translate(0, 0.18, 0))])
-
-

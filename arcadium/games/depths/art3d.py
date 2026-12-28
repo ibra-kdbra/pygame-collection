@@ -180,5 +180,3 @@ def way_light(x: float, y: float, kind: str, power: float = 1.0) -> PointLight:
         return PointLight(at(x, y + 0.12, -0.75), (255, 128, 44), 7.5 * power, 3.2, soft=0.35, haze=0.35, seen=True)
     colour, k = (DAWN, 34.0) if kind == "out" else ((176, 206, 255), 13.0)
     return PointLight(at(x, y, 3.0), colour, k * power, 6.5, soft=1.0, haze=0.05, seen=True)
-
-
