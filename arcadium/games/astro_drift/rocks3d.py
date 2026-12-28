@@ -273,15 +273,14 @@ def heart_gloss(size: int = 64) -> np.ndarray:
 
 
 class Rocks:
-    """One place's rocks, ready to draw."""
+    """One place's rocks, ready to draw. Making them uses no OpenGL."""
 
     def __init__(self, ctx, look):
-        def tex(a, srgb):
-            return None if ctx is None else textures.from_array(ctx, a, srgb=srgb, repeat=True)
+        def tex(a, srgb, repeat=True):
+            return None if ctx is None else textures.Later(ctx, a, srgb=srgb, repeat=repeat)
 
         colour, bumps, mr = crust_pictures(look.crust, look.stops)
-        shine = None if ctx is None else textures.from_array(ctx, heart_picture(look.heart[0]))
-        gloss = None if ctx is None else textures.from_array(ctx, heart_gloss(), srgb=False)
+        shine, gloss = tex(heart_picture(look.heart[0]), True, False), tex(heart_gloss(), False, False)
         self.pictures = [tex(colour, True), tex(bumps, False), tex(mr, False), shine, gloss]
         self.crust = Material("crust", base_color=(255, 255, 255), roughness=1.0, metallic=0.6 if look.crust == "iron" else 0.0, base_color_tex=self.pictures[0],
                               normal_tex=self.pictures[1], metal_rough_tex=self.pictures[2], rim=look.rim, rim_strength=look.edge, rim_power=2.6, fog=0.0)
@@ -293,6 +292,7 @@ class Rocks:
             return data if ctx is None or not len(data.indices) else mesh.Mesh(ctx, data)
 
         self.shapes = [[tuple(up(d) for d in rock(size, i)) for i in range(n)] for size, n in enumerate(SHAPES)]
+        self.made = [] if ctx is None else self.pictures + [p for shapes in self.shapes for parts in shapes for p in parts if isinstance(p, mesh.Mesh)]
 
     def draw(self, r, posed) -> None:
         """``posed``: {(size, shape): (matrices, tints)}."""
@@ -303,14 +303,8 @@ class Rocks:
                     r.draw_instanced(part, mat, mats, tints)
 
     def release(self) -> None:
-        for t in self.pictures:
-            if t is not None:
-                t.release()
-        for shapes in self.shapes:
-            for parts in shapes:
-                for part in parts:
-                    if hasattr(part, "release"):
-                        part.release()
+        for thing in self.made:
+            thing.release()
 
 
 # ---------------------------------------------------------------------------- how they lie

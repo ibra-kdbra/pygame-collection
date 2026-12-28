@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
-GAMES = "neon_highway,lantern_maze,spectre_hunter,dune_runner,hyperdrive,marble_tilt,skyline_stack,block_roll,word_rescue,neon_arena,depths"
+GAMES = "neon_highway,lantern_maze,spectre_hunter,dune_runner,hyperdrive,marble_tilt,skyline_stack,block_roll,word_rescue,neon_arena,depths,astro_drift"
 
 
 def main() -> None:

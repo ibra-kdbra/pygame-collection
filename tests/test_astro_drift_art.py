@@ -63,7 +63,7 @@ def _rock(size, x=640.0, y=360.0, seed=1):
 
 def _saucer(big, x=640.0, y=360.0):
     s = g.Saucer(big, True, y)
-    s.x = x
+    s.x, s.t = x, 1.0
     return s
 
 
@@ -398,19 +398,20 @@ def stage():
     ctx = win.ctx
     r = Renderer3D(ctx, SIZE, shadow_size=1024, cascades=1)
     r.ssao_radius, r.ssao_strength = 0.35, 1.0
-    frame, kept = Frame(ctx, SIZE), {}
+    frame, space, kept = Frame(ctx, SIZE), sk.Space(ctx), {}
 
     def shot(key, state, day=None, bloom=None):
         look = a.LOOKS[key]
         if (key, day) not in kept:
-            kept[key, day] = sk.Sky(ctx, look, day, sk.paint(look, 768)), a.environment(ctx, look, day, samples=16), cs.Cast(ctx, look)
+            kept[key, day] = sk.Sky(ctx, look, sk.paint(look, 768)), a.environment(ctx, look, day, samples=16), cs.Cast(ctx, look)
         sky, env, cast = kept[key, day]
         frame.post.update(**{**a.POST, **look.post, **({} if bloom is None else {"bloom": bloom})})
         cam = a.camera(SIZE[0] / SIZE[1])
         far = math.dist(cam.position, cam.target)
         r.shadow_near, r.shadow_distance = far - 12.0, far + 12.0
         r.begin(cam, env, time=1.0)
-        sky.draw(r, cam, cast.everything(state), 1.0, lane=0.0)
+        sky.draw(r, cam, 1.0, a.sun_of(look, day)[0])
+        space.draw(r, look, lane=0.0)
         cast.draw(r, state, a.window(cam, SIZE[0] / SIZE[1]), 1.0)
         r.lights = cast.lights[:64]
         frame.begin()

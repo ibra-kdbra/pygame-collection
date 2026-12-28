@@ -790,6 +790,31 @@ def test_meshes_and_textures_go_to_the_gpu_when_first_drawn(gpu):
         thing.release()
 
 
+def test_a_large_picture_goes_to_the_gpu_in_slices(gpu):
+    """A few rows in each frame, and the same picture in the end; whatever needs it before that gets all of it."""
+    from arcadium.engine import textures
+
+    ctx = gpu["win"].ctx
+    paint = np.random.default_rng(3).integers(0, 255, (100, 24, 3), np.uint8)
+    at_once = textures.from_array(ctx, paint, bleed=False)
+    slices, needed, left = (textures.Later(ctx, paint, bleed=False) for _ in range(3))
+    steps = 0
+    while not slices.upload_part(30):
+        steps += 1
+        assert not slices.uploaded
+    assert steps == 4 and slices.uploaded and slices.upload_part(30)
+    assert not needed.upload_part(30) and needed.gl.size == (24, 100) and needed.uploaded
+    for thing in (slices, needed):
+        assert all(thing.gl.read(level=k) == at_once.gl.read(level=k) for k in (0, 2))
+        assert thing.gl.filter == at_once.gl.filter
+    small = textures.Later(ctx, paint[:20], bleed=False)
+    assert small.upload_part(30) and small.uploaded
+    left.upload_part(30)
+    for thing in (slices, needed, small, left, at_once):           # (one of them never got further than its first slice)
+        thing.release()
+    assert ctx.error == "GL_NO_ERROR"
+
+
 def test_only_corners_and_creases_are_occluded(gpu):
     """The depths of the picture are read as they are: open ground stays clear, and the foot of a box goes dark."""
     ground, cube = _mesh(gpu, "ground", mesh.plane(40, 40)), _mesh(gpu, "cube", mesh.box(1, 1, 1))

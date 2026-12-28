@@ -598,6 +598,14 @@ Progress is recorded below as each phase lands.
     - A field that wraps round needs its edge in the picture, or things appear from nowhere. `field3d.copies` says where everything is to be seen, and how bright.
 
   Tests: `tests/test_astro_drift_art.py`, `tests/test_engine_3d.py`.
+- **Astro Drift, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/astro-drift.md](remakes/astro-drift.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic.
+  - `games/astro_drift/view3d.py` is the scene: the five places, the way from one to the next, the next wave's rocks on their way up, and Zen's moving sun. `effects3d.py` holds crust, crystals, wreckage, rings and lamps, which show on both sides of the edge, and `hud3d.py` a first HUD with two buttons for touch.
+  - Rocks and worlds are made on two background threads. The game only waits for the first rocks. A world that isn't ready comes out of the dark later, and painting stops when the window closes.
+  - The game tells the scene of moments (`AstroDrift._tell`) and settles the next wave when the pause before it begins (`_plan_wave`), so that the scene can show it coming. No rock starts near the ship, measured across the edge.
+  - Waves, saucers and the way a rock breaks each have dice of their own, so the daily challenge is the same for everybody.
+  - New in the engine: `textures.Later.upload_part` sends a large picture to the GPU a few rows at a time, over several frames. A world is 18 MB.
+
+  Tests: `tests/test_astro_drift_3d.py`, `tests/test_engine_3d.py`. Screenshots of the places and moments: `python tools/astro_drift_shots.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

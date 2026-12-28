@@ -21,7 +21,7 @@ from ...engine.material import Material
 from ...engine.renderer3d import PointLight
 from . import field3d as fd
 from . import rocks3d
-from .art3d import lin
+from .art3d import DOWN, lin
 from .sky3d import light_only
 
 F32 = np.float32
@@ -29,6 +29,8 @@ M = fd.METRE
 BIG, SMALL = 24.0 / M, 15.0 / M                      # the saucers' radii
 WHITE, ORANGE, INK = (240, 232, 214), (244, 96, 24), (34, 40, 58)
 DART, BALL = (150, 226, 255), (255, 62, 74)          # your shots, and theirs
+DEEP = 60.0                                          # metres under the field where a rock on its way up is first to be seen
+COME, GO = 0.4, 24.0                                 # a saucer takes these seconds to come out of nowhere, and these pixels to be gone again
 PLAN = 512                                           # pixels a metre of the tug's paintwork
 
 
@@ -161,26 +163,39 @@ def banked(x, z, vx: float, vy: float, spin: float, lean: float) -> np.ndarray:
     return m3.translate(x, 0, z) @ m3.rotate_y(-a) @ m3.rotate_z(-lean) @ m3.rotate_y(a + spin)
 
 
-class Cast:
-    """Everything on the field, drawn from the game's state and nothing else. ``view`` is what of the sky the picture shows."""
+def here(g) -> bool:
+    """Whether your ship is on the field: not lost, and not in the middle of a jump."""
+    return g.alive and getattr(g, "jump_t", 0.0) <= 0
 
-    def __init__(self, ctx, look):
+
+def arrived(s) -> float:
+    """How much of a saucer is there, 0 to 1: it comes out of nowhere at one side of the field, and is gone again past the other."""
+    out = (s.x - fd.WIDTH) if s.vx > 0 else -s.x
+    k = min(1.0, max(0.0, s.t / COME)) * min(1.0, max(0.0, (60.0 - out) / GO))
+    return k * k * (3 - 2 * k)
+
+
+class Cast:
+    """Everything on the field, drawn from the game's state and nothing else. ``view`` is what of the sky the picture shows.
+    Making it uses no OpenGL. ``wear`` dresses it for another place."""
+
+    def __init__(self, ctx, look, rocks=None):
         def up(data):
             return data if ctx is None else mesh.Mesh(ctx, data)
 
         self.ctx = ctx
-        self.rocks = rocks3d.Rocks(ctx, look)
         self.known: dict = {}                        # each rock's shape and tumble, for as long as it is on the field
+        self.depth: dict = {}                        # rocks that are on their way up to the field: id -> how deep they are, 1 to 0
         self.tug, self.big, self.small = ({k: up(v) for k, v in parts.items()} for parts in (tug(), big_saucer(), small_saucer()))
         self.bulb, self.dart = up(mesh.sphere(1.0, 12, 8)), up(mesh.sphere(1.0, 12, 8))
         self.card = up(mesh.plane(1.0, 1.0, uv_scale=1.0))
         self.hoop = up(fx3d.hoop(72, 0.16).transformed(m3.rotate_x(-math.pi / 2)))
-        paint = None if ctx is None else textures.from_array(ctx, paintwork())
-        fire = None if ctx is None else textures.from_array(ctx, flame_picture())
-        soft = None if ctx is None else fx3d.soft_disc(ctx)
+        paint = None if ctx is None else textures.Later(ctx, paintwork())
+        fire = None if ctx is None else textures.Later(ctx, flame_picture())
+        soft = None if ctx is None else fx3d.soft_disc(ctx, later=True)
         self.pictures = [t for t in (paint, fire, soft) if t is not None]
         add = dict(base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), alpha_mode="add", double_sided=True, casts_shadow=False, fog=0.0)
-        rim = dict(rim=look.rim, rim_strength=0.12, rim_power=2.5, fog=0.0)
+        rim = dict(rim_strength=0.12, rim_power=2.5, fog=0.0)
         self.mats = {
             "paint": Material("paint", roughness=0.42, base_color_tex=paint, emissive=(255, 255, 255), emissive_strength=0.12, emissive_tex=paint, **rim),        # (its own lamps light it a little)
             "fin": Material("fin", base_color=ORANGE, roughness=0.42, emissive=ORANGE, emissive_strength=0.12, **rim),
@@ -198,28 +213,35 @@ class Cast:
             "glow": Material("glow", base_color_tex=soft, **add),
         }
         self.lights: list = []
+        self.made = [] if ctx is None else [*self.tug.values(), *self.big.values(), *self.small.values(), self.bulb, self.dart, self.card, self.hoop, *self.pictures]
+        self.own = rocks is None                     # (whether the rocks go when it goes)
+        self.wear(look, rocks or rocks3d.Rocks(ctx, look))
+
+    def wear(self, look, rocks) -> None:
+        """Another place: its rocks, and its light along everybody's edges."""
+        self.look, self.rocks = look, rocks
+        for name in ("paint", "fin", "metal", "brass", "copper", "black"):
+            self.mats[name].rim = look.rim
 
     def release(self) -> None:
-        self.rocks.release()
-        for part in [*self.tug.values(), *self.big.values(), *self.small.values(), self.bulb, self.dart, self.card, self.hoop, *self.pictures]:
-            if hasattr(part, "release"):
-                part.release()
+        for part in self.made + ([self.rocks] if self.own else []):
+            part.release()
 
     # ---- what is where
     def everything(self, g) -> tuple:
         """(x, y, radius) of all that may come through the edge: rocks, saucers and the ship."""
         things = [(r.x, r.y, r.r) for r in g.rocks] + [(s.x, s.y, s.r) for s in g.saucers]
-        if g.alive:
+        if here(g):
             things.append((g.sx, g.sy, 14.0))
         p = np.array(things, np.float64).reshape(-1, 3)
         return p[:, 0], p[:, 1], p[:, 2]
 
-    def lie(self, r) -> tuple:
-        """(which shape, 3 x 3 turned and sized) of a rock just now."""
+    def lie(self, r, before: float = 0.0) -> tuple:
+        """(which shape, 3 x 3 turned and sized) of a rock just now, or ``before`` some seconds."""
         if self.known.get(id(r), (None,))[0] is not r:
             self.known[id(r)] = (r, *rocks3d.character(r))
         _r, which, axis, q = self.known[id(r)]
-        turn = m3.quat_matrix(m3.quat_axis(axis, -r.ang)) @ m3.quat_matrix(q)
+        turn = m3.quat_matrix(m3.quat_axis(axis, before * r.spin - r.ang)) @ m3.quat_matrix(q)
         return which, turn[:3, :3] * (r.r / M)
 
     def draw(self, r, g, view, time: float) -> None:
@@ -227,26 +249,34 @@ class Cast:
         self._rocks(r, g, view)
         self._saucers(r, g, view, time)
         self._shots(r, g, view)
-        if g.alive:
+        if here(g):
             self._ship(r, g, view, time)
 
     def _rocks(self, r, g, view) -> None:
-        if not g.rocks:
+        """Those on the field, and those of the next wave on their way up to it."""
+        coming = [k for k in getattr(g, "coming", ()) if self.depth.get(id(k), 1.0) < 1.0]
+        rocks = [*g.rocks, *coming]
+        if not rocks:
             self.known.clear()
             return
-        lain = [self.lie(k) for k in g.rocks]
-        if len(self.known) > 4 * len(g.rocks) + 40:
-            live = {id(k) for k in g.rocks}
+        before = np.array([0.0] * len(g.rocks) + [g.wave_t if coming else 0.0] * len(coming))       # (they drift into place as they will drift on)
+        lain = [self.lie(k, t) for k, t in zip(rocks, before, strict=True)]
+        if len(self.known) > 4 * len(rocks) + 40:
+            live = {id(k) for k in rocks}
             self.known = {k: v for k, v in self.known.items() if k in live}
-        which, px, py, light = fd.copies([k.x for k in g.rocks], [k.y for k in g.rocks], [k.r for k in g.rocks], view)
+        which, px, py, light = fd.copies(np.array([k.x for k in rocks]) - before * [k.vx for k in rocks], np.array([k.y for k in rocks]) - before * [k.vy for k in rocks],
+                                         [k.r for k in rocks], view)
         x, z = fd.place(px, py)
+        deep = np.array([self.depth.get(id(k), 0.0) for k in rocks])[which]
+        light[len(rocks):] *= (1.0 - deep[len(rocks):]) ** 8                  # (what the sky repeats of one is seen once it is up: they would look twice as many)
         m = np.zeros((len(which), 4, 4), F32)
         m[:, :3, :3] = np.stack([q for _w, q in lain])[which]
         m[:, 0, 3], m[:, 2, 3], m[:, 3, 3] = x, z, 1.0
-        flash = np.array([1 + 2.5 * max(0.0, k.flash) for k in g.rocks])
+        m[:, :3, 3] += deep[:, None] * DEEP * DOWN
+        flash = np.array([1 + 2.5 * max(0.0, k.flash) for k in rocks])
         tint = np.ones((len(which), 4), F32)
-        tint[:, :3] = (light * flash[which])[:, None]
-        keys = np.array([k.size * 10 + w for k, (w, _q) in zip(g.rocks, lain, strict=True)])[which]
+        tint[:, :3] = (light * flash[which] * (1.0 - deep) ** 2)[:, None]
+        keys = np.array([k.size * 10 + w for k, (w, _q) in zip(rocks, lain, strict=True)])[which]
         self.rocks.draw(r, {(int(k) // 10, int(k) % 10): (m[keys == k], tint[keys == k]) for k in np.unique(keys)})
 
     def _saucers(self, r, g, view, time) -> None:
@@ -254,9 +284,15 @@ class Cast:
             _w, px, py, light = fd.copies(s.x, s.y, s.r, view, sideways=False)
             parts = self.big if s.big else self.small
             lean = 0.30 + 0.06 * math.sin(time * 2.1 + s.x * 0.01)
+            there = arrived(s)
+            if there <= 0.0:
+                continue
             for x, y, k in zip(px, py, light, strict=True):
                 wx, wz = fd.place(x, y)
                 m = banked(wx, wz, s.vx, s.vy, time * (0.9 if s.big else -2.6), lean)
+                if there < 1.0:                      # it comes and goes as a streak of light
+                    k *= 1.0 + 5.0 * (1.0 - there)
+                    m = m3.translate(wx, 0, wz) @ m3.scale(1.0 + 7.0 * (1.0 - there), there, there) @ m3.translate(-wx, 0, -wz) @ m
                 for name, data in parts.items():
                     r.draw(data, self.mats[name], m, (k, k, k, 1.0))
                 n = 12 if s.big else 3               # the lamps run round the rim against its turn

@@ -1,4 +1,11 @@
-"""Astro Drift gameplay: inertia ship, splitting rocks, saucers, waves."""
+"""Astro Drift gameplay: inertia ship, splitting rocks, saucers, waves.
+
+The rules live here and are the same in both windows. The classic window draws itself below; the engine window's scene
+(``view3d``) reads the same state and is told of moments through ``_tell``.
+
+What comes at you is drawn from dice of its own (``dice``), never from the common chance that effects and sounds use: whoever
+plays the same day meets the same rocks and saucers, however they fly.
+"""
 
 from __future__ import annotations
 
@@ -30,6 +37,9 @@ EXTRA_LIFE_EVERY = 10000
 ZEN_SECONDS = 180.0
 JUMP_COOLDOWN = 3.0
 JUMP_TIME = 0.55
+SAFE = 2.8               # seconds nothing can touch a ship that has just arrived, or a run that has just begun
+GAP = 2.4                # seconds between two waves
+APART = 260.0            # pixels: no rock of a new wave starts closer to your ship than this
 SHIP_COLOR = (230, 245, 255)
 FLAME = (255, 170, 80)
 ENEMY = (255, 100, 140)
@@ -51,19 +61,25 @@ class Rock:
         self.pts = sh.rock_shape(rnd)
         self.flash = 0.0
 
+    @property
+    def dice(self) -> random.Random:
+        """What happens to this rock: the same whenever and by whomever it is hit."""
+        return random.Random(repr(self.pts))
+
 
 class Saucer:
-    __slots__ = ("x", "y", "vx", "vy", "big", "r", "turn_t", "shot_t", "hum_t", "t")
+    __slots__ = ("x", "y", "vx", "vy", "big", "r", "turn_t", "shot_t", "hum_t", "t", "dice")
 
-    def __init__(self, big, from_left, y):
+    def __init__(self, big, from_left, y, dice=random):
         self.big = big
+        self.dice = dice
         self.r = 24.0 if big else 15.0
         self.x = -30.0 if from_left else WIDTH + 30.0
         self.y = y
         self.vx = (1 if from_left else -1) * (150.0 if big else 200.0)
         self.vy = 0.0
-        self.turn_t = random.uniform(0.6, 1.4)
-        self.shot_t = random.uniform(0.7, 1.3)
+        self.turn_t = dice.uniform(0.6, 1.4)
+        self.shot_t = dice.uniform(0.7, 1.3)
         self.hum_t = 0.0
         self.t = 0.0
 
@@ -72,7 +88,12 @@ class AstroDrift(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.zen = mode == "Zen"
-        self.rnd = random.Random(random.getrandbits(32))
+        self.view = None                   # the engine window's 3D scene (view3d)
+        self.dice = random.Random(random.random())             # what the run has in store
+        self.luck = random.Random(self.dice.random())          # where hyperspace leads
+        self.saucer_dice = random.Random(self.dice.random())
+        self.coming: list[Rock] = []       # the rocks of the next wave, where they will start
+        self.coming_wave = 0               # and which wave that is
         self.lives = 3
         self.next_life = EXTRA_LIFE_EVERY
         self.wave = 0
@@ -85,8 +106,7 @@ class AstroDrift(GameScene):
         self.bullets: list[list] = []      # x, y, vx, vy, life
         self.ebullets: list[list] = []
         self.shards: list[list] = []       # x, y, vx, vy, ang, spin, half-length, life, max life, colour
-        self.stars = [[random.uniform(0, WIDTH), random.uniform(0, HEIGHT), random.choice((0.25, 0.5, 1.0))]
-                      for _ in range(150)]
+        self.stars: list[list] = []
         # ship
         self.sx, self.sy = WIDTH / 2, HEIGHT / 2
         self.svx = self.svy = 0.0
@@ -113,10 +133,44 @@ class AstroDrift(GameScene):
         self.wave_deaths = 0
         self.tutorial_t = 0.0
         self.pointer_prev = False
+        self.by_mouse = False              # (engine window) whether the pointer steers, or keys and sticks
+        self.fingers: dict = {}            # where fingers are in the engine window, which has no bars at its sides
         self.jump_buf = 0.0
         self._bg = None
         self._define_sounds()
         self._spawn_wave(1)
+        host = getattr(app, "engine", None)
+        if host is None:
+            self.stars = [[random.uniform(0, WIDTH), random.uniform(0, HEIGHT), random.choice((0.25, 0.5, 1.0))]
+                          for _ in range(150)]
+        else:
+            from .view3d import DriftView
+
+            self.native = True
+            self.view = DriftView(host, self)
+            self.particles.limit = 0       # what flies about is in the 3D scene instead
+
+    # ------------------------------------------------------------------ the engine window
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the sky, everything in it, and the HUD (``view3d``)."""
+        self.view.draw(gfx)
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def handle(self, e) -> None:
+        if self.view is not None and e.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
+            w, h = self.view.ui_size
+            self.fingers[e.finger_id] = (e.x * w, e.y * h)
+
+    def _tell(self, kind: str, **kw) -> bool:
+        """Let the engine window's scene react to a moment; False in the classic window, which shows its own."""
+        if self.view is None:
+            return False
+        self.view.event(kind, **kw)
+        return True
 
     # ------------------------------------------------------------------ audio
     def _define_sounds(self):
@@ -151,6 +205,8 @@ class AstroDrift(GameScene):
         ax, ay = inp.axis()
         c = {"rot": ax if abs(ax) > 0.2 else 0.0, "thrust": ay < -0.3, "brake": ay > 0.6,
              "fire": inp.held("action"), "jump": inp.pressed("action2"), "aim": None, "any": False}
+        if self.view is not None:
+            return self._pointers(c)
         if inp.last_device not in ("mouse", "touch"):
             return c
         if inp.touches:
@@ -186,50 +242,102 @@ class AstroDrift(GameScene):
             c["any"] = bool(inp.mouse_pressed)
         return c
 
+    def _pointers(self, c):
+        """The engine window's mouse and fingers, added to what keys and sticks say. Once the mouse has moved, the ship turns to
+        it until a key or a stick turns the ship: firing or jumping with a key changes nothing about that."""
+        inp, hud = self.input, self.view.hud
+        self.fingers = {f: at for f, at in self.fingers.items() if f in inp.touches}
+        if inp.touches:
+            steer = None
+            for f, at in {**inp.touches, **self.fingers}.items():
+                on = hud.button_at(at)
+                c["fire"] = c["fire"] or on == "fire"
+                c["jump"] = c["jump"] or (on == "jump" and f in inp.touches_started)
+                steer = at if on is None and steer is None else steer
+            if steer is not None:
+                c["aim"], c["thrust"], c["fire"] = self.view.aim(steer), True, True
+            c["any"], self.by_mouse = True, False
+            return c
+        if c["rot"] or inp.last_device == "gamepad":
+            self.by_mouse = False
+        elif inp.last_device == "mouse" and (inp.mouse_moved or inp.mouse_pressed):
+            self.by_mouse = True
+        if self.by_mouse:
+            c["aim"] = self.view.aim(inp.mouse_pos)
+            c["thrust"] = c["thrust"] or inp.mouse_down(1)
+            c["fire"] = c["fire"] or inp.mouse_down(1) or inp.mouse_down(3)
+            c["jump"] = c["jump"] or inp.clicked(2)
+            c["any"] = bool(inp.mouse_pressed)
+        return c
+
     # ------------------------------------------------------------------ waves
     @property
     def speed_factor(self):
-        return min(2.0, 0.8 + 0.07 * self.wave)
+        return pace(self.wave)
 
-    def _edge_point(self):
-        for _ in range(12):
-            side = random.randrange(4)
-            if side == 0:
-                x, y = random.uniform(0, WIDTH), -40.0
-            elif side == 1:
-                x, y = random.uniform(0, WIDTH), HEIGHT + 40.0
-            elif side == 2:
-                x, y = -40.0, random.uniform(0, HEIGHT)
-            else:
-                x, y = WIDTH + 40.0, random.uniform(0, HEIGHT)
-            if math.hypot(x - self.sx, y - self.sy) > 260:
-                break
-        return x, y
+    @property
+    def jump_risk(self) -> float:
+        """How likely a jump is to go wrong, 0 to 1."""
+        return 0.08 if self.zen else min(0.32, 0.12 + 0.012 * self.wave)
+
+    @staticmethod
+    def _edge_point(dice) -> tuple:
+        """Somewhere along the field's edge, 40 pixels outside it, which is 40 pixels inside the opposite one."""
+        side = dice.randrange(4)
+        if side < 2:
+            return dice.uniform(0, WIDTH), HEIGHT - 40.0 if side == 0 else 40.0
+        return WIDTH - 40.0 if side == 2 else 40.0, dice.uniform(0, HEIGHT)
+
+    def too_near(self, x, y) -> bool:
+        """Whether a rock must not start there, because of your ship. (The sky has no edge: the near side counts.)"""
+        return math.hypot(wrap_d(self.sx, x, WIDTH), wrap_d(self.sy, y, HEIGHT)) <= APART
+
+    def _free(self, x, y, r, but=None) -> bool:
+        """Whether a rock ``r`` in radius would touch none of the coming ones there (``but`` itself)."""
+        return not any(_near(x, y, o.x, o.y, r + o.r) for o in self.coming if o is not but)
+
+    def _plan_wave(self, n) -> None:
+        """Settle which rocks wave ``n`` has, where they start and how they fly, before anybody meets them."""
+        dice = random.Random(self.dice.random())
+        self.coming_wave, self.coming = n, []
+        for size, count in ((0, min(10, 3 + n) if n > 1 else 4), (1, min(3, (n - 4) // 2) if n >= 6 else 0)):
+            for _ in range(count):
+                x, y = self._edge_point(dice)
+                for _ in range(200):               # no two in the same place
+                    if self._free(x, y, sh.ROCK_RADIUS[size]):
+                        break
+                    x, y = self._edge_point(dice)
+                a = dice.uniform(0, math.tau)
+                sp = dice.uniform(*CHILD_SPEED[size]) * pace(n)
+                self.coming.append(Rock(x, y, math.cos(a) * sp, math.sin(a) * sp, size, dice))
 
     def _spawn_wave(self, n):
+        if self.coming_wave != n:
+            self._plan_wave(n)
+        for r in self.coming:                      # one that would start next to your ship starts somewhere else
+            dice = r.dice
+            for tries in range(400):
+                if not self.too_near(r.x, r.y) and (tries > 200 or self._free(r.x, r.y, r.r, r)):
+                    break
+                r.x, r.y = self._edge_point(dice)
+        self.rocks += self.coming
+        self.coming = []
         self.wave = n
         self.wave_state = "active"
         self.wave_deaths = 0
-        count = min(10, 3 + n) if n > 1 else 4
-        for _ in range(count):
-            x, y = self._edge_point()
-            a = random.uniform(0, math.tau)
-            sp = random.uniform(*CHILD_SPEED[0]) * self.speed_factor
-            self.rocks.append(Rock(x, y, math.cos(a) * sp, math.sin(a) * sp, 0, self.rnd))
-        if n >= 6:
-            for _ in range(min(3, (n - 4) // 2)):
-                x, y = self._edge_point()
-                a = random.uniform(0, math.tau)
-                sp = random.uniform(*CHILD_SPEED[1]) * self.speed_factor
-                self.rocks.append(Rock(x, y, math.cos(a) * sp, math.sin(a) * sp, 1, self.rnd))
-        self.saucer_t = max(5.0, random.uniform(10, 17) - n)
+        self.saucer_dice = random.Random(self.dice.random())
+        self.saucer_t = max(5.0, self.saucer_dice.uniform(10, 17) - n)
         self.banner_t = 2.2
+        self._tell("wave")
         if n > 1:
             self.audio.play("pickup", 0.5, pitch=0.9)
 
     # ------------------------------------------------------------------ main loop
     def update(self, dt):
         super().update(dt)
+        if self.view is not None and not self.view.loaded:
+            self.play_time = 0.0
+            return                                 # the rocks are still being made: nothing moves until they show
         self._update_stars(dt)
         self._update_shards(dt)
         c = self._controls()
@@ -243,6 +351,9 @@ class AstroDrift(GameScene):
         if not self.started and (c["rot"] or c["thrust"] or c["fire"] or c["jump"] or c["any"]
                                  or self.input.any_pressed()):
             self.started = True
+            self.jump_buf, c["jump"] = 0.0, False  # the key that starts the run must not risk a jump as well,
+            self.invuln = SAFE                     # and rocks have drifted about since the field was laid out
+            self._tell("go")
         self.tutorial_t += dt if self.started else 0.0
         self.banner_t = max(0.0, self.banner_t - dt)
         self.jump_cd = max(0.0, self.jump_cd - dt)
@@ -331,6 +442,7 @@ class AstroDrift(GameScene):
         self.bullets.append([self.sx + ca * 20, self.sy + sa * 20, ca * BULLET_SPEED + self.svx * 0.4,
                              sa * BULLET_SPEED + self.svy * 0.4, BULLET_LIFE])
         self.shots += 1
+        self._tell("fire")
         self.audio.play("ad_fire", 0.8, pitch=random.choice((0.96, 1.0, 1.04)), cooldown=0.05)
         # tiny recoil keeps the ship feeling heavy
         self.svx -= ca * 6
@@ -340,6 +452,7 @@ class AstroDrift(GameScene):
         self.jump_buf = 0.0
         self.jump_t = JUMP_TIME
         self.jump_cd = JUMP_COOLDOWN
+        self._tell("jump", x=self.sx, y=self.sy)
         self.audio.play("ad_jump", 0.8)
         self.particles.emit(self.sx, self.sy, 12, theme.CYAN, speed=(60, 260), life=(0.25, 0.5), size=(1.5, 3), drag=3)
         self.particles.emit(self.sx, self.sy, 1, theme.CYAN, kind="ring", size=(50, 50), end_size=0.2, life=(0.35, 0.35),
@@ -347,17 +460,18 @@ class AstroDrift(GameScene):
         self.svx = self.svy = 0.0
 
     def _arrive(self):
-        self.sx = random.uniform(80, WIDTH - 80)
-        self.sy = random.uniform(80, HEIGHT - 80)
-        self.sang = random.uniform(0, math.tau)
+        self.sx = self.luck.uniform(80, WIDTH - 80)
+        self.sy = self.luck.uniform(80, HEIGHT - 80)
+        self.sang = self.luck.uniform(0, math.tau)
         self.invuln = 0.35
+        self._tell("arrive", x=self.sx, y=self.sy)
         self.particles.emit(self.sx, self.sy, 1, theme.CYAN, kind="ring", size=(70, 70), end_size=0.2, life=(0.4, 0.4),
                             speed=(0, 0), drag=0)
         self.particles.emit(self.sx, self.sy, 10, theme.CYAN, speed=(50, 200), life=(0.25, 0.5), size=(1.5, 3), drag=3)
         self.audio.play("zap", 0.5)
-        risk = 0.08 if self.zen else min(0.32, 0.12 + 0.012 * self.wave)
-        if random.random() < risk:
-            self.floaters.add(self.sx, self.sy - 30, "Jump failed", theme.RED, 18, 1.0, 30)
+        if self.luck.random() < self.jump_risk:
+            if not self._tell("failed", x=self.sx, y=self.sy):
+                self.floaters.add(self.sx, self.sy - 30, "Jump failed", theme.RED, 18, 1.0, 30)
             self._kill_ship()
 
     def _update_respawn(self, dt):
@@ -372,8 +486,9 @@ class AstroDrift(GameScene):
             self.sx, self.sy = WIDTH / 2, HEIGHT / 2
             self.svx = self.svy = 0.0
             self.sang = -math.pi / 2
-            self.invuln = 2.8
+            self.invuln = SAFE
             self.jump_t = 0.0
+            self._tell("back", x=self.sx, y=self.sy)
             self.particles.emit(self.sx, self.sy, 1, theme.WHITE, kind="ring", size=(90, 90), end_size=0.2,
                                 life=(0.5, 0.5), speed=(0, 0), drag=0)
             self.audio.play("pickup", 0.5)
@@ -383,6 +498,7 @@ class AstroDrift(GameScene):
             return
         self.alive = False
         x, y = self.sx, self.sy
+        self._tell("lost", x=x, y=y)
         self.shake.add(0.8)
         self.shockwave(x, y, 1.3)
         self.hitstop(0.09)
@@ -407,7 +523,7 @@ class AstroDrift(GameScene):
         if self.zen:
             old = self.mult
             self.mult = max(1.0, round(self.mult * 0.5, 1))
-            if old > 1.0:
+            if old > 1.0 and not self._tell("halved", old=old, x=x, y=y):
                 self.floaters.add(x, y - 40, f"Multiplier x{old:.1f} > x{self.mult:.1f}", theme.AMBER, 16, 1.4, 30)
         else:
             self.lives -= 1
@@ -415,6 +531,9 @@ class AstroDrift(GameScene):
                 self._finish_classic()
 
     def _shard(self, x, y, half, ang, color, life, speed):
+        """A line of what broke, for the classic window. (The engine window's pieces are in ``effects3d``.)"""
+        if self.view is not None:
+            return
         v = random.uniform(0.4, 1.0) * speed
         a = random.uniform(0, math.tau)
         self.shards.append([x, y, math.cos(a) * v + self.svx * 0.3, math.sin(a) * v + self.svy * 0.3, ang,
@@ -433,9 +552,12 @@ class AstroDrift(GameScene):
 
     # ------------------------------------------------------------------ score
     def _add_score(self, pts, x, y, color=theme.WHITE):
+        if self.over:                              # shots still fly for a moment after the end, but the score is already settled
+            return
         gain = int(pts * (self.mult if self.zen else 1))
         self.score += gain
-        self.floaters.add(x, y - 10, f"+{gain}", color, 14 if pts < 100 else 18, 0.8, 34)
+        if not self._tell("points", points=gain, x=x, y=y, colour=color):
+            self.floaters.add(x, y - 10, f"+{gain}", color, 14 if pts < 100 else 18, 0.8, 34)
         if self.zen:
             self.mult = min(5.0, round(self.mult + 0.1, 1))
             self.best_mult = max(self.best_mult, self.mult)
@@ -444,7 +566,8 @@ class AstroDrift(GameScene):
         elif self.score >= self.next_life:
             self.next_life += EXTRA_LIFE_EVERY
             self.lives += 1
-            self.floaters.add(WIDTH / 2, 150, "Extra ship", theme.LIME, 24, 1.6, 30)
+            if not self._tell("ship"):
+                self.floaters.add(WIDTH / 2, 150, "Extra ship", theme.LIME, 24, 1.6, 30)
             self.audio.play("powerup", 0.8)
             self.flash.trigger(theme.LIME, 0.15)
 
@@ -474,9 +597,11 @@ class AstroDrift(GameScene):
                 p_small = clamp((self.wave - 3) * 0.12, 0.0, 0.7)
                 if self.score > 40000:
                     p_small = 1.0
-                big = random.random() >= p_small
-                self.saucers.append(Saucer(big, random.random() < 0.5, random.uniform(100, HEIGHT - 100)))
-                self.saucer_t = max(6.0, random.uniform(14, 22) - self.wave)
+                dice = random.Random(self.saucer_dice.random())
+                big = dice.random() >= p_small
+                self.saucers.append(Saucer(big, dice.random() < 0.5, dice.uniform(100, HEIGHT - 100), dice))
+                self.saucer_t = max(6.0, dice.uniform(14, 22) - self.wave)
+                self._tell("saucer", saucer=self.saucers[-1])
         keep = []
         for s in self.saucers:
             s.t += dt
@@ -484,32 +609,36 @@ class AstroDrift(GameScene):
             s.y = (s.y + s.vy * dt) % HEIGHT
             s.turn_t -= dt
             if s.turn_t <= 0:
-                s.turn_t = random.uniform(0.8, 1.8)
-                s.vy = random.choice((-1, 0, 1)) * (110 if s.big else 150)
+                s.turn_t = s.dice.uniform(0.8, 1.8)
+                s.vy = s.dice.choice((-1, 0, 1)) * (110 if s.big else 150)
             s.hum_t -= dt
             if s.hum_t <= 0 and self.started:
                 s.hum_t = 0.34 if s.big else 0.26
                 self.audio.play("ad_wail_big" if s.big else "ad_wail_small", 0.6, cooldown=0.1)
             s.shot_t -= dt
-            if s.shot_t <= 0 and self.alive:
-                s.shot_t = random.uniform(1.2, 1.8) if s.big else random.uniform(0.8, 1.2)
+            # (from outside the field its shot would come out of nowhere on the far side)
+            if s.shot_t <= 0 and self.alive and 0 <= s.x <= WIDTH:
+                s.shot_t = s.dice.uniform(1.2, 1.8) if s.big else s.dice.uniform(0.8, 1.2)
                 self._saucer_shoot(s)
             if -60 < s.x < WIDTH + 60:
                 keep.append(s)
+            else:
+                self._tell("gone", saucer=s)
         self.saucers = keep
 
     def _saucer_shoot(self, s: Saucer):
-        dx = sh.wrapped_delta(s.x, self.sx, WIDTH) if 0 <= s.x <= WIDTH else self.sx - s.x
+        dx = sh.wrapped_delta(s.x, self.sx, WIDTH)
         dy = sh.wrapped_delta(s.y, self.sy, HEIGHT)
         ang = math.atan2(dy, dx)
         if s.big:
             # the big saucer mostly sprays near the ship, sometimes not even close
-            ang += random.uniform(-0.9, 0.9) if random.random() < 0.65 else random.uniform(-math.pi, math.pi)
+            ang += s.dice.uniform(-0.9, 0.9) if s.dice.random() < 0.65 else s.dice.uniform(-math.pi, math.pi)
             sp = 300.0
         else:
-            ang += random.uniform(-1, 1) * max(0.06, 0.34 - 0.025 * self.wave)
+            ang += s.dice.uniform(-1, 1) * max(0.06, 0.34 - 0.025 * self.wave)
             sp = 380.0
         self.ebullets.append([s.x, s.y, math.cos(ang) * sp, math.sin(ang) * sp, 2.0])
+        self._tell("shot_at", saucer=s)
         self.audio.play("ad_efire", 0.6, cooldown=0.1)
 
     # ------------------------------------------------------------------ collisions
@@ -527,7 +656,7 @@ class AstroDrift(GameScene):
                 self._break_rock(hit, b[2], b[3], True)
                 continue
             for s in self.saucers:
-                if _near(b[0], b[1], s.x, s.y, s.r + 3):
+                if _beside(b[0], b[1], s.x, s.y, s.r + 3):
                     self.bullets.remove(b)
                     self.hits += 1
                     if not s.big:
@@ -542,7 +671,7 @@ class AstroDrift(GameScene):
                         self.ebullets.remove(b)
                     self._break_rock(r, b[2], b[3], False)
                     break
-        if not self.alive or self.jump_t > 0:
+        if not self.alive or self.over or self.jump_t > 0:
             return
         if self.invuln > 0 or not self.started:
             return
@@ -552,7 +681,7 @@ class AstroDrift(GameScene):
                 self._kill_ship()
                 return
         for s in self.saucers:
-            if _near(self.sx, self.sy, s.x, s.y, s.r + SHIP_R * 0.8):
+            if _beside(self.sx, self.sy, s.x, s.y, s.r + SHIP_R * 0.8):
                 self._kill_saucer(s)
                 self._kill_ship()
                 return
@@ -568,6 +697,7 @@ class AstroDrift(GameScene):
         self.rocks.remove(rk)
         size = rk.size
         self.kills += 1
+        self._tell("split", rock=rk, way=math.atan2(bvy, bvx) if (bvx or bvy) else None)
         if scored:
             self.unlock("first_crack")
             self._add_score(ROCK_SCORE[size], rk.x, rk.y, sh.ROCK_COLORS[size])
@@ -584,12 +714,13 @@ class AstroDrift(GameScene):
         if size == 0:
             self.hitstop(0.02)
         if size < 2:
-            base = math.atan2(bvy, bvx) if (bvx or bvy) else random.uniform(0, math.tau)
+            dice = rk.dice
+            base = math.atan2(bvy, bvx) if (bvx or bvy) else dice.uniform(0, math.tau)
             for k in (-1, 1):
-                a = base + k * random.uniform(0.5, 1.3) + random.uniform(-0.2, 0.2)
-                sp = random.uniform(*CHILD_SPEED[size + 1]) * self.speed_factor
+                a = base + k * dice.uniform(0.5, 1.3) + dice.uniform(-0.2, 0.2)
+                sp = dice.uniform(*CHILD_SPEED[size + 1]) * self.speed_factor
                 self.rocks.append(Rock(rk.x, rk.y, math.cos(a) * sp + rk.vx * 0.3, math.sin(a) * sp + rk.vy * 0.3,
-                                       size + 1, self.rnd))
+                                       size + 1, dice))
 
     def _kill_saucer(self, s: Saucer):
         if s not in self.saucers:
@@ -597,6 +728,7 @@ class AstroDrift(GameScene):
         self.saucers.remove(s)
         self.saucer_kills += 1
         pts = 200 if s.big else 1000
+        self._tell("wreck", saucer=s)
         self._add_score(pts, s.x, s.y, ENEMY)
         self.shake.add(0.2)
         self.hitstop(0.05)
@@ -610,18 +742,19 @@ class AstroDrift(GameScene):
     # ------------------------------------------------------------------ waves
     def _update_wave(self, dt):
         if self.wave_state == "active":
-            if not self.rocks and not self.saucers and self.started:
+            if not self.rocks and not self.saucers and self.started and not self.over:
                 self.wave_state = "gap"
-                self.wave_t = 2.4
+                self.wave_t = GAP
+                self._plan_wave(self.wave + 1)
                 bonus = 0
                 if self.wave_deaths == 0 and not self.zen:
                     bonus = 250 * min(self.wave, 8)
                     self.score += bonus
-                    self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, f"Flawless +{bonus}", theme.LIME, 22, 1.8, 20)
                     if self.wave >= 6:
                         self.unlock("clean_sweep")
-                else:
-                    self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, "Wave clear", theme.CYAN, 22, 1.8, 20)
+                if not self._tell("clear", bonus=bonus):
+                    self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, f"Flawless +{bonus}" if bonus else "Wave clear",
+                                      theme.LIME if bonus else theme.CYAN, 22, 1.8, 20)
                 if self.zen:
                     self.mult = min(5.0, round(self.mult + 0.3, 1))
                     self.best_mult = max(self.best_mult, self.mult)
@@ -700,6 +833,8 @@ class AstroDrift(GameScene):
         col = ENEMY if not s.big else (255, 150, 90)
         k = 1.0 if s.big else 0.62
         for gx, gy in sh.ghosts(s.x, s.y, 30):
+            if gx != s.x:
+                continue                           # saucers come and go at the sides: they don't come round there
             x, y = gx + ox, gy + oy
             draw.glow(surf, (x, y), int(40 * k) + 8, col, 0.25)
             body = [(x + px * k, y + py * k) for px, py in sh.SAUCER_BODY]
@@ -804,6 +939,16 @@ class AstroDrift(GameScene):
 
 def wrap_d(a, b, size):
     return sh.wrapped_delta(a, b, size)
+
+
+def pace(wave) -> float:
+    """How fast the rocks of a wave are."""
+    return min(2.0, 0.8 + 0.07 * wave)
+
+
+def _beside(x, y, sx, sy, r) -> bool:
+    """Whether something is within ``r`` of a saucer, which comes round the edge at the top and bottom, but not at the sides."""
+    return (x - sx) ** 2 + wrap_d(y, sy, HEIGHT) ** 2 <= r * r
 
 
 def _near(x1, y1, x2, y2, r):
