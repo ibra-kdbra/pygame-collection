@@ -378,6 +378,16 @@ def _gift(sr, rng, p):
     return s.out, -25.0, 0.2
 
 
+def _best(sr, rng, p):
+    """More than ever before: up the whole chord, over a tube that lights."""
+    s = Shot(sr, rng, 1.8)
+    for k, step in enumerate((1.0, 1.2, 1.5, 2.0, 2.4, 3.0, 4.0)):
+        s.knock(C5 * step * p, 0.075 * k, 0.75 + 0.06 * k, dsp.GLASS, 0.6, 0.6)
+    for step, g in ((1.0, 0.2), (1.5, 0.14), (2.4, 0.1)):
+        s.tone(C4 * step * p, 1.3, 0.35, g, 0.12, 0.9, ((1, 1.0), (2, 0.5), (3, 0.3)))
+    return s.out, -24.0, 0.25
+
+
 # ---------------------------------------------------------------------------- the current
 def _letter(sr, rng, p):
     """One more letter of the sign: a relay, and as much gas as a letter holds."""
@@ -531,6 +541,7 @@ SHOTS = {
     "ne_shot": _shot, "ne_tink": _tink, "ne_clink": _clink, "ne_rail": _rail, "ne_bulb": _bulb,
     "ne_strike": _strike, "ne_catch": _catch, "ne_yawn": _yawn, "ne_pop": _pop, "ne_smash": _smash, "ne_burst": _burst, "ne_shut": _shut, "ne_link": _link,
     "ne_gulp": _gulp, "ne_gem": _gem, "ne_step": _step, "ne_bomb": _bomb, "ne_empty": _empty, "ne_lost": _lost, "ne_back": _back, "ne_gift": _gift,
+    "ne_best": _best,
     "ne_letter": _letter, "ne_sign": _sign, "ne_off": _off, "ne_on": _on, "ne_wave": _wave,
     "ne_drip": _drip, "ne_buzz": _buzz, "ne_train": _train, "ne_steam": _steam, "ne_can": _can, "ne_cat": _cat, "ne_ball": _ball, "ne_coin": _coin,
     "ne_cards": _cards}

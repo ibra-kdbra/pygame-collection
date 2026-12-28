@@ -98,7 +98,8 @@ def engine():
 
 
 def _open(app, mode="Survival", level=1.0, started=True, foes=(), draw=False, calm=False, device="keyboard"):
-    """A game that has got to that level or wave. Unless ``draw``, everything but the 3D rendering itself takes place."""
+    """A game that has got to that level or wave. Unless ``draw``, everything but the 3D rendering itself takes place, and what
+    is done to a finished picture."""
     app.settings["reduced_motion"] = calm
     if app.current_game is not None:
         app.back_to_hub()
@@ -106,9 +107,11 @@ def _open(app, mode="Survival", level=1.0, started=True, foes=(), draw=False, ca
     app.launch(INFO, mode)
     g = app.current_game
     r = g.view.r
-    r.__dict__.pop("render", None)
-    if not draw:
-        r.render = lambda _frame: None
+    frame = app.engine.frame(4)
+    for of, what in ((r, "render"), (frame, "begin"), (frame, "end")):
+        of.__dict__.pop(what, None)
+        if not draw:
+            setattr(of, what, lambda *_a, **_k: None)
     app.step(1)
     g.input.last_device = device
     g.started, g.invuln = started, 0.0
@@ -260,7 +263,8 @@ def test_the_view_never_touches_the_games_chance(engine):
     want = random.random(), np.random.random()
     random.seed(9)
     np.random.seed(9)
-    for kind in ("lost", "back", "bomb", "go", "wave", "mult"):
+    g.losses.append(ng.Loss(1.0, "c", 4, 2, 1))
+    for kind in ("lost", "back", "bomb", "go", "wave", "mult", "best"):
         v.event(kind)
     v.event("kill", enemy=g.enemies[1], key="h")
     v.event("points", points=500, x=300, y=300, colour=(255, 0, 0))
@@ -389,7 +393,7 @@ def test_all_twenty_waves_light_the_signs_letter_by_letter(engine):
                 assert v.here == art3d.quarter(n + 1)[0] and v.move is None and max(v.lit) < 0.05
     assert list(seen) == list(art3d.QUARTERS) and g.over and g.lives > 0
     assert [kw["wave"] for kind, kw in told if kind == "clear"] == list(range(1, 21))
-    _until(engine, lambda: engine.top is not g, 400)
+    _until(engine, lambda: engine.top is not g, round(60 * (ng.LOOK_FOR + 1)))
     assert v.where() == ("lucky", 5) and min(v.lit) > 0.95
 
 
@@ -557,11 +561,11 @@ def test_the_hud_says_how_it_is_going(engine, monkeypatch):
     g.geom_count = 57
     spy.said.clear()
     engine.step(1)
-    assert {"98,760", "×6", "Level 7"} <= set(spy.words()) and any(w.startswith("THE DINER") and "4:5" in w for w in spy.words())
+    assert {"98,760", "×6", "LEVEL", "7", "THE DINER", "4:52"} <= set(spy.words())
     g = _open(engine, "Waves", 13, foes=[("c", 200, 200), ("s", 700, 600)])
     spy.said.clear()
     engine.step(1)
-    assert {"Wave 13", " of 20"} <= set(spy.words()) and any(w.startswith("THE LANES") and w.endswith("2 LEFT") for w in spy.words())
+    assert {"WAVE", "13", "OF 20", "THE LANES", "2 left"} <= set(spy.words())
     for e in g.enemies:
         e.mini = True
         g._kill_enemy(e)
@@ -569,12 +573,12 @@ def test_the_hud_says_how_it_is_going(engine, monkeypatch):
     engine.step(20)
     spy.said.clear()
     engine.step(1)
-    assert {"Wave 13 clear", "+3,250"} <= set(spy.words())
+    assert {"Wave 13 clear", "+3,250", "Clear"} <= set(spy.words())
     _until(engine, lambda: g.wave == 14)
     engine.step(20)
     spy.said.clear()
     engine.step(1)
-    assert "Wave 14" in spy.words() and "THE LANES" not in spy.words()           # the quarter is only told where it begins
+    assert "Wave 14" in spy.words() and spy.words().count("THE LANES") == 1      # with the news the quarter is only told where it begins
 
 
 def test_points_that_belong_together_are_one_number_and_none_cover_another(engine, monkeypatch):
@@ -603,6 +607,7 @@ def test_points_that_belong_together_are_one_number_and_none_cover_another(engin
 
 @pytest.mark.parametrize("ui", [(1920, 1080), (1440, 1080), (2520, 1080), (1350, 1080), (810, 1080)])
 def test_everything_the_hud_says_stays_in_the_window_and_apart(engine, monkeypatch, ui):
+    engine.storage.game("neon_arena").pop("best:Waves", None)
     g = _open(engine, "Waves", 20, started=False, device="touch")
     monkeypatch.setattr(type(engine.engine.gfx), "ui_size", ui, raising=False)
     engine.step(40)
@@ -612,15 +617,15 @@ def test_everything_the_hud_says_stays_in_the_window_and_apart(engine, monkeypat
     for what in ("bomb", "ship"):
         g._tell("bonus", what=what)
     g.view.hud.event("wave")
-    engine.step(20)
+    engine.step(45)                                                                 # (they are in words once they have got there)
     spy = _Spy(monkeypatch)
     engine.step(1)
     corners = []
     for words, (x, y, w, h), _c in spy.said:
         assert x >= 0 and y >= 0 and x + w <= ui[0] + 1 and y + h <= ui[1] + 1, words
-        if y < 190:
+        if words not in ("5", "Move", "Aim"):                                     # (the thumbs' own)
             corners.append((words, x, y, w, h))
-    assert {"1,234,567", "Extra ship", "Bonus bomb", "Wave 20"} <= {c[0] for c in corners}
+    assert {"1,234,567", "Ships full", "Bombs full", "Wave 20", "×40", "20", "OF 20", "LUCKY"} <= {c[0] for c in corners}
     for i, (a, x, y, w, h) in enumerate(corners):
         for b, X, Y, W, H in corners[:i]:
             assert x >= X + W - 1 or x + w - 1 <= X or y >= Y + H - 1 or y + h - 1 <= Y, (a, b)
