@@ -85,7 +85,7 @@ class SkyAce(GameScene):
         self.pbullets: list[list] = []     # x, y, vx, vy
         self.pickups: list[list] = []      # x, y, kind, age
         self.bomb_t = 0.0
-        self.bomb_hit: set = set()
+        self.bomb_hit: set = set()         # the enemies themselves: an id can go to a new one
         self.ui_press = False
         self.scroll = 0.0
         self.tutorial_t = 0.0
@@ -596,10 +596,10 @@ class SkyAce(GameScene):
         radius = 40 + 820 * out_cubic(min(1.0, k))
         self._wipe_bullets(self.px, self.py, radius)
         for e in self.enemies:
-            if e.dead or id(e) in self.bomb_hit:
+            if e.dead or e in self.bomb_hit:
                 continue
             if math.hypot(e.x - self.px, e.y - self.py) < radius + e.r * 0.5:
-                self.bomb_hit.add(id(e))
+                self.bomb_hit.add(e)
                 self._hit_enemy(e, 14 if isinstance(e, Boss) else 10, e.x, e.y)
         if k >= 1.0:
             self.bomb_t = 0.0
