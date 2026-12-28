@@ -138,6 +138,7 @@ def test_every_tube_breaks_with_its_own_voice(app, monkeypatch, kind, name):
 
 def test_a_ship_that_shoots_does_not_stutter_or_shake(app, monkeypatch):
     g = _field(app)
+    g._ear = random.Random(1)                    # (ten shots of its own chance leave one of the three pitches out now and then)
     g._read_input = lambda: (0.0, 0.0, (1.0, 0.0), True, False)
     ears = _Ears(g, monkeypatch)
     _pass(g, 1.0)
