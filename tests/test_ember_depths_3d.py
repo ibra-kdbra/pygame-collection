@@ -69,7 +69,7 @@ def _state(g):
 
 def _own_chance(monkeypatch, seed=11):
     own = random.Random(seed)
-    monkeypatch.setattr(dg, "random", SimpleNamespace(random=own.random, getrandbits=own.getrandbits))
+    monkeypatch.setattr(dg, "random", SimpleNamespace(random=own.random, getrandbits=own.getrandbits, Random=random.Random))
 
 
 # ---------------------------------------------------------------- the classic window
@@ -777,9 +777,9 @@ def test_the_lantern_opens_a_new_floor_and_shuts_when_it_is_over(engine):
 
 
 # ---------------------------------------------------------------- effects
-MOMENTS = (("hit", dict(at=(9, 9), foe="grunt", how="crit")), ("hurt", {}), ("explode", dict(at=(9, 9))), ("pickup", dict(at=(9, 9), what="oil")), ("drink", dict(potion="heal")), ("heal", {}),
+MOMENTS = (("hit", dict(at=(9, 9), foe="grunt", how="crit", who=SimpleNamespace(uid=-1, kind="grunt"), dealt=5)), ("hurt", dict(amount=4, side=(9, 9))), ("explode", dict(at=(9, 9))), ("pickup", dict(at=(9, 9), what="oil")), ("drink", dict(potion="heal")), ("heal", {}),
            ("teleport", dict(left=(9, 9))), ("mapped", dict(at=(9, 9))), ("fire", dict(at=(9, 9))), ("reveal", dict(at=(9, 9))), ("summon", dict(at=(9, 9))), ("drain", {}), ("sicken", {}),
-           ("dark", {}), ("open", dict(at=(9, 9))), ("bolt", dict(line=(9, 9, 12, 12, (150, 160, 255)))))
+           ("dark", {}), ("open", dict(at=(9, 9))), ("bolt", dict(line=(9, 9, 12, 12, (150, 160, 255)), life=0.2)))
 
 
 def test_every_effect_shows_something_comes_to_an_end_and_leaves_the_games_chance_alone(engine):

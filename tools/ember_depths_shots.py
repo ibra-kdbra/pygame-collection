@@ -4,10 +4,12 @@
     python tools/ember_depths_shots.py --size 2560x1440 --out shots
     python tools/ember_depths_shots.py --headless           # offscreen (for checking the tool)
     python tools/ember_depths_shots.py --only pack,map      # just these; the sheet uses what is already in OUT
+    python tools/ember_depths_shots.py --feel               # the Feel phase's moments instead (feel.png)
 
 The game is the real one, on real floors: the first steps, the four realms with whoever lives there, both bosses, the light
 nearly out, a potion of Clarity, a scroll of Fire, a Powder Keg going up, coming down to a new realm, the pack, the map, a touch
-screen, losing, and the way out. In a window it draws two seconds of each and prints the frame rate. Uses a fresh save folder
+screen, losing, and the way out. ``--feel`` stages the moments the weight of things is about, seen from nearer: a step, a wall, a
+blow and what it does to whoever takes it, a shot on its way and landing, the Warden's charge, and who else lives down there. In a window it draws two seconds of each and prints the frame rate. Uses a fresh save folder
 inside OUT, so your own progress is never touched.
 """
 
@@ -23,6 +25,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent / "demos")]
 
 NAMES = ("start", "undercroft", "hollow", "warden", "sunken", "ember", "eater", "dark", "clarity", "fire", "blast", "arrive", "pack", "map", "touch", "lost", "dawn", "results")
+FEEL = ("step", "wall", "blade", "driven", "glass", "slam", "shot", "landed", "charge", "rat", "bats", "fish", "flare", "moth", "spills")
 STEP = 1 / 60
 
 
@@ -31,13 +34,15 @@ def main(argv=None) -> int:
     p.add_argument("--size", default="1920x1080", help="window size, WxH")
     p.add_argument("--out", default="ember-depths-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
-    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else NAMES
-    unknown = set(only) - set(NAMES)
+    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "depths.png")
+    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
+    unknown = set(only) - set(names)
     if unknown:
-        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(NAMES)})")
+        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(names)})")
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     os.environ["ARCADIUM_SAVE_DIR"] = str(out / "save")
@@ -60,15 +65,16 @@ def main(argv=None) -> int:
     stage = Stager(app, by_id("depths"), args.headless)
     for name in only:
         t0 = time.perf_counter()
+        stage.at = None
         getattr(stage, name)()
         img = app.engine.read()
         path = out / f"{name}.png"
-        pygame.image.save(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), str(path))
+        pygame.image.save(_closer(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), stage.at), str(path))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
-    done = [out / f"{n}.png" for n in NAMES]
+    done = [out / f"{n}.png" for n in names]
     if all(f.exists() for f in done):
-        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "depths.png")
-        print(f"sheet: {out / 'depths.png'}")
+        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
+        print(f"sheet: {out / sheet}")
     return 0
 
 
@@ -79,6 +85,7 @@ class Stager:
         self.app, self.info, self.headless = app, info, headless
         self.g = None
         self.fps = None
+        self.at = None                                          # what the feel sheet looks closer at (0 to 1 across and down), and at how much of the picture
 
     def rate(self) -> str:
         return "" if self.fps is None else f"{self.fps:.0f} fps, "
@@ -118,12 +125,12 @@ class Stager:
 
     def run(self, seconds: float) -> None:
         """Let time pass (without rendering the 3D scene, when there is no window)."""
-        view = self.g.view
+        r = self.g.view.r
         if self.headless:
-            view.shoot = lambda *_a: None
+            r.render = lambda *_a: None
         for _ in range(max(1, round(seconds / STEP))):
             self.app.step(1, STEP)
-        view.__dict__.pop("shoot", None)
+        r.__dict__.pop("render", None)
 
     def shown(self) -> None:
         """The last frames for the picture, without the trophy notices a fresh save would show."""
@@ -261,6 +268,174 @@ class Stager:
         self.app.step(50, 1 / 30)
         self.app.toasts.items.clear()
         self.app.step(2)
+
+    # ------------------------------------------------------------------ the feel of it
+    def closer(self, x: float, y: float, much: float = 0.3) -> None:
+        """Show the part of the picture round a tile."""
+        view = self.g.view
+        (sx, sy), (w, h) = view.screen(x, y, 0.7), view.ui_size
+        self.at = (sx / w, sy / h, much)
+
+    def alone(self, scene: str, foes=(), **changes) -> None:
+        """A scene with just these about, and nobody else coming by."""
+        self.begin(scene, foes=list(foes), loot=[], hit=None, bolt=None, **changes)
+        self.g.view.life.next = 99.0
+        self.run(0.5)
+
+    def _room(self, dx: int, dy: int) -> None:
+        """Stand where there is a clear way for some steps."""
+        g = self.g
+        w = g.w
+        ok = [p for p in sorted(w.visible) if all(w.floor.walkable(p[0] + dx * k, p[1] + dy * k) and (p[0] + dx * k, p[1] + dy * k) not in w.mon_at for k in range(4))]
+        w.px, w.py = min(ok, key=lambda p: math.dist(p, (w.px, w.py)))
+        g.prx, g.pry = float(w.px), float(w.py)
+        w.refresh_vision()
+        g.view.at, g.view.stood = [g.prx, g.pry], (w.px, w.py)
+        self.run(0.3)
+
+    def step(self) -> None:
+        """Through black water, with the lantern behind."""
+        self.alone("sunken")
+        self._room(1, 0)
+        for _ in range(3):
+            self.g._act("move", 1, 0)
+            self.run(0.11)
+        self.closer(self.g.w.px - 0.5, self.g.w.py)
+        self.shown()
+
+    def wall(self) -> None:
+        """Into the wall: you stop, the lantern doesn't."""
+        self.alone("hero")
+        w = self.g.w
+        spots = [(x, y) for x, y in sorted(w.visible) if w.floor.walkable(x, y) and not w.floor.walkable(x, y - 1) and not w.floor.walkable(x + 1, y - 1) and (x, y) != w.floor.exit]
+        w.px, w.py = min(spots, key=lambda p: math.dist(p, (w.px, w.py)))
+        self.g.prx, self.g.pry = float(w.px), float(w.py)
+        w.refresh_vision()
+        self.run(0.5)
+        self.g._act("move", 0, -1)
+        self.run(0.16)
+        self.closer(w.px, w.py)
+        self.shown()
+
+    def _strike(self, scene: str, kind: str, after: float, seed: int = 5, **changes) -> None:
+        self.alone(scene, [(kind, 1, 0, {})], **changes)
+        g = self.g
+        foe = min((m for m in g.w.mons if m.kind == kind), key=lambda m: math.dist((m.x, m.y), (g.w.px, g.w.py)))
+        g.view.want = g.view.facing = math.atan2(foe.x - g.w.px, foe.y - g.w.py)
+        g.w.rng.seed(seed)
+        g._act("move", foe.x - g.w.px, foe.y - g.w.py)
+        self.run(after)
+        self.closer((g.w.px + foe.x) / 2, (g.w.py + foe.y) / 2)
+        self.shown()
+
+    def blade(self) -> None:
+        """The blade is on its way."""
+        self._strike("hollow", "grunt", 0.075, weapon=5, armour=3)
+
+    def driven(self) -> None:
+        """And has arrived."""
+        self._strike("hollow", "grunt", 0.125, weapon=5, armour=3)
+
+    def glass(self) -> None:
+        """The Glass Blade."""
+        self._strike("sunken", "scuttler", 0.10, weapon=4)
+
+    def slam(self) -> None:
+        """A Moss Brute's fists, as they come down."""
+        self.alone("hollow", [("brute", 1, 0, {"wind": True})])
+        self.g._act("wait")
+        self.run(0.15)
+        self.closer(self.g.w.px + 0.5, self.g.w.py)
+        self.shown()
+
+    def _shoot(self, seconds: float) -> None:
+        self.alone("sunken", [("caster", 5, 0, {"cd": 1})], hp=31)
+        g = self.g
+        foe = next(m for m in g.w.mons if m.kind == "caster" and m.awake)
+        for _ in range(6):
+            g._act("wait")
+            if any(e[0] == "bolt" for _t, e, _by in g.beats) or g.bolts:
+                break
+            self.run(0.3)
+        while not g.bolts:
+            self.run(STEP)
+        self.run(seconds)
+        self.closer((g.w.px + foe.x) / 2, (g.w.py + foe.y) / 2, 0.5)
+        self.shown()
+
+    def shot(self) -> None:
+        """It is on its way: nothing has hurt yet."""
+        self._shoot(0.08)
+
+    def landed(self) -> None:
+        """And now it has."""
+        self._shoot(0.24)
+
+    def charge(self) -> None:
+        """The Warden comes, and leaves a trail."""
+        self.begin("warden")
+        g = self.g
+        g.w.px, g.w.py = g.w.px, g.w.py + 1
+        g.prx, g.pry = float(g.w.px), float(g.w.py)
+        self.run(0.4)
+        g._act("wait")
+        self.run(0.16)
+        self.closer(g.w.px + 1, g.w.py - 0.6, 0.5)
+        self.shown()
+
+    def _guest(self, scene: str, who: str, seconds: float, much: float = 0.5) -> None:
+        self.alone(scene)
+        life, w = self.g.view.life, self.g.w
+        at = next((p for p in (life.visit(who, w) for _ in range(60)) if p), (w.px, w.py))
+        self.run(seconds)
+        if who in ("rat", "fish") and getattr(life, who):
+            r = getattr(life, who)
+            at = ((r["from"][0] + r["way"] * r["gone"]) / 1.5 - 0.5, r["from"][1] / 1.5 - 0.5)
+        self.closer(*at, much)
+        self.shown()
+
+    def rat(self) -> None:
+        self._guest("hero", "rat", 0.55, 0.24)
+
+    def bats(self) -> None:
+        self._guest("hollow", "bats", 1.75, 0.45)
+
+    def fish(self) -> None:
+        self._guest("sunken", "fish", 0.9, 0.24)
+
+    def moth(self) -> None:
+        self._guest("hero", "moth", 3.0, 0.24)
+
+    def flare(self) -> None:
+        self.alone("ember")
+        g = self.g
+        at = g.view.life._pick(g.w, 1.5, 4.0)
+        g.view.fx.flare(*at)
+        self.run(0.22)
+        self.closer(*at, 0.32)
+        self.shown()
+
+    def spills(self) -> None:
+        """The Lantern Eater gives back what it took."""
+        self.begin("eater", bolt=None)
+        g = self.g
+        boss = next(m for m in g.w.mons if m.kind == "boss2")
+        self.run(0.4)
+        boss.hp = 1
+        g.w._damage_mon(boss, 9, "hit")
+        g._events((g.w.px, g.w.py))
+        self.run(0.62)
+        self.closer(boss.x, boss.y, 0.6)
+        self.shown()
+
+
+def _closer(shot, at):
+    """A part of a picture: round a place in it, and as much of it as that."""
+    if at is None:
+        return shot
+    (w, h), (u, v, much) = shot.get_size(), at
+    cw, ch = int(w * much), int(h * much)
+    return shot.subsurface((max(0, min(w - cw, int(u * w - cw / 2))), max(0, min(h - ch, int(v * h - ch / 2))), cw, ch)).copy()
 
 
 def _sheet(pygame, shots, path, cols: int = 3) -> None:

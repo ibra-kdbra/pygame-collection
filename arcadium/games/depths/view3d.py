@@ -27,8 +27,11 @@ from ...engine.frame import DEFAULT_POST, Frame
 from ...engine.material import Material
 from ...engine.renderer3d import Camera, PointLight, Renderer3D
 from . import art3d, cast3d, data, dungeon, halls3d, props3d
-from .effects3d import Bits, Effects, shot
+from .beats import BLOW
+from .effects3d import GLASS, STEEL, Bits, Effects, shot, swoosh
 from .hud3d import Hud, ease
+from .life3d import Beasts, Life
+from .motion3d import Eye, Give, Lantern
 from .stone3d import TILE
 from .world import World
 
@@ -41,6 +44,8 @@ REMEMBERED = 0.22               # how bright a thing is that you have seen, and 
 PICTURE = 192                   # pixels of a thing's picture in the pack
 TALL = {"boss1": 2.3, "boss2": 2.1, "brute": 1.7, "summoner": 1.85, "caster": 1.75, "wraith": 1.75}      # where a sign over somebody goes: metres
 WINDS = ("brute", "boss1", "boss2")
+STANDS = {"boss1": 0.3, "boss2": 0.2, "brute": 0.5, "wraith": 0.6, "scuttler": 1.3, "imp": 1.4}      # how far a blow drives somebody, of what is usual
+LANDS = 0.055                   # seconds until the foot is down that you have set out with
 
 
 def things() -> list:
@@ -64,6 +69,7 @@ class Kit:
         self.env = art3d.dark(ctx)
         self.sight = halls3d.Sight(ctx)
         self.bits = Bits(ctx)
+        self.beasts = Beasts(ctx)
         edge = mesh.merge([mesh.box(TILE * 0.94, 0.02, 0.045).transformed(m3.rotate_y(k * math.pi / 2) @ m3.translate(0, 0, TILE * 0.45)) for k in range(4)])
         self.mark, self.pane = mesh.Mesh(ctx, edge), mesh.Mesh(ctx, mesh.box(TILE * 0.88, 0.012, TILE * 0.88))
         self.glow = Material("mark", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), alpha_mode="add", casts_shadow=False)
@@ -85,7 +91,7 @@ class Kit:
             for surface, part in self.stones.thing(name, make):
                 made.append(part)
                 skins[surface] = None
-        made += [self.stones.piece("shaft")]
+        made += [self.stones.piece("shaft"), *self.beasts.pieces]
         return made + [t for s in (*skins, "felt", "beam") for t in _pictures_of(self.stones.surface(s))]
 
     def _maker(self, seed: int, depth: int):
@@ -178,7 +184,7 @@ class Kit:
 
     def release(self) -> None:
         self.ahead.release()
-        for thing in (*self._pictures.values(), *self._small, self.plan, self.mark, self.pane, self.bits, self.sight, self.env, self.r, self.cast, self.stones):
+        for thing in (*self._pictures.values(), *self._small, self.plan, self.mark, self.pane, self.bits, self.beasts, self.sight, self.env, self.r, self.cast, self.stones):
             thing.release()
 
 
@@ -197,10 +203,11 @@ def _made_of(halls) -> list:
 class Shown:
     """How somebody is shown, which follows what the rules say about them."""
 
-    __slots__ = ("yaw", "there", "felt", "x", "y", "up")
+    __slots__ = ("yaw", "there", "felt", "x", "y", "up", "give")
 
     def __init__(self, yaw: float, x: float, y: float, up: float):
         self.yaw, self.x, self.y, self.up = yaw, x, y, up
+        self.give = Give()                              # how they are knocked about
         self.there = self.felt = 0.0                    # how much of them is to be seen, and how much only felt
 
 
@@ -225,7 +232,12 @@ class DepthsView:
         self.open = 0.0                                 # how far the lantern has come on since you got here
         self.end = 0.0                                  # seconds since the run was over
         self.flame = art3d.at(game.w.px, game.w.py, art3d.HEIGHT)          # where the lantern's flame is, in metres
-        self.tails: list = []                           # what the shots on their way look like
+        self.tails: list = []                           # what the shots on their way look like, and a blade's
+        self.lamp, self.give, self.eye = Lantern(), Give(), Eye()
+        self.striking = False                           # whether you strike at somebody, and have not just walked into a wall
+        self.pace = np.zeros(2)                         # how fast you go, in tiles a second
+        self.been = (game.prx, game.pry)
+        self.life = Life(41, game.app.settings["particles"])
         self.hud = Hud(self, host)
         self.show_hud = True
         self.kit.ask(self.seed, 1, first=True)
@@ -247,8 +259,10 @@ class DepthsView:
 
     @property
     def cam(self) -> Camera:
-        ox, oy = (0.0, 0.0) if self.calm else self.game.shake.offset
-        return art3d.camera(self.at[0] - ox / PIXELS, self.at[1] - oy / PIXELS, self.aspect, self.wide)
+        if self.calm:
+            return art3d.camera(*self.at, self.aspect, self.wide)
+        (ox, oy), (ex, ey) = self.game.shake.offset, self.eye.off
+        return art3d.camera(self.at[0] + ex - ox / PIXELS, self.at[1] + ey - oy / PIXELS, self.aspect, self.wide * self.eye.width(ease(self.open)))
 
     def tile(self, pos) -> tuple:
         """The tile under a point of the window (UI pixels)."""
@@ -274,31 +288,100 @@ class DepthsView:
             if self.halls is not None:
                 self.host.begin_fade(0.18 if self.calm else FADE)
             fx.clear()
+            self.life.clear()
         elif kind == "hit":
             m = kw["at"]
             fx.hit(*m, kw["foe"], kw["how"], math.atan2(m[1] - w.py, m[0] - w.px) if m != (w.px, w.py) else 0.0)
+            self._drive(kw["who"], m[0] - w.px, m[1] - w.py, 1.5 if kw["how"] == "crit" else 1.0)
+            if kw["how"] != "fire":                     # you feel it in your arm
+                self.push(w.px - m[0], w.py - m[1], 1.6)
+                self.eye.hit(m[0] - w.px, m[1] - w.py, 4.2 if kw["how"] == "crit" else 1.8)
+            if kw["how"] == "crit":
+                self.eye.punch.kick(0.8)
         elif kind == "death":
             fx.death(kw["who"])
+            if kw["who"].kind.startswith("boss"):
+                self.eye.punch.kick(2.2)
         elif kind == "bolt":
             x0, y0, x1, y1, colour = kw["line"]
-            fx.then(0.22 / 1.6, lambda: fx.struck(x1, y1, colour))
+            fx.light(x0, y0, colour, 26.0, 2.6, 0.16)
+            fx.then(kw["life"], lambda: fx.struck(x1, y1, colour))
+        elif kind == "step":
+            fx.then(LANDS, lambda x=w.px, y=w.py: self.land(x, y))
+        elif kind == "bump":
+            self.push(*kw["way"], 5.0)
+            self.striking = False
+            self.lamp.jolt(1.6 * kw["way"][0], 1.6 * kw["way"][1])
+        elif kind == "blow":
+            who = kw["who"]
+            if who == "player":
+                self.striking = True
+            elif who.kind in WINDS:
+                fx.then(BLOW, lambda x=kw["to"][0], y=kw["to"][1]: self.slam(x, y))
+        elif kind == "tread":
+            m = kw["who"]
+            fx.tread(m.x, m.y, self.realm.key)
+            self.eye.hit(0.0, 1.0, 1.5 / (1.0 + math.dist((m.x, m.y), (w.px, w.py)) / 4.0))
+        elif kind == "charge":
+            m = kw["who"]
+            fx.trail(m.rx, m.ry, m.x, m.y, 0.05 * max(abs(m.x - m.rx), abs(m.y - m.ry)), self.realm.key)
         elif kind == "teleport":
             fx.blink(*kw["left"])
             fx.blink(w.px, w.py)
             self.at, self.open = [float(w.px), float(w.py)], 0.0
+            self.still()
         elif kind == "drink":
             fx.drink(w.px, w.py, data.COLOURS[w.look[kw["potion"]][0]][1])
         elif kind == "drain":
             taker = min((m for m in w.mons if m.alive and m.kind in ("wraith", "boss2") and w.monster_visible(m)), key=lambda m: math.dist((m.x, m.y), (w.px, w.py)), default=None)
             if taker is not None:
                 fx.stream(self.flame, art3d.at(taker.x, taker.y, 1.0), art3d.FLAME, 40)
-        elif kind in ("hurt", "heal", "dark", "sicken"):
+        elif kind == "hurt":
+            fx.hurt(w.px, w.py)
+            if kw["side"] is not None:                  # it comes from somewhere, and drives you the other way
+                dx, dy = w.px - kw["side"][0], w.py - kw["side"][1]
+                hard = min(1.6, 0.6 + 0.08 * kw["amount"])
+                self.push(dx, dy, 4.5 * hard)
+                self.eye.hit(dx, dy, 4.0 * hard)
+                far = math.hypot(dx, dy) or 1.0
+                self.lamp.jolt(-2.4 * hard * dx / far, -2.4 * hard * dy / far)
+            self.give.press(1.6)
+        elif kind in ("heal", "dark", "sicken"):
             getattr(fx, kind)(w.px, w.py)
         elif kind in ("explode", "open", "reveal", "summon", "mapped", "fire"):
             getattr(fx, kind)(*kw["at"])
+            if kind in ("explode", "fire"):             # whoever stands near is thrown from it
+                x, y = kw["at"]
+                for m in w.mons:
+                    if m.alive and 0 < math.dist((m.x, m.y), (x, y)) < 3.0:
+                        self._drive(m, m.x - x, m.y - y, 1.3)
+                self.eye.punch.kick(-1.3)
         elif kind == "pickup":
             fx.pickup(*kw["at"], kw["what"])
         self.hud.event(kind, **kw)
+
+    def push(self, dx: float, dy: float, k: float) -> None:
+        """You are moved a little that way, and are back at once."""
+        self.give.push(dx, dy, k)
+
+    def _drive(self, m, dx: float, dy: float, k: float) -> None:
+        """And so is somebody else, who also goes down a bit under it."""
+        s = self.folk.get(m.uid)
+        if s is not None:
+            k *= STANDS.get(m.kind, 1.0)
+            s.give.push(dx, dy, 7.0 * k)
+            s.give.press(2.6 * k)
+
+    def land(self, x: int, y: int) -> None:
+        """Your foot comes down on a tile."""
+        w = self.game.w
+        if (w.px, w.py) == (x, y) and w.alive:
+            self.fx.step(x, y, self.realm.key)
+            self.give.press(0.9 + 0.2 * (w.armour["tier"] >= 4))
+
+    def slam(self, x: int, y: int) -> None:
+        self.fx.slam(x, y, self.realm.key)
+        self.eye.hit(0.0, 1.0, 3.4)
 
     # ------------------------------------------------------------------ frame
     def draw(self, gfx) -> None:
@@ -333,9 +416,18 @@ class DepthsView:
         self.folk, self.stood, self.open = {}, (w.px, w.py), 0.0
         self.at, self.wide = [float(w.px), float(w.py)], art3d.width(g.rad_show)
         self.want = self.facing = self._inward()
+        self.still()
         self.halls.follow(w.explored)
         self.kit.sight.forget()
         self.kit.ask(self.seed, w.depth + 1)
+
+    def still(self) -> None:
+        """Nothing swings, and nobody has been pushed."""
+        self.lamp.still()
+        self.give.still()
+        self.eye.still()
+        self.pace[:] = 0.0
+        self.been = (self.game.prx, self.game.pry)
 
     def _inward(self) -> float:
         """The way you look when you have just arrived: into the room, a little towards you."""
@@ -350,7 +442,7 @@ class DepthsView:
         self.clock += dt
         self.fx.update(dt)
         self.open = min(1.0, self.open + dt / OPEN)
-        if not w.alive or w.won:
+        if (not w.alive and g.health() <= 0) or w.won:  # (the blow that does it has to land first)
             self.end += dt
         # you turn to where you go or strike
         bx, by, bt = g.pbump
@@ -364,11 +456,41 @@ class DepthsView:
         for k, to in enumerate((g.prx, g.pry)):
             self.at[k] = damp(self.at[k], to, 8.0, dt)
         self.wide = damp(self.wide, art3d.width(g.rad_show), 3.0, dt)
-        for m in w.mons:
+        for m in (*w.mons, *g.doomed):
             if m.alive or m.uid in self.folk:
                 self._meet(m, dt)
+        self.move(dt)
         self.halls.follow(w.explored, dt)
         self.kit.sight.follow(w, self.reach(), dt)
+
+    def move(self, dt: float) -> None:
+        """What only has to do with weight (``motion3d``), and whoever comes by (``life3d``). With reduced motion: neither."""
+        g, w = self.game, self.game.w
+        if self.calm:
+            self.still()
+            for s in self.folk.values():
+                s.give.still()
+            self.life.clear()
+            return
+        if dt > 0.0:
+            went = ((g.prx - self.been[0]) / dt, (g.pry - self.been[1]) / dt)
+            self.been = (g.prx, g.pry)
+            if max(map(abs, went)) < 60.0:
+                self.pace += (np.array(went) - self.pace) * (1.0 - math.exp(-6.0 * dt))
+        boss = next((m for m in w.mons if m.alive and m.awake and m.kind.startswith("boss") and (m.x, m.y) in w.visible), None) if w.alive else None
+        self.eye.update(dt, self.pace, None if boss is None else (boss.rx - g.prx, boss.ry - g.pry), g.input.last_device in ("mouse", "touch"))
+        self.give.update(dt)
+        for s in self.folk.values():
+            s.give.update(dt)
+        if self.lamp.creak and w.alive:
+            g.hear("ed_creak", 0.25 + 0.35 * self.lamp.creak, 0.92 + 0.12 * self.lamp.creak)
+        if g.over:
+            return
+        for who, spot, noise in self.life.update(dt, self.realm.key, w, self.flame, min(1.0, float(np.hypot(*self.pace)) / 6.0)):
+            if who in ("drop", "grit", "sparks", "flare"):
+                getattr(self.fx, who)(*spot)
+            if noise:
+                g.hear(noise, {"ed_drip": 0.3, "ed_wings": 0.5}.get(noise, 0.6), float(self.life.rng.uniform(0.94, 1.06)), at=spot, cooldown=0.1)
 
     def reach(self) -> float:
         """How many tiles the lantern lights just now."""
@@ -391,7 +513,8 @@ class DepthsView:
         s.felt = min(1.0, s.felt + dt * 4) if felt else max(0.0, s.felt - dt * 6)
         if lit or felt:
             s.x, s.y = m.rx, m.ry
-            s.yaw = _turn(s.yaw, self._way(m), 1 - math.exp(-SWING * dt))
+            if m.alive:
+                s.yaw = _turn(s.yaw, self._way(m), 1 - math.exp(-SWING * dt))
             s.up = damp(s.up, self._lift(m), 9.0, dt)
 
     def _way(self, m) -> float:
@@ -421,7 +544,7 @@ class DepthsView:
                 kit.picture(it, look)
                 break
         cam, sight = self.cam, kit.sight
-        sight.glows = []
+        sight.glows, self.tails = [], []
         lights = self._people(t)
         lights += self._things(t)
         low = max(0.0, 1.0 - w.oil / 40.0)
@@ -436,10 +559,12 @@ class DepthsView:
         r.begin(cam, kit.env, lights=lights, time=0.0 if self.calm else t)
         self.halls.draw(r, w.explored, self.at, art3d.in_view(cam, self.aspect, *self.at))
         kit.cast.draw(r)
+        for part, mat, mats, tints in self.life.pose(kit.beasts, (self.flame[0], self.flame[2])):
+            r.draw_instanced(part, mat, mats, tints)
         self._marks(r)
         self.fx.draw(r, kit.bits, cam)
-        for line, tail in self.tails:
-            r.draw_instanced(kit.bits.ball, kit.bits.hot, line, tail)
+        for part, mat, line, tail in self.tails:
+            r.draw_instanced(part, mat, line, tail)
         frame.begin()
         r.render(frame)
         frame.end(gfx.screen)
@@ -460,15 +585,23 @@ class DepthsView:
             k = ease(self.end / 1.1)
             y, up, yaw = y + 0.35 - 0.75 * k, 0.95 * k, cast3d.facing(math.pi) * k + yaw * (1 - k)
             gait = (self.end * 2.4) % 1.0
-        parts = hero.pose(t, gait=gait, strike=1 - bt / 0.18 if bt > 0 else 0.0, weapon=w.weapon["tier"], armour=w.armour["tier"], oil=w.oil / data.OIL_MAX if w.alive else 0.05)
+        strike, tier = 1 - bt / 0.18 if bt > 0 and self.striking else 0.0, w.weapon["tier"]
+        parts = hero.pose(t, gait=gait, strike=strike, weapon=tier, armour=w.armour["tier"], oil=0.05 if self.end and not w.alive else w.oil / data.OIL_MAX, swing=None if self.calm else self.lamp.hang(yaw))
         px, _up, pz = art3d.at(x, y)
+        px, pz = px + self.give.x, pz + self.give.z
         m = m3.translate(px, up, pz)
         if not w.alive:                                                     # over sideways, to where there is room, and the lantern with you
             k = min(1.0, self.end / FALL) ** 2
             side = -1 if not w.floor.walkable(w.px + 1, w.py) and w.floor.walkable(w.px - 1, w.py) else 1
             m = m @ m3.translate(-0.45 * side * k, 0.26 * k, 0) @ m3.rotate_z(-1.5 * side * k)
         m = m @ m3.rotate_y(yaw)
-        m = m @ m3.scale(big)
+        out, tall = self.give.shape()
+        m = m @ m3.scale(big * out, big * tall, big * out)
+        self.lamp.update(0.0 if self.calm else self.dt, (m @ np.array([*hero.tip, 1.0]))[:3])
+        points, fresh = hero.sweep(strike, tier) if strike and not self.calm else (None, None)
+        if points is not None:                                              # the way the blade has just come hangs in the air
+            whole = np.concatenate([points, np.ones((*points.shape[:2], 1))], axis=2) @ np.asarray(m, np.float64).T
+            self.tails.append((self.kit.bits.box, self.kit.glow, *swoosh(whole[..., :3], fresh, GLASS if tier == 4 else STEEL, 2.6 if tier == 4 else 1.5)))
         red = (1.0, 1.0, 1.0) if g.hurt_flash < 0.6 else (2.6, 0.7, 0.7)
         cast.add([(s, p, m @ own, _times(tint, red, 1.0)) for s, p, own, tint in parts])
         fx, fy, fz = (float(v) for v in (m @ np.array([*hero.flame, 1.0]))[:3])
@@ -476,11 +609,11 @@ class DepthsView:
 
     def _people(self, t: float) -> list:
         """You, and everybody you see or feel. Returns the lights they carry."""
-        w, cast, lights = self.game.w, self.kit.cast, []
+        w, cast, lights, doomed = self.game.w, self.kit.cast, [], self.game.doomed
         self._hero(t)
-        for m in w.mons:
+        for m in (*w.mons, *doomed):
             s = self.folk.get(m.uid)
-            if s is None or not m.alive or (s.there < 0.01 and s.felt < 0.01):
+            if s is None or not (m.alive or m in doomed) or (s.there < 0.01 and s.felt < 0.01):
                 continue
             asleep = m.disguised if m.kind == "mimic" else not m.awake
             pose = {"gait": self._gait(m.x, m.y, m.rx, m.ry), "strike": 1 - m.bump / 0.2 if m.bump > 0 else 0.0, "sleep": float(asleep)}
@@ -492,7 +625,9 @@ class DepthsView:
                 pose["fuse"] = float(m.fuse if m.kind == "bloat" else m.wind)
             yaw, big = cast3d.facing(s.yaw), cast3d.SCALE.get(m.kind, 1.18)
             x, _up, z = art3d.at(s.x, s.y)
-            parts = cast3d.turned(cast[m.kind].pose(t + m.uid * 1.7, **pose), x, z, yaw, big, s.up)
+            x, z, (out, tall) = x + s.give.x, z + s.give.z, s.give.shape()
+            stand = m3.translate(x, s.up, z) @ m3.rotate_y(yaw) @ m3.scale(big * out, big * tall, big * out)
+            parts = [(a, p, stand @ own, tint) for a, p, own, tint in cast[m.kind].pose(t + m.uid * 1.7, **pose)]
             if s.felt > 0.01:                                               # an outline of light in its own colour, and nothing else
                 self._feel(parts, m.kind, s.felt)
             if s.there < 0.01:
@@ -537,7 +672,7 @@ class DepthsView:
         x, _up, z = art3d.at(s.x, s.y)
         parts = self.kit.cast[m.kind].pose(t + m.uid * 1.7, sleep=0.0)
         down = min(1.0, k * 1.6)
-        mat = m3.translate(x, s.up, z) @ m3.rotate_y(cast3d.facing(s.yaw)) @ m3.translate(0, 0, -0.25 * down) @ m3.rotate_x(-0.9 * down * down) @ m3.scale(big * (1 + 0.1 * down), big * (1 - 0.55 * down), big * (1 + 0.1 * down))
+        mat = m3.translate(x + 1.6 * s.give.x, s.up, z + 1.6 * s.give.z) @ m3.rotate_y(cast3d.facing(s.yaw)) @ m3.translate(0, 0, -0.25 * down) @ m3.rotate_x(-0.9 * down * down) @ m3.scale(big * (1 + 0.1 * down), big * (1 - 0.55 * down), big * (1 + 0.1 * down))
         hot = max(0.0, 1.0 - age / 0.16)
         self.kit.cast.add([(a, p, mat @ own, _times(tint, (1 + 2.0 * hot,) * 3, 1.0 - max(0.0, k - 0.35) / 0.65)) for a, p, own, tint in parts])
 
@@ -567,13 +702,10 @@ class DepthsView:
                 lights.append(art3d.way_light(x, y, kind, 1.0 + 3.0 * ease(self.end) * w.won))
                 if kind == "down":
                     glows.append((x, y, art3d.lin((255, 120, 40), 0.7), 1.7))
-        self.tails = []
         for x0, y0, x1, y1, colour, life, full in g.bolts:
-            u = (1 - life / full) * 1.6
-            if u < 1.0:
-                light, balls, tints = shot(x0, y0, x1, y1, colour, max(0.02, u))
-                lights.append(light)
-                self.tails.append((balls, tints))
+            light, balls, tints = shot(x0, y0, x1, y1, colour, min(1.0, max(0.02, 1 - life / full)))
+            lights.append(light)
+            self.tails.append((kit.bits.ball, kit.bits.hot, balls, tints))
         return lights
 
     # ------------------------------------------------------------------ marks on the floor

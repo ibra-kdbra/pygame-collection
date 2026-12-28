@@ -130,6 +130,7 @@ class Hero(Someone):
 
     kind = "player"
     LAMP = (-0.36, HEIGHT, 0.40)                     # where the flame is, when standing still
+    REACH = (0.41, 0.69, 0.70, 0.76, 0.88, 1.05)     # from the hand to the end of what you wield
 
     def __init__(self, ctx=None):
         super().__init__(ctx)
@@ -161,7 +162,8 @@ class Hero(Someone):
         self.arms = [[(s, self.mk(d)) for s, d in props3d.weapon(k)] for k in range(6)]
         self.flame = np.array(self.LAMP)
 
-    def pose(self, t: float = 0.0, *, gait: float = 0.0, wind: float = 0.0, strike: float = 0.0, sleep: float = 0.0, fuse: float = 0.0, weapon: int = 0, armour: int = 0, oil: float = 1.0) -> list:
+    def pose(self, t: float = 0.0, *, gait: float = 0.0, wind: float = 0.0, strike: float = 0.0, sleep: float = 0.0, fuse: float = 0.0, weapon: int = 0, armour: int = 0, oil: float = 1.0, swing: tuple | None = None) -> list:
+        """``swing``: how far the lantern hangs off straight down, along +z and +x, if somebody has worked that out."""
         rise, left, right = self._step(gait)
         breath = math.sin(t * 2.1) * 0.006
         lunge = math.sin(min(1.0, strike) * math.pi)
@@ -183,16 +185,34 @@ class Hero(Someone):
         staff = _m(*grip, 0, -0.03 + 0.03 * math.sin(gait * TAU))
         out.append(("crook", self.crook, staff, None))
         tip = _point(staff @ _m(0, 1.18, 0.29))
-        lamp = _m(*tip, 0, math.sin(t * 2.3) * 0.05 + 0.10 * math.sin(gait * TAU), math.sin(t * 1.7) * 0.05) @ _m(0, -0.215, 0)
+        ahead, aside = swing or (-0.10 * math.sin(gait * TAU), 0.0)
+        lamp = _m(*tip, 0, math.sin(t * 2.3) * 0.05 - ahead, math.sin(t * 1.7) * 0.05 + aside) @ _m(0, -0.215, 0)
+        self.tip = tip
         self.flame = _point(lamp)
         out += [("lampbrass", self.cage, lamp, None), ("lampglass", self.glass, lamp, tuple([0.12 + 0.88 * min(1.0, oil * 1.6)] * 3 + [1.0]))]
         # what you wield: held ready, drawn back, brought down
-        hand = np.array([0.33, 0.60 + rise + breath - 0.06 * lunge, 0.20 + 0.26 * lunge])
+        hand, held = self._held(lunge, rise + breath, wind, weapon)
         self._arm(out, body, 1, hand, "cloak")
-        cut = 0.55 - 1.1 * wind + 1.05 * lunge
-        held = _m(*hand, 0.10 - 0.5 * lunge, cut, -0.62 + 0.45 * lunge) @ _m(s=0.92 if weapon == 5 else 1.0)
         out += [(s, p, held, None) for s, p in self.arms[weapon]]
         return out
+
+    @staticmethod
+    def _held(lunge: float, up: float, wind: float, weapon: int) -> tuple:
+        """Where the right hand is, and what it holds."""
+        hand = np.array([0.33, 0.60 + up - 0.06 * lunge, 0.20 + 0.26 * lunge])
+        cut = 0.55 - 1.1 * wind + 1.05 * lunge
+        return hand, _m(*hand, 0.10 - 0.5 * lunge, cut, -0.62 + 0.45 * lunge) @ _m(s=0.92 if weapon == 5 else 1.0)
+
+    def sweep(self, strike: float, weapon: int, n: int = 12, rows: int = 9) -> tuple:
+        """The way the blade has just come, in a blow that is ``strike`` through: (rows x n points, how fresh each is, 0 to 1);
+        nothing when it is over."""
+        head, tail = min(strike, 0.5), max(0.0, strike - 0.42)
+        if head - tail < 0.02:
+            return None, None
+        at = np.linspace(tail, head, n)
+        held = np.array([self._held(math.sin(float(a) * math.pi), 0.0, 0.0, weapon)[1] for a in at], np.float64)
+        reach = np.linspace(0.45, 1.0, rows) * self.REACH[weapon]
+        return held[None, :, :3, 3] + held[None, :, :3, 1] * reach[:, None, None], (at - tail) / (head - tail) * (1.0 - tail * 2.0)
 
     def _arm(self, out, body, side: int, hand, surface: str) -> None:
         shoulder = _point(body @ _m(side * 0.17, 0.84, 0.0))

@@ -679,6 +679,19 @@ the monitor's refresh rate. Report any game that does not.
   - **Every way in:** play a floor with the keyboard, one with the mouse alone, and one with a gamepad or a touch screen if you have one.
   - **Window shapes:** try a narrow and a very wide window. Nothing should be cut off or lie over anything else.
   - **Reduced motion:** the picture should not shake, and the lantern should not flicker.
+- **D53** `python tools/ember_depths_shots.py --feel`: stages fifteen moments of how Ember Depths feels and saves a sheet (`feel.png`). Attach it. Then play a few runs with headphones, if you can as far as floor 6, and say:
+  - **Blows:** do you hear a blow exactly when you see it land? Try a slow and a fast weapon, and hold a direction against somebody strong. Did the game ever feel slow to answer?
+  - **Shots:** when a Glim Mage shoots, does it hurt when the bolt arrives, not before?
+  - **Steps:** you hear them all the time. Do they get on your nerves after ten minutes? Can you hear which realm you are in, and what you wear?
+  - **Who is it:** with your eyes closed, can you tell a Gloomling, a Scuttler, a Powder Keg and a Moss Brute apart?
+  - **What is coming:** did you ever miss that a Brute reared up, a fuse burned or the Warden lowered its horns?
+  - **The lantern:** does its swing look right as you set out, turn and stop? Do the swaying shadows ever make you dizzy?
+  - **The camera:** with the keyboard it leans to where you go. Pleasant, or too much? With a mouse it should hold still: do you always hit the tile you point at?
+  - **Company:** did you see the moth, a rat, bats and a fish? Did you ever take one of them for an enemy?
+  - **The four airs:** which one sounds best, and which one worst? Did you hear a loop start again?
+  - **Low oil:** does the guttering make you nervous before you look at the number? And how is the dark?
+  - **Rumble:** with a gamepad, a blow you deal, one you take, a blast and a falling boss should each feel different.
+  - **Reduced motion:** nothing should swing or lean, nobody should come by, and every sound should still be there.
 
 ### 4.6 Automated tests (U)
 

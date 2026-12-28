@@ -499,7 +499,7 @@ class World:
             self._read(it["id"])
         elif k in ("weapon", "armour"):
             self._equip(it, slot=index)
-            self.events.append(("equip",))
+            self.events.append(("equip", k))
         self._end_turn()
         return True
 
@@ -636,7 +636,7 @@ class World:
         m.flash = 0.15
         if m.disguised:
             m.disguised = False
-        self.events.append(("hit", m.x, m.y, dmg, how, m.kind))
+        self.events.append(("hit", m.x, m.y, dmg, how, m.kind, m))
         verb = "critically hit" if how == "crit" else ("burn" if how == "fire" else "hit")
         self.say(f"You {verb} the {m.name} for {dmg}.", C_GOOD if how != "crit" else C_WARN)
         if m.hp <= 0:
