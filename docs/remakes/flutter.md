@@ -1,7 +1,7 @@
 # Flutter remake
 
-**Phase 4, Interface, is ready for review.** [Phase 2](#phase-2-rebuild), [phase 3](#phase-3-feel) and
-[phase 4](#phase-4-interface) say what was built. The playtest comes next. See
+**Phase 5, Playtest, is ready for review**, the last one. [Phase 2](#phase-2-rebuild), [phase 3](#phase-3-feel),
+[phase 4](#phase-4-interface) and [phase 5](#phase-5-playtest) say what was built. See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: a night with gates that move, rendered by the engine](media/flutter-target.jpg)
@@ -201,6 +201,47 @@ recorded once and uncovered, it takes 1.6.
 
 `python tools/flutter_shots.py` takes these pictures, with a simple pilot at the wings.
 
-## What the next phases must deliver
+## Phase 5: Playtest
 
-- **Playtest:** how much easier a wide view makes the game, whether nights are as hard as they should be, and people playing it.
+![How many gates a flight in Normal gets through, one dot a flight, before and after. A beginner's first flight: 2 before, 7 after. An average player: 13 before, 21 after](media/flutter-playtest.jpg)
+
+`tools/flutter_playtest.py` flies the game's own rules ([report](flutter-playtest.md)). Four made-up players see the next gate a
+moment after the last one, judge its height a little wrong, beat the wings too soon or too late and forget a beat now and then.
+How well they do that is an assumption; nobody real has been measured yet.
+
+### What it found, and what changed
+
+Everything here changed in both windows, both modes and the daily challenge, except where it says so.
+
+1. **Deep drops were luck.** The best player fell at about 1 gate in 1,000, but at 7 to 10 in 100 where the next gate was much
+   lower than the last. Whoever had just beaten the wings on the way out could not fall fast enough.
+   - **Change:** no drop is deeper than the moth can fall in the time there is, even after a beat on the way out (`_deepest`).
+     How strict that is (`EASE`) was chosen from four values: this one is as fair as the strictest and keeps more real drops.
+   - **Result:** much lower gates ended 79% of the best player's flights in Normal, now 7%.
+2. **The first flight was over at once.** A beginner's got through 2 gates.
+   - **Change:** the first gates are wider, for 12 gates in Normal and 8 in Hard (`welcome`).
+   - **Result:** 7 gates in Normal. In Hard still 3: that is what it is for.
+3. **Most would never have seen the night.** It begins after a minute, and an average flight took about 20 seconds.
+   - **Change:** the day goes on where the last flight ended. The daily challenge always begins at dawn.
+   - **Result:** an average player sees the night on the second flight. Its double sparks can help a flight that begins there.
+4. **The daily was not quite the same for everybody.** Moving gates swung by a clock that also ran at the start and in pauses.
+   - **Change:** they go by the time flown.
+5. **With fairer drops the best would have flown on for ever.**
+   - **Change:** gaps go on closing slowly for longer (`gap_min`).
+   - **Result:** the flight in the middle of the best player's ends after 120 gates, two and a half minutes.
+
+### As it should be
+
+- **The wide view does not make it easier:** 21 gates seeing as far as the engine's window, 23 as far as the old field.
+- **Nights are fair.** In real pictures the dark stone stands out less than by day, but the lamps at the gap stand out more than
+  at any other hour. The stone stays visible in the engine's window.
+- **Every gate can be passed:** 2,848 gates worked out exactly, for somebody who beats the wings at most seven times a second.
+- **A slow computer costs nothing:** at 30 pictures a second the numbers are the same.
+- **It gets harder evenly:** of a hundred average players fewer than 1 falls at each of the first five gates, 7 around the
+  twentieth, 14 around the fortieth.
+- **Speed:** at 1920x1080 a frame costs 5 to 7 ms on an RTX 2060.
+
+### Still open
+
+- Whether it is fun, whether the wings tire the ear, and how the four players compare with real ones: only people can tell.
+- A real gamepad, a real touch screen, other graphics cards.

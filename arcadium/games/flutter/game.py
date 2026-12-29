@@ -45,16 +45,18 @@ GATE_POINTS = 10
 NEAR_POINTS = 5
 LIP_WARM = (255, 176, 90)
 LIP_COOL = (120, 200, 255)              # moving gates glow cool so they read as different
-# tuning per mode: gap (start, fast-rate, floor), speed (start, fast-rate, cap), first gate with bobbing / wind
+# tuning per mode: gap (start, fast-rate, floor), speed (start, fast-rate, cap), how much wider the first gate is and for how
+# many gates that lasts, first gate with bobbing / wind
 TUNING = {
-    "Normal": dict(gap0=244.0, gap_fast=2.2, gap_slow=0.7, gap_min=150.0, sp0=150.0, sp_fast=2.4, sp_slow=1.0,
-                   sp_max=285.0, bob_from=14, wind_from=22, wind_a=260.0, wind_every=(6.0, 9.0)),
-    "Hard": dict(gap0=232.0, gap_fast=2.6, gap_slow=0.6, gap_min=138.0, sp0=165.0, sp_fast=3.0, sp_slow=1.2,
-                 sp_max=310.0, bob_from=8, wind_from=12, wind_a=340.0, wind_every=(4.5, 7.0)),
+    "Normal": dict(gap0=244.0, gap_fast=2.2, gap_slow=0.7, gap_min=128.0, sp0=150.0, sp_fast=2.4, sp_slow=1.0,
+                   sp_max=285.0, welcome=(120.0, 12), bob_from=14, wind_from=22, wind_a=260.0, wind_every=(6.0, 9.0)),
+    "Hard": dict(gap0=232.0, gap_fast=2.6, gap_slow=0.6, gap_min=122.0, sp0=165.0, sp_fast=3.0, sp_slow=1.2,
+                 sp_max=310.0, welcome=(40.0, 8), bob_from=8, wind_from=12, wind_a=340.0, wind_every=(4.5, 7.0)),
 }
 LAID = 570.0                            # a gate is as wide and as fast to reach as when the one this far before it was passed
 BEHIND = -900.0                         # how far a gate has gone before the engine window forgets it: a wide screen shows it for long
 BEYOND = 2250.0                          # and how far ahead it lays them; the classic window lays them just past the field's edge
+EASE = 75.0                             # of a gap's height this much is left over for not flying perfectly, after a deep drop
 BACK = (0.35, 1.2)                      # seconds after a pause: time stands still until the first, and runs as ever from the second on
 # how a moment feels in the hands: low and high motor (0..1), milliseconds, and which of two at once is felt
 RUMBLE = {"spark": (0.0, 0.10, 25, 0), "gust": (0.10, 0.16, 90, 1), "close": (0.0, 0.45, 80, 2), "hit": (0.85, 0.5, 260, 4), "splash": (0.45, 0.15, 220, 3)}
@@ -135,10 +137,13 @@ class Flutter(GameScene):
         self.wind_state = "calm"      # calm -> warn -> gust
         self.wind_dir = 1
         self.wind_level = 0.0         # 0..1 strength right now
-        self.phase = 0.06
+        # The day goes on where the last flight ended, or most would never see the night. The daily is the same for everybody.
+        at = self.data.get("day") if self.daily is None else None
+        self.phase = at % 1.0 if isinstance(at, int | float) and math.isfinite(at) else 0.06
         self.last_phase_name = None
         self.fall_spin = 0.0
         self.trail_t = 0.0
+        self.clock = 0.0              # seconds flown: moving gates go by it, so waiting at the start or in a pause changes none
         self.back = BACK[1]           # seconds since the last pause
         self.path: list[tuple] = []   # the way this run went, for its end: (gates behind, height, time of day), and
         self.stones: list[tuple] = [] # each gate as it was passed: (its middle, its height, a close call?)
@@ -216,14 +221,21 @@ class Flutter(GameScene):
         return self._gap_after(self.gate_count)
 
     def _gap_after(self, n: int) -> float:
-        t, fast = self.tune, min(n, 30)
-        return max(t["gap_min"], t["gap0"] - t["gap_fast"] * fast - t["gap_slow"] * max(0, n - 30))
+        t, fast, (more, until) = self.tune, min(n, 30), self.tune["welcome"]
+        return max(t["gap_min"], t["gap0"] - t["gap_fast"] * fast - t["gap_slow"] * max(0, n - 30)) + more * max(0.0, 1.0 - n / until)
+
+    def _speed_after(self, n: int) -> float:
+        t = self.tune
+        return min(t["sp_max"], t["sp0"] + t["sp_fast"] * min(n, 33) + t["sp_slow"] * max(0, n - 33))
+
+    def _deepest(self, spacing: float, gh: float, amp: float, n: int) -> float:
+        """How much lower than the last a gate may be: even who beat the wings on the way out of that one falls far enough."""
+        t = (spacing - CAP_W - 2 * MOTH_R) / self._speed_after(n)
+        return max(40.0, FLAP_V * t + GRAVITY / 2 * t * t + max(0.0, gh - EASE) - amp)
 
     @property
     def target_speed(self) -> float:
-        t, n = self.tune, self.gate_count
-        fast = min(n, 33)
-        return min(t["sp_max"], t["sp0"] + t["sp_fast"] * fast + t["sp_slow"] * max(0, n - 33))
+        return self._speed_after(self.gate_count)
 
     # ------------------------------------------------------------------ world generation
     def _spawn_gates(self):
@@ -249,6 +261,7 @@ class Flutter(GameScene):
                 gy = clamp(self.last_gy + roll.uniform(-reach, reach), lo, hi)
             if abs(gy - self.last_gy) < 40 and done > 0:
                 gy = clamp(gy + roll.choice((-1, 1)) * 70, lo, hi)
+            gy = min(gy, self.last_gy + self._deepest(spacing, gh, amp, done))
             self.gates.append(Gate(self.next_x, gy, gh, amp, omega, phase))
             # a short ribbon of sparks on the way to the gate
             if self.spawned == 0 or roll.random() < 0.8:
@@ -272,17 +285,19 @@ class Flutter(GameScene):
         self.particles.emit(x, y, 5, (255, 214, 140), speed=(30, 120), angle=(95, 175), life=(0.3, 0.6),
                             size=(1.8, 3.4), drag=2.5)
 
-    def _far(self) -> None:
-        """Remembers the furthest gate, for the mark that hangs there from now on."""
+    def _remember(self) -> None:
+        """Remembers the furthest gate, for the mark that hangs there from now on, and the time of day."""
         if self.daily is None and self.gate_count > self.far:
             far = self.data.get("far")
             self.data["far"] = {**(far if isinstance(far, dict) else {}), self.mode or "Normal": self.gate_count}
+        if self.daily is None:
+            self.data["day"] = round(self.phase % 1.0, 4)
             self.save()
 
     def _die(self, cause: str = "water"):
         ground = cause == "water"
         self.dead, self.cause = True, cause
-        self._far()
+        self._remember()
         self._fx("hit", ground=ground)
         self.hitstop(0.08)
         self.shake.add(0.5)
@@ -378,13 +393,14 @@ class Flutter(GameScene):
             self.vy = max(self.vy, 0.0)
         self.angle = damp(self.angle, clamp(-self.vy * 0.06, -50, 30), 14, dt)
 
+        self.clock += dt
         dx = self.speed * dt
         if self.view is not None:                           # columns and water are one place: they start and stop together
             self.scroll += dx
         for g in self.gates:
             g.x -= dx
             if g.amp:
-                g.gy = g.base + g.amp * math.sin(g.phase + self.time * g.omega)
+                g.gy = g.base + g.amp * math.sin(g.phase + self.clock * g.omega)
         for s in self.sparks:
             s[0] -= dx
         self.next_x -= dx

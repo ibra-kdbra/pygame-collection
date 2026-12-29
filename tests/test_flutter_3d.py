@@ -410,3 +410,81 @@ def test_the_end_fits_its_panel_and_the_window(size):
         assert sum(k[3] for k in row) + GAP * (len(row) - 1) <= w - 80
     finally:
         close_engine(a)
+
+
+# ---------------------------------------------------------------------------- Playtest
+@pytest.mark.parametrize("mode", ["Normal", "Hard"])
+def test_no_gate_is_deeper_than_the_moth_can_fall(app, mode):
+    """Whoever beats the wings on the way out of one gate is still in time for the next, however deep that is."""
+    for seed in range(12):
+        random.seed(seed)
+        g = rules.Flutter(app, by_id("flutter"), mode)
+        g.ahead = 262.0 * 120
+        g._spawn_gates()
+        for n, (a, b) in enumerate(zip(g.gates, g.gates[1:], strict=False), 1):
+            time = (b.x - a.x - rules.CAP_W - 2 * rules.MOTH_R) / g._speed_after(n)
+            fall = rules.FLAP_V * time + rules.GRAVITY / 2 * time**2
+            roof = b.base + b.amp - b.gh / 2 + rules.MOTH_R                 # the gap's top edge at its lowest
+            assert a.base + fall > roof - a.gh / 2 or b.base - a.base <= 40, (seed, n)
+            assert b.gy - b.gh / 2 - b.amp > rules.CAP_H and b.gy + b.gh / 2 + b.amp < rules.GROUND_Y - rules.CAP_H
+
+
+def test_the_first_gates_are_the_widest(app):
+    for mode, more in (("Normal", 50), ("Hard", 20)):
+        g = rules.Flutter(app, by_id("flutter"), mode)
+        gaps = [g._gap_after(n) for n in range(200)]
+        assert gaps == sorted(gaps, reverse=True) and gaps[0] > g.tune["gap0"] + more and gaps[-1] == g.tune["gap_min"]
+
+
+def test_the_day_goes_on_from_one_flight_to_the_next_but_not_in_the_daily(app):
+    import datetime
+
+    from arcadium.core.progress import DailyChallenge
+
+    def flight():
+        return rules.Flutter(app, by_id("flutter"), "Normal")
+
+    g = flight()
+    assert g.phase == 0.06
+    g.phase = 1.72
+    g._die()
+    assert flight().phase == pytest.approx(0.72) and flight().night > 0.5
+    app.starting_daily = DailyChallenge(datetime.date(2026, 12, 29), "flutter", "Normal", 7)
+    try:
+        d = flight()
+        assert d.phase == 0.06
+        d.phase = 0.4
+        d._die()
+    finally:
+        app.starting_daily = None
+    assert flight().phase == pytest.approx(0.72)
+    app.storage.game_data("flutter")["day"] = "broken"
+    assert flight().phase == 0.06
+
+
+def test_moving_gates_go_by_the_time_flown_and_not_by_the_time_waited(app):
+    def swing(waited):
+        random.seed(3)
+        g = _fly(app)
+        g.gates, g.time = [rules.Gate(900.0, 300.0, 200.0, amp=30.0, omega=2.0)], waited
+        g.my, g.vy = 200.0, 0.0
+        for _ in range(12):
+            g.update(1 / 60)
+        return g.gates[0].gy
+
+    assert swing(0.0) == swing(7.3) != 300.0
+
+
+def test_the_playtest_players_get_better_with_skill(app):
+    import sys
+    from pathlib import Path
+    from statistics import median
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+    try:
+        import flutter_playtest as pt
+    finally:
+        sys.path.pop(0)
+    gates = {who: median(pt.fly(app, "Normal", pt.PLAYERS[who], s, 40.0).gates for s in range(1, 10)) for who in ("beginner", "expert")}
+    assert 3 < gates["beginner"] < gates["expert"]
+    assert pt.fairness(app, "Hard", 5, 20.0)[0] > 40
