@@ -1,7 +1,7 @@
 # Astro Drift remake
 
-**Phases 1 (Direction) and 2 (Rebuild) are approved. Phase 3 (Feel) is ready for review.** This is
-the twelfth remake on the Arcadium engine.
+**Phases 1 (Direction), 2 (Rebuild) and 3 (Feel) are approved. Phase 4 (Interface) is ready for
+review.** This is the twelfth remake on the Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -119,7 +119,7 @@ The target frame shows a first HUD in the launcher's style, without the tiles of
   other;
 - **along the edge:** the lamps that light up beside whatever is about to come through.
 
-This is a sketch. The final interface comes in phase 4.
+This is a sketch. The final interface is [phase 4](#phase-4-interface).
 
 ## Found in today's game
 
@@ -321,7 +321,8 @@ New tests, in `tests/test_astro_drift_3d.py`:
 - **Feel:** the sound of rocks, engine and the five places, how the ship and its shots feel, and
   rumble.
 - **Interface:** the final design and motion of the HUD, the start and end panels, and the
-  launcher cover. Rocks can still pass under the letters in the corners.
+  launcher cover. Rocks can still pass under the letters in the corners. (Phase 4 took the letters
+  off the field.)
 - **Playtest:** how hard the waves are, whether waves differ enough from wave 10 on, and whether
   the risk of a jump is fair now that it is shown.
 
@@ -451,3 +452,144 @@ tug glides on once Zen is over.
 LOCAL_TESTING.md lists what to check. `python tools/astro_drift_shots.py --feel` stages the moments
 above and saves the sheet at the top of this section. The tests are in
 `tests/test_astro_drift_feel.py`.
+
+## Phase 4: Interface
+
+![Twelve moments: the first game and the first one in Zen with their three drawings, a later game with a gamepad, a touch screen, a lost ship on the radio, a small saucer that is new, the dial of a jump close up, a jump that failed with its hint, a clean wave that brought another ship, a new best in Zen, and the end of a run in both modes](media/astro-drift-interface.jpg)
+
+**Nothing lies over the field any more.** Past the lamps the sky only repeats itself, and what you see
+there is really on the other side. So that is where everything is told: over the field are your score,
+your ships, the jump and where you are, and hints and trophies come up under it. No rock can hide
+behind a word (`games/astro_drift/hud3d.py`).
+
+### While you play
+
+- **On the left:** the score, with what there is to beat over it. When you are close, it counts down
+  to a new best. Then the ships you still have, as little pictures of your tug, and a bar to the next
+  one. In Zen, the multiplier.
+- **The jump has a dial.** Its red part is how often a jump goes wrong, and grows from wave to wave.
+  When you jump, the needle spins, and where it stops is what happened.
+- **On the right:** the place, the wave, and one stop for each of the three waves there, which fills
+  as you clear it. In Zen, the sun on its way up and the time.
+- **The radio** in the middle speaks up when something matters: a lost ship, another ship, a new best.
+  It spells its words out, one message after another.
+- **On the field** there are only points beside what you hit, and a few large words between two waves.
+  They step aside at once when anything is under them.
+- **A new best** is marked the moment you pass your old one, with a sound of its own and a push on the
+  gamepad.
+
+### Before the first move
+
+- **Three small moving drawings** show all there is to know. In Classic: rocks break twice, the sky has
+  no edge, and a jump can go wrong. In Zen: every rock makes the next one count for more, a lost ship
+  halves that, and the sun ends it. They are there for the first three games of each mode.
+- **After that,** one line says what there is to beat.
+- **What to press** is named for the device in use. The panel is always under your ship.
+
+### Who is new, and hints
+
+Each saucer is introduced the first time you see it, beside it, on whichever side nothing is in the
+way: what it is worth, and that the large one fires anywhere and the small one aims at you.
+
+Four things are said when they matter, under the field:
+
+- a jump went wrong: how often that happens here;
+- three rocks close in on you, and you have never jumped: which button does it;
+- you have been fast for three seconds: how to brake;
+- all your seven shots are out and most miss: short bursts hit more.
+
+Each introduction and each hint comes in two games at most, and then never again.
+
+### When a run is over
+
+One panel tells how it went:
+
+- **The way you flew,** stop by stop: which waves cost no ship, where you shot down a saucer, and what
+  each of your ships was lost to. Your tug flies along it once more.
+- **In Zen,** how the multiplier climbed and fell through the three minutes.
+- **How well you shot,** what became of your jumps, and how many rocks and saucers of each kind went to
+  pieces.
+- **A title and a tip:**
+
+| How it went | Title | Tip |
+|---|---|---|
+| Better than ever | Farther than ever (Zen: The finest sunrise yet) | 1,000 above your best so far. |
+| As good as your best | Level with your best | One more rock would have beaten it. |
+| Up to a tenth below it | So close | 500 more to reach your best. |
+| Any other run | Adrift at the Rings, the Thaw, the Forge or the Reef (Zen: The sun is up) | The first of the tips below that fits |
+
+1. Three quiet minutes, and not a ship lost. (Zen)
+2. You can turn and fire without moving: start with that. (Nothing broken at all.)
+3. Large rocks took 2 of your 3 ships. They are slow: go round them. (There is one of these for each of
+   the six things that can take a ship.)
+4. 600 points short of another ship.
+5. 20 of 100 shots hit. Only 7 fly at a time: make them count.
+6. A lost ship took your multiplier from x3.6 to x1.8. (Zen)
+7. You never jumped. Most of the time that takes you out of a tight place.
+8. The last one came round the edge. The sky has none.
+9. A wave without a lost ship is worth up to 2,000 points more.
+10. Break one large rock at a time: what comes out of it is faster. (In Zen: every rock counts for a
+    little more than the one before.)
+
+- **The daily challenge** measures you by today's best instead, and calls a better one Today's finest
+  flight.
+- **Going on:** any key, click, tap or button goes on after 1.6 seconds, and it goes on by itself after
+  nine. R (View on a gamepad) starts again at once, without the results.
+
+### Pictures of the real thing
+
+The ships, rocks and saucers in the interface are small photographs of the models themselves, taken in
+the light of the place you are in (`portraits3d.py`). The engine takes them one in a frame while the
+game loads or a new place begins.
+
+### Every window
+
+Nothing overlaps or leaves the window from 3:4 to 32:9. Narrow windows have two rows over the field.
+Ultra-wide ones keep everything near the middle, and have the same strips of sky over and under the
+field as a 16:9 screen. Touch screens get a pause button, and hints and trophies keep clear of the two
+buttons for your thumb.
+
+### What changed in the game logic
+
+One moment is different, in both windows: **when the bonus for a clean wave takes you past the next
+10,000 points, the extra ship comes at once.** It used to come with the next hit. No other rule or
+number changed. The same made-up hand played two games of Classic and one of Zen, 39,500 frames in all,
+on the version approved last time and on this one, and every frame was the same.
+
+Also in both windows:
+
+- **The results** have the titles and tips above.
+- **A new best** is marked as it happens.
+- **The help** names the keys for every device.
+
+Only in the engine window: the look at how the run went, the ways to skip it, and the pause button. The
+classic window keeps its pace and its own look.
+
+### Launcher
+
+The launcher's card, backdrop and preview show cover art the engine rendered from the game: the tug
+over the Rings, with a rock splitting open in front of it (`arcadium/assets/covers/astro_drift.jpg`,
+credited in `assets/CREDITS.md`). Without the file, the old drawing comes back.
+
+A trophy notice with a short name was too narrow for its own heading, in every game. It fits now.
+
+### Reduced motion
+
+Nothing flies, spins, spells or counts: numbers change, panels are simply there, and the drawings stand
+still at their most telling moment.
+
+### Performance
+
+- **Processor:** drawing the interface takes about 1.1 ms a frame on the development machine, half a
+  millisecond more than before.
+- **The small pictures** take 20 to 50 ms each here, where a program does a graphics card's work. The
+  first six are taken before the game starts, and three when a new place begins.
+
+### Not verified here
+
+- **Sound:** nobody has listened to the new best yet.
+- **Reading at a distance:** whether the smallest words are large enough on a TV needs a person.
+- **A real touch screen and gamepad** have not been tried.
+
+LOCAL_TESTING.md lists what to check. `python tools/astro_drift_shots.py --interface` stages the twelve
+moments above. The tests are in `tests/test_astro_drift_interface.py`.

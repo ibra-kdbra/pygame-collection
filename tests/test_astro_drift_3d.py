@@ -681,6 +681,9 @@ def test_the_rocks_never_wait_for_a_world_and_a_closed_window_for_neither(engine
     t = time.perf_counter()
     kit.release()
     assert time.perf_counter() - t < 2.0 and let_go == ["The Rings"] == began
+    with pytest.raises(wd.Stopped):                              # nor does the next one begin if its turn comes in that very moment
+        kit._paint("thaw", 1)
+    assert began == ["The Rings"]
     assert engine.engine.gfx.ctx.error == "GL_NO_ERROR"
 
 
@@ -846,54 +849,6 @@ def _crossing(said):
     return None
 
 
-@pytest.mark.parametrize("shape", [(1920, 1080), (2580, 1080), (1440, 1080), (1080, 1080)])
-@pytest.mark.parametrize("mode", ["Classic", "Zen"])
-def test_nothing_the_interface_writes_covers_anything_else(engine, monkeypatch, mode, shape):
-    g = _open(engine, mode, wave=16)
-    v = g.view
-    gfx = engine.engine.gfx
-    monkeypatch.setattr(type(gfx), "ui_size", property(lambda _s: shape))
-    v.ui_size, v.cam = shape, art3d.camera(shape[0] / shape[1])
-    monkeypatch.setattr(ad.AstroDrift, "best", 2004500)
-    g.score, g.lives, v.hud.shown, g.mult, g.jump_cd = 1284650, 5, 1284650.0, 4.7, 1.2
-    spy = _Spy(monkeypatch)
-    for started, news, device in ((False, None, "keyboard"), (False, None, "mouse"), (False, None, "gamepad"), (False, None, "touch"),
-                                  (True, ("clear", dict(bonus=2000)), "keyboard"), (True, ("place", dict(wave=16)), "touch"), (True, ("ship", {}), "mouse"), (True, ("go", {}), "touch")):
-        g.started, g.input.last_device, v.hud.news, v.hud.notes = started, device, None, []
-        if news:
-            v.hud.event(news[0], **news[1])
-            v.hud.news[3] = 1.0
-        for _ in range(40):
-            v.hud.update(1 / 30)
-            if news:
-                v.hud.news[3] = 1.0
-        spy.said.clear()
-        v.hud.draw(gfx, 0.0)
-        assert _crossing(spy.said) is None, (started, news, device)
-        for words, (x, y, w, h), _c in spy.said:
-            assert x > 4 and x + w < shape[0] - 4 and y > 4 and y + h < shape[1] - 4, words
-        left, right = v.hud.corners()
-        assert any(left[0] < x < left[2] and y + h < left[3] for w_, (x, y, w, h), _c in spy.said if w_ == "JUMP")
-
-
-def test_the_corners_say_how_you_are_doing_and_where_you_are(engine, monkeypatch):
-    g = _open(engine, wave=8)
-    spy = _Spy(monkeypatch)
-    monkeypatch.setattr(ad.AstroDrift, "best", 38460)
-    g.score = 41270
-    engine.step(60)
-    spy.said.clear()
-    engine.step(1)
-    assert {"SCORE", "41,270", "BEST 41,270", "THE FORGE", "Wave 8", "JUMP", "22% RISK"} <= set(spy.words())
-    assert round(g.jump_risk * 100) == 22
-    g = _open(engine, "Zen", wave=2)
-    g.zen_left, g.mult = 125.2, 2.4
-    spy.said.clear()
-    engine.step(1)
-    assert {"HOME   WAVE 2", "2:06", "×2.4", "8% RISK"} <= set(spy.words())
-    assert not any("Wave" in w for w in spy.words())
-
-
 def test_the_start_names_the_keys_of_what_you_hold(engine, monkeypatch):
     g = _open(engine, started=False)
     spy = _Spy(monkeypatch)
@@ -925,20 +880,6 @@ def test_points_stand_beside_what_was_hit_and_never_on_each_other(engine, monkey
     assert sum(math.hypot(x + w / 2 - sx, y - sy) < 170 for _t, (x, y, w, h), _c in notes) == 4
     engine.step(80)
     assert not hud.notes
-
-
-def test_the_lamps_of_the_edge_keep_clear_of_the_letters(engine):
-    g = _open(engine)
-    v = g.view
-    space = v.kit.stock[1]
-    on = v._lamps(space)
-    off = [tuple(p) for p, k in zip(space.edge, on, strict=True) if k == 0]
-    assert 2 < len(off) < len(on) / 3 and v._lamps(space) is on
-    for x, y in off:
-        u, w = v.screen(x, y)
-        assert any(a <= u <= c and b <= w <= d for a, b, c, d in v.hud.corners())
-    v.show_hud = False
-    assert v._lamps(space).all()
 
 
 # ---------------------------------------------------------------- the picture

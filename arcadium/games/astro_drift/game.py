@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import random
+from typing import NamedTuple
 
 import pygame
 
@@ -50,10 +51,33 @@ ROCK_SCORE = [20, 50, 100]
 CHILD_SPEED = [(40, 85), (75, 135), (110, 185)]
 CLOSE = 26.0             # pixels between your hull and a rock's when it is a close shave
 RISING = 1.45            # seconds before a wave begins that it is heard on its way up
+LOOK_FOR = 9.0          # seconds the engine window shows how a run went before it goes on to the results,
+SKIP_AFTER = 1.6        # unless something is pressed after this much of it; R starts again without them
+NEARLY = 0.1             # this near to your best (a share of it) is close
+PLACE_NAMES = {"rings": "the Rings", "thaw": "the Thaw", "forge": "the Forge", "reef": "the Reef", "home": "home"}
+ROCKS = ("large", "middle", "small")
+KINDS = {"large": ("Large rocks", "They are slow: go round them."), "middle": ("Medium rocks", "Keep a way out open behind you."),
+         "small": ("Small rocks", "They are the fastest: break one large rock at a time."), "big": ("Large saucers", "They fire anywhere: stay well away."),
+         "little": ("Small saucers", "They aim at you: never fly straight for long."), "jump": ("Failed jumps", "Keep them for when nothing else helps.")}       # what ships are lost to
 RUMBLE = {               # what each moment does to a gamepad: (low, high, ms), and how much it matters: a small thing never cuts a big one short
     "beat": (0.12, 0.0, 60, 0), "fly": (0.24, 0.08, 600, 0), "kick": (0.14, 0.0, 90, 1), "wait": (0.0, 0.25, 50, 1), "step": (0.0, 0.22, 60, 1), "small": (0.0, 0.2, 45, 1),
     "near": (0.22, 0.05, 130, 1), "go": (0.1, 0.25, 110, 1), "middle": (0.14, 0.24, 70, 2), "large": (0.38, 0.26, 130, 3), "gift": (0.12, 0.4, 170, 3), "clear": (0.18, 0.32, 260, 3),
-    "jump": (0.25, 0.6, 300, 4), "arrive": (0.5, 0.45, 190, 4), "wreck": (0.55, 0.5, 260, 5), "back": (0.25, 0.45, 220, 5), "lost": (1.0, 0.85, 640, 7)}
+    "best": (0.3, 0.5, 240, 4), "jump": (0.25, 0.6, 300, 4), "arrive": (0.5, 0.45, 190, 4), "wreck": (0.55, 0.5, 260, 5), "back": (0.25, 0.45, 220, 5), "lost": (1.0, 0.85, 640, 7)}
+
+
+def count(n: int, what: str) -> str:
+    return f"{n:,} {what if n == 1 else what + 's'}"
+
+
+class Loss(NamedTuple):
+    """A ship that was lost."""
+
+    at: float                       # seconds into the run
+    wave: int
+    by: str                         # what took it (one of ``KINDS``)
+    edge: bool                      # whether that came round the edge
+    mult: float                     # (Zen) the multiplier it had, and what was left of that
+    left: float
 
 
 class Rock:
@@ -136,6 +160,18 @@ class AstroDrift(GameScene):
         self.shots = 0
         self.hits = 0
         self.wave_deaths = 0
+        # what the run was like, for its end
+        self.before = self._best_before()  # what there is to beat
+        self.beaten = False
+        self.flown = 0.0                   # seconds since the first move
+        self.losses: list[Loss] = []
+        self.downed = dict.fromkeys((*ROCKS, "big", "little"), 0)              # how many of each kind went to pieces
+        self.wrecks: list[tuple] = []      # saucers shot down: (in which wave, "big" or "little")
+        self.flawless: list[int] = []      # waves without a lost ship
+        self.jumps = 0
+        self.climb: list[tuple] = [(0.0, 1.0)]     # (Zen) how the multiplier went: (seconds, what it was from then on)
+        self.over_t = 0.0                  # seconds since the run ended
+        self.pause_req = False
         self.tutorial_t = 0.0
         self.pointer_prev = False
         self.by_mouse = False              # (engine window) whether the pointer steers, or keys and sticks
@@ -155,6 +191,11 @@ class AstroDrift(GameScene):
             self.view = DriftView(host, self)
             self.particles.limit = 0       # what flies about is in the 3D scene instead
 
+    def _best_before(self) -> int | None:
+        """The best so far as this run begins: today's, in the daily challenge."""
+        best = self.best if self.daily is None else (self.app.progress.day_entry(self.daily.key) or {}).get("best")
+        return int(best) if isinstance(best, int | float) and best > 0 else None
+
     # ------------------------------------------------------------------ the engine window
     def draw_gpu(self, gfx) -> None:
         """The engine window: the sky, everything in it, and the HUD (``view3d``)."""
@@ -169,6 +210,11 @@ class AstroDrift(GameScene):
         if self.view is not None and e.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
             w, h = self.view.ui_size
             self.fingers[e.finger_id] = (e.x * w, e.y * h)
+
+    @property
+    def toast_low(self) -> float:
+        """How far over the lower edge of the engine window trophy notices begin: under the field, as far as there is room."""
+        return 40.0 if self.view is None else self.view.hud.sill or self.view.hud.notices()
 
     def _tell(self, kind: str, **kw) -> bool:
         """Let the engine window's scene react to a moment; False in the classic window, which shows its own."""
@@ -365,6 +411,7 @@ class AstroDrift(GameScene):
                 on = hud.button_at(at)
                 c["fire"] = c["fire"] or on == "fire"
                 c["jump"] = c["jump"] or (on == "jump" and f in inp.touches_started)
+                self.pause_req = self.pause_req or (on == "pause" and f in inp.touches_started)
                 steer = at if on is None and steer is None else steer
             if steer is not None:
                 c["aim"], c["thrust"], c["fire"] = self.view.aim(steer), True, True
@@ -450,10 +497,18 @@ class AstroDrift(GameScene):
         if self.view is not None and not self.view.loaded:
             self.play_time = 0.0
             return                                 # the rocks are still being made: nothing moves until they show
+        if self.over:
+            self.over_t += dt
+            if self._look_on():
+                return
         self._sounds(dt)
         self._update_stars(dt)
         self._update_shards(dt)
         c = self._controls()
+        if self.pause_req:
+            self.pause_req = False
+            self.app.auto_pause()
+            return
         # buffer the jump press so a hitstop freeze cannot swallow it
         self.jump_buf = max(0.0, self.jump_buf - dt)
         if c["jump"]:
@@ -474,6 +529,7 @@ class AstroDrift(GameScene):
             self.hear("ad_wave", 0.6)
             self.feel("go")
         self.tutorial_t += dt if self.started else 0.0
+        self.flown += dt if self.started and not self.over else 0.0
         self.banner_t = max(0.0, self.banner_t - dt)
         if self.jump_cd > 0.0:
             self.jump_cd = max(0.0, self.jump_cd - dt)
@@ -582,6 +638,7 @@ class AstroDrift(GameScene):
 
     def _jump(self):
         self.jump_buf = 0.0
+        self.jumps += 1
         self.jump_t = JUMP_TIME
         self.jump_cd = JUMP_COOLDOWN
         self._tell("jump", x=self.sx, y=self.sy)
@@ -606,7 +663,7 @@ class AstroDrift(GameScene):
         if self.luck.random() < self.jump_risk:
             if not self._tell("failed", x=self.sx, y=self.sy):
                 self.floaters.add(self.sx, self.sy - 30, "Jump failed", theme.RED, 18, 1.0, 30)
-            self._kill_ship()
+            self._kill_ship("jump")
 
     def _update_respawn(self, dt):
         self.respawn_t -= dt
@@ -628,7 +685,7 @@ class AstroDrift(GameScene):
             self.hear("ad_back", 0.8)
             self.feel("back")
 
-    def _kill_ship(self):
+    def _kill_ship(self, by: str = "large", edge: bool = False):
         if not self.alive:
             return
         self.alive = self.thrusting = self.braking = False
@@ -655,9 +712,12 @@ class AstroDrift(GameScene):
         self.respawn_t = 1.7
         self.wave_deaths += 1
         self.jump_t = 0.0
+        old = self.mult
         if self.zen:
-            old = self.mult
             self.mult = max(1.0, round(self.mult * 0.5, 1))
+            self._climbed()
+        self.losses.append(Loss(self.flown, self.wave, by, edge, old, self.mult))
+        if self.zen:
             if old > 1.0 and not self._tell("halved", old=old, x=x, y=y):
                 self.floaters.add(x, y - 40, f"Multiplier x{old:.1f} > x{self.mult:.1f}", theme.AMBER, 16, 1.4, 30)
         else:
@@ -674,16 +734,82 @@ class AstroDrift(GameScene):
         self.shards.append([x, y, math.cos(a) * v + self.svx * 0.3, math.sin(a) * v + self.svy * 0.3, ang,
                             random.uniform(-6, 6), half, life * random.uniform(0.7, 1.2), life, color])
 
+    # ------------------------------------------------------------------ the end of a run
+    @property
+    def accuracy(self) -> int:
+        """How many of a hundred shots hit something."""
+        return int(100 * self.hits / self.shots) if self.shots else 0
+
+    @property
+    def clock(self) -> str:
+        return f"{int(self.flown) // 60}:{int(self.flown) % 60:02d}"
+
     def _finish_classic(self):
-        acc = int(100 * self.hits / self.shots) if self.shots else 0
-        self.game_over(delay=1.6, stats=[("Wave", self.wave), ("Rocks destroyed", self.kills),
-                                         ("Saucers", self.saucer_kills), ("Accuracy", f"{acc}%")])
+        title, tip = self.ending()
+        self.game_over(title=title, subtitle=tip, delay=self._look_for(1.6),
+                       stats=[("Wave", self.wave), ("Rocks destroyed", self.kills), ("Saucers", self.saucer_kills), ("Accuracy", f"{self.accuracy}%")])
 
     def _finish_zen(self):
-        acc = int(100 * self.hits / self.shots) if self.shots else 0
-        self.game_over(won=True, title="Session complete", subtitle="Three quiet minutes in the drift.", delay=1.0,
-                       stats=[("Wave", self.wave), ("Rocks destroyed", self.kills), ("Best multiplier", f"x{self.best_mult:.1f}"),
-                              ("Accuracy", f"{acc}%")])
+        title, tip = self.ending()
+        self.game_over(won=True, title=title, subtitle=tip, delay=self._look_for(1.0),
+                       stats=[("Wave", self.wave), ("Rocks destroyed", self.kills), ("Best multiplier", f"x{self.best_mult:.1f}"), ("Accuracy", f"{self.accuracy}%")])
+
+    def ending(self) -> tuple[str, str]:
+        """How the run went, in a few words, and what would help the next one."""
+        n, before = self.score, self.before
+        best = "today's best" if self.daily else "your best"
+        if before is not None and n > before:
+            title = ("The finest sunrise yet" if self.zen else "Farther than ever") if self.daily is None else "Today's finest flight"
+            return title, f"{n - before:,} above {best} so far."
+        if before is not None and n >= before * (1.0 - NEARLY):
+            return ("So close", f"{before - n:,} more to reach {best}.") if n < before else (f"Level with {best}", "One more rock would have beaten it.")
+        return "The sun is up" if self.zen else f"Adrift at {PLACE_NAMES[sound.place(self.wave)]}", self._advice()
+
+    def _advice(self) -> str:
+        """The first of these that fits."""
+        lost = len(self.losses)
+        if self.zen and not lost:
+            return "Three quiet minutes, and not a ship lost."
+        if not self.kills:
+            return "You can turn and fire without moving: start with that."
+        by = [k.by for k in self.losses]
+        worst = max(KINDS, key=by.count)
+        if by.count(worst) >= 2 and by.count(worst) * 2 > lost:
+            name, helps = KINDS[worst]
+            return f"{name} took {by.count(worst)} of your {lost} ships. {helps}"
+        if not self.zen and 0 < self.next_life - self.score <= 1000:
+            return f"{self.next_life - self.score:,} points short of another ship."
+        if self.shots >= 60 and self.accuracy < 35:
+            return f"{self.hits} of {self.shots} shots hit. Only {MAX_BULLETS} fly at a time: make them count."
+        if self.zen:
+            dear = max(self.losses, key=lambda k: k.mult - k.left)
+            if dear.mult - dear.left >= 0.5:
+                return f"A lost ship took your multiplier from x{dear.mult:.1f} to x{dear.left:.1f}."
+            return "Every rock counts for a little more than the one before."
+        if not self.jumps and self.wave >= 3:
+            return "You never jumped. Most of the time that takes you out of a tight place."
+        if lost and self.losses[-1].edge:
+            return "The last one came round the edge. The sky has none."
+        if self.wave >= 3 and not self.flawless:
+            return "A wave without a lost ship is worth up to 2,000 points more."
+        return "Break one large rock at a time: what comes out of it is faster."
+
+    def _look_for(self, classic: float) -> float:
+        """Seconds until the results."""
+        return classic if self.view is None else LOOK_FOR
+
+    def _look_on(self) -> bool:
+        """How the run went is up for a look, in the engine window: a press goes on to the results, and R starts again without
+        them. True when this scene is done."""
+        if self.view is None or self._results is None:
+            return False
+        if self.over_t > 0.5 and self.input.pressed("restart"):
+            self.input.consume()
+            self.restart()
+            return True
+        if self.over_t > SKIP_AFTER and (self.input.any_pressed() or self.input.pressed("pause")):
+            self._results_delay = 0.0
+        return False
 
     # ------------------------------------------------------------------ score
     def _add_score(self, pts, x, y, color=theme.WHITE):
@@ -695,7 +821,12 @@ class AstroDrift(GameScene):
             self.floaters.add(x, y - 10, f"+{gain}", color, 14 if pts < 100 else 18, 0.8, 34)
         if self.zen:
             self._count_more(0.1)
-        elif self.score >= self.next_life:
+        self._gift()
+        self._outdone()
+
+    def _gift(self) -> None:
+        """Another ship for every so many points, whatever they were for."""
+        if not self.zen and self.score >= self.next_life:
             self.next_life += EXTRA_LIFE_EVERY
             self.lives += 1
             if not self._tell("ship"):
@@ -704,10 +835,25 @@ class AstroDrift(GameScene):
             self.feel("gift")
             self.flash.trigger(theme.LIME, 0.15)
 
+    def _outdone(self) -> None:
+        """Whether that was more than ever before: said once."""
+        if self.before and self.score > self.before and not self.beaten:
+            self.beaten = True
+            self.hear("ad_best", 0.8, after=0.2)
+            self.feel("best")
+            if not self._tell("best"):
+                self.floaters.add(WIDTH / 2, 190, "New best" if self.daily is None else "Today's best", theme.AMBER, 22, 1.6, 24)
+
+    def _climbed(self) -> None:
+        """The multiplier is another one now."""
+        if self.mult != self.climb[-1][1]:
+            self.climb.append((self.flown, self.mult))
+
     def _count_more(self, by: float) -> None:
         """(Zen) Everything counts for a little more from now on."""
         old, self.mult = self.mult, min(5.0, round(self.mult + by, 1))
         self.best_mult = max(self.best_mult, self.mult)
+        self._climbed()
         if self.mult >= 5.0:
             self.unlock("full_multiplier")
         if int(self.mult) > int(old):
@@ -777,7 +923,7 @@ class AstroDrift(GameScene):
         else:
             ang += s.dice.uniform(-1, 1) * max(0.06, 0.34 - 0.025 * self.wave)
             sp = 380.0
-        self.ebullets.append([s.x, s.y, math.cos(ang) * sp, math.sin(ang) * sp, 2.0])
+        self.ebullets.append([s.x, s.y, math.cos(ang) * sp, math.sin(ang) * sp, 2.0, s.big])
         self._tell("shot_at", saucer=s, way=ang)
         self.hear("ad_efire" if s.big else "ad_dart", 0.65, self._vary(), s.x, cooldown=0.1)
 
@@ -818,17 +964,17 @@ class AstroDrift(GameScene):
         for r in self.rocks:
             if _near(self.sx, self.sy, r.x, r.y, r.r * 0.85 + SHIP_R * 0.8):
                 self._break_rock(r, self.svx, self.svy, False)
-                self._kill_ship()
+                self._kill_ship(ROCKS[r.size], abs(self.sx - r.x) > WIDTH / 2 or abs(self.sy - r.y) > HEIGHT / 2)
                 return
         for s in self.saucers:
             if _beside(self.sx, self.sy, s.x, s.y, s.r + SHIP_R * 0.8):
                 self._kill_saucer(s)
-                self._kill_ship()
+                self._kill_ship("big" if s.big else "little")
                 return
         for b in self.ebullets:
             if _near(self.sx, self.sy, b[0], b[1], SHIP_R * 0.8 + 3):
                 self.ebullets.remove(b)
-                self._kill_ship()
+                self._kill_ship("big" if b[-1] else "little", abs(self.sx - b[0]) > WIDTH / 2 or abs(self.sy - b[1]) > HEIGHT / 2)
                 return
 
     def _break_rock(self, rk: Rock, bvx, bvy, scored):
@@ -837,6 +983,7 @@ class AstroDrift(GameScene):
         self.rocks.remove(rk)
         size = rk.size
         self.kills += 1
+        self.downed[ROCKS[size]] += 1
         self._tell("split", rock=rk, way=math.atan2(bvy, bvx) if (bvx or bvy) else None)
         if scored:
             self.unlock("first_crack")
@@ -874,6 +1021,8 @@ class AstroDrift(GameScene):
             return
         self.saucers.remove(s)
         self.saucer_kills += 1
+        self.downed["big" if s.big else "little"] += 1
+        self.wrecks.append((self.wave, "big" if s.big else "little"))
         pts = 200 if s.big else 1000
         self._tell("wreck", saucer=s)
         self._add_score(pts, s.x, s.y, ENEMY)
@@ -895,9 +1044,13 @@ class AstroDrift(GameScene):
                 self.wave_t = GAP
                 self._plan_wave(self.wave + 1)
                 bonus = 0
+                if self.wave_deaths == 0:
+                    self.flawless.append(self.wave)
                 if self.wave_deaths == 0 and not self.zen:
                     bonus = 250 * min(self.wave, 8)
                     self.score += bonus
+                    self._gift()
+                    self._outdone()
                     if self.wave >= 6:
                         self.unlock("clean_sweep")
                 if not self._tell("clear", bonus=bonus):

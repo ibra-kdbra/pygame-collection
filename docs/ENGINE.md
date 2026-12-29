@@ -612,6 +612,15 @@ Progress is recorded below as each phase lands.
   - **The places are alive** (`life3d.py`): what the radio picks up can be seen far below the field, on the side it is heard from. The game tells the scene with a `heard` event; `sound.WHERE` keeps each to the part of the picture where its world is.
 
   Tests: `tests/test_astro_drift_feel.py`. Screenshots of the moments: `python tools/astro_drift_shots.py --feel`.
+- **Astro Drift, phase 4 (Interface)** ([remakes/astro-drift.md](remakes/astro-drift.md#phase-4-interface)):
+  - `hud3d.py` is the finished interface. Everything is told in the strips over and under the field, where the sky only repeats itself, so nothing ever hides a rock. What does stand on the field, words between two waves and the names of new saucers, asks `Hud._under` first whether anything is there, and steps aside.
+  - `portraits3d.py` takes small pictures of 3D things for an interface: with the scene's own meshes, materials and light, one in a frame, with clean edges at any size. Ask for one with `DriftView.portrait(name)`, which is None until it is there.
+  - The game remembers what the end panel tells: `AstroDrift.losses`, `downed`, `wrecks`, `flawless`, `jumps` and `climb`. `AstroDrift.ending` is the title and the tip, the same in both windows.
+  - **Changed in both windows:** a bonus that takes you past the next 10,000 points brings the extra ship at once (`AstroDrift._gift`).
+  - **For every game:** trophy notices are as wide as their heading. A game with a panel at the end can move them out of its way with `toast_low`.
+  - The launcher cover is the game's own picture (`python tools/astro_drift_shots.py --cover`).
+
+  Tests: `tests/test_astro_drift_interface.py`, `tests/test_astro_drift_3d.py`. Screenshots of the moments: `python tools/astro_drift_shots.py --interface`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

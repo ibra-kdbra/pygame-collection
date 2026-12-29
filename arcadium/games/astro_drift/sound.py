@@ -420,6 +420,16 @@ def _step(sr, rng, p):
     return s.out, -28.0, 0.18
 
 
+def _best(sr, rng, p):
+    """Farther than ever: the same call as for another ship, and the radio answers it an octave up."""
+    s = Shot(sr, rng, 2.4)
+    for k, step in enumerate((1.0, 1.2, 1.5, 2.0, 2.4, 3.0, 4.0)):
+        s.knock(E4 * step * p, 0.08 * k, 0.7 + 0.03 * k, dsp.GLASS, 0.8, 1.2)
+    for step, at in ((1.0, 0.3), (1.5, 0.36), (2.0, 0.42)):
+        s.tone(E4 * step * p, 1.5, at, 0.2, 0.2, 1.2, ((1, 1.0), (2, 0.45), (3, 0.2)))
+    return s.out, -24.0, 0.3
+
+
 # ---------------------------------------------------------------------------- now and then, from far off
 def _grains(sr, rng, p):
     """A handful of the ring comes by, and some of it finds the hull."""
@@ -579,7 +589,7 @@ SHOTS = {
     "ad_fire": _fire, "ad_kick": _kick, "ad_near": _near, "ad_jump": _jump, "ad_arrive": _arrive, "ad_ready": _ready, "ad_wait": _wait, "ad_lost": _lost, "ad_back": _back,
     "ad_stone": _stone, "ad_ice": _ice, "ad_basalt": _basalt, "ad_moss": _moss, "ad_iron": _iron, "ad_heart": _heart,
     "ad_come": _come, "ad_efire": _efire, "ad_dart": _dart, "ad_wreck": _wreck,
-    "ad_beat1": _beat1, "ad_beat2": _beat2, "ad_rise": _rise, "ad_wave": _wave, "ad_clear": _clear, "ad_flawless": _flawless, "ad_fly": _fly, "ad_gift": _gift, "ad_step": _step,
+    "ad_beat1": _beat1, "ad_beat2": _beat2, "ad_rise": _rise, "ad_wave": _wave, "ad_clear": _clear, "ad_flawless": _flawless, "ad_fly": _fly, "ad_gift": _gift, "ad_best": _best, "ad_step": _step,
     "ad_grains": _grains, "ad_train": _train, "ad_whistler": _whistler, "ad_crack": _crack, "ad_geyser": _geyser, "ad_comet": _comet, "ad_erupt": _erupt, "ad_bolt": _bolt,
     "ad_slag": _slag, "ad_song": _song, "ad_storm": _storm, "ad_spores": _spores, "ad_beep": _beep, "ad_rocket": _rocket, "ad_voice": _voice_far}
 SOON = ("ad_fire", "ad_kick", "ad_heart", "ad_beat1", "ad_beat2", "ad_lost", "ad_jump", "ad_arrive")       # heard within moments: made before the game opens (with the rocks of the place)

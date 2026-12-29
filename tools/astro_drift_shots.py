@@ -5,6 +5,8 @@
     python tools/astro_drift_shots.py --headless           # offscreen (for checking the tool)
     python tools/astro_drift_shots.py --only trip,forge    # just these; the sheet uses what is already in OUT
     python tools/astro_drift_shots.py --feel               # the Feel phase's moments instead (feel.png)
+    python tools/astro_drift_shots.py --interface          # and the Interface phase's (interface.png)
+    python tools/astro_drift_shots.py --cover --headless --size 2560x1440    # remake the launcher's picture
 
 The game is the real one: before the first move, the five places with their rocks and saucers, a rock and a saucer going to
 pieces, losing a ship and getting the next, a jump, a wave done with, the way to another place, the next wave's rocks on their
@@ -12,7 +14,8 @@ way up, thirty rocks at once, a finger on a touch screen, and the results. In a 
 the frame rate. Uses a fresh save folder inside OUT, so your own progress is never touched.
 
 ``--feel`` stages the moments the tug's weight, hot rocks, saucers and whoever else is out there are about, the small ones seen
-from closer by (they are sharper in a large picture: --size 3840x2160).
+from closer by (they are sharper in a large picture: --size 3840x2160). ``--interface`` stages what the interface says before the
+first move, on the way and at the end. ``--cover`` renders the launcher's picture of the game, without the interface.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("ready", "rings", "thaw", "forge", "reef", "crowd", "split", "wreck", "jump", "lost", "back", "clear", "trip", "rise", "dawn", "home", "thumb", "results")
 FEEL = ("turn", "fire", "brake", "hot", "near", "charge", "leave", "arrive", "away", "train", "crack", "geyser", "comet", "erupt", "song", "storm", "rocket", "station")
+INTERFACE = ("first", "quiet", "later", "fingers", "loss", "meet", "needle", "hint", "gift", "sunrise", "over", "morning")
 STEP = 1 / 60
 
 
@@ -38,10 +42,13 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="astro-drift-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
+    p.add_argument("--interface", action="store_true", help="stage what the interface says (interface.png)")
+    p.add_argument("--cover", action="store_true", help="render the launcher's picture of the game into arcadium/assets/covers")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
-    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "drift.png")
+    names, sheet = ((("cover",), None) if args.cover else (FEEL, "feel.png") if args.feel else
+                    (INTERFACE, "interface.png") if args.interface else (NAMES, "drift.png"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
     if unknown:
@@ -71,11 +78,15 @@ def main(argv=None) -> int:
         stage.at = None
         getattr(stage, name)()
         img = app.engine.read()
-        path = out / f"{name}.png"
-        pygame.image.save(_closer(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), stage.at), str(path))
+        path, shot = out / f"{name}.png", pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
+        if args.cover:
+            from arcadium.gfx import covers
+
+            path, shot = covers.path("astro_drift"), pygame.transform.smoothscale(shot, (960, 540))
+        pygame.image.save(_closer(shot, stage.at), str(path))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
     done = [out / f"{n}.png" for n in names]
-    if all(f.exists() for f in done):
+    if sheet and all(f.exists() for f in done):
         _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
         print(f"sheet: {out / sheet}")
     return 0
@@ -95,13 +106,20 @@ class Stager:
 
     # ------------------------------------------------------------------ helpers
     def begin(self, wave: int = 1, mode: str = "Classic", score: int = 0, rocks=(), saucers=(), ship=(640, 380, -1.4, 0), seed: int = 5, lives: int = 3,
-              device: str = "keyboard", best: int = 38460, started: bool = True, left: float | None = None) -> None:
+              device: str = "keyboard", best: int | None = 38460, started: bool = True, left: float | None = None, new: bool = False) -> None:
         """A game that has got as far as ``wave``, with so many ``rocks`` on the field (size, x, y, way in degrees, speed), ``saucers`` (large?, x, y) and
-        the ``ship`` (x, y, way in radians, speed)."""
+        the ``ship`` (x, y, way in radians, speed). ``new``: for somebody who has never played this."""
         from arcadium.games.astro_drift import game as rules
 
         self.fps = None
-        self.app.storage.submit("astro_drift", best, mode)
+        saved = self.app.storage.game("astro_drift")
+        for key in [k for k in saved if k.startswith("best")]:
+            del saved[key]
+        if best is not None:
+            self.app.storage.submit("astro_drift", best, mode)
+        told = {} if new else {"shown": {mode: 9}, "met": {"big": 9, "little": 9}, "tips": dict.fromkeys(("risk", "jump", "brake", "shots"), 9)}
+        self.app.storage.game_data("astro_drift").update({"shown": {}, "met": {}, "tips": {}, **told})
+        self.app.toasts.items.clear()
         random.seed(seed)
         self.app.launch(self.info, mode)
         g = self.g = self.app.current_game
@@ -109,6 +127,7 @@ class Stager:
         g.input.last_device = device
         view = g.view
         g.wave, g.score, g.lives, g.started, g.saucer_t = wave, score, lives, started, 99.0
+        g.beaten = bool(g.before) and score > g.before
         g.next_life = (score // rules.EXTRA_LIFE_EVERY + 1) * rules.EXTRA_LIFE_EVERY
         if left is not None:
             g.zen_left, g.mult = left, 2.4 if score else 1.0
@@ -128,6 +147,10 @@ class Stager:
             view.dawn = 1.0
             time.sleep(0.005)
         view.fx.look, view.hud.shown, view.hud.news = view.look, float(score), None
+        while view.dress():                                 # (the interface's small pictures are taken one in a frame)
+            pass
+        view.hud.whole = view.hud._weight()
+        view.hud.seen = 9.0
         self.app.engine._fade = 0.0
 
     def run(self, seconds: float, fire: bool = False, thrust: bool = False, turn: float = 0.0, safe: bool = True) -> None:
@@ -304,6 +327,157 @@ class Stager:
         self.app.step(50, 1 / 30)
         self.app.toasts.items.clear()
         self.app.step(2)
+
+    # ------------------------------------------------------------------ what the interface says
+    FIELD = ((0, 214, 226, 30, 44), (0, 1060, 566, 200, 44), (1, 960, 176, 150, 84), (1, 330, 590, 340, 84), (2, 742, 128, 80, 150), (2, 1150, 300, 260, 150))
+
+    def _before(self, mode: str, device: str, new: bool, best: int | None) -> None:
+        self.begin(1, mode, started=False, device=device, new=new, best=best, left=180.0 if mode == "Zen" else None)
+        self.run(2.1)
+        self.shown()
+
+    def first(self) -> None:
+        """Somebody's first game."""
+        self._before("Classic", "keyboard", True, None)
+
+    def quiet(self) -> None:
+        """And their first in Zen."""
+        self._before("Zen", "mouse", True, None)
+
+    def later(self) -> None:
+        """Later there is only what there is to beat."""
+        self._before("Classic", "gamepad", False, 38460)
+
+    def fingers(self) -> None:
+        self.begin(5, score=17240, seed=12, ship=(560, 420, -0.6, 90), device="touch", rocks=self.FIELD)
+        g = self.g
+        g.jump_cd, g.view.hud.whole = 1.6, 40.0
+        g.input.touches = {0: g.view.screen(820, 260)}
+        self.run(0.6, fire=True, thrust=True)
+        self.shown(thrust=True)
+        g.input.touches = {}
+
+    def loss(self) -> None:
+        """A small rock got the second ship."""
+        self.begin(8, score=36870, seed=8, lives=3, ship=(660, 380, -0.9, 120), rocks=self.FIELD)
+        g = self.g
+        g.view.hud.whole = 60.0
+        self.run(0.3, thrust=True)
+        g._kill_ship("small")
+        self.run(0.75, safe=False)
+        self.shown()
+
+    def meet(self) -> None:
+        """The first small saucer of all."""
+        self.begin(5, score=16310, seed=5, ship=(500, 470, -0.7, 60), rocks=self.FIELD, saucers=[(False, 700, 330)], new=True)
+        self.g.view.hud.strange = {"little"}
+        self.run(0.5)
+        self.shown()
+
+    def needle(self) -> None:
+        """The needle of the jump's dial spins, seen from closer by."""
+        self.begin(11, score=61240, seed=5, best=74250, ship=(640, 400, -0.9, 60), rocks=self.FIELD)
+        g = self.g
+        self.run(0.2)
+        g._jump()
+        self.run(0.42)
+        self.shown()
+        self.at = (0.17, 0.12, 0.34)
+
+    def hint(self) -> None:
+        """A jump went wrong, and what the dial says about that."""
+        self.begin(7, score=31380, seed=5, lives=2, ship=(640, 400, -0.9, 60), rocks=self.FIELD, new=True)
+        g = self.g
+        g.view.hud.strange, g.view.hud.tip_wait = set(), 0.0
+        g.view.hud.tips_done = {"jump"}
+        self.run(0.2)
+        g.luck = self._luck(560.0, 380.0)
+        g._jump()
+        self.run(1.35)
+        self.shown()
+
+    @staticmethod
+    def _luck(x: float, y: float) -> random.Random:
+        """What makes the next jump lead there, and go wrong."""
+        for seed in range(99999):
+            dice = random.Random(seed)
+            if abs(dice.uniform(80, 1200) - x) < 60 and abs(dice.uniform(80, 640) - y) < 60 and dice.uniform(0, 1) >= 0 and dice.random() < 0.12:
+                return random.Random(seed)
+        raise LookupError("no such jump")
+
+    def gift(self) -> None:
+        """A wave without a lost ship brings another ship, and that is the last rock of it."""
+        self.begin(5, score=19480, seed=8, lives=3, ship=(560, 440, -0.55, 30), rocks=[(2, 800, 292, 30, 20)])
+        g = self.g
+        g.view.hud.whole = 60.0
+        self.run(0.6, fire=True)
+        while g.wave_state == "active":
+            self.run(STEP, fire=True)
+        self.run(0.8)
+        self.shown()
+
+    def sunrise(self) -> None:
+        """Zen, two minutes in, and more than ever."""
+        self.begin(6, "Zen", score=21340, seed=8, left=58.0, best=21400, ship=(610, 430, -0.5, 60), rocks=self.FIELD)
+        g = self.g
+        g.mult = g.best_mult = 3.6
+        self.run(0.3)
+        g._add_score(50, 742, 200)
+        self.run(1.1, thrust=True)
+        self.shown(thrust=True)
+
+    def _done(self, seconds: float) -> None:
+        self.run(seconds, safe=False)
+        self.shown()
+
+    def over(self) -> None:
+        """How a run went: the way flown, stop by stop."""
+        from arcadium.games.astro_drift.game import Loss
+
+        self.begin(11, score=61380, seed=8, lives=1, best=74250, ship=(640, 400, -0.5, 60), rocks=self.FIELD)
+        g = self.g
+        g.flown, g.shots, g.hits, g.kills, g.saucer_kills, g.jumps, g.next_life = 634.0, 812, 497, 465, 5, 6, 70000
+        g.downed = {"large": 71, "middle": 139, "small": 255, "big": 3, "little": 2}
+        g.wrecks = [(3, "big"), (5, "big"), (8, "little"), (9, "big"), (9, "little")]
+        g.flawless = [1, 2, 3, 5, 6, 9]
+        g.losses = [Loss(at, wave, by, False, 1.0, 1.0) for at, wave, by in ((170.0, 4, "middle"), (301.0, 7, "jump"), (366.0, 8, "little"), (533.0, 10, "small"))]
+        g._kill_ship("small")
+        self._done(4.6)
+
+    def morning(self) -> None:
+        """The end of three quiet minutes."""
+        from arcadium.games.astro_drift.game import Loss
+
+        self.begin(7, "Zen", score=30655, seed=8, left=0.05, best=21400, ship=(640, 400, -0.5, 40), rocks=self.FIELD)
+        g = self.g
+        g.flown, g.shots, g.hits, g.kills, g.jumps, g.beaten = 180.0, 402, 281, 274, 1, True
+        g.downed.update(large=40, middle=80, small=154)
+        g.flawless = [1, 2, 4, 6]
+        g.climb, m, t = [(0.0, 1.0)], 1.0, 2.0
+        for at, by in ((71.0, "large"), (128.0, "middle"), (181.0, "")):
+            while t < at:
+                m = min(5.0, round(m + 0.1, 1))
+                g.climb.append((t, m))
+                t += 1.25 + 0.5 * math.sin(t)
+            if by:
+                g.losses.append(Loss(at, 3 if at < 100 else 5, by, False, m, round(m / 2, 1)))
+                m = round(m / 2, 1)
+                g.climb.append((at, m))
+        g.mult, g.best_mult = m, max(v for _t, v in g.climb)
+        self._done(4.6)
+
+    def cover(self) -> None:
+        """Your tug at the Rings, from closer by than one ever sees it, and a rock that has just been split."""
+        from arcadium.games.astro_drift import art3d
+
+        self.begin(2, seed=4, ship=(444, 508, -0.6, 210), rocks=[
+            (0, 690, 336, 200, 44), (1, 742, 494, 60, 60), (1, 452, 346, 340, 60), (2, 616, 268, 30, 60), (2, 360, 420, 250, 60)])
+        self.g.view.show_hud = False
+        self.run(0.42, fire=True, thrust=True)
+        plain = art3d.camera
+        art3d.camera = lambda aspect, *_a: plain(aspect, (-1.2, 0.85), 0.285 - 1.0)
+        self.shown(thrust=True)
+        art3d.camera = plain
 
     # ------------------------------------------------------------------ the feel of it
     def closer(self, x: float, y: float, much: float = 0.16, **hand) -> None:
