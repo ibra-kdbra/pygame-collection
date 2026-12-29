@@ -416,9 +416,6 @@ theme("noughts", 112, "swing", "C|A7|Dm7|G7 / C|A7|D7 G7|C", "e2 g1 c2 g1 e3 r3 
 theme("dots_boxes", 126, "waltz", "G|Em|C|D7 / G|Em|Am D7|G", "d4 b4 g'4 | e4 b2 g2 e'4 | c4 e4 g4 | f#4 d8 / d4 b4 g'4 | b4 g2 e2 b4 | c4 e4 f#4 | g8 r4",
       "C|G|Am|Em / C|G|A7|D7", "e2 g2 c4 g4 | d2 g2 b4 g4 | c2 e2 a4 e4 | b8 g4 / e2 g2 c4 e4 | d2 b2 g4 d4 | c#2 e2 g4 e4 | f#4 a4 r4",
       "musicbox", "violins_pizz", ("cello_pizz", "R...5...5..."), ("piano", "....x...x..."), ("harp", "0.1.2.3.2.1."), "marimba", low=36)
-theme("gem_cascade", 114, "house", "A|F#m7|D|E / A|F#m7|Bm7|E7", "e2 c#2 a'2 r2 e2 r2 c#2 e2 | f#2 c#2 a'2 r2 e4 c#4 | d2 f#2 a2 r2 d2 r2 a2 f#2 | g#4 b4 e4 r4 / e2 c#2 a'2 r2 e2 r2 c#2 a'2 | c#2 a2 f#2 r2 a4 c#4 | d2 b2 f#2 r2 b2 r2 d2 f#2 | e4 d4 b4 r4",
-      "D|E|C#m7|F#m / D|E|A|E", "f#8 a4 d4 | g#,8 b4 e4 | e4 c#4 g#8 | a8 c#8 / f#8 d4 a4 | b8 g#4 e4 | c#4 e4 a4 c#4 | b8 r8",
-      "glock", "harp", ("bass", "R...R..RO...5..."), ("pluck", "x..x..x...x..x.."), ("harp", "0123432101234321"), "musicbox", mix=dict(arp=-11), oct=0, wet=-11, echo=-14, at=79)
 theme("pair_up", 100, "toy", "F|Dm|Bb|C / F|Dm|Gm C|F", "a2 c2 a2 f2 g4 a4 | f2 a2 f2 d2 a4 r4 | bb2 d2 bb2 f2 g4 bb4 | g2 e2 c2 e2 g4 r4 / a2 c2 a2 f2 g4 a4 | f2 a2 d2 a2 f4 r4 | g2 bb2 d2 bb2 g2 e2 c2 e2 | f4 a4 f4 r4",
       "Bb|C|Am|Dm / Bb|C|F|C7", "d4 bb4 f4 bb4 | e4 c4 g4 c4 | c4 a4 e4 a4 | f'8 d8 / d4 bb4 f4 d'4 | c4 e4 g4 e4 | f4 c4 a4 c4 | bb4 g4 e4 r4",
       "musicbox", "kalimba", ("cello_pizz", "R...5...R...5..."), ("harp", "x...x...x...x..."), ("marimba", "0.1.2.1.0.1.2.1."), "glock", "strings", low=36, at=77, oct=0)

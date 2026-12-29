@@ -221,6 +221,7 @@ def _listen(g, monkeypatch):
 def test_the_place_is_heard_and_no_instruments(app):
     g = _fly(app)
     assert g.info.music is None
+    g.enter()
     assert app.audio.instead["win"] == "mo_best" and app.audio.instead["lose"] is None
     g.exit()
     assert not app.audio.instead

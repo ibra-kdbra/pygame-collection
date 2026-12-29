@@ -80,9 +80,15 @@ class Kit:
         self.r.release()
 
 
-def pieces(g, t: float) -> list:
-    """Every stone as ``Fountain.jewels`` takes them: how the rules' moves look on the wall."""
+def pieces(g, t: float, waves=()) -> list:
+    """Every stone as ``Fountain.jewels`` takes them: how the rules' moves look on the wall. ``waves``: the rings of ``Water``."""
     out, calm, idle = [], g.reduced_motion, g.phase == "idle"
+    pushes = [] if calm else [(q[0], q[1], q[3] * (1 - (1 - q[2] / RING) ** 2), 1 - q[2] / RING) for q in waves if q[3] > 2]
+    held = give = None
+    if g.pull is not None and g.phase in ("idle", "back"):
+        (row, col), dx, dy = g.pull
+        there = row + (dy > 0) - (dy < 0), col + (dx > 0) - (dx < 0)
+        held, give = (row, col), there if B.in_board(*there) else None
     for p in (p for row in g.grid for p in row):
         if p is None or p.y < -0.95:
             continue
@@ -103,7 +109,9 @@ def pieces(g, t: float) -> list:
             if p.pop_to is not None:                 # drawn into the stone they make together
                 x, y = x + (p.pop_to[1] - x) * k * k, y + (p.pop_to[0] - y) * k * k
         elif p.land >= 0 and not calm:
-            turn = 0.05 * math.exp(-7 * p.land) * math.sin(26 * p.land)
+            hard = min(1.0, 0.45 + 0.08 * p.far)     # it knocks against its seat and comes to rest
+            turn = 0.05 * hard * math.exp(-7 * p.land) * math.sin(26 * p.land)
+            away = 0.045 * hard * math.exp(-9 * p.land) * abs(math.sin(17 * p.land))
         if p.wiggle > 0 and not calm:
             turn += 0.16 * math.sin(p.wiggle * 60) * p.wiggle / 0.3
         cell = round(p.y), round(p.x)
@@ -116,6 +124,16 @@ def pieces(g, t: float) -> list:
             shine += 0.30 * (0.5 if calm else k)
             if not calm:
                 x, y, away = x + (other[1] - cell[1]) * 0.15 * k, y + (other[0] - cell[0]) * 0.15 * k, away + 0.03 * k
+        if cell == held:                             # it goes where the finger goes, and the other one makes room
+            stiff = 1.0 if give else 0.3
+            x, y, away = x + dx * stiff, y + dy * stiff, max(away, 0.05)
+        elif cell == give:
+            x, y = x - dx * 0.4, y - dy * 0.4
+        for col, row, far, k in pushes:              # the ring of a bomb shoves what it passes
+            off = math.hypot(x - col, y - row)
+            shove = 0.22 * k * math.exp(-((off - far) / 0.55) ** 2)
+            if off > 0.3 and shove > 0.004:
+                x, y, away = x + (x - col) / off * shove, y + (y - row) / off * shove, away + 0.12 * shove
         if p.special:
             shine += 0.22 + (0 if calm else 0.10 * math.sin(t * 3 + p.x))
         if p.kind < 0:
@@ -133,7 +151,6 @@ class Water:
         self.drops = fx3d.Pool(1500, gravity=3.2, drag=0.5)
         self.rng = np.random.default_rng(2)
         self.rings: list = []                       # [column, row, age, how far, colour]
-        self.surge = 0.0                            # more water for a moment, after a new level
 
     def splash(self, col: float, row: float, colour, n: int, speed: float) -> None:
         n = int(n * self.much)
@@ -141,10 +158,12 @@ class Water:
         c = np.append(np.asarray(colour, float) * 2.2 + 0.25, 1.0)
         self.drops.spawn(art3d.wall(*art3d.cell(col, row), 0.09) + self.rng.normal(0, 0.03, (n, 3)), v, self.rng.uniform(0.35, 0.9, n), self.rng.uniform(0.005, 0.015, n), c)
 
-    def fx(self, kind: str, *, cell=(0, 0), stone=-1, special=0) -> None:
+    def fx(self, kind: str, *, cell=(0, 0), stone=-1, special=0, far=0.0) -> None:
         colour = art3d.COLOURS[stone] if stone >= 0 else art3d.DIAMOND
         row, col = cell
-        if kind == "pop":
+        if kind == "land":                          # a stone knocks a little water out of its seat
+            self.splash(col, row + 0.42, (0.6, 0.85, 1.0), 1 + int(far), 0.10 + 0.03 * min(far, 7.0))
+        elif kind == "pop":
             self.splash(col, row, colour, 16, 0.42)
         elif kind == "made":
             self.rings.append([col, row, 0.0, 0.85, colour])
@@ -155,13 +174,11 @@ class Water:
         elif kind == "fire" and special == B.PRISM:
             self.rings.append([col, row, 0.0, 1.4, art3d.DIAMOND])
         elif kind == "level":
-            self.surge = 1.0
             for x in np.linspace(0, B.N - 1, 10):
                 self.splash(x, -0.6, (0.6, 0.85, 1.0), 12, 0.45)
 
     def update(self, dt: float) -> None:
         self.drops.update(dt)
-        self.surge *= math.exp(-dt * 1.6)
         for q in self.rings:
             q[2] += dt
         self.rings = [q for q in self.rings if q[2] < RING]
@@ -187,8 +204,8 @@ class Water:
 def compose(r, f, env, hour, g, water: Water, cam, t: float, full: float, left: float, low: float = 0.0) -> None:
     """The game as it stands, on its wall: everything the renderer has to draw. ``full`` and ``left``: the two glass columns."""
     r.begin(cam, env, lights=f.lights(hour, t), fog=art3d.fog(hour), time=t)
-    f.scene(r, hour, t, full, left, surge=water.surge, low=low)
-    f.jewels(r, hour, pieces(g, t), t)
+    f.scene(r, hour, t, full, left, surge=g.flow, low=low)
+    f.jewels(r, hour, pieces(g, t, water.rings), t)
     water.draw(r, f, g)
 
 
@@ -228,7 +245,7 @@ class CascadeView:
         self.loaded = self.kit.ready(self.hour.key, 0.0)       # False while the place is still being made: the game waits
 
     def fx(self, kind: str, **kw) -> None:
-        """A moment worth showing: ``pop``, ``fire``, ``made`` or ``level``."""
+        """A moment worth showing: ``land``, ``pop``, ``fire``, ``made`` or ``level``."""
         self.water.fx(kind, **kw)
 
     # ------------------------------------------------------------------ where things are

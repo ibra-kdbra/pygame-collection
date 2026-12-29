@@ -106,6 +106,8 @@ def _circle_rect_gap(cx, cy, r, rect):
 
 
 class Flutter(GameScene):
+    instead = sound.INSTEAD
+
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.started = False
@@ -198,7 +200,6 @@ class Flutter(GameScene):
 
     def exit(self) -> None:
         super().exit()
-        sound.end(self.app.audio)
         if self.view is not None:
             self.view.release()
 

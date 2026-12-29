@@ -151,6 +151,7 @@ class GameScene(Scene):
     """
 
     pausable = True
+    instead: dict = {}               # shared sound -> what this game plays in its place, None for nothing
 
     def __init__(self, app, info: GameInfo, mode: str | None = None):
         super().__init__(app)
@@ -168,6 +169,15 @@ class GameScene(Scene):
         self.play_time = 0.0
         self._freeze = 0.0
         self.daily = getattr(app, "starting_daily", None)      # the DailyChallenge when this run is today's challenge
+
+    # Not in ``__init__``: a run that is started again is made before the finished one leaves.
+    def enter(self) -> None:
+        super().enter()
+        self.app.audio.instead = self.instead
+
+    def exit(self) -> None:
+        super().exit()
+        self.app.audio.instead = {}
 
     # ------------------------------------------------------------------ persistence
     @property

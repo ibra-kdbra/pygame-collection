@@ -46,7 +46,6 @@ def loops() -> dict:
 
 
 def begin(audio) -> None:
-    audio.instead = INSTEAD
     d = audio.define                                       # stand-ins for the recordings
     for i, p in enumerate(PLACES):
         d(f"hx_wall_{p}", wave="sine", freq=130 - 10 * i, freq_end=44, duration=0.3, volume=0.3)
@@ -61,10 +60,6 @@ def begin(audio) -> None:
     d("hx_best", wave="noise", freq=800, freq_end=4000, duration=0.5, attack=0.2, volume=0.25)
     audio.warm("hx_start", "hx_near", "hx_break", "hx_fall", "hx_land", "hx_end", *(f"hx_{k}_{p}" for p in PLACES for k in ("wall", "beat", "off")))
     audio.prepare_loops(loops())
-
-
-def end(audio) -> None:
-    audio.instead = {}
 
 
 def place(g) -> None:

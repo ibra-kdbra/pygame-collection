@@ -36,7 +36,7 @@ INSTEAD = {"arcadium": "menu", "hyperdrive": "space",
            **dict.fromkeys(("neon_highway", "dune_runner", "rush_hour"), "retro"),
            **dict.fromkeys(("astro_drift", "neon_arena", "sky_ace", "spectre_hunter"), "action"),
            **dict.fromkeys(("lantern_maze", "block_roll", "bubble_pop", "depths", "dots_boxes", "four_up",
-                            "gem_cascade", "grove_quest", "marble_tilt", "noughts", "pair_up", "patience",
+                            "grove_quest", "marble_tilt", "noughts", "pair_up", "patience",
                             "rps_duel", "skyline_stack", "tile_slide", "word_rescue"), "calm")}
 
 _decoded: dict[tuple, list] = {}

@@ -110,6 +110,7 @@ def test_a_place_can_be_chosen_only_once_it_has_been_reached(app):
 def test_hex_pulse_plays_no_instruments(app):
     """Its own sounds take the place of the shared ones that are played on instruments, only while it is open."""
     g = _classic(app)
+    g.enter()
     assert g.info.music is None and app.audio.instead
     g.exit()
     assert not app.audio.instead

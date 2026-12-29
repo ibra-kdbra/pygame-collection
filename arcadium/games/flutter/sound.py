@@ -39,7 +39,6 @@ LOOPS = {**loops(), **{name: (lambda rate, i=i: _air(rate, 300 + 200 * i, 2400, 
 
 
 def begin(audio) -> None:
-    audio.instead = INSTEAD
     d = audio.define                                       # stand-ins for the recordings
     d("mo_flap", wave="noise", freq=420, freq_end=1100, duration=0.12, attack=0.04, volume=0.18, lowpass=0.3)
     d("mo_gate", wave="noise", freq=500, freq_end=1500, duration=0.3, attack=0.1, volume=0.22, lowpass=0.3)
@@ -56,10 +55,6 @@ def begin(audio) -> None:
     d("mo_best", wave="noise", freq=500, freq_end=3000, duration=0.8, attack=0.3, volume=0.25)
     audio.warm(*SHOTS)
     audio.prepare_loops(LOOPS)
-
-
-def end(audio) -> None:
-    audio.instead = {}
 
 
 def place(g, lamp: float) -> None:

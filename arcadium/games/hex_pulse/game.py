@@ -37,6 +37,8 @@ def _ang_dist(a: float, b: float) -> float:
 
 
 class HexPulse(GameScene):
+    instead = sound.INSTEAD
+
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         cfg = MODES.get(mode or "Normal", MODES["Normal"])
@@ -105,7 +107,6 @@ class HexPulse(GameScene):
 
     def exit(self) -> None:
         super().exit()
-        sound.end(self.app.audio)
         if self.view is not None:
             self.view.release()
 

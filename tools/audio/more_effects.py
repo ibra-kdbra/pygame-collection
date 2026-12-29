@@ -6,6 +6,7 @@ recording to build from.
 
 from __future__ import annotations
 
+import kit
 import numpy as np
 from effects import FIELD, field, lay, low, ours, play, rush, scale, sound
 from kit import SR, TAU, band, drive, fade, midi, noise, stereo, varispeed
@@ -264,10 +265,6 @@ each("dl_miss", lambda k: field(f"swing-{k}", 0.8), (1, 2, 3, 4), wet=0.1)
 each("fu_land", lambda k: lay((0, field(f"knock-{k}", 1.1, 0.12), 1), (0.07, field(f"knock-{k + 1}", 1.3, 0.08), 0.35), (0, play("marimba", "A3", 0.2), 0.6)), (1, 2, 3), wet=0.05)
 add("fu_start", lambda: lay(*run("marimba", "A4 C5 E5", 0.08, 0.3)))
 each("fu_tap", lambda k: field(f"knock-{k}", 1.7, 0.07), (1, 2, 3), wet=0.03)
-each("gc_swap", lambda s: lay((0, field("step-rock-1", 2.0, 0.06), 0.4), *run("glock", s, 0.05, 0.3, 0.5)), ("E6 A6", "C#6 F#6"))
-add("gc_bad", lambda: lay((0, play("violins_pizz", "Bb4", 0.12), 1), (0.09, play("violins_pizz", "A4", 0.15), 1)))
-add("gc_make", lambda: lay(*run("glock", "A6 C#7 E7", 0.05, 0.7), (0, air(0.4, 1500, 7000, 0.4), 0.3), (0, hit("Triangle3-Hit_v1", 0.7), 0.3)), wet=0.2, size=1)
-each("gc_thud", lambda k: lay((0, field(f"step-rock-{k}", 1.4, 0.1), 0.8), (0, low(0.08, 180, 80, 0.03), 0.6)), (1, 2, 3), wet=0.04)
 # Hex Pulse: the places themselves and no instruments. A wall lands in what its place is made of, with weight under it
 
 
@@ -333,6 +330,30 @@ each("mo_hit", lambda k: lay((0, field(f"thud-{k}", 0.9, 0.4), 0.8), (0, low(0.4
                               *[(0.12 + 0.085 * i, band(field(f"cloth-{i % 4 + 1}", 1.7 + 0.1 * i, 0.09), 250), 0.4 - 0.05 * i) for i in range(5)]), (2, 3), wet=0.14, size=1.0)
 add("mo_splash", lambda: lay((0, field("splash-1", 0.85, 1.1), 1), (0, low(0.5, 120, 40, 0.17), 1), (0.05, field("step-water-2", 0.7, 0.6), 0.4), (0.16, band(air(1.3, 8000, 3000, 0.06, 8), 2400), 0.9), *drips(7, 2.0, 5, 1.0)), wet=0.16, size=1.2)
 add("mo_best", lambda: lay((0, ember(3, 1.2, 1.2), 0.8), (0, air(1.1, 260, 3400, 0.6), 1.6), *[(0.16 * i, drip(560 * 1.16 ** i), 0.55, 0.3 * i - 0.45) for i in range(4)]), wet=0.24, size=1.6)
+# Gem Cascade: heavy stones on marble and the water that carries them, and no instruments
+def rock(k, speed=1.0, sec=0.2, lo=90, hi=0):
+    return band(field(f"step-rock-{k}", speed, sec), lo, hi)
+
+
+each("gc_lift", lambda k: lay((0, rock(k, 1.7, 0.07, 300), 0.8)), (1, 2, 3), wet=0.08, size=1.4)
+each("gc_land", lambda k: lay((0, rock(k % 5 + 1, 1.25 + 0.05 * (k % 3), 0.1, 160), 0.8), (0, low(0.09, 210, 120, 0.025), 1.2)), range(6), wet=0.1, size=1.8)
+each("gc_swap", lambda k: lay((0, band(field(f"mine-{k}", 1.1, 0.16), 200, 5000), 0.4), (0.10, rock(k, 1.1, 0.14, 120), 0.8), (0.02, band(field("step-water-1", 1.4, 0.2), 300), 0.25)), (2, 3, 4), wet=0.13, size=1.8)
+each("gc_bad", lambda k: lay((0, band(field(f"thud-{k}", 1.3, 0.14), 80, 2200), 0.8), (0.08, band(field(f"thud-{k}", 1.15, 0.16), 80, 2000), 0.8)), (3, 4), wet=0.12, size=1.8)
+each("gc_match", lambda k: lay((0, rock(k, 0.95, 0.22), 0.9), (0, low(0.26, 170, 92, 0.075), 2.2), (0.045, band(field(f"mine-{k}", 1.2, 0.18), 300, 6000), 0.3), (0.02, drip(300, 0.06, 0.24), 1.0),
+                                 (0.01, band(field(f"splash-{k % 2 + 1}", 1.5, 0.35), 400), 0.4)), (1, 2, 3, 4, 5), wet=0.16, size=2.2)
+each("gc_jet", lambda k: lay((0, band(air(0.75, 5200, 1400, 0.08, k), 250), 1.6), (0, band(field("splash-2", 0.85, 0.75), 150), 0.8), (0, air(0.5, 300, 2600, 0.35, k + 4), 1.2),
+                               *[(0.03 * i, rock(i % 5 + 1, 1.1 + 0.06 * i, 0.07, 400), 0.35, (i - 3.5) / 6) for i in range(8)]), (1, 2), wet=0.16, size=2.2)
+add("gc_bomb", lambda: lay((0, low(0.6, 120, 42, 0.17), 2.4), (0, field("splash-1", 0.75, 0.9), 0.9), (0, field("thud-2", 0.85, 0.4), 0.7), (0.03, band(field("dig-1", 0.9, 0.5), 150, 5000), 0.35),
+                               *[(0.1 + 0.07 * i, rock(i % 5 + 1, 1.0 + 0.09 * i, 0.09, 400), 0.4 - 0.035 * i, 0.5 * (-1) ** i) for i in range(9)]), wet=0.16, size=2.2)
+add("gc_prism", lambda: lay((0, air(0.8, 900, 7000, 0.25, 7), 1.2), (0, air(0.7, 200, 900, 0.2, 8), 1.4),
+                                *[(0.03 + 0.036 * i, drip(440 * 1.05 ** i, 0.035, 0.14), 0.7, 0.05 * i * (-1) ** i) for i in range(12)]), wet=0.18, size=2.2)
+each("gc_made", lambda k: lay((0, rock(k, 1.3, 0.15, 120), 0.8), (0.02, band(field("clang-2", 2.4, 0.3), 700, 7000), 0.34), (0.11, band(field("clang-4", 2.8, 0.3), 900, 8000), 0.28)), (2, 4), wet=0.16, size=1.8)
+add("gc_level", lambda: lay((0, air(1.3, 250, 3200, 0.55, 11), 1.6), (0.1, fade(band(kit.read(FIELD / "lake-1.ogg")[int(20 * SR):int(22.4 * SR)], 250), 0.5, 1.6) * 4, 1.0), (0, band(field("splash-1", 0.6, 1.2), 100), 0.35),
+                                *[(0.12 + 0.08 * i, drip(420 * 1.09 ** i, 0.05, 0.2), 0.6, (i - 3) / 6) for i in range(7)]), wet=0.16, size=2.2)
+each("gc_tick", lambda k: lay((0, band(field("knock-1", 1.2 * k, 0.09), 200, 4000), 0.8), (0, drip(600 * k, 0.04, 0.16, 1.5), 1.0)), (1, 1.03), wet=0.12, size=1.8)
+add("gc_shuffle", lambda: lay((0, air(0.8, 250, 1400, 0.5, 3), 1.6), *[(0.05 * i, rock(i % 5 + 1, 1.2 + 0.04 * (i % 4), 0.1, 200), 0.5, 0.5 * (-1) ** i) for i in range(12)]), wet=0.14, size=2.0)
+add("gc_end", lambda: lay((0, air(1.8, 4200, 340, 0.08, 9), 1.8), (0.75, field("thud-2", 1.0, 0.4), 0.8), (0.75, low(0.35, 120, 60, 0.1), 1.8), (0.75, rock(2, 0.8, 0.3), 0.6), (1.05, drip(330, 0.07, 0.28), 0.7)), wet=0.2, size=2.4)
+add("gc_best", lambda: lay((0, air(1.1, 260, 3400, 0.6, 5), 1.5), *[(0.13 * i, rock(i + 1, 0.9 + 0.12 * i, 0.2), 0.7, 0.3 * i - 0.45) for i in range(4)], *[(0.2 + 0.12 * i, drip(480 * 1.14 ** i), 0.6, 0.45 - 0.3 * i) for i in range(4)]), wet=0.2, size=2.2)
 each("nc_x", lambda k: lay((0, field(f"draw-{k}", 1.6, 0.1), 0.8), (0.1, field(f"draw-{k}", 1.8, 0.1), 0.8), (0.1, play("marimba", "E5", 0.15), 0.6)), (1, 2, 3), wet=0.05)
 each("nc_o", lambda k: lay((0, field(f"draw-{k}", 0.9, 0.24), 0.9), (0.14, play("marimba", "C5", 0.15), 0.6)), (1, 2, 3), wet=0.05)
 add("nc_local", lambda: lay(*run("marimba", "C5 E5 G5", 0.07, 0.25)))

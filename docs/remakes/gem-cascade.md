@@ -1,7 +1,8 @@
 # Gem Cascade remake
 
-**Phase 2, Rebuild, is ready for review**: the game itself now runs on the wall. [Phase 2](#phase-2-rebuild) says what was built;
-what comes before it is phase 1, Direction, as it was approved. See [ENGINE.md](../ENGINE.md) for how every remake runs.
+**Phase 3, Feel, is ready for review**: the game has its own sound and can be felt. [Phase 3](#phase-3-feel) says what was
+made, [phase 2](#phase-2-rebuild) how the game came to run on the wall, and what comes before them is phase 1, Direction, as it
+was approved. See [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: two powers going off on the fountain wall, rendered by the engine](media/gem-cascade-target.jpg)
 
@@ -152,7 +153,51 @@ for it. Every later run begins at once, except that an hour not seen yet has its
 
 ### Not solved yet
 
-- Sound is still the old one. Feel brings samples to choose from.
+- Sound is still the old one. Feel brings samples to choose from. (Done, see [phase 3](#phase-3-feel).)
 - Late frames, see above. Playtest measures them again on a quiet machine.
 - In a square window, "Next at" lies partly over the marble ledge.
 - Nobody but its maker has played it yet.
+
+## Phase 3: Feel
+
+Three sets of samples were made for the same half minute of play: a stream, glass, and a courtyard. The choice was **the stream's
+water with the courtyard's stones**. There are no instruments and no song.
+
+### What you hear
+
+- **Water** runs all the time. It grows with every step of a cascade and after a new level, and falls back when a run ends.
+- **The air of the hour** lies under it: leaves in the afternoon, birds in the morning, crickets at night.
+- **Stones** are heavy and stand in a stone courtyard. A swap is one stone drawn past another, a refused swap two dull knocks. A
+  match is a stone set down with a low thump, and every step of a cascade is higher. Landings are heavier the further they fell.
+- **Powers:** water let go at once for a row or a column, a low burst with crumbs of stone for a bomb, a run of quick drops for a
+  prism, and a touch of metal when a stone gets its gold.
+- Sounds come from the side of the wall where they happen. Moving the cursor and asking for a hint are silent.
+
+`tools/audio/more_effects.py` makes all of it from recordings that were already in the credits. `sound.py` says when it is heard.
+
+### What you see and feel
+
+- A dragged stone follows the finger, and its neighbour makes room. Let go too early and it slides back.
+- A stone that lands knocks against its seat and throws up a little water, more after a long fall.
+- The ring of a bomb shoves the stones it passes.
+- A gamepad shakes for matches, refusals, powers, new levels and the end. The bomb is the strongest, and nothing lighter cuts it short.
+- With reduced motion the knock and the shove are left out.
+
+### Measured
+
+The real game was played for 32 seconds with mouse drags and its sound mixed as the game asks for it. How far each sound stands
+out from what was heard just before it: matches 15 dB, swaps 10, powers 16 to 23, landings 2. At first landings were 1 dB below
+it and could not be heard, and a trophy won at the end hid the sound of the end; both are put right.
+
+Frames in real windows on the same laptop: 16.7 ms in the middle and 33 at the longest at 1920x1080, 17.6 and 31 at 3840x2160.
+
+### Also put right
+
+After "play again", Hex Pulse and Flutter went back to the shared sounds that are played on instruments, because the finished run
+took the new run's sounds away as it left. `GameScene.instead` now sets them when a run comes up.
+
+### Not solved yet
+
+- The sound was judged by measurements and by the choice of samples, not by ear in the finished game.
+- The shaking was tested in code, not with a gamepad in the hand.
+- Late frames and the square window, as in phase 2.

@@ -815,6 +815,8 @@ the monitor's refresh rate. Report any game that does not.
   - **Finding a move:** is it as quick as in the old game? Does the hint show you the two stones at once?
   - **Night:** in Zen, do you ever take a red stone for an orange one?
   - **The end:** did you notice in time that the time or the swaps were running out?
+  - **Sound:** do the stones sound heavy, and is the water pleasant after ten minutes? Which sound is too loud, too quiet, or too often?
+  - **Weight:** does a dragged stone stay under the pointer? With a gamepad, is the shaking right for a match, a refused swap and a bomb?
   - **Smoothness:** does it ever stutter? Say in which mode, and what was happening.
 
 ### 4.6 Automated tests (U)

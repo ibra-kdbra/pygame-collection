@@ -342,3 +342,127 @@ def test_the_place_is_made_beside_the_window():
     assert g.pt > was
     kit.release()
     close_engine(a)
+
+
+# ---------------------------------------------------------------------------- Feel
+def _listen(g, monkeypatch):
+    """What the game asks to have played, and what the hands feel."""
+    heard, felt = [], []
+    monkeypatch.setattr(g, "unlock", lambda *_: None)                # a trophy has a sound of its own
+    monkeypatch.setattr(g.app.audio, "play", lambda name, *a, **kw: heard.append((name, kw)))
+    monkeypatch.setattr(g.input, "rumble", lambda *a: felt.append(a))
+    return heard, felt
+
+
+def test_the_place_is_heard_and_no_instruments(app):
+    g = rules.GemCascade(app, INFO, "Zen")
+    assert INFO.music is None
+    g.enter()
+    assert app.audio.instead["win"] == "gc_best" and app.audio.instead["lose"] is None
+    g.exit()
+    assert not app.audio.instead
+
+
+def test_playing_again_keeps_the_games_own_sounds(played):
+    a, _ = played
+    _fresh(a), _fresh(a)
+    assert a.audio.instead == rules.sound.INSTEAD
+
+
+def test_a_swap_is_heard_and_felt_from_the_hand_to_the_landing(app, monkeypatch):
+    g = rules.GemCascade(app, INFO, "Zen")
+    _still(g)
+    heard, felt = _listen(g, monkeypatch)
+    assert g._try_swap(*g.moves_cache[0])
+    _still(g)
+    names = [n for n, _ in heard]
+    assert names[:2] == ["gc_swap", "gc_match"] and "gc_land" in names and felt
+    assert all(n.startswith("gc_") for n in names)
+    pitches = [kw["pitch"] for n, kw in heard if n == "gc_match"]
+    assert pitches[0] == 1.0 and pitches == sorted(set(pitches))     # every step of a cascade is higher
+
+
+def test_a_refused_swap_is_heard_and_felt_and_undone(app, monkeypatch):
+    g = rules.GemCascade(app, INFO, "Zen")
+    _still(g)
+    heard, felt = _listen(g, monkeypatch)
+    legal, before = {frozenset(m) for m in g.moves_cache}, _kinds(g)
+    bad = next(m for r in range(B.N) for c in range(B.N - 1) if frozenset(m := ((r, c), (r, c + 1))) not in legal)
+    assert g._try_swap(*bad)
+    _still(g)
+    assert [n for n, _ in heard] == ["gc_swap", "gc_bad"] and len(felt) == 1 and _kinds(g) == before
+
+
+@pytest.mark.parametrize("power,name", [(B.LINE_H, "gc_jet"), (B.LINE_V, "gc_jet"), (B.BOMB, "gc_bomb"), (B.PRISM, "gc_prism")])
+def test_every_power_has_a_sound_and_the_bomb_is_felt_most(app, monkeypatch, power, name):
+    g = rules.GemCascade(app, INFO, "Zen")
+    _still(g)
+    heard, felt = _listen(g, monkeypatch)
+    g._fire_event(power, (4, 4))
+    assert [n for n, _ in heard] == [name] and len(felt) == 1
+    g.feel("match")                                                  # something lighter does not cut it short
+    assert len(felt) == 1
+    assert max(rules.RUMBLE.values(), key=lambda q: q[0])[3] == rules.RUMBLE["bomb"][3] == max(q[3] for q in rules.RUMBLE.values())
+
+
+def test_the_cursor_and_the_hint_are_silent(played, monkeypatch):
+    a, _ = played
+    g = _fresh(a)
+    heard, _ = _listen(g, monkeypatch)
+    for key in (pygame.K_LEFT, pygame.K_UP, pygame.K_h):
+        _key(key)
+        a.step(2)
+    assert g.hint and not heard
+
+
+def test_the_water_runs_stronger_in_a_cascade_and_falls_back(app, monkeypatch):
+    g = rules.GemCascade(app, INFO, "Zen")
+    _still(g)
+    now = {}
+    monkeypatch.setattr(app.audio, "loop", lambda key, make, volume, pan=0.0: now.__setitem__(key, volume))
+    rules.sound.place(g)
+    rest = now["gc_water"]
+    assert set(now) == {"gc_water", rules.sound.AIR["Zen"][0]}
+    g.flow = 1.0
+    rules.sound.place(g)
+    assert now["gc_water"] > 1.5 * rest
+    for _ in range(600):
+        g.update(1 / 60)
+    assert now["gc_water"] < 1.02 * rest
+    g.phase = "end"
+    rules.sound.place(g)
+    assert now["gc_water"] < 0.6 * rest
+
+
+def _at(g, cell, **kw):
+    """Where the stone of a cell is drawn."""
+    return view3d.pieces(g, 0.0, **kw)[[(round(p.y), round(p.x)) for row in g.grid for p in row].index(cell)]
+
+
+def test_the_stone_follows_the_finger_and_goes_back(played):
+    a, _ = played
+    g = _fresh(a)
+    cell = (4, 3)
+    rest = _at(g, cell)
+    _send(pygame.MOUSEBUTTONDOWN, pos=_spot(a, g, cell), button=1, touch=False)
+    a.step(1)
+    _send(pygame.MOUSEMOTION, pos=_spot(a, g, cell, (0.25, 0.0)), rel=(9, 0), buttons=(1, 0, 0), touch=False)
+    a.step(1)
+    assert g.pull[0] == cell and 0.15 < g.pull[1] < 0.35 and g.pull[2] == 0.0
+    assert _at(g, cell) != rest
+    _send(pygame.MOUSEBUTTONUP, pos=_spot(a, g, cell, (0.25, 0.0)), button=1, touch=False)
+    a.step(40)
+    assert g.pull is None and g.phase == "idle"
+
+
+def test_a_bomb_shoves_its_neighbours_unless_motion_is_reduced(played):
+    a, _ = played
+    g = _fresh(a)
+    ring = [[3, 4, 0.12, 2.4, art3d.DIAMOND]]
+    still, pushed = view3d.pieces(g, 0.0), view3d.pieces(g, 0.0, ring)
+    assert still != pushed
+    a.settings["reduced_motion"] = True
+    try:
+        assert view3d.pieces(g, 0.0) == view3d.pieces(g, 0.0, ring)
+    finally:
+        a.settings["reduced_motion"] = False

@@ -17,14 +17,13 @@ import random
 import pygame
 
 from ...config import WIDTH
-from ...core.soundspec import midi_to_freq
 from ...core.tween import clamp, damp, in_out_cubic, out_back
 from ...gfx import draw, icons, theme
 from ...gfx.fx import Backdrop
 from ...gfx.text import draw_vtext, measure
 from ...ui import hud
 from ..base import GameScene
-from . import art
+from . import art, sound
 from . import board as B
 
 CELL = 66
@@ -45,7 +44,9 @@ MOVES_START = 30
 MODES = ("Timed", "Moves", "Zen")
 COMBO_COLORS = [theme.TEXT, theme.AMBER, theme.ORANGE, theme.PINK, theme.VIOLET, theme.CYAN]
 PRAISE = {3: "Sweet!", 4: "Brilliant!", 5: "Dazzling!", 6: "Spectacular!"}
-SCALE = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93]   # a pentatonic ladder: any combo sounds musical
+# how a moment feels in the hands: low and high motor (0..1), milliseconds, and which of two at once is felt
+RUMBLE = {"match": (0.0, 0.16, 40, 0), "cascade": (0.18, 0.28, 80, 1), "bad": (0.28, 0.0, 70, 1), "made": (0.0, 0.40, 70, 2), "jet": (0.30, 0.45, 150, 3),
+          "level": (0.25, 0.35, 220, 3), "end": (0.45, 0.10, 260, 3), "prism": (0.35, 0.60, 260, 4), "bomb": (0.85, 0.45, 260, 5)}
 
 
 def goal(level: int) -> int:
@@ -61,7 +62,7 @@ def fmt_time(t: float) -> str:
 class Piece(B.Gem):
     """A gem with animation state. ``x`` is the column and ``y`` the row, as floats."""
 
-    __slots__ = ("x", "y", "mv", "land", "amp", "pop", "pop_delay", "pop_to", "born", "wiggle")
+    __slots__ = ("x", "y", "mv", "land", "amp", "pop", "pop_delay", "pop_to", "born", "wiggle", "far")
 
     def __init__(self, kind: int, special: int = B.PLAIN):
         super().__init__(kind, special)
@@ -75,9 +76,12 @@ class Piece(B.Gem):
         self.pop_to = None      # cell it slides toward while merging into a new special
         self.born = 1.0         # 0..1 spawn-in progress
         self.wiggle = 0.0
+        self.far = 0.0          # rows it fell last
 
 
 class GemCascade(GameScene):
+    instead = sound.INSTEAD
+
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.mode = mode if mode in MODES else "Timed"
@@ -120,21 +124,10 @@ class GemCascade(GameScene):
         self._panel_img = self._build_panel()
         self._beam_h = None
 
-        a = self.audio
-        for i, m in enumerate(SCALE):
-            a.define(f"gc_n{i}", wave="bell", freq=midi_to_freq(m), duration=0.5, attack=0.002, decay=0.4,
-                     sustain=0.0, release=0.1, volume=0.26)
-        a.define("gc_swap", wave="triangle", freq=520, freq_end=760, duration=0.08, attack=0.002, decay=0.05,
-                 sustain=0.3, volume=0.3)
-        a.define("gc_bad", wave="triangle", freq=330, freq_end=210, duration=0.14, attack=0.002, decay=0.08,
-                 sustain=0.3, volume=0.3)
-        a.define("gc_thud", wave="sine", freq=150, freq_end=80, duration=0.09, attack=0.001, decay=0.06,
-                 sustain=0.1, volume=0.3)
-        a.define("gc_make", wave="square", freq=660, duration=0.3, volume=0.18, duty=0.25,
-                 arp=((0.06, 1.25), (0.12, 1.5), (0.18, 2.0)))
-        a.warm("gc_swap", "gc_bad", "gc_thud", "gc_make", "gc_n0", "gc_n1", "gc_n2", "gc_n3", "gc_n4", "gc_n5",
-               "pop", "explode", "zap", "win", "whoosh", "powerup", "tick")
-
+        self.flow = 0.0               # 0..1, how much stronger the water runs than usual
+        self.pull = None              # the stone that follows the finger: [cell, columns, rows]
+        self._felt = [0, 0.0]         # weight of the last rumble, and how long it goes on
+        sound.begin(self.audio, self.mode)
         self.view = None              # the engine window's fountain wall (view3d)
         for r in range(B.N):
             for c in range(B.N):
@@ -169,8 +162,16 @@ class GemCascade(GameScene):
         if self.view is not None:
             self.view.release()
 
+    def feel(self, kind: str) -> None:
+        """Let the hands feel a moment, unless something heavier is still going on."""
+        low, high, ms, weight = RUMBLE[kind]
+        if self._felt[1] > 0.0 and weight < self._felt[0]:
+            return
+        self._felt = [weight, ms / 1000.0]
+        self.input.rumble(low, high, ms)
+
     def _fx(self, kind: str, **kw) -> None:
-        """Tell the 3D view about a moment worth showing (``pop``, ``fire``, ``made``, ``level``)."""
+        """Tell the 3D view about a moment worth showing (``land``, ``pop``, ``fire``, ``made``, ``level``)."""
         if self.view is not None:
             self.view.fx(kind, **kw)
 
@@ -211,6 +212,7 @@ class GemCascade(GameScene):
             return
         dur = math.sqrt(2 * d / GRAVITY)
         p.mv = [p.x, p.y, p.x, float(to_row), 0.0, dur, "fall", delay]
+        p.far = d
         p.amp = 0.08 + 0.015 * min(d, 8)
 
     def _slide(self, p: Piece, tx: float, ty: float, dur: float, delay: float = 0.0):
@@ -234,7 +236,8 @@ class GemCascade(GameScene):
                 if m[6] == "fall":
                     p.land = 0.0
                     if p.y >= 0:
-                        self.audio.play("gc_thud", 0.5, cooldown=0.07)
+                        sound.land(self, p.x, p.far)
+                        self._fx("land", cell=(p.y, p.x), far=p.far)
         if p.land >= 0:
             p.land += dt
             if p.land > 0.6:
@@ -264,7 +267,7 @@ class GemCascade(GameScene):
         self.swap_info = (a, b, valid)
         self.phase = "swap"
         self.pt = 0.0
-        self.audio.play("gc_swap", 0.8, pitch=1.0)
+        self.audio.play("gc_swap", 0.9, pan=sound.side((a[1] + b[1]) / 2))
         return True
 
     def _after_swap(self):
@@ -275,7 +278,8 @@ class GemCascade(GameScene):
             self._slide(ga, b[1], b[0], SWAP_TIME + 0.02)    # undo the swap: each gem goes home
             self._slide(gb, a[1], a[0], SWAP_TIME + 0.02)
             ga.wiggle = gb.wiggle = 0.3
-            self.audio.play("gc_bad", 0.8)
+            self.audio.play("gc_bad", 0.9, pan=sound.side((a[1] + b[1]) / 2))
+            self.feel("bad")
             self.phase = "back"
             self.pt = 0.0
             return
@@ -333,10 +337,9 @@ class GemCascade(GameScene):
                   combo_col)
         if self.cascade >= 3:
             self._banner(PRAISE[min(self.cascade, 6)], theme.TEXT, 26, 1.2, priority=1)
-        idx = min(self.cascade - 1, len(SCALE) - 1)
-        self.audio.play(f"gc_n{idx}", 1.0)
-        if n >= 4 or plan.activations:
-            self.audio.play(f"gc_n{min(idx + 2, len(SCALE) - 1)}", 0.6)
+        sound.match(self, cx, n)
+        self.feel("match" if self.cascade < 3 else "cascade")
+        self.flow = max(self.flow, min(1.0, 0.22 * (self.cascade - 1)))
         if self.cascade >= 3:
             self.shake.add(min(0.35, 0.08 * self.cascade))
         self._check_level()
@@ -351,15 +354,15 @@ class GemCascade(GameScene):
         self.particles.emit(x, y, 5, color, speed=(70, 260), life=(0.35, 0.75), size=(2.0, 4.5), gravity=520,
                             drag=1.4, kind="square", spin=(-420, 420), colors=[color, bright, color])
         self.particles.emit(x, y, 2, bright, speed=(10, 80), life=(0.25, 0.45), size=(4, 6), drag=3.0, glow=True)
-        self.audio.play("pop", 0.35, pitch=1.0 + 0.1 * (self.rng.random() - 0.5), cooldown=0.045)
 
     def _fire_event(self, special: int, cell):
         r, c = cell
         x, y = self.cell_center(c, r)
         self._fx("fire", cell=cell, special=special)
+        sound.power(self, special, c)
+        self.feel("bomb" if special == B.BOMB else "prism" if special == B.PRISM else "jet")
         if special in (B.LINE_H, B.LINE_V):
             self.beams.append({"h": special == B.LINE_H, "i": r if special == B.LINE_H else c, "t": 0.0})
-            self.audio.play("laser", 0.4, pitch=1.3, cooldown=0.05)
             self.shake.add(0.16)
             self.particles.emit(x, y, 8, theme.WHITE, speed=(120, 420), life=(0.2, 0.5), size=(1.5, 3), kind="spark",
                                 drag=3.0, glow=True)
@@ -368,11 +371,9 @@ class GemCascade(GameScene):
                                 end_size=0.12, kind="ring", drag=0)
             self.particles.emit(x, y, 11, theme.AMBER, speed=(100, 380), life=(0.3, 0.7), size=(2.5, 5), drag=3.5,
                                 glow=True, colors=[theme.AMBER, theme.ORANGE, theme.WHITE])
-            self.audio.play("explode", 0.45, cooldown=0.08)
             self.shake.add(0.3)
             self.flash.trigger(theme.AMBER, 0.08)
         else:
-            self.audio.play("powerup", 0.55, pitch=1.2, cooldown=0.1)
             self.shake.add(0.2)
             self.flash.trigger(theme.WHITE, 0.1)
             plan = self.plan
@@ -403,7 +404,8 @@ class GemCascade(GameScene):
                                 end_size=0.2, kind="ring", drag=0)
             self.particles.burst(x, y, col, 9, 0.8, colors=[col, theme.WHITE])
             self._fx("made", cell=(r, c), stone=kind)
-            self.audio.play("gc_make", 0.7)
+            self.audio.play("gc_made", 0.9, pan=sound.side(c), cooldown=0.05)
+            self.feel("made")
         moves = B.collapse(self.grid, self.rng, Piece)
         for g, fr, to, c in moves:
             g.x = float(c)
@@ -441,7 +443,7 @@ class GemCascade(GameScene):
 
     def _reshuffle(self):
         self._banner("No moves, shuffling", theme.TEXT, 22, 1.3, priority=2)
-        self.audio.play("whoosh", 0.6)
+        self.audio.play("gc_shuffle", 0.9)
         moves = B.reshuffle(self.grid, self.rng)
         for k, (g, _old, (r, c)) in enumerate(moves):
             self._slide(g, float(c), float(r), 0.55, 0.004 * k)
@@ -463,7 +465,9 @@ class GemCascade(GameScene):
                 bonus_text = "+4 moves"
             self.level_pop = 1.0
             self._fx("level")
-            self.audio.play("win", 0.55)
+            self.audio.play("gc_level", 0.9)
+            self.feel("level")
+            self.flow = 1.0
             self.flash.trigger(theme.CYAN, 0.08)
             self._banner(f"Level {self.level}", theme.TEXT, 30, 1.8, sub=bonus_text, priority=3)
             for _ in range(2):
@@ -477,7 +481,8 @@ class GemCascade(GameScene):
                  ("Specials", self.specials_made)]
         sub = {"Timed": "Score as much as you can in 90 seconds", "Moves": "Make every one of your 30 swaps count",
                "Zen": "A calm session"}[self.mode]
-        self.audio.play("win" if self.level > 1 else "lose", 0.6)
+        self.audio.play("gc_end", 0.9)
+        self.feel("end")
         self.game_over(self.points, won=self.level > 1, title=title, subtitle=sub, stats=stats, delay=0.9)
 
 
@@ -501,7 +506,6 @@ class GemCascade(GameScene):
         moves = self.moves_cache or B.find_moves(self.grid)
         if moves:
             self.hint = self.rng.choice(moves)
-            self.audio.play("hover", 0.4, cooldown=0.1)
 
     def _board_input(self):
         inp = self.input
@@ -524,11 +528,10 @@ class GemCascade(GameScene):
                             self.cursor = dst if valid else src
                 else:
                     self.cursor = (nr, nc)
-                    self.audio.play("hover", 0.4, cooldown=0.04)
         if inp.pressed("confirm"):
             acted = True
             self.selected = None if self.selected == self.cursor else self.cursor
-            self.audio.play("click", 0.5)
+            self.audio.play("gc_lift", 0.8)
         if inp.key_pressed(pygame.K_h):
             self.show_hint()
             self.idle_t = HINT_AFTER
@@ -560,7 +563,6 @@ class GemCascade(GameScene):
                     self.drag = {"cell": cell, "at": self.on_board(pos), "was": self.selected == cell, "done": False}
                     self.selected = cell
                     self.cursor = cell
-                    self.audio.play("click", 0.4)
         d = self.drag
         if d is not None:
             acted = True
@@ -575,15 +577,26 @@ class GemCascade(GameScene):
                     dst = (src[0] + dr, src[1] + dc)
                     d["done"] = True
                     self.selected = None
-                    if B.in_board(*dst):
-                        self._try_swap(src, dst)
+                    if B.in_board(*dst) and self._try_swap(src, dst):
+                        self._let_go(src, dst)
+                else:
+                    self.pull = [d["cell"], dx, 0.0] if abs(dx) > abs(dy) else [d["cell"], 0.0, dy]
             if inp.mouse_up(1) or not inp.mouse_down(1):
-                if not d["done"] and d["was"]:
-                    self.selected = None
+                if not d["done"]:
+                    self.audio.play("gc_lift", 0.8)          # a click: it is picked up, or put down
+                    if d["was"]:
+                        self.selected = None
                 self.drag = None
         if acted:
             self.idle_t = 0.0
             self.hint = None
+
+    def _let_go(self, src, dst):
+        """The dragged stone goes on from where the finger brought it, which only the engine window shows."""
+        if self.view is not None and self.pull is not None and self.pull[0] == src:
+            p = self.grid[dst[0]][dst[1]]
+            p.x, p.y = p.mv[0], p.mv[1] = p.x + self.pull[1], p.y + self.pull[2]
+        self.pull = None
 
     def _chip_hit(self, pos):
         if self.view is not None:
@@ -614,6 +627,13 @@ class GemCascade(GameScene):
             self.play_time = 0.0          # the fountain is still being made: nothing begins before you can see it
             return
         self.backdrop.update(dt)
+        sound.place(self)
+        self._felt[1] -= dt
+        self.flow = damp(self.flow, 0.0, 1.1, dt)
+        if self.pull is not None and (self.drag is None or self.phase != "idle"):       # let go without a swap: it goes back
+            self.pull[1:] = (damp(v, 0.0, 16, dt) for v in self.pull[1:])
+            if max(map(abs, self.pull[1:])) < 0.01:
+                self.pull = None
         busy = False
         for row in self.grid:
             for p in row:
@@ -662,11 +682,10 @@ class GemCascade(GameScene):
             if whole <= 10 and whole != self.tick_sec:
                 self.tick_sec = whole
                 if whole > 0:
-                    self.audio.play("tick", 0.5, pitch=1.4)
+                    self.audio.play("gc_tick", 0.6 + 0.04 * (10 - whole))
             if self.time_left <= 0:
                 self.timeup = True
                 self._banner("Time!", theme.RED, 30, 1.4, priority=4)
-                self.audio.play("horn", 0.4, pitch=0.8)
         self.pt += dt
         ph = self.phase
         if ph == "intro":
