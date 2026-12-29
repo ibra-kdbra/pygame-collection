@@ -74,6 +74,12 @@ class Hands:
     def clicked(self, _b=1) -> bool:
         return False
 
+    def pressed(self, _action) -> bool:
+        return False
+
+    def consume(self) -> None:
+        """What is pressed at the end of a match is for whoever plays one to its end."""
+
     def rumble(self, *_how) -> None:
         """Nobody holds a gamepad here."""
 

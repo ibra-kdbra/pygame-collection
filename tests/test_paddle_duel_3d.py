@@ -406,6 +406,7 @@ def test_your_paddle_comes_to_the_place_under_the_pointer(engine):
         engine.step(40)
         assert abs(g.paddle_y[0] - y) < 5 and g.state == "idle", (x, y)
     g.shake.add(1.0)                                              # a shake moves the picture and not your hand
+    g.shake.time = 1.0                                            # (it begins anywhere, and now and then with nothing for a frame)
     before = g.view.aim((700.0, 600.0))
     engine.step(1)
     assert g.shake.offset != (0, 0) and g.view.aim((700.0, 600.0)) == before
@@ -521,7 +522,7 @@ def test_no_plate_covers_the_court_or_another_one(engine, monkeypatch, mode, siz
     plates = []
     real = v.hud._lacquer
     monkeypatch.setattr(v.hud, "_lacquer", lambda c, x, y, w, h, *a, **k: (plates.append(pygame.Rect(round(x), round(y), round(w), round(h))), real(c, x, y, w, h, *a, **k)))
-    v.hud.rally_a, v.hud.ready_a, v.hud.t = 1.0, 0.0, 1.0
+    v.hud.rally_a, v.hud.ready_a, v.hud.seen, v.hud.tab = 1.0, 0.0, 2.0, [1.0, 1.0]        # (nothing is on its way in any more)
     v.hud.draw(gfx, 1 / 60)
     corners = [v.screen(x, y) for x, y in ((FIELD.x, FIELD.y), (FIELD.right, FIELD.y), (FIELD.right, FIELD.bottom), (FIELD.x, FIELD.bottom))]
     top, bottom = min(y for _x, y in corners), max(y for _x, y in corners)
@@ -531,14 +532,6 @@ def test_no_plate_covers_the_court_or_another_one(engine, monkeypatch, mode, siz
         assert screen.contains(p), p
         assert p.bottom < top or p.top > bottom, p
         assert not any(p.colliderect(q) for q in plates[i + 1:])
-    # and before the first move: the words stand on the court, over the ball, and leave the ball and the score to be seen
-    plates.clear()
-    g.state, v.hud.rally_a, v.hud.ready_a = "idle", 0.0, 1.0
-    v.hud.draw(gfx, 1 / 60)
-    prompt = next(p for p in plates if p.y > size[1] * 0.25)
-    x, y = v.screen(640, 390)
-    assert prompt.top > top - 12 and prompt.bottom < y - 25 and prompt.left <= x <= prompt.right and screen.contains(prompt)
-    assert all(screen.contains(p) and (p is prompt or p.bottom < top or p.top > bottom) for p in plates)
 
 
 @pytest.mark.parametrize("device", ["keyboard", "mouse", "touch", "gamepad"])

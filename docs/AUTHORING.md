@@ -41,6 +41,8 @@ INFO = GameInfo(
     format_score=None,                # e.g. lambda v: f"{v:.1f}s"
     reverse_score_modes=(),           # modes ranked the other way, e.g. ("Time Attack",) in a points game
     format_mode_score=None,           # f(value, mode) -> str when modes show scores differently
+    counts_up=True,                   # the results count up to the score; False when it stands for
+                                      #   something that is no amount, like a match won 7-2
     music="arcade",                   # menu | arcade | calm | action | retro | space | None
     order=10,                         # sort order inside the category
     replaces="Arc Dash",              # legacy title it replaces (docs only), or None

@@ -816,6 +816,22 @@ the monitor's refresh rate. Report any game that does not.
   - **A window wider than 16:9,** if you have the screen for it: can you see the bird, the gull and the evening boat?
   - **The classic window:** play one match with `arcadium --classic --game paddle_duel`. The sounds and the rumble should be the same.
 
+- **D65** `python tools/paddle_duel_shots.py --interface --size 3840x2160`: stages ten moments of Paddle Duel's interface and saves a picture of each and a sheet (`interface.png`) in `paddle-duel-shots/`. Attach the sheet. Then play `arcadium --game paddle_duel` as if you had never seen it, at least four matches against one opponent and two against somebody beside you:
+  - **The start:** did the three drawings tell you what you needed? Were you done reading before you wanted to play? From the fourth match on they are gone: do you miss them?
+  - **While you play:** do you know how it stands without looking away from the ball? Is anything ever in the way?
+  - **Reading:** which words are too small from where you sit? Try it from a sofa too, if you can.
+  - **Between two points:** do you have the time to read how the last one was made?
+  - **Hints:** which ones came? Did they come at the right moment, and did they help?
+  - **The end of a match:** does the panel come too soon, too late, or just right after he has run down? Did you ever skip it by accident? Is what it says about the match true?
+  - **The photograph:** does the picture stop for a moment while it is taken, about a second and a half after the last point? Is he well in it, in all three rooms?
+  - **Your best:** win a match, then win one by more. Is the new result there as your best, on the panel, on the results and before the next match? If you have a save from before, its best says Won until you win again.
+  - **The longest rally:** can you hear and feel it when you pass it?
+  - **Going on:** try a key, a click, a tap, a button, Esc and R at the end.
+  - **Touch:** does the pause button work, and is it ever pressed by accident?
+  - **Shape of the window:** narrow and upright, and as wide as you can. Does anything overlap or leave the window?
+  - **Reduced motion:** numbers should change without rolling, and panels should be there at once.
+  - **Other games:** finish a run of Astro Drift, Neon Arena, Ember Depths and Skyline Stack. Behind the results, only the place should be left of the panel about the run.
+
 ### 4.6 Automated tests (U)
 
 - **U1** `python -m pytest -q -p no:cacheprovider` passes. On a real GPU the engine tests run against the real driver rather than the software renderer, so failures here are especially useful.

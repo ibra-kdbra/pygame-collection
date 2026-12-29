@@ -660,6 +660,14 @@ Progress is recorded below as each phase lands.
   - **For sounds that play notes:** don't vary their pitch as you do with knocks and rustles, or they are out of tune with the music (`sound.TUNED`).
 
   Tests: `tests/test_paddle_duel_feel.py`. Screenshots of the moments: `python tools/paddle_duel_shots.py --feel`.
+- **Paddle Duel, phase 4 (Interface)** ([remakes/paddle-duel.md](remakes/paddle-duel.md#phase-4-interface)):
+  - **Plates round the table** (`hud3d.py`): nothing is drawn over the court while the ball is on it. `Hud.sill` is where the table ends in the window, and what stands under it is measured from there.
+  - **A picture taken in the game** (`DuelView.photograph`): the scene is drawn once more, with another camera (`art3d.portrait`), into a texture the interface shows. Two things to know: bind `gfx.screen` before you release the framebuffer you drew into, and leave out what hangs right before that camera (`effects3d.CLEAR`).
+  - **For results that are no amounts:** make them a number that is higher the better they are (`as_score`), and say it in words with `format_score`. `GameInfo.counts_up = False` keeps the results screen from counting up to it.
+  - **For anything that fades out under the results:** a game that is covered has no time of its own any more. Give what leaves at least a frame's time (`Hud.gone`).
+  - The results screens of both windows have room for two lines about a game.
+
+  Tests: `tests/test_paddle_duel_interface.py`, `tests/test_shell_screens.py`. Screenshots of the moments: `python tools/paddle_duel_shots.py --interface`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

@@ -30,6 +30,7 @@ THROW = sound.BACK                                   # seconds it takes to come 
 ARC = 0.30                                           # how high it flies on the way
 HOPS = (0.13, 0.08)                                  # and how long each hop is that it makes there
 BRASS = (255, 206, 140)
+CLEAR = 0.95                    # no paper hangs nearer than this before the lens of whoever takes a photograph
 PAPER = ((255, 206, 110), (250, 240, 220))           # what comes down from the ceiling for a winner, beside their own colour
 SHEETS = 240
 
@@ -253,7 +254,8 @@ class Effects:
         """The light of what was hit: it lies on the lacquer, the rails and whoever sits there."""
         return [PointLight((f.x, 0.10, f.z), f.colour, f.power * (1 - f.age / f.life) ** 2, f.reach, soft=0.06, haze=0.0, above=art3d.UNDER) for f in self.flashes]
 
-    def draw(self, r, bits: Bits) -> None:
+    def draw(self, r, bits: Bits, eye) -> None:
+        """``eye``: where it is seen from."""
         p = self.pool
         i = p.alive
         if len(i):
@@ -267,6 +269,7 @@ class Effects:
                              np.float32([(*(c * f.power * (1 - q) ** 1.5 for c in art3d.lin(f.colour)), 1.0) for f, q in zip(self.rings, k, strict=True)]))
         p = self.paper
         i = p.alive
+        i = i[np.linalg.norm(p.pos[i] - np.float32(eye), axis=1) > CLEAR]
         if len(i):
             ms = fx3d.tumble(p.pos[i], self.falling[i]) @ np.stack([np.diag((0.030 * s, 0.0006, 0.018 * s, 1.0)) for s in p.scale[i]])
             tint = p.color[i].copy()
