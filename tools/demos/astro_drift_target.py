@@ -93,6 +93,9 @@ class Hands:
     def any_pressed(self) -> bool:
         return self.jump
 
+    def rumble(self, *_a) -> None:
+        """There is no gamepad here."""
+
 
 class Quiet:
     """Stands in for what a run needs of the app and this scene does not: sound, trophies, saves."""
@@ -240,7 +243,7 @@ class Target(Demo):
         self.r = r = Renderer3D(self.ctx, self.size, shadow_size=2048, cascades=1)
         r.ssao_radius, r.ssao_strength, r.shadow_softness = 0.35, 1.0, 1.2
         self.kept: dict = {}
-        self.space = sky3d.Space(self.ctx)
+        self.edge, self.belt, self.heavens = sky3d.Edge(self.ctx), sky3d.Belt(self.ctx), sky3d.Heavens(self.ctx)
         self.hands = Hands()
         self.hud = True
         self._open("hero" if self.line_up else look)
@@ -256,9 +259,9 @@ class Target(Demo):
         self.place, self.look, self.day = key, art3d.LOOKS[key], day
         which = (key, None if day is None else round(day, 2))
         if which not in self.kept:
-            pictures = next((k[3] for (name, _d), k in self.kept.items() if name == key), None) or sky3d.paint(self.look)
-            self.kept[which] = (sky3d.Sky(self.ctx, self.look, pictures), art3d.environment(self.ctx, self.look, day), cast3d.Cast(self.ctx, self.look), pictures)
-        self.sky, self.env, self.cast, _p = self.kept[which]
+            self.kept[which] = art3d.environment(self.ctx, self.look, day), cast3d.Cast(self.ctx, self.look)
+        self.env, self.cast = self.kept[which]
+        self.belt.wear(self.cast.rocks)
         self.bits = Bits(self.ctx, self.cast, self.look)
         self.frame.post.update(**{**art3d.POST, **self.look.post})
         if hasattr(self, "game"):
@@ -305,6 +308,7 @@ class Target(Demo):
     def _step(self, dt: float, fly=None) -> None:
         self.hands.fly = fly
         self.game.update(dt)
+        self.cast.flight.update(self.game, dt)       # (its engine burns, and it leans into its turns)
         self.bits.update(dt)
         self.hands.jump = False
         self.clock += dt
@@ -381,11 +385,16 @@ class Target(Demo):
         far = math.dist(cam.position, cam.target)
         r.shadow_near, r.shadow_distance = far - 12.0, far + 12.0
         self.cast.lights = []
+        heavens = self.heavens
+        heavens.make(self.place, h)
+        heavens.blaze.clear(self.clock)
         r.begin(cam, self.env, time=self.clock)
-        self.sky.draw(r, cam, self.clock, art3d.sun_of(self.look, self.day)[0])
-        self.space.draw(r, self.look, self.cast.everything(g))
-        self.cast.draw(r, g, view, self.clock)
+        self.frame.post["glare"] = heavens.show(r, self.place, cam, w / h, self.clock)
+        self.belt.draw(r, w / h, self.clock, heavens.sky(self.place).place.gas.slope)
+        self.edge.draw(r, self.look, self.cast.everything(g))
+        self.cast.draw(r, g, view, self.clock, heavens.blaze)
         self.bits.draw(r)
+        r.draw_extra(heavens.blaze)
         r.lights = (self.cast.lights + self.bits.lamps())[:64]
         self.frame.begin()
         r.render(self.frame)
@@ -480,8 +489,12 @@ class Target(Demo):
             self.wall = _float_texture(self.ctx, (128, 64), wall)
             self.wall.build_mipmaps()
             self.env.background = self.wall
+        blaze = self.heavens.blaze
+        blaze.clear(0.3)
         r.begin(cam, self.env, time=0.3)
-        self.cast.draw(r, g, (0, 0, 1280, 720), 0.3)
+        self.cast.flight.flame = 1.0
+        self.cast.draw(r, g, (0, 0, 1280, 720), 0.3, blaze)
+        r.draw_extra(blaze)
         r.lights = self.cast.lights
         self.frame.begin()
         r.render(self.frame)

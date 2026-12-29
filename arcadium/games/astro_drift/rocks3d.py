@@ -71,6 +71,21 @@ def _cut(p, r, planes, reach, soft: float = 0.0) -> tuple:
     return np.minimum(r, low), np.where(low < r, k, -1)
 
 
+def _to_the_line(p, tri, over, may) -> tuple:
+    """Pull the points of a ball that are nearest to where ``over`` changes its sign onto that line, or what parts there would have an
+    edge like a saw: (the ball, which of them moved). Only between points that ``may``."""
+    a, b = np.concatenate([tri[:, (0, 1)], tri[:, (1, 2)], tri[:, (2, 0)]]).T
+    here = (over[a] > 0) & (over[b] <= 0) & may[a] & may[b]
+    a, b = a[here], b[here]
+    t = over[a] / np.maximum(over[a] - over[b], 1e-9)          # how far along from the one that is over it to the one that isn't
+    who, other, far = np.where(t < 0.5, a, b), np.where(t < 0.5, b, a), np.minimum(t, 1 - t)
+    order = np.argsort(-far, kind="stable")                    # (the nearest crossing is the one that stays)
+    q, went = p.copy(), np.zeros(len(p), bool)
+    q[who[order]] = p[who[order]] * (1 - far[order, None]) + p[other[order]] * far[order, None]
+    went[who] = True
+    return q / np.linalg.norm(q, axis=1, keepdims=True), went
+
+
 def _crystal(at, way, length: float, radius: float, turn: float, hue: float = 0.5, low_: float = 0.12) -> tuple:
     """A six-sided prism with a point, its sides flat: (points, normals, where in ``heart_picture`` each point is): dark at its root,
     bright at its tip, every side a little different."""
@@ -80,13 +95,15 @@ def _crystal(at, way, length: float, radius: float, turn: float, hue: float = 0.
     b = np.cross(way, a)
     t = turn + np.arange(6) * math.tau / 6
     ring = np.cos(t)[:, None] * a + np.sin(t)[:, None] * b
-    low, high, tip = at + ring * radius * 1.06, at + way * length * 0.72 + ring * radius, at + way * length
+    lopsided = 1.0 + 0.22 * np.array((0.6, -0.2, -0.9, -0.5, 0.3, 0.9))[:, None]                    # (its sides are never all as wide)
+    shoulder = 1.0 - min(0.5, 1.7 * radius / length)
+    low, high, tip = at + ring * radius * 0.86, at + way * length * shoulder + ring * radius * lopsided, at + way * length + ring[1] * radius * 0.25
     nxt = np.roll(np.arange(6), -1)
     tri = np.concatenate([np.stack([low, low[nxt], high[nxt]], axis=1), np.stack([low, high[nxt], high], axis=1),
                           np.stack([high, high[nxt], np.broadcast_to(tip, (6, 3))], axis=1)])
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-    side = np.tile((0.0, 0.10, -0.06, 0.05, -0.10, 0.02), 3)[:, None]
+    side = np.tile((0.02, 0.16, -0.12, 0.08, -0.17, -0.03), 3)[:, None]
     v = np.concatenate([np.tile((low_, low_, 0.62), (6, 1)), np.tile((low_, 0.62, 0.62), (6, 1)), np.tile((0.70, 0.70, 0.96), (6, 1))]) + side
     return tri.reshape(-1, 3), np.repeat(n, 3, axis=0), np.stack([np.full(54, hue), np.clip(v, 0.02, 0.98).reshape(-1)], axis=1)
 
@@ -153,12 +170,11 @@ def _gem(planes, reach, rng, low: float, high: float) -> tuple:
     return points, planes[which], np.stack([np.full(len(points), 0.5), np.concatenate([g for _q, g, _i in out])], axis=1), which
 
 
-def _facets(corners, normals, rng, low: float, high: float) -> tuple:
-    """The flat faces of a broken stone, each a shade of its own: (points, normals, places in ``heart_picture``)."""
-    _u, face = np.unique(np.round(normals * 24), axis=0, return_inverse=True)
-    shade = rng.uniform(low, high, face.max() + 1)[face.reshape(-1)]
-    uv = np.stack([np.full(len(normals), 0.5), shade], axis=1)
-    return corners.reshape(-1, 3), np.repeat(normals, 3, axis=0), np.repeat(uv, 3, axis=0)
+def _floor(corners, normals, middles, wide: float) -> tuple:
+    """Where it broke: dull stone, lit from between the crystals that stand on it: (points, normals, places in ``heart_picture``)."""
+    points = corners.reshape(-1, 3)
+    near = np.exp(-(np.linalg.norm(points[:, None] - middles[None], axis=2).min(axis=1) / wide) ** 2)
+    return points, np.repeat(normals, 3, axis=0), np.stack([np.full(len(points), 0.5), 0.03 + 0.20 * near], axis=1)
 
 
 @functools.lru_cache(maxsize=64)
@@ -171,14 +187,14 @@ def rock(size: int, which: int) -> tuple:
     # the first planes are where it broke: the heart lies open there
     open_ = (2, 2, 0)[size]
     reach = rng.uniform(*((0.80, 1.0), (0.80, 1.0), (0.80, 0.95))[size], len(planes))
-    reach[:open_] = rng.uniform(*((0.84, 0.90), (0.40, 0.52), (1, 1))[size], open_)
+    reach[:open_] = rng.uniform(*((0.64, 0.72), (0.34, 0.46), (1, 1))[size], open_)
     if size == 1:                                    # not back to back, or it would be a slice
         planes[1] = planes[1] - planes[0] * max(0.0, float(planes[1] @ planes[0])) - planes[0] * 0.45
         planes[1] /= np.linalg.norm(planes[1])
         reach[1] += 0.16
     if size == 2:
         while True:
-            points, n, uv, side = _gem(planes, reach, np.random.default_rng(which), 0.34, 0.86)
+            points, n, uv, side = _gem(planes, reach, np.random.default_rng(which), 0.26, 0.92)
             far = np.linalg.norm(points, axis=1)
             if far.max() < 1.10:
                 break
@@ -198,27 +214,46 @@ def rock(size: int, which: int) -> tuple:
         dent += np.where(q < 1, -deep * (1 - q * q), 0) + deep * 0.42 * np.exp(-((q - 1.05) / 0.2) ** 2)
     fine = 0.085 * (pr.noise3(p * 4.6, 3, seed=int(rng.integers(1 << 30))) - 0.5)
     r = r + dent + fine
-    r, cut = _cut(p, r, planes[:open_], reach[:open_])
+    def far(q):                                      # how far out each plane is that broke it
+        return reach[None, :open_] / np.maximum(q @ planes[:open_].T, 0.02)
+
+    over = r - far(p).min(axis=1)                    # how much came off at each point
+    p, lip = _to_the_line(p, tri, over, np.ones(len(p), bool))
+    over = np.where(lip, 0.0, over)
+    p, _ridge = _to_the_line(p, tri, far(p)[:, 0] - far(p)[:, 1], over > 0)
+    r = np.where(lip | (over > 0), far(p).min(axis=1), r)
     squeeze = rng.uniform(0.88, 1.08, 3)
     points = p * r[:, None]
     grown = []
     for i in range(open_):
         wide = math.sqrt(max(0.05, 1 - reach[i] ** 2)) * (0.60 if size == 0 else 0.66)
-        grown += _cluster(rng, planes[i], reach[i], wide, (11, 21)[size], ((0.07, 0.20), (0.10, 0.46))[size], ((0.05, 0.09), (0.085, 0.150))[size], (1.04, 0.97)[size])
+        grown += _cluster(rng, planes[i], reach[i], wide, (17, 30)[size], ((0.12, 0.40), (0.16, 0.62))[size], ((0.030, 0.062), (0.044, 0.096))[size], (1.03, 0.97)[size])
     k = OUTLINE / _outline(np.concatenate([points] + [c[0] for c in grown]) * squeeze)
     points = points * squeeze * k
-    broken = (cut[tri] >= 0).all(axis=1)
+    broken = over[tri].sum(axis=1) > 0
     normals = mesh.flat_normals(points, tri[~broken])
     shade = np.clip(0.80 + 3.2 * (dent + fine), 0.35, 1.12)
     crust = _boxed(points, normals, tri[~broken], ROCK_RADIUS[size] / METRE / GRAIN, shade)
     floor = points[tri[broken]]
     n = np.cross(floor[:, 1] - floor[:, 0], floor[:, 2] - floor[:, 0])
     n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-    parts = [_facets(floor, n, rng, 0.03, 0.14)]
+    parts = [_floor(floor, n, planes[:open_] * reach[:open_, None] * squeeze * k, 0.42)]
     for q, m, uv in grown:
         m = m / squeeze
         parts.append((q * squeeze * k, m / np.linalg.norm(m, axis=1, keepdims=True), uv))
     return crust, _faceted(parts)
+
+
+@functools.lru_cache(maxsize=8)
+def boulder(which: int) -> mesh.MeshData:
+    """A rock of few triangles, a metre in radius, for where it is only ever seen small."""
+    rng = np.random.default_rng(900 + which)
+    p, tri = mesh.icosphere(2)
+    r = 1.0 + 0.5 * (pr.noise3(p * 1.3, 2, seed=int(rng.integers(1 << 30))) - 0.5)
+    r, _cut_by = _cut(p, r, _directions(rng, 10, 0.6), rng.uniform(0.62, 0.95, 10), soft=0.05)
+    points = p * r[:, None] * rng.uniform(0.7, 1.15, 3)
+    points = points / _outline(points)
+    return _boxed(points, mesh.flat_normals(points, tri), tri, 0.9)
 
 
 # ---------------------------------------------------------------------------- surfaces
@@ -259,7 +294,7 @@ def heart_picture(colours, size: int = 64) -> np.ndarray:
     u = np.linspace(-1, 1, size, dtype=np.float32)[None]
     a, b, c = (np.array(q, np.float32) / 255 for q in colours)
     k = v + 0.07 * u
-    out = np.stack([np.interp(k, (0.0, 0.12, 0.6, 1.0), (a[i] * 0.22, a[i] * 0.8, b[i], c[i])) for i in range(3)], axis=-1)
+    out = np.stack([np.interp(k, (0.0, 0.12, 0.34, 0.62, 0.82, 1.0), (a[i] * 0.16, a[i] * 0.6, a[i] * 0.55 + b[i] * 0.22, b[i] * 0.62, b[i], c[i])) for i in range(3)], axis=-1)
     out *= (1 + 0.12 * u)[..., None]
     return (np.clip(out, 0, 1) * 255).astype(np.uint8)
 
@@ -285,8 +320,8 @@ class Rocks:
         self.crust = Material("crust", base_color=(255, 255, 255), roughness=1.0, metallic=0.6 if look.crust == "iron" else 0.0, base_color_tex=self.pictures[0],
                               normal_tex=self.pictures[1], metal_rough_tex=self.pictures[2], rim=look.rim, rim_strength=look.edge, rim_power=2.6, fog=0.0)
         colours, glow = look.heart
-        self.heart = Material("heart", base_color=(255, 255, 255), base_color_tex=shine, roughness=1.0, metal_rough_tex=gloss, emissive=(255, 255, 255), emissive_tex=shine, emissive_strength=glow,
-                              rim=colours[2], rim_strength=0.30, rim_power=2.0, fog=0.0)
+        self.heart = Material("heart", base_color=(150, 150, 150), base_color_tex=shine, roughness=1.0, metal_rough_tex=gloss, emissive=(255, 255, 255), emissive_tex=shine, emissive_strength=glow,
+                              rim=colours[2], rim_strength=0.45, rim_power=2.2, fog=0.0)
 
         def up(data):
             return data if ctx is None or not len(data.indices) else mesh.Mesh(ctx, data)

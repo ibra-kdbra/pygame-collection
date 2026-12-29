@@ -10,6 +10,7 @@ import pytest
 
 from arcadium.config import HEIGHT, WIDTH
 from arcadium.engine import math3d as m3
+from arcadium.engine import mesh
 from arcadium.games.astro_drift import art3d as a
 from arcadium.games.astro_drift import cast3d as cs
 from arcadium.games.astro_drift import field3d as fd
@@ -118,6 +119,44 @@ def test_a_rock_reaches_as_far_as_the_rules_say(size, i):
     assert 0.90 < np.mean(sides) < 1.10
 
 
+def _saw(size, which) -> float:
+    """How much longer the lip of a hollow is than a smooth line along it: 1 for a clean break."""
+    crust = rk.rock(size, which)[0]
+    p = np.round(crust.positions, 5)
+    points, name = np.unique(p, axis=0, return_inverse=True)
+    tri = name.reshape(-1)[np.asarray(crust.indices).reshape(-1, 3)]
+    edges = np.sort(np.concatenate([tri[:, (0, 1)], tri[:, (1, 2)], tri[:, (2, 0)]]), axis=1)
+    lip, times = np.unique(edges, axis=0, return_counts=True)
+    lip = lip[(times == 1) & (lip[:, 0] != lip[:, 1])]
+    beside = {}
+    for one, two in lip:
+        beside.setdefault(one, []).append(two)
+        beside.setdefault(two, []).append(one)
+    long = np.linalg.norm(points[lip[:, 0]] - points[lip[:, 1]], axis=1).sum()
+    soft = points.astype(float).copy()
+    for _ in range(3):                               # (each point goes half-way to the middle of its neighbours)
+        soft = np.array([(q + np.mean([soft[n] for n in beside[i]], axis=0)) / 2 if len(beside.get(i, ())) == 2 else q for i, q in enumerate(soft)])
+    return long / np.linalg.norm(soft[lip[:, 0]] - soft[lip[:, 1]], axis=1).sum()
+
+
+@pytest.mark.parametrize("size", [0, 1])
+def test_a_rock_breaks_along_a_clean_line(size):
+    saws = [_saw(size, which) for which in range(rk.SHAPES[size])]
+    assert max(saws) < 1.10, saws
+
+
+def test_points_go_to_the_line_and_nothing_turns_over():
+    p, tri = mesh.icosphere(3)
+    over, all_ = p[:, 1] - 0.31, np.ones(len(p), bool)
+    q, went = rk._to_the_line(p, tri, over, all_)
+    assert went.any() and np.abs(q[went][:, 1] - 0.31).max() < 0.02 and np.allclose(q[~went], p[~went], atol=1e-6)
+    side = np.where(went, 0, np.sign(over))[tri]
+    assert not ((side > 0).any(axis=1) & (side < 0).any(axis=1)).any()                        # no side is on both sides of it any more
+    n = np.cross(q[tri[:, 1]] - q[tri[:, 0]], q[tri[:, 2]] - q[tri[:, 0]])
+    assert ((n * p[tri].mean(axis=1)).sum(axis=1) > -1e-6).all()
+    assert not rk._to_the_line(p, tri, over, ~all_)[1].any()
+
+
 def test_the_smaller_a_rock_the_more_of_it_shines():
     """How large it is can be told by its colour as well, as it always could."""
     def area(data):
@@ -138,35 +177,35 @@ def test_shapes_and_pictures_are_the_same_every_time():
         assert all(np.array_equal(p.positions, q.positions) and np.array_equal(p.uvs, q.uvs) for p, q in zip(one, two, strict=True))
     assert not np.array_equal(rk.rock(0, 0)[0].positions[:40], rk.rock(0, 1)[0].positions[:40])
     for kind in wd.WORLDS:
-        one, two = wd.paint(kind, 192, 96), wd.paint(kind, 192, 96)
-        assert np.array_equal(one[0], two[0]) and (one[1] is None) == (kind not in ("molten", "living"))
-    with pytest.raises(ValueError):
-        wd.paint("flat")
+        one, two = wd.WORLDS[kind](), wd.WORLDS[kind]()
+        assert np.array_equal(one.planet["ramp"], two.planet["ramp"]) and one.gas == two.gas and one.star == two.star
+        assert wd.place(SimpleNamespace(kind=kind)) is wd.place(SimpleNamespace(kind=kind))   # (what is painted from it is kept by it)
+    with pytest.raises(KeyError):
+        wd.place(SimpleNamespace(kind="flat"))
 
 
 # ---------------------------------------------------------------------------- the worlds
-@pytest.mark.parametrize("kind", list(wd.WORLDS))
-def test_a_world_has_no_seam(kind):
-    picture = wd.paint(kind, 512, 256)[0]
-    assert picture.shape == (256, 512, 3) and np.isfinite(picture).all() and picture.min() >= 0 and picture.max() <= 1
-    inside = np.abs(np.diff(picture, axis=1)).mean()
-    assert np.abs(picture[:, 0] - picture[:, -1]).mean() < 2.0 * inside
-    assert picture.std() > 0.03                                                               # and there is something to see
-
-
-def test_the_strips_a_world_is_painted_in_do_not_show():
-    for kind in ("ringed", "molten"):
-        whole = wd.WORLDS[kind](wd.ball(384, 288))
-        whole = whole if isinstance(whole, tuple) else (whole, None)
-        for one, two in zip(wd.paint(kind, 384, 288), whole, strict=True):
-            assert one is two is None or np.allclose(one, two, atol=1e-5)
+@pytest.mark.parametrize("key", list(a.LOOKS))
+def test_a_world_is_all_there(key):
+    """Its colours are colours, its gas has light in it, and its far sun is in the picture, beside the world and not behind it."""
+    sky = sk.Sky(a.LOOKS[key])
+    ramp = np.asarray(sky.place.planet["ramp"])
+    assert np.isfinite(ramp).all() and ramp.min() >= 0
+    assert max(max(c) for c in sky.place.gas.colours) > 0
+    star = sky.star()
+    assert (star is None) == (key == "home")                                                  # (at home it is the sun itself that comes up)
+    if star is not None:
+        (x, y), _light, _size = sky.place.star
+        world = a.LOOKS[key].world
+        assert abs(x) < 16 / 9 and abs(y) < 1 and math.dist((x, y), world.at) > world.size * 1.02
+        assert sky.star(light=0.0) is None
 
 
 def test_five_places_that_cannot_be_taken_for_each_other():
     looks = list(a.LOOKS.values())
     assert len({k.world.kind for k in looks}) == len({k.name for k in looks}) == 5
     tone = [np.mean([c for _t, c in k.stops], axis=0) * 0.4 + np.array(k.heart[0][1]) * 0.6 for k in looks]
-    air = [np.array(k.world.air, float) for k in looks]
+    air = [255 * np.array(wd.place(k.world).planet["air"]) ** (1 / 2.2) for k in looks]
     for i in range(5):
         for j in range(i):
             assert np.linalg.norm(tone[i] - tone[j]) + np.linalg.norm(air[i] - air[j]) > 90, (looks[i].name, looks[j].name)
@@ -205,16 +244,13 @@ def test_the_world_keeps_its_place_in_the_picture_whatever_the_window():
         assert moved[0] < 0.2 * moved[1]
 
 
-def test_the_ring_faces_the_player_and_goes_round_its_world():
-    look = a.LOOKS["rings"]
-    sun, _c = a.sun_of(look)
-    data = sk.ring(look.world, sun)
-    tri = data.positions[data.indices.reshape(-1, 3)[:40]].astype(float)
-    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-    assert (n @ a.DOWN < 0).all()                                                             # (or it would not be drawn at all)
-    middle, radius = sk.measures(look.world)
-    out = np.linalg.norm(data.positions - middle, axis=1) / radius
-    assert out.min() == pytest.approx(look.world.ring[1], abs=0.01) and out.max() == pytest.approx(look.world.ring[2], abs=0.01)
+def test_the_ring_is_seen_from_above_and_goes_round_its_world():
+    world = a.LOOKS["rings"].world
+    axes = np.asarray(sk.axis_of(world))
+    assert np.allclose(axes @ axes.T, np.eye(3), atol=1e-6)
+    assert 0.2 < abs(axes[:, 1] @ a.DOWN) < 0.9                                               # neither edge-on nor flat to the eye
+    planet = sk.Sky(a.LOOKS["rings"]).planet
+    assert planet.ring[:2] == pytest.approx(world.ring) and 1.0 < world.ring[0] < world.ring[1]
 
 
 # ---------------------------------------------------------------------------- the field and its edge
@@ -236,11 +272,12 @@ def test_the_pointer_finds_the_place_it_points_at(aspect):
 
 
 def test_a_circle_stays_nearly_round():
+    """The camera leans for the depth of it, and no further than a rock can still be told by its size."""
     cam = a.camera(16 / 9)
     for y in (60, 360, 660):
         wide = (a.on_screen(cam, 16 / 9, 690, y)[0] - a.on_screen(cam, 16 / 9, 590, y)[0]) * 16 / 9
         high = a.on_screen(cam, 16 / 9, 640, y + 50)[1] - a.on_screen(cam, 16 / 9, 640, y - 50)[1]
-        assert 0.86 < high / wide < 1.0
+        assert 0.75 < high / wide < 1.0
 
 
 def test_places_and_pixels_are_the_same_thing():
@@ -346,15 +383,38 @@ def test_the_ship_points_where_it_flies_and_blinks_while_it_is_safe(cast):
     assert not r.calls                                                                        # nothing there, nothing drawn
 
 
+class Fires:
+    """Stands in for what paints fire: counts what there is of each kind."""
+
+    def __init__(self):
+        self.made = []
+
+    def __getattr__(self, name):
+        return lambda *what, **_kw: self.made.append((name, what))
+
+    def count(self, name):
+        return sum(n == name for n, _w in self.made)
+
+
 def test_a_flame_only_when_it_thrusts(cast):
-    def names(thrusting: bool):
-        r, state = Recorder(), _state(alive=True, thrusting=thrusting, braking=False)
+    def flames(thrusting: bool):
+        fires, state = Fires(), _state(alive=True, thrusting=thrusting, braking=False)
         for _ in range(30):
             cast.flight.update(state, 1 / 60)
-        cast.draw(r, state, (0, 0, WIDTH, HEIGHT), 0.0)
-        return {n for n, *_rest in r.calls}
+        cast.draw(Recorder(), state, (0, 0, WIDTH, HEIGHT), 0.0, fires)
+        return fires.count("flame")
 
-    assert "fire" in names(True) and "fire" not in names(False)
+    assert flames(True) == 1 and flames(False) == 0
+
+
+def test_shots_have_a_light_of_their_own_and_ships_a_ground_to_stand_out_from(cast):
+    fires = Fires()
+    cast.draw(Recorder(), _state(alive=True, saucers=[_saucer(True, 300.0, 500.0)], bullets=[[500.0, 100.0, 800.0, 0.0, 1.0]], ebullets=[[520.0, 420.0, 0.0, 300.0, 1.0]]), (0, 0, WIDTH, HEIGHT), 0.0, fires)
+    assert fires.count("bolt") == 2
+    mine, theirs = (w for n, w in fires.made if n == "bolt")
+    assert np.linalg.norm(mine[1]) > 2 * np.linalg.norm(theirs[1])                            # yours are drawn out long, theirs stay round
+    shades = [w[0] for n, w in fires.made if n == "halo" and len(w) > 3 and w[3] > 0.2]
+    assert sorted(fd.back(x, z) for x, _y, z in shades) == pytest.approx([(300.0, 500.0), (640.0, 360.0)])
 
 
 def test_your_shots_and_theirs_cannot_be_mixed_up():
@@ -400,21 +460,26 @@ def stage():
     ctx = win.ctx
     r = Renderer3D(ctx, SIZE, shadow_size=1024, cascades=1)
     r.ssao_radius, r.ssao_strength = 0.35, 1.0
-    frame, space, kept = Frame(ctx, SIZE), sk.Space(ctx), {}
+    frame, edge, belt, heavens, kept = Frame(ctx, SIZE), sk.Edge(ctx), sk.Belt(ctx), sk.Heavens(ctx), {}
 
     def shot(key, state, day=None, bloom=None):
         look = a.LOOKS[key]
         if (key, day) not in kept:
-            kept[key, day] = sk.Sky(ctx, look, sk.paint(look, 768)), a.environment(ctx, look, day, samples=16), cs.Cast(ctx, look)
-        sky, env, cast = kept[key, day]
-        frame.post.update(**{**a.POST, **look.post, **({} if bloom is None else {"bloom": bloom})})
+            kept[key, day] = a.environment(ctx, look, day, samples=16), cs.Cast(ctx, look)
+        env, cast = kept[key, day]
+        heavens.make(key, SIZE[1])
+        heavens.blaze.clear(1.0)
+        belt.wear(cast.rocks)
         cam = a.camera(SIZE[0] / SIZE[1])
         far = math.dist(cam.position, cam.target)
         r.shadow_near, r.shadow_distance = far - 12.0, far + 12.0
         r.begin(cam, env, time=1.0)
-        sky.draw(r, cam, 1.0, a.sun_of(look, day)[0])
-        space.draw(r, look, lane=0.0)
-        cast.draw(r, state, a.window(cam, SIZE[0] / SIZE[1]), 1.0)
+        glare = heavens.show(r, key, cam, SIZE[0] / SIZE[1], 1.0)
+        frame.post.update(**{**a.POST, **look.post, "glare": glare, **({} if bloom is None else {"bloom": bloom})})
+        belt.draw(r, SIZE[0] / SIZE[1], 1.0, heavens.sky(key).place.gas.slope)
+        edge.draw(r, look, lane=0.0)
+        cast.draw(r, state, a.window(cam, SIZE[0] / SIZE[1]), 1.0, heavens.blaze)
+        r.draw_extra(heavens.blaze)
         r.lights = cast.lights[:64]
         frame.begin()
         r.render(frame)
@@ -487,7 +552,7 @@ def test_a_rock_has_a_side_in_the_sun_and_a_side_in_the_dark(stage):
 
 
 def test_what_waits_past_the_edge_is_the_same_rock_in_the_same_sun(stage):
-    """(The two are seen from different sides, so nothing but the light on them has to look the same.)"""
+    """(The two are seen from different sides, so nothing but the light on what is in the sun has to look the same.)"""
     img = stage("thaw", _state(rocks=[_rock(0, 1279.0, 360.0)]), bloom=0.0) @ LUMA
-    itself, again = (np.percentile(_patch(img, x, 360.0, 22), 90) for x in (1279.0, -1.0))
+    itself, again = (np.percentile(_patch(img, x, 360.0, 24), 98) for x in (1279.0, -1.0))
     assert itself > 110 and again == pytest.approx(itself, rel=0.15)

@@ -1,7 +1,7 @@
 # Astro Drift remake
 
-**Phases 1 (Direction), 2 (Rebuild), 3 (Feel) and 4 (Interface) are approved. Phase 5 (Playtest) is
-ready for review.** This is the twelfth remake on the Arcadium engine.
+**All five phases are approved. Since then the picture was taken further, into
+[deep space](#phase-6-deep-space), which is ready for review.** This is the twelfth remake on the Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -64,7 +64,7 @@ Nothing in the rules (`game.py`) changed for this phase. The target scene plays 
   tug is just under a metre long.
 - **Camera:** it looks down from 66 m, tilted by 20 degrees, through a long lens. That is enough
   to see that rocks are round, and little enough to play by: the far edge is only 9% shorter
-  than the near one.
+  than the near one. (Since [phase 6](#phase-6-deep-space) it is closer and leans further over.)
 - **The whole field is always in the picture,** on every shape of screen from 32:9 to an upright
   9:16. It never scrolls.
 - **A strip of sky lies all round it.** On a 16:9 screen a rock shows up there about 60 pixels
@@ -104,7 +104,8 @@ and end with it high and white. You can tell the time by the light.
   and the small one is black and chrome with a red eye.
 - **Your shots** are long and pale blue, theirs are round and red.
 - **The worlds** are painted with numbers on the ball itself, so they have no seam and no
-  pinched poles. They turn slowly.
+  pinched poles. They turn slowly. (Since [phase 6](#phase-6-deep-space) the graphics card works
+  them out for every pixel.)
 - **Nothing outshines the rocks.** Worlds throw back only part of the sun's light. Tests put
   every rock, ship and saucer all over the field in every place, at the beginning, middle and
   end of Zen's sunrise as well, and measure that it stands out.
@@ -720,4 +721,115 @@ New tests are in `tests/test_astro_drift_playtest.py`.
 | Same game | Done, with measured changes in both windows: the list above |
 | Clear at a glance | Done; measured in the [Rebuild phase](#phase-2-rebuild) |
 | No stalls | Done here. To be confirmed on a real GPU |
-| Fast enough: 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D56 to D60 |
+| Fast enough: 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D56 to D61 |
+
+## Phase 6: Deep space
+
+![Before on the left, now on the right: The Rings, The Thaw, The Forge and The Reef in the middle of a wave, a lost ship, and home by day](media/astro-drift-deep.jpg)
+
+The five phases made a good game of it, but the picture stayed flat: rocks in front of a painted
+backdrop, seen through a long lens. This one puts depth into it. **No rule, size, speed or score
+changed,** and the ship and the rocks are where the rules have them, to the pixel, as before.
+
+### Depth
+
+- **The camera** came down from 66 m to 40 and leans over by 33 degrees instead of 20, through a
+  wider lens. Things stand up from the field, and the sky opens under it. The far edge is now 22%
+  shorter than the near one, where it was 9%. The whole field is still in the picture on every screen, and
+  you still hit what you point at.
+- **It moves.** It swings round the field after the tug by up to 2.6 degrees. That hardly moves the
+  field, but everything far below goes by.
+- **A game opens** low over the field, close to your ship, and the camera comes up from there in 1.7
+  seconds. If you start at once, it hurries.
+- **Something is there at every distance:** the field, a belt of 260 drifting rocks from 60 to 330 m
+  down, the world at 600 m, the gas, and the stars. The rocks of the belt are smaller and duller than
+  anything that can hit you, and take on the colour of what is behind them.
+
+### Worlds that are worked out, not painted
+
+Each world used to be a picture, painted by the processor in 2.5 to 6 seconds. Now the graphics
+card works it out for every pixel, down to what a pixel can show, so it is as sharp at 4K as in a
+small window and there is nothing to wait for.
+
+| Place | What is there now |
+|---|---|
+| The Rings | Belts of cloud that eddies fold into each other, storms, and rings of a thousand fine bands that throw a shadow on the giant and stand in its own |
+| The Thaw | Ice broken along arcs that go half round the world, with lighter crusts along them |
+| The Forge | A crust with fire under it, which shines through where it has come apart, and breathes |
+| The Reef | A green storm wound up around its eyes |
+| Home | Land, seas with the sun on them, weather that throws shadows, and towns that light up at night |
+
+- **Air:** every world has a glowing rim of it, red where day turns to night.
+- **Gas** hangs behind each place, with young suns inside that light it up.
+- **A far sun** stands in the sky of the four places of Classic. It lights the edges of whatever
+  flies in front of it. Rocks that pass before it take its light away, and its rays shine past them.
+
+### Fire and light
+
+- **Fire has a body.** What blows up is a ball of it that boils, tears open and leaves soot. It is
+  always behind the field, so no rock, shard or shot can hide in it.
+- **A blow bends the picture:** a wave runs out from it, and when you lose a ship the colours part
+  for a moment.
+- **The engine** burns with a real flame, and leaves a trail of light that bends the way you flew.
+- **Your shots** are bolts, drawn out behind a bright head.
+- **Ships** stand on a soft light of their own, on a ground that is a little darker, so that you find
+  yours at a glance on every world. The tug has a red and a green lamp on its wings.
+- **Hearts** are long, lopsided crystals now, lit from inside, in a hollow that takes their colour.
+  Rocks break along clean lines, where the edge of a hollow used to look like a saw from close by.
+
+### Clear at a glance
+
+All the measurements of the earlier phases still hold, with the bar where it was: every rock, ship
+and saucer stands out from what is behind it, all over the field, in every place, at every hour of
+Zen's sunrise, and with 30 rocks at once. They found real faults on the way. The new worlds were
+brighter than the rocks at first, so now they get only part of the sun's light. The haze of the far
+sun swallowed the rocks beside it, so there is less of it now. And the edge of a large fire came up
+through the field.
+
+### Loading
+
+- **The first game** could be played 2.5 seconds after it was chosen, on the development machine. The
+  version before took 3.3, measured the same way. The world is there from the first moment, where it
+  used to come out of the dark seconds later.
+- **The next place** is made while you play, a strip of its gas in each frame, and was ready 5 seconds
+  after the first game was chosen. If it were late, the next wave would come in the old place, and you
+  would fly on when it is ready.
+
+### One old fault, fixed
+
+Rocks of a new wave start along the edge, away from your ship and from each other. With the ship in a
+corner there was sometimes no room left there, and a rock started inside another one: in 7 of 180,000
+waves. It now starts further inside the field, still far from you. This is in both windows.
+
+### Reduced motion and settings
+
+- **Reduced motion:** the camera stands still from the start, no wave bends the picture, and the engine
+  leaves no trail. Fire and light stay.
+- **Particles** thins out the belt, sparks and chips.
+- **Graphics on Low** looks through fire in fewer steps, and through the shafts of the far sun as well.
+
+### Performance
+
+- **A frame costs the same as before:** 157 ms at 1280 x 720, and 154 for the version before. In the same
+  measurement Neon Highway takes 169 and Ember Depths 243.
+  Both were drawn by the processor, as the development machine has no graphics card, so only the
+  comparison counts.
+- **CPU work:** 5.7 ms to get a scene with 30 rocks ready, as before, and at most 58 draws there.
+- **Not yet measured on real hardware.** The 60 fps target still has to be checked on a real GPU.
+
+### Engine work
+
+The new parts belong to the engine, for any game that wants them. See
+[ENGINE.md](../ENGINE.md).
+
+- **`engine/cosmos.py`:** worlds, rings, air, gas, stars and a far sun.
+- **`engine/blaze.py`:** balls of fire, flames, bolts, trails and halos.
+- **The lens** (`engine/frame.py`): a light's glare with shafts, waves that bend the picture, and a
+  fringe of colour.
+- **A second sun** (`Renderer3D.back_light`) for the edges of things.
+
+None of it costs anything where it is not used, and no other game's picture changed.
+
+`python tools/astro_drift_shots.py` stages the same moments as before, and LOCAL_TESTING.md, D61,
+lists what to look at. New tests are in `tests/test_engine_cosmos.py`, and in all the test files of the
+game.

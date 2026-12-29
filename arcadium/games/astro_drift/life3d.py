@@ -27,7 +27,7 @@ from .art3d import lin
 from .sky3d import HALF, RIGHT, _card, _cards, measures, under
 
 F32 = np.float32
-EYE = -60.0 * a.DOWN                                 # about where the camera is
+EYE = -a.EYE * a.DOWN                                # about where the camera is
 LIFT = 40.0                                          # metres that what happens on a world is brought nearer, so that its light isn't cut off by the ground
 LEAVE = 0.35                                         # seconds everybody takes to fade when the game flies on
 HEAPS = 9                                            # of cloud that a flash lights up
@@ -297,7 +297,7 @@ class Life:
             m = self.motes
             v = DUST[key][2]
             wide = aspect + 0.25
-            m[:, 0] = (m[:, 0] + (v[0] - 0.55 * speed * 120.0 / (60.0 + m[:, 2])) * dt / wide + 1.0) % 2.0 - 1.0
+            m[:, 0] = (m[:, 0] + (v[0] - 0.55 * speed * 80.0 / (a.EYE + m[:, 2])) * dt / wide + 1.0) % 2.0 - 1.0
             m[:, 1] = (m[:, 1] + v[1] * dt / 1.2 + 1.0) % 2.0 - 1.0
 
     # ---- the picture
@@ -336,10 +336,10 @@ class Life:
         if not len(m):
             return
         colour, bright, _v = DUST[self.key]
-        p = a.DOWN[None] * m[:, 2:3] + (RIGHT[None] * m[:, :1] * (aspect + 0.25) + a.UP[None] * m[:, 1:2] * 1.2) * (HALF * (60.0 + m[:, 2:3]))
+        p = a.DOWN[None] * m[:, 2:3] + (RIGHT[None] * m[:, :1] * (aspect + 0.25) + a.UP[None] * m[:, 1:2] * 1.2) * (HALF * (a.EYE + m[:, 2:3]))
         k = bright * m[:, 4] * (0.6 + 0.4 * np.sin(self.t * 1.3 + m[:, 3]))
         if speed > 0.05:                             # drawn out into lines, on the way
-            far = 0.55 * speed * 120.0 / (60.0 + m[:, 2]) * (HALF * (60.0 + m[:, 2])) / 30.0
+            far = 0.55 * speed * 80.0 / (a.EYE + m[:, 2]) * (HALF * (a.EYE + m[:, 2])) / 30.0
             n = len(m)
             light = np.ones((n, 4))
             light[:, :3] = lin(colour)[None] * (k / (1.0 + 0.5 * speed))[:, None]
@@ -418,7 +418,7 @@ class Life:
         q = t / LASTS[what]
         x, y = (d["from"][i] + (d["to"][i] - d["from"][i]) * q for i in (0, 1))
         way = d["to"][0] - d["from"][0], d["to"][1] - d["from"][1]
-        return under(x, y, d["deep"]), way, HALF * (60.0 + d["deep"])
+        return under(x, y, d["deep"]), way, HALF * (a.EYE + d["deep"])
 
     def _draw_train(self, r, folk, t, d, k) -> None:
         p, way, _u = self._where(t, d, "ad_train")

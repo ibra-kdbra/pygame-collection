@@ -493,16 +493,16 @@ class Hud:
 
     def _shade(self, c, W: float, H: float, a: float) -> None:
         """Over the field and under it, where the sky only repeats itself: darker, and darkest behind the words."""
-        top, bottom = self.frame.top - 8.0, self.frame.bottom + 8.0
+        top, bottom = self.frame.top + 6.0, self.frame.bottom - 6.0
         low = min(top, self.low)
         dark = lambda much: (2, 3, 10, int(much * a))  # noqa: E731
-        much = 140 if top > low + 20.0 else 184
-        c.gradient(0, 0, W, low, dark(232), dark(much))
+        much = 118 if top > low + 20.0 else 168
+        c.gradient(0, 0, W, low, dark(206), dark(much))
         if top > low:
-            c.gradient(0, low, W, top - low, dark(much), dark(76 if much == 140 else much))
-        c.gradient(0, top, W, 14.0, dark(76 if much == 140 else much), dark(0))
-        c.gradient(0, bottom - 14.0, W, 14.0, dark(0), dark(76))
-        c.gradient(0, bottom, W, H - bottom, dark(76), dark(140))
+            c.gradient(0, low, W, top - low, dark(much), dark(0))
+        else:
+            c.gradient(0, low, W, 18.0, dark(much), dark(0))
+        c.gradient(0, bottom, W, H - bottom, dark(0), dark(118))
 
     def picture(self, c, name: str, x: float, y: float, size: float, a: float = 1.0, turn: float = 0.0, colour=(255, 255, 255)) -> None:
         """The thing itself, ``size`` across. (For the moment it takes to have its picture taken there is an outline.)"""
@@ -740,7 +740,7 @@ class Hud:
                 y = f.top + size
             taken.append((x, y, wide, size))
             a = 1 - k ** 3
-            c.text(n.text, x, y, size, (*kit.mix(n.colour[:3], WARM, 0.6)[:3], int(255 * a)), weight="bold", align="center", anchor="middle", shadow=(0, 1, 6, (0, 0, 0, int(150 * a))))
+            c.text(n.text, x, y, size, (*kit.mix(n.colour[:3], WARM, 0.6)[:3], int(255 * a)), weight="bold", align="center", anchor="middle", outline=1.6, outline_color=(4, 5, 14, int(190 * a)), shadow=(0, 1, 6, (0, 0, 0, int(170 * a))))
 
     def _under(self, box, but=None) -> bool:
         """Whether anything of the game is under a box of the window (``but`` one saucer)."""

@@ -1,11 +1,11 @@
-"""How Astro Drift looks in the engine: the cover of a science fiction paperback from the seventies.
+"""How Astro Drift looks in the engine: deep space with something in it at every distance.
 
 One hard sun, real rock with a side in the light and a side in the dark, little ships painted like racing tugs, and a world of
-its own colour turning far below. Four places take turns, three waves each; Zen has one to itself, where the three minutes are
-one sunrise over the planet everyone comes from.
+its own colour turning far below, with its air, its weather and the gas behind it. Four places take turns, three waves each;
+Zen has one to itself, where the three minutes are one sunrise over the planet everyone comes from.
 
-This module says what each place looks like and where the camera is. ``worlds3d`` paints the worlds, ``sky3d`` hangs them under
-the field, ``rocks3d`` and ``cast3d`` make what flies over it, and ``field3d`` knows how the sky repeats.
+This module says what each place looks like and where the camera is. ``worlds3d`` says what the worlds are made of, ``sky3d``
+hangs them under the field, ``rocks3d`` and ``cast3d`` make what flies over it, and ``field3d`` knows how the sky repeats.
 """
 
 from __future__ import annotations
@@ -31,17 +31,13 @@ def lin(rgb, k: float = 1.0) -> np.ndarray:
 class World:
     """What hangs under the field, given the way the picture shows it."""
 
-    kind: str                                        # one of worlds3d.paint
+    kind: str                                        # one of worlds3d.WORLDS
     at: tuple                                        # its middle, across and up the picture, in half pictures' heights
     size: float                                      # its radius, in the same measure
-    light: float = 0.5                               # how much of the sun's light it throws back: it is not to outshine the rocks
     lean: tuple = (0.0, 0.0)                         # its axis: tipped towards the player and to the right (degrees)
-    turn: float = 0.0                                # which side it shows first (0 to 1)
-    spin: float = 0.0006                             # turns a second
-    air: tuple = (150, 190, 255)
-    haze: float = 1.0                                # how thick its air glows along the edge
-    glow: float = 1.0                                # of its lava, or its towns
-    ring: tuple | None = None                        # (colour, from, to, in radii of the world)
+    turn: float = 0.0                                # which side it shows first (radians)
+    spin: float = 0.004                              # how fast it turns (radians a second)
+    ring: tuple | None = None                        # (from, to), in radii of the world
 
 
 @dataclass(frozen=True)
@@ -54,7 +50,7 @@ class Look:
     rim: tuple                                       # a thin light along the edges of rocks, so that none is lost in the dark
     edge: float
     world: World
-    clouds: tuple                                    # three colours of the gas behind it all, and how much of it
+    clouds: tuple                                    # two colours of the gas behind it all, as far as polished metal shows it
     fill: tuple                                      # (colour from below, how strong, colour from above, how strong)
     lane: tuple                                      # the lamps along the field's edge
     seed: int = 1
@@ -62,35 +58,35 @@ class Look:
 
 
 LOOKS = {
-    "rings": Look("The Rings", sun=(34, 218, (255, 236, 208), 6.6), crust="stone",
+    "rings": Look("The Rings", sun=(34, 218, (255, 236, 208), 10.6), crust="stone",
                   stops=((0.0, (84, 70, 60)), (0.35, (138, 118, 100)), (0.6, (176, 156, 134)), (0.85, (206, 188, 166)), (1.0, (232, 218, 198))),
-                  heart=(((104, 24, 0), (255, 138, 8), (255, 222, 130)), 0.42), rim=(255, 196, 140), edge=0.10,
-                  world=World("ringed", (0.92, -0.46), 0.98, light=0.24, lean=(24, -20), turn=0.93, air=(255, 206, 150), haze=0.35, ring=((222, 196, 160), 1.34, 2.35)),
-                  clouds=((46, 26, 64), (70, 38, 30), (150, 90, 70), 0.75), fill=((226, 150, 96), 0.55, (120, 140, 190), 0.16), lane=(255, 190, 110), seed=2),
-    "thaw": Look("The Thaw", sun=(30, 322, (232, 244, 255), 6.4), crust="ice",
+                  heart=(((104, 24, 0), (255, 138, 8), (255, 222, 130)), 1.15), rim=(255, 196, 140), edge=0.14,
+                  world=World("ringed", (0.92, -0.46), 0.98, lean=(24, -20), turn=1.2, ring=(1.30, 2.45)),
+                  clouds=((46, 26, 64), (150, 90, 70)), fill=((226, 150, 96), 0.55, (120, 140, 190), 0.16), lane=(255, 190, 110), seed=2),
+    "thaw": Look("The Thaw", sun=(40, 322, (232, 244, 255), 9.3), crust="ice",
                  stops=((0.0, (72, 104, 124)), (0.35, (134, 170, 186)), (0.65, (196, 218, 226)), (1.0, (246, 252, 255))),
-                 heart=(((0, 70, 96), (0, 206, 196), (170, 255, 236)), 0.42), rim=(150, 220, 255), edge=0.10,
-                 world=World("frozen", (-0.95, -0.75), 1.62, light=0.22, lean=(30, 24), turn=0.42, air=(110, 210, 235), haze=0.55),
-                 clouds=((14, 40, 74), (16, 70, 84), (70, 150, 170), 0.8), fill=((96, 176, 190), 0.55, (110, 140, 200), 0.16), lane=(120, 226, 255), seed=5),
-    "forge": Look("The Forge", sun=(28, 150, (255, 206, 168), 7.0), crust="basalt",
+                 heart=(((0, 70, 96), (0, 206, 196), (170, 255, 236)), 1.0), rim=(150, 220, 255), edge=0.14,
+                 world=World("frozen", (-0.95, -0.75), 1.62, lean=(30, 24), turn=0.6),
+                 clouds=((14, 40, 74), (70, 150, 170)), fill=((96, 176, 190), 0.55, (110, 140, 200), 0.16), lane=(120, 226, 255), seed=5),
+    "forge": Look("The Forge", sun=(28, 150, (255, 206, 168), 9.6), crust="basalt",
                   stops=((0.0, (62, 56, 60)), (0.4, (112, 102, 102)), (0.7, (156, 144, 140)), (1.0, (204, 190, 180))),
-                  heart=(((150, 8, 0), (255, 62, 0), (255, 214, 90)), 1.6), rim=(255, 120, 70), edge=0.14,
-                  world=World("molten", (-0.35, -0.34), 1.22, light=0.50, lean=(14, 10), turn=0.10, air=(255, 90, 40), haze=0.45, glow=0.30),
-                  clouds=((70, 14, 16), (60, 24, 10), (170, 60, 30), 0.8), fill=((255, 104, 52), 0.55, (120, 110, 150), 0.18), lane=(255, 120, 70), seed=9),
-    "reef": Look("The Reef", sun=(38, 235, (255, 240, 224), 6.2), crust="moss",
+                  heart=(((150, 8, 0), (255, 62, 0), (255, 214, 90)), 2.2), rim=(255, 120, 70), edge=0.18,
+                  world=World("molten", (-0.35, -0.34), 1.22, lean=(14, 10), turn=0.2),
+                  clouds=((70, 14, 16), (170, 60, 30)), fill=((255, 104, 52), 0.55, (120, 110, 150), 0.18), lane=(255, 120, 70), seed=9),
+    "reef": Look("The Reef", sun=(38, 235, (255, 240, 224), 8.8), crust="moss",
                  stops=((0.0, (66, 54, 82)), (0.4, (116, 98, 134)), (0.7, (160, 142, 172)), (1.0, (212, 196, 214))),
-                 heart=(((74, 6, 120), (190, 52, 255), (248, 190, 255)), 0.55), rim=(214, 150, 255), edge=0.12,
-                 world=World("green", (0.55, -0.95), 1.75, light=0.34, lean=(16, -18), turn=0.62, air=(120, 255, 190), haze=0.34),
-                 clouds=((86, 26, 118), (32, 40, 120), (220, 90, 190), 1.0), fill=((80, 200, 150), 0.5, (150, 110, 200), 0.2), lane=(190, 140, 255), seed=14),
-    "home": Look("Home", sun=(20, 300, (255, 222, 188), 6.4), crust="iron",
+                 heart=(((74, 6, 120), (190, 52, 255), (248, 190, 255)), 1.35), rim=(214, 150, 255), edge=0.16,
+                 world=World("green", (0.55, -0.95), 1.75, lean=(16, -18), turn=1.0),
+                 clouds=((86, 26, 118), (220, 90, 190)), fill=((80, 200, 150), 0.5, (150, 110, 200), 0.2), lane=(190, 140, 255), seed=14),
+    "home": Look("Home", sun=(20, 300, (255, 222, 188), 9.0), crust="iron",
                  stops=((0.0, (96, 88, 88)), (0.4, (150, 140, 136)), (0.7, (196, 186, 178)), (1.0, (236, 228, 220))),
-                 heart=(((6, 36, 140), (30, 130, 255), (180, 232, 255)), 0.50), rim=(160, 205, 255), edge=0.10,
-                 world=World("living", (-0.20, -1.30), 2.05, light=0.34, lean=(-14, 20), turn=0.78, air=(90, 160, 255), haze=0.9, glow=0.7),
-                 clouds=((20, 26, 70), (40, 30, 80), (110, 110, 180), 0.7), fill=((90, 140, 220), 0.5, (130, 140, 190), 0.16), lane=(150, 205, 255), seed=20),
+                 heart=(((6, 36, 140), (30, 130, 255), (180, 232, 255)), 1.25), rim=(160, 205, 255), edge=0.14,
+                 world=World("living", (-0.20, -1.30), 2.05, lean=(-14, 20), turn=2.0),
+                 clouds=((20, 26, 70), (110, 110, 180)), fill=((90, 140, 220), 0.5, (130, 140, 190), 0.16), lane=(150, 205, 255), seed=20),
 }
 PLACES = ("rings", "thaw", "forge", "reef")
 STAY = 3                                             # waves in each place
-POST = dict(exposure=1.0, contrast=1.0, saturation=1.06, vignette=0.24, bloom=0.10, threshold=1.1)
+POST = dict(exposure=1.0, contrast=1.0, saturation=1.06, vignette=0.20, bloom=0.10, threshold=1.1)
 
 
 def place_of(wave: int, zen: bool = False) -> str:
@@ -125,11 +121,11 @@ def surroundings(look: Look, size=(128, 64)) -> np.ndarray:
     out = lin(above, k1) * np.clip(0.55 + 0.45 * y, 0, 1)
     out = out + lin(below, k0) * np.clip((-y - 0.05) / 0.6, 0, 1) ** 1.2
     band = np.exp(-((y - 0.22) / 0.10) ** 2) * (0.5 + 0.5 * np.sin(np.arctan2(d[..., 2:3], d[..., 0:1]) * 3 + look.seed))
-    return (out + lin(look.clouds[2], 1.0) * band * 0.8 + lin(above, 1.2 * k1) * band).astype(F32)
+    return (out + lin(look.clouds[1], 1.0) * band * 0.8 + lin(above, 1.2 * k1) * band).astype(F32)
 
 
 def environment(ctx, look: Look, day: float | None = None, samples: int = 64):
-    """The light over one place. What is seen behind everything is black: worlds and stars are things of their own (``sky3d``)."""
+    """The light over one place. Nothing of it is seen behind things: that is painted by ``sky3d``."""
     from ...engine.environment import Environment, _float_texture
 
     size = (128, 64)
@@ -147,8 +143,9 @@ def environment(ctx, look: Look, day: float | None = None, samples: int = 64):
 
 
 # ---------------------------------------------------------------------------- the camera
-TILT = math.radians(20)                              # from straight above: enough to see that rocks are round
-FOV = 17.0                                           # a long lens, so the far edge is hardly shorter than the near one
+TILT = math.radians(33)                              # from straight above: far enough over for things to stand up from the field and the sky to open under it
+FOV = 31.0                                           # as wide as leaves what is far across the field nearly as large as what is near
+EYE = 40.0                                           # how far the camera is from the field's middle, about, in metres
 SIDES, TOP, BOTTOM = 0.955, 0.857, -0.857            # how much of the picture the field takes: what is all round it is the sky's other side, and has room for words
 AWAY = 600.0                                         # how far below the field the worlds are, in metres: they hardly move when the camera does
 
@@ -156,9 +153,12 @@ DOWN = np.array((0.0, -math.cos(TILT), -math.sin(TILT)))          # which way th
 UP = np.array((0.0, math.sin(TILT), -math.cos(TILT)))             # and what is up in the picture
 
 
-def _look_down(far: float, shift: float = 0.0, at=(0.0, 0.0)) -> Camera:
+def _look_down(far: float, shift: float = 0.0, at=(0.0, 0.0), swing=(0.0, 0.0)) -> Camera:
     x, z = at
-    return Camera(position=(x, far * math.cos(TILT), z + far * math.sin(TILT)), target=(x, 0.0, z), up=(0.0, 0.0, -1.0), fov=FOV, near=max(4.0, far - 30.0), far=far + 2400.0,
+    side, over = swing
+    t = TILT + over
+    to = np.array((math.sin(side), math.cos(side) * math.cos(t), math.cos(side) * math.sin(t))) * far
+    return Camera(position=(x + float(to[0]), float(to[1]), z + float(to[2])), target=(x, 0.0, z), up=(0.0, math.sin(t), -math.cos(t)), fov=FOV, near=max(4.0, far - 30.0), far=far + 2400.0,
                   shift=(0.0, shift))
 
 
@@ -184,10 +184,11 @@ def framing(aspect: float) -> tuple:
     return far, float((low + high) / 2 - (TOP + BOTTOM) / 2)
 
 
-def camera(aspect: float, sway=(0.0, 0.0), back: float = 0.0) -> Camera:
-    """The view of the whole field. ``sway`` moves it a little (metres), for shakes; ``back`` takes it so much further away."""
+def camera(aspect: float, sway=(0.0, 0.0), back: float = 0.0, swing=(0.0, 0.0)) -> Camera:
+    """The view of the whole field. ``sway`` moves it a little (metres), for shakes; ``back`` takes it so much further away;
+    ``swing`` takes it round the field's middle, to the right and further over (radians), so that what is far below goes by."""
     far, shift = framing(round(float(aspect), 4))
-    return _look_down(far * (1.0 + back), shift, sway)
+    return _look_down(far * (1.0 + back), shift, sway, swing)
 
 
 def aim(cam: Camera, aspect: float, u: float, v: float) -> tuple:

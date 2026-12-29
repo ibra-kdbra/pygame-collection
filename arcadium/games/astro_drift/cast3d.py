@@ -29,6 +29,8 @@ M = fd.METRE
 BIG, SMALL = 24.0 / M, 15.0 / M                      # the saucers' radii
 WHITE, ORANGE, INK = (240, 232, 214), (244, 96, 24), (34, 40, 58)
 DART, BALL = (150, 226, 255), (255, 62, 74)          # your shots, and theirs
+WING = (-0.30, 0.06, 0.31)                           # where the tug's lights are: forwards, up, sideways
+TAIL = 1.5                                           # metres the light of your shots is drawn out behind them
 DEEP = 60.0                                          # metres under the field where a rock on its way up is first to be seen
 COME, GO = 0.4, 24.0                                 # a saucer takes these seconds to come out of nowhere, and these pixels to be gone again
 HOTTER = 2.6                                         # how much brighter the heart of a new piece glows, at first
@@ -210,11 +212,11 @@ class Cast:
             "chrome": Material("chrome", base_color=(226, 230, 240), roughness=0.18, metallic=0.55, emissive=(255, 30, 40), emissive_strength=0.22, rim=(255, 120, 110), rim_strength=0.5, rim_power=1.6, fog=0.0),
             "eye": Material("eye", base_color=(70, 4, 8), roughness=0.10, emissive=(255, 26, 34), emissive_strength=1.3, rim=(255, 170, 160), rim_strength=0.7, rim_power=1.8, fog=0.0),
             "bulb": Material("bulb", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), casts_shadow=False, fog=0.0),
-            "fire": Material("fire", emissive_tex=fire, base_color_tex=fire, **add),
             "gas": Material("gas", base_color_tex=fire, **{**add, "emissive": (196, 224, 255)}),
             "glow": Material("glow", base_color_tex=soft, **add),
         }
         self.lights: list = []
+        self.blaze = None
         self.flight, self.sway, self.fresh = motion3d.Flight(), motion3d.Sway(), motion3d.Fresh()       # how they move (the game's view has its own)
         self.flight.came = 9.0
         self.calm = False
@@ -249,8 +251,9 @@ class Cast:
         turn = m3.quat_matrix(m3.quat_axis(axis, before * r.spin - r.ang - self.fresh.turn(r, self.calm))) @ m3.quat_matrix(q)
         return which, turn[:3, :3] * (r.r / M)
 
-    def draw(self, r, g, view, time: float) -> None:
-        self.lights = []
+    def draw(self, r, g, view, time: float, blaze=None) -> None:
+        """``blaze``: what paints fire in this picture (none: engines and shots have no light of their own in it)."""
+        self.lights, self.blaze = [], blaze
         self._rocks(r, g, view)
         self._saucers(r, g, view, time)
         self._shots(r, g, view)
@@ -316,6 +319,8 @@ class Cast:
                 tint = np.ones((n, 4), F32)
                 tint[:, :3] = lin((255, 214, 130) if s.big else (255, 60, 60)) * (0.35 + 5.0 * on)[:, None] * k
                 r.draw_instanced(self.bulb, self.mats["bulb"], spot, tint)
+                if self.blaze is not None:
+                    self.blaze.halo((wx, 0.0, wz), 1.5 if s.big else 1.05, lin((60, 255, 140) if s.big else (255, 40, 50), (0.10 + 0.5 * gathers) * k), 0.45 * k * there, 0.7)
                 if k > 0.9:
                     self.lights.append(PointLight((wx, 0.35, wz), (90, 255, 150) if s.big else (255, 50, 50), 0.35 + 2.4 * gathers, 2.6, 0.3))
 
@@ -340,7 +345,14 @@ class Cast:
             tint = tint.copy()
             tint[:, :3] = lin(colour, 0.55) * light[:, None]
             r.draw_instanced(self.card, self.mats["glow"], halo, tint)
-            self.lights += [PointLight((float(wx), 0.25, float(wz)), colour, 2.2, 3.2, 0.25) for wx, wz, k in zip(x[:12], z[:12], light[:12], strict=True) if k > 0.9]
+            if self.blaze is not None:
+                mine = long > wide
+                hot, cool = lin(colour, 5.0) + 2.0, lin(colour, 1.5)
+                for wx, wz, i, k in zip(x, z, which, light, strict=True):
+                    v = p[i, 2:4] / max(float(np.hypot(*p[i, 2:4])), 1e-6) * (TAIL if mine else 0.62)
+                    head = v / np.hypot(*v) * (long if mine else 0.0)
+                    self.blaze.bolt((wx + head[0], 0.0, wz + head[1]), (v[0], 0.0, v[1]), 0.34 if mine else 0.44, hot * k, cool * k)
+            self.lights += [PointLight((float(wx), 0.25, float(wz)), colour, 4.5, 4.0, 0.25) for wx, wz, k in zip(x[:12], z[:12], light[:12], strict=True) if k > 0.9]
 
     def _ship(self, r, g, view, time) -> None:
         f, calm = self.flight, self.calm
@@ -357,15 +369,23 @@ class Cast:
             for name, data in self.tug.items():
                 push = 1.0 + 6.0 * f.flame + 1.5 * f.heat if name == "hot" else 1.0
                 r.draw(data, self.mats[name], m, (full * push, full * push * (1.0 - 0.45 * f.heat * (1.0 - f.flame) * (name == "hot")), full * push * (1.0 - 0.8 * f.heat * (1.0 - f.flame) * (name == "hot")), 1.0))
+            if self.blaze is not None:
+                self.blaze.halo((wx, 0.0, wz), 1.35, lin((150, 205, 255), 0.16 * full), 0.50 * k * there, 0.6)
+                beat = 0.25 + 0.75 * (calm or time * 1.1 % 1.0 < 0.14)
+                for side, colour in ((-1.0, (255, 40, 40)), (1.0, (60, 255, 110))):         # port and starboard, as on anything that flies
+                    spot = (m @ np.array((*WING[:2], WING[2] * side, 1.0)))[:3]
+                    self.blaze.halo(spot, 0.13, lin(colour, 5.0 * beat * full * there))
             if long > 0.03:
-                for wide, tall, glow in ((0.34, 1.0, 1.5), (0.16, 0.62, 2.6)):
-                    self._jet(r, m, (-0.33, 0.0), (-1.0, 0.0), long * tall, wide, glow * k * min(1.0, 2.0 * f.flame))
+                at, end = (m @ np.array((v, 0.02, 0.0, 1.0)) for v in (-0.30, -0.30 - 1.55 * long))
+                push = k * min(1.0, 2.0 * f.flame)
+                if self.blaze is not None:
+                    self.blaze.flame(at[:3], end[:3] - at[:3], 0.40, lin((206, 230, 255), 5.0 * push), lin((255, 122, 46), 2.4 * push), 3.0)
                 tail = m @ np.array((-0.62, 0.15, 0, 1.0))
                 if k > 0.9:
-                    self.lights.append(PointLight(tuple(float(v) for v in tail[:3]), (255, 170, 90), 5.0 * f.flame, 4.0, 0.3))
+                    self.lights.append(PointLight(tuple(float(v) for v in tail[:3]), (255, 170, 90), 10.0 * f.flame, 5.0, 0.3))
             if not calm:
                 for at, way, hard in f.jets():       # cold gas: white, and gone at once
-                    self._jet(r, m, at, way, 0.30 * hard, 0.10, 0.9 * hard * k, "gas")
+                    self._jet(r, m, at, way, 0.30 * hard, 0.10, 0.9 * hard * k)
                 if f.flare > 0.0:
                     q = f.flare / motion3d.FLARE
                     spot = (m @ np.array((0.62, 0.02, 0, 1.0)))[:3]
@@ -374,9 +394,9 @@ class Cast:
                 left = min(1.0, g.invuln / 1.0) * k
                 r.draw(self.hoop, self.mats["glow"], m3.translate(wx, 0.02, wz) @ m3.scale(0.82), (*(lin(DART, 1.4) * left), 1.0))
 
-    def _jet(self, r, m, at, way, long: float, wide: float, glow: float, kind: str = "fire") -> None:
-        """A flame, or gas, from a place on the hull (forwards, sideways), blowing one way (the same)."""
+    def _jet(self, r, m, at, way, long: float, wide: float, glow: float) -> None:
+        """Gas from a place on the hull (forwards, sideways), blowing one way (the same)."""
         size = math.hypot(*way)
         x, z = way[0] / size, way[1] / size
         there = m @ m3.translate(at[0] + x * long / 2, 0.02, at[1] + z * long / 2) @ m3.rotate_y(-math.atan2(z, x)) @ m3.scale(long, 1, wide)
-        r.draw(self.card, self.mats[kind], there, (glow, glow, glow, 1.0))
+        r.draw(self.card, self.mats["gas"], there, (glow, glow, glow, 1.0))

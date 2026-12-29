@@ -505,9 +505,12 @@ class AstroDrift(GameScene):
         for r in self.coming:                      # one that would start next to your ship starts somewhere else
             dice = r.dice
             for tries in range(400):
-                if not self.too_near(r.x, r.y) and (tries > 200 or self._free(r.x, r.y, r.r, r)):
+                if not self.too_near(r.x, r.y) and self._free(r.x, r.y, r.r, r):
                     break
-                r.x, r.y = self._edge_point(dice)
+                if tries < 200:
+                    r.x, r.y = self._edge_point(dice)
+                else:                              # (the edge is full: then anywhere, but never in another rock)
+                    r.x, r.y = dice.uniform(0, WIDTH), dice.uniform(0, HEIGHT)
         self.rocks += self.coming
         self.coming = []
         self.wave = n
