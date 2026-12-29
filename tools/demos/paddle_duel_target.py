@@ -22,15 +22,16 @@ import numpy as np
 import pygame
 from common import Demo, run
 
-from arcadium.engine import Frame, fx3d, mesh
+from arcadium.engine import Frame, mesh
 from arcadium.engine import math3d as m3
 from arcadium.engine.blaze import Blaze
 from arcadium.engine.material import Material
 from arcadium.engine.renderer3d import Camera, PointLight, Renderer3D
 from arcadium.games.base import by_id
-from arcadium.games.paddle_duel import art3d, cast3d, rooms3d, table3d
+from arcadium.games.paddle_duel import art3d, cast3d, rooms3d, table3d, view3d
 from arcadium.games.paddle_duel import cpu as brains
 from arcadium.games.paddle_duel import game as rules
+from arcadium.games.paddle_duel.effects3d import Bits
 
 # each scene: the mode (which says the room), the points, how long the rally is, where the ball starts, which way it goes (degrees), how fast and
 # with how much spin, where the paddles are, and how many frames are played before the picture is taken
@@ -55,6 +56,9 @@ YOU = "You"
 
 class Hands:
     """What the game asks about the keyboard, the pointer and the pad."""
+
+    touches: dict = {}
+    held_pad: set = set()
 
     def __init__(self):
         self.down, self.axes, self.mouse_pos, self.mouse_moved, self.last_device, self.fly = (), (0.0, 0.0), (0.0, 0.0), False, "keyboard", None
@@ -100,54 +104,20 @@ class Moved:
         self.r.draw(part, material, self.m if m is None else self.m @ m, tint)
 
 
-class Bits:
-    """The game's own particles, in 3D: sparks of brass and light off the leather, the rails and the goals."""
+class Watch:
+    """Stands where the engine window's view would be: hears of hits and points, and hands them on to what flies about."""
 
-    def __init__(self, ctx):
-        self.rng = np.random.default_rng(4)
-        self.pool = fx3d.Pool(400, gravity=4.5, drag=1.6)
-        self.flashes: list = []
-        self.box = mesh.Mesh(ctx, mesh.box())
-        self.hot = Material("spark", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), casts_shadow=False)
+    loaded = True
 
-    def sparks(self, x, y, color, n=10, direction=0.0, spread=50.0, power=1.0, **_kw) -> None:
-        rng = self.rng
-        n = int(n * 2.2)
-        wx, wz = art3d.on_table(x, y)
-        a, v = np.radians(direction + rng.uniform(-spread, spread, n)), rng.uniform(0.3, 2.0, n) * (0.6 + 0.7 * power)
-        light = np.float32(art3d.lin(color)) * 0.5 + np.float32(art3d.lin((255, 206, 140))) * 0.5
-        rgb = np.concatenate([light[None] * rng.uniform(1.6, 5.0, (n, 1)), np.ones((n, 1))], axis=1)
-        self.pool.spawn(np.tile((wx, art3d.BALL, wz), (n, 1)), np.stack([np.cos(a) * v, rng.uniform(0.1, 1.1, n), np.sin(a) * v], axis=1),
-                        rng.uniform(0.15, 0.5, n), rng.uniform(0.0016, 0.0034, n), rgb, floor=0.001)
+    def __init__(self, sight):
+        self.sight = sight
 
-    def burst(self, x, y, color, n=20, power=1.0, **_kw) -> None:
-        self.sparks(x, y, color, n, 0, 180, power)
-        self.flashes.append([*art3d.on_table(x, y), 0.0, 0.45, color])
+    def event(self, kind: str, **kw) -> None:
+        if kind in ("hit", "wall", "goal", "serve"):
+            getattr(self.sight.fx, kind)(**kw)
 
-    def emit(self, x, y, n, color, kind="dot", **_kw) -> None:
-        if kind == "ring":
-            self.flashes.append([*art3d.on_table(x, y), 0.0, 0.22, color])
-
-    def update(self, dt) -> None:
-        self.pool.update(dt)
-        for f in self.flashes:
-            f[2] += dt
-        self.flashes = [f for f in self.flashes if f[2] < f[3]]
-
-    def clear(self) -> None:
-        self.pool.clear()
-        self.flashes = []
-
-    def lamps(self) -> list:
-        return [PointLight((x, 0.10, z), color, 1.3 * (1 - t / life) ** 2, 1.6, soft=0.06, haze=0.0) for x, z, t, life, color in self.flashes[-4:]]
-
-    def draw(self, r) -> None:
-        p = self.pool
-        i = p.alive
-        if len(i):
-            tint = p.color[i].copy()
-            tint[:, :3] *= ((p.life[i] / p.max[i]) ** 0.8)[:, None]
-            r.draw_instanced(self.box, self.hot, fx3d.streak_matrices(p.pos[i], p.vel[i], 0.006 + np.linalg.norm(p.vel[i], axis=1) * 0.022, p.scale[i], (0, 0, 0)).astype(np.float32), tint)
+    def aim(self, pos) -> tuple:
+        return pos                                                   # (the pointer is on the table already)
 
 
 class Target(Demo):
@@ -162,7 +132,7 @@ class Target(Demo):
         self.r = r = Renderer3D(self.ctx, self.size, shadow_size=2048, cascades=1)
         r.ssao_radius, r.ssao_strength, r.shadow_softness = 0.14, 1.1, 1.3
         self.kept: dict = {}
-        self.blaze = Blaze(self.ctx, None)
+        self.blaze, self.bits = Blaze(self.ctx, None), Bits(self.ctx)
         self.hands = Hands()
         self.hud = self.close is None and not self.line_up
         self.auto = False
@@ -177,14 +147,12 @@ class Target(Demo):
         self.look = look = art3d.LOOKS[place]
         if place not in self.kept:
             self.kept[place] = art3d.environment(self.ctx, place), table3d.Table(self.ctx, look), rooms3d.Room(self.ctx, look, place), cast3d.Cast(self.ctx, look)
-        self.env, self.table, self.room, self.cast = self.kept[place]
-        self.bits = Bits(self.ctx)
-        self.roll = table3d.Roll()
+        self.sight = view3d.Sight()
         self.frame.post.update(**{**art3d.POST, **look.post})
         app = SimpleNamespace(settings=Settings(), audio=Quiet(), input=self.hands, storage=SimpleNamespace(game_data=lambda _i: {}, best=lambda *_a: 7, mark_dirty=lambda: None, submit=lambda *_a: False),
                               progress=Quiet(), engine=None, gpu=None, starting_daily=None, current_game=None)
         self.game = g = rules.PaddleDuel(app, by_id("paddle_duel"), mode)
-        g.particles = self.bits
+        g.view = Watch(self.sight)
         self.clock = 0.0
 
     def _open(self, key: str) -> None:
@@ -218,13 +186,9 @@ class Target(Demo):
         return 0.0 if abs(off) < 9 else math.copysign(1.0, off)
 
     def _step(self, dt: float, fly=None) -> None:
-        g = self.game
-        x, y = g.ball.x, g.ball.y
         self.hands.fly = fly
-        g.update(dt)
-        self.bits.update(dt)
-        if g.state == "play":
-            self.roll.step((g.ball.x - x) / art3d.PX, (g.ball.y - y) / art3d.PX, g.ball.spin * 9 * dt)
+        self.game.update(dt)
+        self.sight.step(self.game, dt)
         self.clock += dt
 
     def event(self, e):
@@ -266,7 +230,6 @@ class Target(Demo):
         for mode in ROOMS[:3]:
             self._enter(mode)
         self.crew = [self.kept[art3d.room_of(m)] for m in ROOMS[:3]]
-        self.roll = table3d.Roll()
         self.bar = mesh.Mesh(self.ctx, mesh.rounded_box(3.6, 0.10, 0.86, 0.012, 2).transformed(m3.translate(0, -0.05, 0.68)))
         self.trim = mesh.Mesh(self.ctx, mesh.merge([mesh.box(3.61, 0.006, 0.006).transformed(m3.translate(0, y, 1.111)) for y in (-0.028, -0.050, -0.072)]))
         x = np.linspace(-2.6, 2.6, 261)
@@ -299,10 +262,10 @@ class Target(Demo):
                 r.draw(part, material, m @ at, tint)
         for part, material, at, tint in self.crew[0][3].cat.pose((-1.09, -art3d.FLOOR, 0.68, 26), (0.2, 0.2, 2.6), 0.6):
             r.draw(part, material, at, tint)
-        table = self.crew[1][1]
+        table, roll = self.crew[1][1], table3d.Roll()
         for i, hot in enumerate((0.0, 0.5, 1.0, 1.5)):
             at, light = (0.93 + i * 0.09, art3d.BALL, 0.80), art3d.ball_light(hot)
-            table.draw_ball(r, at, self.roll.turn, light, 0.8)
+            table.draw_ball(r, at, roll.turn, light, 0.8)
             lamps.append(PointLight((at[0], 0.05, at[2] + 0.02), tuple(255 * (c / max(light)) ** (1 / 2.2) for c in light), 0.12, 0.7, soft=0.03, haze=0.0))
         r.lights = lamps
         r._lamps = lamps[1:2]
@@ -326,42 +289,8 @@ class Target(Demo):
         if self.line_up:
             self._draw_stage()
             return
-        g, r, table = self.game, self.r, self.table
-        cam = self._camera()
-        far = math.dist(cam.position, cam.target)
-        r.shadow_near, r.shadow_distance = max(0.2, far - 3.2), far + 3.4
-        r.reflection_plane, r.dust = 0.0, self.look.haze
-        b = g.ball
-        x, z = art3d.on_table(b.x, b.y)
-        hot = art3d.heat(b.speed, rules.BALL_START, rules.BALL_MAX, rules.BALL_HARD_MAX) if g.state == "play" else 0.0
-        light = art3d.ball_light(hot)
-        lost = max(0.0, abs(x) - art3d.HALF[0])                      # over the edge: it lies in the trough
-        at = (x + math.copysign(min(lost, 0.02) * 1.6, x), art3d.BALL - (0.075 if lost > 0 else 0.0), z)
-        power = 0.55 if g.state in ("serve", "goal", "done") else 0.85 + 0.35 * hot
-        pads = [art3d.on_table(0, y)[1] for y in g.paddle_y]
-        r.begin(cam, self.env, time=self.clock)
-        table.draw(r)
-        self.room.draw(r, self.clock)
-        for side in (0, 1):
-            table.draw_paddle(r, side, pads[side], g.ph / art3d.PX, g.hit_flash[side], g.pad_squash[side])
-        table.draw_ball(r, at, self.roll.turn, light, power)
-        table.draw_score(r, g.scores, g.score_pop)
-        if g.state == "serve":
-            table.draw_serve(r, 0 if g.serve_dir < 0 else 1, self.clock)
-        self.cast.draw(r, table, pads, at, self.room.seat_of_the_cat, self.clock)
-        self.bits.draw(r)
-        blaze = self.blaze
-        blaze.clear(self.clock)
-        wide = 0.13 + 0.05 * hot
-        blaze.halo(at, wide, tuple(c * 0.55 * power for c in light), behind=-wide)          # (before the ball, so that the table doesn't cut it in two)
-        if g.state == "play" and len(g.trail) > 2:
-            way = np.array([*g.trail, (b.x, b.y)])
-            points = np.stack([(way[:, 0] - art3d.MIDDLE[0]) / art3d.PX, np.full(len(way), art3d.BALL), (way[:, 1] - art3d.MIDDLE[1]) / art3d.PX], axis=1)
-            k = np.linspace(0, 1, len(points))
-            blaze.trail(points, 0.012 + 0.052 * k, np.float32(light)[None] * (k ** 2.2 * (0.9 + 1.3 * hot))[:, None], cam.position)
-        r.draw_extra(blaze)
-        r.lights = [*table.ball_lamps(at, light, power), *self.room.lights, *self.cast.lights, *self.bits.lamps()][:64]
-        r._lamps = [lt for lt in r.lights if getattr(lt, "shadows", False)][:4]
+        r, cam = self.r, self._camera()
+        view3d.compose(r, self.kept[self.place], self.blaze, self.bits, self.game, self.sight, cam, self.clock)
         self.frame.begin()
         r.render(self.frame)
         self.frame.end(self.window.screen)

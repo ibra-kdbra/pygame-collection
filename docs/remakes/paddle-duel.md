@@ -1,6 +1,7 @@
 # Paddle Duel remake
 
-**Phase 1, Direction, is ready for review.** This is the thirteenth remake on the Arcadium engine.
+**Phase 1, Direction, is approved. [Phase 2, Rebuild](#phase-2-rebuild), is ready for review:** the
+game runs on the engine in the engine window. This is the thirteenth remake on the Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -70,8 +71,8 @@ Nothing in the rules (`game.py`, `cpu.py`) changed for this phase. The target sc
   32:9 to an upright 9:16. It never scrolls.
 - **Your opponent has room at the right** on wide screens. In a 4:3 window you see part of
   them, and in an upright one hardly more than their hands. The table comes first.
-- **Aiming is exact.** Your paddle goes to the height you point at, to a twentieth of a pixel,
-  even while the camera shakes.
+- **Aiming is exact.** Your paddle goes to the height you point at, to a twentieth of a pixel.
+  When the picture shakes, your aim doesn't.
 - **What it costs:** seen at an angle, the court takes up less of the screen than today. At 1080p
   the ball is about 23 pixels wide instead of 30, and from the far rail to the near one it is 465
   pixels instead of 810. The ball's light and its trail make up for that. Whether they do so
@@ -134,7 +135,7 @@ This is a sketch. The final interface is phase 4.
 
 ## Found in today's game
 
-To be put right in the engine window by Rebuild:
+Put right in the engine window by Rebuild:
 
 - Every mode has the same field and the same colours. Easy and Hard cannot be told apart in a
   picture.
@@ -176,34 +177,36 @@ Done for this phase:
 - **Glows without fire** (`Blaze(ctx, None)`): a game that only wants halos and trails need not
   make a block of noise for them.
 
-Needed in Rebuild:
+Done in Rebuild:
 
-- the game's own state driving the scene in the engine window: serves, hits, points and the end of
-  a match;
-- one room built while the other window is still in front of it. The tops are painted once, in
-  the background, and kept;
-- the pointer and the finger read on the tilted court, for both sides when two people share a
-  screen;
-- lamps for hits and points beside the ball's own;
-- shadow maps of lamps that keep what stands still from one frame to the next;
-- a way to change the camera's angle in one place, for the Playtest.
+- **Lamps over a table** (`PointLight.above`): a lamp lights nothing below that height. Without it,
+  the light of a hit shone through the table onto the floor.
+- **Everything that stands still is one piece** for each material (`table3d.together`), and casts its
+  shadows as one. See [Performance target](#performance-target).
+- **The camera's angle** is set in one place (`art3d.UP`). The pointer and the interface follow it.
 
 ## Performance target
 
 60 frames per second at 1080p on a mid-range GPU from the last five years, as for the first
-twelve remakes. The most that any of the seven scenes of the target took in one frame:
+twelve remakes. The most that any scene takes in one frame:
 
-- 121 draws, 110 into the sun's shadow map, and 251 into those of a lamp;
-- about 100,000 triangles, and most of them once more for what is mirrored in the table;
-- 7 lamps at once, one of them with shadows.
+| | In the Direction phase | Now |
+|---|---|---|
+| Draws | 121 | 102 |
+| Into the sun's shadow map | 110 | 57 |
+| Into a lamp's shadow maps | 251 | 88 |
 
-The room, the table and most of the furniture never move, and yet all of it is drawn into the
-lamp's shadow map in every frame. Rebuild has to teach the engine to keep what stands still, which
-takes away most of those 251.
+- **Triangles:** 97,000 to 167,000, and most of them once more for what is mirrored in the table.
+- **Lamps:** 7 at once, and up to four more for a moment after a hit. One of them casts shadows.
+
+The Direction phase wanted to keep a lamp's shadow map from one frame to the next. That would not
+have helped: the lamp that casts the shadows is the ball, and it moves in every frame. So the room
+and the table are now joined into one piece for each material instead, with one more piece that
+nobody sees and that casts all their shadows. The pictures are the same as before.
 
 No real GPU has run any of it yet.
 
-## What the Rebuild phase must deliver
+## What the Rebuild phase had to deliver
 
 - **Playable:** all four modes end to end on the engine, with scores, trophies and saves, by
   keyboard, mouse, gamepad and touch.
@@ -214,3 +217,90 @@ No real GPU has run any of it yet.
   every length.
 - **No stalls:** a room is ready before the first serve.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![Before the first move; a rally in each of the four rooms; the count before a serve; a hit; a rally of 31 with hardly any paddle left; a point; the ball in the trough and on its way back; match point for both; the end of a match; two people at one touch screen; the results, played in the engine window](media/paddle-duel-rebuild.jpg)
+
+The game now runs on the engine in the engine window, from the first move to the results:
+
+- all four modes, each at its own table in its own room;
+- the ball and both paddles exactly where the rules have them, at the size that counts;
+- the three opponents with a hand on the rod and their eyes on the ball;
+- a first version of the HUD.
+
+The classic window (`arcadium --classic`) keeps its old look. Both windows run the same game
+logic, so scores, trophies and saves are shared.
+
+### What you see
+
+| Moment | What you see |
+|---|---|
+| Before a serve | The ball lies in the middle and turns slowly. Arrows in the lacquer show who it goes to |
+| A hit | The paddle lights up, sparks fly off the leather, and the light falls on the table |
+| Off a rail | A few pale sparks |
+| A long rally | The ball turns from amber to white and blue, and both paddles slide into their collars |
+| A point | A burst at the edge in the colour of whoever made it. The ball runs on and drops into the trough |
+| The next serve | It is thrown back to the middle in a high arc, and lies there long before it is served |
+| Match point | The plate of whoever could win says so |
+| The end | Who has won, over the court, and then the results |
+
+- **Reduced motion:** the view doesn't shake, the cat and the key in your opponent's back stand
+  still, and nothing in the interface pops or slides.
+
+### Clear at a glance
+
+- **The court stays free** while the ball is in play. The plates are in the far corners and below
+  the table. A test checks that in six shapes of window, from 32:9 to an upright one.
+- **Words come between two points:** whose point it was, and the count for the next serve.
+- **The rally** is counted from the third hit on. The bar below it is as long as the paddles still
+  are, and turns amber when they shrink.
+
+### Pointer and touch
+
+- **Your paddle goes to the place on the court that is under the pointer.** The court is seen at
+  an angle, so that is not the same as the height in the window.
+- **Two people at one touch screen:** each finger holds the paddle on whose half it came down.
+
+### Loading
+
+- **The first match in a room** could be played 0.8 to 2.2 seconds after it was chosen, on the
+  development machine. Until then you read the room's name, and no time runs.
+- **A rematch begins at once.** The last two rooms stay ready, so going back and forth between two
+  opponents never waits either.
+- **The longest frame** meanwhile took 0.09 to 0.18 seconds here, when nothing moves but the
+  words. That is a program doing a graphics card's work, so a real one should be faster.
+
+### What changed in the game logic
+
+No size, speed, opponent or point changed. In both windows, these are put right:
+
+- **A paddle stops where you point.** With a mouse or a finger it used to shoot past, by up to 125
+  pixels, which is more than its own length. Then it swung to and fro for up to a second. Now it
+  brakes in time and stands still there after 0.3 seconds for a way of 200 pixels.
+- **Only a press starts a match.** Moving the mouse across the window used to be enough. It still
+  moves your paddle.
+- **A finger keeps its paddle.** With two people at one screen, a finger that crossed the middle
+  used to take hold of the other one's paddle.
+- **A finger lifted during a pause** no longer holds on to its paddle.
+- **The cross of a gamepad** moves your paddle, as the stick does.
+- **Keys and a stick together** no longer move it faster than either.
+
+### Tests
+
+`tests/test_paddle_duel_3d.py` plays it:
+
+- both windows play the same match, to the last bit, in every mode;
+- a match in every mode from the first key to the results, by keyboard, and the pointer and two
+  fingers on the tilted court;
+- a lost ball never leaves the trough and is always back in time, however fast it went;
+- the camera's angle can be changed, and everything follows.
+
+`python tools/paddle_duel_shots.py` stages the fifteen moments in the picture above.
+
+### Left for later
+
+- **Feel:** the sound of glass on leather and wood, the rooms' own sounds, what your opponent and
+  the cat make of a point, and rumble.
+- **Interface:** the final HUD, how a match opens and ends, and a record that can change after your
+  first win.

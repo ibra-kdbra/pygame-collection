@@ -645,6 +645,13 @@ Progress is recorded below as each phase lands.
   - **For games on a polished table:** set `reflection_plane` to its top, give its material `planar_reflection`, and measure the ball against the brightest inlay at its slowest speed, not at its fastest.
 
   Tests: `tests/test_paddle_duel_art.py`, `tests/test_engine_3d.py`.
+- **Paddle Duel, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/paddle-duel.md](remakes/paddle-duel.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic.
+  - `PointLight.above`: a lamp lights nothing below this height. A lamp over a table that casts no shadows would otherwise shine through it onto the floor.
+  - **For games in a room:** when the lamp that casts the shadows moves, its shadow map can't be kept. Join what stands still into one piece for each material, and add one more with `shadow_only` that casts all the shadows (`games/paddle_duel/table3d.py`, `together`). In the Salon that took a lamp's 251 draws down to 70.
+  - **For games with their own chance:** give the rules dice of their own (`random.Random`). Then sparks and sounds can't change a match, and both windows can be compared step by step.
+  - `games/paddle_duel/view3d.py` makes a room on two threads while the window goes on, and keeps the last two. `compose` puts the whole picture together, for the game and for the target scene.
+
+  Tests: `tests/test_paddle_duel_3d.py`, `tests/test_engine_3d.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

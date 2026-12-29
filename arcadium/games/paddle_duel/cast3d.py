@@ -285,6 +285,11 @@ class Cast:
         self.cat = Cat(ctx)
         self.lights = [PointLight((1.45, 0.95, 0.75), look.key[1], 0.9, 2.4, soft=0.3, haze=0.0)] if look.who else []
 
+    @property
+    def kept(self) -> list:
+        """Everything of theirs that has to be on the graphics card before they can be seen."""
+        return [*(self.gentleman.pieces if self.gentleman is not None else ()), *self.cat.pieces, *self.cat.textures]
+
     def draw(self, r, table, paddles, ball, seat, time: float = 0.0) -> None:
         """``paddles``: where the middle of either one is (z). ``ball``: where the ball is. ``seat``: where the cat lies."""
         if self.gentleman is not None:
