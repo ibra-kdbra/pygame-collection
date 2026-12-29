@@ -621,6 +621,15 @@ Progress is recorded below as each phase lands.
   - The launcher cover is the game's own picture (`python tools/astro_drift_shots.py --cover`).
 
   Tests: `tests/test_astro_drift_interface.py`, `tests/test_astro_drift_3d.py`. Screenshots of the moments: `python tools/astro_drift_shots.py --interface`.
+- **Astro Drift, phase 5 (Playtest)** ([remakes/astro-drift.md](remakes/astro-drift.md#phase-5-playtest)):
+  - **Measured:** `tools/astro_drift_playtest.py` (report in `remakes/astro-drift-playtest.md`) lets made-up players fly in the game itself: how far they get, what takes their ships, how the waves differ, and what jumps, hunting saucers, the mouse, a slow computer and the day of a challenge are worth.
+  - **Changes in both windows:** extra ships cost twice as much after the fifth (`gift_at`), a jump that goes well comes out where there is room (`AstroDrift._landing`), each place has three kinds of wave (`character`, `AstroDrift._plan_wave`), and Zen's multiplier goes up to ×10 (`MULT_MOST`, `MULT_ROCK`).
+  - **The same game on every computer:** `AstroDrift.update` works long frames out in parts of at most `STEP` seconds, and what is left of the pause between two shots carries over. Neon Arena does the same. Any game in which small, fast things hit each other should.
+  - **For games that show a risk:** measure what happens after it went well, too. The dial was right about jumps that fail, and silent about those that end in front of a rock.
+
+  Tests: `tests/test_astro_drift_playtest.py`. After changing a number in `game.py`, run the tool again.
+
+  **Astro Drift is the twelfth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

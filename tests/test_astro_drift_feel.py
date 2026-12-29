@@ -211,7 +211,7 @@ def test_no_shave_on_what_flies_beside_you_or_while_you_are_safe(app, monkeypatc
 def test_a_jump_from_the_first_note_to_the_next_one(app, monkeypatch):
     g = _field(app, ship=(300.0, 360.0))
     ears = _Ears(g, monkeypatch)
-    monkeypatch.setattr(g.luck, "random", lambda: 1.0)                       # it goes well
+    monkeypatch.setattr(ad.AstroDrift, "jump_risk", 0.0)                     # it goes well
     _pass(g, 1 / 60, jump=True)
     g._controls = lambda: dict(IDLE)
     assert ears.names == ["ad_jump"] and ears.plays[0][3] < 0.0 and ears.rumbles == [ad.RUMBLE["jump"][:3]]
@@ -337,10 +337,10 @@ def test_no_more_than_the_mixer_has_room_for(app, monkeypatch):
 def test_zens_multiplier_rings_at_every_whole_number(app, monkeypatch):
     g = _field(app, mode="Zen")
     ears = _Ears(g, monkeypatch)
-    for _ in range(60):
-        g._count_more(0.1)
+    for _ in range(200):
+        g._count_more(ad.MULT_ROCK)
     steps = ears.named("ad_step")
-    assert g.mult == 5.0 and len(steps) == 4 and [p[2] for p in steps] == sorted({p[2] for p in steps})
+    assert g.mult == ad.MULT_MOST == 10.0 and len(steps) == 9 and [p[2] for p in steps] == sorted({p[2] for p in steps})
 
 
 def test_when_the_three_minutes_are_over_the_engine_goes_out_and_the_ship_glides_on(app, monkeypatch):

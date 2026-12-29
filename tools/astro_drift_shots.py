@@ -27,6 +27,7 @@ import random
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -128,7 +129,8 @@ class Stager:
         view = g.view
         g.wave, g.score, g.lives, g.started, g.saucer_t = wave, score, lives, started, 99.0
         g.beaten = bool(g.before) and score > g.before
-        g.next_life = (score // rules.EXTRA_LIFE_EVERY + 1) * rules.EXTRA_LIFE_EVERY
+        g.gifts = next(n for n in range(999) if rules.gift_at(n + 1) > score)
+        g.next_life = rules.gift_at(g.gifts + 1)
         if left is not None:
             g.zen_left, g.mult = left, 2.4 if score else 1.0
         if rocks:
@@ -396,13 +398,15 @@ class Stager:
         self.run(1.35)
         self.shown()
 
-    @staticmethod
-    def _luck(x: float, y: float) -> random.Random:
+    def _luck(self, x: float, y: float) -> SimpleNamespace:
         """What makes the next jump lead there, and go wrong."""
-        for seed in range(99999):
-            dice = random.Random(seed)
-            if abs(dice.uniform(80, 1200) - x) < 60 and abs(dice.uniform(80, 640) - y) < 60 and dice.uniform(0, 1) >= 0 and dice.random() < 0.12:
-                return random.Random(seed)
+        for i in range(99999):
+            dice = random.Random(i / 99999)
+            if dice.random() < 0.12:
+                dice.uniform(0, math.tau)
+                there = self.g._landing(dice)
+                if math.hypot(there[0] - x, there[1] - y) < 60:
+                    return SimpleNamespace(random=lambda i=i: i / 99999)
         raise LookupError("no such jump")
 
     def gift(self) -> None:
@@ -418,9 +422,9 @@ class Stager:
 
     def sunrise(self) -> None:
         """Zen, two minutes in, and more than ever."""
-        self.begin(6, "Zen", score=21340, seed=8, left=58.0, best=21400, ship=(610, 430, -0.5, 60), rocks=self.FIELD)
+        self.begin(6, "Zen", score=61240, seed=8, left=58.0, best=61400, ship=(610, 430, -0.5, 60), rocks=self.FIELD)
         g = self.g
-        g.mult = g.best_mult = 3.6
+        g.mult = g.best_mult = 7.4
         self.run(0.3)
         g._add_score(50, 742, 200)
         self.run(1.1, thrust=True)
@@ -436,7 +440,7 @@ class Stager:
 
         self.begin(11, score=61380, seed=8, lives=1, best=74250, ship=(640, 400, -0.5, 60), rocks=self.FIELD)
         g = self.g
-        g.flown, g.shots, g.hits, g.kills, g.saucer_kills, g.jumps, g.next_life = 634.0, 812, 497, 465, 5, 6, 70000
+        g.flown, g.shots, g.hits, g.kills, g.saucer_kills, g.jumps = 634.0, 812, 497, 465, 5, 6
         g.downed = {"large": 71, "middle": 139, "small": 255, "big": 3, "little": 2}
         g.wrecks = [(3, "big"), (5, "big"), (8, "little"), (9, "big"), (9, "little")]
         g.flawless = [1, 2, 3, 5, 6, 9]
@@ -446,9 +450,9 @@ class Stager:
 
     def morning(self) -> None:
         """The end of three quiet minutes."""
-        from arcadium.games.astro_drift.game import Loss
+        from arcadium.games.astro_drift.game import MULT_MOST, MULT_ROCK, Loss
 
-        self.begin(7, "Zen", score=30655, seed=8, left=0.05, best=21400, ship=(640, 400, -0.5, 40), rocks=self.FIELD)
+        self.begin(7, "Zen", score=84655, seed=8, left=0.05, best=61400, ship=(640, 400, -0.5, 40), rocks=self.FIELD)
         g = self.g
         g.flown, g.shots, g.hits, g.kills, g.jumps, g.beaten = 180.0, 402, 281, 274, 1, True
         g.downed.update(large=40, middle=80, small=154)
@@ -456,12 +460,12 @@ class Stager:
         g.climb, m, t = [(0.0, 1.0)], 1.0, 2.0
         for at, by in ((71.0, "large"), (128.0, "middle"), (181.0, "")):
             while t < at:
-                m = min(5.0, round(m + 0.1, 1))
+                m = min(MULT_MOST, round(m + MULT_ROCK, 2))
                 g.climb.append((t, m))
-                t += 1.25 + 0.5 * math.sin(t)
+                t += 0.65 + 0.3 * math.sin(t)
             if by:
-                g.losses.append(Loss(at, 3 if at < 100 else 5, by, False, m, round(m / 2, 1)))
-                m = round(m / 2, 1)
+                g.losses.append(Loss(at, 3 if at < 100 else 5, by, False, m, round(m / 2, 2)))
+                m = round(m / 2, 2)
                 g.climb.append((at, m))
         g.mult, g.best_mult = m, max(v for _t, v in g.climb)
         self._done(4.6)
@@ -548,8 +552,7 @@ class Stager:
         self.begin(8, seed=4, ship=(560, 420, -0.5, 0), rocks=[(0, 860, 330, 200, 40), (1, 330, 260, 30, 80), (0, 480, 600, 300, 40)])
         g = self.g
         g.jump_t = STEP
-        g.luck = random.Random(12)
-        g.luck.random = lambda: 1.0                         # (it goes well)
+        g.luck = SimpleNamespace(random=lambda: 0.0)        # (it goes well)
         self.run(STEP)
         self.run(0.05)
         self.closer(g.sx, g.sy, 0.4)

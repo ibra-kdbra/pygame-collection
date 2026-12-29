@@ -28,7 +28,7 @@ from typing import NamedTuple
 from ...config import HEIGHT, WIDTH
 from ...shell import kit
 from . import art3d
-from .game import EXTRA_LIFE_EVERY, JUMP_COOLDOWN, JUMP_TIME, NEARLY, ROCKS, SKIP_AFTER, ZEN_SECONDS, count
+from .game import CHARACTERS, EXTRA_LIFE_EVERY, JUMP_COOLDOWN, JUMP_TIME, MULT_MOST, NEARLY, ROCKS, SKIP_AFTER, ZEN_SECONDS, character, count
 from .shapes import wrapped_delta
 
 LIME, RED, WARM, GOLD = (190, 255, 104), (255, 104, 104), (255, 250, 238), (255, 210, 104)
@@ -43,7 +43,6 @@ WAIT = 0.35                     # seconds before anybody is told that it takes a
 DIAL = 30.0                     # how large the jump's dial is
 SPINS, STOPS = 2.6, 0.45        # how often its needle goes round during a jump, and seconds it takes to stop
 SHIP = ((15, 0), (-10, 10), (-5, 0), (-10, -10))
-MOST = 5.0                      # the highest multiplier there is
 CARDS_FOR = 3                   # the drawings before the first move: for so many games of each mode
 MEET, MEET_TIMES = 3.4, 2       # seconds a saucer of a new kind is introduced, and in how many games
 FOES = {"big": ("Large saucer", "200 points. Fires anywhere"), "little": ("Small saucer", "1,000 points. Aims at you")}
@@ -302,7 +301,7 @@ class Hud:
         elif kind == "wave":
             self.whole = self._weight()
             if g.started and (self.news is None or not self.news[1].startswith("WAVE")):
-                self.news = [f"Wave {g.wave}", "", self._accent(), 0.0, 1.9]
+                self.news = [f"Wave {g.wave}", CHARACTERS[character(g.wave)].upper(), self._accent(), 0.0, 1.9]
         if calm and self.spin is not None and self.spin[1] is None:
             self.spin = None
 
@@ -585,7 +584,7 @@ class Hud:
             for i in range(spare):
                 last = i == spare - 1
                 self.picture(c, "tug", x + (15 + i * 31) * k, y + (24 - (10 * new if last else 0.0)) * k, 34 * k * (1 + (0.6 * new if last else 0.0)), a, 0.0, kit.mix((255, 255, 255), RED, lost))
-        part = max(0.0, min(1.0, 1.0 - (g.next_life - g.score) / EXTRA_LIFE_EVERY))
+        part = g.toward
         long = 88 * k
         c.rect(x, y + 52 * k, long, 6 * k, kit.alpha(UNLIT, a), radius=3 * k)
         c.rect(x, y + 52 * k, max(6 * k, long * part), 6 * k, kit.alpha(LIME, a * (0.35 + 0.65 * min(1.0, part * 8))), radius=3 * k, intensity=1.0 + 0.6 * new)
@@ -599,13 +598,14 @@ class Hud:
         up, down = (0.0, 0.0) if self.view.calm else (pop(self.since["mult"], 0.5), pop(self.since["halved"], 1.2))
         accent = self._accent()
         c.text(f"×{g.mult:.1f}", x, y + 41 * k, 40 * k * (1 + 0.22 * up), kit.alpha(kit.mix(kit.mix(accent, (255, 255, 255), 0.35 + 0.5 * up), RED, down), a), weight="bold", intensity=1.0 + 0.3 * up)
-        step = 33 * k
-        for i in range(4):                              # from 1 to 5
+        many = round(MULT_MOST) - 1                     # from 1 to the highest there is
+        step, gap = 132 * k / many, 4 * k
+        for i in range(many):
             part = max(0.0, min(1.0, g.mult - 1 - i))
-            c.rect(x + i * step, y + 52 * k, step - 5 * k, 6 * k, kit.alpha(UNLIT, a), radius=3 * k)
+            c.rect(x + i * step, y + 52 * k, step - gap, 6 * k, kit.alpha(UNLIT, a), radius=2 * k)
             if part > 0.01:
-                c.rect(x + i * step, y + 52 * k, max(6 * k, (step - 5 * k) * part), 6 * k, kit.alpha(kit.mix(accent, RED, down), a), radius=3 * k, intensity=1.1)
-        return x + 4 * step
+                c.rect(x + i * step, y + 52 * k, max(4 * k, (step - gap) * part), 6 * k, kit.alpha(kit.mix(accent, RED, down), a), radius=2 * k, intensity=1.1)
+        return x + many * step
 
     def _jump(self, c, x: float, y: float, a: float) -> None:
         """The jump: how far it is charged, and how often one goes wrong."""
@@ -847,7 +847,7 @@ class Hud:
             return f"{g.before:,} to beat today" if g.before else "Today everybody gets the same rocks"
         if g.zen:
             return f"{g.before:,} to beat in three minutes" if g.before else "Three minutes, no saucers, and as many ships as you need"
-        return f"{g.before:,} to beat" if g.before else f"Three ships, and another for every {EXTRA_LIFE_EVERY:,} points"
+        return f"{g.before:,} to beat" if g.before else f"Three ships, and the first extra one at {EXTRA_LIFE_EVERY:,} points"
 
     def _know(self) -> tuple:
         if self.game.zen:
@@ -1252,8 +1252,8 @@ class Hud:
         self._legend(c, x, y + 6, f"MULTIPLIER, ×{g.best_mult:.1f} AT BEST", marks, a, w)
         top, low = y + 30, y + h - 44
         tx = lambda s: x + 34 + (w - 34) * min(1.0, s / ZEN_SECONDS)  # noqa: E731
-        ty = lambda m: low - (low - top) * (m - 1.0) / (MOST - 1.0)  # noqa: E731
-        for m in range(1, 6):
+        ty = lambda m: low - (low - top) * (m - 1.0) / (MULT_MOST - 1.0)  # noqa: E731
+        for m in (1, 5, 10):
             c.rect(x + 34, ty(m) - 0.7, w - 34, 1.4, (255, 255, 255, int((60 if m == 1 else 24) * a)))
             c.text(f"×{m}", x, ty(m), 15, kit.alpha(SOFT, a), weight="semibold", anchor="middle")
         end = min(ZEN_SECONDS, g.flown)

@@ -3,6 +3,7 @@ and then stop, the end of a run tells how it went, a press goes on but not by ac
 anything else, or over the field."""
 
 import datetime
+import itertools
 import math
 import random
 
@@ -54,6 +55,12 @@ def _play(app, mode="Classic", before=None, daily=None):
     return g
 
 
+def _ships(g, score):
+    """The extra ships that score has brought, and what the next one takes."""
+    g.gifts = next(n for n in itertools.count() if ad.gift_at(n + 1) > score)
+    g.next_life = ad.gift_at(g.gifts + 1)
+
+
 def _alone(engine, *a, **k):
     """A run in the engine window whose player has met everybody, with nothing near."""
     g = _open(engine, *a, **{"rocks": FAR, **k})
@@ -93,7 +100,7 @@ def test_every_place_and_whatever_takes_a_ship_has_a_name(app):
 
 
 # ---------------------------------------------------------------- what a run remembers
-def test_what_takes_a_ship_is_remembered(app):
+def test_what_takes_a_ship_is_remembered(app, monkeypatch):
     """And whether it came round the edge, where nobody looks."""
     g = _play(app)
     g.lives, g.flown = 9, 10.0
@@ -114,9 +121,9 @@ def test_what_takes_a_ship_is_remembered(app):
     assert meet((300, 300), shots=[(302, 300, 0.0, 0.0, 1.0, True)])[2:4] == ("big", False)
     assert meet((300, 3), shots=[(300, 718, 0.0, 0.0, 1.0, False)])[2:4] == ("little", True)
     assert g.downed == {"large": 1, "middle": 1, "small": 1, "big": 1, "little": 1} and g.wrecks == [(1, "big"), (1, "little")]
-    g.alive, g.luck = True, random.Random(3)
+    g.alive = True
     g._jump()
-    g.luck.random = lambda: 0.0                                  # it goes wrong
+    monkeypatch.setattr(ad.AstroDrift, "jump_risk", 1.0)         # it goes wrong
     g._controls = lambda: dict(IDLE)
     for _ in range(60):
         app.step(1)
@@ -141,14 +148,14 @@ def test_a_wave_without_a_lost_ship_is_remembered(app):
 
 def test_the_way_of_the_multiplier_is_remembered(app):
     g = _play(app, "Zen")
-    for t, n in ((1.0, 1), (2.0, 1), (5.0, 12)):
+    for t, n in ((1.0, 1), (2.0, 1), (5.0, 40)):
         g.flown = t
         for _ in range(n):
             g._add_score(100, 640, 390)
-    assert g.climb[:3] == [(0.0, 1.0), (1.0, 1.1), (2.0, 1.2)] and g.climb[-1] == (5.0, 2.4)
+    assert g.climb[:3] == [(0.0, 1.0), (1.0, 1.05), (2.0, 1.1)] and g.climb[-1] == (5.0, 3.1)
     g.flown = 9.0
     g._kill_ship("large")
-    assert g.climb[-1] == (9.0, 1.2) and g.losses[-1][4:] == (2.4, 1.2) and g.best_mult == 2.4
+    assert g.climb[-1] == (9.0, 1.55) and g.losses[-1][4:] == (3.1, 1.55) and g.best_mult == 3.1
     g.alive, g.mult = True, 1.0
     g.climb = [(0.0, 1.0)]
     g._kill_ship("large")
@@ -179,7 +186,7 @@ def test_the_end_says_what_would_help(app, case):
     g = _play(app, before=best)
     assert g.before == best
     g.score, g.kills, g.shots, g.hits, g.jumps, g.wave, g.flawless = score, int(score > 0), shots, hits, jumps, wave, clean
-    g.next_life = (score // ad.EXTRA_LIFE_EVERY + 1) * ad.EXTRA_LIFE_EVERY
+    _ships(g, score)
     g.lives = len(lost)
     for by in lost:
         g.alive = True
@@ -338,7 +345,8 @@ def test_nothing_that_is_told_over_the_field_reaches_into_it(engine, monkeypatch
         hud = g.view.hud
         g.lives, g.jump_cd, g.jumps, g.mult = lives, 1.2, 1, 4.9
         g.score, hud.shown, hud.wide = score, float(score), 0.0
-        g.beaten, g.next_life = best is not None and score > best, (score // ad.EXTRA_LIFE_EVERY + 1) * ad.EXTRA_LIFE_EVERY
+        g.beaten = best is not None and score > best
+        _ships(g, score)
         for told, kw in ((None, {}), ("lost", dict(x=640.0, y=360.0)), ("best", {}), ("ship", {})):
             hud.wire, hud.waiting = None, []
             if told == "lost":
@@ -446,7 +454,8 @@ def _over(engine, mode="Classic", score=48_000, best=None, wave=8, lost=("large"
     if best is not None:
         engine.storage.game("astro_drift")[f"best:{mode}"] = best
     g = _alone(engine, mode, wave, device=device, calm=calm)
-    g.score, g.beaten, g.next_life = score, best is not None and score > best, (score // ad.EXTRA_LIFE_EVERY + 1) * ad.EXTRA_LIFE_EVERY
+    g.score, g.beaten = score, best is not None and score > best
+    _ships(g, score)
     g.shots, g.hits, g.kills, g.jumps, g.best_mult = 260, 151, 143, 4, 3.4
     g.downed.update(large=41, middle=52, small=50, big=3, little=2)
     g.wrecks = [(n, k) for n, k in ((3, "big"), (5, "little"), (5, "big"), (7, "big"), (7, "little")) if n <= wave and mode == "Classic"]
@@ -722,11 +731,10 @@ def test_the_needle_stops_where_it_went_wrong_or_not(engine):
                 hud.rest, hud.spin = hud._needle(), None
 
 
-def test_the_needle_goes_back_up_before_the_next_jump(engine):
+def test_the_needle_goes_back_up_before_the_next_jump(engine, monkeypatch):
     g = _alone(engine)
     hud = g.view.hud
-    g.luck = random.Random(5)
-    g.luck.random = lambda: 0.99                                # it goes well
+    monkeypatch.setattr(ad.AstroDrift, "jump_risk", 0.0)        # it goes well
     g._jump()
     engine.step(4)
     assert hud.spin is not None
@@ -781,7 +789,7 @@ def test_the_drawings_are_for_the_first_three_games_of_each_mode(engine, monkeyp
 
 
 @pytest.mark.parametrize(("mode", "best", "words"), [
-    ("Classic", None, "Three ships, and another for every 10,000 points"), ("Classic", 48_200, "48,200 to beat"),
+    ("Classic", None, "Three ships, and the first extra one at 10,000 points"), ("Classic", 48_200, "48,200 to beat"),
     ("Zen", None, "Three minutes, no saucers, and as many ships as you need"), ("Zen", 9_100, "9,100 to beat in three minutes")])
 def test_later_games_say_what_there_is_to_beat(engine, mode, best, words):
     if best is not None:

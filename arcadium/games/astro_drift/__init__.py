@@ -106,6 +106,6 @@ INFO = GameInfo(
         Achievement("first_crack", "Rock splitter", "Shoot a rock and watch it split."),
         Achievement("small_target", "Small target", "Shoot down a small saucer in Classic."),
         Achievement("clean_sweep", "Rock steady", "Clear wave 6 or later without losing a ship in Classic."),
-        Achievement("full_multiplier", "Zen gunner", "Reach the x5.0 multiplier in Zen."),
+        Achievement("full_multiplier", "Zen gunner", "Reach the x10 multiplier in Zen."),
     ],
 )
