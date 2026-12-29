@@ -297,6 +297,42 @@ add("hx_land", lambda: lay((0, band(field("thunder-1", 0.8, 2.6), 0, 1800), 0.8)
 add("hx_end", lambda: lay((0, field("tree-fall-1", 0.9, 1.6), 0.5), (0, field("clang-3", 0.4, 1.4), 0.7), (0, band(field("thunder-2", 0.7, 2.8), 0, 1500), 0.7), (0, low(1.6, 100, 28, 0.55), 1.8)), wet=0.16, size=1.6)
 add("hx_start", lambda: lay((0, air(0.5, 250, 3600, 0.85), 1), (0.42, field("knock-2", 0.7, 0.3), 0.8), (0.42, low(0.3, 120, 42, 0.12), 1)), wet=0.14, size=1.2)
 add("hx_best", lambda: lay((0, air(0.9, 300, 5200, 0.6), 0.9), *[(0.12 * i, field(f"knock-{i + 1}", 0.8 + 0.18 * i, 0.2), 0.8, 0.3 * i - 0.45) for i in range(4)], (0.48, field("splash-1", 0.7, 0.8), 0.4)), wet=0.2, size=1.6)
+# Flutter: silk and water, with the flame and the bronze of the lamps, and no instruments
+def drip(hz, fall=0.035, sec=0.16, up=1.7):
+    """A drop meeting water: a bubble that rises, too short to be a note."""
+    t = np.arange(int(sec * SR)) / SR
+    f = hz * (1 + (up - 1) * (1 - np.exp(-t / 0.03)))
+    return fade(stereo(np.sin(TAU * np.cumsum(f) / SR) * np.exp(-t / fall)), 0.001, 0.03) * 0.5
+
+
+def ember(k, speed=1.5, sec=0.5):
+    """A flame that leans over: half a second of the fire, from another place each time, its cracks held down."""
+    x = field("fire-1", speed)
+    i = int((0.7 + 1.9 * k) * SR)
+    x = band(fade(x[i:i + int(sec * SR)], 0.05, sec * 0.5), 200, 5000)
+    lid = 4 * np.sqrt((x ** 2).mean()) + 1e-6
+    return np.tanh(x / lid) * 0.2
+
+
+def sip(k, up=1.0):
+    """What a spark is: a drop, and a crumb of flame in it."""
+    return [(0, drip(620 * up * k), 0.75), (0.055, drip(940 * up * k, 0.022, 0.1), 0.35), (0, band(field("nock-1", 2.0 * k, 0.06), 900), 0.14)]
+
+
+each("mo_flap", lambda k: lay((0, band(field(f"cloth-{k % 4 + 1}", 1.62 + 0.05 * (k % 3), 0.16), 240), 0.6), (0, air(0.17, 200, 900, 0.3, k), 1.1)), range(8), wet=0.05)
+each("mo_gate", lambda k: lay((0, air(0.42, 420, 1700, 0.35, k), 2.2), (0.06, band(field(f"splash-{k % 2 + 1}", 0.62 + 0.07 * k, 0.5), 150, 3200), 0.45), (0.02, ember(k), 0.5)), (1, 2, 3, 4, 5), wet=0.1, size=0.9)
+each("mo_gate_blue", lambda k: lay((0, air(0.42, 520, 2500, 0.35, k), 2.2), (0.06, band(field(f"splash-{k % 2 + 1}", 0.72 + 0.07 * k, 0.45), 200, 3600), 0.4), (0.03, band(field(f"clang-{k}", 1.7, 0.35), 400, 3800), 0.16)), (1, 2, 3, 4), wet=0.14, size=1.0)
+each("mo_close", lambda k: lay((0, band(field(f"swing-{k}", 1.5, 0.28), 450), 0.7), (0.02, band(field(f"cloth-{k}", 2.2, 0.2), 800), 0.6), (0.03, band(field(f"clang-{k}", 2.3, 0.35), 800, 7000), 0.3)), (1, 2, 3, 4), wet=0.16, size=1.0)
+each("mo_spark", lambda k: lay(*sip(k)), (1, 1.03, 0.97, 1.015), wet=0.14, size=1.0)
+each("mo_spark_night", lambda k: lay(*sip(k), *[(at + 0.1, x, 0.7 * g, 0.35) for at, x, g in sip(k, 1.08)]), (1, 1.03, 0.97, 1.015), wet=0.18, size=1.2)
+each("mo_reeds", lambda k: (lambda x: x * (np.linspace(0, 1, len(x)) ** 1.5)[:, None])(band(field("leaves-1", 1.2 + 0.1 * k), 450)[int(k * 2 * SR):int((k * 2 + 1.05) * SR)]), (1, 2), wet=0.08)
+each("mo_lift", lambda k: lay((0, air(1.9, 240, 2100, 0.45, k), 2.0), (0.1, band(field("leaves-1", 1.1, 1.5), 400), 0.25)), (1, 2), wet=0.12, size=1.2)
+each("mo_press", lambda k: lay((0, air(1.9, 1900, 230, 0.3, k), 2.0), (0.05, band(field(f"gust-{k}", 0.8, 1.6), 60), 0.5)), (1, 2), wet=0.12, size=1.2)
+each("mo_hour", lambda k: lay((0, ember(k, 1.1, 0.9), 0.8), (0, air(0.9, 160, 800, 0.4, k), 1.4)), (1, 2), wet=0.15, size=1.4)
+each("mo_hit", lambda k: lay((0, field(f"thud-{k}", 0.9, 0.4), 0.8), (0, low(0.4, 130, 46, 0.14), 1.6), (0, field("step-rock-3", 0.8, 0.3), 0.6), (0, band(field(f"clang-{k}", 0.8, 0.9), 150, 4000), 0.3),
+                              *[(0.12 + 0.085 * i, band(field(f"cloth-{i % 4 + 1}", 1.7 + 0.1 * i, 0.09), 250), 0.4 - 0.05 * i) for i in range(5)]), (2, 3), wet=0.14, size=1.0)
+add("mo_splash", lambda: lay((0, field("splash-1", 0.85, 1.1), 1), (0, low(0.5, 120, 40, 0.17), 1), (0.05, field("step-water-2", 0.7, 0.6), 0.4), (0.16, band(air(1.3, 8000, 3000, 0.06, 8), 2400), 0.9), *drips(7, 2.0, 5, 1.0)), wet=0.16, size=1.2)
+add("mo_best", lambda: lay((0, ember(3, 1.2, 1.2), 0.8), (0, air(1.1, 260, 3400, 0.6), 1.6), *[(0.16 * i, drip(560 * 1.16 ** i), 0.55, 0.3 * i - 0.45) for i in range(4)]), wet=0.24, size=1.6)
 each("nc_x", lambda k: lay((0, field(f"draw-{k}", 1.6, 0.1), 0.8), (0.1, field(f"draw-{k}", 1.8, 0.1), 0.8), (0.1, play("marimba", "E5", 0.15), 0.6)), (1, 2, 3), wet=0.05)
 each("nc_o", lambda k: lay((0, field(f"draw-{k}", 0.9, 0.24), 0.9), (0.14, play("marimba", "C5", 0.15), 0.6)), (1, 2, 3), wet=0.05)
 add("nc_local", lambda: lay(*run("marimba", "C5 E5 G5", 0.07, 0.25)))

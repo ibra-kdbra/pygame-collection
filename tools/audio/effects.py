@@ -36,6 +36,8 @@ OUT = Path(__file__).resolve().parents[2] / "arcadium/assets/audio/sfx"
 FIELD = Path(os.environ.get("ARCADIUM_FIELD_SRC", kit.SRC / "field"))        # footsteps, fire, rain: see CREDITS.md
 MADE: dict = {}
 LOUD = {"sk_crash": -27.0, "hx_end": -17.0, "hx_land": -19.0, "hx_near": -24.0, "hx_break": -20.0, "hx_fall": -22.0, "hx_start": -22.0, "hx_best": -21.0,
+        "mo_flap": -31.0, "mo_gate": -23.0, "mo_gate_blue": -23.0, "mo_close": -21.0, "mo_spark": -24.0, "mo_spark_night": -24.0, "mo_reeds": -24.0, "mo_lift": -23.0,
+        "mo_press": -23.0, "mo_hour": -29.0, "mo_hit": -23.5, "mo_splash": -20.0, "mo_best": -23.0,
         **{f"hx_wall_{p}": -20.0 for p in ("lacquer", "clockwork", "ice", "foundry", "above")},
         **{f"hx_{k}_{p}": -26.0 for p in ("lacquer", "clockwork", "ice", "foundry", "above") for k in ("beat", "off")}}      # sounds with nothing older to match
 
@@ -445,7 +447,9 @@ BEDS = {            # loops that are recordings: (file, low cut, high cut, how m
     "wr_air_nature": ("birds-1", 150, 0, 0.5), "wr_air_home": ("fire-1", 100, 0, 0.4), "wr_air_travel": ("lake-1", 60, 0, 0.5),
     "dr_breeze": ("breeze-1", 100, 0, 0.3), "dr_crickets": ("crickets-1", 200, 9000, 0.2),
     "hx_bed_lacquer": ("underwater-1", 40, 5000, 0.2), "hx_bed_clockwork": ("breeze-1", 40, 1500, 0.2), "hx_bed_ice": ("breeze-1", 300, 0, 0.3),
-    "hx_bed_foundry": ("fire-1", 60, 0, 0.1), "hx_bed_above": ("breeze-1", 60, 0, 0.3)}
+    "hx_bed_foundry": ("fire-1", 60, 0, 0.1), "hx_bed_above": ("breeze-1", 60, 0, 0.3),
+    "mo_water": ("lake-1", 110, 0, 0.0), "mo_flame": ("fire-1", 80, 3200, 0.0), "mo_wind": ("breeze-1", 120, 0, 0.0)}
+SKIP = {"mo_water": 10.5}      # seconds to leave out: something plops by the microphone 9.7 s into the lake
 
 
 MIXES = {           # and loops mixed from finished ones: (((loop, low cut, high cut, how loud), ...), how much of the synthesized loop)
@@ -474,7 +478,7 @@ def bed(name: str, old: np.ndarray) -> tuple:
     """What a loop is made of besides the synthesized one, and how much of that is kept."""
     if name in BEDS:
         file, lo, hi, under = BEDS[name]
-        return band(kit.read(FIELD / f"{file}.ogg"), lo, hi), under
+        return band(kit.read(FIELD / f"{file}.ogg")[int(SKIP.get(name, 0) * SR):], lo, hi), under
     parts, under = MIXES[name]
     n = 2 * len(old) + SR
     return sum(band(np.tile(x, (n // len(x) + 1, 1))[:n], lo, hi) * k for x, lo, hi, k in ((finished(file), lo, hi, k) for file, lo, hi, k in parts)), under
@@ -482,7 +486,7 @@ def bed(name: str, old: np.ndarray) -> tuple:
 
 def beds(only=()) -> dict:
     made = {}
-    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner", "block_roll", "neon_arena", "depths", "hex_pulse", "astro_drift"):
+    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner", "block_roll", "neon_arena", "depths", "hex_pulse", "astro_drift", "flutter"):
         made.update(importlib.import_module(f"arcadium.games.{g}.sound").loops())
     made["nh_rain"] = importlib.import_module("arcadium.games.neon_highway.sound").rain
     missing = {*BEDS, *MIXES} - set(made)

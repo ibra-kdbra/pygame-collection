@@ -83,6 +83,7 @@ class FlutterView:
         self.hour = art3d.day(game.phase)[0]
         self.last_t, self.dt = None, 1 / 60
         self.glow, self.fallen, self.pitch, self.breeze = 1.0, 0.0, 0.0, 0.0
+        self.push, self.brush = 0.0, 0.0                            # how far the wind has carried the camera; a close call fading
         self.view_proj = np.eye(4)
         self.show_hud = True
         self.hud = Hud(self)
@@ -99,6 +100,11 @@ class FlutterView:
         x, y, _z = art3d.at(MOTH_X, g.my)
         if kind == "flap":
             self._scales(4, 0.35)
+        elif kind == "gate":                                        # its air reaches the water at the foot of the column
+            self.rings.append([x, 0.35, 0.0, 1.5])
+            if kw["close"]:                                         # brushed the marble: scales come off
+                self._scales(26, 0.9)
+                self.brush = 1.0
         elif kind == "spark":
             x, y, _z = art3d.at(*kw["spot"])
             self._burst(self.dust, (x, y, 0.1), 12, 1.1, (0.35, 0.8), (0.014, 0.030), (*art3d.lin((255, 214, 130), 5.0), 1.0))
@@ -128,6 +134,10 @@ class FlutterView:
         self.dust.spawn(np.array((x - 0.2, y, self._aside())) + self.rng.normal(0, 0.07, (n, 3)), (-self._pace() * 0.55, -0.05, 0.0) + self.rng.normal(0, spread, (n, 3)),
                         self.rng.uniform(0.7, 2.0, n), self.rng.uniform(0.012, 0.028, n), SCALES)
 
+    def _flare(self, gate) -> float:
+        """The lamps of a gate leap up in the air you leave behind as you pass between them."""
+        return 1.0 + 0.9 * math.exp((gate.x - MOTH_X) / 70.0) if gate.passed else 1.0
+
     def _pace(self) -> float:
         g = self.game
         return g.speed * art3d.PX if g.started and not g.dead else 0.0
@@ -149,6 +159,8 @@ class FlutterView:
         # a warning stirs the reeds; the gust itself bends them
         want = 0.0 if g.dead else {"calm": 0.0, "warn": 0.35, "gust": 1.0}[g.wind_state]
         self.breeze += (want - self.breeze) * min(1.0, dt * 4)
+        self.push += ((0.0 if g.dead else -g.wind_dir * g.wind_level) - self.push) * min(1.0, dt * 2.5)
+        self.brush *= math.exp(-dt * 6)
         carried = -self._pace() * dt
         for pool in (self.dust, self.drops, self.air):
             pool.update(dt)
@@ -187,7 +199,7 @@ class FlutterView:
 
     def camera(self):
         g, t = self.game, self.game.time
-        sway = (0.0, 0.0) if g.reduced_motion else (0.05 * math.sin(t * 0.4), 0.03 * math.sin(t * 0.31))
+        sway = (0.0, 0.0) if g.reduced_motion else (0.05 * math.sin(t * 0.4) + 0.05 * self.brush * math.sin(t * 60), 0.03 * math.sin(t * 0.31) + 0.16 * self.push)
         ox, oy = g.shake.offset
         return art3d.camera(self.ui_size[0] / self.ui_size[1], (sway[0] + ox * 0.006, sway[1] + oy * 0.006))
 
@@ -209,15 +221,16 @@ class FlutterView:
         shown = [(k, *(art3d.at(k.x, k.gy + s * k.gh / 2)[:2] for s in (-1, 1))) for k in g.gates if near[0] < k.x < near[1]]
         for k, top, low in shown:
             colour = art3d.COOL if k.amp else art3d.WARM
+            flare = self._flare(k)
             for (gx, gy), way in ((top, -1), (low, 1)):
-                lights.append(PointLight((gx, gy + 0.30 * way, 0.45), colour, 1.5 * hour.lamps, 3.6, soft=0.4, seen=True))
+                lights.append(PointLight((gx, gy + 0.30 * way, 0.45), colour, 1.5 * hour.lamps * flare, 3.6, soft=0.4, seen=True))
         r.wind = (0.5 + 2.4 * self.breeze, 0.2 + 0.5 * self.breeze)
         garden.mat["water"].normal_scale = 0.5 + 0.7 * self.breeze
         r.begin(cam, self.light(), lights=lights, fog=art3d.fog(hour), time=t)
         r.back_light = (sun_direction(math.radians(28), math.radians(118)), art3d.lin(hour.stone, hour.fill * hour.level * 1.6))
         garden.scenery(r, hour, g.scroll * art3d.PX, t)
         for k, top, low in shown:
-            garden.gate(top[0], top[1], low[1], bool(k.amp), int(k.base) % 3, 2.2 * (0.55 + 0.45 * hour.lamps))
+            garden.gate(top[0], top[1], low[1], bool(k.amp), int(k.base) % 3, 2.2 * (0.55 + 0.45 * hour.lamps) * self._flare(k))
         for sx, sy, ph, missed in g.sparks:
             if near[0] < sx < near[1]:
                 garden.spark(art3d.at(sx, sy + 4 * math.sin(t * 3 + ph)), t + ph, 0.6 if missed else 1.0)

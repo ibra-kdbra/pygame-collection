@@ -19,7 +19,7 @@ from ...gfx.fx import Backdrop
 from ...gfx.text import draw_text, text_width
 from ...ui import hud
 from ..base import GameScene
-from . import art
+from . import art, sound
 
 FW, FH = 460, 720                       # the portrait play field
 FX = (WIDTH - FW) // 2
@@ -55,6 +55,8 @@ TUNING = {
 LAID = 570.0                            # a gate is as wide and as fast to reach as when the one this far before it was passed
 BEHIND = -900.0                         # how far a gate has gone before the engine window forgets it: a wide screen shows it for long
 BEYOND = 2250.0                          # and how far ahead it lays them; the classic window lays them just past the field's edge
+# how a moment feels in the hands: low and high motor (0..1), milliseconds, and which of two at once is felt
+RUMBLE = {"spark": (0.0, 0.10, 25, 0), "gust": (0.10, 0.16, 90, 1), "close": (0.0, 0.45, 80, 2), "hit": (0.85, 0.5, 260, 4), "splash": (0.45, 0.15, 220, 3)}
 PHASE_NAMES = [(0.44, "Dusk"), (0.7, "Night"), (0.94, "Dawn")]
 
 
@@ -138,7 +140,9 @@ class Flutter(GameScene):
         self.trail_t = 0.0
         self.landed = False           # the fall is over: it lies on the ground, or on the water
         self.ahead, self.edge = FW + 260.0, -CAP_W * 1.0
-        self.app.audio.warm("flap", "pickup", "score", "hit", "land", "zap")
+        self.ear = random.Random(3)   # small differences between one wing beat and the next: never part of the game's own chance
+        self._felt = [0, 0.0]         # weight of the last rumble, and how long it goes on
+        sound.begin(self.app.audio)
         self.view = None              # the engine window's colonnade (view3d)
         host = getattr(app, "engine", None)
         if host is not None:
@@ -169,6 +173,7 @@ class Flutter(GameScene):
 
     def exit(self) -> None:
         super().exit()
+        sound.end(self.app.audio)
         if self.view is not None:
             self.view.release()
 
@@ -176,6 +181,13 @@ class Flutter(GameScene):
         """Tell the 3D view about a moment worth showing (``flap``, ``gate``, ``spark``, ``hour``, ``hit``, ``splash``)."""
         if self.view is not None:
             self.view.fx(kind, **kw)
+
+    def feel(self, kind: str) -> None:
+        low, high, ms, weight = RUMBLE[kind]
+        if self._felt[1] > 0.0 and weight < self._felt[0]:
+            return
+        self._felt = [weight, ms / 1000.0]
+        self.input.rumble(low, high, ms)
 
     # ------------------------------------------------------------------ difficulty
     @property
@@ -235,7 +247,7 @@ class Flutter(GameScene):
         self.vy = FLAP_V
         self.flap_pop = 1.0
         self._fx("flap")
-        self.app.audio.play("flap", 0.45, pitch=random.uniform(0.95, 1.08))
+        sound.flap(self)
         x, y = FX + MOTH_X - 14, self.my + 8
         self.particles.emit(x, y, 5, (255, 214, 140), speed=(30, 120), angle=(95, 175), life=(0.3, 0.6),
                             size=(1.8, 3.4), drag=2.5)
@@ -250,8 +262,8 @@ class Flutter(GameScene):
         self.particles.burst(x, y, (255, 200, 120), 22, 1.1, colors=[(255, 200, 120), theme.WHITE, theme.ORANGE])
         self.particles.emit(x, y, 10, (255, 240, 220), speed=(40, 200), life=(0.6, 1.2), size=(3, 6),
                             gravity=500, drag=1.2, kind="square", spin=(-400, 400))
-        self.app.audio.play("hit", 0.9)
-        self.app.audio.play("hurt", 0.5)
+        self.app.audio.play("mo_hit", 1.0)
+        self.feel("hit")
         if not ground:
             self.vy = -240.0
         self.fall_spin = random.choice((-1, 1)) * 420
@@ -267,6 +279,8 @@ class Flutter(GameScene):
         self.wing += dt * (16 if (self.flap_pop > 0.4 or not self.started) else 9)
         self.flap_pop = damp(self.flap_pop, 0.0, 7, dt)
         self._announce_time()
+        self._felt[1] -= dt
+        sound.place(self, max((1.0 - abs(g.x - MOTH_X) / 170.0 for g in self.gates), default=0.0) if self.started else 0.0)
         if self.frozen:
             return
         goal = 0.0 if self.dead else (self.target_speed if self.started else 40.0)
@@ -285,7 +299,8 @@ class Flutter(GameScene):
                     self.landed = True
                     self._fx("splash")
                     self.fall_spin = 0.0
-                    self.app.audio.play("land", 0.6)
+                    self.app.audio.play("mo_splash", 1.0, pan=-0.1)
+                    self.feel("splash")
                     self.particles.emit(FX + MOTH_X, GROUND_Y - 4, 8, (255, 220, 170), speed=(30, 120),
                                         angle=(200, 340), life=(0.3, 0.6), size=(2, 4), drag=2.0)
             return
@@ -332,12 +347,15 @@ class Flutter(GameScene):
                 if self.wind_state == "calm":
                     self.wind_state, self.wind_clock = "warn", 1.0
                     self.wind_dir = self.gusts.choice((-1, 1))
-                    self.app.audio.play("whoosh", 0.25, pitch=0.7)
+                    self.app.audio.play("mo_reeds", 0.8, pan=0.3)
                 elif self.wind_state == "warn":
                     self.wind_state, self.wind_clock = "gust", self.gusts.uniform(1.4, 2.0)
+                    self.app.audio.play("mo_lift" if self.wind_dir < 0 else "mo_press", 0.9)
                 else:
                     self.wind_state, self.wind_clock = "calm", self.gusts.uniform(*self.tune["wind_every"])
         self.wind_level = damp(self.wind_level, 1.0 if self.wind_state == "gust" else 0.0, 6, dt)
+        if self.wind_state == "gust" and self._felt[1] <= 0.0:
+            self.feel("gust")
 
     def _ambient(self, dt):
         self.trail_t -= dt
@@ -359,7 +377,7 @@ class Flutter(GameScene):
             if self.last_phase_name is not None and name:
                 self._fx("hour", name=name)
                 self.floaters.add(FX + FW / 2, 190, name, theme.TEXT, 22, 1.8, 14)
-                self.app.audio.play("bell", 0.18, pitch=0.8 if name == "Night" else 1.0)
+                self.app.audio.play("mo_hour", 0.7)
             self.last_phase_name = name
 
     def _collide(self):
@@ -392,9 +410,9 @@ class Flutter(GameScene):
 
     def _passed_gate(self, g: Gate):
         x, y = FX + MOTH_X, self.my
-        self.app.audio.play("score", 0.4, pitch=1.0 + min(self.gate_count, 20) * 0.015)
         self.floaters.add(x + 40, y - 50, f"+{GATE_POINTS}", theme.WHITE, 20, 0.8, 50)
         close = 0 < g.margin < 11
+        sound.gate(self, bool(g.amp), close)
         self._fx("gate", gate=g, close=close)
         self.unlock("first_gate")
         if self.gate_count >= 25:
@@ -408,7 +426,7 @@ class Flutter(GameScene):
                 self.unlock("close_shave")
             self.floaters.add(x + 56, y - 78, f"Close! +{NEAR_POINTS}", theme.AMBER, 15, 0.9, 40)
             self.particles.sparks(x + 8, y, theme.AMBER, 10, direction=0, spread=180)
-            self.app.audio.play("zap", 0.4)
+            self.feel("close")
             self.flash.trigger(theme.AMBER, 0.08)
 
     def _collect_spark(self, s):
@@ -423,7 +441,8 @@ class Flutter(GameScene):
         x, y = FX + s[0], s[1]
         self.particles.burst(x, y, (255, 230, 150), 8, 0.6, colors=[(255, 230, 150), theme.WHITE, theme.CYAN])
         self.floaters.add(x, y - 24, f"+{value}", (255, 236, 170), 16, 0.7, 50)
-        self.app.audio.play("pickup", 0.55, pitch=1.0 + min(self.chain, 10) * 0.06, cooldown=0.04)
+        sound.spark(self)
+        self.feel("spark")
 
     # ------------------------------------------------------------------ cached backdrops
     @staticmethod

@@ -1,7 +1,7 @@
 # Flutter remake
 
-**Phase 2, Rebuild, is ready for review.** The game runs in the drowned colonnade, from the first press to the water.
-[Phase 2](#phase-2-rebuild) says what was built. Feel, with the sound, comes next. See
+**Phase 3, Feel, is ready for review.** The game runs in the drowned colonnade and sounds like it.
+[Phase 2](#phase-2-rebuild) and [phase 3](#phase-3-feel) say what was built. The interface comes next. See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: a night with gates that move, rendered by the engine](media/flutter-target.jpg)
@@ -73,7 +73,7 @@ bright. Rebuild has to decide with the game in hand whether to keep more of the 
 
 ## Sound
 
-This is the plan, not what you hear today: until Feel, the game keeps its old sounds and music.
+This was the plan; [phase 3](#phase-3-feel) says what was made of it.
 
 No instruments, in keeping with Hex Pulse: only the place and what happens in it. Water against stone, reeds, night
 insects, the wind under the beam before a gust, and wings of silk. A lamp hums a little as you pass it. No sound was
@@ -147,8 +147,28 @@ time, depending on how busy the machine is.
 jumps, night when the rules say so, every kind of input, a whole run with a restart, the fall past the column, gusts that can be
 seen, and a picture at every hour on an upright, a square and a very wide screen.
 
+## Phase 3: Feel
+
+Three samples of one flight were made: silk and water, lamps, and a hall of stone. The choice was the first two together. There
+are no instruments and there is no song: the old one is gone, and only the place is heard (`sound.py`).
+
+| Moment | Heard | Seen and felt |
+|---|---|---|
+| Wing beat | Silk, eight takes | Scales come off the wings |
+| Gate | Air giving way, water at the foot of the column, a flame leaning over | Its lamps leap up behind you, a ripple |
+| Gate that moves | The same, brighter, with a touch of bronze | The same, in blue |
+| Close call | Air cut close, silk on marble, bronze | A cloud of scales, a short shiver, a buzz in the pad |
+| Spark | A drop of water, higher with each one in a row; twice at night, when it is worth double | A light tick in the pad |
+| Gust | Reeds a second ahead; then wind that climbs when it lifts and falls when it presses | The camera is carried along, the pad trembles |
+| Crash | A thud on stone with bronze in it, wings beating, then water and a flame going out | A strong shake of the pad |
+
+Every hour has its own air over the same water: birds, leaves, wind, crickets. One gives way to the other as the light does.
+
+- One gate is one sound, however it was passed.
+- A wing beat is what the player does, so it is never dropped when other things sound. At first the mixer dropped a third of them.
+- With reduced motion the camera stays still.
+
 ## What the next phases must deliver
 
-- **Feel:** the sound of the place, chosen from samples, and what a wing beat, a close call and a gust feel like.
 - **Interface:** the start, the pause and the end in the game's own look, and its picture in the launcher.
 - **Playtest:** how much easier a wide view makes the game, whether nights are as hard as they should be, and people playing it.

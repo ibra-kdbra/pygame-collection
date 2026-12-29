@@ -376,9 +376,6 @@ theme("rebound", 144, "ska", "A|D|E|A / A|F#m|Bm E|A", "a2 c#2 e2 r2 e2 f#2 e2 c
 theme("dune_runner", 140, "gallop", "E|F|E|Dm / E|F|Dm|E", "e4 f2 g#2 a2 g#2 f2 e2 | f4 a4 c4 a4 | b3 a3 g#2 f4 e4 | d4 f4 a4 r4 / e4 f2 g#2 a2 g#2 f2 e2 | f4 a4 c4 f4 | a3 g3 f2 d4 f4 | e8 r8",
       "Am|G|F|E / Am|G|F|E", "a4 e'4 e2 d2 c2 b2 | d4 b4 g4 r4 | c4 a4 a2 g2 f2 a2 | g#4 b4 e4 r4 / a,4 e'4 e2 f2 e2 d2 | d4 g4 b4 g4 | a2 g2 f2 e2 f4 c4 | b4 g#4 e4 r4",
       "guitar", "flute", ("upright", "R.RR5.RRR.RRO.RR"), ("guitar", "x...x.x.x...x.x."), ("guitar", "0123210121012321"), "violins_pizz", "strings", at=64, mix=dict(arp=-11), wet=-15, low=36)
-theme("flutter", 112, "sixeight", "F|C/E|Dm|Bb / F|Bb|Gm C|F", "c2 f2 a2 g2 f2 c2 | e4 g2 c6 | d2 f2 a2 g2 f2 a2 | bb4 a2 f6 / c2 f2 a2 g2 a2 c2 | d4 c2 bb6 | g2 bb2 d2 c2 g2 e2 | f6 r6",
-      "Bb|C|Am|Dm / Bb|C|F|C7", "d4 bb2 f'4 d2 | c4 g2 e4 g2 | a4 c2 e4 c2 | a6 f6 / bb4 d2 f4 bb2 | g4 e2 c4 e2 | f4 a2 c4 a2 | g6 e6",
-      "flute", "whistle", ("cello_pizz", "R.....5....."), ("harp", "x-x-x-x-x-x-"), ("glock", "0...1...2..."), "harp", "strings", low=36, up=0, wet=-11, duck=0.1, mix=dict(arp=-13))
 theme("wall_weaver", 150, "dnb", "C#m|A|E|B / C#m|A|F#m|G#7", "g#3 g#3 e2 c#4 e4 | a3 a3 e2 c#4 e4 | g#3 g#3 b2 e4 b4 | f#8 d#4 r4 / g#3 g#3 e2 c#4 e4 | a3 c#3 e2 a4 e4 | f#3 a3 c#2 a4 f#4 | g#4 c4 d#4 r4",
       "A|B|C#m|E / A|B|G#7|G#7", "e6 c#2 a8 | f#6 d#2 b8 | g#'6 e2 c#8 | b4 g#4 e8 / c#6 e2 a8 | b6 a2 f#8 | g#4 c4 d#4 f#4 | g#8 r8",
       "chip", "epiano", ("sub", "R.....R...O..R.."), ("epiano", "x-....x-..x-...."), ("chip", "0.2.4.1.3.5.2.4."), "pluck", mix=dict(arp=-13), form="ABBA", echo=-14, at=68)

@@ -201,3 +201,89 @@ def test_it_draws_at_every_hour_on_every_shape_of_screen(size):
             assert im.std() > 12 and im.mean() > 8                  # a picture, not a black or an empty one
     finally:
         close_engine(a)
+
+
+# ---------------------------------------------------------------------------- Feel
+def _fly(app):
+    g = rules.Flutter(app, by_id("flutter"), "Normal")
+    g.started = True
+    return g
+
+
+def _listen(g, monkeypatch):
+    """What the game asks to have played, and what the hands feel."""
+    heard, felt = [], []
+    monkeypatch.setattr(g, "unlock", lambda *_: None)                # a trophy has a sound of its own
+    monkeypatch.setattr(g.app.audio, "play", lambda name, *a, **kw: heard.append((name, kw)))
+    monkeypatch.setattr(g.input, "rumble", lambda *a: felt.append(a))
+    return heard, felt
+
+
+def test_the_place_is_heard_and_no_instruments(app):
+    g = _fly(app)
+    assert g.info.music is None
+    assert app.audio.instead["win"] == "mo_best" and app.audio.instead["lose"] is None
+    g.exit()
+    assert not app.audio.instead
+
+
+def test_a_gate_is_one_sound_however_it_is_passed(app, monkeypatch):
+    g = _fly(app)
+    heard, felt = _listen(g, monkeypatch)
+    for amp, margin, want in ((0.0, 99, "mo_gate"), (20.0, 99, "mo_gate_blue"), (20.0, 5, "mo_close")):
+        heard.clear(), felt.clear()
+        gate = rules.Gate(rules.MOTH_X - 1, 300, 200, amp)
+        gate.margin = margin
+        g._passed_gate(gate)
+        assert [n for n, _ in heard] == [want] and bool(felt) == (want == "mo_close")
+
+
+def test_sparks_climb_in_a_row_and_sound_twice_at_night(app, monkeypatch):
+    g = _fly(app)
+    heard, _ = _listen(g, monkeypatch)
+    g.phase = 0.25
+    for _ in range(3):
+        g._collect_spark([rules.MOTH_X, 300, 0.0, False])
+    g.phase = 0.75
+    g._collect_spark([rules.MOTH_X, 300, 0.0, False])
+    assert [n for n, _ in heard] == ["mo_spark"] * 3 + ["mo_spark_night"]
+    pitches = [kw["pitch"] for _, kw in heard]
+    assert pitches == sorted(set(pitches))
+
+
+def test_every_hour_has_its_own_air_and_none_falls_silent(app, monkeypatch):
+    g = _fly(app)
+    now = {}
+    monkeypatch.setattr(app.audio, "loop", lambda key, make, volume, pan=0.0: now.__setitem__(key, volume))
+    airs = {name for name, _ in rules.sound.AIR.values()}
+    alone = set()
+    for k in range(200):
+        now.clear()
+        g.phase = k / 200
+        rules.sound.place(g, 0.0)
+        there = {n: v for n, v in now.items() if n in airs}
+        assert sum(there.values()) > 0.07 and now["mo_water"] > 0
+        if len(there) == 1:
+            alone |= set(there)
+    assert alone == airs
+
+
+def test_the_wind_is_heard_coming_and_says_which_way(app, monkeypatch):
+    for way, want in ((-1, "mo_lift"), (1, "mo_press")):
+        g = _fly(app)
+        heard, felt = _listen(g, monkeypatch)
+        g.gate_count, g.wind_clock = 50, 0.0
+        monkeypatch.setattr(g.gusts, "choice", lambda _w, way=way: way)
+        g._update_wind(1 / 60)
+        assert [n for n, _ in heard] == ["mo_reeds"] and not felt
+        for _ in range(61):
+            g._update_wind(1 / 60)
+        assert [n for n, _ in heard] == ["mo_reeds", want] and felt
+
+
+def test_a_wing_beat_is_never_swallowed_by_other_sounds():
+    from arcadium.core import mix
+
+    busy = [mix.Voice(n, mix.role_of(n), 0.0, 9.0, None, None) for n in ("mo_gate", "mo_lift", "mo_hit")]
+    assert mix.admit(busy, "mo_flap", mix.role_of("mo_flap"), 0.5) == (True, [])
+    assert mix.admit(busy, "mo_flap", mix.role_of("mo_flap"), 0.0)[0]
