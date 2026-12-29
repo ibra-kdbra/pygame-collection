@@ -24,11 +24,12 @@ from ...engine.ahead import Ahead
 from ...engine.environment import EnvironmentBlend
 from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import Renderer3D
-from . import art3d, cast3d, life3d, motion3d, rocks3d, sky3d
+from . import art3d, cast3d, life3d, motion3d, rocks3d, sky3d, worlds3d
 from .effects3d import Bits, Effects
 from .field3d import METRE
 from .game import ZEN_SECONDS
 from .hud3d import Hud, ease
+from .portraits3d import NAMES, Portraits
 
 WIDE = 3072                     # pixels round a world's middle
 TRIP = 2.1                      # seconds from one place to the next; it has to fit into the pause between two waves
@@ -50,6 +51,7 @@ class Kit:
         r.ssao_radius, r.ssao_strength, r.shadow_softness = 0.35, 1.0, 1.2
         self._envs: dict = {}
         self._sent: set = set()                         # what is on the GPU already
+        self.faces = Portraits(ctx)
         self.ahead.ask("stock", self._make_stock)
 
     # ------------------------------------------------------------------ things, by name
@@ -64,6 +66,8 @@ class Kit:
         return self.ahead.get("stock", self._make_stock)
 
     def _paint(self, key: str, hands: int | None) -> sky3d.Sky:
+        if self.closed:                                 # (its turn came just as everybody left)
+            raise worlds3d.Stopped
         look = art3d.LOOKS[key]
         return sky3d.Sky(self.ctx, look, sky3d.paint(look, WIDE, hands, lambda: self.closed))
 
@@ -118,7 +122,7 @@ class Kit:
 
     def release(self) -> None:
         self.closed = True                              # (a world that is still being painted is given up)
-        for thing in (*(self.ahead.drop("stock") or ()), self.ahead, self.painter, self.r, *self._envs.values()):
+        for thing in (self.faces, *(self.ahead.drop("stock") or ()), self.ahead, self.painter, self.r, *self._envs.values()):
             thing.release()
 
 
@@ -142,7 +146,6 @@ class DriftView:
         self.hud = Hud(self, host)
         self.show_hud = True
         self.dressed = None
-        self.lane: tuple = (None, None)                 # (for which window, how bright each lamp of the edge is)
         self.dawn = 0.0                                 # how far the world has come out of the dark
         self.depth: dict = {}                           # rocks on their way up to the field: how deep they are, 1 to 0
         self.loaded = self.kit.get_ready(self.here, game.zen, 0.0)  # False while the rocks are still being cut: the game waits
@@ -176,6 +179,22 @@ class DriftView:
         """And back: where in the window a place on the field is seen."""
         u, v = art3d.on_screen(self.cam, self.aspect, x, y)
         return u * self.ui_size[0], v * self.ui_size[1]
+
+    def portrait(self, name: str):
+        """A small picture of the tug, a rock from here or a saucer, for the interface; None until it has been taken."""
+        return self.kit.faces.get(name, self.here)
+
+    def dress(self) -> bool:
+        """Everybody in the light of the place, and the next picture of them that there is none of yet, one in a frame. True if one was taken."""
+        kit, here = self.kit, self.here
+        cast, rocks = kit.stock[0], kit.rocks(here)
+        if self.dressed != here:
+            cast.wear(self.look, rocks)
+            self.dressed = here
+        name = next((n for n in NAMES if kit.faces.get(n, here) is None), None)
+        if name is not None:
+            kit.faces.take(name, here, cast, rocks, kit.env(here))
+        return name is not None
 
     # ------------------------------------------------------------------ moments
     def event(self, kind: str, **kw) -> None:
@@ -226,7 +245,7 @@ class DriftView:
         dt = 1 / 60 if self.last is None else max(0.0, min(0.1, g.time - self.last))
         self.last, self.dt = g.time, dt
         if not self.loaded:
-            self.loaded = self.kit.get_ready(self.here, g.zen, 0.012)
+            self.loaded = self.kit.get_ready(self.here, g.zen, 0.012) and not (self.kit.ahead.threaded and self.dress())
             if not self.loaded:
                 self.cam = art3d.camera(self.aspect)
                 self.hud.loading(gfx, dt)
@@ -326,9 +345,7 @@ class DriftView:
     def shoot(self, gfx) -> None:
         r, g, cam, look = self.r, self.game, self.cam, self.look
         cast, space, bits, folk = self.kit.stock
-        if self.dressed != self.here:
-            cast.wear(look, self.kit.rocks(self.here))
-            self.dressed = self.here
+        self.dress()
         env, k = self.light()
         clock = 0.0 if self.calm else g.time
         frame = gfx.frame(4)
@@ -364,22 +381,10 @@ class DriftView:
                 gas = ease(abs(1.0 - 2.0 * k) * 1.4)
         if self.dawn > 0.0:
             self.kit.sky(self.here).draw(r, self.cam, clock, env.sun, ease(self.dawn) * shine, slide, gas)
-        space.draw(r, self.look, cast.everything(self.game), self._lamps(space) * (1.0 + self.pulse), gone, speed, shine)
+        space.draw(r, self.look, cast.everything(self.game), np.full(len(space.edge), 1.0 + self.pulse), gone, speed, shine)
 
     def _room(self) -> float:
         """How far a world has to go, in half pictures' heights, so that the old one is out of the picture and the new one not in it yet."""
         old, new = (art3d.LOOKS[k].world for k in self.trip[:2])
         reach = [w.size * (w.ring[2] if w.ring else 1.15) for w in (old, new)]
         return self.aspect + max(old.at[0] + reach[0], reach[1] - new.at[0])
-
-    def _lamps(self, space) -> np.ndarray:
-        """The lamps along the edge, but for those behind the corners of the interface: letters are easier to read without."""
-        if self.show_hud and self.lane[0] == self.ui_size:
-            return self.lane[1]
-        on = np.ones(len(space.edge))
-        if self.show_hud:
-            for i, (x, y) in enumerate(space.edge):
-                u, v = self.screen(x, y)
-                on[i] = not any(a <= u <= c and b <= v <= d for a, b, c, d in self.hud.corners())
-            self.lane = self.ui_size, on
-        return on

@@ -149,7 +149,7 @@ def environment(ctx, look: Look, day: float | None = None, samples: int = 64):
 # ---------------------------------------------------------------------------- the camera
 TILT = math.radians(20)                              # from straight above: enough to see that rocks are round
 FOV = 17.0                                           # a long lens, so the far edge is hardly shorter than the near one
-SIDES, TOP, BOTTOM = 0.955, 0.93, -0.93              # how much of the picture the field takes: a strip of what comes next stays all round
+SIDES, TOP, BOTTOM = 0.955, 0.857, -0.857            # how much of the picture the field takes: what is all round it is the sky's other side, and has room for words
 AWAY = 600.0                                         # how far below the field the worlds are, in metres: they hardly move when the camera does
 
 DOWN = np.array((0.0, -math.cos(TILT), -math.sin(TILT)))          # which way the camera looks

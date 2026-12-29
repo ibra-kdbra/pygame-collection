@@ -107,8 +107,9 @@ it is was measured with made-up players. Try it with `arcadium --game depths`. H
 **Astro Drift** is next: real rocks with crystals inside, broken open in one hard sun, far above
 worlds with rings, ice, fire and storms. The next rocks rise out of the dark, and after every
 third wave you fly on to another world. Your old radio picks up what goes on down there, and you
-can see it too: an ore train, ice that cracks, rays that sing. It is still being worked on, and
-already playable with `arcadium --game astro_drift`:
+can see it too: an ore train, ice that cracks, rays that sing. Nothing lies over the field, a dial
+shows how risky a jump is, and when a run is over you see the way you flew. It is still being
+worked on, and already playable with `arcadium --game astro_drift`:
 [docs/remakes/astro-drift.md](docs/remakes/astro-drift.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with

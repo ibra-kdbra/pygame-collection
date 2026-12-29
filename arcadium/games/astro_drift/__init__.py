@@ -5,9 +5,10 @@ import random
 
 import pygame
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ..base import Achievement, GameInfo
 
+COVER = covers.path("astro_drift")
 _SHIP = [(19, 0), (-13, 11.5), (-7, 0), (-13, -11.5)]
 _ROCKS = []
 _rnd = random.Random(4)
@@ -24,6 +25,15 @@ def _poly(surf, color, pts, width, halo=True):
 
 
 def thumbnail(surf, t):
+    """The cover: your tug at the Rings, rendered by the engine (``tools/astro_drift_shots.py --cover``)."""
+    art = covers.scaled(COVER, surf.get_size())
+    if art is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art, t)
+
+
+def _drawn(surf, t):
+    """Without the cover's file, a preview drawn by hand: the ship among rocks of light."""
     w, h = surf.get_size()
     surf.blit(draw.vgradient((w, h), (14, 14, 38), (6, 8, 18)), (0, 0))
     u = h / 112.0
@@ -77,13 +87,14 @@ INFO = GameInfo(
     id="astro_drift",
     title="Astro Drift",
     tagline="Glide, turn and shoot rocks that split apart.",
-    description="Glide an inertia ship through a wrap-around field and shoot rocks that split into smaller rocks. Beware sloppy big saucers and deadly small ones. Zen is a calm three-minute session with no saucers.",
+    description="Fly a small tug past five worlds and break the rocks that drift by: large ones into halves, halves into bright splinters. What leaves the sky on one side comes back on the other. Beware careless large saucers and small ones that aim, and jump when nothing else helps. Zen is three quiet minutes over home, until the sun is up.",
     category="arcade",
     post_fx={'bloom': 1.05, 'spread': 1.35, 'threshold': 0.45, 'white': 0.4, 'vignette': 0.35},
     daily=True,
     entry="game:AstroDrift",
-    controls=[("Arrows / WASD", "Turn and thrust"), ("Space / J", "Fire"), ("K / Shift", "Hyperspace (risky: it can fail)"),
-              ("Mouse / touch", "Aim at pointer, hold to thrust and fire"), ("Esc / P", "Pause")],
+    controls=[("Left and right / A, D / left stick", "Turn"), ("Up and down / W, S", "Thrust and brake"), ("Space / J / gamepad A", "Fire"),
+              ("K / Shift / gamepad X", "Jump somewhere else (it can go wrong)"), ("Mouse", "Aim. Left button: thrust and fire. Right button: fire"),
+              ("Touch", "The ship flies to your finger and fires"), ("Esc / P / Start", "Pause")],
     color=theme.CYAN,
     thumbnail=thumbnail,
     modes=["Classic", "Zen"],

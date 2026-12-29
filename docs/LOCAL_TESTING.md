@@ -747,6 +747,21 @@ the monitor's refresh rate. Report any game that does not.
   - **The camera:** it leans a little after the tug. Pleasant, or too much? With a mouse, do you always hit where you point?
   - **Rumble:** with a gamepad, a small rock, a large one, a jump and a lost ship should each feel different.
   - **Reduced motion:** nothing should lean or swing, nobody should come by, and every sound should still be there.
+- **D59** `python tools/astro_drift_shots.py --interface`: stages twelve moments of the interface and saves a sheet (`interface.png`). Attach it. Then play a few runs of Classic and one of Zen, and say:
+  - **The first game:** did you know what to do without reading How to play? Try it with the mouse, a gamepad and touch too: what to press should be named for what is in your hand.
+  - **Over the field:** can you read your score and your ships without looking for them? From the sofa as well?
+  - **The dial:** did you understand its red part without being told? Did you watch the needle, and did you believe it when a jump went wrong?
+  - **The radio:** did you notice when it said something? Was it ever in the way, or too late?
+  - **Words between two waves:** did they ever cover a rock? They should be gone before one gets there.
+  - **A new saucer:** did the introduction help, or get in the way?
+  - **Hints:** did one come at the right moment? None should come in more than two games.
+  - **When a run is over:** is the tip fair? Do you understand the way you flew, and what took each ship? Is there too much on the panel?
+  - **Going on:** keep firing while your last ship goes. Did you ever go on by accident, or have to wait? Does R start the next run at once?
+  - **An extra ship:** clear a wave without losing one just before a round 10,000. The ship should come with the bonus.
+  - **Windows:** make the window narrow and upright, then as wide as you can. Nothing should overlap, and nothing but points should lie over the field while you fight.
+  - **Reduced motion:** with it on, nothing in the interface should fly, spin or spell itself out.
+  - **The sound of a new best:** does it fit the music?
+  - **Launcher:** find Astro Drift and look at its card and the backdrop.
 
 ### 4.6 Automated tests (U)
 
