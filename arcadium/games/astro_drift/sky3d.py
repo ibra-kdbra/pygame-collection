@@ -1,11 +1,13 @@
-"""What lies under Astro Drift's field: a world, its ring and its air, stars, gas, and the lamps along the field's edge.
+"""What lies under Astro Drift's field: a world with its air and its ring, gas, stars, a far sun, a belt of rocks on the way down to
+them, and the lamps along the field's edge.
 
 The world is a real ball in the same sun as the rocks, six hundred metres down, so its day side and its night side are where
-theirs are. It stands still and its picture slides round it: that is how it turns. Everything is placed the way the picture
-shows it (``art3d.World``), whatever the window's shape.
+theirs are. It is painted by the engine's ``cosmos``, behind everything, from what ``worlds3d`` says it is made of. The far sun
+stands behind the field and lights the edges of whatever is on it. Everything is placed the way the picture shows it
+(``art3d.World``), whatever the window's shape.
 
-``Space`` is what every place has: stars, and the lamps. ``Sky`` is one place's world. Making either uses no OpenGL, so both can
-be made on another thread; what they are made of goes to the GPU when it is first drawn.
+``Edge`` and ``Belt`` use no OpenGL to be made, so both can be made on another thread. ``Heavens`` is what the window keeps: the
+painter, and each place's gas, which is worked out once, a strip at a time.
 """
 
 from __future__ import annotations
@@ -14,24 +16,30 @@ import math
 
 import numpy as np
 
+from ...core.tween import clamp
+from ...engine import cosmos, fx3d, mesh
 from ...engine import math3d as m3
-from ...engine import mesh, textures
 from ...engine import painting as pt
-from ...engine.fx3d import soft_disc
+from ...engine.blaze import Blaze
+from ...engine.frame import Glare
 from ...engine.material import Material
 from . import art3d as a
 from . import field3d as fd
+from . import rocks3d
 from . import worlds3d as wd
 
 F32 = np.float32
 HALF = math.tan(math.radians(a.FOV) / 2)             # half a picture's height, one metre away
 RIGHT = np.array((1.0, 0.0, 0.0))
-REACH = 60.0 + a.AWAY                                # how far the camera is from a world, about: 60 metres to the field and then down
+REACH = a.EYE + a.AWAY                               # how far the camera is from a world, about: down to the field, and then on
+GAS = 0.66, 96, 800                                  # the gas is this many rows high for each of the picture's, and at least and at most so many
+RIM = 1.5                                            # how much of the far sun's light falls on the edges of things
+STRIP = 24                                           # rows of gas worked out in a frame, beside a game
 
 
 def under(x: float, y: float, deep: float = a.AWAY) -> np.ndarray:
     """The place ``deep`` metres under the field that is seen (x, y) from the picture's middle, in half pictures' heights."""
-    k = HALF * (60.0 + deep)
+    k = HALF * (a.EYE + deep)
     return a.DOWN * deep + RIGHT * x * k + a.UP * y * k
 
 
@@ -47,106 +55,18 @@ def axis_of(world) -> np.ndarray:
     return upright @ (m3.rotate_z(-lean) @ m3.rotate_x(tip))[:3, :3].astype(np.float64)
 
 
+def seen_at(cam, aspect: float, way) -> tuple | None:
+    """Where in the picture (0 to 1, across and up) something very far off is that lies ``way``; None if it is behind the camera."""
+    q = (cam.projection(aspect) @ cam.view()) @ np.append(np.asarray(cam.position, np.float64) + np.asarray(way) / np.linalg.norm(way) * 1000.0, 1.0)
+    return None if q[3] <= 0 else (float(q[0] / q[3] * 0.5 + 0.5), float(q[1] / q[3] * 0.5 + 0.5))
+
+
 def light_only(rgb) -> np.ndarray:
     """A picture of light (0-1, on black) as one to lay on by adding: its colours at full strength, and how much of them as the
     see-through part, so that where it is black there is nothing at all, not even a sheen."""
     rgb = np.asarray(rgb, F32)
     k = np.maximum(rgb.max(axis=-1, keepdims=True), 1e-4)
     return pt.rgba(rgb / k, k[..., 0] ** 2.2)
-
-
-def ring_shade(points, sun, world, middle, radius, picture) -> np.ndarray:
-    """How much light gets through the ring to points of the ball (1: all of it)."""
-    n = axis_of(world)[:, 1]
-    along = float(sun @ n)
-    if abs(along) < 1e-3:
-        return np.ones(len(points))
-    rel = points - middle
-    t = -(rel @ n) / along
-    hit = rel + t[:, None] * sun
-    rho = np.linalg.norm(hit, axis=1) / radius
-    _c, first, last = world.ring
-    thick = np.convolve(picture[:, 3], np.ones(41) / 41, "same")
-    k = np.interp((rho - first) / (last - first), np.linspace(0, 1, len(thick)), thick, left=0, right=0)
-    return 1 - 0.82 * np.where(t > 0, k, 0)
-
-
-def ball(world, sun, picture=None) -> mesh.MeshData:
-    """The world itself, in place, with its ring's shadow lying on it."""
-    middle, radius = measures(world)
-    data = mesh.sphere(1.0, 192, 96)
-    turn = axis_of(world)
-    normals = data.normals @ turn.T
-    points = normals * radius + middle
-    out = mesh.MeshData(points, normals, data.uvs, data.indices)
-    return out if picture is None else out.shaded(ring_shade(points, sun, world, middle, radius, picture))
-
-
-def ring(world, sun, around: int = 256, across: int = 10) -> mesh.MeshData:
-    """And its ring, with the world's shadow across it."""
-    middle, radius = measures(world)
-    turn = axis_of(world)
-    _c, first, last = world.ring
-    j, i = np.mgrid[0:around + 1, 0:across + 1]
-    t, k = j.reshape(-1) / around * math.tau, i.reshape(-1) / across
-    rel = np.stack([np.cos(t), np.zeros(len(t)), np.sin(t)], axis=1) * (first + (last - first) * k)[:, None] * radius
-    p = rel @ turn.T
-    toward = p @ sun
-    off = np.linalg.norm(p - toward[:, None] * sun, axis=1) / radius
-    dark = np.where(toward < 0, np.clip((1.03 - off) / 0.06, 0, 1), 0)
-    n = turn[:, 1] * (1 if turn[:, 1] @ a.DOWN < 0 else -1)                # (the side that is seen)
-    tri = mesh._grid_indices(around, across).reshape(-1, 3)
-    q = p[tri[0]]
-    if np.cross(q[1] - q[0], q[2] - q[0]) @ n < 0:
-        tri = tri[:, ::-1]
-    data = mesh.MeshData(p + middle, np.tile(n, (len(p), 1)), np.stack([k, j.reshape(-1) / around], axis=1), tri.reshape(-1))
-    return data.shaded(1 - 0.97 * dark)
-
-
-def air_picture(size: int = 128) -> np.ndarray:
-    """A world's glowing edge: across, from inside the ball to out in the dark; down, from its day side to its night side."""
-    x = np.linspace(0, 1, size, dtype=F32)[None]
-    y = np.linspace(0, 1, size, dtype=F32)[:, None]
-    limb = 0.62                                                            # (where the ball ends)
-    inner = np.where(x < limb, np.clip(x / limb, 0, 1) ** 3.2 * 0.62, 0)
-    outer = np.where(x >= limb, np.exp(-(x - limb) / 0.085) * pt.step(1.0, 0.8, x), 0)
-    return np.clip((inner + outer) * pt.step(0.80, 0.18, y) ** 1.4, 0, 1)
-
-
-def air(world, sun, eye) -> mesh.MeshData:
-    """The air: a hoop in front of the ball that lies exactly along its edge, seen from ``eye``."""
-    middle, radius = measures(world)
-    to = middle - eye
-    far = np.linalg.norm(to)
-    to = to / far
-    near = far - radius * 1.02
-    edge = near * math.tan(math.asin(radius / far))
-    s = sun - to * (sun @ to)
-    s = s / max(np.linalg.norm(s), 1e-6)
-    side = np.cross(to, s)
-    around, spans = 192, (0.80, 1.1165)                                    # (the limb is at 0.62 of the way across)
-    t = np.arange(around + 1) / around * math.tau
-    rim = np.cos(t)[:, None] * s + np.sin(t)[:, None] * side
-    points = np.stack([eye + to * near + rim * edge * k for k in spans], axis=1).reshape(-1, 3)
-    v = (1 - np.cos(t)) / 2
-    uv = np.stack([np.tile((0.0, 1.0), around + 1), np.repeat(v, 2)], axis=1)
-    return mesh.MeshData(points, np.tile(-to, (len(points), 1)), uv, mesh._grid_indices(around, 1).reshape(-1))
-
-
-STARS = 3.9                                          # how far to either side there are stars, in half pictures' heights
-
-
-def star_places(seed: int, n: int = 1500) -> tuple:
-    """(places, sizes, light) of the stars: many faint ones, a few bright, thicker along a band."""
-    rng = np.random.default_rng(seed)
-    x, y = rng.uniform(-STARS, STARS, n), rng.uniform(-2.0, 2.0, n)
-    band = rng.random(n) < 0.35
-    y[band] = 0.35 * x[band] + rng.normal(0, 0.28, band.sum()) + 0.1
-    bright = rng.random(n) ** 9
-    p = np.stack([under(u, v, 1700.0) for u, v in zip(x, y, strict=True)])
-    warm = rng.random(n)[:, None]
-    colour = np.float32((0.62, 0.78, 1.0)) * (1 - warm) + np.float32((1.0, 0.82, 0.6)) * warm
-    return p, 1.1 + 3.6 * bright, colour * (0.30 + 3.2 * bright)[:, None]
 
 
 # ---------------------------------------------------------------------------- the edge
@@ -171,37 +91,17 @@ def warning(places, x, y, r) -> np.ndarray:
     return k * k * (3 - 2 * k)
 
 
-class Space:
-    """What is there wherever the game is, from the first picture on: stars, and the lamps along the field's edge."""
+class Edge:
+    """The lamps along the field's edge."""
 
     def __init__(self, ctx):
-        self.card, self.lamp = mesh.Mesh(ctx, _card()), mesh.Mesh(ctx, mesh.box(1.0, 1.0, 1.0))
-        self.dot = soft_disc(ctx, 32, later=True)
-        self.star = Material("star", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), base_color_tex=self.dot, alpha_mode="add", casts_shadow=False, fog=0.0)
+        self.lamp = mesh.Mesh(ctx, mesh.box(1.0, 1.0, 1.0))
         self.lit = Material("lane", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), alpha_mode="add", casts_shadow=False, fog=0.0)
         self.edge, self.across = lamps_of_the_edge()
-        self.made = [self.card, self.lamp, self.dot]
-        self._stars: dict = {}
+        self.made = [self.lamp]
 
-    def stars(self, look, gone: float = 0.0, speed: float = 0.0, light: float = 1.0) -> tuple:
-        """(matrices, tints) of a place's stars. ``gone``: how far the whole sky has slid to the left, in half pictures' heights;
-        ``speed``: how fast it does, in the same measure a second, which draws them out into lines."""
-        if look.seed not in self._stars:
-            p, size, colour = star_places(look.seed)
-            self._stars[look.seed] = _cards(p, size), np.concatenate([colour, np.ones((len(p), 1), F32)], axis=1).astype(F32)
-        m, tint = self._stars[look.seed]
-        if gone or speed or light != 1.0:
-            m, tint = m.copy(), tint.copy()
-            wide = 2 * STARS * HALF * (60.0 + 1700.0)
-            m[:, 0, 3] = (m[:, 0, 3] - gone * HALF * (60.0 + 1700.0) + wide / 2) % wide - wide / 2
-            m[:, 0, 0] += speed * HALF * (60.0 + 1700.0) / 24.0             # (twice as far as one goes in a frame: its line is as long as the way of two)
-            m[:, :3, 1] *= (1.0 + 0.6 * speed) ** -0.5                       # (and thinner)
-            tint[:, :3] *= light * (1.0 + 0.2 * speed) ** -0.5
-        return m, tint
-
-    def draw(self, r, look, near=((), (), ()), lane=1.0, gone: float = 0.0, speed: float = 0.0, light: float = 1.0) -> None:
+    def draw(self, r, look, near=((), (), ()), lane=1.0) -> None:
         """``near``: x, y and radius of whatever may come through the edge. ``lane``: how bright the lamps are, all of them or each."""
-        r.draw_instanced(self.card, self.star, *self.stars(look, gone, speed, light))
         if np.max(lane) <= 0:
             return
         on = warning(self.edge, *near)
@@ -220,80 +120,154 @@ class Space:
             thing.release()
 
 
-class Sky:
-    """One place's world and the gas behind it. ``pictures`` is what ``paint`` made."""
+# ---------------------------------------------------------------------------- the belt
+BELT = 260                                           # rocks in it
+NEAR, DEEP = 60.0, 330.0                             # metres under the field where it begins, and where it ends
+FAR_ROCK = 0.021                                     # no rock of it looks larger than this, in half pictures' heights: the smallest of the field are half as large again, and shine
+THERE = 0.80                                         # how solid the nearest of it are; the further down, the more they take on the colour of what is behind them
+PACE = 2.6                                           # how much faster than the worlds the nearest of it goes by on a trip
 
-    def __init__(self, ctx, look, pictures=None):
-        self.ctx, self.look = ctx, look
-        self.sun, _c = a.sun_of(look)
-        world = look.world
-        surface, glow, ring_, gas = pictures or paint(look)
 
-        def tex(x, repeat=False):
-            return textures.Later(ctx, x, repeat=repeat, bleed=False)
+class Belt:
+    """Rocks on their way round the world, between it and the field: small, and hazy with all the gas in between, so that you see how
+    far down it goes. Nobody could take one for something to steer round: whatever is on the field is larger, solid, and shines."""
 
-        self.textures = [tex(surface, repeat=True)]
-        k = world.light
-        self.skin = Material("world", base_color=tuple(255 * k ** (1 / 2.2) for _ in range(3)), roughness=0.92, base_color_tex=self.textures[0], casts_shadow=False, fog=0.0)
-        if glow is not None:
-            self.textures.append(tex(glow, repeat=True))
-            self.skin.emissive, self.skin.emissive_strength, self.skin.emissive_tex = (255, 255, 255), world.glow, self.textures[-1]
-        self.ring = None
-        cross = None
-        if world.ring:
-            cross = ring_
-            self.textures.append(tex(pt.rgba(np.repeat(ring_[None, :, :3], 4, axis=0), np.repeat(ring_[None, :, 3], 4, axis=0))))
-            self.band = Material("ring", base_color=(150, 150, 150), roughness=0.9, base_color_tex=self.textures[-1], alpha_mode="blend", translucency=0.4, double_sided=False,
-                                 casts_shadow=False, fog=0.0)
-            self.ring = mesh.Mesh(ctx, ring(world, self.sun))
-        self.ball = mesh.Mesh(ctx, ball(world, self.sun, cross))
-        self.textures.append(tex(gas))
-        self.gas = Material("gas", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), emissive_strength=look.clouds[3] * 0.5, emissive_tex=self.textures[-1], base_color_tex=self.textures[-1], alpha_mode="add",
-                            casts_shadow=False, fog=0.0)
-        self.card = mesh.Mesh(ctx, _card())
-        edge = air_picture()
-        self.textures.append(tex(pt.rgba(np.ones_like(edge), edge)))
-        self.sheen = Material("air", base_color=(0, 0, 0), roughness=1.0, emissive=world.air, emissive_strength=world.haze, base_color_tex=self.textures[-1], alpha_mode="add",
-                              double_sided=True, casts_shadow=False, fog=0.0)
-        self.sheet = None
-        self.made = [m for m in (self.ball, self.ring, self.card) if m is not None] + self.textures
+    def __init__(self, ctx, seed: int = 3):
+        self.ctx = ctx
+        self.shapes = [data if ctx is None else mesh.Mesh(ctx, data) for data in (rocks3d.boulder(i) for i in range(3))]
+        rng = np.random.default_rng(seed)
+        n = BELT
+        self.deep = NEAR * (DEEP / NEAR) ** rng.random(n)
+        self.x, self.y = rng.uniform(-1, 1, n), rng.normal(0, 1, n)
+        self.size = FAR_ROCK * np.minimum(0.14 / np.maximum(rng.random(n), 0.14) ** 0.9, 1.0)
+        self.turn, self.speed = rng.uniform(0, math.tau, (n, 3)), rng.normal(0, 0.10, (n, 3))
+        self.drift = 0.0016 + 0.0012 * rng.random(n)
+        self.which = np.arange(n) % len(self.shapes)
+        self.tone = rng.uniform(0.35, 0.75, n)
+        self.solid = THERE * (NEAR / self.deep) ** 0.62
+        self.stuff = Material("belt", base_color=(255, 255, 255), roughness=1.0, alpha_mode="blend", casts_shadow=False, fog=0.0)
+        self.made = [] if ctx is None else list(self.shapes)
 
-    def _air(self, eye, sun) -> tuple:
-        """The air as ``eye`` sees it, and how far it is turned: its bright side follows the sun."""
-        if self.sheet is None or np.abs(self.sheet[0] - eye).max() > 1.0:          # (a shake is too small to show)
-            if self.sheet is not None:
-                self.sheet[1].release()
-            self.sheet = eye, mesh.Mesh(self.ctx, air(self.look.world, self.sun, eye))
-        at, sheet = self.sheet
-        if np.allclose(sun, self.sun, atol=1e-4):
-            return sheet, m3.identity()
-        to = measures(self.look.world)[0] - at
-        to = to / np.linalg.norm(to)
-        one, two = (v - to * (v @ to) for v in (np.asarray(self.sun, np.float64), np.asarray(sun, np.float64)))
-        turn = math.atan2(float(np.cross(one, two) @ to), float(one @ two))
-        return sheet, m3.translate(*at) @ m3.quat_matrix(m3.quat_axis(to, turn)) @ m3.translate(*-at)
+    def wear(self, rocks) -> None:
+        """Of the same stone as the rocks of the place."""
+        crust = rocks.crust
+        for k in ("base_color_tex", "normal_tex", "metal_rough_tex", "metallic"):
+            setattr(self.stuff, k, getattr(crust, k))
 
-    def draw(self, r, cam, time: float = 0.0, sun=None, light: float = 1.0, slide: float = 0.0, gas: float = 1.0) -> None:
-        """``sun``: where it is now, if it moves. ``light``: how far the world has come out of the dark (0 to 1). ``slide``: how far
-        it is off its place, to the right, in half pictures' heights."""
-        if gas > 0:
-            r.draw(self.card, self.gas, _cards(under(0, 0, 1800.0)[None], np.array([HALF * 1860.0 * 2]))[0] @ m3.scale(3.2, 1.6, 1.0), (gas * light, gas * light, gas * light, 1.0))
-        if light <= 0:
+    def where(self, aspect: float, time: float, slope: float, slide: float = 0.0) -> tuple:
+        """(places, radii in metres). ``slide``: how far the worlds have gone by to the left, in half pictures' heights."""
+        wide = aspect + 0.35
+        near = PACE * (a.EYE + NEAR) / (a.EYE + self.deep)
+        x = (self.x * wide - slide * near - self.drift * time * near + wide) % (2 * wide) - wide
+        y = slope * x * 0.55 + self.y * (0.20 + 0.42 * NEAR / self.deep) - 0.05
+        k = HALF * (a.EYE + self.deep)
+        return a.DOWN[None] * self.deep[:, None] + RIGHT[None] * (x * k)[:, None] + a.UP[None] * (y * k)[:, None], self.size * k
+
+    def draw(self, r, aspect: float, time: float, slope: float, slide: float = 0.0, light: float = 1.0, share: float = 1.0) -> None:
+        """``share``: how many of them there are to be (the player's Particles setting)."""
+        n = round(BELT * min(1.0, share))
+        if light <= 0.0 or n <= 0:
             return
-        self.skin.uv_shift = (self.look.world.turn - time * self.look.world.spin, 0.0)
-        there = m3.translate(slide * HALF * REACH, 0.0, 0.0)
-        full, solid = (light, light, light, min(1.0, light * 4.0)), (light, light, light, light)
-        r.draw(self.ball, self.skin, there, full)
-        if self.ring is not None:
-            r.draw(self.ring, self.band, there, solid)
-        sheet, turn = self._air(np.asarray(cam.position, np.float64), self.sun if sun is None else sun)
-        r.draw(sheet, self.sheen, there @ turn, full)
+        p, size = self.where(aspect, time, slope, slide)
+        m = fx3d.tumble(p, self.turn + self.speed * time)
+        m[:, :3, :3] *= size[:, None, None]
+        tint = np.ones((BELT, 4), F32)
+        tint[:, :3], tint[:, 3] = self.tone[:, None], self.solid * light
+        for i, shape in enumerate(self.shapes):
+            some = np.nonzero(self.which[:n] == i)[0]
+            if len(some):
+                r.draw_instanced(shape, self.stuff, m[some].astype(F32), tint[some])
 
     def release(self) -> None:
         for thing in self.made:
             thing.release()
-        if self.sheet is not None:
-            self.sheet[1].release()
+
+
+# ---------------------------------------------------------------------------- the worlds
+class Sky:
+    """One place's world, gas and far sun, hung where its look says."""
+
+    def __init__(self, look):
+        self.look, self.place = look, wd.place(look.world)
+        w = look.world
+        what = dict(self.place.planet)
+        ring = what.pop("ring_look", None)
+        middle, radius = measures(w)
+        self.planet = cosmos.Planet(at=tuple(middle), radius=radius, axes=axis_of(w), ring=None if w.ring is None else (*w.ring, *ring), **what)
+        self.middle = middle
+        self.gas: cosmos.Gas | None = None
+
+    def star(self, slid: float = 0.0, light: float = 1.0) -> cosmos.Star | None:
+        """The far sun, when the sky has gone by ``slid`` half pictures' heights to the left."""
+        if self.place.star is None or light <= 0.0:
+            return None
+        (x, y), colour, size = self.place.star
+        return cosmos.Star(tuple(a.DOWN + RIGHT * (x - slid) * HALF + a.UP * y * HALF), tuple(v * light for v in colour), size)
+
+
+class Heavens:
+    """Every place's sky, and what paints them. Making it uses no OpenGL; ``make`` does, a little at a time."""
+
+    def __init__(self, ctx):
+        self.ctx = ctx
+        self.volume = cosmos.NoiseVolume(ctx)
+        self.cosmos = cosmos.Cosmos(ctx, self.volume)
+        self.blaze = Blaze(ctx, self.volume)         # (all fire is made of the same noise)
+        self.skies: dict = {}
+        self.made = [self.volume, self.blaze]
+
+    def sky(self, key: str) -> Sky:
+        if key not in self.skies:
+            self.skies[key] = Sky(a.LOOKS[key])
+        return self.skies[key]
+
+    def ready(self, key: str) -> bool:
+        sky = self.skies.get(key)
+        return sky is not None and sky.gas is not None and sky.gas.ready and sky.planet.kind in self.cosmos.kinds
+
+    def make(self, key: str, high: int, rows: int | None = None) -> bool:
+        """The next piece of a place's sky for a picture ``high`` pixels high; True once all of it is there. ``rows``: of gas in one go (all of
+        it, and everything else as well, unless given)."""
+        sky = self.sky(key)
+        while not self.ready(key):
+            if sky.planet.kind not in self.cosmos.kinds:
+                self.cosmos.program(sky.planet.kind)
+            elif sky.gas is None:
+                share, least, most = GAS
+                sky.gas = cosmos.Gas(self.ctx, self.volume, sky.place.gas, height=round(clamp(high * share, least, most)))
+                self.cosmos.gas_program                          # noqa: B018 - it takes a moment the first time
+            else:
+                sky.gas.bake(self.cosmos.gas_program, rows)
+            if rows is not None:
+                break
+        return self.ready(key)
+
+    def show(self, r, key: str, cam, aspect: float, time: float = 0.0, light: float = 1.0, slide: float = 0.0, gone: float = 0.0, speed: float = 0.0, gas: float = 1.0) -> Glare | None:
+        """Hang it all behind what ``r`` draws, and light the edges of that with the far sun. ``light``: how far everything has come out of
+        the dark (0 to 1). ``slide``: how far the world is off its place, to the right, and ``gone`` how far the stars have gone by to the
+        left, in half pictures' heights; ``speed``: how fast they do, in the same measure a second. ``gas``: how much of it, and of the far
+        sun, there is. Returns that sun's light in the lens."""
+        sky = self.sky(key)
+        w = sky.look.world
+        sky.planet.at = tuple(sky.middle + RIGHT * slide * HALF * REACH)
+        star = sky.star(gone, gas)
+        self.cosmos.show(sky.planet, gas=sky.gas, star=star, axes=np.stack([RIGHT, a.UP, a.DOWN], axis=1), half_height=HALF, spin=w.turn + time * w.spin, time=time, light=light,
+                         stars=(1.0, 1.0), slid=gone, drawn=speed / 30.0, gas_light=gas)          # (a star is drawn out as far as it goes in two frames)
+        r.backdrop = self.cosmos
+        if star is None or light <= 0.0:
+            return None
+        r.back_light = star.way, tuple(v * RIM * light for v in star.light)
+        at = seen_at(cam, aspect, star.way)
+        return None if at is None else Glare(at, tuple(v * light for v in star.light), shafts=0.024)          # (its haze lies over the rocks as well: no more of it than they stand out from)
+
+    def release(self) -> None:
+        for sky in self.skies.values():
+            if sky.gas is not None:
+                sky.gas.release()
+        self.skies = {}
+        self.blaze.release()
+        self.cosmos.release()
+        self.volume.release()
 
 
 def _card() -> mesh.MeshData:
@@ -308,13 +282,3 @@ def _cards(points, size) -> np.ndarray:
     m[:, :3, 0], m[:, :3, 1], m[:, :3, 2] = RIGHT * size[:, None], a.UP * size[:, None], -a.DOWN * size[:, None]
     m[:, :3, 3], m[:, 3, 3] = points, 1.0
     return m
-
-
-def paint(look, w: int = 3072, hands: int | None = None, stop=None) -> tuple:
-    """The pictures of one place's sky: nothing here needs OpenGL, so it can be done ahead of time on another thread. ``hands``:
-    how many threads may paint at once (as many as the processor has to spare unless given). ``stop()`` says whether nobody
-    wants it any more, which ends it with ``worlds3d.Stopped``."""
-    world = look.world
-    surface, glow = wd.paint(world.kind, w, w // 2, hands, stop)
-    cross = wd.ring_picture(world.ring[0], look.seed) if world.ring else None
-    return pt.rgba(surface), None if glow is None else pt.rgba(glow), cross, light_only(wd.nebula(960, 480, look.clouds[:3], look.seed))

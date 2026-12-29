@@ -1047,7 +1047,7 @@ def test_pictures_are_taken_of_the_things_themselves_one_in_a_frame(engine, monk
 def test_every_lamp_of_the_edge_is_lit(engine, monkeypatch):
     """No letters stand in their way any more."""
     lit = []
-    monkeypatch.setattr(sky3d.Space, "draw", lambda self, r, look, things, lamps, *a: lit.append((len(self.edge), np.asarray(lamps))))
+    monkeypatch.setattr(sky3d.Edge, "draw", lambda self, r, look, things, lamps: lit.append((len(self.edge), np.asarray(lamps))))
     _open(engine, draw=True)
     assert lit and all(len(k) == n and (k >= 1.0).all() for n, k in lit)
 

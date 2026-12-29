@@ -143,11 +143,12 @@ class Stager:
         x, y, g.sang, speed = ship
         g.sx, g.sy, g.svx, g.svy = x, y, math.cos(g.sang) * speed, math.sin(g.sang) * speed
         view.here = view.where()
-        view.kit.want(view.here, None)
-        while not view.loaded or view.dawn < 1.0 or not (view.kit.warm(("rocks", view.here)) and view.kit.warm(("sky", view.here))):
+        view.kit.want(view.here)
+        view.loaded = False
+        while not view.loaded:
             view.loaded = view.kit.get_ready(view.here, g.zen, 0.01)
-            view.dawn = 1.0
-            time.sleep(0.005)
+            time.sleep(0.001)
+        view.gaze.opening = 0.0
         view.fx.look, view.hud.shown, view.hud.news = view.look, float(score), None
         while view.dress():                                 # (the interface's small pictures are taken one in a frame)
             pass

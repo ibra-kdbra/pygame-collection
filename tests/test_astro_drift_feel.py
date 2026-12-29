@@ -393,7 +393,7 @@ def test_the_same_hand_gets_the_same_game_whatever_is_heard(app, monkeypatch, mo
 
 # ---------------------------------------------------------------- the weight of the ships
 def _tug(**kw):
-    return SimpleNamespace(**{"sang": 0.0, "thrusting": False, "braking": False, "alive": True, "sx": 640.0, "sy": 360.0, "svx": 0.0, "svy": 0.0, **kw})
+    return SimpleNamespace(**{"sang": 0.0, "thrusting": False, "braking": False, "alive": True, "started": True, "sx": 640.0, "sy": 360.0, "svx": 0.0, "svy": 0.0, **kw})
 
 
 @pytest.mark.parametrize("fps", [30, 60, 144])
@@ -526,11 +526,35 @@ def test_the_camera_leans_after_the_ship_and_keeps_the_whole_field_in_the_pictur
         assert math.copysign(1, lean[0]) == math.copysign(1, vx) and 0.1 < math.hypot(*lean) < 0.6
         assert max(math.dist(a, b) for a, b in zip(steps, steps[1:], strict=False)) < 0.02, "it is never in a hurry"
         for aspect in (4 / 3, 16 / 9, 32 / 9):
-            cam = art3d.camera(aspect, lean)
+            swing, nearer = gaze.pose()
+            assert nearer == 0.0 and 0.0 < math.hypot(*swing) < math.radians(4)
+            cam = art3d.camera(aspect, lean, swing=swing)
             for u, v in ((0, 0), (WIDTH, 0), (0, HEIGHT), (WIDTH, HEIGHT)):
                 at = art3d.on_screen(cam, aspect, u, v)
                 assert 0.0 < at[0] < 1.0 and 0.0 < at[1] < 1.0
                 assert art3d.aim(cam, aspect, *at) == pytest.approx((u, v), abs=1e-6), "you still hit what you point at"
+
+
+def test_a_game_opens_low_over_the_field_and_is_in_its_place_before_it_matters():
+    """The camera comes up from beside your ship. If you begin at once it hurries, and it never lets go of what it looks at."""
+    took = []
+    for started in (False, True):
+        gaze, g = motion3d.Gaze(), _tug(sx=640.0, sy=360.0, svx=0.0, svy=0.0, started=started)
+        gaze.open()
+        steps = 0
+        while gaze.opening > 0.0:
+            swing, nearer = gaze.pose()
+            cam = art3d.camera(16 / 9, back=nearer, swing=swing)
+            assert art3d.on_screen(cam, 16 / 9, 640.0, 360.0) == pytest.approx((0.5, 0.5), abs=0.12)
+            assert cam.position[1] > 8.0
+            gaze.update(g, 1 / 60)
+            steps += 1
+        took.append(steps / 60)
+        assert gaze.pose()[1] == 0.0
+    assert took[0] == pytest.approx(motion3d.OPENING, abs=0.05) and took[1] < 0.4
+    gaze.open()
+    gaze.update(g, 1 / 60, True)
+    assert gaze.opening == 0.0 and gaze.pose() == ((0.0, 0.0), 0.0), "with reduced motion it is there from the start"
 
 
 def test_with_reduced_motion_nothing_leans_swings_or_spins():

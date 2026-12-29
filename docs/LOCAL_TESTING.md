@@ -774,6 +774,16 @@ the monitor's refresh rate. Report any game that does not.
   - **Saucers:** leave the last small rock of a wave alone and wait for saucers. Is that worth it to you? It should not be.
   - **The daily challenge:** if somebody else can play the same day, compare the first three waves. They should be the same.
 
+- **D61** Astro Drift's deeper picture. Run `python tools/astro_drift_shots.py` and attach the sheet (`drift.png`) and the frame rates it prints. Then play three runs of Classic, if you can as far as wave 10, and one of Zen, and say:
+  - **Frame rate:** does it stay at 60 at your window's size, on every graphics setting? Watch the moment when many rocks break at once, and the flight to the next place. If not, say which setting does.
+  - **Loading:** how long until you can play, the first time and the second? Is the world there at once?
+  - **Depth:** does it look like space with something at every distance? Does the camera's swing after your ship feel good, or does it make you uneasy?
+  - **The start:** the camera comes up from beside your ship. Is it out of the way before it matters?
+  - **Aiming with the mouse:** the field leans further back than before. Do you still hit what you point at, at the far edge too?
+  - **What can hit you:** did you ever lose a ship to something you did not see, in a fire, before the far sun, or among the rocks of the belt? Did you ever take a rock of the belt for a real one?
+  - **Fire, waves and trail:** too much, too little, or right? And with Reduced motion on: nothing should bend, swing or leave a trail.
+  - **The worlds at 4K,** if you have such a screen: are they sharp, and does anything flicker or crawl?
+
 ### 4.6 Automated tests (U)
 
 - **U1** `python -m pytest -q -p no:cacheprovider` passes. On a real GPU the engine tests run against the real driver rather than the software renderer, so failures here are especially useful.

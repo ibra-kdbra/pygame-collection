@@ -26,7 +26,11 @@ STREAK = 0.16                                        # seconds the tug takes to 
 CHARGE = 0.45                                        # seconds before a shot in which a saucer's lamps gather
 HOT = 1.1                                            # seconds the heart of a new piece takes to cool down to half
 TUMBLE = 1.9                                         # radians the blow turns a small piece, all in all; large ones less
-LEAN = (0.30, 0.16)                                  # metres the camera leans after the ship, across and down
+LEAN = (0.30, 0.16)                                  # metres the camera leans after the ship, across and down,
+SWING = (math.radians(2.6), math.radians(1.5))       # and how far round the field it goes with that: the field hardly moves, and what is far below goes by
+OPENING = 1.7                                        # seconds it takes to come up to its place when a game begins, from low over the field and close to your ship,
+HURRY = 5.0                                          # and how much faster it is once you have moved
+LOW = (0.30, math.radians(27.0), -0.42)              # where it is at first: how far round, how much lower, how much nearer
 
 
 def wrapped(angle: float) -> float:
@@ -215,11 +219,24 @@ class Gaze:
 
     def __init__(self):
         self.at = np.zeros(2)
+        self.opening = 0.0                           # how much of its way up to its place is left, 1 to 0
+
+    def open(self) -> None:
+        """A game begins: the camera starts low over the field, close to your ship."""
+        self.opening = 1.0
 
     def update(self, game, dt: float, calm: bool = False) -> tuple:
+        """Metres it leans, across and down."""
         want = np.zeros(2)
         if not calm and game.alive:
             x, z = place(game.sx, game.sy)
             want = np.array((x / 16.0 * LEAN[0], z / 9.0 * LEAN[1])) + np.array((game.svx, game.svy)) / METRE * 0.006
         self.at = want if calm else self.at + (want - self.at) * (1.0 - math.exp(-1.3 * dt))
+        self.opening = 0.0 if calm else max(0.0, self.opening - dt / OPENING * (HURRY if game.started else 1.0))
         return float(self.at[0]), float(self.at[1])
+
+    def pose(self) -> tuple:
+        """((how far round the field, how much further over), how much further away) it is just now."""
+        k = self.opening
+        k = k * k * (3 - 2 * k)
+        return (self.at[0] / LEAN[0] * SWING[0] + k * LOW[0], self.at[1] / LEAN[1] * SWING[1] + k * LOW[1]), k * LOW[2]

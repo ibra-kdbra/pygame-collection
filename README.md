@@ -105,7 +105,8 @@ it is was measured with made-up players. Try it with `arcadium --game depths`. H
 [docs/remakes/ember-depths.md](docs/remakes/ember-depths.md).
 
 **Astro Drift** is the twelfth: real rocks with crystals inside, broken open in one hard sun, far
-above worlds with rings, ice, fire and storms. The next rocks rise out of the dark, and after every
+above worlds with rings, ice, fire and storms, which the graphics card works out for every pixel.
+Fire has a body, and a blow bends the picture. The next rocks rise out of the dark, and after every
 third wave you fly on to another world. Your old radio picks up what goes on down there, and you
 can see it too: an ore train, ice that cracks, rays that sing. Nothing lies over the field, a dial
 shows how risky a jump is, and when a run is over you see the way you flew. How hard it is was

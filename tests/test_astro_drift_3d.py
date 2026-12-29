@@ -12,10 +12,11 @@ import pygame
 import pytest
 
 from arcadium.config import HEIGHT, WIDTH
+from arcadium.engine import cosmos
 from arcadium.engine.canvas import Canvas
 from arcadium.games.astro_drift import art3d, cast3d, effects3d, hud3d, rocks3d, sky3d, view3d
+from arcadium.games.astro_drift import field3d as fd
 from arcadium.games.astro_drift import game as ad
-from arcadium.games.astro_drift import worlds3d as wd
 from arcadium.games.astro_drift.shapes import wrapped_delta
 from arcadium.games.base import by_id
 
@@ -101,6 +102,21 @@ def test_no_rock_starts_on_a_ship_or_in_another_rock(app):
             assert not any(ad._near(r.x, r.y, o.x, o.y, r.r + o.r) for o in g.rocks[:i])
 
 
+def test_rocks_that_find_no_room_at_the_edge_start_in_the_field(app, monkeypatch):
+    """With a ship in a corner the edge can be full. Such a rock used to start inside another one, once in 25,000 waves or so."""
+    app.launch(INFO, "Classic")
+    g = app.current_game
+    monkeypatch.setattr(g, "_edge_point", lambda dice: (640.0, 40.0))                          # (there is only one place at this edge)
+    for ship, n in (((84.0, 9.0), 16), ((640.0, 60.0), 9), ((1250.0, 606.0), 20)):
+        g.sx, g.sy, g.rocks = *ship, []
+        g._plan_wave(n)
+        g._spawn_wave(n)
+        assert len(g.rocks) > 9
+        for i, r in enumerate(g.rocks):
+            assert not g.too_near(r.x, r.y) and 0 <= r.x < WIDTH and 0 <= r.y < HEIGHT
+            assert not any(ad._near(r.x, r.y, o.x, o.y, r.r + o.r) for o in g.rocks[:i])
+
+
 def test_a_place_too_close_to_the_ship_changes_nothing_that_comes_after(app):
     """Where a rock starts is settled with its wave; only if a ship is in the way is there another place for it."""
     waves = []
@@ -160,14 +176,13 @@ def test_the_key_that_starts_a_run_does_nothing_else(app):
 # ---------------------------------------------------------------- the engine window (GPU)
 @pytest.fixture(scope="module")
 def engine():
-    """The real thing with small paintings of the worlds: what is tested here is what happens in front of them."""
+    """The real thing with little gas behind the worlds: what is tested here is what happens in front of them."""
     from arcadium.app import App
     from arcadium.core.storage import Storage
 
     mp = pytest.MonkeyPatch()
-    mp.setattr(view3d, "WIDE", 256)
-    nebula = wd.nebula
-    mp.setattr(wd, "nebula", lambda _w, _h, *a, **k: nebula(120, 60, *a, **k))
+    gas = cosmos.Gas
+    mp.setattr(cosmos, "Gas", lambda ctx, volume, look, height=0, **k: gas(ctx, volume, look, height=48, **{**k, "steps": 8}))
     env = art3d.environment
     mp.setattr(art3d, "environment", lambda ctx, look, day=None, samples=16: env(ctx, look, day, samples))
     try:
@@ -543,56 +558,51 @@ def test_three_waves_in_each_place_and_the_way_there_fits_in_the_pause(engine):
     assert [kw["wave"] for kind, kw in told if kind == "place"] == [4, 7, 10, 13]
 
 
-def test_a_trip_slides_one_world_out_and_the_next_one_in(engine):
+class Nothing:
+    """Takes the renderer's place: everything is thrown away."""
+
+    def __getattr__(self, _name):
+        return lambda *_a, **_k: None
+
+
+def _watch(monkeypatch) -> list:
+    """What the sky is told to show: (place, light, how far the world is off its place, how far the stars have gone by, how fast)."""
+    shown = []
+    monkeypatch.setattr(sky3d.Heavens, "show", lambda _s, _r, key, _cam, _aspect, _time, light, slide, gone, speed, _gas: shown.append((key, light, slide, gone, speed)))
+    monkeypatch.setattr(sky3d.Belt, "draw", lambda *_a: None)
+    return shown
+
+
+def test_a_trip_slides_one_world_out_and_the_next_one_in(engine, monkeypatch):
     """Nothing jumps on the way, and no world is in the picture when one takes the other's place."""
     g = _open(engine, wave=3)
-    v = g.view
-    cast, space, *_rest = v.kit.stock
-    drawn = []
-    r = SimpleNamespace(draw=lambda *_a: None, draw_instanced=lambda *_a: None)
-    say = sky3d.Sky.draw
-
-    def note(sky, r, cam, time, sun, light, slide, gas):
-        drawn.append((sky.look.name, slide, light))
-
-    sky3d.Sky.draw = note
-    try:
-        _clear(g)
-        while g.wave == 3:
-            g.invuln = 9.0
-            engine.step(1)
-            v._sky(r, *v.light(), 0.0, space, cast)
-    finally:
-        sky3d.Sky.draw = say
-    slides = [s for _n, s, _l in drawn]
-    change = next(i for i, d in enumerate(drawn) if d[0] == "The Thaw")
-    assert drawn[0][0] == "The Rings" and drawn[-1][0] == "The Thaw" and slides[0] == pytest.approx(0, abs=0.01) and slides[-1] == 0.0
+    v, shown = g.view, _watch(monkeypatch)
+    _clear(g)
+    while g.wave == 3:
+        g.invuln = 9.0
+        engine.step(1)
+        v._sky(Nothing(), *v.light(), 0.0, v.kit.stock[4])
+    slides = [d[2] for d in shown]
+    change = next(i for i, d in enumerate(shown) if d[0] == "thaw")
+    assert shown[0][0] == "rings" and shown[-1][0] == "thaw" and slides[0] == pytest.approx(0, abs=0.01) and slides[-1] == 0.0
     assert all(b <= a + 1e-9 for part in (slides[:change], slides[change:]) for a, b in zip(part, part[1:], strict=False))        # always to the left
     for look, slide in ((art3d.LOOKS["rings"], slides[change - 1]), (art3d.LOOKS["thaw"], slides[change])):
-        assert abs(look.world.at[0] + slide) > v.aspect + look.world.size * (look.world.ring[2] if look.world.ring else 1.1) - 0.05
-    assert min(d[2] for d in drawn) == 1.0
+        assert abs(look.world.at[0] + slide) > v.aspect + look.world.size * (look.world.ring[1] if look.world.ring else 1.1) - 0.05
+    assert min(d[1] for d in shown) == 1.0 and max(d[4] for d in shown) > 0.5
 
 
-def test_with_less_motion_one_place_fades_into_the_other(engine):
+def test_with_less_motion_one_place_fades_into_the_other(engine, monkeypatch):
     g = _open(engine, wave=3, calm=True)
-    v = g.view
-    cast, space, *_rest = v.kit.stock
-    slid, light = [], []
-    r = SimpleNamespace(draw=lambda *_a: None, draw_instanced=lambda *_a: None)
-    say, stars = sky3d.Sky.draw, sky3d.Space.draw
-    sky3d.Sky.draw = lambda _s, _r, _c, _t, _sun, shine, slide, _gas: (slid.append(slide), light.append(shine))
-    sky3d.Space.draw = lambda _s, _r, _l, _n, _lane, gone, speed, _k: slid.append(abs(gone) + speed)
-    try:
-        _clear(g)
-        g.shake.add(1.0)
-        while g.wave == 3:
-            g.invuln = 9.0
-            engine.step(1)
-            v._sky(r, *v.light(), 0.0, space, cast)
-            assert v.cam.position == art3d.camera(v.aspect).position             # nor does the camera shake
-    finally:
-        sky3d.Sky.draw, sky3d.Space.draw = say, stars
-    assert not any(slid) and min(light) < 0.05 and light[0] > 0.95 and light[-1] == 1.0
+    v, shown = g.view, _watch(monkeypatch)
+    _clear(g)
+    g.shake.add(1.0)
+    while g.wave == 3:
+        g.invuln = 9.0
+        engine.step(1)
+        v._sky(Nothing(), *v.light(), 0.0, v.kit.stock[4])
+        assert v.cam.position == art3d.camera(v.aspect).position             # nor does the camera shake
+    light = [d[1] for d in shown]
+    assert not any(any(d[2:]) for d in shown) and min(light) < 0.05 and light[0] > 0.95 and light[-1] == 1.0
     assert max(abs(a - b) for a, b in zip(light, light[1:], strict=False)) < 0.08
 
 
@@ -612,29 +622,21 @@ def test_zens_sun_never_stands_still_and_never_jumps(engine):
 
 # ---------------------------------------------------------------- never a wait
 def test_a_world_that_is_late_never_holds_the_game_up(engine, monkeypatch):
-    """The game goes on to the next place under the stars alone, and the world comes out of the dark when it is there."""
+    """The next wave comes in the old place, and the way to the new one begins when it is there."""
     g = _open(engine, wave=6)
     v, late = g.view, [True]
-    warm = v.kit.warm
-    monkeypatch.setattr(v.kit, "warm", lambda name, *a: False if late[0] and name[0] == "sky" else warm(name, *a))
+    make = v.kit.sky
+    monkeypatch.setattr(v.kit, "sky", lambda *a: False if late[0] else make(*a))
     _clear(g)
-    _until(engine, lambda: g.wave == 7, 200)
-    assert v.here == "forge" and v.dawn == 0.0 and v.trip is None and not v.depth or all(d < 1 for d in v.depth.values())
-    drawn = []
-    monkeypatch.setattr(sky3d.Sky, "draw", lambda *_a: drawn.append(1))
-    r = SimpleNamespace(draw=lambda *_a: None, draw_instanced=lambda *_a: None)
-    cast, space, *_rest = v.kit.stock
-    v._sky(r, *v.light(), 0.0, space, cast)
-    assert not drawn
+    _until(engine, lambda: g.wave == 7, 260)
+    assert v.here == "thaw" and v.trip is None and all(d < 1 for d in v.depth.values())
     late[0] = False
-    dawn = []
-    for _ in range(130):
+    engine.step(1)
+    assert v.trip[:2] == ["thaw", "forge"]
+    for _ in range(round(view3d.TRIP * 60) + 3):
         g.invuln = 9.0
         engine.step(1)
-        dawn.append(v.dawn)
-    assert dawn[-1] == 1.0 and max(b - a for a, b in zip([0.0, *dawn], dawn, strict=False)) < 0.02
-    v._sky(r, *v.light(), 0.0, space, cast)
-    assert drawn
+    assert v.here == "forge" and v.trip is None
 
 
 def test_nothing_moves_while_the_rocks_are_still_being_cut(engine, monkeypatch):
@@ -655,45 +657,30 @@ def test_nothing_moves_while_the_rocks_are_still_being_cut(engine, monkeypatch):
     assert g.view.loaded and at != [(r.x, r.y) for r in g.rocks]
 
 
-def test_the_rocks_never_wait_for_a_world_and_a_closed_window_for_neither(engine, monkeypatch):
-    """With threads, as in a real window: the game can begin while a world is still being painted, and leaving stops the painter."""
-    began, let_go = [], []
-
-    def paint(look, _wide, _hands, stop):
-        began.append(look.name)
-        while not stop():
-            time.sleep(0.002)
-        let_go.append(look.name)
-        raise wd.Stopped
-
-    monkeypatch.setattr(sky3d, "paint", paint)
-    kit = view3d.Kit(SimpleNamespace(ctx=engine.engine.gfx.ctx, headless=False))
+def test_a_place_is_made_a_little_in_each_frame(engine):
+    """With threads, as in a real window: neither the first place nor, during a game, the next one is made all in one frame."""
+    host = SimpleNamespace(ctx=engine.engine.gfx.ctx, headless=False, window_size=(640, 360), quality=SimpleNamespace(lines=1080))
+    kit = view3d.Kit(host)
     kit.want("rings")
     end, frames = time.perf_counter() + 60, 0
     while not kit.get_ready("rings", False, 0.004):
         time.sleep(0.004)
         frames += 1
         assert time.perf_counter() < end
-    assert began == ["The Rings"] and not let_go and frames > 3
-    assert not kit.warm(("sky", "rings")) and set(kit._envs) == set(art3d.PLACES)
-    kit.want("thaw")                                             # (another world waits its turn, its rocks do not)
+    assert frames > 2 * len(art3d.PLACES) and set(kit._envs) == set(art3d.PLACES) and kit.heavens.ready("rings") and kit.heavens.blaze.uploaded
+    assert {sky3d.Sky(art3d.LOOKS[k]).planet.kind for k in art3d.PLACES} <= kit.heavens.cosmos.kinds       # (nothing has to be compiled on the way)
+    kit.want("thaw")
     while not kit.warm(("rocks", "thaw")):
         time.sleep(0.002)
         assert time.perf_counter() < end
+    steps = 1
+    while not kit.sky("thaw"):
+        steps += 1
+        assert steps < 200
+    assert steps > 1 and kit.heavens.ready("thaw")
     t = time.perf_counter()
     kit.release()
-    assert time.perf_counter() - t < 2.0 and let_go == ["The Rings"] == began
-    with pytest.raises(wd.Stopped):                              # nor does the next one begin if its turn comes in that very moment
-        kit._paint("thaw", 1)
-    assert began == ["The Rings"]
-    assert engine.engine.gfx.ctx.error == "GL_NO_ERROR"
-
-
-def test_a_painting_is_the_same_on_one_thread_or_many_and_can_be_stopped():
-    one, many = (wd.paint("ringed", 192, 96, hands)[0] for hands in (1, 3))
-    assert np.array_equal(one, many)
-    with pytest.raises(wd.Stopped):
-        wd.paint("living", 192, 96, stop=lambda: True)
+    assert time.perf_counter() - t < 2.0 and engine.engine.gfx.ctx.error == "GL_NO_ERROR"
 
 
 # ---------------------------------------------------------------- what comes, and what goes
@@ -799,16 +786,88 @@ def test_a_burst_at_the_edge_is_seen_on_both_sides_and_lights_both():
     view = art3d.window(art3d.camera(16 / 9), 16 / 9)
     k = ad.Rock(4.0, 360.0, 0.0, 0.0, 0, random.Random(4))
     fx.split(k)
-    at = sorted(p.position[0] for p in fx.lamps(view))
+    at = sorted({round(p.position[0], 4) for p in fx.lamps(view)})
     assert len(at) == 2 and at[1] - at[0] == pytest.approx(WIDTH / 40, abs=0.01)
     k.x = 640.0
     fx.clear()
     fx.split(k)
-    assert len(fx.lamps(view)) == 1
+    assert len({p.position[0] for p in fx.lamps(view)}) == 1
     p = fx.crust
     i = p.alive
     which, where, _light = fx._seen(p.pos[i] - (15.9, 0, 0), p.scale[i], view)
     assert len(which) > len(i) and np.isfinite(where).all()                      # chips that cross the edge go on past it, and come in
+
+
+class _Fires:
+    """Takes the place of what paints fire, and keeps count."""
+
+    def __init__(self):
+        self.balls, self.trails = [], []
+
+    def ball(self, at, radius, age, *_a):
+        self.balls.append((np.asarray(at), radius, age))
+
+    def trail(self, points, *_a):
+        self.trails.append(np.asarray(points))
+
+
+def test_fire_never_hides_what_can_hit_you():
+    """The pieces of a rock fly out of the ball of fire it went off in: all of that is behind them, whichever way the camera swings."""
+    for swing in ((0.0, 0.0), (0.06, -0.06)):
+        cam = art3d.camera(16 / 9, swing=swing)
+        eye, view, (right, up) = np.asarray(cam.position), art3d.window(cam, 16 / 9), cam.view()[:2, :3]
+        fx, fires = effects3d.Effects(art3d.LOOKS["thaw"], 3), _Fires()
+        for size in range(3):
+            fx.split(ad.Rock(300.0 + 300 * size, 200.0 + 150 * size, 0.0, 0.0, size, random.Random(4)))
+        fx.lost(900.0, 200.0, 0.0, 0.0)
+        fx._burning(fires, view, cam)
+        assert len(fires.balls) == len(fx.fires) >= 4 and max(r for _a, r, _t in fires.balls) > 1.3
+        for at, radius, _age in fires.balls:
+            card = at + (eye - at) / math.dist(eye, at) * radius                      # (it is painted on a card that faces you)
+            for turn in np.linspace(0, math.tau, 16, endpoint=False):
+                assert (card + (right * math.cos(turn) + up * math.sin(turn)) * radius)[1] < -0.5
+            on = eye + (at - eye) * (eye[1] / (eye[1] - at[1]))                       # and it is seen where it went off
+            assert min(math.dist(fd.back(on[0], on[2]), (k[0], k[1])) for k in fx.fires) < 0.5
+
+
+def test_the_light_behind_the_engine_is_never_drawn_across_the_whole_sky():
+    fx, cam = effects3d.Effects(art3d.LOOKS["rings"], 3), art3d.camera(16 / 9)
+    for i in range(40):                                                               # it flies out at the right, and is back at the left
+        fx.follow((1100.0 + 8 * i) % WIDTH, 360.0, 0.0, 1.0)
+        fx.update(1 / 120)
+    fires = _Fires()
+    fx._burning(fires, art3d.window(cam, 16 / 9), cam)
+    assert len(fires.trails) == 2 and all(np.abs(np.diff(t[:, 0])).max() < 0.5 for t in fires.trails)
+    fx.update(1.0)
+    assert not fx.track
+
+
+def test_a_blow_bends_the_picture_where_it_was_and_only_for_a_moment():
+    fx, cam = effects3d.Effects(art3d.LOOKS["rings"], 3), art3d.camera(16 / 9)
+    assert not fx.lens(cam, 16 / 9) and fx.hurt() == 0.0
+    fx.lost(900.0, 200.0, 0.0, 0.0)
+    first = fx.lens(cam, 16 / 9)[0]
+    u, v = art3d.on_screen(cam, 16 / 9, 900.0, 200.0)
+    assert first.at == pytest.approx((u, 1.0 - v)) and fx.hurt() == 1.0
+    fx.update(0.2)
+    later = fx.lens(cam, 16 / 9)[0]
+    assert later.radius > first.radius and abs(later.force) < abs(first.force)
+    for _ in range(20):
+        fx.update(0.05)
+    assert not fx.lens(cam, 16 / 9) and fx.hurt() == 0.0
+
+
+@pytest.mark.parametrize("calm", [False, True])
+def test_with_less_motion_a_hit_neither_bends_the_picture_nor_parts_its_colours(engine, calm):
+    g = _open(engine, wave=5, rocks=[(0, 200.0, 200.0)], draw=True, calm=calm)
+    g.sx, g.sy, g._controls = 900.0, 500.0, lambda: {**IDLE, "thrust": True}
+    engine.step(20)
+    g.view.event("lost", x=300.0, y=500.0)
+    engine.step(1)
+    post, fx = engine.engine.gfx.frame(4).post, g.view.fx
+    assert fx.fires, "it burns all the same"
+    assert bool(post["waves"]) is not calm and bool(fx.track) is not calm
+    assert (post["fringe"] == view3d.FRINGE) is calm and post["glare"] is not None
 
 
 def test_at_most_so_much_flies_about():
@@ -817,7 +876,7 @@ def test_at_most_so_much_flies_about():
     for _ in range(200):
         fx.split(ad.Rock(rng.uniform(0, WIDTH), rng.uniform(0, HEIGHT), 0.0, 0.0, rng.randrange(3), rng))
         fx.jump(500.0, 300.0)
-    assert len(fx.rings) <= effects3d.RINGS and len(fx.flashes) <= 24
+    assert len(fx.rings) <= effects3d.RINGS and len(fx.flashes) <= 24 and len(fx.fires) <= effects3d.FIRES and len(fx.waves) <= effects3d.WAVES
     assert len(fx.lamps(art3d.window(art3d.camera(32 / 9), 32 / 9))) <= 3 * effects3d.LAMPS < 50
 
 
