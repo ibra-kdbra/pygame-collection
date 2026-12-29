@@ -178,6 +178,7 @@ def loops() -> dict:
 
 # ---------------------------------------------------------------------------- notes
 MINOR = (1.0, 1.2, 1.33, 1.5, 1.8, 2.0, 2.4)          # E G A B D, and on: hearts that ring one after another climb it
+STEPS = (0.75, 0.9, *MINOR)                           # and Zen's multiplier, from two notes lower: every whole number from 2 to 10
 SIZE = (0.64, 1.0, 1.5)                               # rocks: large, middling, small
 
 

@@ -54,8 +54,8 @@ should look are in [docs/media/engine/](media/engine/):
 - Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- Only the eleven remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
-  Spectre Hunter, Word Rescue, Neon Arena and Ember Depths. The classic GPU 3D path and the classic CRT, shockwave and
+- Only the twelve remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
+  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths and Astro Drift. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -206,8 +206,8 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 ### 4.3 Games inside the engine window (C)
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
-  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths (the finished remakes);
-  - Astro Drift, Paddle Duel, Blockfall, Jungle Leap.
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths, Astro Drift (the finished remakes);
+  - Paddle Duel, Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
 - **C4** The pause menu, results screen, notifications and How to play appear over every game (spot-check while playing; S2 to S4 cover them in detail).
@@ -762,6 +762,17 @@ the monitor's refresh rate. Report any game that does not.
   - **Reduced motion:** with it on, nothing in the interface should fly, spin or spell itself out.
   - **The sound of a new best:** does it fit the music?
   - **Launcher:** find Astro Drift and look at its card and the backdrop.
+
+- **D60** Astro Drift, after its playtest. Play five runs of Classic and three of Zen, and say:
+  - **How far you get:** note the score, the wave and the length of each run, and what took your last ship. Did it feel fair?
+  - **The waves:** each place has three kinds now: rocks from everywhere, then a stream that all goes one way, then rubble. Did you notice without reading it? Did you fly differently in each? From wave 14 on there are two streams that go opposite ways.
+  - **Jumps:** when a jump goes well, you should come out where there is room. Were you ever hit right after one? Do you trust the dial more now?
+  - **Extra ships:** the first five come every 10,000 points, later ones every 20,000. Could you tell from the bar when the next one is due?
+  - **Zen:** the multiplier goes up to ×10 now, and a lost ship halves it. Did you reach it? After how long, and did you hold it?
+  - **Firing:** hold the button down. The rhythm should be steady, and the same on every computer.
+  - **A slow computer:** if you can, play at 4K with the graphics on High until it stutters. Shots should still hit what they touch, and the ship should turn as fast as before.
+  - **Saucers:** leave the last small rock of a wave alone and wait for saucers. Is that worth it to you? It should not be.
+  - **The daily challenge:** if somebody else can play the same day, compare the first three waves. They should be the same.
 
 ### 4.6 Automated tests (U)
 

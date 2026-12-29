@@ -93,7 +93,9 @@ def test_no_rock_starts_on_a_ship_or_in_another_rock(app):
         n = rng.randint(1, 20)
         g._plan_wave(n)
         g._spawn_wave(n)
-        assert len(g.rocks) == (4 if n == 1 else min(10, 3 + n) + (min(3, (n - 4) // 2) if n >= 6 else 0))
+        large, middle = min(10, 3 + n), min(3, (n - 4) // 2) if n >= 6 else 0
+        whole = sum(r.size == 0 for r in g.rocks)
+        assert whole + (len(g.rocks) - whole - middle) / 2 == large and (len(g.rocks) == large + middle or ad.character(n) == "rubble")
         for i, r in enumerate(g.rocks):
             assert math.hypot(*_way(g, r)) > ad.APART and 0 <= r.x < WIDTH and 0 <= r.y < HEIGHT
             assert not any(ad._near(r.x, r.y, o.x, o.y, r.r + o.r) for o in g.rocks[:i])

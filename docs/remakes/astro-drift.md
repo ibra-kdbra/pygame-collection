@@ -1,7 +1,7 @@
 # Astro Drift remake
 
-**Phases 1 (Direction), 2 (Rebuild) and 3 (Feel) are approved. Phase 4 (Interface) is ready for
-review.** This is the twelfth remake on the Arcadium engine.
+**Phases 1 (Direction), 2 (Rebuild), 3 (Feel) and 4 (Interface) are approved. Phase 5 (Playtest) is
+ready for review.** This is the twelfth remake on the Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -44,7 +44,7 @@ stay as they are. The remake gives it weight, light and somewhere to be.
 | One sun, hard light | Rocks, ships and worlds are lit by the same sun, so everything has a bright side and a dark one. That is what makes a rock round. |
 | The sky has no edge | What leaves on one side comes in on the other. You see it coming before it does, and lamps along the edge light up beside it. |
 | Every rock has a heart | Large rocks are nearly all crust, medium ones are broken open, small ones are crystal through and through. The smaller it is, the brighter. |
-| Same rules, same scores | Sizes, speeds, waves, points and trophies are unchanged. Only the picture moves to 3D. |
+| Same rules, same scores | Sizes, speeds, waves, points and trophies are unchanged. Only the picture moves to 3D. (Until the [playtest](#phase-5-playtest), which changed what its measurements called for, in both windows.) |
 
 ## What carries over unchanged
 
@@ -132,11 +132,10 @@ Put right in the engine window by [Rebuild](#phase-2-rebuild):
 - Hyperspace fails one time in eight at first and nearly one in three later on, and nothing on
   the screen tells you.
 
-Still open:
+Put right in both windows by [Playtest](#phase-5-playtest):
 
 - From wave 7 on there are always ten large rocks, and from wave 10 on always three medium ones
-  with them. After that only speeds and saucers change. The playtest phase will look at whether
-  that is enough.
+  with them. After that only speeds and saucers change. Now each place has three kinds of wave.
 
 ## Assets
 
@@ -324,7 +323,8 @@ New tests, in `tests/test_astro_drift_3d.py`:
   launcher cover. Rocks can still pass under the letters in the corners. (Phase 4 took the letters
   off the field.)
 - **Playtest:** how hard the waves are, whether waves differ enough from wave 10 on, and whether
-  the risk of a jump is fair now that it is shown.
+  the risk of a jump is fair now that it is shown. (All three are answered in
+  [phase 5](#phase-5-playtest).)
 
 ## Phase 3: Feel
 
@@ -593,3 +593,131 @@ still at their most telling moment.
 
 LOCAL_TESTING.md lists what to check. `python tools/astro_drift_shots.py --interface` stages the twelve
 moments above. The tests are in `tests/test_astro_drift_interface.py`.
+
+## Phase 5: Playtest
+
+![How long the run in the middle lasts in Classic, before and after, by who plays: beginners 2:55 to 2:50, average players 5:43 to 6:09, experts with keys 13:40 to 10:29, experts with the mouse 20:42 to 12:59, and the same who leave a rock and hunt saucers 29:38 to 16:30. Of 100 jumps, how many went well and still cost the ship a moment later, by how many rocks were on the field: before 3, 5, 8, 12 and 13, now 2, 1, 1, 1 and 3. Below, wave 5 where all rocks go the same way, wave 9 where most of them are broken already, and Zen with a multiplier of 7.5](media/astro-drift-playtest.jpg)
+
+### How it was measured
+
+`tools/astro_drift_playtest.py` lets made-up players fly in the game itself, without its picture
+and sound, on every core, in about five minutes. Both versions were measured with the same
+players. The full tables are in [astro-drift-playtest.md](astro-drift-playtest.md).
+
+The players look at the field a few times a second, think a little way ahead for the things they
+keep an eye on, and do what they decided a moment later. The ship fires where it points, so whoever
+dodges can't aim: they shoot what comes at them if there is time, else they get out of its way, and
+when there is no way out they may jump.
+
+| Player | From seeing to doing | Looks | Keeps an eye on | Thinks ahead | Aim is off by about |
+|---|---|---|---|---|---|
+| Expert | 0.19 s | 11 times a second | 12 things | 1.5 s | 2 degrees |
+| Average | 0.28 s | 6 times a second | 6 things | 1.0 s | 4 degrees |
+| Beginner | 0.38 s | 5 times a second | 4 things | 0.65 s | 7 degrees |
+
+How good a real player is on this scale is an assumption, so the tables also go through the whole
+range from beginner to expert, and beyond. What counts is one version against the other.
+
+### What it found, and what changed
+
+Everything here changed in both windows.
+
+1. **Good players hardly came to an end.** An extra ship every 10,000 points is less than a minute's
+   work for an expert. With the mouse, more than half of the runs were still going after 20 minutes,
+   and one in three of those who left the last rock alone and hunted saucers went on for more than 40.
+   - **Change:** the first five extra ships still come every 10,000 points, and later ones every
+     20,000. The bar beside your ships fills to the next one, however far that is.
+   - **Result:** the run in the middle ends after 13 minutes, and the longest of all we measured
+     after 26. Hunting saucers no longer pays: it takes longer and brings no more points.
+     Beginners notice nothing.
+2. **The dial did not tell the whole truth.** A jump went wrong as often as it said. But even one
+   that went well could put you in front of a rock: with more than 15 rocks about, one jump in eight
+   went well and still cost the ship.
+   - **Change:** a jump that goes well comes out where nothing will be for the next second. If
+     there is no such place, it takes the best there is. How often jumps go wrong is unchanged.
+   - **Result:** 2 in 100. An average player who jumps when there is no way out now gets
+     further than one who never does, 6:09 against 5:40. Before, it hardly made a difference.
+3. **All waves were alike:** more rocks each time, up to ten large ones, and always from everywhere.
+   - **Change:** each place has three kinds of wave now. The first is as it was. In the second, all
+     rocks go the same way, a little faster: a stream. In the third, most of the large ones are
+     broken already: rubble. From wave 14 on the stream becomes two, against each other. The words at
+     the start of a wave say what comes.
+   - **Result:** each wave of a place costs a little more than the one before: an average player
+     loses 1.3, 1.6 and 1.8 ships a minute, and then the next place begins gently again.
+4. **How good you were depended on your computer.** At 20 pictures a second, one shot in four flew
+   through a small rock without touching it, and the ship fired less often than at 144. An average player got
+   28,000 points on the slowest computer and 50,000 on the fastest, and a beginner 7,000 and 17,000.
+   - **Change:** long frames are worked out in parts of a fiftieth of a second, and the ship fires
+     just as often on every computer.
+   - **Result:** 44,000 and 55,000 for the average player, and about 14,000 on both for the beginner.
+5. **Zen's multiplier was at its highest almost at once.** It takes three minutes until the sun is up,
+   and everybody had ×5 after 22 to 36 seconds. An expert then flew 86 of 100 seconds with nothing
+   left to win.
+   - **Change:** it goes up to ×10, and each rock adds half as much as before. A lost ship still
+     halves it. The trophy asks for ×10 now, and whoever has it keeps it.
+   - **Result:** an expert has it after 94 seconds and an average player after two minutes. One
+     beginner in six gets there.
+
+### As it should be
+
+- **The first three waves.** Nearly nobody but beginners loses a ship there.
+- **What takes ships.** Mostly small rocks for beginners, and small saucers and failed jumps for
+  everybody else. In Classic, large rocks take 4 in 100 at most.
+- **How fast it gets harder.** Every place costs more ships a minute than the one before, for everybody.
+- **Trophies.** The first comes within seconds. The small saucer takes an average player one run, and
+  a wave from the sixth on without a lost ship takes two. Beginners grow into them.
+- **The daily challenge.** The days are about equally hard: they differ much less than two runs of the
+  same day.
+- **Mouse and keys.** The mouse turns the ship nearly twice as fast, and is worth a tenth more points to
+  an average player, and nearly a third more to the other two. We left it: a ship that turned faster with keys
+  would be hard to aim.
+- **New ships.** Of 621 new ships of beginners and average players, 13 were lost in the first tenth of
+  a second after their protection ended. We tried letting it go on while something is on top of the
+  ship. It saved about one new ship in a hundred, too few for another rule.
+
+### How far players get
+
+The run in the middle, before and after:
+
+| | Expert, mouse | Expert, keys | Average | Beginner |
+|---|---|---|---|---|
+| Classic, minutes | more than 20 → 12:59 | 13:40 → 10:29 | 5:43 → 6:09 | 2:55 → 2:50 |
+| Classic, score | 302,000 or more → 201,000 | 180,000 → 135,000 | 45,000 → 53,000 | 16,000 → 16,000 |
+| Classic, wave | 28 or more → 21 | 19 → 16 | 9 → 9 | 5 → 5 |
+| Zen, score | 125,000 → 223,000 | 110,000 → 189,000 | 82,000 → 128,000 | 60,000 → 52,000 |
+
+- **Best scores you have stay,** also those in Classic that would be hard to reach today.
+- **Beginners get a little less in Zen,** because the multiplier climbs more slowly. More rocks and
+  fewer lost ships count for more now.
+- **Long runs are still possible:** with the mouse, one or two of ten expert runs last more than 20
+  minutes.
+- **Not modelled:** getting tired, panic, and learning from one run to the next.
+
+### Found in review
+
+An independent review of the code found no fault in the rules. It found these, all fixed:
+
+- Zen could show ×10.0 a moment before the multiplier was there, and before the trophy came;
+- one of the new tests could not fail, so it proved nothing;
+- in the measurements, the time after a jump was longer than the report said, and waves without a lost
+  ship were counted slightly too high. Both versions were measured again.
+
+### Frame cost
+
+Nothing changed at 60 pictures a second: with 30 rocks the rules take 0.04 ms of a frame on the
+development machine. At 20, where a frame is worked out in three parts, they take 0.1 ms instead of
+0.05, of 50. Looking for room for a jump takes up to 8 ms on the fullest field we could build, 66 rocks,
+once a jump. The development machine has no GPU, so 60 fps still has to be confirmed on real hardware.
+
+New tests are in `tests/test_astro_drift_playtest.py`.
+
+### Status against the Rebuild criteria
+
+| Criterion | Status |
+|---|---|
+| Playable, with every device | Done; covered by tests, and played through by the made-up players. A real gamepad and a real touch screen have not been tried |
+| Matches the target | Done |
+| Same game | Done, with measured changes in both windows: the list above |
+| Clear at a glance | Done; measured in the [Rebuild phase](#phase-2-rebuild) |
+| No stalls | Done here. To be confirmed on a real GPU |
+| Fast enough: 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D56 to D60 |

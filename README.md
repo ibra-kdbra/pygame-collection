@@ -104,12 +104,12 @@ you walk. When a run is over, a panel shows the way you went and what took your 
 it is was measured with made-up players. Try it with `arcadium --game depths`. How it was made:
 [docs/remakes/ember-depths.md](docs/remakes/ember-depths.md).
 
-**Astro Drift** is next: real rocks with crystals inside, broken open in one hard sun, far above
-worlds with rings, ice, fire and storms. The next rocks rise out of the dark, and after every
+**Astro Drift** is the twelfth: real rocks with crystals inside, broken open in one hard sun, far
+above worlds with rings, ice, fire and storms. The next rocks rise out of the dark, and after every
 third wave you fly on to another world. Your old radio picks up what goes on down there, and you
 can see it too: an ore train, ice that cracks, rays that sing. Nothing lies over the field, a dial
-shows how risky a jump is, and when a run is over you see the way you flew. It is still being
-worked on, and already playable with `arcadium --game astro_drift`:
+shows how risky a jump is, and when a run is over you see the way you flew. How hard it is was
+measured with made-up players. Try it with `arcadium --game astro_drift`. How it was made:
 [docs/remakes/astro-drift.md](docs/remakes/astro-drift.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with

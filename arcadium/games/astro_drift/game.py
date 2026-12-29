@@ -31,15 +31,22 @@ THRUST = 340.0
 MAX_SPEED = 540.0
 DRAG = 0.22              # per second, light so the ship feels like it glides
 BRAKE = 2.6
-FIRE_CD = 0.17
+FIRE_CD = 11 / 60        # seconds from one shot to the next, however many pictures a second there are
+STEP = 1 / 50            # and a longer one than this is worked out in parts, or shots would jump over small rocks
 MAX_BULLETS = 7
 BULLET_SPEED = 800.0
 BULLET_LIFE = 0.95
 EXTRA_LIFE_EVERY = 10000
+CHEAP = 5                # so many ships come that often, and every one after that takes twice the points
+MULT_MOST = 10.0         # (Zen) the highest multiplier there is,
+MULT_ROCK = 0.05         # what every rock adds to it,
+MULT_WAVE = 0.3          # and every wave
 ZEN_SECONDS = 180.0
 JUMP_COOLDOWN = 3.0
 JUMP_TIME = 0.55
 SAFE = 2.8               # seconds nothing can touch a ship that has just arrived, or a run that has just begun
+ROOM = 70.0              # pixels round the place a jump leads to that stay free
+AHEAD = 1.0              # for so many seconds, if there is such a place
 GAP = 2.4                # seconds between two waves
 APART = 260.0            # pixels: no rock of a new wave starts closer to your ship than this
 SHIP_COLOR = (230, 245, 255)
@@ -63,6 +70,20 @@ RUMBLE = {               # what each moment does to a gamepad: (low, high, ms), 
     "beat": (0.12, 0.0, 60, 0), "fly": (0.24, 0.08, 600, 0), "kick": (0.14, 0.0, 90, 1), "wait": (0.0, 0.25, 50, 1), "step": (0.0, 0.22, 60, 1), "small": (0.0, 0.2, 45, 1),
     "near": (0.22, 0.05, 130, 1), "go": (0.1, 0.25, 110, 1), "middle": (0.14, 0.24, 70, 2), "large": (0.38, 0.26, 130, 3), "gift": (0.12, 0.4, 170, 3), "clear": (0.18, 0.32, 260, 3),
     "best": (0.3, 0.5, 240, 4), "jump": (0.25, 0.6, 300, 4), "arrive": (0.5, 0.45, 190, 4), "wreck": (0.55, 0.5, 260, 5), "back": (0.25, 0.45, 220, 5), "lost": (1.0, 0.85, 640, 7)}
+
+
+def gift_at(n: int) -> int:
+    """The score that brings the ``n``-th extra ship."""
+    return EXTRA_LIFE_EVERY * (n + max(0, n - CHEAP))
+
+
+def character(wave: int) -> str:
+    """What a wave is like. Each of the three in a place is different: rocks from everywhere, a stream of them that all go the same
+    way (the second time round the places, half of them come the other way), and rubble, which is broken already."""
+    return ("rubble", "field", "stream" if wave < 13 else "cross")[wave % 3]
+
+
+CHARACTERS = {"field": "", "stream": "a stream", "cross": "two streams", "rubble": "rubble"}         # what that is called on the radio
 
 
 def count(n: int, what: str) -> str:
@@ -125,7 +146,8 @@ class AstroDrift(GameScene):
         self.coming: list[Rock] = []       # the rocks of the next wave, where they will start
         self.coming_wave = 0               # and which wave that is
         self.lives = 3
-        self.next_life = EXTRA_LIFE_EVERY
+        self.gifts = 0                     # extra ships the score has brought
+        self.next_life = gift_at(1)
         self.wave = 0
         self.wave_state = "intro"       # intro | active | gap
         self.wave_t = 0.0
@@ -459,15 +481,22 @@ class AstroDrift(GameScene):
         """Settle which rocks wave ``n`` has, where they start and how they fly, before anybody meets them."""
         dice = random.Random(self.dice.random())
         self.coming_wave, self.coming = n, []
-        for size, count in ((0, min(10, 3 + n) if n > 1 else 4), (1, min(3, (n - 4) // 2) if n >= 6 else 0)):
-            for _ in range(count):
+        kind, way = character(n), dice.uniform(0, math.tau)
+        large, middle = min(10, 3 + n), min(3, (n - 4) // 2) if n >= 6 else 0
+        if kind == "rubble":                       # (two halves for a whole one)
+            whole = (large + 2) // 3
+            large, middle = whole, middle + 2 * (large - whole)
+        for size, count in ((0, large), (1, middle)):
+            for i in range(count):
                 x, y = self._edge_point(dice)
                 for _ in range(200):               # no two in the same place
                     if self._free(x, y, sh.ROCK_RADIUS[size]):
                         break
                     x, y = self._edge_point(dice)
-                a = dice.uniform(0, math.tau)
-                sp = dice.uniform(*CHILD_SPEED[size]) * pace(n)
+                a, sp = dice.uniform(0, math.tau), dice.uniform(*CHILD_SPEED[size]) * pace(n)
+                if kind in ("stream", "cross"):
+                    a = way + (a - math.pi) * 0.06 + (math.pi if kind == "cross" and i % 2 else 0.0)
+                    sp = (sp + CHILD_SPEED[size][1] * pace(n)) * 0.6
                 self.coming.append(Rock(x, y, math.cos(a) * sp, math.sin(a) * sp, size, dice))
 
     def _spawn_wave(self, n):
@@ -528,9 +557,17 @@ class AstroDrift(GameScene):
             self._tell("go")
             self.hear("ad_wave", 0.6)
             self.feel("go")
-        self.tutorial_t += dt if self.started else 0.0
-        self.flown += dt if self.started and not self.over else 0.0
         self.banner_t = max(0.0, self.banner_t - dt)
+        self.tutorial_t += dt if self.started else 0.0
+        parts = max(1, math.ceil(dt / STEP - 1e-6))
+        for i in range(parts):
+            if i and self.frozen:
+                break
+            self._play(dt / parts, c)
+
+    def _play(self, dt, c) -> None:
+        """One small step of the game."""
+        self.flown += dt if self.started and not self.over else 0.0
         if self.jump_cd > 0.0:
             self.jump_cd = max(0.0, self.jump_cd - dt)
             if self.jump_cd == 0.0 and self.alive and not self.over:
@@ -612,7 +649,7 @@ class AstroDrift(GameScene):
         self.sx = (self.sx + self.svx * dt) % WIDTH
         self.sy = (self.sy + self.svy * dt) % HEIGHT
         # fire
-        self.fire_cd -= dt
+        self.fire_cd = max(self.fire_cd - dt, -dt)
         if c["fire"] and self.fire_cd <= 0 and len(self.bullets) < MAX_BULLETS and self.started:
             self._fire()
         if c["jump"] and self.jump_cd <= 0 and self.started:
@@ -625,7 +662,7 @@ class AstroDrift(GameScene):
         self.sy = (self.sy + self.svy * dt) % HEIGHT
 
     def _fire(self):
-        self.fire_cd = FIRE_CD
+        self.fire_cd += FIRE_CD
         ca, sa = math.cos(self.sang), math.sin(self.sang)
         self.bullets.append([self.sx + ca * 20, self.sy + sa * 20, ca * BULLET_SPEED + self.svx * 0.4,
                              sa * BULLET_SPEED + self.svy * 0.4, BULLET_LIFE])
@@ -649,10 +686,35 @@ class AstroDrift(GameScene):
                             speed=(0, 0), drag=0)
         self.svx = self.svy = 0.0
 
+    def _room(self, x, y) -> float:
+        """How far everything that hurts stays away from a ship that waits there for a moment."""
+        room = 999.0
+        for ox, oy, vx, vy, r in [*((k.x, k.y, k.vx, k.vy, k.r) for k in self.rocks), *((k.x, k.y, k.vx, k.vy, k.r) for k in self.saucers),
+                                  *((b[0], b[1], b[2], b[3], 3.0) for b in self.ebullets)]:
+            dx, dy, fast = wrap_d(x, ox, WIDTH), wrap_d(y, oy, HEIGHT), max(1.0, vx * vx + vy * vy)
+            for px in (dx, dx - math.copysign(WIDTH, dx)):                    # (what flies away may soon be back from the other side)
+                for py in (dy, dy - math.copysign(HEIGHT, dy)):
+                    t = clamp(-(px * vx + py * vy) / fast, 0.0, AHEAD)
+                    room = min(room, math.hypot(px + vx * t, py + vy * t) - r - SHIP_R)
+        return room
+
+    def _landing(self, dice) -> tuple:
+        """Where a jump leads: anywhere there is room, so that the risk the dial shows is all there is to it."""
+        best, most = None, -1e9
+        for _ in range(60):
+            at = dice.uniform(80, WIDTH - 80), dice.uniform(80, HEIGHT - 80)
+            room = self._room(*at)
+            if room >= ROOM:
+                return at
+            if room > most:
+                best, most = at, room
+        return best
+
     def _arrive(self):
-        self.sx = self.luck.uniform(80, WIDTH - 80)
-        self.sy = self.luck.uniform(80, HEIGHT - 80)
-        self.sang = self.luck.uniform(0, math.tau)
+        dice = random.Random(self.luck.random())       # (the same for everybody's third jump of the day, wherever the rocks are)
+        fails = dice.random() < self.jump_risk
+        self.sang = dice.uniform(0, math.tau)
+        self.sx, self.sy = self._landing(dice)
         self.invuln = 0.35
         self._tell("arrive", x=self.sx, y=self.sy)
         self.particles.emit(self.sx, self.sy, 1, theme.CYAN, kind="ring", size=(70, 70), end_size=0.2, life=(0.4, 0.4),
@@ -660,7 +722,7 @@ class AstroDrift(GameScene):
         self.particles.emit(self.sx, self.sy, 10, theme.CYAN, speed=(50, 200), life=(0.25, 0.5), size=(1.5, 3), drag=3)
         self.hear("ad_arrive", 0.8, at=self.sx)
         self.feel("arrive")
-        if self.luck.random() < self.jump_risk:
+        if fails:
             if not self._tell("failed", x=self.sx, y=self.sy):
                 self.floaters.add(self.sx, self.sy - 30, "Jump failed", theme.RED, 18, 1.0, 30)
             self._kill_ship("jump")
@@ -714,7 +776,7 @@ class AstroDrift(GameScene):
         self.jump_t = 0.0
         old = self.mult
         if self.zen:
-            self.mult = max(1.0, round(self.mult * 0.5, 1))
+            self.mult = max(1.0, round(self.mult * 10) / 20)          # (in steps of what a rock adds)
             self._climbed()
         self.losses.append(Loss(self.flown, self.wave, by, edge, old, self.mult))
         if self.zen:
@@ -820,14 +882,15 @@ class AstroDrift(GameScene):
         if not self._tell("points", points=gain, x=x, y=y, colour=color):
             self.floaters.add(x, y - 10, f"+{gain}", color, 14 if pts < 100 else 18, 0.8, 34)
         if self.zen:
-            self._count_more(0.1)
+            self._count_more(MULT_ROCK)
         self._gift()
         self._outdone()
 
     def _gift(self) -> None:
         """Another ship for every so many points, whatever they were for."""
         if not self.zen and self.score >= self.next_life:
-            self.next_life += EXTRA_LIFE_EVERY
+            self.gifts += 1
+            self.next_life = gift_at(self.gifts + 1)
             self.lives += 1
             if not self._tell("ship"):
                 self.floaters.add(WIDTH / 2, 150, "Extra ship", theme.LIME, 24, 1.6, 30)
@@ -849,15 +912,21 @@ class AstroDrift(GameScene):
         if self.mult != self.climb[-1][1]:
             self.climb.append((self.flown, self.mult))
 
+    @property
+    def toward(self) -> float:
+        """How far the score has come from the last extra ship to the next one: 0 to 1."""
+        last = gift_at(self.gifts)
+        return clamp((self.score - last) / (self.next_life - last))
+
     def _count_more(self, by: float) -> None:
         """(Zen) Everything counts for a little more from now on."""
-        old, self.mult = self.mult, min(5.0, round(self.mult + by, 1))
+        old, self.mult = self.mult, min(MULT_MOST, round(self.mult + by, 2))
         self.best_mult = max(self.best_mult, self.mult)
         self._climbed()
-        if self.mult >= 5.0:
+        if self.mult >= MULT_MOST:
             self.unlock("full_multiplier")
         if int(self.mult) > int(old):
-            self.hear("ad_step", 0.7, sound.MINOR[(int(self.mult) - 2) % 5])
+            self.hear("ad_step", 0.7, sound.STEPS[int(self.mult) - 2])
             self.feel("step")
 
     # ------------------------------------------------------------------ rocks / bullets / saucers
@@ -1057,7 +1126,7 @@ class AstroDrift(GameScene):
                     self.floaters.add(WIDTH / 2, HEIGHT / 2 - 80, f"Flawless +{bonus}" if bonus else "Wave clear",
                                       theme.LIME if bonus else theme.CYAN, 22, 1.8, 20)
                 if self.zen:
-                    self._count_more(0.3)
+                    self._count_more(MULT_WAVE)
                 self.hear("ad_flawless" if bonus else "ad_clear", 0.75, after=0.2)
                 self.feel("clear")
                 if self.view is None and self.place() != sound.place(self.wave, self.zen):
@@ -1210,7 +1279,8 @@ class AstroDrift(GameScene):
         # banner and prompts
         if self.banner_t > 0 and self.started:
             a = clamp(self.banner_t / 0.5)
-            hud.banner(surf, f"Wave {self.wave}", (WIDTH / 2, HEIGHT / 2 - 90), 28, alpha=int(255 * a))
+            what = CHARACTERS[character(self.wave)]
+            hud.banner(surf, f"Wave {self.wave}" + (f": {what}" if what else ""), (WIDTH / 2, HEIGHT / 2 - 90), 28, alpha=int(255 * a))
         if not self.started:
             self.draw_prompt(surf, "Tap to start" if self.input.last_device == "touch"
                              else ("Click to start" if pointer else "Press any key to start"), y=HEIGHT - 150)
