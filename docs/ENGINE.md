@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games: Neon Arena, Hex Pulse and Ember Depths first. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games: Neon Arena, Ember Depths, Hex Pulse and Astro Drift first. |
 
 ## Why a new engine
 
@@ -594,6 +594,58 @@ Progress is recorded below as each phase lands.
   - For games that get faster: when everything always comes as soon as the rules allow, each player meets a wall at one and the same second. Let the pressure vary, and more and more of it press.
 
   Tests: `tests/test_hex_pulse_3d.py`. Screenshots: `python tools/hex_pulse_shots.py`.
+- **Astro Drift, phase 1 (Direction)**: [remakes/astro-drift.md](remakes/astro-drift.md).
+  - A target frame in which the real game runs, with its own rules, in five places, a line-up of everything that flies, and a mood board, rendered by the engine (`tools/demos/astro_drift_target.py`, `tools/demos/astro_drift_moodboard.py`).
+  - Art made in code, in `games/astro_drift/`: the rocks and what is in them (`rocks3d.py`), the tug, the saucers and the shots (`cast3d.py`), five worlds painted with numbers (`worlds3d.py`), the sky they hang in with the lamps of the edge (`sky3d.py`), how the sky repeats (`field3d.py`), and the places and the camera (`art3d.py`).
+  - New in the engine:
+    - `mesh.icosphere`: a ball of even triangles without poles, as points and corners, to push into shape.
+    - `procedural.noise3`: fractal noise in space, for boulders and planets, whose skin should have no seams.
+  - Good to know:
+    - A card laid on by adding (`alpha_mode="add"`) still picks up a sheen of the surroundings all over. Give it a base texture whose alpha is how much light there is, as `sky3d.light_only` does, and there is nothing where it is black.
+    - A field that wraps round needs its edge in the picture, or things appear from nowhere. `field3d.copies` says where everything is to be seen, and how bright.
+
+  Tests: `tests/test_astro_drift_art.py`, `tests/test_engine_3d.py`.
+- **Astro Drift, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/astro-drift.md](remakes/astro-drift.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic.
+  - `games/astro_drift/view3d.py` is the scene: the five places, the way from one to the next, the next wave's rocks on their way up, and Zen's moving sun. `effects3d.py` holds crust, crystals, wreckage, rings and lamps, which show on both sides of the edge, and `hud3d.py` a first HUD with two buttons for touch.
+  - Rocks and worlds are made on two background threads. The game only waits for the first rocks. A world that isn't ready comes out of the dark later, and painting stops when the window closes.
+  - The game tells the scene of moments (`AstroDrift._tell`) and settles the next wave when the pause before it begins (`_plan_wave`), so that the scene can show it coming. No rock starts near the ship, measured across the edge.
+  - Waves, saucers and the way a rock breaks each have dice of their own, so the daily challenge is the same for everybody.
+  - New in the engine: `textures.Later.upload_part` sends a large picture to the GPU a few rows at a time, over several frames. A world is 18 MB.
+
+  Tests: `tests/test_astro_drift_3d.py`, `tests/test_engine_3d.py`. Screenshots of the places and moments: `python tools/astro_drift_shots.py`.
+- **Astro Drift, phase 3 (Feel)** ([remakes/astro-drift.md](remakes/astro-drift.md#phase-3-feel)):
+  - **Sound, in both windows** (`sound.py`): an air for each of the five places, a stone for each kind of rock, and a voice for each saucer. `AstroDrift.hear` plays a sound from a place on the field, and `AstroDrift.feel` shakes the gamepad and never lets a small moment cut a big one short. Many sounds have a recording, mixed from finished ones by `tools/audio/more_effects.py`.
+  - **Weight in the engine window** (`motion3d.py`): `Flight` is the tug, `Sway` the saucers, `Fresh` the pieces of a rock that has just broken, and `Gaze` the camera. None of it touches the rules.
+  - **The places are alive** (`life3d.py`): what the radio picks up can be seen far below the field, on the side it is heard from. The game tells the scene with a `heard` event; `sound.WHERE` keeps each to the part of the picture where its world is.
+
+  Tests: `tests/test_astro_drift_feel.py`. Screenshots of the moments: `python tools/astro_drift_shots.py --feel`.
+- **Astro Drift, phase 4 (Interface)** ([remakes/astro-drift.md](remakes/astro-drift.md#phase-4-interface)):
+  - `hud3d.py` is the finished interface. Everything is told in the strips over and under the field, where the sky only repeats itself, so nothing ever hides a rock. What does stand on the field, words between two waves and the names of new saucers, asks `Hud._under` first whether anything is there, and steps aside.
+  - `portraits3d.py` takes small pictures of 3D things for an interface: with the scene's own meshes, materials and light, one in a frame, with clean edges at any size. Ask for one with `DriftView.portrait(name)`, which is None until it is there.
+  - The game remembers what the end panel tells: `AstroDrift.losses`, `downed`, `wrecks`, `flawless`, `jumps` and `climb`. `AstroDrift.ending` is the title and the tip, the same in both windows.
+  - **Changed in both windows:** a bonus that takes you past the next 10,000 points brings the extra ship at once (`AstroDrift._gift`).
+  - **For every game:** trophy notices are as wide as their heading. A game with a panel at the end can move them out of its way with `toast_low`.
+  - The launcher cover is the game's own picture (`python tools/astro_drift_shots.py --cover`).
+
+  Tests: `tests/test_astro_drift_interface.py`, `tests/test_astro_drift_3d.py`. Screenshots of the moments: `python tools/astro_drift_shots.py --interface`.
+- **Astro Drift, phase 5 (Playtest)** ([remakes/astro-drift.md](remakes/astro-drift.md#phase-5-playtest)):
+  - **Measured:** `tools/astro_drift_playtest.py` (report in `remakes/astro-drift-playtest.md`) lets made-up players fly in the game itself: how far they get, what takes their ships, how the waves differ, and what jumps, hunting saucers, the mouse, a slow computer and the day of a challenge are worth.
+  - **Changes in both windows:** extra ships cost twice as much after the fifth (`gift_at`), a jump that goes well comes out where there is room (`AstroDrift._landing`), each place has three kinds of wave (`character`, `AstroDrift._plan_wave`), and Zen's multiplier goes up to ×10 (`MULT_MOST`, `MULT_ROCK`).
+  - **The same game on every computer:** `AstroDrift.update` works long frames out in parts of at most `STEP` seconds, and what is left of the pause between two shots carries over. Neon Arena does the same. Any game in which small, fast things hit each other should.
+  - **For games that show a risk:** measure what happens after it went well, too. The dial was right about jumps that fail, and silent about those that end in front of a rock.
+
+  Tests: `tests/test_astro_drift_playtest.py`. After changing a number in `game.py`, run the tool again.
+
+  **Astro Drift is the thirteenth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Astro Drift, phase 6 (Deep space)** ([remakes/astro-drift.md](remakes/astro-drift.md#phase-6-deep-space)): the same game in a deeper picture. What it is made of belongs to the engine:
+  - **Space** (`engine/cosmos.py`): `Cosmos.show` hangs a `Planet` (a gas giant, ice, crust over fire, or land and seas under clouds, each with air and, if it likes, a ring), a `Star`, stars and a `Gas` behind a scene. Set it as `Renderer3D.backdrop` after `begin()`, and it takes the place of the environment's own sky for that one picture. Everything is worked out for each pixel from one block of noise (`NoiseVolume`), and detail stops where a pixel could no longer show it. Only the gas is made beforehand: `Gas.bake` does as many rows at a time as there is time for. A world hides the see-through things and the fire behind it. Solid things are drawn before it, so keep them nearer than it is.
+  - **Fire** (`engine/blaze.py`): a `Blaze` is told each frame of balls of fire, flames, bolts, trails and halos, and drawn with `Renderer3D.draw_extra`. A ball is looked through step by step, so it has a body, and it lights itself. Lamps for it are the game's to place.
+  - **The lens** (`engine/frame.py`): three more keys in `Frame.post`. `glare` is a light in the picture (`Glare`), with shafts that whatever stands before it cuts out; `waves` bend the picture where they run (`Wave`); `fringe` parts the colours towards the edges. Without any of them the frame is put together exactly as before.
+  - **A second sun** (`Renderer3D.back_light`): a light without shadows, for the edges of things. It is gone again after every picture.
+  - **For games with a bright world behind them:** `Planet.sunlight` is how much of the sun's light gets to it. Measure that nothing behind the field is brighter than what is on it. And put fire behind whatever can hit the player, all of it: a ball of fire on a leaning field comes up through it at its far side, unless it is moved back by as much.
+  - `games/astro_drift/worlds3d.py` says what the five worlds are made of, `sky3d.py` hangs them up, with the belt of rocks on the way down to them, and `effects3d.py` decides what burns, bends and trails.
+
+  Tests: `tests/test_engine_cosmos.py`, and the game's own.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

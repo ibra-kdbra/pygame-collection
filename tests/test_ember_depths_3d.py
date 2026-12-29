@@ -1,6 +1,7 @@
 """Ember Depths in the engine window: the same run as in the classic one, played with any device, from the first floor to the way
 out; floors that are ready before you are; and a picture that never tells more than the rules do."""
 
+import datetime
 import math
 import random
 import time
@@ -70,6 +71,8 @@ def _state(g):
 def _own_chance(monkeypatch, seed=11):
     own = random.Random(seed)
     monkeypatch.setattr(dg, "random", SimpleNamespace(random=own.random, getrandbits=own.getrandbits, Random=random.Random))
+    day = SimpleNamespace(today=lambda: datetime.date(2026, 12, 28))             # (a daily dungeon that is the same whenever this runs)
+    monkeypatch.setattr(dg, "datetime", SimpleNamespace(date=day))
 
 
 # ---------------------------------------------------------------- the classic window

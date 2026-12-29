@@ -271,6 +271,8 @@ uniform float ground_wrap;   // how much of it reaches round to what stands upri
 uniform float ground_veil;   // how far that picture's alpha hides what is not to be seen yet (GroundLight.veil)
 uniform float translucency;  // light coming through a thin thing from its other side
 uniform float soft;          // how far off a solid thing a see-through surface begins to fade, or 0
+uniform vec3 back_dir;       // a second sun, without shadows: towards it,
+uniform vec3 back_light;     // and its light (0: there is none)
 uniform sampler2D behind_tex;        // the solid scene and the sky, for seeing through clear bodies
 uniform sampler2D behind_depth;
 out vec4 out_color;
@@ -462,6 +464,10 @@ void main() {
     float behind = max(-dot(n, sun_dir.xyz), 0.0);
     if (translucency > 0.0 && behind > 0.0)
         color += diffuse / PI * translucency * behind * sun_color.rgb * shadow_at(v_world, -ng, v_depth);
+    if (back_light.r + back_light.g + back_light.b > 0.0) {
+        color += min(shade(n, v, back_dir, diffuse, f0, max(a, 0.18)), vec3(0.32)) * back_light;       // (never more than something white throws back: at this angle a mirror would only blind)
+        if (translucency > 0.0) color += diffuse / PI * translucency * max(-dot(n, back_dir), 0.0) * back_light;
+    }
 
     int count = int(counts.x + 0.5);
     for (int i = 0; i < count; i++) {
@@ -932,6 +938,7 @@ class Renderer3D:
         self.wind = (0.0, 0.0)           # which way and how hard it blows (x, z), for plants (``Material.sway``)
         self.lean = (0.0, 0.0)           # how far every plant leans just now, wind or no wind: whatever it stands on was moved
         self.tread = None                # what has been rolled over: (picture, (x, z, width, depth)), the place it covers in the plants' own frame
+        self.back_light = None           # a second sun that casts no shadows, for the edges of things: (towards it, its linear light), or None
         self.ground = None               # a GroundLight: what glows lights the floor (``Material.ground_light``)
         self.reflection_plane = None     # mirror plane: a height (y up), a plane (nx, ny, nz, d) with n.p + d = 0, or None
         self.reflection_scale = 0.5      # reflection resolution as a share of the frame
@@ -991,6 +998,7 @@ class Renderer3D:
         self.resize(size)
         self.items: list[_Item] = []
         self.extras: list = []
+        self.backdrop = None             # paints what is behind everything instead of the environment (``cosmos.Cosmos``); set it after begin()
         self.rows: list[np.ndarray] = []
         self.count = 0
         self.stats = {}
@@ -1056,6 +1064,7 @@ class Renderer3D:
         self.time = time
         self.items = []
         self.extras = []
+        self.backdrop = self.back_light = None
         self.rows = []
         self.count = 0
 
@@ -1233,10 +1242,9 @@ class Renderer3D:
         # 5. sky behind everything
         ctx.depth_func = "<="
         ctx.disable(ctx.CULL_FACE)
-        if self.sky:
-            self._bind_sky()
+        if self.sky or self.backdrop is not None:
             self.frame_ubo.bind_to_uniform_block(0)
-            self._quad[self.sky_prog].render(vertices=3)
+            self._paint_sky(mirrored=False)
         ctx.depth_func = "<"
         self._forget()
         # 6. see-through surfaces, back to front
@@ -1310,6 +1318,14 @@ class Renderer3D:
         mix = float(getattr(self.env, "mix", 0.0)) if second is not None else 0.0
         return (second if mix > 0.0 else self.env), mix
 
+    def _paint_sky(self, mirrored: bool) -> None:
+        """What is behind everything: the environment, or the backdrop in its place."""
+        if self.backdrop is not None:
+            self.backdrop.paint(self, mirrored)
+            return
+        self._bind_sky()
+        self._quad[self.sky_prog].render(vertices=3)
+
     def _bind_sky(self) -> None:
         second, mix = self._env_mix()
         self.env.background.use(9)
@@ -1334,6 +1350,9 @@ class Renderer3D:
         _set(self.main, "ground", (0.0, 0.0, 0.0, 0.0) if self.ground is None else self.ground.mapping)
         _set(self.main, "ground_wrap", float(getattr(self.ground, "wrap", 0.0)))
         _set(self.main, "ground_veil", float(getattr(self.ground, "veil", 0.0)))
+        way, light = self.back_light or ((0.0, 1.0, 0.0), (0.0, 0.0, 0.0))
+        _set(self.main, "back_dir", tuple(float(v) for v in m3.normalize(way)))
+        _set(self.main, "back_light", tuple(float(v) for v in light))
         second, mix = self._env_mix()
         second.specular.use(11)
         _set(self.main, "env_spec2", 11)
@@ -1391,8 +1410,7 @@ class Renderer3D:
         self._cull = "back"
         ctx.depth_func = "<="
         ctx.disable(ctx.CULL_FACE)
-        self._bind_sky()
-        self._quad[self.sky_prog].render(vertices=3)
+        self._paint_sky(mirrored=True)
         ctx.depth_func = "<"
         if self.extras:
             self._paint_extras(fbo, mirrored=True)

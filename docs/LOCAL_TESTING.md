@@ -53,8 +53,8 @@ should look are in [docs/media/engine/](media/engine/):
   the level editors (Rebound, Jungle Leap) and their share-code dialog.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- Only the twelve remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
-  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths and Hex Pulse. The classic GPU 3D path and the classic CRT, shockwave and
+- Only the thirteen remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
+  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths, Hex Pulse and Astro Drift. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -203,9 +203,9 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 ### 4.3 Games inside the engine window (C)
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 37 automatically; then play these by hand for a minute each:
-  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths (the finished remakes);
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths, Astro Drift (the finished remakes);
   - Hex Pulse (compare with `docs/remakes/media/hex-pulse-interface.jpg`; choose a place by its picture with keys, mouse and gamepad; with a gamepad, a wall that lands is a soft tap; say whether the places' sounds are good to listen to for ten minutes, whether each rule was clear without help, and whether an end ever felt unfair);
-  - Astro Drift, Paddle Duel, Jungle Leap.
+  - Paddle Duel, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
 - **C4** The pause menu, results screen, notifications and How to play appear over every game (spot-check while playing; S2 to S4 cover them in detail).
@@ -714,6 +714,73 @@ the monitor's refresh rate. Report any game that does not.
   - **The oil:** did it run out? If so, did you see it coming, and what would you do differently?
   - **The Sunken Halls** (floors 6 to 8) are the hardest to draw. Turn on Show FPS (F3) and note the lowest number there.
   - **The daily challenge:** if somebody else can play the same day, compare the first floor. It should be the same.
+- **D56** `python tools/demos/astro_drift_target.py`: the Astro Drift target scene, with the real game in it. Compare with `docs/remakes/media/astro-drift-target.jpg`, play for a few minutes, press 1 to 5 to see each of the five places, and note the frame rate at 1080p. Also try `--look crowd`, `--look edge`, `--look dawn` and `--look cast`:
+  - **Rocks:** do they look like stone in the sun, and round? Is the dark side ever too dark to see where the rock ends?
+  - **Size:** can you tell large, medium and small apart without thinking, by colour alone as well?
+  - **The edge:** when something comes round, did you see it coming? Did you ever steer round a repeat that was not there?
+  - **Finding your ship:** after a jump (X), how long do you look for it? Over which world is it hardest?
+  - **Their shots:** did one ever hit you that you had not seen? In which place?
+  - **The worlds:** is any of them so bright or busy that it gets in the way?
+  - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the field always whole, and are the repeats clearly darker?
+- **D57** `python tools/astro_drift_shots.py`: stages eighteen moments of Astro Drift in the engine window, from the first move to the results, and saves a picture of each and a sheet (`drift.png`) in `astro-drift-shots/`. Attach the sheet, and the frame rates it prints, above all for `crowd` and `trip`. Then play `arcadium --game astro_drift`, a few runs of Classic until you have seen at least two places, and one of Zen:
+  - **Loading:** say how long it took until the first game could be played, and how long until the world came out of the dark. Was there a hitch when it did?
+  - **Another place:** after wave 3 the stars draw out and the next world slides in. Did it stutter? Did you lose sight of your ship?
+  - **The next wave:** did you see its rocks rise before they could touch you? Did one ever start too close?
+  - **The edge:** when something breaks right at the edge, is it clear on both sides? Did a saucer ever hit you from the other side of the screen? It should not.
+  - **Hyperspace:** did you see the risk in the corner before you jumped, and when you could jump again?
+  - **Aiming:** does the ship turn exactly to the pointer, in a window, in fullscreen, and after resizing?
+  - **Every way in:** play with the arrow keys alone, with the mouse, and with a gamepad or a touch screen if you have one. On a touch screen, steering and both buttons should work at the same time.
+  - **Zen:** does the light move so slowly that you never see it move, and is it clearly different at the end?
+  - **Reduced motion:** the view should stay still, and one place should fade into the next.
+- **D58** `python tools/astro_drift_shots.py --feel --size 3840x2160`: stages eighteen moments of how Astro Drift feels and saves a sheet (`feel.png`). Attach it. Then play a few runs with headphones, if you can as far as wave 7, and one of Zen, and say:
+  - **The tug:** does it feel like something with weight, and still answer at once? Is the lean in a turn right, or too much?
+  - **The engine:** does it get on your nerves after ten minutes? Do you like how it lights and goes out?
+  - **Shots:** you hear them a lot. Are they too loud, or too much alike?
+  - **Rocks:** with your eyes closed, can you tell a large one from a small one, and stone from ice? Do hearts that climb a scale make you want to be quick?
+  - **Saucers:** do you know which of the two is there before you see it, and from which side it comes? Did you see its lamps gather before it fired?
+  - **Close shaves:** do you hear one when it is one? Did you ever hear one and not know why?
+  - **Hyperspace:** do you hear when you can jump again?
+  - **Company:** did you see the train, a crack in the ice, the comet, a mountain blowing up, the rays, a rocket and the station? Did you ever take one of them for a rock or a saucer?
+  - **The five airs:** which one sounds best, and which one worst? Did you hear a loop start again?
+  - **The camera:** it leans a little after the tug. Pleasant, or too much? With a mouse, do you always hit where you point?
+  - **Rumble:** with a gamepad, a small rock, a large one, a jump and a lost ship should each feel different.
+  - **Reduced motion:** nothing should lean or swing, nobody should come by, and every sound should still be there.
+- **D59** `python tools/astro_drift_shots.py --interface`: stages twelve moments of the interface and saves a sheet (`interface.png`). Attach it. Then play a few runs of Classic and one of Zen, and say:
+  - **The first game:** did you know what to do without reading How to play? Try it with the mouse, a gamepad and touch too: what to press should be named for what is in your hand.
+  - **Over the field:** can you read your score and your ships without looking for them? From the sofa as well?
+  - **The dial:** did you understand its red part without being told? Did you watch the needle, and did you believe it when a jump went wrong?
+  - **The radio:** did you notice when it said something? Was it ever in the way, or too late?
+  - **Words between two waves:** did they ever cover a rock? They should be gone before one gets there.
+  - **A new saucer:** did the introduction help, or get in the way?
+  - **Hints:** did one come at the right moment? None should come in more than two games.
+  - **When a run is over:** is the tip fair? Do you understand the way you flew, and what took each ship? Is there too much on the panel?
+  - **Going on:** keep firing while your last ship goes. Did you ever go on by accident, or have to wait? Does R start the next run at once?
+  - **An extra ship:** clear a wave without losing one just before a round 10,000. The ship should come with the bonus.
+  - **Windows:** make the window narrow and upright, then as wide as you can. Nothing should overlap, and nothing but points should lie over the field while you fight.
+  - **Reduced motion:** with it on, nothing in the interface should fly, spin or spell itself out.
+  - **The sound of a new best:** does it fit the music?
+  - **Launcher:** find Astro Drift and look at its card and the backdrop.
+
+- **D60** Astro Drift, after its playtest. Play five runs of Classic and three of Zen, and say:
+  - **How far you get:** note the score, the wave and the length of each run, and what took your last ship. Did it feel fair?
+  - **The waves:** each place has three kinds now: rocks from everywhere, then a stream that all goes one way, then rubble. Did you notice without reading it? Did you fly differently in each? From wave 14 on there are two streams that go opposite ways.
+  - **Jumps:** when a jump goes well, you should come out where there is room. Were you ever hit right after one? Do you trust the dial more now?
+  - **Extra ships:** the first five come every 10,000 points, later ones every 20,000. Could you tell from the bar when the next one is due?
+  - **Zen:** the multiplier goes up to ×10 now, and a lost ship halves it. Did you reach it? After how long, and did you hold it?
+  - **Firing:** hold the button down. The rhythm should be steady, and the same on every computer.
+  - **A slow computer:** if you can, play at 4K with the graphics on High until it stutters. Shots should still hit what they touch, and the ship should turn as fast as before.
+  - **Saucers:** leave the last small rock of a wave alone and wait for saucers. Is that worth it to you? It should not be.
+  - **The daily challenge:** if somebody else can play the same day, compare the first three waves. They should be the same.
+
+- **D61** Astro Drift's deeper picture. Run `python tools/astro_drift_shots.py` and attach the sheet (`drift.png`) and the frame rates it prints. Then play three runs of Classic, if you can as far as wave 10, and one of Zen, and say:
+  - **Frame rate:** does it stay at 60 at your window's size, on every graphics setting? Watch the moment when many rocks break at once, and the flight to the next place. If not, say which setting does.
+  - **Loading:** how long until you can play, the first time and the second? Is the world there at once?
+  - **Depth:** does it look like space with something at every distance? Does the camera's swing after your ship feel good, or does it make you uneasy?
+  - **The start:** the camera comes up from beside your ship. Is it out of the way before it matters?
+  - **Aiming with the mouse:** the field leans further back than before. Do you still hit what you point at, at the far edge too?
+  - **What can hit you:** did you ever lose a ship to something you did not see, in a fire, before the far sun, or among the rocks of the belt? Did you ever take a rock of the belt for a real one?
+  - **Fire, waves and trail:** too much, too little, or right? And with Reduced motion on: nothing should bend, swing or leave a trail.
+  - **The worlds at 4K,** if you have such a screen: are they sharp, and does anything flicker or crawl?
 
 ### 4.6 Automated tests (U)
 

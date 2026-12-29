@@ -35,6 +35,35 @@ def test_quaternion_matches_axis_rotation_and_slerp_halves():
     assert np.allclose(m3.transform_points(m, [(1, 0, 0)])[0], (1, 2, 1), atol=1e-5)
 
 
+def test_a_ball_of_even_triangles():
+    """``icosphere``: closed, facing outwards, and with triangles of about one size, unlike ``sphere``."""
+    for cuts in range(5):
+        p, t = mesh.icosphere(cuts)
+        assert len(t) == 20 * 4 ** cuts and len(p) == len(t) // 2 + 2                           # (closed: Euler's formula)
+        assert np.allclose(np.linalg.norm(p, axis=1), 1) and len(np.unique(t)) == len(p)
+        a, b, c = p[t[:, 0]], p[t[:, 1]], p[t[:, 2]]
+        n = np.cross(b - a, c - a)
+        assert ((n * (a + b + c)).sum(axis=1) > 0).all()
+        area = np.linalg.norm(n, axis=1)
+        assert area.max() < 2.2 * area.min()
+    with pytest.raises(ValueError):
+        mesh.icosphere(1)[0][0] = 0                                                             # (kept for the next one who asks, so nobody may change it)
+
+
+def test_noise_in_space_has_no_seams_and_is_the_same_every_time():
+    from arcadium.engine.procedural import noise3
+
+    rng = np.random.default_rng(1)
+    p = rng.uniform(-40, 40, (40000, 3)).astype(np.float32)                                     # (more than it works on at once)
+    v = noise3(p, 4, seed=3)
+    assert v.shape == (40000,) and 0 <= v.min() < 0.25 and 0.75 < v.max() <= 1 and abs(v.mean() - 0.5) < 0.05
+    assert np.array_equal(v, noise3(p, 4, seed=3)) and np.array_equal(v[35000:], noise3(p[35000:], 4, seed=3))
+    assert np.corrcoef(v, noise3(p, 4, seed=4))[0, 1] < 0.1
+    assert np.abs(noise3(p + 0.001, 4, seed=3) - v).max() < 0.02                                # no jumps anywhere, below zero either
+    folded = noise3(p.reshape(200, 200, 3), 3, seed=3, ridged=True)
+    assert folded.shape == (200, 200) and folded.min() >= 0 and folded.max() <= 1
+
+
 def test_frustum_culls_spheres_outside():
     vp = m3.perspective(math.radians(60), 1.0, 0.1, 50) @ m3.look_at((0, 0, 5), (0, 0, 0))
     planes = m3.frustum_planes(vp)
@@ -759,6 +788,31 @@ def test_meshes_and_textures_go_to_the_gpu_when_first_drawn(gpu):
     assert g > r + 20 and g > b + 20 and later.uploaded and wall.uploaded
     for thing in (later, wall, never):                             # never drawn: nothing to give back
         thing.release()
+
+
+def test_a_large_picture_goes_to_the_gpu_in_slices(gpu):
+    """A few rows in each frame, and the same picture in the end; whatever needs it before that gets all of it."""
+    from arcadium.engine import textures
+
+    ctx = gpu["win"].ctx
+    paint = np.random.default_rng(3).integers(0, 255, (100, 24, 3), np.uint8)
+    at_once = textures.from_array(ctx, paint, bleed=False)
+    slices, needed, left = (textures.Later(ctx, paint, bleed=False) for _ in range(3))
+    steps = 0
+    while not slices.upload_part(30):
+        steps += 1
+        assert not slices.uploaded
+    assert steps == 4 and slices.uploaded and slices.upload_part(30)
+    assert not needed.upload_part(30) and needed.gl.size == (24, 100) and needed.uploaded
+    for thing in (slices, needed):
+        assert all(thing.gl.read(level=k) == at_once.gl.read(level=k) for k in (0, 2))
+        assert thing.gl.filter == at_once.gl.filter
+    small = textures.Later(ctx, paint[:20], bleed=False)
+    assert small.upload_part(30) and small.uploaded
+    left.upload_part(30)
+    for thing in (slices, needed, small, left, at_once):           # (one of them never got further than its first slice)
+        thing.release()
+    assert ctx.error == "GL_NO_ERROR"
 
 
 def test_only_corners_and_creases_are_occluded(gpu):

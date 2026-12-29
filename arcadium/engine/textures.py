@@ -111,16 +111,26 @@ def load_rgba(path) -> np.ndarray:
 def from_array(ctx, rgba: np.ndarray, *, srgb: bool = True, mipmaps: bool = True, bleed: bool = True,
                repeat: bool = False, nearest: bool = False, anisotropy: float = 8.0, name: str = "") -> Texture:
     """Upload an H x W x 4 (or x 3) uint8 array, top row first."""
+    arr = _four_channels(rgba)
+    if bleed:
+        arr = bleed_alpha(arr)
+    h, w = arr.shape[:2]
+    tex = ctx.texture((w, h), 4, arr.tobytes(), internal_format=GL_SRGB8_ALPHA8 if srgb else None)
+    return _finish(ctx, tex, srgb=srgb, mipmaps=mipmaps, repeat=repeat, nearest=nearest, anisotropy=anisotropy, name=name)
+
+
+def _four_channels(rgba) -> np.ndarray:
     arr = np.asarray(rgba)
     if arr.ndim != 3 or arr.shape[2] not in (3, 4):
         raise ValueError(f"expected an H x W x 3/4 image, got {arr.shape}")
     if arr.shape[2] == 3:
         arr = np.concatenate([arr, np.full(arr.shape[:2] + (1,), 255, arr.dtype)], axis=2)
-    arr = np.ascontiguousarray(arr, dtype=np.uint8)
-    if bleed:
-        arr = bleed_alpha(arr)
-    h, w = arr.shape[:2]
-    tex = ctx.texture((w, h), 4, arr.tobytes(), internal_format=GL_SRGB8_ALPHA8 if srgb else None)
+    return np.ascontiguousarray(arr, dtype=np.uint8)
+
+
+def _finish(ctx, tex, *, srgb: bool = True, mipmaps: bool = True, bleed: bool = False, repeat: bool = False, nearest: bool = False,
+            anisotropy: float = 8.0, name: str = "") -> Texture:
+    """What a texture needs once its pixels are there: how it repeats, and its smaller copies."""
     tex.repeat_x = tex.repeat_y = repeat
     mipmaps = mipmaps and not nearest
     if nearest:
@@ -142,16 +152,18 @@ class Later:
     """A texture whose picture is ready but not on the GPU yet: it goes up the first time something draws with it.
 
     Takes ``from_array``'s arguments. Making one uses no OpenGL, so textures can be painted ahead of time on
-    another thread, and materials can hold them straight away.
+    another thread, and materials can hold them straight away. A large one can go up in slices (``upload_part``), so that
+    no frame of a game waits for all of it.
     """
 
     def __init__(self, ctx, rgba: np.ndarray, **kw):
         self.ctx = ctx
         self.name = kw.get("name", "")
-        if kw.get("bleed", True) and np.shape(rgba)[2] == 4:            # the slow part of an upload: done here, on whichever thread this is
-            rgba, kw = bleed_alpha(np.asarray(rgba, np.uint8)), {**kw, "bleed": False}
-        self._waiting = (rgba, kw)
+        bleed = kw.get("bleed", True) and np.shape(rgba)[2] == 4
+        rgba = _four_channels(rgba)                                     # the slow parts of an upload: done here, on whichever thread this is
+        self._waiting = (bleed_alpha(rgba) if bleed else rgba, {**kw, "bleed": False})
         self._texture: Texture | None = None
+        self._begun: list | None = None                                 # [the texture so far, how many of its rows are there]
 
     @property
     def uploaded(self) -> bool:
@@ -159,9 +171,32 @@ class Later:
 
     def upload(self) -> None:
         """Send it to the GPU now, if it isn't there yet."""
-        if self._texture is None:
+        if self._begun is not None:
+            self.upload_part(1 << 30)
+        elif self._texture is None:
             rgba, kw = self._waiting
             self._texture, self._waiting = from_array(self.ctx, rgba, **kw), None
+
+    def upload_part(self, rows: int = 256) -> bool:
+        """Send the next so many rows of it; True once all of it is there."""
+        if self._texture is not None:
+            return True
+        rgba, kw = self._waiting
+        h, w = rgba.shape[:2]
+        if self._begun is None:
+            if h <= rows:
+                self.upload()
+                return True
+            self._begun = [self.ctx.texture((w, h), 4, None, internal_format=GL_SRGB8_ALPHA8 if kw.get("srgb", True) else None), 0]
+        tex, y = self._begun
+        n = min(rows, h - y)
+        if n > 0:
+            tex.write(rgba[y:y + n].tobytes(), viewport=(0, y, w, n))
+            self._begun[1] = y + n
+            if rows < h:
+                return False                                            # (its smaller copies are made next time)
+        self._texture, self._waiting, self._begun = _finish(self.ctx, tex, **kw), None, None
+        return True
 
     @property
     def gl(self):
@@ -169,6 +204,9 @@ class Later:
         return self._texture.gl
 
     def release(self) -> None:
+        if self._begun is not None:
+            self._begun[0].release()
+            self._begun = None
         if self._texture is not None:
             self._texture.release()
 

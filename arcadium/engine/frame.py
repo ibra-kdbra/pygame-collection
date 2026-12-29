@@ -9,6 +9,12 @@ things can be brighter than white. ``end()`` resolves the samples and runs:
 The composite adds the bloom, applies exposure, filmic tone mapping (ACES fit),
 grading (contrast, saturation, tint), a vignette, then encodes to sRGB with a
 little dither so gradients never band.
+
+A game can ask for what a lens does as well, by keys in ``post`` that are not
+there otherwise (``LENS``): a ``Glare`` round a light that can be seen, with
+shafts that whatever is in front of it cuts out of the light; ``Wave``s that
+bend the picture as they run through it; and a ``fringe`` of colour towards the
+edges. Without any of them nothing is computed and no picture changes.
 """
 
 from __future__ import annotations
@@ -163,6 +169,137 @@ void main() {
 }
 """
 
+# What a light in the picture does in the lens: shafts between whatever stands before it, a streak, a burst and ghosts.
+GLARE_VS = VERSION + """
+uniform sampler2D depth_tex;
+uniform vec2 at;             // where the light is in the picture
+uniform vec2 size;
+out vec2 v_uv;
+flat out float v_seen;       // how much of it is not hidden
+void main() {
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    v_uv = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+    float seen = 0.0;
+    for (int i = 0; i < 24; i++) {
+        float a = float(i) * 2.39996, r = 0.016 * sqrt((float(i) + 0.5) / 24.0);
+        vec2 q = clamp(at + vec2(cos(a) * size.y / size.x, sin(a)) * r, vec2(0.001), vec2(0.999));
+        seen += step(0.999999, textureLod(depth_tex, q, 0.0).r);
+    }
+    vec2 past = max(abs(at - 0.5) - 0.5, 0.0);
+    v_seen = seen / 24.0 * exp(-12.0 * length(past));
+}
+"""
+GLARE_FS = VERSION + """
+uniform sampler2D depth_tex;
+uniform vec2 at;
+uniform vec2 size;
+uniform vec3 light;
+uniform vec4 parts;          // how strong: shafts, streak, burst, ghosts
+uniform int steps;
+in vec2 v_uv;
+flat in float v_seen;
+out vec4 out_color;
+
+float dither(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+
+float ghost(vec2 p, vec2 c, float r) {
+    float d = length(p - c) / r;
+    return smoothstep(1.0, 0.82, d) * (0.35 + 0.65 * smoothstep(0.55, 1.0, d));
+}
+
+void main() {
+    vec2 k = vec2(size.x / size.y, 1.0);
+    vec2 p = (v_uv - 0.5) * k, s = (at - 0.5) * k;
+    vec2 d = p - s;
+    float r = length(d);
+    vec3 sum = vec3(0.0);
+    if (parts.x > 0.0) {
+        float open = 0.0, all = 0.0, start = dither(gl_FragCoord.xy);
+        for (int i = 0; i < steps; i++) {
+            float t = (float(i) + start) / float(steps);
+            float w = 1.0 - 0.55 * t;
+            open += w * step(0.999999, textureLod(depth_tex, mix(v_uv, at, t), 0.0).r);
+            all += w;
+        }
+        open /= all;
+        sum += light * parts.x * open * open * (0.55 * exp(-r * 4.2) + 0.45 * exp(-r * 1.7));
+    }
+    if (v_seen > 0.0) {
+        vec3 lit = light * v_seen;
+        sum += lit * vec3(0.72, 0.86, 1.15) * parts.y * exp(-abs(d.y) * 190.0) * exp(-abs(d.x) * 2.6);
+        float turn = atan(d.y, d.x);
+        float rays = pow(abs(cos(turn * 3.0 + 0.35)), 90.0) + 0.55 * pow(abs(cos(turn * 5.0 + 1.1)), 140.0);
+        sum += lit * parts.z * rays * exp(-r * 9.0);
+        if (parts.w > 0.0) {
+            vec3 g = vec3(0.55, 0.85, 1.0) * ghost(p, -s * 0.38, 0.055) + vec3(1.0, 0.75, 0.5) * 0.8 * ghost(p, -s * 0.62, 0.028)
+                   + vec3(0.5, 1.0, 0.75) * 0.55 * ghost(p, -s * 1.05, 0.105) + vec3(0.9, 0.6, 1.0) * 0.6 * ghost(p, s * 0.42, 0.040)
+                   + vec3(0.6, 0.7, 1.0) * 0.35 * ghost(p, -s * 1.5, 0.17);
+            sum += lit * parts.w * g;
+        }
+    }
+    out_color = vec4(max(sum, vec3(0.0)), 1.0);
+}
+"""
+
+WAVES = 8
+# The composite with a lens in front of it. It takes the place of the two lines that read the picture and its glow.
+LENS_READS = """    vec2 at = v_uv, side = vec2(size.y / size.x, 1.0);
+    for (int i = 0; i < waves; i++) {
+        vec2 d = (v_uv - wave[i].xy) / side;
+        float r = length(d), x = (r - wave[i].z) / max(wave[i].w, 1e-4);
+        if (abs(x) < 1.0 && r > 1e-4) {
+            float k = 1.0 - x * x;
+            at -= d / r * side * k * k * force[i];
+        }
+    }
+    vec3 hdr = vec3(0.0);
+    if (fringe > 0.0) {                  // a small rainbow of the picture: red furthest out
+        vec2 out_ = (v_uv - 0.5) * dot(v_uv - 0.5, v_uv - 0.5) * fringe;
+        vec3 all = vec3(0.0);
+        for (int i = 0; i < 7; i++) {
+            float t = float(i) / 3.0 - 1.0;
+            vec3 w = max(1.0 - abs(vec3(t - 0.67, t, t + 0.67)) * 1.5, 0.0);
+            hdr += w * texture(scene, at + out_ * t).rgb;
+            all += w;
+        }
+        hdr /= all;
+    } else hdr = texture(scene, at).rgb;
+    hdr = (any(isnan(hdr)) || any(isinf(hdr))) ? vec3(0.0) : hdr;
+    hdr += texture(bloom, at).rgb * bloom_strength + texture(glare, at).rgb;
+"""
+_PLAIN_READS = COMPOSITE_FS[COMPOSITE_FS.index("    vec3 hdr = texture(scene"):COMPOSITE_FS.index("    vec3 c = tonemap")]
+LENS_FS = COMPOSITE_FS.replace(_PLAIN_READS, LENS_READS).replace("in vec2 v_uv;", f"""uniform sampler2D glare;
+uniform int waves;
+uniform vec4 wave[{WAVES}];         // middle (uv), how far it has come, how wide it is (in pictures' heights)
+uniform float force[{WAVES}];       // how far it bends the picture
+uniform float fringe;
+in vec2 v_uv;""", 1)
+LENS = ("glare", "waves", "fringe")    # the keys that put the lens in front
+
+
+@dataclass
+class Glare:
+    """A light in the picture. ``at``: where, 0 to 1 across and up from the bottom left. ``light``: linear. Whatever wrote depth hides it."""
+
+    at: tuple
+    light: tuple
+    shafts: float = 0.05
+    streak: float = 0.05
+    burst: float = 0.10
+    ghosts: float = 0.006
+
+
+@dataclass
+class Wave:
+    """A ring that bends the picture. Everything but ``at`` (as a ``Glare``'s) is in pictures' heights."""
+
+    at: tuple
+    radius: float
+    wide: float = 0.05
+    force: float = 0.02
+
+
 DEFAULT_POST = {
     "bloom": 0.06,        # share of the blurred light added back
     "threshold": 1.0,     # linear luminance where glow starts (1.0 = brighter than white)
@@ -211,6 +348,8 @@ class Frame:
         self.down = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=DOWN_FS)
         self.up = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=UP_FS)
         self.composite = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=COMPOSITE_FS)
+        self.lens = self.glare = None    # programs and target of the lens, made when a game first asks for one
+        self._glare_target = None
         self.size = (0, 0)
         self.resize(size)
 
@@ -232,6 +371,9 @@ class Frame:
         self.color.filter = (ctx.LINEAR, ctx.LINEAR)
         self.color.repeat_x = self.color.repeat_y = False
         self.depth = ctx.depth_texture(size)
+        self.depth.compare_func = ""     # (read as plain depths)
+        self.depth.filter = (ctx.NEAREST, ctx.NEAREST)
+        self.depth.repeat_x = self.depth.repeat_y = False
         self.resolved_fbo = ctx.framebuffer(color_attachments=[self.color], depth_attachment=self.depth)
         if self.msaa <= 1:
             self.scene_fbo = self.resolved_fbo
@@ -261,6 +403,9 @@ class Frame:
         for group in ("down_fbos", "up_fbos", "downs", "ups"):
             for obj in getattr(self, group, []):
                 obj.release()
+        for obj in self._glare_target or ():
+            obj.release()
+        self._glare_target = None
 
     # ------------------------------------------------------------------ frame
     def begin(self, clear=(0.0, 0.0, 0.0)) -> None:
@@ -314,11 +459,11 @@ class Frame:
             self.up["radius"].value = float(p["radius"])
             self._quad(self.up)
         # composite
+        c = self._put_lens_on(p) if any(p.get(k) for k in LENS) else self.composite
         target.use()
         ctx.viewport = (0, 0, *(self.out_size or target.size))
         self.color.use(0)
         self.ups[0].use(1)
-        c = self.composite
         c["scene"].value = 0
         c["bloom"].value = 1
         c["bloom_strength"].value = float(p["bloom"])
@@ -333,12 +478,52 @@ class Frame:
         self._quad(c)
         self.frame_no += 1
 
+    def _put_lens_on(self, p: dict):
+        """The composite with a lens, ready to use: its light in the glare target, its waves and its fringe set."""
+        ctx = self.ctx
+        if self.lens is None:
+            self.lens = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=LENS_FS)
+            self.glare = ctx.program(vertex_shader=GLARE_VS, fragment_shader=GLARE_FS)
+        if self._glare_target is None:
+            size = max(1, self.size[0] // 2), max(1, self.size[1] // 2)
+            tex = ctx.texture(size, 3, dtype="f2")
+            tex.filter = (ctx.LINEAR, ctx.LINEAR)
+            tex.repeat_x = tex.repeat_y = False
+            self._glare_target = ctx.framebuffer(color_attachments=[tex]), tex
+        fbo, tex = self._glare_target
+        fbo.use()
+        ctx.viewport = (0, 0, *tex.size)
+        glare = p.get("glare")
+        if glare:
+            g = self.glare
+            self.depth.use(0)
+            g["depth_tex"].value = 0
+            g["at"].value = tuple(float(v) for v in glare.at)
+            g["size"].value = (float(self.size[0]), float(self.size[1]))
+            g["light"].value = tuple(float(v) for v in glare.light)
+            g["parts"].value = (float(glare.shafts), float(glare.streak), float(glare.burst), float(glare.ghosts))
+            g["steps"].value = 36 if self.quality.ssao else 20
+            self._quad(g)
+        else:
+            fbo.clear(0.0, 0.0, 0.0, 1.0)
+        c = self.lens
+        waves = list(p.get("waves") or ())[-WAVES:]
+        idle = [(0.0, 0.0, 0.0, 1.0)] * (WAVES - len(waves))
+        c["waves"].value = len(waves)
+        c["wave"].value = [*((float(w.at[0]), float(w.at[1]), float(w.radius), float(w.wide)) for w in waves), *idle]
+        c["force"].value = [*(float(w.force) for w in waves), *(0.0,) * len(idle)]
+        c["fringe"].value = float(p.get("fringe") or 0.0)
+        tex.use(2)
+        c["glare"].value = 2
+        return c
+
     def release(self) -> None:
         self._release_targets()
         for vao in self._vao_cache.values():
             vao.release()
-        for prog in (self.prefilter, self.down, self.up, self.composite):
-            prog.release()
+        for prog in (self.prefilter, self.down, self.up, self.composite, self.lens, self.glare):
+            if prog is not None:
+                prog.release()
 
 
 def pack_floats(*values) -> bytes:
