@@ -50,6 +50,56 @@ def test_a_ball_of_even_triangles():
         mesh.icosphere(1)[0][0] = 0                                                             # (kept for the next one who asks, so nobody may change it)
 
 
+def test_a_box_with_rounded_edges():
+    """``rounded_box``: exactly as big as asked, closed, facing outwards, flat on its sides and round only at its edges."""
+    for size, radius in (((2.0, 1.0, 0.6), 0.1), ((0.04, 0.28, 0.046), 0.007), ((0.3, 0.3, 0.3), 0.15), ((1.0, 0.02, 1.0), 0.5)):
+        box = mesh.rounded_box(*size, radius, 3)
+        p, n, t = np.asarray(box.positions, float), np.asarray(box.normals, float), np.asarray(box.indices).reshape(-1, 3)
+        assert np.allclose(p.max(axis=0), np.array(size) / 2, atol=1e-6) and np.allclose(p.min(axis=0), -np.array(size) / 2, atol=1e-6)
+        assert np.allclose(np.linalg.norm(n, axis=1), 1, atol=1e-5) and ((n * p).sum(axis=1) > 0).all()
+        a, b, c = p[t[:, 0]], p[t[:, 1]], p[t[:, 2]]
+        face = np.cross(b - a, c - a)
+        assert ((face * n[t].mean(axis=1)).sum(axis=1) > -1e-12).all()
+        whole = float(np.prod(size))
+        volume = float((a * np.cross(b, c)).sum() / 6)                                         # (only right if there is no hole in it)
+        assert 0.5 * whole < volume < whole
+        # what of a side is not within ``radius`` of an edge is flat
+        flat = np.abs(n[:, 1]) > 0.9999
+        assert np.allclose(np.abs(p[flat][:, 1]), size[1] / 2, atol=1e-6)
+    assert float(np.abs(mesh.rounded_box(1, 1, 1, 0.0001, 1).positions).max()) == pytest.approx(0.5)
+
+
+def test_a_blaze_without_noise_still_draws_halos_and_trails():
+    """Games that only want a glow and a streak of light need no volume of noise for them."""
+    pytest.importorskip("moderngl")
+    from arcadium.engine import Frame, Window
+    from arcadium.engine.blaze import Blaze
+    from arcadium.engine.environment import Environment
+    from arcadium.engine.renderer3d import Camera, Renderer3D
+
+    try:
+        win = Window((160, 90), headless=True)
+    except Exception as exc:  # noqa: BLE001 - no headless OpenGL 4.3 here
+        pytest.skip(f"no headless OpenGL 4.3: {exc}")
+    r, frame, blaze = Renderer3D(win.ctx, (160, 90)), Frame(win.ctx, (160, 90)), Blaze(win.ctx, None)
+    env = Environment.from_hdr(win.ctx, np.full((16, 32, 3), 0.02, np.float32), samples=8)
+    seen = []
+    for full in (False, True):
+        blaze.clear(0.5)
+        if full:
+            blaze.halo((-0.8, 0.0, 0.0), 0.5, (2.0, 1.4, 0.6))
+            blaze.trail(np.array([(0.2, 0.0, 0.0), (0.6, 0.0, 0.0), (1.2, 0.0, 0.0)]), np.array((0.1, 0.2, 0.3)), np.full((3, 3), 2.0), (0.0, 0.0, 4.0))
+        r.begin(Camera(position=(0, 0, 4), target=(0, 0, 0), fov=40), env)
+        r.draw_extra(blaze)
+        frame.begin()
+        r.render(frame)
+        frame.end(win.screen)
+        assert win.ctx.error == "GL_NO_ERROR"
+        seen.append(np.frombuffer(win.read(), np.uint8).reshape(90, 160, 3).astype(float))
+    more = (seen[1] - seen[0]).sum(axis=2)
+    assert more[45, 58:66].mean() > 60 and more[45, 100:115].mean() > 60 and np.abs(more[:10]).mean() < 6
+
+
 def test_noise_in_space_has_no_seams_and_is_the_same_every_time():
     from arcadium.engine.procedural import noise3
 
@@ -986,6 +1036,21 @@ def test_dusty_air_shows_the_light_and_what_stands_in_it(night):
     wall = shot(thin, [m3.translate(0, 0, 3.5) @ m3.scale(9, 9, 0.2)])
     assert wall[at] < clear[at] + 6                                                       # none of it comes through a wall
     assert shot(thin, [], _lamp((0, 1.4, 0), 8.0, haze=0.0))[at] < clear[at] + 3
+
+
+def test_a_lamp_over_a_table_lights_nothing_under_it(night):
+    """Without shadows it would shine right through. What is as high as it says, or higher, is lit as ever."""
+    ground, top = _mesh(night, "ground", mesh.plane(40, 40)), _mesh(night, "top", mesh.plane(2, 2))
+    grey = Material(base_color=(200, 200, 200), roughness=1.0)
+    cam = _cam(**_TOP)
+
+    def shot(**kw):
+        return _render(night, cam, [lambda r: r.draw(ground, grey), lambda r: r.draw(top, grey, m3.translate(0, 1, 0))], lights=[_lamp(shadows=False, **kw)], ssao=False)
+
+    free, held, low = shot(), shot(above=0.5), shot(above=-0.01)
+    on, off = _pixel(cam, (0.4, 1, 0.3))[::-1], _pixel(cam, (2.2, 0, 0.3))[::-1]
+    assert np.abs(free.astype(int) - low).max() <= 2 and free[off].min() > 60
+    assert np.abs(free[on].astype(int) - held[on]).max() <= 2 and held[off].max() < 0.1 * free[off].min()
 
 
 def test_a_mirror_shows_a_lamps_own_body_and_no_highlight_over_it(night):

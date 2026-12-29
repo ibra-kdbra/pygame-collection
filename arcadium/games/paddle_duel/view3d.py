@@ -1,0 +1,269 @@
+"""Paddle Duel drawn by the engine: the table in whichever room its mode is played, the ball with its light, and who sits there.
+
+The view only reads the game's state; the rules stay in ``game.py`` and are the same in both windows. Moments it should react to
+(a hit, a rail, a point, the next serve) arrive through ``event``. The ball and both paddles are drawn exactly where the game has
+them: 400 of its pixels are a metre, and ``aim`` is the way back, from the pointer to the place on the court under it.
+
+``Kit`` belongs to the window. It makes a room when somebody wants to play there, table and room on a background thread each, and
+sends it to the graphics card bit by bit; no time runs in the game until it is there. The two rooms used last are kept, so a
+rematch or a change of opponent begins at once.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+
+import numpy as np
+
+from ...engine.ahead import Ahead
+from ...engine.blaze import Blaze
+from ...engine.frame import DEFAULT_POST
+from ...engine.renderer3d import Renderer3D
+from . import art3d, cast3d, rooms3d, table3d
+from . import game as rules
+from .effects3d import Bits, Effects
+from .hud3d import Hud
+
+KEPT = 2                                             # how many rooms stay made
+
+
+class Kit:
+    """What every match shares for as long as the window is open, made ahead of time."""
+
+    def __init__(self, host):
+        self.ctx = ctx = host.ctx
+        self.joiner, self.builder = (Ahead(threaded=not host.headless) for _ in range(2))          # one makes tables, the other the rooms round them
+        self.r = r = Renderer3D(ctx, (1280, 720), shadow_size=2048, cascades=1)
+        r.ssao_radius, r.ssao_strength, r.shadow_softness = 0.14, 1.1, 1.3
+        self.blaze = Blaze(ctx, None)                # (halos and trails: nothing burns here)
+        self.bits = Bits(ctx)
+        self.rooms: list[str] = []                   # those asked for, the last one first
+        self._envs: dict = {}
+        self._sent: set = set()                      # what is on the GPU already
+
+    # ------------------------------------------------------------------ rooms, by name
+    def _table(self, key: str) -> tuple:
+        look = art3d.LOOKS[key]
+        return table3d.Table(self.ctx, look), cast3d.Cast(self.ctx, look)
+
+    def _room(self, key: str) -> rooms3d.Room:
+        art3d.surroundings(key)                      # (what polished things show of it: painted here, and kept for ``environment``)
+        return rooms3d.Room(self.ctx, art3d.LOOKS[key], key)
+
+    def want(self, key: str) -> None:
+        """Somebody is about to play in this room. The one that has not been used for longest is given up."""
+        self.rooms = [key, *(k for k in self.rooms if k != key)]
+        self.rooms = self.rooms[:KEPT] + [old for old in self.rooms[KEPT:] if not self._give_up(old)]
+        self.joiner.ask(key, lambda: self._table(key), first=True)
+        self.builder.ask(key, lambda: self._room(key), first=True)
+
+    def _give_up(self, key: str, wait: bool = False) -> bool:
+        """Let go of a room. One that is being made at this moment can't be stopped: False, and it stays until the next time."""
+        makers = (self.joiner, self.builder)
+        if not wait and any(maker.has(key) and not maker.ready(key) and not maker.cancel(key) for maker in makers):
+            return False
+        for maker in makers:
+            made = maker.drop(key)
+            for thing in made if isinstance(made, tuple) else (made,):
+                if thing is not None:
+                    thing.release()
+        env = self._envs.pop(key, None)
+        if env is not None:
+            env.release()
+        self._sent.discard(key)
+        return True
+
+    def table(self, key: str) -> table3d.Table:
+        return self.joiner.get(key)[0]
+
+    def cast(self, key: str) -> cast3d.Cast:
+        return self.joiner.get(key)[1]
+
+    def room(self, key: str) -> rooms3d.Room:
+        return self.builder.get(key)
+
+    def env(self, key: str):
+        """The light in a room."""
+        if key not in self._envs:
+            self._envs[key] = art3d.environment(self.ctx, key)
+        return self._envs[key]
+
+    # ------------------------------------------------------------------ to the GPU, a little at a time
+    def get_ready(self, key: str, seconds: float) -> bool:
+        """True once everything in this room is on the GPU; until then, send about ``seconds``' worth of it."""
+        if key in self._sent:
+            return True
+        if not (self.joiner.ready(key) and self.builder.ready(key)):
+            return False
+        threaded = self.joiner.threaded
+        end = time.perf_counter() + seconds if threaded else math.inf              # (all at once for tests and screenshots, which go by frames)
+        for piece in [*self.table(key).kept, *self.cast(key).kept, *self.room(key).kept, self.bits.box]:
+            while not piece.uploaded:
+                if threaded and hasattr(piece, "upload_part"):
+                    piece.upload_part()
+                else:
+                    piece.upload()
+                if time.perf_counter() > end:
+                    return False
+        if key not in self._envs:                    # the light can't be cut into slices: it has a frame to itself
+            self.env(key)
+            if threaded:
+                return False
+        self._sent.add(key)
+        return True
+
+    def release(self) -> None:
+        for key in self.rooms:                       # (what is still waiting its turn is never made)
+            for maker in (self.joiner, self.builder):
+                maker.cancel(key)
+        for key in self.rooms:
+            self._give_up(key, wait=True)
+        for thing in (self.joiner, self.builder, self.r, self.blaze, self.bits):
+            thing.release()
+
+
+class Sight:
+    """What the picture knows beside the rules: how the ball has rolled, where it is when it is off the court, and what flies about."""
+
+    def __init__(self, amount: float = 1.0, seed: int = 4):
+        self.roll = table3d.Roll()
+        self.fx = Effects(seed, amount)
+        self.last: tuple | None = None               # where the ball was in the last frame
+
+    @property
+    def flight(self):
+        return self.fx.flight
+
+    def step(self, g, dt: float) -> None:
+        """On by ``dt`` seconds, after the rules."""
+        self.fx.update(dt)
+        b = g.ball
+        now = art3d.on_table(b.x, b.y)
+        if self.flight.at is not None:
+            self.roll.step(*self.flight.step(0.0 if g.frozen else dt), 0.0 if self.flight.back is None else dt * 14.0)
+            self.last = None
+            return
+        if g.state == "play" and self.last is not None and not g.frozen:
+            self.roll.step(now[0] - self.last[0], now[1] - self.last[1], b.spin * 9 * dt)
+        elif g.state in ("idle", "serve"):           # it lies in the middle and turns slowly, so that you see what it is
+            self.roll.step(0.0, 0.0, dt * 1.6)
+        self.last = now if g.state == "play" else None
+
+    def ball(self, g) -> tuple:
+        """Where the ball is, how hot it burns, the colour of its light, and how strong that is."""
+        b = g.ball
+        live = g.state == "play"
+        hot = art3d.heat(b.speed, rules.BALL_START, rules.BALL_MAX, rules.BALL_HARD_MAX) if live else 0.0
+        x, z = art3d.on_table(b.x, b.y)
+        at = (x, art3d.BALL, z) if self.flight.at is None else tuple(self.flight.at)
+        return at, hot, art3d.ball_light(hot), 0.85 + 0.35 * hot if live else 0.80 if self.flight.at is None else 0.60
+
+
+def compose(r, place, blaze, bits, g, sight: Sight, cam, clock: float) -> None:
+    """A match as it stands, in its room: everything the renderer has to draw. ``place``: its light, table, room and cast."""
+    env, table, room, cast = place
+    look = table.look
+    far = math.dist(cam.position, cam.target)
+    r.shadow_near, r.shadow_distance = max(0.2, far - 3.2), far + 3.4
+    r.reflection_plane, r.dust = 0.0, look.haze
+    at, hot, light, power = sight.ball(g)
+    pads = [art3d.on_table(0.0, y)[1] for y in g.paddle_y]
+    r.begin(cam, env, [*table.ball_lamps(at, light, power), *room.lights, *cast.lights, *sight.fx.lamps()], time=clock)
+    table.draw(r)
+    room.draw(r, clock)
+    for side in (0, 1):
+        table.draw_paddle(r, side, pads[side], g.ph / art3d.PX, g.hit_flash[side], g.pad_squash[side])
+    table.draw_ball(r, at, sight.roll.turn, light, power)
+    table.draw_score(r, g.scores, g.score_pop)
+    if g.state == "serve":
+        table.draw_serve(r, 0 if g.serve_dir < 0 else 1, clock)
+    cast.draw(r, table, pads, at, room.seat_of_the_cat, clock)
+    sight.fx.draw(r, bits)
+    blaze.clear(clock)
+    wide = 0.13 + 0.05 * hot
+    blaze.halo(at, wide, tuple(c * 0.55 * power for c in light), behind=-wide)      # (before the ball, so that the table doesn't cut it in two)
+    if len(g.trail) > 2:
+        way = np.array([*g.trail, (g.ball.x, g.ball.y)] if g.state == "play" else g.trail)
+        points = np.stack([(way[:, 0] - art3d.MIDDLE[0]) / art3d.PX, np.full(len(way), art3d.BALL), (way[:, 1] - art3d.MIDDLE[1]) / art3d.PX], axis=1)
+        k = np.linspace(0, 1, len(points))
+        blaze.trail(points, 0.012 + 0.052 * k, np.float32(light)[None] * (k ** 2.2 * (0.9 + 1.3 * hot))[:, None], cam.position)
+    r.draw_extra(blaze)
+
+
+class DuelView:
+    """Draws one match, from the first move to the results."""
+
+    def __init__(self, host, game):
+        self.game = game
+        self.kit = host.shared("paddle_duel.kit", lambda _ctx: Kit(host))
+        self.r = self.kit.r
+        self.ui_size = host.gfx.ui_size
+        self.key = art3d.room_of(game.mode)
+        self.look = art3d.LOOKS[self.key]
+        self.kit.want(self.key)
+        self.sight = Sight(game.app.settings["particles"])
+        self.last = None
+        self.hud = Hud(self, host)
+        self.show_hud = True
+        self.loaded = self.kit.get_ready(self.key, 0.0)             # False while the room is still being made: the game waits
+
+    @property
+    def calm(self) -> bool:
+        return self.game.reduced_motion
+
+    @property
+    def aspect(self) -> float:
+        return self.ui_size[0] / self.ui_size[1]
+
+    # ------------------------------------------------------------------ the camera
+    def camera(self, shake=(0.0, 0.0)):
+        """Over the table. Without somebody across from you it stands in the middle of the picture."""
+        return art3d.camera(self.aspect, shake, aside=art3d.ASIDE if self.look.who else 0.0)
+
+    def aim(self, pos) -> tuple:
+        """The place on the court, in the game's pixels, that is under a point of the window (UI pixels). A shake of the picture
+        changes nothing about it: your paddle must not shake with it."""
+        w, h = self.ui_size
+        return art3d.aim(self.camera(), self.aspect, pos[0] / w, pos[1] / h)
+
+    def screen(self, x: float, y: float, up: float = art3d.BALL) -> tuple:
+        """And back: where in the window a place on the court is seen."""
+        u, v = art3d.on_screen(self.camera(), self.aspect, *art3d.on_table(x, y)[:1], up, art3d.on_table(x, y)[1])
+        return u * self.ui_size[0], v * self.ui_size[1]
+
+    # ------------------------------------------------------------------ moments
+    def event(self, kind: str, **kw) -> None:
+        if kind in ("hit", "wall", "goal", "serve"):
+            getattr(self.sight.fx, kind)(**kw)
+        self.hud.event(kind, **kw)
+
+    # ------------------------------------------------------------------ frame
+    def draw(self, gfx) -> None:
+        g = self.game
+        self.ui_size = gfx.ui_size
+        dt = 1 / 60 if self.last is None else max(0.0, min(0.1, g.time - self.last))
+        self.last = g.time
+        if not self.loaded:
+            self.loaded = self.kit.get_ready(self.key, 0.012)
+            if not self.loaded:
+                self.hud.loading(gfx, dt)
+                return
+        self.sight.step(g, dt)
+        self.shoot(gfx)
+        if self.show_hud:
+            self.hud.draw(gfx, dt)
+
+    def release(self) -> None:
+        """The match is over and gone (its room stays for the next one)."""
+        self.sight.fx.clear()
+
+    def shoot(self, gfx) -> None:
+        kit, g, key = self.kit, self.game, self.key
+        frame = gfx.frame(4)
+        frame.post = {**DEFAULT_POST, **art3d.POST, **self.look.post}               # the frame is everybody's: start from its own look
+        sway = (0.0, 0.0) if self.calm else tuple(v / art3d.PX for v in g.shake.offset)
+        compose(kit.r, (kit.env(key), kit.table(key), kit.room(key), kit.cast(key)), kit.blaze, kit.bits, g, self.sight, self.camera(sway), 0.0 if self.calm else g.time)
+        frame.begin()
+        kit.r.render(frame)
+        frame.end(gfx.screen)

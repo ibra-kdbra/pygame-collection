@@ -53,8 +53,8 @@ should look are in [docs/media/engine/](media/engine/):
   the level editors (Rebound, Jungle Leap) and their share-code dialog.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- Only the thirteen remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
-  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths, Hex Pulse and Astro Drift. The classic GPU 3D path and the classic CRT, shockwave and
+- Only the remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
+  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths, Hex Pulse, Astro Drift, Flutter and Paddle Duel. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -781,6 +781,25 @@ the monitor's refresh rate. Report any game that does not.
   - **What can hit you:** did you ever lose a ship to something you did not see, in a fire, before the far sun, or among the rocks of the belt? Did you ever take a rock of the belt for a real one?
   - **Fire, waves and trail:** too much, too little, or right? And with Reduced motion on: nothing should bend, swing or leave a trail.
   - **The worlds at 4K,** if you have such a screen: are they sharp, and does anything flicker or crawl?
+
+- **D62** `python tools/demos/paddle_duel_target.py`: the Paddle Duel target scene, with the real game in it. Compare with `docs/remakes/media/paddle-duel-target.jpg`, play a match in each of the four rooms (1 to 4), and note the frame rate at 1080p. Also try `--look long`, `--look serve`, `--look goal` and `--look cast`:
+  - **The ball:** can you always follow it, also when it is fast and at the far rail? Does its light ever get in your way? Do its colours tell you how fast it is?
+  - **The angle:** you look at the court from a chair now, not from straight above. Do you misjudge where the ball will arrive, and more often at the far side than at the near one?
+  - **Your paddle:** is it large enough to aim with? With the mouse, does it go exactly where you point, in every corner?
+  - **Shrinking paddles:** keep a rally going for 18 hits (H helps). Did you notice that both paddles got shorter, and why, without being told?
+  - **Who sits across:** do you like them? Do they ever draw your eyes from the ball? Which of the three do you like least?
+  - **The rooms:** is any of them too dark on your screen, or so bright or busy that it gets in the way?
+  - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole table always there?
+
+- **D63** `python tools/paddle_duel_shots.py`: stages fifteen moments of Paddle Duel in the engine window, from the first move to the results, and saves a picture of each and a sheet (`duel.png`) in `paddle-duel-shots/`. Attach the sheet, and the frame rates it prints, above all for `long` and `point`. Then play `arcadium --game paddle_duel`, a match in each of the four modes:
+  - **Loading:** say how long it took until the first match in each room could be played. Does a rematch begin at once?
+  - **The mouse:** move it fast from one rail to the other and stop. Does the paddle stop where you point, without swinging past? Try it in a window, in fullscreen, and after resizing.
+  - **Every way in:** play with the keys, with the mouse, and with a gamepad if you have one (stick and cross). If you have a touch screen, play 2 Players on it with somebody. Does each finger keep its own paddle, also when it crosses the middle?
+  - **Starting:** moving the mouse should move your paddle and not begin the match.
+  - **A lost point:** did you see where the ball went? Was it back in the middle well before the next serve?
+  - **The far rail:** do you misjudge the ball there more often than at the near one?
+  - **What is said:** did you see match point, whose point it was, and how long the rally was, without losing the ball from your eyes?
+  - **Reduced motion:** the view should stay still, and so should the cat.
 
 ### 4.6 Automated tests (U)
 

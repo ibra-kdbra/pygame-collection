@@ -118,6 +118,13 @@ shows how risky a jump is, and when a run is over you see the way you flew. How 
 measured with made-up players. Try it with `arcadium --game astro_drift`. How it was made:
 [docs/remakes/astro-drift.md](docs/remakes/astro-drift.md).
 
+**Paddle Duel** is being remade now: tables of lacquer and brass in a grand
+hotel, a ball of glass that lights them, and a clockwork gentleman across from you. Every opponent
+has a room and a table of their own, and a lost ball drops into the trough and is thrown back. All
+four modes already run on the engine. Its own sounds and the final interface are still to come. Try
+it with `arcadium --game paddle_duel`. The plan:
+[docs/remakes/paddle-duel.md](docs/remakes/paddle-duel.md).
+
 Jump straight into a game with `arcadium --game orbit_dash`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

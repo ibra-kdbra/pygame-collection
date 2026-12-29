@@ -4,7 +4,7 @@ A ball of fire is no picture on a card: each pixel looks through it step by step
 hot and leaves soot where it has burnt out. The rest are cards that turn about their own length to face the eye, with noise
 running along them. All of one frame is drawn in a few calls, whatever there is of it.
 
-    blaze = Blaze(ctx, volume)                           # volume: a cosmos.NoiseVolume
+    blaze = Blaze(ctx, volume)                           # volume: a cosmos.NoiseVolume, or None for halos and trails alone
     blaze.clear()                                        # each frame
     blaze.halo(at, radius, light, shade)
     blaze.ball(at, radius, age, seed, hot, cool)
@@ -282,7 +282,8 @@ class Blaze:
         if not (self.balls or self.flames or self.trails or self.soft):
             return
         self.upload()
-        self.volume.use(0)
+        if self.volume is not None:
+            self.volume.use(0)
         if self.soft:
             ctx.blend_func = ctx.ONE, ctx.ONE_MINUS_SRC_ALPHA
             self.halos.draw(self.soft)

@@ -29,10 +29,11 @@ TIRE_RATE = (0.08, 0.08, 0.1)     # extra error per hit beyond that, as a fracti
 
 
 class Cpu:
-    """Think-and-move controller. ``level`` 0 is friendly, 1 standard, 2 hard."""
+    """Think-and-move controller. ``level`` 0 is friendly, 1 standard, 2 hard. ``dice``: what its errors are thrown with."""
 
-    def __init__(self, level: int):
+    def __init__(self, level: int, dice=random):
         self.level = level
+        self.dice = dice
         self.react = REACT[level]
         self.max_speed = MAX_SPEED[level]
         self.error = ERROR[level]
@@ -47,11 +48,11 @@ class Cpu:
     def reroll(self, opponent_y: float, centre_y: float, rally: int = 0):
         """Pick a new aim error and contact point; called when the ball leaves the human paddle."""
         tired = 1.0 + TIRE_RATE[self.level] * max(0, rally - TIRE_FROM)
-        self.err = random.gauss(0, self.error * tired)
+        self.err = self.dice.gauss(0, self.error * tired)
         direction = 1.0 if opponent_y < centre_y else -1.0   # send the ball to the side the human is not on
-        self.contact = direction * self.aim * random.uniform(0.5, 1.0)
-        if self.level == 0 and random.random() < 0.35:
-            self.contact = random.uniform(-0.3, 0.3)
+        self.contact = direction * self.aim * self.dice.uniform(0.5, 1.0)
+        if self.level == 0 and self.dice.random() < 0.35:
+            self.contact = self.dice.uniform(-0.3, 0.3)
 
     def update(self, dt, ball, paddle_x, paddle_y, half_h, top, bottom, centre_y, toward):
         """Return the vertical velocity the CPU paddle should have this frame."""
