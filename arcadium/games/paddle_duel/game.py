@@ -1,4 +1,11 @@
-"""Paddle Duel gameplay."""
+"""Paddle Duel gameplay: two paddles, a ball that gets faster and curves, and three opponents or a friend.
+
+The rules live here and are the same in both windows. The classic window draws itself below; the engine window's scene
+(``view3d``) reads the same state and is told of moments through ``_tell``.
+
+Serves and the opponent's mistakes come from dice of their own (``dice``), never from the common chance that effects and sounds
+use: a match does not depend on what is drawn.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +16,7 @@ from collections import deque
 import pygame
 
 from ...config import HEIGHT, WIDTH
+from ...core.input import PAD_DOWN, PAD_UP
 from ...core.tween import clamp, damp, out_back
 from ...gfx import draw, theme
 from ...gfx.fx import Backdrop
@@ -63,7 +71,9 @@ class PaddleDuel(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.two_players = mode == "2 Players"
-        self.cpu = None if self.two_players else Cpu(LEVELS.get(mode, 1))
+        self.view = None              # the engine window's 3D scene (view3d)
+        self.dice = random.Random(random.random())
+        self.cpu = None if self.two_players else Cpu(LEVELS.get(mode, 1), self.dice)
         self.ph = float(PADDLE_H)     # current paddle height: shrinks in long rallies
         self.serve_len = SERVE_TIME
         self.points_played = 0
@@ -75,10 +85,12 @@ class PaddleDuel(GameScene):
         self.target_y: list[float | None] = [None, None]
         self.hit_flash = [0.0, 0.0]
         self.pad_squash = [0.0, 0.0]
-        self.fingers: dict[int, tuple[float, float]] = {}
+        self.fingers: dict[int, tuple[float, float]] = {}      # where they are on the court
+        self.finger_side: dict[int, int] = {}                  # and whose paddle each one holds, for as long as it is down
+        self.mouse_side: int | None = None
         self.state = "idle"           # idle | serve | play | goal | done
         self.serve_t = SERVE_TIME
-        self.serve_dir = random.choice((-1, 1))
+        self.serve_dir = self.dice.choice((-1, 1))
         self.goal_t = 0.0
         self.rally = 0
         self.best_rally = 0
@@ -91,10 +103,36 @@ class PaddleDuel(GameScene):
         self.banner: list | None = None
         self.winner: int | None = None
         self.backdrop = Backdrop(colors=(theme.CYAN, theme.VIOLET, theme.PINK), grid=False, blob_strength=0.16)
-        self._field = self._make_field()
+        self._field = None
         self.audio.define("pd_paddle", wave="square", freq=300, freq_end=210, duration=0.075, volume=0.32, duty=0.5)
         self.audio.define("pd_wall", wave="triangle", freq=210, freq_end=150, duration=0.06, volume=0.3)
         self.audio.warm("pd_paddle", "pd_wall", "blip", "powerup", "score", "hurt", "win", "lose")
+        host = getattr(app, "engine", None)
+        if host is None:
+            self._field = self._make_field()
+        else:
+            from .view3d import DuelView
+
+            self.native = True
+            self.view = DuelView(host, self)
+            self.particles.limit = 0      # what flies about is in the 3D scene instead
+
+    # ------------------------------------------------------------------ the engine window
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the table in its room, and the HUD (``view3d``)."""
+        self.view.draw(gfx)
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def _tell(self, kind: str, **kw) -> bool:
+        """Let the engine window's scene react to a moment; False in the classic window, which shows its own."""
+        if self.view is None:
+            return False
+        self.view.event(kind, **kw)
+        return True
 
     # ------------------------------------------------------------------ prerender
     def _make_field(self) -> pygame.Surface:
@@ -130,22 +168,41 @@ class PaddleDuel(GameScene):
     def handle(self, event):
         t = event.type
         if t in (getattr(pygame, "FINGERDOWN", -1), getattr(pygame, "FINGERMOTION", -1)):
-            self.fingers[event.finger_id] = self.input.finger_pos(event)
+            if self.view is None:
+                at = self.input.finger_pos(event)
+            else:                         # (the engine window has no bars at its sides, and its court is seen at an angle)
+                w, h = self.view.ui_size
+                at = self.view.aim((event.x * w, event.y * h))
+            self.fingers[event.finger_id] = at
+            if t == pygame.FINGERDOWN or event.finger_id not in self.finger_side:
+                self.finger_side[event.finger_id] = self._side_of(at)
         elif t == getattr(pygame, "FINGERUP", -1):
             self.fingers.pop(event.finger_id, None)
+            self.finger_side.pop(event.finger_id, None)
+
+    def _side_of(self, at) -> int:
+        """Whose half of the court that is. With one player, it is always yours."""
+        return 1 if self.two_players and at[0] >= FIELD.centerx else 0
 
     def _pointer_targets(self):
-        """Set paddle targets from mouse/touch. Returns True if any pointer is active."""
+        """Set paddle targets from mouse/touch. Returns True if anything is held down: a mouse that merely passes moves your
+        paddle, but doesn't begin a match. Whoever has hold of a paddle keeps it, even with a finger over the middle line."""
         inp = self.input
-        pts = list(self.fingers.values())
+        self.fingers = {f: at for f, at in self.fingers.items() if f in inp.touches}      # (one may have been lifted during a pause)
+        for f, at in self.fingers.items():
+            self.target_y[self.finger_side[f]] = at[1]
+        if self.fingers:                  # the mouse only follows the first of them
+            return True
         down = inp.mouse_down(1) or inp.clicked(1)
         hover = (not self.two_players) and inp.last_device == "mouse" and inp.mouse_moved
         if down or hover:
-            pts.append(inp.mouse_pos)
-        for x, y in pts:
-            side = 0 if (not self.two_players or x < WIDTH / 2) else 1
-            self.target_y[side] = y
-        return bool(pts)
+            at = inp.mouse_pos if self.view is None else self.view.aim(inp.mouse_pos)
+            if self.mouse_side is None or inp.clicked(1):
+                self.mouse_side = self._side_of(at)
+            self.target_y[self.mouse_side] = at[1]
+        if not down:
+            self.mouse_side = None
+        return down
 
     def _keyboard_axes(self):
         inp = self.input
@@ -154,24 +211,25 @@ class PaddleDuel(GameScene):
         dn_s = k(pygame.K_s)
         up_a = k(pygame.K_UP)
         dn_a = k(pygame.K_DOWN)
-        pad = inp.axes[1] if abs(inp.axes[1]) > 0.3 else 0.0
+        pad = inp.axes[1] if abs(inp.axes[1]) > 0.3 else float(PAD_DOWN in inp.held_pad) - float(PAD_UP in inp.held_pad)
         if self.two_players:
             a0 = (1.0 if dn_s else 0.0) - (1.0 if up_w else 0.0)
             a1 = (1.0 if dn_a else 0.0) - (1.0 if up_a else 0.0)
-            return a0 + pad, a1
+            return clamp(a0 + pad, -1.0, 1.0), a1
         a0 = (1.0 if (dn_s or dn_a) else 0.0) - (1.0 if (up_w or up_a) else 0.0)
-        return a0 + pad, 0.0
+        return clamp(a0 + pad, -1.0, 1.0), 0.0       # (keys and a stick together are no faster than either)
 
     # ------------------------------------------------------------------ rules
     def _launch(self):
         b = self.ball
-        ang = random.uniform(-0.38, 0.38)
+        ang = self.dice.uniform(-0.38, 0.38)
         b.vx = math.cos(ang) * BALL_START * self.serve_dir
         b.vy = math.sin(ang) * BALL_START
         b.spin = 0.0
         self.rally = 0
         self.trail.clear()
         self.state = "play"
+        self._tell("launch", side=0 if self.serve_dir < 0 else 1)
         self.audio.play("powerup", 0.5, pitch=1.4)
         if self.cpu and self.serve_dir == 1:
             self.cpu.reroll(self.paddle_y[0], FIELD.centery)
@@ -211,8 +269,9 @@ class PaddleDuel(GameScene):
         k = min(1.0, speed / BALL_MAX)
         col = COLORS[side]
         px = self.paddle_x(side) + direction * PADDLE_W / 2
-        self.particles.sparks(px, b.y, col, 10, 0 if side == 0 else 180, 55, 0.6 + k)
-        self.particles.emit(px, b.y, 1, col, kind="ring", size=(16, 16), end_size=2.6, life=(0.25, 0.25), speed=(0, 0))
+        if not self._tell("hit", x=px, y=b.y, side=side, hard=k):
+            self.particles.sparks(px, b.y, col, 10, 0 if side == 0 else 180, 55, 0.6 + k)
+            self.particles.emit(px, b.y, 1, col, kind="ring", size=(16, 16), end_size=2.6, life=(0.25, 0.25), speed=(0, 0))
         self.shake.add(0.08 * k)
         self.audio.play("pd_paddle", 0.9, pitch=0.85 + 0.7 * k)
         if self.cpu and side == 0:
@@ -229,11 +288,12 @@ class PaddleDuel(GameScene):
         b = self.ball
         x = FIELD.right if scorer == 0 else FIELD.x
         col = COLORS[scorer]
-        self.particles.burst(x, clamp(b.y, FIELD.y, FIELD.bottom), col, 20, 1.1)
-        self.particles.sparks(x, b.y, theme.WHITE, 10, 180 if scorer == 0 else 0, 70, 1.2)
+        if not self._tell("goal", x=b.x, y=b.y, vx=b.vx, vy=b.vy, scorer=scorer):
+            self.particles.burst(x, clamp(b.y, FIELD.y, FIELD.bottom), col, 20, 1.1)
+            self.particles.sparks(x, b.y, theme.WHITE, 10, 180 if scorer == 0 else 0, 70, 1.2)
+            self.flash.trigger(col, 0.22)
         self.shake.add(0.3)
         self.hitstop(0.06)
-        self.flash.trigger(col, 0.22)
         human_scored = scorer == 0 or self.two_players
         self.audio.play("score" if human_scored else "hurt", 0.9)
         who = self.names[scorer]
@@ -247,6 +307,7 @@ class PaddleDuel(GameScene):
     def _finish(self, winner: int):
         self.winner = winner
         self.state = "done"
+        self._tell("won", winner=winner)
         mins, secs = divmod(int(self.play_time), 60)
         stats = [("Final", f"{self.scores[0]} - {self.scores[1]}"), ("Rally", self.best_rally),
                  ("Top speed", int(self.top_speed / 10)), ("Time", f"{mins}:{secs:02d}")]
@@ -269,6 +330,9 @@ class PaddleDuel(GameScene):
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
+        if self.view is not None and not self.view.loaded:
+            self.play_time = 0.0          # the room is still being made: nothing begins before you can see it
+            return
         self.backdrop.update(dt)
         for i in (0, 1):
             self.hit_flash[i] = max(0.0, self.hit_flash[i] - dt * 6)
@@ -314,6 +378,7 @@ class PaddleDuel(GameScene):
                 self.serve_t = SERVE_QUICK
                 self.last_count = 99
                 self._reset_ball()
+                self._tell("serve")
         # ball trail sampling at a fixed rate so the length does not depend on frame rate
         if self.state == "play":
             self.trail_acc += dt
@@ -326,6 +391,12 @@ class PaddleDuel(GameScene):
         # long rallies shrink both paddles; a new rally starts at full size
         want = PADDLE_H * (1 - (1 - PADDLE_MIN) * (self.pressure() if self.state == "play" else 0.0))
         self.ph = damp(self.ph, want, 10, dt)
+
+    @staticmethod
+    def _reach(way: float, dt: float) -> float:
+        """How fast a paddle goes to a pointer ``way`` pixels off: as fast as it can, but never so fast that it couldn't stop there."""
+        far, slip = abs(way), PADDLE_ACCEL * dt / 2
+        return math.copysign(min(POINTER_SPEED, far / max(dt, 0.02), math.sqrt(slip * slip + 2 * PADDLE_ACCEL * far) - slip), way)
 
     def _move_paddles(self, dt, axes):
         lo, hi = self._limits()
@@ -346,10 +417,7 @@ class PaddleDuel(GameScene):
                     self.target_y[side] = None
                     want = axis * PLAYER_SPEED
                 elif tgt is not None:
-                    diff = clamp(tgt, lo, hi) - self.paddle_y[side]
-                    want = clamp(diff / 0.04, -POINTER_SPEED, POINTER_SPEED)
-                    if abs(diff) < 2:
-                        want = 0.0
+                    want = self._reach(clamp(tgt, lo, hi) - self.paddle_y[side], dt)
                 else:
                     want = 0.0
                 step = PADDLE_ACCEL * dt
@@ -411,7 +479,8 @@ class PaddleDuel(GameScene):
 
     def _wall_hit(self, y):
         b = self.ball
-        self.particles.sparks(b.x, y, theme.TEXT, 6, 90 if y == FIELD.y else 270, 50, 0.5)
+        if not self._tell("wall", x=b.x, y=y):
+            self.particles.sparks(b.x, y, theme.TEXT, 6, 90 if y == FIELD.y else 270, 50, 0.5)
         self.audio.play("pd_wall", 0.8, pitch=0.9 + 0.3 * (b.speed / BALL_MAX), cooldown=0.03)
 
     # ------------------------------------------------------------------ drawing

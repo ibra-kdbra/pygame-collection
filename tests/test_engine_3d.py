@@ -1038,6 +1038,21 @@ def test_dusty_air_shows_the_light_and_what_stands_in_it(night):
     assert shot(thin, [], _lamp((0, 1.4, 0), 8.0, haze=0.0))[at] < clear[at] + 3
 
 
+def test_a_lamp_over_a_table_lights_nothing_under_it(night):
+    """Without shadows it would shine right through. What is as high as it says, or higher, is lit as ever."""
+    ground, top = _mesh(night, "ground", mesh.plane(40, 40)), _mesh(night, "top", mesh.plane(2, 2))
+    grey = Material(base_color=(200, 200, 200), roughness=1.0)
+    cam = _cam(**_TOP)
+
+    def shot(**kw):
+        return _render(night, cam, [lambda r: r.draw(ground, grey), lambda r: r.draw(top, grey, m3.translate(0, 1, 0))], lights=[_lamp(shadows=False, **kw)], ssao=False)
+
+    free, held, low = shot(), shot(above=0.5), shot(above=-0.01)
+    on, off = _pixel(cam, (0.4, 1, 0.3))[::-1], _pixel(cam, (2.2, 0, 0.3))[::-1]
+    assert np.abs(free.astype(int) - low).max() <= 2 and free[off].min() > 60
+    assert np.abs(free[on].astype(int) - held[on]).max() <= 2 and held[off].max() < 0.1 * free[off].min()
+
+
 def test_a_mirror_shows_a_lamps_own_body_and_no_highlight_over_it(night):
     ground, ball = _mesh(night, "ground", mesh.plane(40, 40)), _mesh(night, "ball", mesh.sphere(1.0, 48, 24))
     water = Material(base_color=(120, 120, 120), metallic=1.0, roughness=0.08, planar_reflection=1.0)

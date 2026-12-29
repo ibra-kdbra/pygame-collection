@@ -29,6 +29,7 @@ FLOOR = -0.76                                        # the room's floor: the tab
 BALL = 0.025                                         # how big the ball is (its radius), and so how high its middle is
 END = 0.16                                           # how far the table goes on behind either goal: the trough the ball falls into
 RIM = 0.115                                          # how wide the rails along its long sides are
+UNDER = -0.10                                        # no light from over the table gets lower than this: the table is in its way
 
 UP = math.radians(47.0)                              # how steeply the camera looks down
 AWAY = 4.7                                           # how far it is from the middle of the table

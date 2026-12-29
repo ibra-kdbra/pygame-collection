@@ -9,6 +9,7 @@ Metres, with the table's top at y = 0 and its middle at the origin; the floor is
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
@@ -19,6 +20,7 @@ from ...engine.painting import colour, mix, rgba, rough, step
 from ...engine.renderer3d import PointLight
 from . import art3d, surfaces3d
 from .art3d import FLOOR
+from .table3d import together
 
 F32 = np.float32
 WALL = -2.30                                         # where the far wall stands
@@ -80,12 +82,28 @@ class Room:
     def __init__(self, ctx, look: art3d.Look, place: str):
         self.ctx, self.look, self.place = ctx, look, place
         self.kept: list = []
-        self.still: list = []                        # (mesh, material, matrix)
+        self.still: list = []                        # (shape, material, matrix)
         self.many: list = []                         # (mesh, material, matrices, tints, what the renderer keeps of them)
         self.lights: list = []
         self.brass = Material("fittings", base_color=look.metal, metallic=1.0, roughness=0.26)
         self.seat_of_the_cat: tuple | None = None    # where the hotel's cat has made itself at home: (x, y, z, degrees)
         getattr(self, f"_{place}")()
+        if ctx is not None:
+            self._join()
+
+    def _join(self) -> None:
+        """All of it in as few pieces as will do. What there are many of is still drawn as many, but casts its shadow with the rest."""
+        copies = [(data, material, m) for data, material, places, _tints, _kept in self.many if material.casts_shadow for m in places]
+        *seen, shadows = together(self.still)
+        if copies:
+            shadows = mesh.merge([shadows[0], *(data.transformed(m) for data, _mat, m in copies)]), shadows[1]
+        self.still = [(self.mk(data), material, m3.identity()) for data, material in (*seen, shadows)]
+        self.many = [(self.mk(data), replace(material, casts_shadow=False), places, tints, kept) for data, material, places, tints, kept in self.many]
+
+    def mk(self, data):
+        part = mesh.Mesh(self.ctx, data)
+        self.kept.append(part)
+        return part
 
     # ---------------------------------------------------------------- putting things in
     def tex(self, picture, **kw):
@@ -97,12 +115,10 @@ class Room:
 
     def put(self, data, material: Material, *places) -> None:
         """A thing, once or in several places."""
-        part = mesh.Mesh(self.ctx, data) if self.ctx is not None else data
-        self.kept.append(part)
         if len(places) > 1:
-            self.many.append((part, material, np.stack(places), None, {}))
+            self.many.append((data, material, np.stack(places), None, {}))
         else:
-            self.still.append((part, material, places[0] if places else m3.identity()))
+            self.still.append((data, material, places[0] if places else m3.identity()))
 
     def floor(self, picture, roughness, tile: float, normal=None, size=(WIDE, 7.5), at_z: float = -0.4, **kw) -> None:
         """The floor, its picture ``tile`` metres wide."""
@@ -384,9 +400,7 @@ class Room:
                 places.append(m3.translate(x, -92 + h / 2, z) @ m3.scale(w, h, d))
                 k = rng.uniform(0.6, 1.25)
                 tints.append((k, k, k * rng.uniform(0.9, 1.1), 1.0))
-        part = mesh.Mesh(self.ctx, data) if self.ctx is not None else data
-        self.kept.append(part)
-        self.many.append((part, tower, np.stack(places), np.float32(tints), {}))
+        self.many.append((data, tower, np.stack(places), np.float32(tints), {}))
         # the streets between them are rivers of light
         px = 512
         y, x = np.mgrid[0:px, 0:px].astype(F32) / px

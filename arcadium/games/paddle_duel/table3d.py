@@ -7,6 +7,7 @@ say: the ball, the paddles however far they have shrunk, and the court between t
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
@@ -31,6 +32,20 @@ def _mk(ctx, data):
     return mesh.Mesh(ctx, data) if ctx is not None else data
 
 
+def together(parts) -> list:
+    """Things that never move, as few pieces as will do: (shape, material, matrix) each. Every material becomes one piece, and a
+    last one that nobody sees casts the shadows of them all: the ball's lamp is on the move and looks at everything afresh, all
+    round it, in every frame."""
+    by: dict = {}
+    for data, material, m in parts:
+        by.setdefault(id(material), (material, []))[1].append(data.transformed(m))
+    out = [(mesh.merge(shapes), replace(material, casts_shadow=False)) for material, shapes in by.values() if not material.shadow_only]
+    cast = [shape for material, shapes in by.values() if material.casts_shadow and not material.transparent for shape in shapes]
+    if cast:
+        out.append((mesh.merge(cast), Material("shadows", shadow_only=True)))
+    return out
+
+
 def moulding(profile, x0: float, x1: float) -> mesh.MeshData:
     """A bar with an outline of its own, given as (z, y), from one x to another."""
     faces, edge = mesh.extrude([(-z, y) for z, y in profile], x1 - x0, 0.0, 0.5)
@@ -46,6 +61,8 @@ class Table:
         self.still: list = []                        # (mesh, material) that never move
         self._materials()
         self._build()
+        if ctx is not None:
+            self.still = [(self.mk(data), material) for data, material in together([(data, material, m3.identity()) for data, material in self.still])]
 
     # ---------------------------------------------------------------- what it is made of
     def tex(self, picture, **kw):
@@ -88,34 +105,34 @@ class Table:
         still = self.still
         # the top, its picture lying exactly on the court
         top = mesh.MeshData([(-x, 0, -z), (x, 0, -z), (x, 0, z), (-x, 0, z)], [(0, 1, 0)] * 4, [(0, 0), (1, 0), (1, 1), (0, 1)], [0, 2, 1, 0, 3, 2])
-        still.append((self.mk(top), self.lacquer))
+        still.append((top, self.lacquer))
         # the rails: a lip of rubber, a strip of brass, wood falling away to the outside, and the apron under it
         for s in (-1, 1):
             q = lambda *pts, s=s: [(s * (z + a), b) for a, b in pts]  # noqa: E731
-            still.append((self.mk(moulding(q((0.0, -0.02), (0.0, LIP - 0.004), (0.004, LIP), (0.014, LIP), (0.014, -0.02)), -end, end)), self.rubber))
-            still.append((self.mk(moulding(q((0.014, -0.02), (0.014, LIP + 0.0015), (0.022, LIP + 0.0015), (0.022, -0.02)), -end, end)), self.brass))
-            still.append((self.mk(moulding(q((0.022, -0.03), (0.022, LIP), (0.088, LIP - 0.001), (0.104, LIP - 0.008), (RIM, LIP - 0.026), (RIM, -0.060), (0.096, -0.072), (0.096, -0.165), (0.022, -0.165)), -end - 0.06, end + 0.06)), self.wood))
-            still.append((self.mk(moulding(q((0.095, -0.088), (0.0995, -0.088), (0.0995, -0.096), (0.095, -0.096)), -end - 0.05, end + 0.05)), self.brass))
+            still.append((moulding(q((0.0, -0.02), (0.0, LIP - 0.004), (0.004, LIP), (0.014, LIP), (0.014, -0.02)), -end, end), self.rubber))
+            still.append((moulding(q((0.014, -0.02), (0.014, LIP + 0.0015), (0.022, LIP + 0.0015), (0.022, -0.02)), -end, end), self.brass))
+            still.append((moulding(q((0.022, -0.03), (0.022, LIP), (0.088, LIP - 0.001), (0.104, LIP - 0.008), (RIM, LIP - 0.026), (RIM, -0.060), (0.096, -0.072), (0.096, -0.165), (0.022, -0.165)), -end - 0.06, end + 0.06), self.wood))
+            still.append((moulding(q((0.095, -0.088), (0.0995, -0.088), (0.0995, -0.096), (0.095, -0.096)), -end - 0.05, end + 0.05), self.brass))
         # the ends: a trough lined with hide, and a rail behind it
         for s in (-1, 1):
             trough = [mesh.box(END, 0.02, 2 * z, 1.0).transformed(m3.translate(s * (x + END / 2), -0.085, 0)),
                       mesh.box(0.012, 0.09, 2 * z, 1.0).transformed(m3.translate(s * (x - 0.006), -0.0455, 0))]
-            still.append((self.mk(mesh.merge(trough)), self.hide))
-            still.append((self.mk(mesh.box(0.008, 0.006, 2 * z).transformed(m3.translate(s * (x - 0.0035), -0.0012, 0))), self.brass))
-            still.append((self.mk(mesh.rounded_box(0.066, 0.186, 2 * z + 0.05, 0.012, 2).transformed(m3.translate(s * (end + 0.033), LIP - 0.093, 0))), self.wood))
-            still.append((self.mk(mesh.box(0.010, 0.004, 2 * z + 0.02).transformed(m3.translate(s * (end + 0.030), LIP + 0.0008, 0))), self.brass))
+            still.append((mesh.merge(trough), self.hide))
+            still.append((mesh.box(0.008, 0.006, 2 * z).transformed(m3.translate(s * (x - 0.0035), -0.0012, 0)), self.brass))
+            still.append((mesh.rounded_box(0.066, 0.186, 2 * z + 0.05, 0.012, 2).transformed(m3.translate(s * (end + 0.033), LIP - 0.093, 0)), self.wood))
+            still.append((mesh.box(0.010, 0.004, 2 * z + 0.02).transformed(m3.translate(s * (end + 0.030), LIP + 0.0008, 0)), self.brass))
         # its feet: two stepped blocks with a shelf of brass between them
         foot = []
         for s in (-1, 1):
             for wide, deep, y0, y1 in ((0.30, 0.86, -0.17, -0.30), (0.22, 0.70, -0.30, FLOOR + 0.12), (0.30, 0.84, FLOOR + 0.12, FLOOR + 0.05), (0.38, 0.98, FLOOR + 0.05, FLOOR)):
                 foot.append(mesh.rounded_box(wide, y0 - y1, deep, 0.008, 1).transformed(m3.translate(s * 0.92, (y0 + y1) / 2, 0)))
-        still.append((self.mk(mesh.merge(foot)), self.wood))
+        still.append((mesh.merge(foot), self.wood))
         bands = [mesh.box(0.228, 0.012, 0.708).transformed(m3.translate(s * 0.92, y, 0)) for s in (-1, 1) for y in (-0.33, FLOOR + 0.15)]
-        still.append((self.mk(mesh.merge(bands)), self.brass))
+        still.append((mesh.merge(bands), self.brass))
         # lamps along the far rail: one for every point
         bezel = mesh.revolve([(0.0125, 0.0), (0.0195, 0.0), (0.0180, 0.0045), (0.0125, 0.0045)], 24)
         spots = [(s * at, LIP, -(z + 0.052)) for s in (-1, 1) for at in LAMPS]
-        still.append((self.mk(mesh.merge([bezel.transformed(m3.translate(*p)) for p in spots])), self.brass))
+        still.append((mesh.merge([bezel.transformed(m3.translate(*p)) for p in spots]), self.brass))
         self.lamp_at = [[(s * at, LIP + 0.001, -(z + 0.052)) for at in LAMPS] for s in (-1, 1)]
         dome = mesh.sphere(0.0132, 20, 10)
         self.dome = self.mk(dome.transformed(m3.scale(1, 0.62, 1)))
@@ -123,7 +140,7 @@ class Table:
         plate = mesh.MeshData([(-0.5, 0, -0.5), (0.5, 0, -0.5), (0.5, 0, 0.5), (-0.5, 0, 0.5)], [(0, 1, 0)] * 4, [(0, 0), (1, 0), (1, 1), (0, 1)], [0, 2, 1, 0, 3, 2])
         colour, surface = nameplate(self.look.name, self.look.metal) if self.ctx is not None else (None, None)
         name = Material("nameplate", base_color_tex=self.tex(colour, bleed=False), metal_rough_tex=self.tex(surface, srgb=False, bleed=False), metallic=1.0, roughness=1.0)
-        still.append((self.mk(plate.transformed(m3.translate(0, LIP + 0.0006, z + 0.054) @ m3.scale(NAME[0], 1, NAME[1]))), name))
+        still.append((plate.transformed(m3.translate(0, LIP + 0.0006, z + 0.054) @ m3.scale(NAME[0], 1, NAME[1])), name))
         # arrows on the lacquer that say who the next ball goes to
         arrow = [(-0.013, -0.024), (0.002, -0.024), (0.018, 0.0), (0.002, 0.024), (-0.013, 0.024), (0.003, 0.0)]
         faces, _edge = mesh.extrude(arrow, 0.001)
@@ -211,7 +228,7 @@ class Table:
         top = max(c)
         srgb = tuple(255.0 * (v / top) ** (1 / 2.2) for v in c)
         return [PointLight((x, y + 0.020, z), srgb, 0.50 * top * power, 2.6, soft=0.05, shadows=True, size=0.02, haze=1.0, seen=True),
-                PointLight((x, y + 0.30, z), srgb, 0.80 * top * power, 2.6, soft=0.12, haze=0.0, seen=True)]
+                PointLight((x, y + 0.30, z), srgb, 0.80 * top * power, 2.6, soft=0.12, haze=0.0, seen=True, above=art3d.UNDER)]
 
     # ---------------------------------------------------------------- the score
     def _tower(self) -> None:
@@ -220,7 +237,7 @@ class Table:
         self.tower_m = lean
         blocks = [(0.340, 0.018, 0.075, 0.009), (0.310, 0.150, 0.050, 0.090), (0.190, 0.030, 0.044, 0.176), (0.110, 0.030, 0.038, 0.204), (0.044, 0.030, 0.030, 0.232)]
         body = [mesh.rounded_box(w, h, d, 0.005, 2).transformed(m3.translate(0, y, 0)) for w, h, d, y in blocks]
-        self.still.append((self.mk(mesh.merge(body).transformed(lean)), self.wood))
+        self.still.append((mesh.merge(body).transformed(lean), self.wood))
         trim = [mesh.box(w + 0.006, 0.004, d + 0.006).transformed(m3.translate(0, y + h / 2, 0)) for w, h, d, y in blocks]
         trim += [mesh.box(0.005, 0.205 - 0.03 * abs(k), 0.006).transformed(m3.translate(k * 0.0105, 0.105 + 0.015 * (3 - abs(k)), 0.0255)) for k in range(-3, 4)]
         for s in (-1, 1):
@@ -228,7 +245,7 @@ class Table:
                 trim.append(mesh.box(w, h, 0.007).transformed(m3.translate(s * 0.094 + a, 0.090 + b, 0.026)))
         trim.append(mesh.tube([(0.247, 0.008, 0.008), (0.262, 0.011, 0.011), (0.275, 0.006, 0.006), (0.325, 0.001, 0.001)], 14))
         satin = Material("satin brass", base_color=self.look.metal, metallic=1.0, roughness=0.46)               # (it doesn't throw the ball's light back in one spot)
-        self.still.append((self.mk(mesh.merge(trim).transformed(lean)), satin))
+        self.still.append((mesh.merge(trim).transformed(lean), satin))
         self.pane = self.mk(_card(0.106, 0.110))
         self.digits: list = []
         for side in (0, 1):

@@ -476,7 +476,7 @@ void main() {
         vec3 d = lp.xyz - v_world;
         float dist2 = dot(d, d);
         float range = lp.w;
-        if (dist2 > range * range) continue;
+        if (dist2 > range * range || (lc.w < 0.5 && v_world.y < lights[i * 4 + 2].z)) continue;
         vec3 l = d * inversesqrt(max(dist2, 1e-8));
         float x = dist2 / (range * range);
         float window = clamp(1.0 - x * x, 0.0, 1.0);
@@ -843,6 +843,7 @@ class PointLight:
     size: float = 0.04               # the flame's radius: the bigger, the sooner a shadow's edge goes soft
     haze: float = 1.0                # how much of its light the renderer's dust picks up
     seen: bool = False               # what glows is drawn too: mirrors show that, and no highlight on top of it
+    above: float = -1e9              # lights nothing below this height: for a lamp over a table, which without shadows would shine through it
 
 
 @dataclass
@@ -1812,7 +1813,7 @@ class Renderer3D:
                     ld[o + 12:o + 16] = (inner, 0.0, 0.0, 0.0)
                 else:
                     ld[o + 4:o + 8] = (r * k, g * k, b * k, 0.0)
-                    ld[o + 8:o + 10] = (lt.haze, lt.seen)
+                    ld[o + 8:o + 11] = (lt.haze, lt.seen, lt.above)
                     ld[o + 12:o + 16] = (0.0, lt.soft * lt.soft, slots.get(id(lt), 0), lt.size)
             self.light_ubo.write(ld.tobytes())
         if self.count > self.instance_capacity:

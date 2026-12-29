@@ -54,8 +54,8 @@ should look are in [docs/media/engine/](media/engine/):
 - Card art in the launcher is the old code-drawn thumbnails, rendered larger.
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
-- Only the twelve remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
-  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths and Astro Drift. The classic GPU 3D path and the classic CRT, shockwave and
+- Only the remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
+  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths, Astro Drift and Paddle Duel. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -792,6 +792,16 @@ the monitor's refresh rate. Report any game that does not.
   - **Who sits across:** do you like them? Do they ever draw your eyes from the ball? Which of the three do you like least?
   - **The rooms:** is any of them too dark on your screen, or so bright or busy that it gets in the way?
   - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole table always there?
+
+- **D63** `python tools/paddle_duel_shots.py`: stages fifteen moments of Paddle Duel in the engine window, from the first move to the results, and saves a picture of each and a sheet (`duel.png`) in `paddle-duel-shots/`. Attach the sheet, and the frame rates it prints, above all for `long` and `point`. Then play `arcadium --game paddle_duel`, a match in each of the four modes:
+  - **Loading:** say how long it took until the first match in each room could be played. Does a rematch begin at once?
+  - **The mouse:** move it fast from one rail to the other and stop. Does the paddle stop where you point, without swinging past? Try it in a window, in fullscreen, and after resizing.
+  - **Every way in:** play with the keys, with the mouse, and with a gamepad if you have one (stick and cross). If you have a touch screen, play 2 Players on it with somebody. Does each finger keep its own paddle, also when it crosses the middle?
+  - **Starting:** moving the mouse should move your paddle and not begin the match.
+  - **A lost point:** did you see where the ball went? Was it back in the middle well before the next serve?
+  - **The far rail:** do you misjudge the ball there more often than at the near one?
+  - **What is said:** did you see match point, whose point it was, and how long the rally was, without losing the ball from your eyes?
+  - **Reduced motion:** the view should stay still, and so should the cat.
 
 ### 4.6 Automated tests (U)
 
