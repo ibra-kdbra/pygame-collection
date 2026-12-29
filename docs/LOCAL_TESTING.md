@@ -784,6 +784,15 @@ the monitor's refresh rate. Report any game that does not.
   - **Fire, waves and trail:** too much, too little, or right? And with Reduced motion on: nothing should bend, swing or leave a trail.
   - **The worlds at 4K,** if you have such a screen: are they sharp, and does anything flicker or crawl?
 
+- **D62** `python tools/demos/paddle_duel_target.py`: the Paddle Duel target scene, with the real game in it. Compare with `docs/remakes/media/paddle-duel-target.jpg`, play a match in each of the four rooms (1 to 4), and note the frame rate at 1080p. Also try `--look long`, `--look serve`, `--look goal` and `--look cast`:
+  - **The ball:** can you always follow it, also when it is fast and at the far rail? Does its light ever get in your way? Do its colours tell you how fast it is?
+  - **The angle:** you look at the court from a chair now, not from straight above. Do you misjudge where the ball will arrive, and more often at the far side than at the near one?
+  - **Your paddle:** is it large enough to aim with? With the mouse, does it go exactly where you point, in every corner?
+  - **Shrinking paddles:** keep a rally going for 18 hits (H helps). Did you notice that both paddles got shorter, and why, without being told?
+  - **Who sits across:** do you like them? Do they ever draw your eyes from the ball? Which of the three do you like least?
+  - **The rooms:** is any of them too dark on your screen, or so bright or busy that it gets in the way?
+  - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole table always there?
+
 ### 4.6 Automated tests (U)
 
 - **U1** `python -m pytest -q -p no:cacheprovider` passes. On a real GPU the engine tests run against the real driver rather than the software renderer, so failures here are especially useful.

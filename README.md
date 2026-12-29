@@ -113,6 +113,12 @@ shows how risky a jump is, and when a run is over you see the way you flew. How 
 measured with made-up players. Try it with `arcadium --game astro_drift`. How it was made:
 [docs/remakes/astro-drift.md](docs/remakes/astro-drift.md).
 
+**Paddle Duel** is the thirteenth, and is being remade now: tables of lacquer and brass in a grand
+hotel, a ball of glass that lights them, and a clockwork gentleman across from you. The game itself
+still looks as before. Try the new picture, with the real game in it, with
+`python tools/demos/paddle_duel_target.py`. The plan:
+[docs/remakes/paddle-duel.md](docs/remakes/paddle-duel.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.
