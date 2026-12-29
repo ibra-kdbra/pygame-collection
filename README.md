@@ -115,9 +115,10 @@ measured with made-up players. Try it with `arcadium --game astro_drift`. How it
 
 **Paddle Duel** is the thirteenth, and is being remade now: tables of lacquer and brass in a grand
 hotel, a ball of glass that lights them, and a clockwork gentleman across from you. Every opponent
-has a room and a table of their own, and a lost ball drops into the trough and is thrown back. All
-four modes already run on the engine. Its own sounds and the final interface are still to come. Try
-it with `arcadium --game paddle_duel`. The plan:
+has a room and a table of their own, and a lost ball drops into the trough and is thrown back. The
+ball rings a step higher with every hit, the hotel around you is awake, and its cat watches the
+match. All four modes run on the engine. The final interface is still to come. Try it with
+`arcadium --game paddle_duel`. The plan:
 [docs/remakes/paddle-duel.md](docs/remakes/paddle-duel.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with

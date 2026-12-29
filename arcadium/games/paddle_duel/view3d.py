@@ -20,10 +20,11 @@ from ...engine.ahead import Ahead
 from ...engine.blaze import Blaze
 from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import Renderer3D
-from . import art3d, cast3d, rooms3d, table3d
+from . import art3d, cast3d, life3d, rooms3d, table3d
 from . import game as rules
 from .effects3d import Bits, Effects
 from .hud3d import Hud
+from .motion3d import Motion, chase
 
 KEPT = 2                                             # how many rooms stay made
 
@@ -98,7 +99,7 @@ class Kit:
             return False
         threaded = self.joiner.threaded
         end = time.perf_counter() + seconds if threaded else math.inf              # (all at once for tests and screenshots, which go by frames)
-        for piece in [*self.table(key).kept, *self.cast(key).kept, *self.room(key).kept, self.bits.box]:
+        for piece in [*self.table(key).kept, *self.cast(key).kept, *self.room(key).kept, *self.bits.made]:
             while not piece.uploaded:
                 if threaded and hasattr(piece, "upload_part"):
                     piece.upload_part()
@@ -124,24 +125,70 @@ class Kit:
 
 
 class Sight:
-    """What the picture knows beside the rules: how the ball has rolled, where it is when it is off the court, and what flies about."""
+    """What the picture knows beside the rules: how the ball has rolled, where it is when it is off the court, what flies about, how
+    everybody moves, and what goes on in the room."""
 
     def __init__(self, amount: float = 1.0, seed: int = 4):
         self.roll = table3d.Roll()
         self.fx = Effects(seed, amount)
+        self.motion, self.life = Motion(), life3d.Life()
+        self.still = False                           # reduced motion: nothing moves but the match
         self.last: tuple | None = None               # where the ball was in the last frame
+        self.point = -1                              # who needs only one more to win
+
+    # ------------------------------------------------------------------ moments, as the game tells them
+    def event(self, kind: str, **kw) -> None:
+        fx, motion = self.fx, self.motion
+        if kind in ("hit", "wall", "goal", "serve", "launch"):
+            getattr(fx, kind)(**kw)
+        if kind == "hit":
+            motion.hit(kw["side"], kw["hard"], kw.get("off", 0.0))
+        elif kind == "goal":
+            motion.goal(kw["x"], kw["scorer"])
+        elif kind == "serve":
+            motion.gaze.back()
+        elif kind == "begin":
+            motion.man.begin()
+        elif kind == "last":
+            self.point = kw["side"]
+        elif kind == "won":
+            motion.won(kw["winner"])
+            if not self.still:
+                fx.won(kw["winner"])
+        elif kind == "cat":
+            motion.cat.says(kw["after"])
+        elif kind == "heard":
+            self.life.heard(kw["what"], kw["pan"])
+            if kw["what"] == "pd_purr":
+                motion.cat.purrs(life3d.LASTS["pd_purr"])
 
     @property
     def flight(self):
         return self.fx.flight
 
-    def step(self, g, dt: float) -> None:
-        """On by ``dt`` seconds, after the rules."""
+    def step(self, g, dt: float, still: bool = False) -> None:
+        """On by ``dt`` seconds, after the rules. ``still``: with reduced motion."""
+        self.still = still
+        place = art3d.room_of(g.mode)
+        self.motion.man.who = art3d.LOOKS[place].who
         self.fx.update(dt)
+        self._ball(g, dt)
+        at, hot, _light, _power = self.ball(g)
+        if g.state == "play":
+            self.fx.glow(at, hot, dt)
+        self.life.update(place, dt, still)
+        self.motion.update(g, at, self.life.visitor, dt, still)
+
+    def _ball(self, g, dt: float) -> None:
         b = g.ball
+        if g.state == "play" and self.flight.back is not None:
+            self.flight.clear()
         now = art3d.on_table(b.x, b.y)
         if self.flight.at is not None:
             self.roll.step(*self.flight.step(0.0 if g.frozen else dt), 0.0 if self.flight.back is None else dt * 14.0)
+            if self.flight.landed:
+                self.flight.landed = False
+                self.fx.land()
             self.last = None
             return
         if g.state == "play" and self.last is not None and not g.frozen:
@@ -163,22 +210,24 @@ class Sight:
 def compose(r, place, blaze, bits, g, sight: Sight, cam, clock: float) -> None:
     """A match as it stands, in its room: everything the renderer has to draw. ``place``: its light, table, room and cast."""
     env, table, room, cast = place
-    look = table.look
+    look, motion, life, still = table.look, sight.motion, sight.life, sight.still
     far = math.dist(cam.position, cam.target)
     r.shadow_near, r.shadow_distance = max(0.2, far - 3.2), far + 3.4
     r.reflection_plane, r.dust = 0.0, look.haze
+    r.wind = (0.0, 0.0) if still else life3d.WIND
     at, hot, light, power = sight.ball(g)
     pads = [art3d.on_table(0.0, y)[1] for y in g.paddle_y]
-    r.begin(cam, env, [*table.ball_lamps(at, light, power), *room.lights, *cast.lights, *sight.fx.lamps()], time=clock)
+    r.begin(cam, env, [*table.ball_lamps(at, light, power), *life3d.lamps(room, life, still), *cast.lights, *sight.fx.lamps()], time=clock)
     table.draw(r)
-    room.draw(r, clock)
+    room.draw(r)
+    life3d.draw(r, room, life, bits, still)
     for side in (0, 1):
-        table.draw_paddle(r, side, pads[side], g.ph / art3d.PX, g.hit_flash[side], g.pad_squash[side])
+        table.draw_paddle(r, side, pads[side], g.ph / art3d.PX, g.hit_flash[side], g.pad_squash[side], *motion.pads[side].pose)
     table.draw_ball(r, at, sight.roll.turn, light, power)
-    table.draw_score(r, g.scores, g.score_pop)
+    table.draw_score(r, g.scores, g.score_pop, lambda side, i: _lamp(sight, side, i))
     if g.state == "serve":
         table.draw_serve(r, 0 if g.serve_dir < 0 else 1, clock)
-    cast.draw(r, table, pads, at, room.seat_of_the_cat, clock)
+    cast.draw(r, table, pads, at, room.seat_of_the_cat, clock, motion.act, motion.doze)
     sight.fx.draw(r, bits)
     blaze.clear(clock)
     wide = 0.13 + 0.05 * hot
@@ -189,6 +238,16 @@ def compose(r, place, blaze, bits, g, sight: Sight, cam, clock: float) -> None:
         k = np.linspace(0, 1, len(points))
         blaze.trail(points, 0.012 + 0.052 * k, np.float32(light)[None] * (k ** 2.2 * (0.9 + 1.3 * hot))[:, None], cam.position)
     r.draw_extra(blaze)
+
+
+def _lamp(sight: Sight, side: int, i: int) -> float:
+    """How bright a point's lamp is. When somebody needs only one more, theirs breathe; and when they have won, they run."""
+    cheer = sight.motion.cheer
+    if cheer is not None:
+        return chase(i, cheer, sight.still) if side == sight.motion.winner else 0.45
+    if side == sight.point and not sight.still:
+        return 1.35 + 0.65 * math.sin(sight.life.time * 5.0 - 0.5 * i)
+    return 1.0
 
 
 class DuelView:
@@ -206,6 +265,7 @@ class DuelView:
         self.last = None
         self.hud = Hud(self, host)
         self.show_hud = True
+        self.sight.still = self.calm
         self.loaded = self.kit.get_ready(self.key, 0.0)             # False while the room is still being made: the game waits
 
     @property
@@ -218,8 +278,10 @@ class DuelView:
 
     # ------------------------------------------------------------------ the camera
     def camera(self, shake=(0.0, 0.0)):
-        """Over the table. Without somebody across from you it stands in the middle of the picture."""
-        return art3d.camera(self.aspect, shake, aside=art3d.ASIDE if self.look.who else 0.0)
+        """Over the table, and leaning a little to where something has just happened. Without somebody across from you the table
+        stands in the middle of the picture."""
+        (across, up), close = ((0.0, 0.0), 1.0) if self.calm else self.sight.motion.gaze.view
+        return art3d.camera(self.aspect, (shake[0] + across, shake[1] + up), close, aside=art3d.ASIDE if self.look.who else 0.0)
 
     def aim(self, pos) -> tuple:
         """The place on the court, in the game's pixels, that is under a point of the window (UI pixels). A shake of the picture
@@ -234,8 +296,7 @@ class DuelView:
 
     # ------------------------------------------------------------------ moments
     def event(self, kind: str, **kw) -> None:
-        if kind in ("hit", "wall", "goal", "serve"):
-            getattr(self.sight.fx, kind)(**kw)
+        self.sight.event(kind, **kw)
         self.hud.event(kind, **kw)
 
     # ------------------------------------------------------------------ frame
@@ -249,7 +310,8 @@ class DuelView:
             if not self.loaded:
                 self.hud.loading(gfx, dt)
                 return
-        self.sight.step(g, dt)
+        self.sight.life.edge = life3d.edge(self.aspect)
+        self.sight.step(g, dt, self.calm)
         self.shoot(gfx)
         if self.show_hud:
             self.hud.draw(gfx, dt)

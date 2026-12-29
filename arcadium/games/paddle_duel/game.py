@@ -17,12 +17,13 @@ import pygame
 
 from ...config import HEIGHT, WIDTH
 from ...core.input import PAD_DOWN, PAD_UP
-from ...core.tween import clamp, damp, out_back
+from ...core.tween import approach, clamp, damp, out_back
 from ...gfx import draw, theme
 from ...gfx.fx import Backdrop
 from ...gfx.text import draw_vtext
 from ...ui import hud
 from ..base import GameScene
+from . import sound
 from .cpu import Cpu
 
 FIELD = pygame.Rect(80, 120, 1120, 540)
@@ -50,6 +51,12 @@ PRESSURE_SPAN = 12           # hits over which they shrink to their smallest
 PADDLE_MIN = 0.45            # smallest paddle, as a fraction of PADDLE_H
 LEVELS = {"Vs CPU Easy": 0, "Vs CPU": 1, "Vs CPU Hard": 2}
 COLORS = (theme.CYAN, theme.PINK)
+TIP = 0.86                   # how far from its middle (0-1) a paddle has met the ball with its very end
+SWIPE = 0.45                 # how much spin can be heard
+LONG = 12                    # hits that make a rally one to talk about: even the cat does
+RUMBLE = {                   # what each moment does to a gamepad: (low, high, ms), and how much it matters: a small thing never cuts a big one short
+    "ratchet": (0.0, 0.16, 40, 1), "launch": (0.10, 0.22, 80, 1), "hit": (0.34, 0.30, 70, 2), "tip": (0.12, 0.48, 70, 2), "last": (0.22, 0.10, 420, 3),
+    "point": (0.18, 0.45, 220, 4), "against": (0.55, 0.18, 260, 4), "won": (0.60, 0.70, 520, 6), "lost": (0.90, 0.30, 620, 6)}
 
 
 class Ball:
@@ -104,9 +111,7 @@ class PaddleDuel(GameScene):
         self.winner: int | None = None
         self.backdrop = Backdrop(colors=(theme.CYAN, theme.VIOLET, theme.PINK), grid=False, blob_strength=0.16)
         self._field = None
-        self.audio.define("pd_paddle", wave="square", freq=300, freq_end=210, duration=0.075, volume=0.32, duty=0.5)
-        self.audio.define("pd_wall", wave="triangle", freq=210, freq_end=150, duration=0.06, volume=0.3)
-        self.audio.warm("pd_paddle", "pd_wall", "blip", "powerup", "score", "hurt", "win", "lose")
+        self._make_sounds()
         host = getattr(app, "engine", None)
         if host is None:
             self._field = self._make_field()
@@ -133,6 +138,102 @@ class PaddleDuel(GameScene):
             return False
         self.view.event(kind, **kw)
         return True
+
+    # ------------------------------------------------------------------ what is heard, and felt
+    def _make_sounds(self) -> None:
+        a = self.audio
+        for name, recipe in sound.SHOTS.items():
+            a.define(name, recipe)
+        a.warm(*sound.SOON)
+        self.room = sound.room(self.mode)
+        self._loops = sound.loops()
+        first = sound.air(self.room)
+        a.prepare_loops({k: self._loops[k] for k in (first, "pd_roll", "pd_race", "pd_rod", "pd_works")})
+        self._ear = random.Random(random.random())      # what is heard has a chance of its own
+        self._level = {first: 0.0, "pd_roll": 0.0, "pd_race": 0.0, "pd_rod": 0.0, "pd_works": 0.0}       # how loud what goes on and on is just now,
+        self._side = dict.fromkeys(self._level, 0.0)    # and where
+        self._far_t = self._ear.uniform(6.0, 10.0)
+        self._last_far = ""
+        self._soon: list = []                           # sounds on their way: [seconds, name, volume, pitch, pan]
+        self._felt = [0, 0.0]                           # how much the rumble matters that is still going, and its seconds left
+        self._heat = 0.2                                # how much of the band plays
+
+    def feel(self, kind: str, k: float = 1.0) -> None:
+        """Shake the gamepad for a moment, ``k`` as hard as it can be, unless something that matters more is still doing so."""
+        low, high, ms, weight = RUMBLE[kind]
+        if self._felt[1] > 0.0 and weight < self._felt[0]:
+            return
+        self._felt = [weight, ms / 1000.0]
+        self.input.rumble(low * k, high * k, ms)
+
+    def hear(self, name: str, volume: float, pitch: float = 1.0, pan: float = 0.0, after: float = 0.0, cooldown: float = 0.0) -> None:
+        """Play a sound, now or ``after`` some seconds."""
+        if after > 0.0:
+            self._soon.append([after, name, volume, pitch, pan])
+        else:
+            self.audio.play(name, volume, pitch=pitch, pan=pan, cooldown=cooldown)
+
+    @staticmethod
+    def _pan(x: float) -> float:
+        """From where something at ``x`` on the court is heard (-1: left, 1: right)."""
+        return clamp((x - FIELD.centerx) / (FIELD.w / 2), -1.0, 1.0) * 0.7
+
+    def _vary(self) -> float:
+        """No two of them sound quite alike. (Only three pitches: each is worked out once and kept.)"""
+        return self._ear.choice((0.96, 1.0, 1.04))
+
+    def _hums(self) -> dict:
+        """How loud what goes on and on ought to be, and from where: the room, the ball as it rolls, a rod in its collar, and the
+        works of whoever sits across."""
+        b = self.ball
+        out = {sound.air(self.room): (sound.BED_LEVEL[self.room] * (1.0 - 0.45 * self.pressure() * (self.state == "play")), 0.0)}      # (in a long rally the room holds its breath)
+        fast = clamp((b.speed - 420.0) / 620.0) * math.pi / 2
+        loud = (0.07 + 0.12 * min(1.0, b.speed / BALL_MAX)) if self.state == "play" else 0.0
+        out["pd_roll"] = loud * math.cos(fast), self._pan(b.x)
+        out["pd_race"] = loud * math.sin(fast), self._pan(b.x)
+        pushed = [min(1.0, abs(v) / 900.0) for v in self.paddle_vy]
+        side = 1 if self.two_players and pushed[1] > pushed[0] else 0
+        out["pd_rod"] = 0.13 * pushed[side], self._pan(self.paddle_x(side))
+        busy = 0.0 if self.cpu is None or self.state == "done" else 0.012 + 0.11 * min(1.0, abs(self.paddle_vy[1]) / self.cpu.max_speed)
+        out["pd_works"] = busy, 0.75
+        return out
+
+    def _sounds(self, dt: float) -> None:
+        """What goes on and on, something far off now and then, and whatever was on its way."""
+        a = self.audio
+        for name, (want, pan) in self._hums().items():
+            if name == sound.air(self.room):
+                level = self._level[name] = approach(self._level[name], want, dt * 0.14)
+            else:
+                level = self._level[name] = self._level[name] + (want - self._level[name]) * min(1.0, dt * (22.0 if want > self._level[name] else 11.0))
+                if want <= 0.0:                         # (it dies away where it was)
+                    pan = self._side[name]
+            self._side[name] = pan
+            if level > 0.004:
+                a.loop(name, self._loops[name], level, pan)
+        playing = self.state == "play"
+        heat = 0.35 + 0.65 * min(1.0, self.rally / 14.0) if playing else 0.2 if self.state == "idle" else 0.35
+        self._heat += (heat - self._heat) * min(1.0, dt * 1.5)
+        a.intensity = self._heat                        # the longer the rally, the more of the band plays
+        self._far_t -= dt
+        if playing and self.rally >= PRESSURE_FROM:
+            self._far_t = max(self._far_t, 2.5)         # (nobody interrupts a long rally)
+        if self._far_t <= 0.0 and self.state != "done":
+            what, least, most = sound.FAR[self.room]
+            self._far_t = self._ear.uniform(least, most)
+            name, volume = self._ear.choice([w for w in what if w[0] != self._last_far])          # (never the same one twice in a row)
+            self._last_far = name
+            pan = sound.CAT[self.room] if name == "pd_purr" else sound.WHERE.get(name)
+            if pan is None:
+                pan = self._ear.choice((-1.0, 1.0)) * self._ear.uniform(0.3, 0.8)
+            self._tell("heard", what=name, pan=pan)
+            self.hear(name, volume, 1.0 if name in sound.TUNED else self._ear.choice((0.97, 1.0, 1.03)), pan, after=sound.LEAD.get(name, 0.0))
+        self._felt[1] -= dt
+        for it in self._soon:
+            it[0] -= dt
+        for _t, name, volume, pitch, pan in [it for it in self._soon if it[0] <= 0.0]:
+            a.play(name, volume, pitch=pitch, pan=pan)
+        self._soon = [it for it in self._soon if it[0] > 0.0]
 
     # ------------------------------------------------------------------ prerender
     def _make_field(self) -> pygame.Surface:
@@ -230,7 +331,8 @@ class PaddleDuel(GameScene):
         self.trail.clear()
         self.state = "play"
         self._tell("launch", side=0 if self.serve_dir < 0 else 1)
-        self.audio.play("powerup", 0.5, pitch=1.4)
+        self.hear("pd_launch", 0.65)
+        self.feel("launch")
         if self.cpu and self.serve_dir == 1:
             self.cpu.reroll(self.paddle_y[0], FIELD.centery)
 
@@ -269,13 +371,30 @@ class PaddleDuel(GameScene):
         k = min(1.0, speed / BALL_MAX)
         col = COLORS[side]
         px = self.paddle_x(side) + direction * PADDLE_W / 2
-        if not self._tell("hit", x=px, y=b.y, side=side, hard=k):
+        if not self._tell("hit", x=px, y=b.y, side=side, hard=k, off=r, spin=b.spin):
             self.particles.sparks(px, b.y, col, 10, 0 if side == 0 else 180, 55, 0.6 + k)
             self.particles.emit(px, b.y, 1, col, kind="ring", size=(16, 16), end_size=2.6, life=(0.25, 0.25), speed=(0, 0))
         self.shake.add(0.08 * k)
-        self.audio.play("pd_paddle", 0.9, pitch=0.85 + 0.7 * k)
+        self._heard_hit(side, k, r)
         if self.cpu and side == 0:
             self.cpu.reroll(self.paddle_y[0], FIELD.centery, self.rally)
+
+    def _heard_hit(self, side: int, hard: float, off: float) -> None:
+        """Glass on leather. The ball rings one step higher with every hit of a rally, and once that has gone on for too long, both
+        paddles get shorter by a notch."""
+        at, spin = self._pan(self.paddle_x(side)), abs(self.ball.spin)
+        self.hear("pd_paddle", 0.55 + 0.45 * hard, round(0.9 + 0.2 * hard, 1) * self._vary(), at)
+        self.hear("pd_ring", 0.30 + 0.35 * hard, sound.climb(self.rally), at)
+        if abs(off) > TIP:
+            self.hear("pd_tip", 0.7, self._vary(), at)
+        if spin > SWIPE:
+            self.hear("pd_swipe", 0.6 * spin, self._vary(), at)
+        if PRESSURE_FROM < self.rally <= PRESSURE_FROM + PRESSURE_SPAN:
+            self.hear("pd_ratchet", 0.6, 1.0 + 0.04 * (self.rally - PRESSURE_FROM), 0.0, after=0.10)
+        if side == 0:                                   # (the gamepad is the first player's)
+            self.feel("tip" if abs(off) > TIP else "hit", 0.45 + 0.55 * hard)
+        elif self.pressure() > 0.0 and self.rally <= PRESSURE_FROM + PRESSURE_SPAN:
+            self.feel("ratchet")
 
     def _goal(self, scorer: int):
         self.scores[scorer] += 1
@@ -294,8 +413,7 @@ class PaddleDuel(GameScene):
             self.flash.trigger(col, 0.22)
         self.shake.add(0.3)
         self.hitstop(0.06)
-        human_scored = scorer == 0 or self.two_players
-        self.audio.play("score" if human_scored else "hurt", 0.9)
+        self._heard_goal(scorer, b.speed)
         who = self.names[scorer]
         who = who.lower() if who == "You" else who
         self.banner = [f"Point to {who}", col, 0.0]
@@ -304,15 +422,43 @@ class PaddleDuel(GameScene):
         if self.scores[scorer] >= WIN_SCORE:
             self._finish(scorer)
 
+    def _heard_goal(self, scorer: int, speed: float) -> None:
+        """Over the edge it goes, and everybody has something to say about it."""
+        over, there = self.scores[scorer] >= WIN_SCORE, sound.CAT[self.room]
+        self.hear("pd_edge", 0.9, round(0.85 + 0.3 * min(1.0, speed / BALL_MAX), 1), 0.75 if scorer == 0 else -0.75)
+        if self.ph < 0.93 * PADDLE_H:
+            self.hear("pd_spring", 0.6, after=0.06)
+        if self.cpu:                                    # he is pleased with himself, or something in him gives
+            if scorer == 1:
+                self.hear(sound.GLAD[self.room], 0.65, pan=0.75, after=0.75 if over else 0.45)
+            elif not over:
+                self.hear("pd_sigh", 0.6, self._vary(), 0.75, after=0.35)
+        if self.rally >= LONG:
+            self._tell("cat", after=0.75)
+            self.hear("pd_meow", 0.6, self._vary(), there, after=0.75)
+        elif over:
+            self.hear("pd_mrr", 0.55, pan=there, after=1.0)
+        if over:
+            return
+        yours = scorer == 0 or self.two_players
+        self.hear("pd_point" if yours else "pd_against", 0.85, pan=self._pan(self.paddle_x(scorer)) * 0.5, after=0.10)
+        self.feel("point" if scorer == 0 else "against")
+        if self.scores[scorer] == WIN_SCORE - 1:        # one more, and it is over
+            self._tell("last", side=scorer)
+            self.hear("pd_last", 0.6, after=0.55)
+
     def _finish(self, winner: int):
         self.winner = winner
         self.state = "done"
         self._tell("won", winner=winner)
+        self.feel("won" if winner == 0 else "lost")
+        self.hear("pd_won" if winner == 0 or self.two_players else "pd_lost", 0.9, after=0.25)
+        if self.cpu and winner == 0:
+            self.hear("pd_rundown", 0.75, pan=0.75, after=0.30)
         mins, secs = divmod(int(self.play_time), 60)
         stats = [("Final", f"{self.scores[0]} - {self.scores[1]}"), ("Rally", self.best_rally),
                  ("Top speed", int(self.top_speed / 10)), ("Time", f"{mins}:{secs:02d}")]
         if self.two_players:
-            self.audio.play("win", 0.8)
             self.game_over(score=self.scores[winner], won=True, title=f"Player {winner + 1} Wins",
                            subtitle=f"{self.scores[0]} - {self.scores[1]}", stats=stats, submit=False, delay=1.4)
         elif winner == 0:
@@ -321,10 +467,8 @@ class PaddleDuel(GameScene):
                 self.unlock("hard_win")
                 if self.scores[1] == 0:
                     self.unlock("clean_sheet")
-            self.audio.play("win", 0.9)
             self.game_over(score=self.scores[0], won=True, title="Victory", stats=stats, delay=1.4)
         else:
-            self.audio.play("lose", 0.9)
             self.game_over(score=self.scores[0], won=False, title="Defeat", stats=stats, delay=1.4)
 
     # ------------------------------------------------------------------ frame
@@ -343,6 +487,7 @@ class PaddleDuel(GameScene):
             self.banner[2] += dt
             if self.banner[2] > 1.3:
                 self.banner = None
+        self._sounds(dt)
         if self.over and self.state != "done":
             return
         if self.frozen:
@@ -357,6 +502,9 @@ class PaddleDuel(GameScene):
                 self.serve_len = SERVE_TIME
                 self.serve_t = SERVE_TIME
                 self.last_count = 99
+                self._tell("begin")
+                if self.cpu:
+                    self.hear("pd_wind", 0.6, pan=0.75)
         self._move_paddles(dt, axes)
         b = self.ball
         if self.state == "serve":
@@ -365,7 +513,7 @@ class PaddleDuel(GameScene):
             n = max(0, math.ceil(self.serve_t / (self.serve_len / 3)))
             if n != self.last_count and n > 0:
                 self.last_count = n
-                self.audio.play("blip", 0.5, pitch=0.8 + 0.2 * (3 - n))
+                self.hear("pd_count", 0.6, sound.COUNT.get(n, 1.0))
             if self.serve_t <= 0:
                 self._launch()
         elif self.state == "play":
@@ -379,6 +527,8 @@ class PaddleDuel(GameScene):
                 self.last_count = 99
                 self._reset_ball()
                 self._tell("serve")
+                self.hear("pd_throw", 0.6, pan=0.35 * self.serve_dir)
+                self.hear("pd_land", 0.6, after=sound.BACK)
         # ball trail sampling at a fixed rate so the length does not depend on frame rate
         if self.state == "play":
             self.trail_acc += dt
@@ -481,7 +631,7 @@ class PaddleDuel(GameScene):
         b = self.ball
         if not self._tell("wall", x=b.x, y=y):
             self.particles.sparks(b.x, y, theme.TEXT, 6, 90 if y == FIELD.y else 270, 50, 0.5)
-        self.audio.play("pd_wall", 0.8, pitch=0.9 + 0.3 * (b.speed / BALL_MAX), cooldown=0.03)
+        self.hear("pd_wall", 0.45 + 0.4 * min(1.0, b.speed / BALL_MAX), round(0.9 + 0.3 * (b.speed / BALL_MAX), 1), self._pan(b.x), cooldown=0.03)
 
     # ------------------------------------------------------------------ drawing
     def _draw_paddle(self, surf, side, ox, oy):

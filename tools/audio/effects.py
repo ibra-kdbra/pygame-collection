@@ -456,7 +456,9 @@ MIXES = {           # and loops mixed from finished ones: (((loop, low cut, high
     "ed_air_undercroft": ((("lm_air_roots", 60, 3500, 1.0),), 0.8), "ed_air_hollow": ((("dr_breeze", 60, 1400, 1.0),), 0.9),
     "ed_air_sunken": ((("lm_air_cisterns", 60, 5000, 1.0), ("mt_stream", 300, 5000, 0.35)), 0.7), "ed_burn": ((("lm_burn", 60, 0, 1.0),), 0.4),
     "ad_air_thaw": ((("dr_breeze", 400, 0, 0.7), ("lm_air_cisterns", 60, 900, 0.5)), 1.2), "ad_air_forge": ((("lm_burn", 200, 6000, 0.5), ("sk_air_rooftops", 40, 700, 0.6)), 1.2),
-    "ad_air_reef": ((("mt_stream", 200, 3000, 0.45), ("tb_air_dusk", 80, 2500, 0.5)), 1.2)}
+    "ad_air_reef": ((("mt_stream", 200, 3000, 0.45), ("tb_air_dusk", 80, 2500, 0.5)), 1.2),
+    "pd_air_garden": ((("mt_air_orchard", 200, 7000, 0.7), ("mt_air_meadow", 1200, 0, 0.45), ("mt_stream", 400, 4000, 0.2)), 0.9), "pd_air_salon": ((("lm_burn", 100, 7000, 0.8),), 1.1),
+    "pd_air_midnight": ((("sk_air_rooftops", 60, 2500, 0.7),), 1.2), "pd_air_terrace": ((("mt_air_dusk", 80, 3500, 0.8), ("dr_breeze", 200, 3000, 0.4)), 1.0)}
 
 
 def finished(name: str) -> np.ndarray:
@@ -481,7 +483,7 @@ def bed(name: str, old: np.ndarray) -> tuple:
 
 def beds(only=()) -> dict:
     made = {}
-    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner", "block_roll", "neon_arena", "depths", "astro_drift"):
+    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner", "block_roll", "neon_arena", "depths", "astro_drift", "paddle_duel"):
         made.update(importlib.import_module(f"arcadium.games.{g}.sound").loops())
     made["nh_rain"] = importlib.import_module("arcadium.games.neon_highway.sound").rain
     missing = {*BEDS, *MIXES} - set(made)

@@ -44,6 +44,13 @@ def _hands(g):
     return lambda: (0.3 if g.state == "idle" else _hand(g, 0), _hand(g, 1) if g.two_players else 0.0)
 
 
+def _same_dice(g, seed=21):
+    """A new match draws other cards every time, on purpose. Not here: a test that depends on luck fails when nobody is looking."""
+    g.dice.seed(seed)
+    g.serve_dir = g.dice.choice((-1, 1))
+    g._ear.seed(seed)
+
+
 def _key(app, key, down=True):
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN if down else pygame.KEYUP, key=key, mod=0, unicode="", scancode=0))
 
@@ -66,6 +73,7 @@ def test_the_classic_window_still_draws_itself(app, monkeypatch, mode):
     app.launch(INFO, mode)
     g = app.current_game
     assert g.view is None and not getattr(g, "native", False) and g.particles.limit > 0
+    _same_dice(g)
     monkeypatch.setattr(g, "_keyboard_axes", _hands(g))
     lit, burst = [], g.particles.burst
     monkeypatch.setattr(g.particles, "burst", lambda *a, **k: (lit.append(1), burst(*a, **k)))
@@ -189,15 +197,17 @@ def test_a_lost_ball_lies_in_the_trough_until_it_is_thrown_back(monkeypatch):
             low = min(low, y)
         assert low == pytest.approx(effects3d.TROUGH, abs=1e-6) and f.at[1] < 0, i
         f.throw()
-        last, high, n = f.at.copy(), 0.0, 0
+        last, high, n, there = f.at.copy(), 0.0, 0, 0
         while f.at is not None:
             f.step(1 / fps)
             n += 1
+            there = there or n * f.landed
             if f.at is not None:
                 assert math.dist(f.at, last) < 0.35 * 30 / min(fps, 30)
                 last, high = f.at.copy(), max(high, f.at[1])
         assert math.hypot(last[0], last[2]) < 0.12 * 60 / fps + 0.02 and high > 0.25
-        assert n / fps < pd.SERVE_QUICK - 0.5                        # long before it is served again
+        assert 0 < there < n and there / fps < pd.SERVE_QUICK - 0.5  # long before it is served again,
+        assert n / fps < pd.SERVE_QUICK - 0.4                        # and it has done with hopping as well
 
 
 def test_nothing_flies_without_particles_and_the_flash_still_comes():
@@ -277,6 +287,7 @@ def _open(app, mode=USUAL, scores=(0, 0), rally=0, ball=None, pads=(390, 390), d
     app.input.release_all()
     app.launch(INFO, mode)
     g = app.current_game
+    _same_dice(g)
     g.view.shoot = lambda *_a: None
     g.input.last_device = device
     app.step(16, 1 / 30)                                          # until the window has faded in
@@ -309,8 +320,7 @@ def test_both_windows_play_the_same_match(app, engine, monkeypatch, mode):
         a.settings["reduced_motion"] = False
         a.launch(INFO, mode)
         g = a.current_game
-        g.dice.seed(21)                                           # (each window draws other cards before a match begins)
-        g.serve_dir = g.dice.choice((-1, 1))
+        _same_dice(g)
         monkeypatch.setattr(g, "_keyboard_axes", _hands(g))
         if a is engine:
             g.view.shoot = lambda *_a: None

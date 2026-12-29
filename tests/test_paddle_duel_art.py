@@ -175,7 +175,7 @@ def test_every_shape_is_sound(tables, rooms, crew, key):
 def _everything(r, tables, rooms, crew, key, pads=(0.1, -0.1), ball=(0.1, a.BALL, 0.0), scores=(3, 4)):
     table = tables[key]
     table.draw(r)
-    rooms[key].draw(r, 1.0)
+    rooms[key].draw(r)
     for side in (0, 1):
         table.draw_paddle(r, side, pads[side])
     table.draw_ball(r, ball, np.identity(3), a.ball_light(0.5))
@@ -187,7 +187,7 @@ def _everything(r, tables, rooms, crew, key, pads=(0.1, -0.1), ball=(0.1, a.BALL
 def test_nothing_stands_in_the_table_or_hangs_over_the_court(tables, rooms, crew, key):
     """Furniture keeps clear of the table, and nothing but the paddles and the ball is over the court."""
     r = Recorder()
-    rooms[key].draw(r, 0.0)
+    rooms[key].draw(r)
     p = np.concatenate([r.points(n) for n in {c[0] for c in r.calls} if n != "roof bars"])
     inside = (np.abs(p[:, 0]) < a.HALF[0] + a.END + 0.05) & (np.abs(p[:, 2]) < a.HALF[1] + a.RIM)
     assert not (inside & (p[:, 1] > -0.18)).any()
@@ -201,8 +201,8 @@ def test_everything_is_the_same_every_time(tables, rooms):
     for key in a.PLACES:
         again = rm.Room(None, a.LOOKS[key], key)
         r, s = Recorder(), Recorder()
-        rooms[key].draw(r, 0.5)
-        again.draw(s, 0.5)
+        rooms[key].draw(r)
+        again.draw(s)
         assert len(r.calls) == len(s.calls)
         for one, two in zip(r.calls, s.calls, strict=True):
             assert one[0] == two[0] and np.array_equal(one[1].positions, two[1].positions) and np.array_equal(one[2], two[2])
@@ -383,7 +383,7 @@ def test_the_rooms_go_on_past_the_edges_of_the_widest_screen(rooms):
     cam = a.camera(aspect)
     for key in a.PLACES:
         r = Recorder()
-        rooms[key].draw(r, 0.0)
+        rooms[key].draw(r)
         p = r.points()
         for u in (0.0, 1.0):
             px, py = a.aim(cam, aspect, u, 0.6, a.FLOOR)
@@ -426,7 +426,7 @@ def stage():
         frame.post.update(**{**a.POST, **look.post})
         r.begin(cam, env, time=1.0)
         table.draw(r)
-        place.draw(r, 1.0)
+        place.draw(r)
         r.lights = [*place.lights, *cast.lights]
         if pads is not None:
             for side in (0, 1):
