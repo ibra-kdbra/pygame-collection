@@ -1,0 +1,203 @@
+"""Flutter on the engine: the same gates in both windows, one day going by, the wind, and a run from its first press to its end."""
+
+import random
+
+import numpy as np
+import pygame
+import pytest
+
+from arcadium.games.base import by_id
+from arcadium.games.flutter import art3d
+from arcadium.games.flutter import game as rules
+
+from .conftest import close_engine
+
+
+def _engine(size=(960, 540), mode="Normal", daily=None, seed=4):
+    from arcadium.app import App
+    from arcadium.core.storage import Storage
+
+    st = Storage(memory=True)
+    st.game("flutter")["seen_help"] = True
+    a = App(headless=True, audio=False, engine=True, storage=st, window_size=size)
+    if a.engine is None:
+        pytest.skip("no OpenGL 4.3")
+    a.input.last_device = "keyboard"
+    random.seed(seed)
+    a.launch(by_id("flutter"), mode, daily=daily)
+    a.step(2)
+    return a, a.current_game
+
+
+@pytest.fixture
+def played():
+    a, g = _engine()
+    yield a, g
+    close_engine(a)
+
+
+def _key(key) -> None:
+    for kind in (pygame.KEYDOWN, pygame.KEYUP):
+        pygame.event.post(pygame.event.Event(kind, key=key, mod=0, unicode="", scancode=0))
+
+
+# ---------------------------------------------------------------- the rules (no GPU needed)
+def _gates(app, mode: str, ahead: float, dt: float = 1 / 60, noise: bool = False, count: int = 70) -> tuple:
+    """The gates of one run as they are laid, and how many were behind the moth just then. Nothing can hurt it."""
+    random.seed(11)
+    g = rules.Flutter(app, by_id("flutter"), mode)
+    g.ahead, g.started = ahead, True
+    if ahead > 720:
+        g.edge = rules.BEHIND
+
+    def passed():
+        for k in g.gates:
+            if not k.passed and k.x < rules.MOTH_X:
+                k.passed, g.gate_count = True, g.gate_count + 1
+
+    g._collide = passed
+    laid, known, behind = [], set(), []
+    while len(laid) < count:
+        before = g.gate_count
+        g.my, g.vy = 300.0, 0.0
+        if noise and random.random() < 0.2:
+            g._flap()
+        g.update(dt)
+        for k in g.gates:
+            if id(k) not in known:
+                known.add(id(k))
+                laid.append(k)
+                behind.append(before)
+    return [(k.base, k.gh, k.amp, k.omega, k.phase) for k in laid[:count]], behind[:count]
+
+
+@pytest.mark.parametrize("mode", ["Normal", "Hard"])
+def test_seeing_further_changes_no_gate(app, mode):
+    """The engine window lays gates four times as far ahead. They are the same gates, and as tight as they always were."""
+    near, behind = _gates(app, mode, 720.0)
+    far, _ = _gates(app, mode, rules.BEYOND)
+    assert np.allclose(near, far)
+    g = rules.Flutter(app, by_id("flutter"), mode)
+    tight = [g._gap_after(n) + (14.0 if amp else 0.0) for n, (_b, _h, amp, _o, _p) in zip(behind, near, strict=True)]
+    assert np.abs(np.array(tight) - [k[1] for k in near]).max() <= g.tune["gap_fast"] + 1e-6      # to within one gate
+
+
+def test_a_daily_run_does_not_depend_on_wing_beats_or_timing(app):
+    assert np.allclose(_gates(app, "Normal", 720.0)[0], _gates(app, "Normal", 720.0, dt=1 / 97, noise=True)[0])
+
+
+# ---------------------------------------------------------------- the day (no GPU needed)
+def test_a_day_goes_by_without_a_jump():
+    last = None
+    for p in np.linspace(0, 1, 2001):
+        h = art3d.day(p)[0]
+        light = np.array(art3d.shine(h)[1])
+        now = np.array([h.level, h.lamps, h.exposure, *art3d.lin(h.horizon), *art3d.lin(h.stone), *light / 5])
+        assert art3d.shine(h)[0][1] > 0                             # it never shines from under the water
+        if last is not None:
+            assert np.abs(now - last).max() < 0.04
+        last = now
+
+
+def test_the_picture_and_the_rules_agree_on_when_it_is_night(app):
+    g = rules.Flutter(app, by_id("flutter"), "Normal")
+    for p in np.linspace(0, 1, 400, endpoint=False):
+        g.phase = float(p)
+        if g.night > 0.5:                                           # sparks count double
+            assert art3d.day(p)[0].key == "night"
+    for p, name in rules.PHASE_NAMES:
+        assert art3d.day(p)[0].name == name
+
+
+# ---------------------------------------------------------------- played in the engine window
+def test_a_run_from_the_first_press_to_the_water_and_again(played):
+    a, g = played
+    phase, x = g.phase, g.gates[0].x
+    a.step(40)
+    assert not g.started and g.phase == phase and g.gates[0].x == x and len(g.gates) >= 6     # everything waits, and you see your way
+    _key(pygame.K_SPACE)
+    a.step(2)
+    assert g.started and g.vy < 0
+    for _ in range(400):
+        a.step(1)
+        if g.landed:
+            break
+    assert g.dead and g.landed and g.view.rings and len(g.view.drops.alive)
+    a.step(50)
+    assert g.view.glow < 0.1                                        # its light goes out
+    a.step(130)
+    assert a.stack[-1] is not g                                     # the results
+    a.step(60)
+    _key(pygame.K_r)
+    a.step(60)
+    assert a.current_game is not g and not a.current_game.dead
+
+
+@pytest.mark.parametrize("press", ["mouse", "gamepad", "finger", "up"])
+def test_every_kind_of_input_beats_the_wings(played, press):
+    a, g = played
+    if press == "mouse":
+        pygame.event.post(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(600, 300), button=1, touch=False))
+    elif press == "gamepad":
+        pygame.event.post(pygame.event.Event(pygame.CONTROLLERBUTTONDOWN, instance_id=0, button=pygame.CONTROLLER_BUTTON_A))
+    elif press == "finger":
+        pygame.event.post(pygame.event.Event(pygame.FINGERDOWN, finger_id=1, touch_id=1, x=0.7, y=0.5, dx=0.0, dy=0.0, pressure=1.0))
+    else:
+        _key(pygame.K_UP)
+    a.step(2)
+    assert g.started and g.vy < 0
+
+
+def test_whoever_hits_a_column_falls_past_the_front_of_it(played):
+    a, g = played
+    g.started = True
+    k = g.gates[0]
+    while not g.dead:
+        g.my, g.vy = k.gy + k.gh / 2 + 40, 0.0
+        a.step(1)
+    for _ in range(200):
+        a.step(1)
+        if g.my > k.gy + k.gh / 2 + 120:
+            assert g.view._aside() > art3d.LIP                      # out of the column's way before it is beside it
+        if g.landed:
+            break
+    assert g.landed
+
+
+@pytest.mark.parametrize("way", [-1, 1])
+def test_a_gust_can_be_seen(played, way):
+    a, g = played
+    g.started, g._collide = True, lambda: None
+    g.gate_count, g.wind_state, g.wind_dir, g.wind_clock = 30, "gust", way, 9.0
+    for _ in range(45):
+        g.my, g.vy = 300.0, 0.0
+        a.step(1)
+    air = g.view.air
+    idx = air.alive
+    assert len(idx) > 30 and (np.sign(air.vel[idx, 1]) == -way).all()
+    assert g.view.kit.r.wind[0] > 1.5 and g.view.hud.wind[0] == ("Updraft" if way < 0 else "Downdraft")
+
+
+def test_a_gate_is_drawn_where_it_is_hit(played):
+    a, g = played
+    g.started = True
+    a.step(1)
+    k = g.gates[0]
+    v, (w, h) = g.view, g.view.ui_size
+    x, top = v.project(art3d.at(k.x, k.gy - k.gh / 2))
+    x2, low = v.project(art3d.at(k.x, k.gy + k.gh / 2))
+    assert 0 < x < w and abs(x - x2) < 0.5 and 0 < top < low < h
+
+
+@pytest.mark.parametrize("size", [(540, 960), (1280, 360), (640, 480)])
+def test_it_draws_at_every_hour_on_every_shape_of_screen(size):
+    a, g = _engine(size)
+    try:
+        g.started, g._collide = True, lambda: None
+        for p in (0.0, 0.17, 0.25, 0.5, 0.62, 0.75, 0.9):
+            g.phase, g.my, g.vy = p, 300.0, 0.0
+            a.step(1)
+            im = np.asarray(a.engine.read())
+            assert im.std() > 12 and im.mean() > 8                  # a picture, not a black or an empty one
+    finally:
+        close_engine(a)

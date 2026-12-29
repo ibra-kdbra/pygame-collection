@@ -52,6 +52,9 @@ TUNING = {
     "Hard": dict(gap0=232.0, gap_fast=2.6, gap_slow=0.6, gap_min=138.0, sp0=165.0, sp_fast=3.0, sp_slow=1.2,
                  sp_max=310.0, bob_from=8, wind_from=12, wind_a=340.0, wind_every=(4.5, 7.0)),
 }
+LAID = 570.0                            # a gate is as wide and as fast to reach as when the one this far before it was passed
+BEHIND = -900.0                         # how far a gate has gone before the engine window forgets it: a wide screen shows it for long
+BEYOND = 2250.0                          # and how far ahead it lays them; the classic window lays them just past the field's edge
 PHASE_NAMES = [(0.44, "Dusk"), (0.7, "Night"), (0.94, "Dawn")]
 
 
@@ -121,7 +124,11 @@ class Flutter(GameScene):
         self.best_chain = 0
         self.bonus = 0
         self.tune = TUNING["Hard" if mode == "Hard" else "Normal"]
-        self.wind_clock = random.uniform(*self.tune["wind_every"])   # counts down to the next gust
+        # Gates and gusts each have a chance of their own, so that nothing drawn or heard, and no wing beat, can change what
+        # comes next: a daily challenge is the same for everybody, in both windows.
+        self.dice = random.Random(random.random())
+        self.gusts = random.Random(self.dice.random())
+        self.wind_clock = self.gusts.uniform(*self.tune["wind_every"])   # counts down to the next gust
         self.wind_state = "calm"      # calm -> warn -> gust
         self.wind_dir = 1
         self.wind_level = 0.0         # 0..1 strength right now
@@ -129,6 +136,21 @@ class Flutter(GameScene):
         self.last_phase_name = None
         self.fall_spin = 0.0
         self.trail_t = 0.0
+        self.landed = False           # the fall is over: it lies on the ground, or on the water
+        self.ahead, self.edge = FW + 260.0, -CAP_W * 1.0
+        self.app.audio.warm("flap", "pickup", "score", "hit", "land", "zap")
+        self.view = None              # the engine window's colonnade (view3d)
+        host = getattr(app, "engine", None)
+        if host is not None:
+            from .view3d import FlutterView
+
+            self.native = True
+            self.toast_corner = True                        # trophy notices stay clear of the way ahead
+            self.particles.limit = 0                        # scales and drops fly in the colonnade instead
+            self.ahead, self.edge = BEYOND, BEHIND
+            self._spawn_gates()                             # you see where you are going before you start
+            self.view = FlutterView(host, self)
+            return
         rnd = random.Random(8)
         self.stars = [(rnd.uniform(0, FW), rnd.uniform(0, GROUND_Y - 120), rnd.random(), rnd.uniform(1.5, 4.0))
                       for _ in range(70)]
@@ -144,14 +166,25 @@ class Flutter(GameScene):
         self.outer = self._make_outer()
         self._refresh_sky()
         self._refresh_tints()
-        self.app.audio.warm("flap", "pickup", "score", "hit", "land", "zap")
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def _fx(self, kind: str, **kw) -> None:
+        """Tell the 3D view about a moment worth showing (``flap``, ``gate``, ``spark``, ``hour``, ``hit``, ``splash``)."""
+        if self.view is not None:
+            self.view.fx(kind, **kw)
 
     # ------------------------------------------------------------------ difficulty
     @property
     def gap(self) -> float:
         """Gap height: shrinks fast for 30 gates, then keeps tightening slowly down to a floor."""
-        t, n = self.tune, self.gate_count
-        fast = min(n, 30)
+        return self._gap_after(self.gate_count)
+
+    def _gap_after(self, n: int) -> float:
+        t, fast = self.tune, min(n, 30)
         return max(t["gap_min"], t["gap0"] - t["gap_fast"] * fast - t["gap_slow"] * max(0, n - 30))
 
     @property
@@ -162,34 +195,37 @@ class Flutter(GameScene):
 
     # ------------------------------------------------------------------ world generation
     def _spawn_gates(self):
-        spacing = 262.0 + min(40.0, self.gate_count)
-        while self.next_x < FW + 260:
-            gh = self.gap
+        roll = self.dice
+        while self.next_x < self.ahead:
+            # how many gates will be behind the moth when this one comes into the old field, however far ahead it is laid
+            done = max(0, self.spawned - sum(g.x >= self.next_x - LAID for g in self.gates))
+            spacing = 262.0 + min(40.0, done)
+            gh = self._gap_after(done)
             amp = omega = phase = 0.0
             n = self.spawned
-            if n >= self.tune["bob_from"] and random.random() < clamp(0.3 + (n - self.tune["bob_from"]) * 0.02, 0, 0.7):
-                amp = random.uniform(20.0, 30.0) + min(14.0, (n - self.tune["bob_from"]) * 0.5)
+            if n >= self.tune["bob_from"] and roll.random() < clamp(0.3 + (n - self.tune["bob_from"]) * 0.02, 0, 0.7):
+                amp = roll.uniform(20.0, 30.0) + min(14.0, (n - self.tune["bob_from"]) * 0.5)
                 gh += 14.0      # a bobbing gate gets a little extra room
-                omega = math.tau / random.uniform(2.6, 3.6)
-                phase = random.uniform(0, math.tau)
+                omega = math.tau / roll.uniform(2.6, 3.6)
+                phase = roll.uniform(0, math.tau)
             margin = gh / 2 + CAP_H + 44 + amp
             lo, hi = margin, GROUND_Y - margin
-            reach = lerp(110.0, 210.0, clamp(self.gate_count / 30.0))
+            reach = lerp(110.0, 210.0, clamp(done / 30.0))
             if self.spawned == 0:
                 gy = FH * 0.45
             else:
-                gy = clamp(self.last_gy + random.uniform(-reach, reach), lo, hi)
-            if abs(gy - self.last_gy) < 40 and self.gate_count > 0:
-                gy = clamp(gy + random.choice((-1, 1)) * 70, lo, hi)
+                gy = clamp(self.last_gy + roll.uniform(-reach, reach), lo, hi)
+            if abs(gy - self.last_gy) < 40 and done > 0:
+                gy = clamp(gy + roll.choice((-1, 1)) * 70, lo, hi)
             self.gates.append(Gate(self.next_x, gy, gh, amp, omega, phase))
             # a short ribbon of sparks on the way to the gate
-            if self.spawned == 0 or random.random() < 0.8:
-                n = 3 if random.random() < 0.6 else 2
+            if self.spawned == 0 or roll.random() < 0.8:
+                n = 3 if roll.random() < 0.6 else 2
                 for i in range(n):
                     u = (i + 1) / (n + 1)
                     sx = self.next_x - spacing * (1 - u)
                     sy = self.last_gy + (gy - self.last_gy) * _ease(u) - math.sin(u * math.pi) * 26
-                    self.sparks.append([sx, sy, random.uniform(0, 6.28), False])
+                    self.sparks.append([sx, sy, roll.uniform(0, 6.28), False])
             self.last_gy = gy
             self.next_x += spacing
             self.spawned += 1
@@ -198,6 +234,7 @@ class Flutter(GameScene):
     def _flap(self):
         self.vy = FLAP_V
         self.flap_pop = 1.0
+        self._fx("flap")
         self.app.audio.play("flap", 0.45, pitch=random.uniform(0.95, 1.08))
         x, y = FX + MOTH_X - 14, self.my + 8
         self.particles.emit(x, y, 5, (255, 214, 140), speed=(30, 120), angle=(95, 175), life=(0.3, 0.6),
@@ -205,6 +242,7 @@ class Flutter(GameScene):
 
     def _die(self, ground=False):
         self.dead = True
+        self._fx("hit", ground=ground)
         self.hitstop(0.08)
         self.shake.add(0.5)
         self.flash.trigger(theme.RED if not ground else theme.WHITE, 0.3)
@@ -218,12 +256,14 @@ class Flutter(GameScene):
             self.vy = -240.0
         self.fall_spin = random.choice((-1, 1)) * 420
         self.game_over(stats=[("Gates", self.gate_count), ("Sparks", self.spark_count),
-                              ("Near misses", self.graze_count), ("Bonus points", self.bonus)])
+                              ("Near misses", self.graze_count), ("Bonus points", self.bonus)],
+                       delay=0.9 if self.view is None else 2.1)       # time to see it fall into the water
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
-        self.phase += dt / DAY_LENGTH
+        if self.started or self.view is None:               # the day waits for you, however long you look at the start
+            self.phase += dt / DAY_LENGTH
         self.wing += dt * (16 if (self.flap_pop > 0.4 or not self.started) else 9)
         self.flap_pop = damp(self.flap_pop, 0.0, 7, dt)
         self._announce_time()
@@ -231,7 +271,8 @@ class Flutter(GameScene):
             return
         goal = 0.0 if self.dead else (self.target_speed if self.started else 40.0)
         self.speed = damp(self.speed, goal, 2.5 if not self.dead else 4.0, dt)
-        self.scroll += self.speed * dt
+        if self.view is None:
+            self.scroll += self.speed * dt
 
         if self.dead:
             self.vy = min(MAX_FALL, self.vy + GRAVITY * dt)
@@ -240,14 +281,16 @@ class Flutter(GameScene):
                 self.angle += self.fall_spin * dt
             else:
                 self.my = GROUND_Y - MOTH_R
-                if abs(self.fall_spin) > 0:
+                if not self.landed:
+                    self.landed = True
+                    self._fx("splash")
                     self.fall_spin = 0.0
                     self.app.audio.play("land", 0.6)
                     self.particles.emit(FX + MOTH_X, GROUND_Y - 4, 8, (255, 220, 170), speed=(30, 120),
                                         angle=(200, 340), life=(0.3, 0.6), size=(2, 4), drag=2.0)
             return
 
-        tapped = self.input.tap()
+        tapped = self.input.tap() or bool(self.input.touches_started)      # each thumb counts, also while the other is down
         if not self.started:
             self.my = FH * 0.46 + math.sin(self.time * 3.2) * 9
             self.angle = math.sin(self.time * 3.2 + 1) * 4
@@ -267,6 +310,8 @@ class Flutter(GameScene):
         self.angle = damp(self.angle, clamp(-self.vy * 0.06, -50, 30), 14, dt)
 
         dx = self.speed * dt
+        if self.view is not None:                           # columns and water are one place: they start and stop together
+            self.scroll += dx
         for g in self.gates:
             g.x -= dx
             if g.amp:
@@ -286,12 +331,12 @@ class Flutter(GameScene):
             if self.wind_clock <= 0:
                 if self.wind_state == "calm":
                     self.wind_state, self.wind_clock = "warn", 1.0
-                    self.wind_dir = random.choice((-1, 1))
+                    self.wind_dir = self.gusts.choice((-1, 1))
                     self.app.audio.play("whoosh", 0.25, pitch=0.7)
                 elif self.wind_state == "warn":
-                    self.wind_state, self.wind_clock = "gust", random.uniform(1.4, 2.0)
+                    self.wind_state, self.wind_clock = "gust", self.gusts.uniform(1.4, 2.0)
                 else:
-                    self.wind_state, self.wind_clock = "calm", random.uniform(*self.tune["wind_every"])
+                    self.wind_state, self.wind_clock = "calm", self.gusts.uniform(*self.tune["wind_every"])
         self.wind_level = damp(self.wind_level, 1.0 if self.wind_state == "gust" else 0.0, 6, dt)
 
     def _ambient(self, dt):
@@ -300,9 +345,9 @@ class Flutter(GameScene):
             self.trail_t = 0.05
             self.particles.emit(FX + MOTH_X - 6, self.my + 18, 1, (255, 190, 110), speed=(0, 20), life=(0.35, 0.6),
                                 size=(2, 3.4), drag=0.5, spread=3)
-        if self.gates and self.gates[0].x < -CAP_W:
+        if self.gates and self.gates[0].x < self.edge:
             self.gates.pop(0)
-        self.sparks = [s for s in self.sparks if s[0] > -30]
+        self.sparks = [s for s in self.sparks if s[0] > min(-30.0, self.edge)]
 
     def _announce_time(self):
         p = self.phase % 1.0
@@ -312,6 +357,7 @@ class Flutter(GameScene):
                 name = label
         if name != self.last_phase_name:
             if self.last_phase_name is not None and name:
+                self._fx("hour", name=name)
                 self.floaters.add(FX + FW / 2, 190, name, theme.TEXT, 22, 1.8, 14)
                 self.app.audio.play("bell", 0.18, pitch=0.8 if name == "Night" else 1.0)
             self.last_phase_name = name
@@ -348,12 +394,14 @@ class Flutter(GameScene):
         x, y = FX + MOTH_X, self.my
         self.app.audio.play("score", 0.4, pitch=1.0 + min(self.gate_count, 20) * 0.015)
         self.floaters.add(x + 40, y - 50, f"+{GATE_POINTS}", theme.WHITE, 20, 0.8, 50)
+        close = 0 < g.margin < 11
+        self._fx("gate", gate=g, close=close)
         self.unlock("first_gate")
         if self.gate_count >= 25:
             self.unlock("gate_runner")
         if self.night > 0.5:
             self.unlock("night_flier")
-        if 0 < g.margin < 11:
+        if close:
             self.graze_count += 1
             self.bonus += NEAR_POINTS
             if self.graze_count >= 3:
@@ -371,6 +419,7 @@ class Flutter(GameScene):
         self.best_chain = max(self.best_chain, self.chain)
         if self.chain >= 10:
             self.unlock("spark_trail")
+        self._fx("spark", spot=(s[0], s[1]), value=value)
         x, y = FX + s[0], s[1]
         self.particles.burst(x, y, (255, 230, 150), 8, 0.6, colors=[(255, 230, 150), theme.WHITE, theme.CYAN])
         self.floaters.add(x, y - 24, f"+{value}", (255, 236, 170), 16, 0.7, 50)
@@ -415,6 +464,10 @@ class Flutter(GameScene):
     def night(self) -> float:
         d = abs(((self.phase - 0.75 + 0.5) % 1.0) - 0.5)
         return clamp(1.0 - d / 0.17)
+
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the drowned colonnade and its interface (``view3d``)."""
+        self.view.draw(gfx)
 
     def draw(self, surf):
         ox, oy = self.shake.offset

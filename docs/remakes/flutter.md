@@ -1,6 +1,7 @@
 # Flutter remake
 
-**Phase 1, Direction, is ready for review.** The game itself still looks as it did: Rebuild comes next. See
+**Phase 2, Rebuild, is ready for review.** The game runs in the drowned colonnade, from the first press to the water.
+[Phase 2](#phase-2-rebuild) says what was built. Feel, with the sound, comes next. See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: a night with gates that move, rendered by the engine](media/flutter-target.jpg)
@@ -41,7 +42,6 @@ Today's Flutter is a strip 460 pixels wide in the middle of the screen, with blu
 - **Progress:** saves, high scores and the five trophies.
 - **Controls:** one button, on keyboard, mouse, gamepad and touch.
 
-Nothing in `game.py` changed for this phase.
 
 ## Scale and camera
 
@@ -73,6 +73,8 @@ bright. Rebuild has to decide with the game in hand whether to keep more of the 
 
 ## Sound
 
+This is the plan, not what you hear today: until Feel, the game keeps its old sounds and music.
+
 No instruments, in keeping with Hex Pulse: only the place and what happens in it. Water against stone, reeds, night
 insects, the wind under the beam before a gust, and wings of silk. A lamp hums a little as you pass it. No sound was
 made for this phase; samples to choose from come with Feel.
@@ -87,17 +89,66 @@ made for this phase; samples to choose from come with Feel.
 Everything is made in code: columns, arcade, moth, sky, moon, trees and water. The stone, ivy, reeds and lilies come from the
 shapes that [Tumble Block](tumble-block.md) already had. No asset needs a licence.
 
-## Performance
+## Phase 2: Rebuild
 
-The target is 60 frames per second at 1080p, as for every remake. The night scene, flown by itself for four seconds on an RTX 2060
-while the machine was busy with other work, took 16 ms a frame at 1080p and 23 ms at 3840x2160 (medians). So 1080p is about there and
-4K is not yet: Rebuild has to bring it down, and measure again on a quiet machine.
+![A run in the engine window: the four hours, a gust, and the fall](media/flutter-rebuild.jpg)
 
-## What the Rebuild phase must deliver
+`arcadium --game flutter` opens the new game. The classic window (`arcadium --classic`) keeps the old picture. Both run the same
+`game.py`.
 
-- **Playable** end to end in the engine window: Normal, Hard and the daily challenge, on every kind of input.
-- **The day moves** from one hour to the next while you fly. In the target it stands still.
-- **Wind you can see**, in the reeds, the ivy and the water. The target leaves gusts out.
-- **Hitting stone and falling into the water** have a picture of their own. The target only starts again.
-- **Gates are set up further ahead** than the old field needed, without changing how hard they are.
-- **60 frames per second** at 1080p, and at 4K on the machine above.
+### What was built
+
+| Part | How it works |
+|---|---|
+| The day | Dawn, midday, dusk and night turn into each other while you fly. The sun crosses the sky, sets, and the moon rises. Night in the picture is night in the rules: sparks count double |
+| The start | The day and the gates wait until your first press, and you see the way ahead |
+| Wind | The reeds stir during the second of warning. The gust bends them, roughens the water and draws streaks: drops going up, petals coming down. The word and an arrow on the beam say the same |
+| Hitting stone | Chips and scales fly, and the moth tumbles past the front of the column, never through it |
+| Falling into the water | A splash, ripples, and its light goes out. The results follow |
+| Input | Space, Up, Enter, a click, the gamepad's A or a finger. With two thumbs each one counts, also while the other is down |
+
+### Gates further ahead, and just as hard
+
+The old field was 460 pixels wide and laid a gate just past its edge. The engine window lays them up to 21 metres ahead. A gate used
+to be as tight as the number of gates behind you when it was laid, so laying them early would have made them wider. Now every gate
+works out how many will be behind you when it comes into the old field. A test compares 70 gates in both windows, in both modes.
+
+Two more things changed in the rules module, for both windows:
+
+- **Gates and gusts have dice of their own.** Before, each wing beat drew from the same dice, so two people with the same daily
+  challenge got different gates.
+- **Scenery and columns move as one** in the engine window, and stop together.
+
+### Night
+
+The Direction left one question open: whether far columns should fade into the dark, as they do in the classic window. They
+don't. The stone stays dark but visible, because with four or five gates in view the fade hid more than it added. Playtest can
+bring it back if nights turn out too easy.
+
+### Performance
+
+Measured on 29 December in the real window, flown with key presses, on an RTX 2060 laptop with some other work running:
+
+| Window | Usual frame | Slowest 1 in 100 | Slowest while flying |
+|---|---|---|---|
+| 1920x1080 | 16.7 ms | 25 ms | 76 ms |
+| 3840x2160 | 16.7 ms | 26 ms | 65 ms |
+
+That is 60 frames per second in both. The graphics card itself needs about 5 ms at 1080p and 8 ms at 4K. On the highest graphics
+setting, every 3D game here draws its picture 1440 lines high and scales it up; words are drawn at full size.
+
+The first version stood still three times for about 0.3 s just after the start, while the other hours' skies were sent to the
+graphics card. They are now worked out on a background thread and sent in strips. Opening the game takes 1 to 4 seconds the first
+time, depending on how busy the machine is.
+
+### Tests
+
+`tests/test_flutter_3d.py`: the same gates in both windows, daily runs that do not depend on timing or wing beats, a day without
+jumps, night when the rules say so, every kind of input, a whole run with a restart, the fall past the column, gusts that can be
+seen, and a picture at every hour on an upright, a square and a very wide screen.
+
+## What the next phases must deliver
+
+- **Feel:** the sound of the place, chosen from samples, and what a wing beat, a close call and a gust feel like.
+- **Interface:** the start, the pause and the end in the game's own look, and its picture in the launcher.
+- **Playtest:** how much easier a wide view makes the game, whether nights are as hard as they should be, and people playing it.

@@ -7,13 +7,13 @@ loaded from a file. Without a GL context the shapes are plain data, so tests can
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 import numpy as np
 
 from ...engine import mesh, procedural, textures
 from ...engine import math3d as m3
-from ...engine.environment import Environment, equirect_dirs, sun_direction
+from ...engine.environment import Environment, _clamp_sun, _float_texture, equirect_dirs, sun_direction
 from ...engine.material import Material, srgb_to_linear
 from ...engine.painting import rgba, step
 from ...engine.renderer3d import Camera, Fog
@@ -75,6 +75,37 @@ HOURS = {h.key: h for h in (
 )}
 
 
+def between(a, b, t: float):
+    """Numbers, and whatever is made of them, ``t`` of the way from one to the other."""
+    if isinstance(a, tuple):
+        return tuple(between(x, y, t) for x, y in zip(a, b, strict=True))
+    return a + (b - a) * t
+
+
+def day(phase: float) -> tuple[Hour, str, str, float]:
+    """The hour at a time of the game's day, the two it lies between, and how far along. Each stays a while before it turns into
+    the next. The sun crosses the sky from dawn to dusk, sets and makes room for the moon."""
+    order = tuple(HOURS)
+    k = (phase % 1.0) * 4
+    first, then = order[int(k) % 4], order[(int(k) + 1) % 4]
+    leave = 0.45 if first == "dawn" else 0.3                     # a run begins at dawn: time to see it. The night is there when the rules say so
+    t = float(step(leave, leave + 0.4, k % 1.0))
+    a, b = HOURS[first], HOURS[then]
+    if t in (0.0, 1.0):
+        return (b if t else a), first, then, t
+    made = {f.name: between(getattr(a, f.name), getattr(b, f.name), t) for f in fields(Hour) if f.name not in ("key", "name", "phase")}
+    near = a if t < 0.5 else b
+    if "night" in (first, then):                                 # one sets, the other rises, and for a moment there is neither
+        up = float(step(0.0, 1.0, abs(1 - 2 * t)))
+        made.update(sun=(between(-3.0, near.sun[0], up), near.sun[1]), light=(near.light[0], near.light[1] * up), disc=near.disc)
+    return Hour(key=near.key, name=near.name, phase=phase % 1.0, **made), first, then, t
+
+
+def shine(hour: Hour) -> tuple:
+    """Which way the hour's light comes from, never from below, and its colour."""
+    return sun_direction(math.radians(max(2.0, hour.sun[0])), math.radians(hour.sun[1])), lin(*hour.light)
+
+
 def sky(hour: Hour, wide: int = 2048) -> np.ndarray:
     """The sky all round (linear light): its colours, its clouds, and the glow where the light comes from."""
     d = equirect_dirs(wide, wide // 2).astype(F32)
@@ -103,11 +134,28 @@ def sky(hour: Hour, wide: int = 2048) -> np.ndarray:
     return (rgb * hour.level).astype(F32)
 
 
-def environment(ctx, hour: Hour) -> Environment:
-    sun = sun_direction(math.radians(hour.sun[0]), math.radians(hour.sun[1]))
-    env = Environment.from_hdr(ctx, sky(hour), sun=sun, samples=64)
-    env.sun_color = lin(*hour.light)
-    return env
+def painted(hour: Hour) -> tuple:
+    """The sky as the graphics card wants it, all worked out beforehand: the picture, and a small one to light things by."""
+    big = small = sky(hour)
+    while small.shape[1] > 512:
+        small = 0.25 * (small[0::2, 0::2] + small[1::2, 0::2] + small[0::2, 1::2] + small[1::2, 1::2])
+    return tuple(np.dstack([rgb, np.ones(rgb.shape[:2], F32)]).astype(np.float16) for rgb in (big, _clamp_sun(small)))
+
+
+def environment(ctx, hour: Hour, pictures=None):
+    """Sends the sky of an hour to the graphics card, a step at a time; the last step is the ``Environment``."""
+    sun, colour = shine(hour)
+    big, small = pictures or painted(hour)
+    high, wide = big.shape[:2]
+    picture = _float_texture(ctx, (wide, high))
+    for y in range(0, high, 128):                                # 2 MB at a time: a frame never waits for the whole sky
+        picture.write(big[y:y + 128].tobytes(), viewport=(0, y, wide, 128))
+        yield None
+    picture.build_mipmaps()
+    yield None
+    env = Environment(ctx, _float_texture(ctx, (small.shape[1], small.shape[0]), small), sun=sun, sun_color=colour, background=picture, samples=64)
+    env.sun_disc = False                                         # ``Garden.scenery`` draws it
+    yield env
 
 
 def fog(hour: Hour) -> Fog:
@@ -387,6 +435,7 @@ class Garden:
         paint = (paint * 0.5 + np.uint8(226) * 0.5).astype(np.uint8)              # marble, not granite
         paint[..., 3] = 255
         self.paint, self.bumps = pic(paint), pic(bumps, srgb=False)
+        self.ring = pic(ring_picture(), repeat=False)
         dents = pic(sf.enamel(), srgb=False)
         self.halo = pic(fx_glow(), repeat=False)
         light = dict(base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), casts_shadow=False)
@@ -397,6 +446,7 @@ class Garden:
             "glass": Material("alabaster", base_color=(255, 232, 200), roughness=0.35, emissive=(255, 255, 255), emissive_strength=1.0),
             "light": Material("light", **light),
             "halo": Material("halo", alpha_mode="add", base_color_tex=self.halo, double_sided=True, fog=0.0, soft=0.2, **light),
+            "ring": Material("ring", alpha_mode="add", base_color_tex=self.ring, double_sided=True, **light),
             "leaf": Material("leaf", roughness=0.62, translucency=0.5, double_sided=True, sway=0.04, base_color_tex=pic(sf.shades(((( 74, 116, 62), 3), ((104, 140, 70), 2), ((142, 150, 78), 1)), 5), repeat=False, mipmaps=False)),
             "needle": Material("needle", casts_shadow=False, roughness=0.8, translucency=0.25, double_sided=True, base_color_tex=pic(sf.shades((((34, 62, 50), 3), ((48, 78, 56), 2)), 6), repeat=False, mipmaps=False)),
             "reed": Material("reed", casts_shadow=False, roughness=0.7, translucency=0.5, double_sided=True, sway=0.10, base_color_tex=pic(sf.shades((((96, 122, 66), 3), ((138, 146, 82), 2), ((164, 142, 88), 1)), 7, tip=1.25), repeat=False, mipmaps=False)),
@@ -483,6 +533,8 @@ class Garden:
     def dress(self, hour: Hour) -> None:
         """Sets what the hour changes on the materials."""
         m = self.mat
+        # the arrows of a gate that moves shine in the dark, and are painted a deep blue on marble in full sun
+        self.arrow = (*between(lin((0, 62, 150)), lin(COOL, 1.5), float(step(0.4, 0.7, hour.lamps))), 1.0)
         m["water"].base_color, m["stone"].base_color, m["far stone"].base_color = hour.water, hour.stone, tuple(int(v * 0.86) for v in hour.stone)
 
     # ------------------------------------------------------------------------ drawing
@@ -531,7 +583,7 @@ class Garden:
             self._add(self.end["glass"], "glass", m, tint=glow)
             self._add(self.card, "halo", m3.translate(x, y, z + 0.6) @ m3.scale(1.5, 0.55, 1), tint=(*lin(colour, 0.13 * power), 1.0))
             if moving:
-                self._add(self.marks, "light", m, tint=(*lin(colour, 1.5), 1.0))
+                self._add(self.marks, "light", m, tint=self.arrow)
 
     def spark(self, at_, t: float, big: float = 1.0) -> None:
         self._add(self.orb, "light", m3.translate(*at_) @ m3.scale(0.034 * big), tint=(*lin((255, 226, 150), 7.0), 1.0))
@@ -548,16 +600,17 @@ class Garden:
             r.draw_instanced(shape, self.mat[mat], np.array(ms, F32), np.array(ts, F32))
         self.waiting = {}
 
-    def fly(self, r, at_, pitch: float, beat: float, size: float = 1.5) -> None:
-        """The moth. ``beat``: -1 wings down, 1 wings up."""
+    def fly(self, r, at_, pitch: float, beat: float, size: float = 1.5, glow: float = 1.0) -> None:
+        """The moth. ``beat``: -1 wings down, 1 wings up. ``glow``: how much of its light is left."""
+        lit = (*[0.25 + 0.75 * glow] * 3, 1.0)
         body = m3.translate(*at_) @ m3.rotate_z(pitch) @ m3.rotate_y(-0.50) @ m3.rotate_x(-0.12) @ m3.scale(size)
         for k, mat in (("fur", "fur"), ("core", "core"), ("belly", "belly"), ("eyes", "eye"), ("dark", "dark")):
-            r.draw(self.moth[k], self.mat[mat], body)
+            r.draw(self.moth[k], self.mat[mat], body, tint=lit)
         up = math.radians(48 + 34 * beat)
         for (front, s), shape in self.wings.items():
             a = up * (1.0 if front else 0.82) + (0.0 if front else -0.06)
-            r.draw(shape, self.mat["wing", front], body @ m3.translate(0.03 if front else -0.03, 0.045, s * 0.035) @ m3.rotate_x(-s * a) @ m3.rotate_y(s * (0.10 if front else -0.05)) @ m3.scale(1.25))
-        r.draw(self.card, self.mat["halo"], m3.translate(at_[0] - 0.15, at_[1], at_[2] - 0.5) @ m3.scale(1.15, 1.15, 1), tint=(*lin((255, 160, 80), 0.55), 1.0))
+            r.draw(shape, self.mat["wing", front], body @ m3.translate(0.03 if front else -0.03, 0.045, s * 0.035) @ m3.rotate_x(-s * a) @ m3.rotate_y(s * (0.10 if front else -0.05)) @ m3.scale(1.25), tint=lit)
+        r.draw(self.card, self.mat["halo"], m3.translate(at_[0] - 0.15, at_[1], at_[2] - 0.5) @ m3.scale(1.15, 1.15, 1), tint=(*lin((255, 160, 80), 0.55 * glow), 1.0))
 
 
 def fx_glow(size: int = 256) -> np.ndarray:
@@ -565,3 +618,10 @@ def fx_glow(size: int = 256) -> np.ndarray:
     y, x = ((np.mgrid[0:size, 0:size] + 0.5) / size * 2 - 1).astype(F32)
     a = np.clip(1 - np.hypot(x, y), 0, 1)
     return rgba(np.ones((size, size, 3), F32), 0.35 * a ** 2 + 0.65 * a ** 6)
+
+
+def ring_picture(size: int = 256) -> np.ndarray:
+    """A ripple seen from above: one bright crest and a fainter one inside it, on black."""
+    y, x = ((np.mgrid[0:size, 0:size] + 0.5) / size * 2 - 1).astype(F32)
+    d = np.hypot(x, y)
+    return rgba(np.ones((size, size, 3), F32), np.exp(-((d - 0.86) / 0.045) ** 2) + 0.4 * np.exp(-((d - 0.62) / 0.05) ** 2))

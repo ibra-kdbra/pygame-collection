@@ -83,7 +83,7 @@ class Target(Demo):
     def show(self, key: str) -> None:
         self.hour = art3d.HOURS[key]
         if key not in self.skies:
-            self.skies[key] = art3d.environment(self.ctx, self.hour)
+            self.skies[key] = list(art3d.environment(self.ctx, self.hour))[-1]
         self.garden.dress(self.hour)
 
     def _tapped(self) -> bool:

@@ -587,7 +587,10 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_ember_depths_playtest.py`, `tests/test_engine_3d.py`. After changing a number in `data.py` or `world.py`, run the tool again.
 
   **Ember Depths is the eleventh game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
-- **Flutter, phase 1 (Direction), ready for review** ([remakes/flutter.md](remakes/flutter.md)): the next flat game made again in 3D. The game itself still looks as it did.
+- **Flutter, phase 2 (Rebuild), ready for review** ([remakes/flutter.md](remakes/flutter.md)): the next flat game made again in 3D. The classic window keeps its old look, and both share the game logic.
+  - `games/flutter/`: `art3d.py` (the colonnade, the moth and the hours of the day), `view3d.py` (light, wind, falls), `hud3d.py` (the interface).
+  - For a sky made on the processor: work it out on a background thread down to half floats, and send it in strips, one in a frame. `Environment.from_hdr` does all of that at once and stops the game for 0.2 to 0.3 s.
+  - For games that show more of the way than they used to: what is laid early must be as hard as if it had been laid late. Work it out from where a thing will be met, not from now.
 - **Hex Pulse, phase 5 (Playtest), waiting for review** ([remakes/hex-pulse.md](remakes/hex-pulse.md)): a flat game made again in 3D. The classic window keeps its old look, and both share the game logic.
   - `games/hex_pulse/`: `track.py` (what comes and when), `places.py` (the five places and their walls), `view3d.py` (camera and falls), `life3d.py` (what is alive in each place), `sound.py`, `effects3d.py`, `hud3d.py` (the interface), `signs3d.py` (what each place asks, as moving drawings).
   - New in the sound: `Audio.instead` puts a game's own sounds in the place of shared ones while it is open.
