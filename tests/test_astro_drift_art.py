@@ -414,7 +414,7 @@ def test_shots_have_a_light_of_their_own_and_ships_a_ground_to_stand_out_from(ca
     mine, theirs = (w for n, w in fires.made if n == "bolt")
     assert np.linalg.norm(mine[1]) > 2 * np.linalg.norm(theirs[1])                            # yours are drawn out long, theirs stay round
     shades = [w[0] for n, w in fires.made if n == "halo" and len(w) > 3 and w[3] > 0.2]
-    assert sorted(fd.back(x, z) for x, _y, z in shades) == pytest.approx([(300.0, 500.0), (640.0, 360.0)])
+    assert len(shades) == 2 and np.allclose(sorted(fd.back(x, z) for x, _y, z in shades), [(300.0, 500.0), (640.0, 360.0)])
 
 
 def test_your_shots_and_theirs_cannot_be_mixed_up():
