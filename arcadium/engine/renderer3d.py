@@ -20,7 +20,8 @@ Each frame:
 
 A game seen from above can light its floor with any number of lamps
 (``ground``, a ``groundlight.GroundLight``), and ``draw_extra()`` takes things
-that draw themselves, such as a ``wires.WireNet``.
+that draw themselves, such as a ``wires.WireNet``. ``draw_solid()`` does the same
+for solid things, such as ``gems.Gems``.
 
 Up to four point lights can cast shadows (``PointLight.shadows``), all round
 them: sharp where a thing touches what it shades and softer further away, the
@@ -1000,6 +1001,7 @@ class Renderer3D:
         self.resize(size)
         self.items: list[_Item] = []
         self.extras: list = []
+        self.solids: list = []
         self.backdrop = None             # paints what is behind everything instead of the environment (``cosmos.Cosmos``); set it after begin()
         self.rows: list[np.ndarray] = []
         self.count = 0
@@ -1066,6 +1068,7 @@ class Renderer3D:
         self.time = time
         self.items = []
         self.extras = []
+        self.solids = []
         self.backdrop = self.back_light = None
         self.rows = []
         self.count = 0
@@ -1074,6 +1077,11 @@ class Renderer3D:
         """Queue something that draws itself: ``thing.paint(renderer, mirrored)`` is called among the see-through surfaces
         and again for the mirror, with the frame's view bound (``FRAME_BLOCK``) and whatever it draws added as light."""
         self.extras.append(thing)
+
+    def draw_solid(self, thing) -> None:
+        """Queue something solid that draws itself: ``thing.paint(renderer, mirrored)`` is called after the other solid things, and
+        again for the mirror. It casts no shadow: a ``shadow_only`` stand-in can."""
+        self.solids.append(thing)
 
     def draw(self, mesh, material: Material, matrix=None, tint=(1.0, 1.0, 1.0, 1.0)) -> None:
         """Queue one mesh with a 4x4 world matrix (default: at the origin)."""
@@ -1241,6 +1249,7 @@ class Renderer3D:
             _set(self.main, "refl_lod", float(self._refl[3]))
         for it in opaque:
             self._draw_item(self.main, it, textures=True)
+        self._paint_solids(mirrored=False)
         # 5. sky behind everything
         ctx.depth_func = "<="
         ctx.disable(ctx.CULL_FACE)
@@ -1299,6 +1308,21 @@ class Renderer3D:
         tex.build_mipmaps(0, levels)
         tex.use(15)
         self.pre_depth.use(16)
+
+    def _paint_solids(self, mirrored: bool) -> None:
+        """Solid things that draw themselves."""
+        if not self.solids:
+            return
+        self.ctx.enable(self.ctx.CULL_FACE)
+        self.ctx.cull_face = "front" if mirrored else "back"
+        for thing in self.solids:
+            (self.frame_ubo_refl if mirrored else self.frame_ubo).bind_to_uniform_block(0)
+            thing.paint(self, mirrored)
+        self.ctx.cull_face = "back"
+        self._forget()
+        self._bind_shared()
+        if mirrored:
+            self.frame_ubo_refl.bind_to_uniform_block(0)
 
     def _paint_extras(self, fbo, mirrored: bool) -> None:
         """Things that draw themselves, adding light."""
@@ -1410,6 +1434,7 @@ class Renderer3D:
                 continue
             self._draw_item(self.main, it, textures=True, count=False)
         self._cull = "back"
+        self._paint_solids(mirrored=True)
         ctx.depth_func = "<="
         ctx.disable(ctx.CULL_FACE)
         self._paint_sky(mirrored=True)

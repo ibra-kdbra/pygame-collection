@@ -801,6 +801,14 @@ the monitor's refresh rate. Report any game that does not.
   - **What is said:** did you see match point, whose point it was, and how long the rally was, without losing the ball from your eyes?
   - **Reduced motion:** the view should stay still, and so should the cat.
 
+- **D64** `python tools/demos/gem_cascade_target.py`: the Gem Cascade target scene, with the real game in it. Compare with `docs/remakes/media/gem-cascade-target.jpg`, make some swaps in each hour (1 to 3), and note the frame rate at 1080p. Also try `--look powers`, `--look stones`, `--look morning` and `--look night`:
+  - **The stones:** do they look like real gems? Do you ever take one kind for another, at night above all?
+  - **The wall:** can you find a move as fast as in the game today, or does the stone behind get in the way?
+  - **Powers:** can you tell without being told what each one will do?
+  - **Water:** does it look as if it carries the gems? Is there too little of it, or too much?
+  - **The glass columns:** did you notice what they show?
+  - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole wall always there?
+
 ### 4.6 Automated tests (U)
 
 - **U1** `python -m pytest -q -p no:cacheprovider` passes. On a real GPU the engine tests run against the real driver rather than the software renderer, so failures here are especially useful.

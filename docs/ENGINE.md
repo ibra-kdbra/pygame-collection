@@ -663,6 +663,12 @@ Progress is recorded below as each phase lands.
   - `games/paddle_duel/view3d.py` makes a room on two threads while the window goes on, and keeps the last two. `compose` puts the whole picture together, for the game and for the target scene.
 
   Tests: `tests/test_paddle_duel_3d.py`, `tests/test_engine_3d.py`.
+- **Gem Cascade, phase 1 (Direction), ready for review** ([remakes/gem-cascade.md](remakes/gem-cascade.md)): a fountain wall that carries cut stones, with the real game running in the target scene (`tools/demos/gem_cascade_target.py`). New in the engine:
+  - **Cut stones** (`engine/gems.py`): `cut` makes a body out of flat faces, and `Gems` follows light through it from face to face. The body must be convex. `rays` is what it costs: three for each pixel are hard to tell from sixteen.
+  - `Renderer3D.draw_solid(thing)`: something solid that draws itself, and again in the mirror. It casts no shadow; give it a `shadow_only` stand-in.
+  - **For games where colour matters:** look at every colour in every light. Under a warm lamp, red and orange become one.
+
+  Tests: `tests/test_engine_gems.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.
