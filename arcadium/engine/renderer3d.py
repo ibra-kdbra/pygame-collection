@@ -267,6 +267,7 @@ uniform vec3 glass;          // a clear body: index of refraction (0: not one), 
 uniform sampler2D ground_tex; // light on the floor from any number of lamps (GroundLight)
 uniform vec4 ground;         // the floor it is a picture of: its corner and one over its size
 uniform float ground_light;  // how much of it this surface shows
+uniform float sunlit;        // how much of the sun it throws back
 uniform float ground_wrap;   // how much of it reaches round to what stands upright or faces away (GroundLight.wrap)
 uniform float ground_veil;   // how far that picture's alpha hides what is not to be seen yet (GroundLight.veil)
 uniform float translucency;  // light coming through a thin thing from its other side
@@ -460,7 +461,7 @@ void main() {
         f0 = vec3(pow((glass.x - 1.0) / (glass.x + 1.0), 2.0));
     }
 
-    vec3 color = shade(n, v, sun_dir.xyz, diffuse, f0, a) * sun_color.rgb * shadow_at(v_world, ng, v_depth);
+    vec3 color = shade(n, v, sun_dir.xyz, diffuse, f0, a) * sun_color.rgb * sunlit * shadow_at(v_world, ng, v_depth);
     float behind = max(-dot(n, sun_dir.xyz), 0.0);
     if (translucency > 0.0 && behind > 0.0)
         color += diffuse / PI * translucency * behind * sun_color.rgb * shadow_at(v_world, -ng, v_depth);
@@ -1506,6 +1507,7 @@ class Renderer3D:
             put("glass", (float(mat.refraction), float(mat.thickness), float(self._behind[2]))
                 if mat.clear and self._behind else (0.0, 1.0, 0.0))
             put("translucency", float(mat.translucency))
+            put("sunlit", float(mat.sunlit))
             put("ground_light", float(mat.ground_light) if self.ground is not None else 0.0)
             put("soft", float(mat.soft) if mat.transparent else 0.0)
             put("plant", (float(mat.sway), float(mat.trodden)))

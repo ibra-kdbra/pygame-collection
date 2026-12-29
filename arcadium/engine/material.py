@@ -30,6 +30,9 @@ is what light turns into on its way through, roughness frosts it, and solid thin
 ``ground_light`` (0-1 and more) is how much of the renderer's ``ground`` it shows: the light that any number of glowing things
 throw on a flat floor (``groundlight.GroundLight``).
 
+``sunlit`` (0-1) is how much of the sun's own light it throws back. Water that mirrors a sun or a moon drawn in the scene needs
+little: it shows that one already.
+
 ``uv_shift`` slides the material's pictures along, for water that flows.
 
 ``sway`` is how far the renderer's wind carries the tips of a plant, in metres. A plant's picture runs up it:
@@ -82,6 +85,7 @@ class Material:
     soft: float = 0.0                    # 0: cut off where it meets something solid; or how far off that it begins to fade
     planar_reflection: float = 0.0
     ground_light: float = 0.0            # how much it shows of the light in ``Renderer3D.ground``
+    sunlit: float = 1.0                  # how much it throws back of the sun itself; less for water that already mirrors a sun in the scene
     casts_shadow: bool = True            # False: light passes through it (ghosts)
     shadow_only: bool = False            # a stand-in: casts a shadow, and is never seen itself
     single_layer: bool = False           # see-through, but its own far side never shows through its near side
