@@ -56,6 +56,7 @@ class GameInfo:
     reverse_score_modes: tuple = ()      # modes ranked the other way round, e.g. a time trial in a points game
     format_score: Callable | None = None  # f(value) -> str
     format_mode_score: Callable | None = None  # f(value, mode) -> str; used instead of format_score when set
+    counts_up: bool = True               # the results count up to the score; not to one that stands for something else, like 7-2
     music: str | None = "arcade"
     order: int = 100
     replaces: str | None = None          # legacy game this title replaces (docs only)

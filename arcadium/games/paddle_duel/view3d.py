@@ -27,6 +27,7 @@ from .hud3d import Hud
 from .motion3d import Motion, chase
 
 KEPT = 2                                             # how many rooms stay made
+SNAP = (560, 640)                                    # how large the photograph is that is taken at the end of a match, in pixels
 
 
 class Kit:
@@ -228,7 +229,7 @@ def compose(r, place, blaze, bits, g, sight: Sight, cam, clock: float) -> None:
     if g.state == "serve":
         table.draw_serve(r, 0 if g.serve_dir < 0 else 1, clock)
     cast.draw(r, table, pads, at, room.seat_of_the_cat, clock, motion.act, motion.doze)
-    sight.fx.draw(r, bits)
+    sight.fx.draw(r, bits, cam.position)
     blaze.clear(clock)
     wide = 0.13 + 0.05 * hot
     blaze.halo(at, wide, tuple(c * 0.55 * power for c in light), behind=-wide)      # (before the ball, so that the table doesn't cut it in two)
@@ -265,6 +266,7 @@ class DuelView:
         self.last = None
         self.hud = Hud(self, host)
         self.show_hud = True
+        self.photo = None                            # how whoever sits across took it: a picture for the panel at the end
         self.sight.still = self.calm
         self.loaded = self.kit.get_ready(self.key, 0.0)             # False while the room is still being made: the game waits
 
@@ -312,6 +314,8 @@ class DuelView:
                 return
         self.sight.life.edge = life3d.edge(self.aspect)
         self.sight.step(g, dt, self.calm)
+        if self.photo is None and self.hud.wants_photo:
+            self.photograph(gfx)
         self.shoot(gfx)
         if self.show_hud:
             self.hud.draw(gfx, dt)
@@ -319,13 +323,40 @@ class DuelView:
     def release(self) -> None:
         """The match is over and gone (its room stays for the next one)."""
         self.sight.fx.clear()
+        if self.photo is not None:
+            self.photo.release()
+            self.photo = None
 
     def shoot(self, gfx) -> None:
-        kit, g, key = self.kit, self.game, self.key
-        frame = gfx.frame(4)
-        frame.post = {**DEFAULT_POST, **art3d.POST, **self.look.post}               # the frame is everybody's: start from its own look
+        g = self.game
         sway = (0.0, 0.0) if self.calm else tuple(v / art3d.PX for v in g.shake.offset)
-        compose(kit.r, (kit.env(key), kit.table(key), kit.room(key), kit.cast(key)), kit.blaze, kit.bits, g, self.sight, self.camera(sway), 0.0 if self.calm else g.time)
+        self._render(gfx.frame(4), self.camera(sway), gfx.screen)
+
+    def _render(self, frame, cam, target) -> None:
+        kit, g, key = self.kit, self.game, self.key
+        frame.post = {**DEFAULT_POST, **art3d.POST, **self.look.post}               # the frame is everybody's: start from its own look
+        compose(kit.r, (kit.env(key), kit.table(key), kit.room(key), kit.cast(key)), kit.blaze, kit.bits, g, self.sight, cam, 0.0 if self.calm else g.time)
         frame.begin()
         kit.r.render(frame)
-        frame.end(gfx.screen)
+        frame.end(target)
+
+    def photograph(self, gfx) -> None:
+        """The hotel keeps a picture of every match: of whoever sits across, just as he takes it, or of the cat. (It is made in the
+        frame every other picture is made in, which is as large as the window again right after.)"""
+        ctx = self.kit.ctx
+        self.photo = photo = ctx.texture(SNAP, 4)
+        paper = ctx.framebuffer([photo])
+        frame = gfx.frame(4)
+        frame.resize(SNAP)
+        frame.out_size = SNAP
+        if self.look.who:
+            z = art3d.on_table(0.0, self.game.paddle_y[1])[1]
+            cam = art3d.portrait(z, self.game.winner == 0)
+        else:
+            cam = art3d.portrait_of_the_cat(self.kit.room(self.key).seat_of_the_cat)
+        self._render(frame, cam, paper)
+        gfx.screen.use()                             # (what is drawn into can't be let go of)
+        paper.release()
+        photo.build_mipmaps()
+        photo.filter = (ctx.LINEAR_MIPMAP_LINEAR, ctx.LINEAR)
+        photo.repeat_x = photo.repeat_y = False

@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 from arcadium.engine import mesh
-from arcadium.games.paddle_duel import art3d, cast3d, effects3d, life3d, motion3d, sound, view3d
+from arcadium.games.paddle_duel import art3d, cast3d, effects3d, hud3d, life3d, motion3d, sound, view3d
 from arcadium.games.paddle_duel import game as pd
 
 from .test_paddle_duel_3d import EASY, FIELD, HARD, INFO, TWO, USUAL, _hands, _open, _picture, _same_dice, _state, engine  # noqa: F401 - the engine window, once for these tests too
@@ -519,8 +519,8 @@ def test_a_point_against_him_is_seen_for_a_moment_and_forgotten():
     assert max(droops) > 0.3 and droops[-1] == 0.0 and man.still == 0.0
 
 
-def test_he_has_run_down_before_the_results_are_shown():
-    delay = float(re.search(r'title="Victory".*delay=([\d.]+)', SOURCE).group(1))
+def test_he_has_run_down_before_his_photograph_is_taken():
+    delay = hud3d.PHOTO_AT
     man, g = motion3d.Manner("maestro"), _table(state="done")
     man.point(0, True)
     keys, t = [], 0.0

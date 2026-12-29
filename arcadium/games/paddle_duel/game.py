@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 import random
 from collections import deque
+from typing import NamedTuple
 
 import pygame
 
@@ -23,7 +24,7 @@ from ...gfx.fx import Backdrop
 from ...gfx.text import draw_vtext
 from ...ui import hud
 from ..base import GameScene
-from . import sound
+from . import WIN, as_score, result, sound
 from .cpu import Cpu
 
 FIELD = pygame.Rect(80, 120, 1120, 540)
@@ -40,7 +41,7 @@ MAX_ANGLE = math.radians(58)
 PLAYER_SPEED = 780.0
 POINTER_SPEED = 1500.0
 PADDLE_ACCEL = 6500.0
-WIN_SCORE = 7
+WIN_SCORE = WIN
 SERVE_TIME = 2.4             # the very first serve of a match
 SERVE_QUICK = 1.2            # later serves: the match is on, no need to wait
 GOAL_PAUSE = 0.8
@@ -52,11 +53,27 @@ PADDLE_MIN = 0.45            # smallest paddle, as a fraction of PADDLE_H
 LEVELS = {"Vs CPU Easy": 0, "Vs CPU": 1, "Vs CPU Hard": 2}
 COLORS = (theme.CYAN, theme.PINK)
 TIP = 0.86                   # how far from its middle (0-1) a paddle has met the ball with its very end
+END_FROM = 0.70              # and from where on it is sent off at an angle worth talking about
 SWIPE = 0.45                 # how much spin can be heard
 LONG = 12                    # hits that make a rally one to talk about: even the cat does
+WORTH = 6                    # hits a rally needs at least to be announced as the longest yet
+LOOK_FOR = 11.0              # seconds the engine window shows how a match went before it goes on to the results,
+SKIP_AFTER = 2.8             # unless something is pressed after this much of it; R starts again without them
+RIVALS = {"Vs CPU Easy": "the Bellboy", "Vs CPU": "the Croupier", "Vs CPU Hard": "the Maestro"}      # who sits across in the engine window
+TONIGHT = [0, 0]             # matches two people have won against each other since the game was opened
 RUMBLE = {                   # what each moment does to a gamepad: (low, high, ms), and how much it matters: a small thing never cuts a big one short
     "ratchet": (0.0, 0.16, 40, 1), "launch": (0.10, 0.22, 80, 1), "hit": (0.34, 0.30, 70, 2), "tip": (0.12, 0.48, 70, 2), "last": (0.22, 0.10, 420, 3),
-    "point": (0.18, 0.45, 220, 4), "against": (0.55, 0.18, 260, 4), "won": (0.60, 0.70, 520, 6), "lost": (0.90, 0.30, 620, 6)}
+    "best": (0.20, 0.55, 200, 3), "point": (0.18, 0.45, 220, 4), "against": (0.55, 0.18, 260, 4), "won": (0.60, 0.70, 520, 6), "lost": (0.90, 0.30, 620, 6)}
+
+
+class Point(NamedTuple):
+    """One point of a match, as the end of it tells them."""
+
+    side: int                # whose it was
+    hits: int                # how long its rally was,
+    how: str                 # and what won it: "serve" (nobody touched the ball), "curve", "end" (off the end of a paddle) or "" (plain)
+    speed: float
+    off: float               # how far from the ball whoever lost it was, past the end of their paddle
 
 
 class Ball:
@@ -109,6 +126,19 @@ class PaddleDuel(GameScene):
         self.rally_pop = 0.0
         self.banner: list | None = None
         self.winner: int | None = None
+        # ---- how the match goes, for whoever asks at the end
+        self.points: list[Point] = []
+        self.struck: tuple | None = None      # the last hit: (whose, how far from the middle of the paddle, spin)
+        self.curved = self.ended = self.returns = 0      # how many balls you have made curve, or sent off with an end of your paddle, and how many you hit
+        self.over_t = 0.0             # seconds since the last point
+        self.pause_req = False        # somebody has touched the pause button,
+        self.resting: set = set()     # with this finger, which moves no paddle until it is lifted
+        # ---- and what there is to beat
+        best = self.best
+        self.before = int(best) if isinstance(best, int | float) and not self.two_players else None          # the best result here so far (``as_score``),
+        self.longest = self._kept("rallies", mode)            # the longest rally,
+        self.stand = self._book()     # and how the matches went
+        self.outdone = self.beaten = False      # whether this match has beaten the rally, and the result
         self.backdrop = Backdrop(colors=(theme.CYAN, theme.VIOLET, theme.PINK), grid=False, blob_strength=0.16)
         self._field = None
         self._make_sounds()
@@ -122,7 +152,38 @@ class PaddleDuel(GameScene):
             self.view = DuelView(host, self)
             self.particles.limit = 0      # what flies about is in the 3D scene instead
 
+    # ------------------------------------------------------------------ what is remembered from match to match
+    def _kept(self, what: str, key: str) -> int:
+        """A count from the save file, which may hold anything."""
+        got = self.data.get(what)
+        n = got.get(key, 0) if isinstance(got, dict) else 0
+        return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 0
+
+    def _keep(self, what: str, key: str, n: int) -> None:
+        got = self.data.get(what)
+        self.data[what] = {**(got if isinstance(got, dict) else {}), key: n}
+        self.save()
+
+    def _book(self) -> dict:
+        """How your matches against this opponent went: won, lost, and won in a row until now."""
+        return {k: self._kept(k, self.mode) for k in ("won", "lost", "row")}
+
+    def _write_down(self, won: bool) -> None:
+        """One match more, against the same opponent or the same person."""
+        if self.two_players:
+            TONIGHT[self.winner] += 1
+            return
+        k = "won" if won else "lost"
+        self._keep(k, self.mode, self.stand[k] + 1)
+        self._keep("row", self.mode, self.stand["row"] + 1 if won else 0)
+        self.stand = self._book()
+
     # ------------------------------------------------------------------ the engine window
+    @property
+    def toast_low(self) -> float:
+        """How far over the lower edge of the engine window trophy notices begin: clear of whatever is being told there."""
+        return 40.0 if self.view is None or not hasattr(self.view, "hud") else self.view.hud.notices()
+
     def draw_gpu(self, gfx) -> None:
         """The engine window: the table in its room, and the HUD (``view3d``)."""
         self.view.draw(gfx)
@@ -273,13 +334,22 @@ class PaddleDuel(GameScene):
                 at = self.input.finger_pos(event)
             else:                         # (the engine window has no bars at its sides, and its court is seen at an angle)
                 w, h = self.view.ui_size
-                at = self.view.aim((event.x * w, event.y * h))
+                at = event.x * w, event.y * h
+                if t == pygame.FINGERDOWN:
+                    self.resting.discard(event.finger_id)
+                    if self.view.hud.pause_under(at):
+                        self.pause_req = True
+                        self.resting.add(event.finger_id)
+                if event.finger_id in self.resting:
+                    return
+                at = self.view.aim(at)
             self.fingers[event.finger_id] = at
             if t == pygame.FINGERDOWN or event.finger_id not in self.finger_side:
                 self.finger_side[event.finger_id] = self._side_of(at)
         elif t == getattr(pygame, "FINGERUP", -1):
             self.fingers.pop(event.finger_id, None)
             self.finger_side.pop(event.finger_id, None)
+            self.resting.discard(event.finger_id)
 
     def _side_of(self, at) -> int:
         """Whose half of the court that is. With one player, it is always yours."""
@@ -328,6 +398,7 @@ class PaddleDuel(GameScene):
         b.vy = math.sin(ang) * BALL_START
         b.spin = 0.0
         self.rally = 0
+        self.struck = None
         self.trail.clear()
         self.state = "play"
         self._tell("launch", side=0 if self.serve_dir < 0 else 1)
@@ -361,6 +432,11 @@ class PaddleDuel(GameScene):
         b.spin = clamp(self.paddle_vy[side] / PLAYER_SPEED, -1.0, 1.0)
         b.x = self.paddle_x(side) + direction * (PADDLE_W / 2 + BALL_R + 0.5)
         self.rally += 1
+        self.struck = side, r, b.spin
+        if side == 0 or self.two_players:
+            self.returns += 1
+            self.curved += abs(b.spin) > SWIPE
+            self.ended += abs(r) > END_FROM
         self.best_rally = max(self.best_rally, self.rally)
         self.top_speed = max(self.top_speed, speed)
         self.rally_pop = 1.0
@@ -378,6 +454,12 @@ class PaddleDuel(GameScene):
         self._heard_hit(side, k, r)
         if self.cpu and side == 0:
             self.cpu.reroll(self.paddle_y[0], FIELD.centery, self.rally)
+        if self.longest and self.rally > self.longest and self.rally >= WORTH and not self.outdone:
+            self.outdone = True           # nobody has played a longer one at this table: said once
+            self.hear("pd_best", 0.7, after=0.12)
+            self.feel("best")
+            if not self._tell("best"):
+                self.floaters.add(FIELD.centerx, FIELD.y + 40, "Longest rally yet", theme.AMBER, 20, 1.5, 20)
 
     def _heard_hit(self, side: int, hard: float, off: float) -> None:
         """Glass on leather. The ball rings one step higher with every hit of a rally, and once that has gone on for too long, both
@@ -405,6 +487,9 @@ class PaddleDuel(GameScene):
         self.goal_t = 0.0
         self.points_played += 1
         b = self.ball
+        self.points.append(self._told(scorer))
+        if self.rally > max(self.longest, self._kept("rallies", self.mode)):
+            self._keep("rallies", self.mode, self.rally)          # (at once: it stays the longest even if nobody plays this match to its end)
         x = FIELD.right if scorer == 0 else FIELD.x
         col = COLORS[scorer]
         if not self._tell("goal", x=b.x, y=b.y, vx=b.vx, vy=b.vy, scorer=scorer):
@@ -447,6 +532,16 @@ class PaddleDuel(GameScene):
             self._tell("last", side=scorer)
             self.hear("pd_last", 0.6, after=0.55)
 
+    def _told(self, scorer: int) -> Point:
+        """The point that has just been made, for the end of the match."""
+        b = self.ball
+        off = max(0.0, abs(b.y - self.paddle_y[1 - scorer]) - self.ph / 2 - BALL_R * 0.8)
+        if self.struck is None:
+            return Point(scorer, 0, "serve", b.speed, off)
+        _side, r, spin = self.struck
+        return Point(scorer, self.rally, "curve" if abs(spin) > SWIPE else "end" if abs(r) > END_FROM else "", b.speed, off)
+
+    # ------------------------------------------------------------------ the end of a match
     def _finish(self, winner: int):
         self.winner = winner
         self.state = "done"
@@ -455,21 +550,118 @@ class PaddleDuel(GameScene):
         self.hear("pd_won" if winner == 0 or self.two_players else "pd_lost", 0.9, after=0.25)
         if self.cpu and winner == 0:
             self.hear("pd_rundown", 0.75, pan=0.75, after=0.30)
-        mins, secs = divmod(int(self.play_time), 60)
-        stats = [("Final", f"{self.scores[0]} - {self.scores[1]}"), ("Rally", self.best_rally),
-                 ("Top speed", int(self.top_speed / 10)), ("Time", f"{mins}:{secs:02d}")]
-        if self.two_players:
-            self.game_over(score=self.scores[winner], won=True, title=f"Player {winner + 1} Wins",
-                           subtitle=f"{self.scores[0]} - {self.scores[1]}", stats=stats, submit=False, delay=1.4)
-        elif winner == 0:
             self.unlock("beat_cpu")
             if self.cpu.level == 2:
                 self.unlock("hard_win")
                 if self.scores[1] == 0:
                     self.unlock("clean_sheet")
-            self.game_over(score=self.scores[0], won=True, title="Victory", stats=stats, delay=1.4)
-        else:
-            self.game_over(score=self.scores[0], won=False, title="Defeat", stats=stats, delay=1.4)
+        self._write_down(winner == 0)
+        self.beaten = self.before is not None and self.final > self.before
+        title, tip = self.ending()
+        stats = [("Longest rally", self.best_rally), ("Top speed", int(self.top_speed / 10)), ("Time", self.clock),
+                 ("Tonight", f"{TONIGHT[0]}–{TONIGHT[1]}") if self.two_players else ("Matches won", f"{self.stand['won']} of {self.stand['won'] + self.stand['lost']}")]
+        self.game_over(score=self.final, won=winner == 0 or self.two_players, title=title, subtitle=tip, stats=stats, submit=not self.two_players,
+                       delay=1.4 if self.view is None else LOOK_FOR)
+
+    @property
+    def final(self) -> int:
+        """How it stands, as ``as_score`` has it: seen by you, or by whoever leads when two people play."""
+        a, b = self.scores
+        return as_score(max(a, b), min(a, b)) if self.two_players else as_score(a, b)
+
+    @property
+    def clock(self) -> str:
+        return f"{int(self.play_time) // 60}:{int(self.play_time) % 60:02d}"
+
+    @property
+    def rival(self) -> str:
+        """What the one across is called in a sentence. (In the classic window it is only a paddle.)"""
+        return "the CPU" if self.view is None else RIVALS.get(self.mode, "the CPU")
+
+    def _behind(self, side: int) -> tuple[int, int]:
+        """The worst it ever stood for ``side`` in this match: (their points, the other one's)."""
+        at, worst = [0, 0], (0, 0)
+        for p in self.points:
+            at[p.side] += 1
+            if at[side] - at[1 - side] < worst[0] - worst[1]:
+                worst = at[side], at[1 - side]
+        return worst
+
+    def ending(self) -> tuple[str, str]:
+        """How the match went, in a few words, and what would help in the next one."""
+        side = self.winner or 0
+        low, high = self._behind(side)
+        back = high - low >= 3 and f"Back from {low}–{high}"
+        if self.two_players:
+            return back or f"Player {side + 1} wins", self._tonight()
+        n, before, theirs, who = self.final, self.before, self.scores[1], self.rival
+        Who = who[0].upper() + who[1:]
+        if side == 0:
+            title = "Seven to nothing" if theirs == 0 else back or ("Your finest win yet" if self.beaten and before > WIN else "By a single point" if theirs == WIN_SCORE - 1 else "The match is yours")
+            return title, self._next(before, theirs)
+        down, up = self._behind(1)
+        if self.beaten:
+            return "Closer than ever", f"{result(before)} was your best until now. " + self._advice(Who)
+        title = "One point short" if n == WIN_SCORE - 1 else "It slipped away" if up - down >= 3 else f"{Who} wins"
+        return title, (f"You led {up}–{down}. " if up - down >= 3 else "") + self._advice(Who)
+
+    def _tonight(self) -> str:
+        a, b = TONIGHT
+        if a + b == 1:
+            return "The first match tonight. Who wants to play again?"
+        return f"Tonight it stands {a} all." if a == b else f"Tonight it stands {max(a, b)}–{min(a, b)} for Player {1 if a > b else 2}."
+
+    def _next(self, before: int | None, theirs: int) -> str:
+        """What is left after a match you won."""
+        if theirs == 0:
+            return ("There is somebody better in the Salon: try Vs CPU.", "There is somebody better upstairs: try Vs CPU Hard.", "Nobody in this house plays better than that.")[self.cpu.level]
+        if self.stand["row"] >= 3:
+            return f"That makes {self.stand['row']} wins in a row."
+        if self.beaten and before > WIN:
+            return f"It was {result(before)} until now."
+        curves = sum(p.how == "curve" for p in self.points if p.side == 0)
+        if curves >= 3:
+            return f"{curves} of your points curved past the paddle."
+        ends = sum(p.how == "end" for p in self.points if p.side == 0)
+        if ends >= 3:
+            return f"{ends} of your points came off the end of the paddle."
+        if self.returns >= 12 and not self.curved:
+            return "Move your paddle as you hit, and the ball curves."
+        return f"{WIN}–{theirs}: the fewer points you leave, the better it counts."
+
+    def _advice(self, who: str) -> str:
+        """After a match you lost: the first of these that fits."""
+        lost = [p for p in self.points if p.side == 1]
+        served = sum(p.how == "serve" for p in lost)
+        if served >= 3:
+            return f"{served} balls went past before you touched them: wait in the middle."
+        late = sum(p.hits > PRESSURE_FROM for p in lost)
+        if late >= 4:
+            return "From the seventh hit on both paddles shrink: go for the point before that."
+        if self.returns >= 12 and not self.curved:
+            return f"Move your paddle as you hit: the ball curves, and {self.rival} doesn't expect that."
+        if self.returns >= 12 and self.ended * 8 < self.returns:
+            return "The ends of your paddle send the ball off at an angle: use them."
+        if sum(p.off > 120 for p in lost) * 2 >= len(lost):
+            return "Go back to the middle after every hit: most balls were far out of reach."
+        near = sum(p.off < 30 for p in lost)
+        if near >= 3:
+            return f"{near} balls missed your paddle by a hair. That is practice."
+        return (f"{who} is slow to see where a shot is going: hit it fast, and to the ends.", f"{who} tires in a long rally: keep the ball in play.",
+                f"{who} is quick. Only curves and long rallies trouble him.")[self.cpu.level]
+
+    def _look_on(self) -> bool:
+        """How the match went is up for a look, in the engine window: a press goes on to the results, and R starts the next one
+        without them. True when this scene is done."""
+        if self.view is None or self._results is None:
+            return False
+        if self.over_t > 0.8 and self.input.pressed("restart"):
+            self.input.consume()
+            self.restart()
+            return True
+        if self.over_t > SKIP_AFTER and (self.input.any_pressed() or self.input.pressed("pause")):
+            self._results_delay = 0.0
+        return False
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
@@ -477,6 +669,17 @@ class PaddleDuel(GameScene):
         if self.view is not None and not self.view.loaded:
             self.play_time = 0.0          # the room is still being made: nothing begins before you can see it
             return
+        if self.pause_req:
+            self.pause_req = False
+            if not self.over:
+                self.app.auto_pause()
+                return
+        if self.state == "idle":
+            self.play_time = 0.0          # (nobody has begun)
+        if self.over:
+            self.over_t += dt
+            if self._look_on():
+                return
         self.backdrop.update(dt)
         for i in (0, 1):
             self.hit_flash[i] = max(0.0, self.hit_flash[i] - dt * 6)

@@ -1,7 +1,8 @@
 # Paddle Duel remake
 
-**Phase 1, Direction, and [phase 2, Rebuild](#phase-2-rebuild), are approved.
-[Phase 3, Feel](#phase-3-feel), is ready for review:** the game sounds and moves the way it should.
+**Phase 1, Direction, [phase 2, Rebuild](#phase-2-rebuild), and [phase 3, Feel](#phase-3-feel), are
+approved. [Phase 4, Interface](#phase-4-interface), is ready for review:** what you read, how a match
+opens and ends, and a best result that can still be bettered after your first win.
 This is the thirteenth remake on the Arcadium engine. Before it came
 [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
@@ -131,7 +132,7 @@ line of metal round them.
 - **top right:** the same for the other side, with the name of whoever sits there;
 - **at the bottom:** the rally, from the third hit on, and a bar that is as long as the paddles are.
 
-This is a sketch. The final interface is phase 4.
+This was a sketch. The final interface is [phase 4](#phase-4-interface).
 
 ## Found in today's game
 
@@ -301,7 +302,7 @@ No size, speed, opponent or point changed. In both windows, these are put right:
 ### Left for later
 
 - **Interface:** the final HUD, how a match opens and ends, and a record that can change after your
-  first win.
+  first win. (All of it came with [phase 4](#phase-4-interface).)
 
 ## Phase 3: Feel
 
@@ -429,3 +430,145 @@ paddles, spin and score at every step. What sounds and comes by draws from a cha
 LOCAL_TESTING.md lists what to check. `python tools/paddle_duel_shots.py --feel` stages the moments
 above and saves the sheet at the top of this section. The tests are in
 `tests/test_paddle_duel_feel.py`.
+
+## Phase 4: Interface
+
+![Ten moments: a first match with the bellboy and its three drawings, a later one with the maestro, two people at a touch screen, a point that curved past the paddle, the longest rally yet, a hint, match point for both, a finest win with the croupier's photograph, a loss closer than ever, and an evening for two with the cat's](media/paddle-duel-interface.jpg)
+
+**While the ball is in play, nothing lies over the court.** What there is to say stands on plates of
+dark lacquer round the table, in the metal of the room you are in (`games/paddle_duel/hud3d.py`).
+
+### While you play
+
+- **Two cards** in the upper corners: your points, seven marks that fill up, and who sits across. A new
+  number rolls in from below as the old one leaves upwards, like the counter on the table.
+- **Match point** comes out from under a card on a small tab.
+- **The rally** stands under the table from the third hit on, with a bar as long as the paddles still
+  are, and your longest rally in this room beside it. When you pass that, it says so, with a sound and
+  a push on the gamepad.
+- **Between two points,** a plate over the court says whose the last one was, and how it was made:
+  straight from the serve, curved past the paddle, off its end, or after how many hits.
+
+### Before the first move
+
+- **Three small moving drawings** show all there is to know: where the ball meets your paddle decides
+  where it goes, a paddle that moves curves it, and long rallies are faster and shrink both paddles.
+  They are there for your first three matches.
+- **After that,** one line says what there is to beat: your best result and your longest rally.
+- **Who sits across** has a card over his head: how he plays, and how you have done against him.
+- **What to press** is named for the device in use.
+
+### Hints
+
+Four things are said when they matter, under the table, after a point:
+
+- a rally went to nine hits or more: both paddles shrink from the seventh on;
+- you lost a ball that was far out of reach: go back to the middle after every hit;
+- eight hits of yours, and not one of them curved: move as you hit;
+- eight hits of yours, and hardly one off the end of the paddle: what the ends do.
+
+Each comes in two matches at most, and then never again.
+
+### When a match is over
+
+He runs down, or takes his hat off to himself. Then one panel tells how it went:
+
+- **A photograph** of whoever sat across from you, as the match left him. After a match between two
+  people it is the cat's.
+- **Point by point:** a column for each, up for yours and down for theirs, as long as its rally was,
+  with a small sign for how it was made.
+- **Three facts:** the longest rally, the top speed with the colour the ball burned in, and how many
+  matches you have won here. For two people, the points that curved.
+- **A title and a tip:**
+
+| How it went | Title | Tip |
+|---|---|---|
+| They got no point | Seven to nothing | Who to try next. |
+| Won after being three or more behind | Back from 0–4 | The first of the tips for a win that fits |
+| Won by more than ever | Your finest win yet | It was 7–4 until now. |
+| Won 7–6 | By a single point | The first that fits |
+| Any other win | The match is yours | The first that fits |
+| Lost, but closer than ever | Closer than ever | 3–7 was your best until now. Then the first of the tips for a loss that fits. |
+| Lost 6–7 | One point short | The first that fits |
+| Lost after leading by three or more | It slipped away | You led 4–0. Then the first that fits. |
+| Any other loss | The Maestro wins | The first that fits |
+
+For a win: how many you have won in a row, from three on; how many of your points curved or came off the
+end; that a moving paddle curves the ball, if you never did it; or that fewer points left to them count
+for more.
+
+For a loss: balls you never touched, long rallies, a paddle that never moved as it hit, ends that you
+never used, balls far out of reach, balls missed by a hair, or what troubles whoever sat across.
+
+- **Going on:** any key, click, tap or button goes on after 2.8 seconds, so that nobody who is still
+  playing does it by accident, and it goes on by itself after eleven. R (View on a gamepad) starts
+  again at once.
+
+### A record that can change
+
+Until now the best result was your points, so after your first win it was seven for ever. Now **how high
+you won counts:** 7–2 is better than 7–5, and 5–7 better than 3–7. A win from an older save is shown as
+Won. It still counts as a win, and your next one replaces it with a real result.
+
+The game also remembers, for each opponent, how many matches you won and lost, how many in a row, and
+your longest rally. Two people have no record. They have an evening: how it stands between them since
+the game was opened.
+
+### Every window
+
+Nothing overlaps or leaves the window from 3:4 to 32:9. In narrow windows the panel at the end is
+upright, and the drawings stand over their words. Touch screens get a pause button between the cards.
+Trophies come up where nothing else is said, and a hint waits until they are gone. Only one thing does
+not fit: several trophies at once at the end of a match, in a window about as narrow as it is high. All
+but the lowest lie over the lower part of the panel for the few seconds they stay.
+
+### What changed in the game logic
+
+No rule or number changed. The same made-up hands played three matches in each of the four modes,
+118,233 steps in all, on the version approved last time and on this one, and every step was the same.
+
+Also in both windows:
+
+- **The results** have the titles, tips and results above.
+- **The longest rally** is announced as it happens.
+- **The help** names the keys for every device.
+
+Only in the engine window: the panel at the end, the ways to skip it, and the pause button. The classic
+window keeps its pace and its own look.
+
+### For every game
+
+- **The results screen** cut a long tip off after one line. It has room for two now, in both windows.
+- **It counts up to a score.** For a result like 7–2 that is nonsense, so a game can turn it off
+  (`counts_up`).
+- **The panel about a finished game** was meant to leave as the results come. In Astro Drift, Neon
+  Arena, Ember Depths and Skyline Stack it stayed, blurred, behind them. It leaves now.
+
+### Launcher
+
+The launcher's card, backdrop and preview show cover art the engine rendered from the game: a rally in
+the Winter Garden, with a white-hot ball on its way to the bellboy
+(`arcadium/assets/covers/paddle_duel.jpg`, credited in `assets/CREDITS.md`). Without the file, the old
+drawing comes back.
+
+### Reduced motion
+
+Nothing rolls, slides or swells: numbers change, panels are simply there, and the drawings stand still
+at their most telling moment.
+
+### Performance
+
+- **Processor:** drawing the interface takes 0.5 ms a frame in a rally on the development machine, and
+  1.5 to 1.7 ms before and after a match.
+- **The photograph** takes half a second to a second here, where a program does a graphics card's work.
+  It is taken once, while nothing moves but whoever is running down.
+
+### Not verified here
+
+- **Sound:** nobody has listened to the longest rally's sound yet.
+- **Reading at a distance:** whether the smallest words are large enough on a TV needs a person.
+- **A real touch screen and gamepad** have not been tried.
+- **The photograph** may cost a frame or two on a real graphics card. Nobody has looked yet.
+
+LOCAL_TESTING.md lists what to check. `python tools/paddle_duel_shots.py --interface` stages the ten
+moments above, and `--cover` makes the cover. The tests are in `tests/test_paddle_duel_interface.py`.

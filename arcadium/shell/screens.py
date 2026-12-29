@@ -105,8 +105,9 @@ class ResultsSheet(Sheet):
         buttons.append(Button(0, 0, 200, 76, "Menu", lambda: self.close(game.quit_to_menu), "secondary", "home", 24))
         self.form = Form(app, buttons)
         self.W = 860.0
+        self.lines = kit.wrap(app.engine.gfx.canvas, self.subtitle, self.W - 140, 22, lines=2)
         # top to bottom: heading, title, subtitle, score box, trophies, stats, buttons, key hints
-        self.box_y = 172.0 + (40 if self.subtitle else 0)
+        self.box_y = 172.0 + (40 if self.lines else 0) + 30 * max(0, len(self.lines) - 1)
         content = self.box_y + 190 + 30 + (52 if self.trophies else 0) + (120 if self.stats else 0)
         self.height = content + 76 + 96
         total = sum(b.w for b in buttons) + 16 * (len(buttons) - 1)
@@ -173,17 +174,15 @@ class ResultsSheet(Sheet):
         size = kit.fit_text(c, self.title, w - 120, 52, "bold", 30)
         c.text(self.title, cx, yy, size, kit.alpha(TEXT, a), weight="bold", align="center")
         yy += 22
-        if self.subtitle:
-            line = kit.wrap(c, self.subtitle, w - 140, 22, lines=1)
-            c.text(line[0] if line else "", cx, yy + 26, 22, kit.alpha(DIM, a), align="center")
-            yy += 40
+        for i, line in enumerate(self.lines):
+            c.text(line, cx, yy + 26 + 30 * i, 22, kit.alpha(DIM, a), align="center")
         # the score
         bx, by, bw, bh = x + 56, y + self.box_y, w - 112, 190
         c.rect(bx, by, bw, bh, (255, 255, 255, int(16 * a)), radius=24)
         c.text(getattr(self.game, "result_label", "") or self.info.score_label, cx, by + 44, 21, kit.alpha(DIM, a), align="center")
         if isinstance(self.score, int | float):
             shown = self.shown_score if isinstance(self.score, float) else int(round(self.shown_score))
-            label = self.info.fmt(shown if self.count_t < 1.2 else self.score, self.mode)
+            label = self.info.fmt(shown if self.count_t < 1.2 and self.info.counts_up else self.score, self.mode)
         else:
             label = str(self.score)
         ssize = kit.fit_text(c, label, bw - 60, 78, "bold", 30)

@@ -385,7 +385,7 @@ class Hud:
         low = self.notices()
         self.sill = low if calm or self.sill is None or not told else kit.damp(self.sill, low, 9, dt)
         if g.over and g._results is None:
-            self.gone += dt
+            self.gone += max(dt, 1 / 60)                # (a game that is covered by the results has no time of its own any more)
         self._introduce(dt)
         self._teach(dt)
 

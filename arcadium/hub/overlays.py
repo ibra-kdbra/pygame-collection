@@ -222,7 +222,8 @@ class ResultsOverlay(Overlay):
     def draw(self, surf):
         self.draw_backdrop(surf)
         has_stats = bool(self.stats)
-        h = 372 + (78 if has_stats else 0) + (26 if self.subtitle else 0) + (34 if self.trophies else 0)
+        lines = wrap(self.subtitle, 15, 520 - 64)[:2] if self.subtitle else []
+        h = 372 + (78 if has_stats else 0) + (26 if lines else 0) + 20 * max(0, len(lines) - 1) + (34 if self.trophies else 0)
         rect = self.panel_rect(520, h)
         self.draw_panel(surf, rect)
         y = rect.y + 40
@@ -235,17 +236,17 @@ class ResultsOverlay(Overlay):
         y += 36
         draw_vtext(surf, self.title, (rect.centerx, y), 28, theme.TEXT, anchor="center", weight=1.25)
         y += 32
-        if self.subtitle:
-            draw_text(surf, self.subtitle, (rect.centerx, y), 15, theme.TEXT_DIM, anchor="center",
-                      max_width=rect.w - 64)
-            y += 26
+        for i, line in enumerate(lines):
+            draw_text(surf, line, (rect.centerx, y + 20 * i), 15, theme.TEXT_DIM, anchor="center")
+        if lines:
+            y += 6 + 20 * len(lines)
         # the score
         box = pygame.Rect(rect.x + 28, y + 6, rect.w - 56, 126)
         draw.round_rect(surf, box, theme.SURFACE_2, theme.RADIUS_M)
         draw_text(surf, getattr(self.game, "result_label", "") or self.info.score_label, (box.centerx, box.y + 24), 14, theme.TEXT_DIM, anchor="center")
         if isinstance(self.score, int | float):
             shown = self.shown_score if isinstance(self.score, float) else int(round(self.shown_score))
-            label = self.info.fmt(shown if self.count_t < 1.2 else self.score, self.mode)
+            label = self.info.fmt(shown if self.count_t < 1.2 and self.info.counts_up else self.score, self.mode)
         else:
             label = str(self.score)
         label, size = fit_vtext(label, 40, box.w - 40, 20, 1.25)

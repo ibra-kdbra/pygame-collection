@@ -68,6 +68,21 @@ def camera(aspect: float = 16 / 9, shake=(0.0, 0.0), close: float = 1.0, aside: 
                   shift=(aside, RAISE * min(1.0, 1.1 / half)))
 
 
+def portrait(z: float, down: bool = False) -> Camera:
+    """From close by, at whoever sits across: he is ``z`` metres from the middle of his end, where his paddle took him. ``down``: his
+    head hangs, and he has to be looked at from under his hat."""
+    z *= 0.55
+    if down:
+        return Camera(position=(0.90, 0.22, 0.70 + z), target=(1.78, 0.27, z + 0.02), fov=33.0, near=0.2, far=400.0)
+    return Camera(position=(0.92, 0.50, 0.86 + z), target=(1.80, 0.29, z), fov=33.0, near=0.2, far=400.0)
+
+
+def portrait_of_the_cat(seat) -> Camera:
+    """And at the cat, on whatever it has chosen to lie: over the edge of the table."""
+    x, y, z = float(seat[0]), float(seat[1]) + FLOOR, float(seat[2])
+    return Camera(position=(x * 0.72, y + 0.80, z + 0.92), target=(x, y + 0.12, z), fov=31.0, near=0.2, far=400.0)
+
+
 def on_screen(cam: Camera, aspect: float, x: float, y: float, z: float) -> tuple[float, float]:
     """Where a point of the room is in the picture: 0-1 across and 0-1 down."""
     v = cam.projection(aspect) @ cam.view() @ np.array((x, y, z, 1.0))

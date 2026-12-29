@@ -306,6 +306,16 @@ def _last(sr, rng, p):
     return s.out, -25.0, 0.22
 
 
+def _best(sr, rng, p):
+    """A rally longer than any before it: the bells run up behind the ball, and don't get in its way."""
+    s = Shot(sr, rng, 1.5)
+    for k, semi in enumerate((0, 2, 7, 9, 14, 19)):
+        s.knock(G5 * step(semi) * p, 0.055 * k, 0.45 + 0.07 * k, dsp.GLASS, 0.6, 0.7)
+    for k in range(5):
+        s.knock(G6 * step(SCALE[(k * 2) % 5]) * p, 0.42 + 0.075 * k, 0.22 - 0.03 * k, dsp.GLASS, 0.35, 0.6)
+    return s.out, -25.0, 0.24
+
+
 def _won(sr, rng, p):
     """The match: the whole staff plays, and somebody finds the bells."""
     s = Shot(sr, rng, 3.0)
@@ -555,7 +565,7 @@ def _steamer(sr, rng, p):
 
 SHOTS = {
     "pd_paddle": _paddle, "pd_ring": _ring, "pd_wall": _wall, "pd_tip": _tip, "pd_swipe": _swipe, "pd_launch": _launch, "pd_count": _count, "pd_edge": _edge, "pd_throw": _throw, "pd_land": _land,
-    "pd_ratchet": _ratchet, "pd_spring": _spring, "pd_point": _point, "pd_against": _against, "pd_last": _last, "pd_won": _won, "pd_lost": _lost,
+    "pd_ratchet": _ratchet, "pd_spring": _spring, "pd_point": _point, "pd_against": _against, "pd_last": _last, "pd_best": _best, "pd_won": _won, "pd_lost": _lost,
     "pd_wind": _wind, "pd_bell": _bell, "pd_chips": _chips, "pd_baton": _baton, "pd_sigh": _sigh, "pd_rundown": _rundown, "pd_meow": _meow, "pd_mrr": _mrr, "pd_purr": _purr,
     "pd_bird": _bird, "pd_bee": _bee, "pd_sprinkler": _sprinkler, "pd_log": _log, "pd_mouse": _mouse, "pd_chime": _chime,
     "pd_airship": _airship, "pd_piano": _piano, "pd_train": _train, "pd_gull": _gull, "pd_buoy": _buoy, "pd_steamer": _steamer}
