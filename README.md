@@ -125,6 +125,12 @@ four modes already run on the engine. Its own sounds and the final interface are
 it with `arcadium --game paddle_duel`. The plan:
 [docs/remakes/paddle-duel.md](docs/remakes/paddle-duel.md).
 
+**Gem Cascade** is being remade too: real cut stones on a *salsabil*, the leaning fountain wall of an
+old Damascus courtyard. Water carries the stones down, and two glass columns fill and empty with your
+level and your time. All three modes already run on the engine. Its own sounds and the final
+interface are still to come. Try it with `arcadium --game gem_cascade`. The plan:
+[docs/remakes/gem-cascade.md](docs/remakes/gem-cascade.md).
+
 Jump straight into a game with `arcadium --game orbit_dash`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.

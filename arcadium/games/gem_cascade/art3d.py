@@ -31,6 +31,8 @@ CELL = 0.25
 HALF = CELL * B.N / 2
 LEAN = math.radians(13)
 FOOT = 0.17                                          # how high the lowest row begins, above the water of the basin
+ROOMY = 1.5                                          # windows wider than this have room for words beside the wall
+POST = {"bloom": 0.07, "vignette": 0.30, "contrast": 1.03}
 GEM = 0.105                                          # half a gem's width
 FRAME = 0.15                                         # the marble round the wall
 GAUGE = HALF + FRAME + 0.17                          # where the two glass columns stand
@@ -126,7 +128,7 @@ def stone(kind: int):
     return gems.cut(np.concatenate([rim, table, *parts]))
 
 
-def light_below(kind: int, size: int = 96, rays: int = 90000) -> np.ndarray:
+def light_below(kind: int, size: int = 96, rays: int = 24000) -> np.ndarray:
     """The light a stone gathers on the wall behind it, 0..1, on a square twice as wide as the stone: found by sending light through it."""
     planes, _m = stone(kind)
     rng = np.random.default_rng(kind)
@@ -399,12 +401,14 @@ class Hour:
     glow: float = 0.0                                # light the stones give off themselves
     stars: float = 0.0
     exposure: float = 1.0
+    colours: tuple = tuple(COLOURS)                  # of the stones: warm lamps would make one of red and orange
 
 
 HOURS = {h.key: h for h in (
     Hour("morning", "Morning", (70, 128, 205), (214, 226, 236), (50, 62, (255, 244, 226), 5.0), (226, 204, 172), 1.0, 0.25, glow=0.035),
     Hour("afternoon", "Afternoon", (58, 104, 178), (255, 222, 184), (40, 116, (255, 214, 162), 5.2), (222, 172, 118), 0.85, 0.55, glow=0.055),
-    Hour("night", "Night", (9, 16, 42), (32, 48, 86), (44, 112, (150, 178, 240), 0.55), (62, 56, 70), 0.55, 1.6, (150, 200, 255), 0.13, 1.0, 1.15),
+    Hour("night", "Night", (9, 16, 42), (32, 48, 86), (44, 112, (150, 178, 240), 0.55), (62, 56, 70), 0.55, 1.6, (150, 200, 255), 0.13, 1.0, 1.15,
+         colours=((0.86, 0.020, 0.36), *COLOURS[1:5], (1.0, 0.43, 0.030))),
 )}
 
 
@@ -437,9 +441,10 @@ def surroundings(hour: Hour, wide: int = 1024) -> np.ndarray:
     return rgb.astype(F32)
 
 
-def environment(ctx, hour: Hour) -> Environment:
+def environment(ctx, hour: Hour, rgb: np.ndarray | None = None) -> Environment:
+    """``rgb``: its ``surroundings``, if they have been painted already."""
     sun = sun_direction(math.radians(hour.sun[0]), math.radians(hour.sun[1]))
-    rgb = surroundings(hour)
+    rgb = surroundings(hour) if rgb is None else rgb
     small = 0.25 * (rgb[0::2, 0::2] + rgb[1::2, 0::2] + rgb[0::2, 1::2] + rgb[1::2, 1::2])
 
     def send(p):
@@ -455,12 +460,12 @@ def environment(ctx, hour: Hour) -> Environment:
 def camera(aspect: float, sway=(0.0, 0.0)) -> Camera:
     """Straight at the wall, so that every cell is as wide and as high as the next. A narrow screen steps back."""
     fov = 27.0
-    high = 2 * HALF * 1.40                           # metres the picture shows from top to bottom, at the wall
+    high = 2 * HALF * (1.40 if aspect >= ROOMY else 1.64)      # metres the picture shows from top to bottom, at the wall
     wide = 2 * (GAUGE + 0.15)
     if high * aspect < wide:
         high = wide / aspect
     back = high / 2 / math.tan(math.radians(fov / 2))
-    mid = HALF - 0.070 * 2 * HALF - 0.02 * max(0.0, high - 2.7)
+    mid = HALF - 0.070 * 2 * HALF - 0.02 * max(0.0, high - 2.8) + (0.0 if aspect >= ROOMY else 0.12)      # (room for the words above it)
     eye, at_ = wall(sway[0], mid + sway[1], back), wall(sway[0] * 0.2, mid + sway[1] * 0.2, 0.0)
     return Camera(position=tuple(eye), target=tuple(at_), fov=fov, near=0.3, far=80.0)
 
@@ -485,8 +490,11 @@ class Fountain:
         self.sheet = mk(mesh.plane(1.0, 1.0, 1).transformed(m3.rotate_x(math.pi / 2)))
         self.card = mk(mesh.MeshData([(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)], [(0, 0, 1)] * 4, [(0, 1), (1, 1), (1, 0), (0, 0)], [0, 1, 2, 0, 2, 3], [(1, 0, 0, 1)] * 4))
         self.bead = mk(mesh.sphere(1.0, 12, 8))
+        self.ring = mk(mesh.torus(0.127, 0.0034, 8, 8).transformed(m3.rotate_z(math.pi / 8) @ m3.rotate_x(math.pi / 2)))      # round a seat
+        self.round = mk(mesh.torus(1.0, 0.045, 64, 8).transformed(m3.rotate_x(math.pi / 2)))
         self.crown, self.trunk = mk(lk.crown(7, 11, 0.075, 4200)), mk(lk.trunk(3, 1.0))
         self.pot = mk(mesh.revolve([(0, 0), (0.17, 0), (0.20, 0.03), (0.27, 0.30), (0.25, 0.36), (0.285, 0.38), (0.285, 0.43), (0.24, 0.43), (0.24, 0.36), (0, 0.36)], 40))
+        self.still: list = [{}, {}, {}, {}]               # what the renderer has worked out about the copies that never move
         self.stones = gems.Gems(ctx, [stone(k) for k in range(7)], bend=[1.77] * 6 + [2.2], fire=[0.035] * 6 + [0.16])
         self.shades = [mk(stone(k)[1]) for k in range(7)]          # stand-ins that cast the gems' shadows
         paint, bumps = sf.stone(1024)
@@ -510,6 +518,7 @@ class Fountain:
             "pool": Material("pool", base_color=(16, 62, 70), alpha=0.42, alpha_mode="blend", roughness=0.10, normal_tex=waves, normal_scale=0.35, planar_reflection=0.95, uv_scale=(6.0, 3.0), sunlit=0.4, casts_shadow=False),
             "film": Material("film", base_color=(120, 170, 190), alpha=0.03, alpha_mode="blend", roughness=0.10, normal_tex=waves, normal_scale=0.95, uv_scale=(5.0, 2.4), casts_shadow=False),
             "run": Material("run", alpha_mode="add", uv_scale=(1.0, 1.0), emissive_tex=(st := self._pic(streaks())), **light),
+            "sheen": Material("sheen", alpha_mode="add", uv_scale=(0.45, 0.16), emissive_tex=st, **light),
             "fall": Material("fall", alpha_mode="add", emissive_tex=st, **light), "foam": Material("foam", alpha_mode="add", base_color_tex=self.halo, soft=0.05, **light),
             "glass": Material("glass", base_color=(224, 240, 244), alpha=0.10, alpha_mode="blend", roughness=0.04, casts_shadow=False),
             "column": Material("column", base_color=(10, 110, 130), roughness=0.08, emissive=(40, 190, 210), emissive_strength=0.32, casts_shadow=False),
@@ -519,6 +528,7 @@ class Fountain:
             "bark": Material("bark", base_color=(98, 78, 62), roughness=0.9), "clay": Material("clay", base_color=(176, 104, 72), roughness=0.7, base_color_tex=soft, normal_tex=bumps, normal_scale=0.5),
             "orange": Material("orange", base_color=(255, 138, 28), roughness=0.42, normal_tex=dents, normal_scale=0.3, uv_scale=(3.0, 2.0)),
             "shade": Material("shade", shadow_only=True), "drop": Material("drop", base_color=(210, 232, 240), roughness=0.05, emissive=(200, 230, 255), emissive_strength=0.25, casts_shadow=False),
+            "wave": Material("wave", alpha_mode="add", double_sided=True, **light),
             "halo": Material("halo", alpha_mode="add", base_color_tex=self.halo, double_sided=True, fog=0.0, **light),
         }
         for k in range(7):
@@ -558,11 +568,12 @@ class Fountain:
         out.append(PointLight(tuple(wall(0, 2 * HALF + 0.7, 1.9)), (255, 236, 212), 0.55 + 0.9 * hour.lamps, 6.0, soft=0.9, seen=True))
         return out
 
-    def scene(self, r, hour: Hour, t: float, gathered: float = 0.5, left: float = 0.8) -> None:
-        """``gathered``: how much of the level there is; ``left``: of the time or the swaps."""
+    def scene(self, r, hour: Hour, t: float, gathered: float = 0.5, left: float = 0.8, surge: float = 0.0, low: float = 0.0) -> None:
+        """``gathered``: how much of the level there is; ``left``: of the time or the swaps, and ``low`` is how near they are to
+        their end. ``surge``: more water than usual."""
         m = self.mat
-        r.draw_instanced(self.seat, m["basalt"], self.cells)
-        r.draw_instanced(self.stud, m["gold"], self.studs)
+        r.draw_instanced(self.seat, m["basalt"], self.cells, still=self.still[0])
+        r.draw_instanced(self.stud, m["gold"], self.studs, still=self.still[1])
         for parts in (self.frame, self.spout, self.foot):
             for k, shape in parts.items():
                 r.draw(shape, m[k], WALL)
@@ -577,19 +588,26 @@ class Fountain:
         r.draw(b["water"], m["pool"])
         m["film"].uv_shift = (0.012 * math.sin(t * 0.7), -t * 0.42)
         r.draw(self.sheet, m["film"], WALL @ m3.translate(0, HALF - 0.28, 0.012) @ m3.scale(2 * HALF, 2 * HALF + 0.66, 1))
-        wet = 0.16 + 0.42 * hour.level                 # threads of water that catch the light, some quicker than others
+        wet = (0.16 + 0.42 * hour.level) * (1 + 1.6 * surge)                 # threads of water that catch the light, some quicker than others
         c = lin(hour.water, wet)
         m["run"].uv_scale, m["run"].uv_shift = (1.6, 0.62), (0.0, -t * 0.34)
         r.draw(self.sheet, m["run"], WALL @ m3.translate(0, HALF, 0.004) @ m3.scale(2 * HALF, 2 * HALF, 1), tint=(*c, 1))
-        low = FOOT / math.cos(LEAN)
+        m["sheen"].uv_shift = (0.37, -t * 0.21)         # and the sheet they run in, wide and soft
+        r.draw(self.sheet, m["sheen"], WALL @ m3.translate(0, HALF, 0.006) @ m3.scale(2 * HALF, 2 * HALF, 1), tint=(*(v * 0.45 for v in c), 1))
+        drop = FOOT / math.cos(LEAN)
         m["fall"].uv_scale, m["fall"].uv_shift = (2.3, 0.30), (0.31, -t * 0.55)
         for z, k in ((0.016, 1.8), (0.030, 1.1)):
-            r.draw(self.sheet, m["fall"], WALL @ m3.translate(0.0, -0.03 - low / 2, z) @ m3.scale(2 * HALF, low - 0.02, 1), tint=(*(v * k for v in c), 1))
+            r.draw(self.sheet, m["fall"], WALL @ m3.translate(0.0, -0.03 - drop / 2, z) @ m3.scale(2 * HALF, drop - 0.02, 1), tint=(*(v * k for v in c), 1))
         x = (np.arange(26) + 0.5) / 26 * 2 * HALF - HALF         # and where it falls into the pool
         a = np.arange(26) * 2.4
         size = 0.045 + 0.018 * np.sin(t * 6.1 + a)
-        ms = np.array([m3.translate(float(u), 0.012, 0.075 + 0.02 * math.sin(v)) @ m3.rotate_x(-1.2) @ m3.scale(0.075, float(q), 1) for u, v, q in zip(x, a, size, strict=True)], F32)
+        ms = np.tile(m3.rotate_x(-1.2), (26, 1, 1))
+        ms[:, :3, 0] *= 0.075
+        ms[:, :3, 1] *= size[:, None]
+        ms[:, 0, 3], ms[:, 1, 3], ms[:, 2, 3] = x, 0.012, 0.075 + 0.02 * np.sin(a)
         r.draw_instanced(self.card, m["foam"], ms, np.tile((*(v * 1.5 for v in c), 1.0), (26, 1)))
+        m["column"].emissive_strength = 0.32 + 1.6 * surge
+        m["amber"].emissive_strength = 0.30 + 0.9 * low * (0.6 + 0.4 * math.sin(t * 8))
         for s, full in ((-1, gathered), (1, left)):
             at = WALL @ m3.translate(s * GAUGE, 0, 0.02)
             r.draw(self.gauge["gold"], m["gold"], at)
@@ -600,12 +618,13 @@ class Fountain:
             at = m3.translate(p[0], p[1] + 0.07, p[2]) @ m3.rotate_z(0.012 * math.sin(t * 0.9 + i))
             r.draw(self.lamp["gold"], m["gold"], at)
             r.draw(self.lamp["glass"], m["warm glass"], at)
-        for s, turn in ((-1, 0.0), (1, 2.1)):
+        for s, turn, still in ((-1, 0.0, self.still[2]), (1, 2.1, self.still[3])):
             at = m3.translate(s * 1.96, -0.62, 1.05) @ m3.rotate_y(turn)
             r.draw(self.pot, m["clay"], at)
             r.draw(self.trunk, m["bark"], at @ m3.translate(0, 0.38, 0) @ m3.scale(0.8, 0.72, 0.8))
             r.draw(self.crown, m["leaf"], at @ m3.translate(0, 1.36, 0) @ m3.scale(0.56))
-            r.draw_instanced(self.bead, m["orange"], np.array([at @ m3.translate(0, 1.36, 0) @ m3.translate(*(f * 0.56)) @ m3.scale(0.030) for f in self.fruit]))
+            fruit = [] if still else [at @ m3.translate(0, 1.36, 0) @ m3.translate(*(f * 0.56)) @ m3.scale(0.030) for f in self.fruit]
+            r.draw_instanced(self.bead, m["orange"], fruit, still=still)
 
     def jet(self, r, across: bool, line: int, k: float) -> None:
         """A row or a column of water let go all at once; ``k`` runs from 0 to 1 while it lasts."""
@@ -616,33 +635,65 @@ class Fountain:
         for s in (-1, 1):
             r.draw(self.sheet, self.mat["fall"], at @ m3.translate(0, s * HALF / 2, 0.01) @ m3.scale(0.05 + 0.15 * k, HALF, 1), tint=(1.8 * k, 2.6 * k, 3.0 * k, 1))
 
+    def wave(self, r, col: float, row: float, far: float, k: float, colour) -> None:
+        """A ring of water that runs outwards over ``far`` cells; ``k`` runs from 0 to 1 while it lasts."""
+        size = CELL * (0.35 + (far - 0.35) * (1 - (1 - k) ** 2))
+        at = WALL @ m3.translate(*cell(col, row), 0.15)
+        c = tuple(v * 2.4 * (1 - k) ** 1.4 for v in colour)
+        r.draw(self.round, self.mat["wave"], at @ m3.scale(size), tint=(*c, 1))
+        r.draw(self.card, self.mat["halo"], at @ m3.scale(size * 0.9), tint=(*(v * 0.35 for v in c), 1))
+
+    def ray(self, r, a, b, k: float, colour) -> None:
+        """A line of light from the cell ``a`` to the cell ``b`` (column, row)."""
+        (x0, y0), (x1, y1) = cell(*a), cell(*b)
+        at = WALL @ m3.translate((x0 + x1) / 2, (y0 + y1) / 2, 0.16) @ m3.rotate_z(math.atan2(y1 - y0, x1 - x0))
+        k = (1 - k) ** 0.8
+        long = math.hypot(x1 - x0, y1 - y0) / 2
+        for thick, power in ((0.030, 1.6), (0.008, 4.0)):
+            r.draw(self.card, self.mat["halo"], at @ m3.scale(long * 1.25, thick, 1), tint=(*(v * power * k for v in colour), 1))
+
+    def rings(self, r, rows) -> None:
+        """Rings of light round seats: (column, row, how bright)."""
+        if rows:
+            r.draw_instanced(self.ring, self.mat["wave"], np.array([WALL @ m3.translate(*cell(c, y), 0.016) for c, y, _k in rows], F32),
+                             np.array([(k, 0.95 * k, 0.82 * k, 1) for _c, _y, k in rows], F32))
+
     def jewels(self, r, hour: Hour, pieces, t: float) -> None:
         """``pieces``: (kind or -1 for a prism, special, column, row, size x, size y, how far out, how much it shines, turn)."""
         g = self.stones
         g.begin()
-        lots: dict = {}
-        gold: dict = {}
-        for kind, special, col, row, sx, sy, out, shine, turn in pieces:
-            x, y = cell(col, row)
-            k = 6 if special == B.PRISM or kind < 0 else kind
-            m = WALL @ m3.translate(x, y, 0.066 + out) @ m3.rotate_z(turn) @ m3.scale(GEM * sx, GEM * sy, GEM * 0.95 * (sx + sy) / 2)
-            lots.setdefault(k, []).append((m, (*(DIAMOND if k == 6 else COLOURS[k]), shine + hour.glow)))
-            if special in (B.LINE_H, B.LINE_V, B.BOMB):
-                gold.setdefault("burst" if special == B.BOMB else "line", []).append(m @ m3.rotate_z(math.pi / 2 if special == B.LINE_V else 0.0))
-        for k, rows in lots.items():
-            ms, cs = np.array([a for a, _c in rows], F32), np.array([c for _a, c in rows], F32)
-            g.put(k, ms, cs)
-            r.draw_instanced(self.shades[k], self.mat["shade"], ms)
-            below = ms.copy()                        # the light that has gone through it lies on the wall, a little below
-            size = np.linalg.norm(ms[:, :3, 0], axis=1)
-            for i in range(len(below)):
-                q = (np.linalg.inv(WALL) @ ms[i])[:3, 3]
-                below[i] = WALL @ m3.translate(q[0] + 0.02 * -math.cos(math.radians(hour.sun[1])), q[1] - 0.022, -0.012) @ m3.scale(float(size[i]) * 2.0)
-            light = 0.55 * hour.sun[3] * hour.level + 0.55 * hour.lamps
-            tint = np.concatenate([cs[:, :3] ** 0.8 * light * (1 + 1.5 * cs[:, 3:]), np.ones((len(cs), 1), F32)], axis=1)
-            r.draw_instanced(self.card, self.mat["cast", k], below, tint)
+        q = np.array(pieces, F32).reshape(-1, 9)
+        special = q[:, 1].astype(int)
+        cut = np.where((special == B.PRISM) | (q[:, 0] < 0), 6, q[:, 0]).astype(int)
+        x, y = cell(q[:, 2], q[:, 3])
+        cos, sin, flat = np.cos(q[:, 8]), np.sin(q[:, 8]), np.tile(np.eye(4, dtype=F32), (len(q), 1, 1))
+        flat[:, 0, 0], flat[:, 0, 1], flat[:, 0, 3] = cos * GEM * q[:, 4], -sin * GEM * q[:, 5], x
+        flat[:, 1, 0], flat[:, 1, 1], flat[:, 1, 3] = sin * GEM * q[:, 4], cos * GEM * q[:, 5], y
+        flat[:, 2, 2], flat[:, 2, 3] = GEM * 0.95 * (q[:, 4] + q[:, 5]) / 2, 0.066 + q[:, 6]
+        every = WALL @ flat
+        flat[:, :2, 0] = flat[:, :2, 1] = 0              # the light that has gone through each lies on the wall, a little below
+        flat[:, 0, 0] = flat[:, 1, 1] = flat[:, 2, 2] = GEM * q[:, 4] * 2.0
+        flat[:, 0, 3] -= 0.02 * math.cos(math.radians(hour.sun[1]))
+        flat[:, 1, 3] -= 0.022
+        flat[:, 2, 3] = -0.012
+        under = WALL @ flat
+        colours = np.empty((len(q), 4), F32)
+        colours[:, :3] = np.array([*hour.colours, DIAMOND], F32)[cut]
+        colours[:, 3] = q[:, 7] + hour.glow
+        light = 0.55 * hour.sun[3] * hour.level + 0.55 * hour.lamps
+        tints = np.ones((len(q), 4), F32)
+        tints[:, :3] = colours[:, :3] ** 0.8 * light * (1 + 1.5 * colours[:, 3:])
+        for k in range(7):
+            of = cut == k
+            g.put(k, every[of], colours[of])
+            r.draw_instanced(self.shades[k], self.mat["shade"], every[of])
+            r.draw_instanced(self.card, self.mat["cast", k], under[of], tints[of])
+        lines = np.isin(special, (B.LINE_H, B.LINE_V))
+        bars = every[lines]
+        bars[special[lines] == B.LINE_V] = bars[special[lines] == B.LINE_V] @ m3.rotate_z(math.pi / 2)
+        gold = {"line": bars, "burst": every[special == B.BOMB]}
         for k, ms in gold.items():
-            r.draw_instanced(self.gold[k], self.mat["gold"], np.array(ms, F32))
+            r.draw_instanced(self.gold[k], self.mat["gold"], ms)
         g.lamps = [(p, lin((255, 172, 92), 9.0 * hour.lamps), 260.0) for p in self.LAMPS]
         g.lamps.append((tuple(wall(-1.2, 3.1, 2.4)), lin((255, 244, 226), 5.0 * hour.level), 90.0))
         g.lamps.append((tuple(wall(1.9, 2.6, 2.0)), lin((226, 238, 255), 3.0 * hour.level), 140.0))

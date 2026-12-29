@@ -1,7 +1,7 @@
 # Gem Cascade remake
 
-**Phase 1, Direction, is ready for review.** Nothing in the game itself has changed yet. See [ENGINE.md](../ENGINE.md) for how
-every remake runs.
+**Phase 2, Rebuild, is ready for review**: the game itself now runs on the wall. [Phase 2](#phase-2-rebuild) says what was built;
+what comes before it is phase 1, Direction, as it was approved. See [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: two powers going off on the fountain wall, rendered by the engine](media/gem-cascade-target.jpg)
 
@@ -100,9 +100,59 @@ will be.
 ## Not solved yet
 
 - The water on the wall is thin threads. It reads as water when it moves, and less so in a still picture.
-- Setting up takes about 7 seconds. Rebuild has to do that in the background.
+- Setting up takes about 7 seconds. Rebuild has to do that in the background. (Done, see [phase 2](#phase-2-rebuild).)
 
 ## Assets
 
 Everything is made in code: stones, wall, water, lamps and trees. The stone, marble and leaves use shapes and surfaces that
 [Tumble Block](tumble-block.md) and [Paddle Duel](paddle-duel.md) already had. No asset needs a licence.
+
+## Phase 2: Rebuild
+
+![Moments of the rebuilt game](media/gem-cascade-rebuild.jpg)
+
+The real game now runs on the wall in the engine window, in all three modes. The rules, scores, trophies, saves and controls are
+the same: a test plays the same dice and the same swaps in both windows and compares every stone and every point. The classic
+window stays as it was.
+
+### What was built
+
+- `view3d.py` turns the state of the rules into a picture. Swapped stones pass in front of each other, stones that merge are drawn
+  into the one they make, a refused swap shakes, a picked-up stone lifts, and a new stone comes out of the spout.
+- The powers: a row or a column lets its water go at once, a bomb sends out a ring, and a prism sends light to every stone it takes.
+- The glass columns are live. The left one is the way to the next level; the right one is the time or the swaps left, and it
+  pulses when they run out. In Zen it is empty.
+- `hud3d.py`: numbers in the corners, buttons for a hint, for finishing a Zen run and, with touch, for a pause. The words that
+  invite you to start name the device in your hand. Windows narrower than 3:2 get their buttons under the wall.
+- Mouse, touch, keys and gamepad all work. The pointer is followed back through the camera onto the leaning wall.
+- At night the ruby is pinker and the sunstone more yellow. Under the warm lamps they were nearly one colour (a difference of 8.6
+  in CIE Lab; now 26).
+- With reduced motion the camera and the stones keep still, and a hint is shown by rings and light only.
+
+### Speed
+
+Measured on 30 December on an RTX 2060 laptop, in real windows, played with mouse drags for about 11 seconds. Flutter was run in
+between on the same evening for comparison, because the machine was not idle:
+
+| Window | Game | Middle frame | 95 of 100 within | 99 of 100 within | Longest |
+|---|---|---|---|---|---|
+| 1920x1080 | Gem Cascade | 16.4 ms | 21.8 ms | 27.2 ms | 39 ms |
+| 1920x1080 | Flutter | 16.5 ms | 22.1 ms | 25.3 ms | 30 ms |
+| 3840x2160 | Gem Cascade | 16.6 ms | 23.6 ms | 27.7 ms | 49 ms |
+| 3840x2160 | Flutter | 16.7 ms | 22.6 ms | 26.8 ms | 30 ms |
+
+That is 60 frames per second in both, with single late frames that are somewhat longer than Flutter's. The first version ran at 48
+in a 4K window. What brought it down:
+
+- 2 rays for each pixel and 4 bounces instead of 3 and 5, and a smaller mirror. The picture changes by 0.6 of 255 on average.
+- All stones are placed at once instead of one by one: the processor's part of a frame went from 8.9 to 5.4 ms.
+
+The wall is made in the background, behind a loading screen, the first time the game is opened: 3 to 4 seconds. The game waits
+for it. Every later run begins at once, except that an hour not seen yet has its sky painted first.
+
+### Not solved yet
+
+- Sound is still the old one. Feel brings samples to choose from.
+- Late frames, see above. Playtest measures them again on a quiet machine.
+- In a square window, "Next at" lies partly over the marble ledge.
+- Nobody but its maker has played it yet.

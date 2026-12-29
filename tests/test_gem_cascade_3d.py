@@ -1,0 +1,344 @@
+"""Gem Cascade on the engine: the same game in both windows, every way of swapping two stones, and a run from its first swap to its end."""
+
+import random
+
+import numpy as np
+import pygame
+import pytest
+
+from arcadium.games.base import by_id
+from arcadium.games.gem_cascade import art3d, hud3d, view3d
+from arcadium.games.gem_cascade import board as B
+from arcadium.games.gem_cascade import game as rules
+
+from .conftest import close_engine
+
+INFO = by_id("gem_cascade")
+
+
+def _engine(size=(640, 360), mode="Timed", seed=4, device="mouse", **settings):
+    from arcadium.app import App
+    from arcadium.core.storage import Storage
+
+    st = Storage(memory=True)
+    st.game("gem_cascade")["seen_help"] = True
+    a = App(headless=True, audio=False, engine=True, storage=st, window_size=size)
+    if a.engine is None:
+        pytest.skip("no OpenGL 4.3")
+    for k, v in settings.items():
+        a.settings[k] = v
+    a.input.last_device = device
+    random.seed(seed)
+    a.launch(INFO, mode)
+    a.step(2)
+    return a, a.current_game
+
+
+@pytest.fixture(scope="module")
+def played():
+    a, g = _engine()
+    yield a, g
+    close_engine(a)
+
+
+def _fresh(a, mode="Timed", seed=4, device="mouse"):
+    random.seed(seed)
+    old = a.current_game
+    a.launch(INFO, mode, replace=old is not None)
+    while a.current_game in (old, None):
+        a.step(1)
+    a.input.last_device = device
+    _still(a.current_game)
+    return a.current_game
+
+
+def _still(g, most: int = 4000) -> None:
+    for _ in range(most):
+        if g.phase in ("idle", "end"):
+            return
+        g.update(1 / 60)
+    raise AssertionError(g.phase)
+
+
+def _kinds(g) -> list:
+    return [(p.kind, p.special) for row in g.grid for p in row]
+
+
+def _send(kind, **kw) -> None:
+    pygame.event.post(pygame.event.Event(kind, **kw))
+
+
+def _key(key) -> None:
+    for kind in (pygame.KEYDOWN, pygame.KEYUP):
+        _send(kind, key=key, mod=0, unicode="", scancode=0)
+
+
+def _spot(a, g, cell, shift=(0.0, 0.0)):
+    """Where in the window a cell is, in its own pixels."""
+    x, y = g.view.project(art3d.wall(*art3d.cell(cell[1] + shift[0], cell[0] + shift[1]), 0.05))
+    k = a.engine.window_size[1] / 1080
+    return round(x * k), round(y * k)
+
+
+# ---------------------------------------------------------------- the rules
+@pytest.mark.parametrize("mode", INFO.modes)
+def test_both_windows_play_the_same_game(app, played, mode):
+    """The same dice and the same swaps: the same stones, points and cascades, whichever window draws them."""
+    a, _ = played
+    random.seed(9)
+    flat = rules.GemCascade(app, INFO, mode)
+    random.seed(9)
+    deep = rules.GemCascade(a, INFO, mode)
+    _still(flat)
+    _still(deep)
+    assert flat.view is None and deep.view is not None
+    for i in range(14):
+        assert _kinds(flat) == _kinds(deep) and flat.points == deep.points
+        move = flat.moves_cache[(i * 5) % len(flat.moves_cache)]
+        for g in (flat, deep):
+            assert g._try_swap(*move)
+            g.update(1 / 60)
+            _still(g)
+    assert flat.points == deep.points > 0 and flat.level == deep.level
+
+
+# ---------------------------------------------------------------- pointing at it
+@pytest.mark.parametrize("size", [(1280, 360), (640, 360), (480, 360), (360, 360), (202, 360)])
+def test_the_pointer_finds_every_cell_in_every_window(size):
+    cam = art3d.camera(size[0] / size[1])
+    see = cam.projection(size[0] / size[1]) @ cam.view()
+    for r in range(B.N):
+        for c in range(B.N):
+            for dx, dy in ((0, 0), (0.42, 0.42), (-0.42, -0.42)):
+                q = see @ np.append(art3d.wall(*art3d.cell(c + dx, r + dy), 0.05), 1.0)
+                at = (q[0] / q[3] * 0.5 + 0.5) * size[0], (0.5 - q[1] / q[3] * 0.5) * size[1]
+                u, v = view3d.cell_under(cam, size, at)
+                assert (u, v) == pytest.approx((c + dx + 0.5, r + dy + 0.5), abs=1e-3)
+
+
+def _swapped(g, move) -> bool:
+    return g.swap_info is not None and {g.swap_info[0], g.swap_info[1]} == set(move)
+
+
+def test_drag_a_stone(played):
+    a, _ = played
+    g = _fresh(a)
+    move = g.moves_cache[0]
+    _send(pygame.MOUSEBUTTONDOWN, pos=_spot(a, g, move[0]), button=1, touch=False)
+    a.step(2)
+    assert g.selected == move[0]
+    _send(pygame.MOUSEMOTION, pos=_spot(a, g, move[1]), rel=(9, 9), buttons=(1, 0, 0), touch=False)
+    a.step(2)
+    _send(pygame.MOUSEBUTTONUP, pos=_spot(a, g, move[1]), button=1, touch=False)
+    a.step(2)
+    assert _swapped(g, move)
+
+
+def test_click_one_and_then_its_neighbour(played):
+    a, _ = played
+    g = _fresh(a)
+    move = g.moves_cache[-1]
+    for cell in move:
+        assert not _swapped(g, move)
+        _send(pygame.MOUSEBUTTONDOWN, pos=_spot(a, g, cell), button=1, touch=False)
+        a.step(1)
+        _send(pygame.MOUSEBUTTONUP, pos=_spot(a, g, cell), button=1, touch=False)
+        a.step(2)
+    assert _swapped(g, move)
+
+
+def test_the_keyboard_swaps(played):
+    a, _ = played
+    g = _fresh(a, device="keyboard")
+    (r0, c0), (r1, c1) = move = g.moves_cache[0]
+    g.cursor = r0, c0
+    _key(pygame.K_RETURN)
+    a.step(2)
+    assert g.selected == (r0, c0)
+    _key({(0, 1): pygame.K_RIGHT, (0, -1): pygame.K_LEFT, (1, 0): pygame.K_DOWN, (-1, 0): pygame.K_UP}[r1 - r0, c1 - c0])
+    a.step(2)
+    assert _swapped(g, move)
+
+
+def _click(a, g, name) -> None:
+    x, y, w, h = g.view.hud.buttons()[name]
+    k = a.engine.window_size[1] / 1080
+    at = round((x + w / 2) * k), round((y + h / 2) * k)
+    _send(pygame.MOUSEBUTTONDOWN, pos=at, button=1, touch=False)
+    a.step(1)
+    _send(pygame.MOUSEBUTTONUP, pos=at, button=1, touch=False)
+    a.step(1)
+
+
+def test_the_buttons_work(played):
+    a, _ = played
+    g = _fresh(a, "Zen")
+    _click(a, g, "hint")
+    assert g.hint in g.moves_cache
+    assert g.phase == "idle" and "pause" not in g.view.hud.buttons()
+    _click(a, g, "finish")
+    assert g.phase == "end" and g.over
+    assert "finish" not in _fresh(a, "Timed").view.hud.buttons()
+
+
+@pytest.mark.parametrize("size", [(2560, 1080), (1920, 1080), (1440, 1080), (1080, 1080), (608, 1080)])
+def test_buttons_stay_off_the_board(played, size):
+    a, _ = played
+    view = _fresh(a, "Zen", device="touch").view
+    view.ui_size = size
+    left, top = view.project(art3d.wall(-art3d.HALF, 2 * art3d.HALF))
+    right, foot = view.project(art3d.wall(art3d.HALF, 0.0))
+    assert {"hint", "finish", "pause"} == set(view.hud.buttons())
+    for x, y, w, h in view.hud.buttons().values():
+        assert 0 <= x and x + w <= size[0] and y + h <= size[1]
+        assert x + w < left or x > right or y > foot or y + h < top
+
+
+# ---------------------------------------------------------------- what is seen
+def test_a_refused_swap_and_a_hint_are_seen(played):
+    a, _ = played
+    g = _fresh(a)
+    legal = {frozenset(m) for m in g.moves_cache}
+    bad = next(((r, c), (r, c + 1)) for r in range(8) for c in range(7) if frozenset(((r, c), (r, c + 1))) not in legal)
+    before = _kinds(g)
+    g._try_swap(*bad)
+    turned = 0.0
+    for _ in range(60):
+        g.update(1 / 60)
+        turned = max(turned, max(abs(p[8]) for p in view3d.pieces(g, g.time)))
+    assert turned > 0.05 and _kinds(g) == before
+    still = [p[2:4] for p in view3d.pieces(g, 0.6)]
+    g.show_hint()
+    moved = [p[2:4] for p in view3d.pieces(g, 0.6)]
+    assert sum(x != y for x, y in zip(still, moved, strict=True)) == 2
+
+
+def test_reduced_motion_keeps_still_but_still_hints(played):
+    a, _ = played
+    g = _fresh(a)
+    a.settings["reduced_motion"] = True
+    try:
+        assert g.view.camera() == g.view.camera(still=True)
+        plain = view3d.pieces(g, 0.6)
+        g.show_hint()
+        hinted = view3d.pieces(g, 0.6)
+        assert [p[2:4] for p in plain] == [p[2:4] for p in hinted]
+        assert sum(p[7] != q[7] for p, q in zip(plain, hinted, strict=True)) == 2
+    finally:
+        a.settings["reduced_motion"] = False
+
+
+def test_the_columns_show_the_level_and_what_is_left(played):
+    a, _ = played
+    g = _fresh(a)
+    g.shown = g.points = 500
+    g.time_left = 45.0
+    assert view3d.levels(g) == pytest.approx((0.5, 0.5))
+    g.level, g.shown = 2, 1000
+    assert view3d.levels(g)[0] == 0.0
+    g.time_left = 300.0
+    assert view3d.levels(g)[1] == 1.0
+    assert view3d.levels(_fresh(a, "Zen"))[1] == 0.0
+
+
+def test_time_running_out_is_said_early(played):
+    a, _ = played
+    g = _fresh(a)
+    assert g.view.hud.low == 0.0
+    g.started = True
+    seen = []
+    for g.time_left in (30.0, 9.0, 4.0, 1.0):
+        seen.append(g.view.hud.low)
+    assert seen[0] == 0.0 and seen == sorted(seen) and 0 < seen[1] < seen[3] == 1.0
+    assert hud3d.invitation("touch")[0] != hud3d.invitation("keyboard")[0]
+
+
+@pytest.mark.parametrize("power", [B.LINE_H, B.LINE_V, B.BOMB, B.PRISM])
+def test_every_power_goes_off_in_the_picture(played, power):
+    a, _ = played
+    g = _fresh(a, "Zen")
+    p = g.grid[4][4]
+    p.special = power
+    if power == B.PRISM:
+        p.kind = B.PRISM_KIND
+    else:                                           # three of its kind in a row, once the one above comes down
+        for r, c in ((4, 3), (3, 5)):
+            g.grid[r][c].kind, g.grid[r][c].special = p.kind, B.PLAIN
+    a.step(2)
+    assert g._try_swap(*(((4, 4), (4, 5)) if power == B.PRISM else ((3, 5), (4, 5))))
+    seen = 0
+    for _ in range(90):
+        a.step(1)
+        seen += bool(g.beams or g.bolts or g.view.water.rings)
+    assert seen > 10 and g.points > 100
+
+
+# ---------------------------------------------------------------- a whole run
+@pytest.mark.parametrize("mode", ["Timed", "Moves"])
+def test_a_run_from_its_first_swap_to_the_results(played, mode):
+    a, _ = played
+    g = _fresh(a, mode)
+    if mode == "Timed":
+        g.time_left = 2.0
+    else:
+        g.moves_left = 2
+    for _ in range(3000):
+        if g.over:
+            break
+        if g.phase == "idle" and g.moves_cache and not g.timeup:
+            g._try_swap(*g.moves_cache[0])
+        g.update(1 / 60)
+    assert g.over and g.points > 0
+    a.step(90)
+    assert a.top is not g                           # the results are open
+
+
+def _lab(c) -> np.ndarray:
+    c = np.asarray(c) / 255.0
+    c = np.where(c > 0.04045, ((c + 0.055) / 1.055) ** 2.4, c / 12.92)
+    xyz = np.array([[0.4124, 0.3576, 0.1805], [0.2126, 0.7152, 0.0722], [0.0193, 0.1192, 0.9505]]) @ c / (0.9505, 1.0, 1.089)
+    f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
+    return np.array([116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])])
+
+
+@pytest.mark.parametrize("size,mode", [((1280, 540), "Zen"), ((540, 540), "Moves"), ((304, 540), "Timed"), ((960, 540), "Timed")])
+def test_six_kinds_are_six_colours_in_every_window_and_light(size, mode):
+    a, g = _engine(size, mode)
+    _still(g)
+    a.step(2)
+    img = np.frombuffer(a.engine.window.read(), np.uint8).reshape(size[1], size[0], 3).astype(float)
+    n = max(2, round(art3d.GEM * 0.55 * (_spot(a, g, (0, 1))[0] - _spot(a, g, (0, 0))[0]) / art3d.CELL))
+    seen = {}
+    for r in range(B.N):
+        for c in range(B.N):
+            x, y = _spot(a, g, (r, c))
+            seen.setdefault(g.grid[r][c].kind, []).append(img[y - n:y + n + 1, x - n:x + n + 1].reshape(-1, 3).mean(0))
+    tones = {k: _lab(np.mean(v, 0)) for k, v in seen.items()}
+    assert len(tones) == B.KINDS
+    assert min(np.linalg.norm(tones[p] - tones[q]) for p in tones for q in tones if p < q) > 18
+    close_engine(a)
+
+
+def test_the_place_is_made_beside_the_window():
+    """With a thread, the first frames show the loading screen and the game waits; then it begins from its beginning."""
+    from arcadium.engine.ahead import Ahead
+
+    a, g = _engine()
+    kit = view3d.Kit(a.engine)
+    kit.ahead = Ahead(threaded=True)
+    kit.ahead.ask("fountain", lambda: art3d.Fountain(kit.ctx))
+    kit.want("night")
+    view = g.view
+    view.kit, view.hour, view.loaded = kit, art3d.HOURS["night"], False
+    waited, was = 0, g.pt
+    while not view.loaded and waited < 5000:
+        a.step(1)
+        waited += 1
+        if not view.loaded:
+            assert g.pt == was and g.play_time == 0.0
+        pygame.time.wait(4)
+    assert view.loaded and waited > 1
+    a.step(3)
+    assert g.pt > was
+    kit.release()
+    close_engine(a)

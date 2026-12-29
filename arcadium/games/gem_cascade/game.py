@@ -135,25 +135,60 @@ class GemCascade(GameScene):
         a.warm("gc_swap", "gc_bad", "gc_thud", "gc_make", "gc_n0", "gc_n1", "gc_n2", "gc_n3", "gc_n4", "gc_n5",
                "pop", "explode", "zap", "win", "whoosh", "powerup", "tick")
 
+        self.view = None              # the engine window's fountain wall (view3d)
         for r in range(B.N):
             for c in range(B.N):
                 p = self.grid[r][c]
                 p.x = float(c)
                 p.y = r - B.N - 1 - self.rng.random() * 1.2     # start above the board and drop in
                 self._fall(p, r, 0.045 * c + 0.015 * (B.N - r))
+        host = getattr(app, "engine", None)
+        if host is not None:
+            from .view3d import CascadeView
+
+            self.native = True
+            self.toast_corner = True                        # trophy notices stay clear of the board
+            self.particles.limit = 0                        # drops of water fly in the scene instead
+            self.view = CascadeView(host, self)
+            return
         for k in range(B.KINDS):
             art.gem_sprite(k, 0, GEM)
+
+    # ------------------------------------------------------------------ the engine window
+    @property
+    def toast_low(self) -> float:
+        """How far up trophy notices are: a narrow window has its buttons there."""
+        return 116.0 if self.view is not None and self.view.ui_size[0] < 900 else 40.0
+
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the fountain wall and its interface (``view3d``)."""
+        self.view.draw(gfx)
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def _fx(self, kind: str, **kw) -> None:
+        """Tell the 3D view about a moment worth showing (``pop``, ``fire``, ``made``, ``level``)."""
+        if self.view is not None:
+            self.view.fx(kind, **kw)
 
     # ------------------------------------------------------------------ geometry
     @staticmethod
     def cell_center(col: float, row: float) -> tuple[float, float]:
         return BX + (col + 0.5) * CELL, BY + (row + 0.5) * CELL
 
-    @staticmethod
-    def cell_at(pos):
-        if not BOARD.collidepoint(pos):
-            return None
-        return (pos[1] - BY) // CELL, (pos[0] - BX) // CELL
+    def on_board(self, pos) -> tuple[float, float]:
+        """Column and row under the pointer, with fractions; the board is 0 to 8 both ways."""
+        return self.view.on_board(pos) if self.view is not None else ((pos[0] - BX) / CELL, (pos[1] - BY) / CELL)
+
+    def cell_at(self, pos):
+        col, row = (math.floor(v) for v in self.on_board(pos))
+        return (row, col) if B.in_board(row, col) else None
+
+    def piece_at(self, col: float, row: float):
+        return self.grid[round(row)][round(col)]
 
     def _build_panel(self) -> pygame.Surface:
         pad = 40
@@ -312,6 +347,7 @@ class GemCascade(GameScene):
         x, y = self.cell_center(col, row)
         color = art.COLORS[p.kind] if p.kind >= 0 else theme.WHITE
         bright = theme.mix(color, theme.WHITE, 0.55)
+        self._fx("pop", cell=(row, col), stone=p.kind)
         self.particles.emit(x, y, 5, color, speed=(70, 260), life=(0.35, 0.75), size=(2.0, 4.5), gravity=520,
                             drag=1.4, kind="square", spin=(-420, 420), colors=[color, bright, color])
         self.particles.emit(x, y, 2, bright, speed=(10, 80), life=(0.25, 0.45), size=(4, 6), drag=3.0, glow=True)
@@ -320,6 +356,7 @@ class GemCascade(GameScene):
     def _fire_event(self, special: int, cell):
         r, c = cell
         x, y = self.cell_center(c, r)
+        self._fx("fire", cell=cell, special=special)
         if special in (B.LINE_H, B.LINE_V):
             self.beams.append({"h": special == B.LINE_H, "i": r if special == B.LINE_H else c, "t": 0.0})
             self.audio.play("laser", 0.4, pitch=1.3, cooldown=0.05)
@@ -365,6 +402,7 @@ class GemCascade(GameScene):
             self.particles.emit(x, y, 1, col, speed=(0, 0), life=(0.4, 0.4), size=(CELL * 0.9, CELL * 0.9),
                                 end_size=0.2, kind="ring", drag=0)
             self.particles.burst(x, y, col, 9, 0.8, colors=[col, theme.WHITE])
+            self._fx("made", cell=(r, c), stone=kind)
             self.audio.play("gc_make", 0.7)
         moves = B.collapse(self.grid, self.rng, Piece)
         for g, fr, to, c in moves:
@@ -424,6 +462,7 @@ class GemCascade(GameScene):
                 self.moves_left += 4
                 bonus_text = "+4 moves"
             self.level_pop = 1.0
+            self._fx("level")
             self.audio.play("win", 0.55)
             self.flash.trigger(theme.CYAN, 0.08)
             self._banner(f"Level {self.level}", theme.TEXT, 30, 1.8, sub=bonus_text, priority=3)
@@ -508,6 +547,9 @@ class GemCascade(GameScene):
             if self._chip_hit(pos) == "finish":
                 self._finish("Session complete")
                 return
+            if self._chip_hit(pos) == "pause":
+                self.app.auto_pause()
+                return
             cell = self.cell_at(pos)
             self.drag = None
             if cell is not None:
@@ -515,7 +557,7 @@ class GemCascade(GameScene):
                     self._try_swap(self.selected, cell)
                     self.selected = None
                 else:
-                    self.drag = {"cell": cell, "pos": pos, "was": self.selected == cell, "done": False}
+                    self.drag = {"cell": cell, "at": self.on_board(pos), "was": self.selected == cell, "done": False}
                     self.selected = cell
                     self.cursor = cell
                     self.audio.play("click", 0.4)
@@ -523,8 +565,8 @@ class GemCascade(GameScene):
         if d is not None:
             acted = True
             if inp.mouse_down(1) and not d["done"]:
-                dx, dy = inp.mouse_pos[0] - d["pos"][0], inp.mouse_pos[1] - d["pos"][1]
-                if max(abs(dx), abs(dy)) > CELL * 0.38:
+                dx, dy = (now - then for now, then in zip(self.on_board(inp.mouse_pos), d["at"], strict=True))
+                if max(abs(dx), abs(dy)) > 0.38:
                     if abs(dx) > abs(dy):
                         dr, dc = 0, (1 if dx > 0 else -1)
                     else:
@@ -544,6 +586,8 @@ class GemCascade(GameScene):
             self.hint = None
 
     def _chip_hit(self, pos):
+        if self.view is not None:
+            return self.view.hud.at(pos)
         if self._hint_rect().collidepoint(pos):
             return "hint"
         if self.mode == "Zen" and self._finish_rect().collidepoint(pos):
@@ -566,6 +610,9 @@ class GemCascade(GameScene):
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
+        if self.view is not None and not self.view.loaded:
+            self.play_time = 0.0          # the fountain is still being made: nothing begins before you can see it
+            return
         self.backdrop.update(dt)
         busy = False
         for row in self.grid:

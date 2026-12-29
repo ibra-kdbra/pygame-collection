@@ -202,12 +202,22 @@ class Gems:
         self.ctx = ctx
         self.bend, self.fire = ([float(v)] * len(cuts) if np.ndim(v) == 0 else list(map(float, v)) for v in (bend, fire))
         self.cuts = [(np.asarray(planes, F32), Mesh(ctx, data)) for planes, data in cuts]
-        self.rays, self.bounces = 3, 5
+        self.rays, self.bounces = 2, 4
         self.lamps: list = []                            # (place, linear light, how sharp)
         self.ground = ((0.0, 1.0, 0.0), (0.02, 0.02, 0.02))
-        self.prog = ctx.program(vertex_shader=VS, fragment_shader=FS)
-        self._rows = ctx.buffer(reserve=80 * 256, dynamic=True)
+        self.prog = self._rows = None                    # (made by ``upload``: stones can be cut on another thread)
         self._queue: list = []
+
+    @property
+    def uploaded(self) -> bool:
+        return self.prog is not None
+
+    def upload(self) -> None:
+        if self.prog is None:
+            self.prog = self.ctx.program(vertex_shader=VS, fragment_shader=FS)
+            self._rows = self.ctx.buffer(reserve=80 * 256, dynamic=True)
+            for _planes, body in self.cuts:
+                body.upload()
 
     def begin(self) -> None:
         self._queue = []
@@ -224,6 +234,7 @@ class Gems:
         """Called by the renderer with its frame's view bound."""
         if not self._queue:
             return
+        self.upload()
         rows = np.concatenate([r for _w, r in self._queue])
         if rows.nbytes > self._rows.size:
             self._rows.orphan(rows.nbytes * 2)
@@ -252,5 +263,6 @@ class Gems:
     def release(self) -> None:
         for _planes, body in self.cuts:
             body.release()
-        self._rows.release()
-        self.prog.release()
+        if self.prog is not None:
+            self._rows.release()
+            self.prog.release()

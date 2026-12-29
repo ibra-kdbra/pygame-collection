@@ -808,6 +808,14 @@ the monitor's refresh rate. Report any game that does not.
   - **Water:** does it look as if it carries the gems? Is there too little of it, or too much?
   - **The glass columns:** did you notice what they show?
   - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole wall always there?
+- **D65** `python tools/gem_cascade_shots.py`: stages eleven moments of Gem Cascade in the engine window and saves a picture of each and a sheet in `gem-cascade-shots/`. Attach the sheet. Then play `arcadium --game gem_cascade`, a run in each of the three modes:
+  - **Loading:** how long until the first run could be played?
+  - **Dragging:** does the stone you mean always move, also at the edges of the wall, in fullscreen and after resizing?
+  - **Every way in:** play with the mouse, the keys, a gamepad and a touch screen if you have them.
+  - **Finding a move:** is it as quick as in the old game? Does the hint show you the two stones at once?
+  - **Night:** in Zen, do you ever take a red stone for an orange one?
+  - **The end:** did you notice in time that the time or the swaps were running out?
+  - **Smoothness:** does it ever stutter? Say in which mode, and what was happening.
 
 ### 4.6 Automated tests (U)
 
