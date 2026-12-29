@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths and Astro Drift, then the rest. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths, Astro Drift and Paddle Duel, then the rest. |
 
 ## Why a new engine
 
@@ -639,6 +639,12 @@ Progress is recorded below as each phase lands.
   - `games/astro_drift/worlds3d.py` says what the five worlds are made of, `sky3d.py` hangs them up, with the belt of rocks on the way down to them, and `effects3d.py` decides what burns, bends and trails.
 
   Tests: `tests/test_engine_cosmos.py`, and the game's own.
+- **Paddle Duel, phase 1 (Direction)** ([remakes/paddle-duel.md](remakes/paddle-duel.md)): four tables in four rooms of a grand hotel, their opponents and a cat, with the real game running in the target scene (`tools/demos/paddle_duel_target.py`). New in the engine:
+  - `mesh.rounded_box`: a box whose edges are round, for furniture and frames. An edge without a radius never catches the light, and that is what makes things look like toys. Flat sides stay flat, and `uv_scale` lays a texture on all of them at the same size.
+  - `Blaze(ctx, None)`: halos and trails alone, without the block of noise that fire needs.
+  - **For games on a polished table:** set `reflection_plane` to its top, give its material `planar_reflection`, and measure the ball against the brightest inlay at its slowest speed, not at its fastest.
+
+  Tests: `tests/test_paddle_duel_art.py`, `tests/test_engine_3d.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

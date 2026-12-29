@@ -234,6 +234,37 @@ def _grid_indices(rows: int, cols: int) -> np.ndarray:
     return out
 
 
+def rounded_box(width: float = 1.0, height: float = 1.0, depth: float = 1.0, radius: float = 0.05, steps: int = 3, uv_scale: float = 1.0) -> MeshData:
+    """A box whose edges and corners are rounded off by ``radius``: cushions, furniture, anything that hands have worn. ``steps``:
+    how finely each edge turns its corner. UVs run ``uv_scale`` per metre over every face."""
+    half = np.array((width, height, depth), np.float64) / 2
+    r = min(float(radius), float(half.min()) * 0.9999)
+    turn = np.tan(np.linspace(0, math.pi / 4, steps + 1)) * r              # even steps round the edge, up to where the next face takes over
+    pos, nor, uv, idx = [], [], [], []
+    for axis in range(3):
+        a, b = (axis + 1) % 3, (axis + 2) % 3
+        u, v = (np.concatenate([-(half[k] - r) - turn[::-1], half[k] - r + turn]) for k in (a, b))
+        n, m = len(u), len(v)
+        for side in (-1, 1):
+            p = np.empty((m, n, 3))
+            p[..., axis], p[..., a], p[..., b] = side * half[axis], u[None], v[:, None]
+            inner = np.clip(p, -(half - r), half - r)
+            way = p - inner
+            way /= np.linalg.norm(way, axis=2, keepdims=True)
+            grid = np.arange(n * m).reshape(m, n) + 2 * n * m * axis + (n * m if side > 0 else 0)
+            quads = [grid[:-1, :-1], grid[:-1, 1:], grid[1:, 1:], grid[1:, :-1]]
+            if side < 0:
+                quads = quads[::-1]
+            i, j, k, o = (q.reshape(-1) for q in quads)
+            idx.append(np.stack([i, j, k, i, k, o], axis=1).reshape(-1))
+            pos.append((inner + way * r).reshape(-1, 3))
+            nor.append(way.reshape(-1, 3))
+            # the long way along u of the picture, for boards and cloth
+            across, up = (p[..., a], p[..., b]) if half[a] >= half[b] else (p[..., b], p[..., a])
+            uv.append(np.stack([across, up], axis=2).reshape(-1, 2) * uv_scale)
+    return MeshData(np.concatenate(pos), np.concatenate(nor), np.concatenate(uv), np.concatenate(idx))
+
+
 def sphere(radius: float = 0.5, segments: int = 48, rings: int = 24) -> MeshData:
     """A UV sphere."""
     seg, rng = max(3, segments), max(2, rings)
