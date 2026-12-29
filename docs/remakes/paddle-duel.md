@@ -1,14 +1,14 @@
 # Paddle Duel remake
 
-**Phase 1, Direction, is approved. [Phase 2, Rebuild](#phase-2-rebuild), is ready for review:** the
-game runs on the engine in the engine window. This is the thirteenth remake on the Arcadium engine.
-Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
-[Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
-[Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
-[Marble Garden](marble-garden.md), [Skyline Stack](skyline-stack.md),
-[Tumble Block](tumble-block.md), [Neon Arena](neon-arena.md),
-[Ember Depths](ember-depths.md) and [Astro Drift](astro-drift.md). See
-[ENGINE.md](../ENGINE.md) for how every remake runs.
+**Phase 1, Direction, and [phase 2, Rebuild](#phase-2-rebuild), are approved.
+[Phase 3, Feel](#phase-3-feel), is ready for review:** the game sounds and moves the way it should.
+This is the thirteenth remake on the Arcadium engine. Before it came
+[Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
+[Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
+[Lantern Maze](lantern-maze.md), [Marble Garden](marble-garden.md),
+[Skyline Stack](skyline-stack.md), [Tumble Block](tumble-block.md), [Neon Arena](neon-arena.md),
+[Ember Depths](ember-depths.md) and [Astro Drift](astro-drift.md). See [ENGINE.md](../ENGINE.md)
+for how every remake runs.
 
 ![Target frame: the ninth hit of a rally in the Salon, rendered by the engine](media/paddle-duel-target.jpg)
 
@@ -300,7 +300,132 @@ No size, speed, opponent or point changed. In both windows, these are put right:
 
 ### Left for later
 
-- **Feel:** the sound of glass on leather and wood, the rooms' own sounds, what your opponent and
-  the cat make of a point, and rumble.
 - **Interface:** the final HUD, how a match opens and ends, and a record that can change after your
   first win.
+
+## Phase 3: Feel
+
+![Eighteen moments: a ball met by the brass end of a paddle, a swipe, embers behind a ball that has been played for long, a serve; the bellboy rings the bell on his cap, the croupier throws chips, the maestro gives the beat, the croupier has lost a point; paper from the ceiling for you, and a maestro who has run down; a bird, the sprinkler, a clockwork mouse, a log that settles, an airship, a piano that plays by itself, a gull and the evening boat](media/paddle-duel-feel.jpg)
+
+### Sound
+
+You sit close to a table of wood, lacquer and brass, in a hotel that is never quite quiet. Both
+windows get the new sound. Its recipes are in `games/paddle_duel/sound.py`, tuned to G major, the
+key of the game's music. Most of them are played as recordings, put together by `tools/audio` from
+the recordings the other games already use.
+
+- **Four rooms, four airs:**
+
+  | Room | All the time | Now and then | Pleased with himself |
+  |---|---|---|---|
+  | The Winter Garden | Leaves, a fountain, birds | A bird close by, a bee, the sprinkler on the lawn | The bellboy rings the bell on his cap |
+  | The Salon | A fire, a clock, people at dinner next door | A log that settles, a clockwork mouse, the clock strikes | The croupier throws a few chips |
+  | The Midnight Room | Wind along the glass, the city as one long breath | An airship, a piano that plays by itself, the last train | The maestro taps his baton |
+  | The Terrace | The sea, crickets | A gull, a bell buoy, the evening boat | (Nobody sits there) |
+
+  In every room the cat purrs now and then.
+- **The ball rings one step higher with every hit** of a rally, so you hear how long it is without
+  looking. After eleven steps it stays up there.
+- **It rolls** over the lacquer, and sings when it is fast. You hear it from where it is.
+- **The very end of a paddle is brass,** and sounds like it. A swipe hisses, the more so the more
+  the ball spins.
+- **When the paddles get shorter,** they do it click by click, and spring back after the point.
+- **A point** goes over the edge, down into the trough, is thrown back, hops twice and lies still.
+- **Whoever sits across is clockwork.** He is wound up when the match begins, whirrs when he has to
+  hurry, and sighs when he loses a point. When he has lost the match he runs down.
+- **A long rally is left alone:** the room holds its breath, nobody comes by, and more and more of
+  the band plays. After twelve hits even the cat has something to say.
+
+### The ball and the paddles
+
+`games/paddle_duel/motion3d.py` and `effects3d.py`. The rules still decide where everything is.
+What is added is only for the eye:
+
+- **A hit knocks a paddle back** along its rod by up to 12 mm. If it meets the ball near an end, it
+  turns a little as well.
+- **Brass and spin** throw sparks of their own.
+- **A serve** sends a ring of light over the lacquer, in the colour of the side it goes to.
+- **A ball that has been played for long** leaves embers behind.
+- **Match point:** the lamps of whoever could win begin to breathe. When they have won, their seven
+  lamps run outwards, and paper in their colour comes down on the table.
+
+### Who sits across
+
+- **His body follows his paddle** a moment late, and he leans in as the ball comes to him.
+- **He changes hands** when his paddle goes to the other half of the table, as one does.
+- **The key in his back** turns faster when he has to hurry. His lamps blink.
+- **When he makes a point** he shows it, each in his own way (see the table above). When the maestro
+  wins the match he takes his hat off to himself.
+- **When he loses a point** he sinks into himself for a second. When he has lost the match he runs
+  down, his lamps go out, and only then come the results.
+
+### The cat
+
+- **It follows the ball** with its head, a little late, and gets wide eyes in a long rally.
+- **It looks at whoever comes by,** unless the rally is long.
+- **It starts at a point,** says something after a long rally, and falls asleep when nothing happens
+  for a while.
+
+### The rooms are alive
+
+`games/paddle_duel/life3d.py`. Whatever you hear now and then, you can also see, on the side you
+hear it from. The bird opens its beak when it sings, and the piano presses the keys you hear.
+
+Some things never stop: the fire and the lanterns flicker, tea steams, palms move a little, cars go
+by down in the street, and boats sail on the bay. The clock over the fire keeps time, and a record
+turns.
+
+All of it is behind the table, never on it.
+
+### The camera
+
+- **It never moves while the ball is in play.** You aim with the pointer on the table, so the table
+  has to stay where it is.
+- **Between points** it leans up to 11 cm after a lost ball, and comes back before the serve. At the
+  beginning it takes 1.5 seconds to come to the table, and at the end it leans to whoever has won.
+- **The whole table stays in the picture,** in every shape of window, and your paddle still goes to
+  where you point.
+- **Windows wider than 16:9** now show as much of the room above the table as a 16:9 one. Before, the
+  top was cut off, and with it the bird, the gull and the evening boat.
+
+### Reduced motion
+
+Nobody leans, nods, waves or blinks, nobody comes by, the camera never moves, and no paper falls.
+Eyes still follow the ball. All the sounds stay.
+
+### Gamepad rumble
+
+- **Small:** a click as the paddles get shorter, and a serve.
+- **Middle:** your own hits, harder for a faster ball and sharper at the very end of the paddle, and
+  the moment when somebody needs only one more point.
+- **Big:** a point, a lost point, and the end of a match, which is the longest.
+
+A small one never cuts a bigger one short. The other side's hits don't shake the gamepad: it is the
+first player's.
+
+### Fairness
+
+No rule or number changed. The same made-up hands played three matches in each of the four modes,
+118,233 steps in all, on the version approved last time and on this one. Both gave the same ball,
+paddles, spin and score at every step. What sounds and comes by draws from a chance of its own.
+
+### Performance
+
+- **CPU work:** preparing the scene takes about 2.1 ms on the development machine, 0.9 ms longer than
+  before, and 1.5 ms on the Terrace. The rules and the sound take 0.05 ms.
+- **Drawing:** at most 106 draws, 58 more into the sun's shadow map and 76 into a lamp's, with
+  everybody who can come by in the room at once. In play it is one at a time.
+- **Loops of sound:** five at most. The mixer has room for six.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The sounds are tested for seams, level and
+  clean ends, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Comfort:** whether the camera's leaning between points feels right over a long match needs a
+  person.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/paddle_duel_shots.py --feel` stages the moments
+above and saves the sheet at the top of this section. The tests are in
+`tests/test_paddle_duel_feel.py`.

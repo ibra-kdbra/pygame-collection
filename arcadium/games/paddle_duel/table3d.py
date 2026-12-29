@@ -181,13 +181,18 @@ class Table:
         s = -1 if side == 0 else 1
         return np.array((s * (surfaces3d.SLOT - x), y, z))
 
-    def draw_paddle(self, r, side: int, z: float, long: float = PADDLE[1], flash: float = 0.0, press: float = 0.0) -> None:
+    def draw_paddle(self, r, side: int, z: float, long: float = PADDLE[1], flash: float = 0.0, press: float = 0.0, back: float = 0.0, turn: float = 0.0) -> None:
         """A paddle whose middle is at ``z`` and that is ``long`` metres from tip to tip. ``flash``: the ball has just met it.
-        ``press``: how far its leather is pushed in."""
+        ``press``: how far its leather is pushed in. ``back``: how far that has knocked it out along its rod (metres), and ``turn``
+        how far round (radians)."""
         s = -1 if side == 0 else 1
-        base = m3.translate(s * surfaces3d.SLOT, 0.0, z)
+        base = m3.translate(s * (surfaces3d.SLOT + back), 0.0, z)
         if side:
             base = base @ m3.rotate_y(math.pi)
+        r.draw(self.rod, self.brass, base)
+        r.draw(self.grip, self.wood, base)
+        if turn:
+            base = base @ m3.rotate_y(turn)
         half = long / 2
         round_ = 0.011                                                                # the tip's own length
         reach = max(half - round_, 0.004)
@@ -200,8 +205,6 @@ class Table:
             r.draw(self.tip, self.brass, base @ m3.translate(0, 0, e * reach))
         r.draw(self.collar, self.brass, base)
         r.draw(self.badge, self.enamel[side], base)
-        r.draw(self.rod, self.brass, base)
-        r.draw(self.grip, self.wood, base)
 
     # ---------------------------------------------------------------- the ball
     def _ball(self) -> None:
@@ -255,16 +258,20 @@ class Table:
                                     emissive_tex=self.tex(None if self.ctx is None else numeral(n, GLOW[side]), bleed=False), casts_shadow=False))
             self.digits.append(row)
 
-    def draw_score(self, r, scores, pop=(0.0, 0.0)) -> None:
-        """Both numbers in the tower, and the lamps along the far rail."""
+    def draw_score(self, r, scores, pop=(0.0, 0.0), glow=None) -> None:
+        """Both numbers in the tower, and the lamps along the far rail: the last one flares up when it has just come on. ``glow``:
+        how bright a side's lamp is (side, which one), for the end of a match."""
         for side in (0, 1):
             n = max(0, min(SCORE, int(scores[side])))
             k = 1.0 + 1.6 * pop[side]
             r.draw(self.pane, self.digits[side][n], self.tower_m @ m3.translate((-1 if side == 0 else 1) * 0.094, 0.090, 0.0256), (k, k, k, 1.0))
             on = [m3.translate(*p) for p in self.lamp_at[side][:n]]
+            bright = [1.0 if glow is None else glow(side, i) for i in range(n)]
+            if on:
+                bright[-1] += 2.5 * pop[side]
             off = [m3.translate(*p) for p in self.lamp_at[side][n:]]
             if on:
-                r.draw_instanced(self.dome, self.lit[side], np.stack(on))
+                r.draw_instanced(self.dome, self.lit[side], np.stack(on), np.float32([(k, k, k, 1.0) for k in bright]))
             if off:
                 r.draw_instanced(self.dome, self.unlit[side], np.stack(off))
 

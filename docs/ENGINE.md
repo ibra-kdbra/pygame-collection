@@ -652,6 +652,14 @@ Progress is recorded below as each phase lands.
   - `games/paddle_duel/view3d.py` makes a room on two threads while the window goes on, and keeps the last two. `compose` puts the whole picture together, for the game and for the target scene.
 
   Tests: `tests/test_paddle_duel_3d.py`, `tests/test_engine_3d.py`.
+- **Paddle Duel, phase 3 (Feel)** ([remakes/paddle-duel.md](remakes/paddle-duel.md#phase-3-feel)):
+  - **Sound, in both windows** (`sound.py`): an air for each of the four rooms, a glass ball that rings one step higher with every hit of a rally, and a way to be pleased for each opponent. `PaddleDuel.hear` plays a sound now or in a moment, and `PaddleDuel.feel` shakes the gamepad and never lets a small moment cut a big one short. Many sounds have a recording, mixed from finished ones by `tools/audio/more_effects.py`.
+  - **Weight in the engine window** (`motion3d.py`): `Recoil` is a paddle on its rod, `Manner` whoever sits across, `Nap` the cat, and `Gaze` the camera. None of it touches the rules.
+  - **The rooms are alive** (`life3d.py`): whatever is heard now and then can be seen on the side it is heard from. The game tells the scene with a `heard` event.
+  - **For games you aim in with the pointer:** the camera keeps still while there is something to aim at, and leans only in between. `art3d.camera` limits how far, so that the table never leaves the picture in any shape of window.
+  - **For sounds that play notes:** don't vary their pitch as you do with knocks and rustles, or they are out of tune with the music (`sound.TUNED`).
+
+  Tests: `tests/test_paddle_duel_feel.py`. Screenshots of the moments: `python tools/paddle_duel_shots.py --feel`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

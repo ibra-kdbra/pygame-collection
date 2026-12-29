@@ -33,7 +33,7 @@ UNDER = -0.10                                        # no light from over the ta
 
 UP = math.radians(47.0)                              # how steeply the camera looks down
 AWAY = 4.7                                           # how far it is from the middle of the table
-WIDE, TALL = 2.06, 1.02                              # at least this much is seen to either side of the middle, and above and below
+WIDE, TALL = 2.06, 1.158                             # at least this much is seen to either side of the middle, and above and below (so a wide screen shows more at its sides, and as much of the room above)
 RAISE = 0.24                                         # how much of the picture's height the table sits below its middle
 ASIDE = 0.05                                         # and how much of its width to the left, where somebody sits at the other end
 
@@ -59,7 +59,10 @@ def camera(aspect: float = 16 / 9, shake=(0.0, 0.0), close: float = 1.0, aside: 
     least = (HALF[0] + END + 0.04) * near                                          # both ends of the table always show
     half = max(TALL, WIDE / aspect) if aspect >= 1.5 else max(TALL, (least + (WIDE - least) * max(0.0, (aspect - 1.0) / 0.5)) / aspect)
     x, y = shake
-    aside = min(aside, max(0.0, 1.0 - least / (half * aspect)))      # (never so far that the table would leave the picture)
+    aside = min(aside, max(0.0, 1.0 - least / (half * aspect)))      # (never so far that the table would leave the picture,
+    room, drift = half * aspect * (1.0 - aside), near - 0.6          # (how much there is to the left of the middle, and how far its end moves with the camera)
+    x = math.copysign(min(abs(x), 0.9 * max(0.0, room - (HALF[0] + END) * near) / drift), x)         # nor leaning so far,
+    close = min(close, max(1.0, room / (least + drift * abs(x))))                                    # and never so close)
     at = (x, AWAY * math.sin(UP) + y, AWAY * math.cos(UP) + y * 0.4)
     return Camera(position=at, target=(x * 0.4, 0.0, 0.0), fov=math.degrees(2 * math.atan(half / AWAY / close)), near=1.2, far=400.0,
                   shift=(aside, RAISE * min(1.0, 1.1 / half)))

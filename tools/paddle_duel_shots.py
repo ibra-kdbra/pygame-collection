@@ -4,10 +4,12 @@
     python tools/paddle_duel_shots.py --size 2560x1440 --out shots
     python tools/paddle_duel_shots.py --headless           # offscreen (for checking the tool)
     python tools/paddle_duel_shots.py --only point,long    # just these; the sheet uses what is already in OUT
+    python tools/paddle_duel_shots.py --feel               # the Feel phase's moments instead (feel.png)
 
 The game is the real one: before the first move, a rally in each of the four rooms, the count before a serve, a hit, a rally that
 has gone on too long, a point, the ball in the trough and on its way back, match point, the end of a match, two people at one
-touch screen, and the results. In a window it draws two seconds of each and prints the frame rate. Uses a fresh save folder inside
+touch screen, and the results. ``--feel`` stages how ball and opponents move and who comes by in the rooms, seen from closer by
+(they are sharper in a large picture: --size 3840x2160). In a window it draws two seconds of each and prints the frame rate. Uses a fresh save folder inside
 OUT, so your own progress is never touched.
 """
 
@@ -24,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("ready", "garden", "salon", "midnight", "terrace", "serve", "hit", "long", "point", "trough", "throw", "last", "won", "thumb", "results")
+FEEL = ("tip", "swipe", "embers", "launch", "bell", "chips", "baton", "sad", "paper", "rundown", "bird", "sprinkler", "mouse", "log", "airship", "piano", "gull", "steamer")
 STEP = 1 / 60
 EASY, USUAL, HARD, TWO = "Vs CPU Easy", "Vs CPU", "Vs CPU Hard", "2 Players"
 
@@ -33,13 +36,15 @@ def main(argv=None) -> int:
     p.add_argument("--size", default="1920x1080", help="window size, WxH")
     p.add_argument("--out", default="paddle-duel-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     args = p.parse_args(argv)
     size = tuple(int(v) for v in args.size.lower().split("x"))
-    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else NAMES
-    unknown = set(only) - set(NAMES)
+    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "duel.png")
+    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
+    unknown = set(only) - set(names)
     if unknown:
-        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(NAMES)})")
+        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(names)})")
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     os.environ["ARCADIUM_SAVE_DIR"] = str(out / "save")
@@ -62,15 +67,17 @@ def main(argv=None) -> int:
     stage = Stager(app, by_id("paddle_duel"), args.headless)
     for name in only:
         t0 = time.perf_counter()
+        stage.at = None
         getattr(stage, name)()
         img = app.engine.read()
         path = out / f"{name}.png"
-        pygame.image.save(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), str(path))
+        shot = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
+        pygame.image.save(_closer(shot, stage.at), str(path))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
-    done = [out / f"{n}.png" for n in NAMES]
+    done = [out / f"{n}.png" for n in names]
     if all(f.exists() for f in done):
-        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "duel.png")
-        print(f"sheet: {out / 'duel.png'}")
+        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
+        print(f"sheet: {out / sheet}")
     return 0
 
 
@@ -81,6 +88,7 @@ class Stager:
         self.app, self.info, self.headless = app, info, headless
         self.g = None
         self.fps = None
+        self.at = None                                      # what the feel sheet looks closer at (0 to 1 across and down), and at how much of the picture
 
     def rate(self) -> str:
         return "" if self.fps is None else f"{self.fps:.0f} fps, "
@@ -123,12 +131,15 @@ class Stager:
         off = goal - g.paddle_y[side]
         return 0.0 if abs(off) < 9 else math.copysign(min(1.0, abs(off) / 24), off)
 
-    def run(self, seconds: float, hands: bool = True) -> None:
-        """Play on (without rendering the 3D scene, when there is no window)."""
+    def run(self, seconds: float, hands: bool = True, push: float | None = None) -> None:
+        """Play on (without rendering the 3D scene, when there is no window). ``push``: the left paddle is pushed that way, and
+        nobody moves the other."""
         g = self.g
         if self.headless:
             g.view.shoot = lambda *_a: None
-        if hands:
+        if push is not None:
+            g._keyboard_axes = lambda: (push, 0.0)
+        elif hands:
             g._keyboard_axes = lambda: (self.hand(0), self.hand(1) if g.two_players else 0.0)
         for _ in range(max(1, round(seconds / STEP))):
             self.app.step(1, STEP)
@@ -145,11 +156,11 @@ class Stager:
         self.app.toasts.items.clear()
         self.app.step(1, 1 / 480)
 
-    def _until(self, done, most: float = 4.0) -> None:
+    def _until(self, done, most: float = 4.0, push: float | None = None) -> None:
         for _ in range(round(most / STEP)):
             if done():
                 return
-            self.run(STEP)
+            self.run(STEP, push=push)
 
     # ------------------------------------------------------------------ the moments
     def ready(self) -> None:
@@ -256,6 +267,132 @@ class Stager:
         self.app.step(50, 1 / 30)
         self.app.toasts.items.clear()
         self.app.step(2)
+
+
+    # ------------------------------------------------------------------ the feel of it
+    def closer(self, at, much: float = 0.3, hands: bool = True) -> None:
+        """A last frame without the interface, and a closer look at a place in the room (metres)."""
+        view = self.g.view
+        view.show_hud = False
+        self.shown()
+        view.show_hud = True
+        cam = view.camera()
+        p = cam.projection(view.aspect) @ cam.view() @ (*(float(v) for v in at), 1.0)
+        self.at = (0.5 + 0.5 * p[0] / p[3], 0.5 - 0.5 * p[1] / p[3], much)
+
+    def _struck(self, scores, rally: int, ball, paddle: float, vy: float = 0.0, after: float = 0.05) -> None:
+        self.begin(TWO, scores, rally, ball, (paddle, 420))
+        self._until(lambda: self.g.rally > rally, push=vy)
+        self.run(after)
+
+    def tip(self) -> None:
+        """Off the very end of the paddle, which is brass."""
+        from arcadium.games.paddle_duel import art3d
+
+        self._struck((2, 5), 5, (300, 330, 180, 900, 0.0), 384, after=0.035)
+        self.closer((art3d.on_table(200, 340)[0], 0.0, art3d.on_table(200, 340)[1]), 0.24)
+
+    def swipe(self) -> None:
+        """Hit while the paddle was on its way: the ball leaves with a curve, and what flies off flies that way."""
+        from arcadium.games.paddle_duel import art3d
+
+        self._struck((2, 5), 5, (420, 500, 180, 900, 0.0), 290, 1.0, after=0.06)
+        self.closer((art3d.on_table(230, 500)[0], 0.0, art3d.on_table(230, 500)[1]), 0.24)
+
+    def embers(self) -> None:
+        """Thirty hits: too hot to touch."""
+        self.begin(HARD, (6, 5), 31, (980, 330, 172, 1490, -0.6), (400, 330))
+        self.run(0.25)
+        self.closer(self.g.view.sight.ball(self.g)[0], 0.34)
+
+    def launch(self) -> None:
+        from arcadium.games.paddle_duel import game as rules
+
+        self.begin(EASY, (1, 2), paddles=(420, 390))
+        g = self.g
+        g.state, g.serve_len, g.serve_t, g.serve_dir = "serve", rules.SERVE_QUICK, 0.12, 1
+        self._until(lambda: g.state == "play")
+        self.run(0.17)
+        self.closer((0.08, 0.0, 0.0), 0.3)
+
+    def _across(self, mode: str, scores, side: int, seconds: float, much: float = 0.42) -> None:
+        """Whoever sits across, a while after a point."""
+        self.begin(mode, scores, 6, (1040, 430, 14, 900, 0.0) if side == 0 else (250, 430, 166, 900, 0.0), (250, 420))
+        g = self.g
+        if side == 0:
+            g.cpu.update = lambda *_a, **_k: 0.0
+        self._until(lambda: g.state != "play", push=0.0)
+        self.run(seconds, push=0.0)
+        self.closer((2.05, 0.32, 0.0), much)
+
+    def bell(self) -> None:
+        """The bell boy has won a point."""
+        self._across(EASY, (3, 2), 1, 0.62)
+
+    def chips(self) -> None:
+        """So has the croupier."""
+        self._across(USUAL, (3, 2), 1, 0.78)
+
+    def baton(self) -> None:
+        """And so has the maestro."""
+        self._across(HARD, (3, 2), 1, 0.70)
+
+    def sad(self) -> None:
+        """He has not."""
+        self._across(USUAL, (3, 2), 0, 0.75)
+
+    def paper(self) -> None:
+        """You have won: the lamps run, and somebody has thought of paper."""
+        self._across(EASY, (6, 4), 0, 0.85, 1.0)
+
+    def rundown(self) -> None:
+        """And his spring has run down."""
+        self._across(HARD, (6, 4), 0, 1.30)
+
+    def _visit(self, mode: str, what: str, pan: float, seconds: float, much: float, at=None) -> None:
+        """Somebody comes by."""
+        self.begin(mode, (3, 3), 2, (640, 390, 20, 640, 0.0), (390, 390))
+        self.run(0.3)
+        g, life = self.g, self.g.view.sight.life
+        g._far_t = 99.0
+        life.heard(what, pan)
+        g.state = "idle"
+        self.run(seconds, hands=False)
+        self.closer(at or life.where(life.of(what)), much, hands=False)
+
+    def bird(self) -> None:
+        self._visit(EASY, "pd_bird", -0.28, 1.25, 0.40, (-0.75, -0.25, -2.0))
+
+    def sprinkler(self) -> None:
+        self._visit(EASY, "pd_sprinkler", -0.25, 0.80, 0.40, (-0.35, -0.55, -2.4))
+
+    def mouse(self) -> None:
+        """A clockwork one, and somebody who has seen it."""
+        self._visit(USUAL, "pd_mouse", -0.5, 0.68, 0.40, (-0.75, -0.55, -1.7))
+
+    def log(self) -> None:
+        self._visit(USUAL, "pd_log", 0.0, 0.22, 0.40, (0.0, -0.45, -2.1))
+
+    def airship(self) -> None:
+        self._visit(HARD, "pd_airship", 0.5, 3.1, 0.50, (0.4, -0.4, -2.3))
+
+    def piano(self) -> None:
+        """Nobody is playing it."""
+        self._visit(HARD, "pd_piano", -0.45, 0.88, 0.40, (-1.2, -0.3, -1.6))
+
+    def gull(self) -> None:
+        self._visit(TWO, "pd_gull", 0.5, 1.22, 0.40, (1.3, -0.1, -2.1))
+
+    def steamer(self) -> None:
+        self._visit(TWO, "pd_steamer", 0.5, 4.6, 0.40, (0.75, -0.1, -2.1))
+
+
+def _closer(shot, at):
+    if at is None or at[2] >= 1.0:
+        return shot
+    w, h = shot.get_size()
+    cw, ch = round(w * at[2]), round(h * at[2])
+    return shot.subsurface((max(0, min(w - cw, round(at[0] * w - cw / 2))), max(0, min(h - ch, round(at[1] * h - ch / 2))), cw, ch))
 
 
 def _sheet(pygame, shots, path, cols: int = 3) -> None:

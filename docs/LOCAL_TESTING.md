@@ -802,6 +802,19 @@ the monitor's refresh rate. Report any game that does not.
   - **The far rail:** do you misjudge the ball there more often than at the near one?
   - **What is said:** did you see match point, whose point it was, and how long the rally was, without losing the ball from your eyes?
   - **Reduced motion:** the view should stay still, and so should the cat.
+- **D64** `python tools/paddle_duel_shots.py --feel --size 3840x2160`: stages eighteen moments of Paddle Duel's feel and saves a picture of each and a sheet (`feel.png`) in `paddle-duel-shots/`. Attach the sheet. Then play `arcadium --game paddle_duel` with sound, ideally with headphones and a gamepad, a match in each of the four modes:
+  - **The ball:** does it sound like glass on leather and wood? Does the ring that climbs with every hit help you to feel how long a rally is, or does it get on your nerves after ten matches?
+  - **Rolling:** can you hear where the ball is and how fast? Is it ever louder than the hits?
+  - **Hits:** does your paddle have weight? Can you hear and feel the difference between its middle and its brass end, and between a straight ball and a swipe?
+  - **The rooms:** is each quiet enough under the music and still there? Say which one is too loud or too soft.
+  - **Whoever sits across:** are the bellboy, the croupier and the maestro fun to beat, and annoying when they win? Does anything they do take your eyes off the ball?
+  - **The cat:** does it look alive? Does it say too much?
+  - **Visitors:** stay in each room until you have heard everything twice. Did you find each of them by ear? Did any of them get in the way of the match?
+  - **The camera:** it leans after a lost ball and comes back before the serve. Is that comfortable over a whole match? While the ball is in play it must not move at all.
+  - **Rumble:** your hits, a point, a lost point, a serve, the clicks of a long rally, both ends of a match. What is too strong, and what don't you feel? In 2 Players only the first player's gamepad should shake.
+  - **Reduced motion:** nobody should lean, nod or come by, and the sounds should all still be there.
+  - **A window wider than 16:9,** if you have the screen for it: can you see the bird, the gull and the evening boat?
+  - **The classic window:** play one match with `arcadium --classic --game paddle_duel`. The sounds and the rumble should be the same.
 
 ### 4.6 Automated tests (U)
 

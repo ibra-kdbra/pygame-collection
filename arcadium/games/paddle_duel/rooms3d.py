@@ -1,7 +1,8 @@
 """The four rooms of the hotel that have a table: the winter garden, the salon, the midnight room and the terrace.
 
 The camera looks down over the table, so what is seen of a room is its floor, whatever stands behind the table, and the foot of
-the far wall, or what lies outside its windows. Everything is built once and keeps still; what moves in it comes in Feel.
+the far wall, or what lies outside its windows. Everything here is built once and keeps still; what moves in a room, and who comes
+by, is ``life3d``.
 
 Metres, with the table's top at y = 0 and its middle at the origin; the floor is at ``art3d.FLOOR``.
 """
@@ -18,7 +19,7 @@ from ...engine import mesh, procedural, textures
 from ...engine.material import Material
 from ...engine.painting import colour, mix, rgba, rough, step
 from ...engine.renderer3d import PointLight
-from . import art3d, surfaces3d
+from . import art3d, life3d, surfaces3d
 from .art3d import FLOOR
 from .table3d import together
 
@@ -84,10 +85,16 @@ class Room:
         self.kept: list = []
         self.still: list = []                        # (shape, material, matrix)
         self.many: list = []                         # (mesh, material, matrices, tints, what the renderer keeps of them)
+        self.free: dict = {}                         # what moves, by name: (mesh, material). ``life3d`` says where it is
         self.lights: list = []
+        self.flickering: list = []                   # which of these never burn quite the same, and by how much: (its number, share)
+        self.beacons = None
+        self.parked: dict = {}                       # what the renderer keeps of the cars while they stand still,
+        self.untouched: dict = {}                    # and of the piano's keys while nobody plays
         self.brass = Material("fittings", base_color=look.metal, metallic=1.0, roughness=0.26)
         self.seat_of_the_cat: tuple | None = None    # where the hotel's cat has made itself at home: (x, y, z, degrees)
         getattr(self, f"_{place}")()
+        life3d.furnish(self)
         if ctx is not None:
             self._join()
 
@@ -99,6 +106,7 @@ class Room:
             shadows = mesh.merge([shadows[0], *(data.transformed(m) for data, _mat, m in copies)]), shadows[1]
         self.still = [(self.mk(data), material, m3.identity()) for data, material in (*seen, shadows)]
         self.many = [(self.mk(data), replace(material, casts_shadow=False), places, tints, kept) for data, material, places, tints, kept in self.many]
+        self.free = {name: (self.mk(data), material) for name, (data, material) in self.free.items()}
 
     def mk(self, data):
         part = mesh.Mesh(self.ctx, data)
@@ -120,6 +128,10 @@ class Room:
         else:
             self.still.append((data, material, places[0] if places else m3.identity()))
 
+    def loose(self, name: str, data, material: Material) -> None:
+        """A thing that moves: it is never made one with the rest."""
+        self.free[name] = data, material
+
     def floor(self, picture, roughness, tile: float, normal=None, size=(WIDE, 7.5), at_z: float = -0.4, **kw) -> None:
         """The floor, its picture ``tile`` metres wide."""
         w, d = size
@@ -129,7 +141,8 @@ class Room:
         self.put(data, Material("floor", base_color_tex=self.tex(rgba(picture)), metal_rough_tex=self.tex(rough_, srgb=False), roughness=1.0, metallic=1.0,
                                 normal_tex=normal, **kw), m3.translate(0, FLOOR, at_z))
 
-    def draw(self, r, time: float = 0.0) -> None:
+    def draw(self, r) -> None:
+        """What keeps still in it."""
         for part, material, m in self.still:
             r.draw(part, material, m)
         for part, material, places, tints, kept in self.many:
@@ -176,7 +189,7 @@ class Room:
             y = np.arange(64, dtype=F32)[:, None] / 64
             c = mix(np.ones((64, 16, 3), F32) * colour((44, 106, 40)), colour((112, 158, 62)), np.broadcast_to(1 - y, (64, 16)))
             c = c * (1.0 - 0.25 * np.exp(-((np.arange(16) - 7.5) / 1.6) ** 2))[None, :, None]
-            self.leaf = Material("palm", base_color_tex=self.tex(rgba(c), repeat=False), roughness=0.62, double_sided=True, translucency=0.6)
+            self.leaf = Material("palm", base_color_tex=self.tex(rgba(c), repeat=False), roughness=0.62, double_sided=True, translucency=0.6, sway=0.035)
         for rise, share in ((1.16, 0.45), (0.80, 0.55)):
             n = max(3, round(count * share))
             places = [at(x, 0.29 * size, z, i * 360 / n + rng.uniform(-14, 14) + rise * 50, size * rng.uniform(0.85, 1.12)) for i in range(n)]
@@ -239,11 +252,13 @@ class Room:
         self.put(mesh.merge(trim + fender), self.brass)
         bark = Material("logs", base_color=(46, 26, 18), roughness=0.9, emissive=(255, 74, 14), emissive_strength=0.25)
         logs = [mesh.tube([(-0.24, 0.036, 0.036), (0.24, 0.042, 0.042)], 9).transformed(m3.translate(x + dx, FLOOR + y, z + dz) @ m3.rotate_y(a) @ m3.rotate_z(math.pi / 2 + b))
-                for dx, y, dz, a, b in ((-0.02, 0.085, 0.10, 0.1, 0.02), (0.03, 0.085, 0.19, -0.14, 0.0), (0.0, 0.150, 0.145, 0.42, 0.06))]
+                for dx, y, dz, a, b in ((-0.02, 0.085, 0.10, 0.1, 0.02), (0.03, 0.085, 0.19, -0.14, 0.0))]
         self.put(mesh.merge(logs), bark)
-        self.flames = Material("flames", base_color=(0, 0, 0), alpha_mode="add", emissive=(255, 255, 255), emissive_strength=3.0, emissive_tex=self.tex(flame_picture(), repeat=False), double_sided=True, casts_shadow=False)
+        self.loose("log", mesh.tube([(-0.24, 0.036, 0.036), (0.24, 0.042, 0.042)], 9), replace(bark, casts_shadow=False))         # (the one on top never lies quite safely)
+        flames = Material("flames", base_color=(0, 0, 0), alpha_mode="add", emissive=(255, 255, 255), emissive_strength=3.0, emissive_tex=self.tex(flame_picture(), repeat=False), double_sided=True, casts_shadow=False)
         card = mesh.MeshData([(-0.5, 0, 0), (0.5, 0, 0), (0.5, 1, 0), (-0.5, 1, 0)], [(0, 0, 1)] * 4, [(0, 1), (1, 1), (1, 0), (0, 0)], [0, 1, 2, 0, 2, 3])
-        self.put(card, self.flames, *[m3.translate(x + dx, FLOOR + 0.06, z + dz) @ m3.rotate_y(a) @ m3.scale(w, h, 1) for dx, dz, a, w, h in ((-0.10, 0.12, 0.2, 0.34, 0.36), (0.11, 0.16, -0.25, 0.32, 0.42), (0.01, 0.20, 0.05, 0.42, 0.30))])
+        self.loose("flames", card, flames)
+        self.flickering.append((len(self.lights), 0.09))
         self.lights += [PointLight((x, FLOOR + 0.26, z + 0.34), (255, 118, 40), 2.1, 3.2, soft=0.25, haze=0.7, seen=True)]
 
     def _gramophone(self, x: float, z: float, turn: float) -> None:
@@ -254,6 +269,8 @@ class Room:
         self.put(lathe((0.722, 0.15), (0.727, 0.15), (0.7275, 0.0), sides=48), disc, at(x, 0, z, turn))
         label = Material("label", base_color=(176, 36, 32), roughness=0.6)
         self.put(lathe((0.7274, 0.045), (0.7285, 0.045), (0.7286, 0.0), sides=32), label, at(x, 0, z, turn))
+        self.at_the_record = at(x, 0.7288, z, turn)
+        self.loose("mark", mesh.box(0.066, 0.0006, 0.012), Material("mark", base_color=(240, 222, 180), roughness=0.6, casts_shadow=False))      # (by this you see that it turns)
         horn = [(0.0, 0.016), (0.10, 0.020), (0.20, 0.034), (0.28, 0.062), (0.34, 0.110), (0.375, 0.170), (0.385, 0.200)]
         petals = [mesh.ring(r, r, y, 48, 0.0, [1 + 0.07 * (r / 0.2) ** 2 * abs(math.sin(4 * a)) for a in np.linspace(0, math.tau, 48, endpoint=False)]) for y, r in horn]
         inside = [mesh.ring(r * 0.97, r * 0.97, y + 0.002, 48, 0.0, [1 + 0.07 * (r / 0.2) ** 2 * abs(math.sin(4 * a)) for a in np.linspace(0, math.tau, 48, endpoint=False)]) for y, r in reversed(horn)]
@@ -378,7 +395,8 @@ class Room:
         self.put(mesh.merge(strings), Material("strings", base_color=(226, 214, 190), metallic=1.0, roughness=0.3), place)
         ivory = Material("keys", base_color=(240, 236, 224), roughness=0.25)
         self.put(mesh.merge([block(1.16, 0.10, 0.20, 0.01, 0.62, 0.09, 0.008, 1), *(lathe((0, 0.03), (0.02, 0.034), (0.10, 0.026), (0.60, 0.050)).transformed(m3.translate(px, 0, pz)) for px, pz in ((-0.46, -0.05), (0.48, -0.05), (-0.18, -1.05)))]), black, place)
-        self.put(mesh.merge([mesh.box(0.0205, 0.012, 0.13).transformed(m3.translate(-0.49 + i * 0.0222, 0.728, 0.105)) for i in range(45)]), ivory, place)
+        self.loose("key", mesh.box(0.0205, 0.012, 0.13).transformed(m3.translate(0, 0, 0.065)), replace(ivory, casts_shadow=False))
+        self.keys_at = np.stack([place @ m3.translate(-0.49 + i * 0.0222, 0.728, 0.040) for i in range(life3d.KEYS)]).astype(F32)
         self.put(mesh.merge([mesh.box(0.012, 0.016, 0.080).transformed(m3.translate(-0.479 + i * 0.0222, 0.738, 0.080)) for i in range(44) if i % 7 not in (2, 6)]), black, place)
         self.put(mesh.merge([block(0.62, 0.07, 0.32, 0.02, 0.42, 0.52, 0.025, 3), *(lathe((0, 0.014), (0.42, 0.022)).transformed(m3.translate(0.02 + sx * 0.26, 0, 0.52 + sz * 0.12)) for sx in (-1, 1) for sz in (-1, 1))]), black, place)
 
@@ -400,6 +418,8 @@ class Room:
                 places.append(m3.translate(x, -92 + h / 2, z) @ m3.scale(w, h, d))
                 k = rng.uniform(0.6, 1.25)
                 tints.append((k, k, k * rng.uniform(0.9, 1.1), 1.0))
+        top = sorted(((m[1, 3] + m[1, 1] / 2, m[0, 3], m[2, 3]) for m in places if -130 < m[2, 3] < -80 and abs(m[0, 3]) < 75), reverse=True)[:9]
+        self.beacons = np.stack([m3.translate(x, y + 0.9, z) @ m3.scale(0.34) for y, x, z in top]).astype(F32)
         self.many.append((data, tower, np.stack(places), np.float32(tints), {}))
         # the streets between them are rivers of light
         px = 512
@@ -445,6 +465,7 @@ class Room:
         self.put(mesh.merge(frame), self.brass, at(x, y, z))
         glow = Material("lantern", base_color=(255, 230, 190), roughness=0.4, emissive=tone, emissive_strength=2.6, casts_shadow=False)
         self.put(lathe((0.014, 0.036), (0.10, 0.040), (0.17, 0.030), sides=16), glow, at(x, y, z))
+        self.flickering.append((len(self.lights), 0.10))
         self.lights.append(PointLight((x, FLOOR + y + 0.12, z + 0.05), tone, 0.9 * self.look.lamp[1], 2.4, soft=0.12, haze=0.8, seen=True))
 
     def _drinks(self, x: float, y: float, z: float) -> None:
@@ -460,12 +481,11 @@ class Room:
         water = Material("sea", base_color=(40, 70, 118), roughness=0.24, normal_tex=self.tex(textures.normal_map_from_height(h, 5.0), srgb=False), casts_shadow=False)
         data = mesh.plane(420, 300)
         data.uvs = np.asarray(data.positions)[:, (0, 2)] / 11.0
-        self.put(data, water, m3.translate(0, -26, WALL - 152))
+        self.loose("sea", data, water)
         hull = Material("hull", base_color=(238, 230, 214), roughness=0.5, casts_shadow=False)
         sail = Material("sail", base_color=(255, 236, 206), roughness=0.8, double_sided=True, translucency=0.5, casts_shadow=False)
-        places = [m3.translate(x, -26, z) @ m3.rotate_y(a) @ m3.scale(s) for x, z, a, s in ((-9.5, -23.5, 0.5, 0.8), (4.2, -25.0, 0.9, 0.7), (13.5, -22.0, 0.3, 0.8), (-19.0, -31.0, 0.7, 0.9))]
-        self.put(mesh.loft([[(x, y0, zz * w) for x, zz in ((-1.6 * k, 0.0), (-0.9 * k, 0.45), (0.6, 0.5), (1.4, 0.35), (1.4, -0.35), (0.6, -0.5), (-0.9 * k, -0.45))] for y0, k, w in ((0.0, 0.8, 0.7), (0.5, 1.0, 1.0))]), hull, *places)
-        self.put(mesh.MeshData([(0.1, 0.8, 0), (1.5, 0.8, 0.25), (0.1, 5.0, 0.1), (-0.1, 0.8, 0), (-1.5, 0.7, 0.15), (-0.05, 4.2, 0.1)], [(0, 0.196, 0.9806)] * 6, [(0, 1), (1, 1), (0, 0)] * 2, [0, 1, 2, 3, 5, 4]), sail, *places)
+        self.loose("hull", mesh.loft([[(x, y0, zz * w) for x, zz in ((-1.6 * k, 0.0), (-0.9 * k, 0.45), (0.6, 0.5), (1.4, 0.35), (1.4, -0.35), (0.6, -0.5), (-0.9 * k, -0.45))] for y0, k, w in ((0.0, 0.8, 0.7), (0.5, 1.0, 1.0))]), hull)
+        self.loose("sail", mesh.MeshData([(0.1, 0.8, 0), (1.5, 0.8, 0.25), (0.1, 5.0, 0.1), (-0.1, 0.8, 0), (-1.5, 0.7, 0.15), (-0.05, 4.2, 0.1)], [(0, 0.196, 0.9806)] * 6, [(0, 1), (1, 1), (0, 0)] * 2, [0, 1, 2, 3, 5, 4]), sail)
 
 
 # ---------------------------------------------------------------------------- pictures only rooms need
