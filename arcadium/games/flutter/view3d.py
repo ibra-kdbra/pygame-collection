@@ -86,7 +86,7 @@ class FlutterView:
         self.push, self.brush = 0.0, 0.0                            # how far the wind has carried the camera; a close call fading
         self.view_proj = np.eye(4)
         self.show_hud = True
-        self.hud = Hud(self)
+        self.hud = Hud(self, host.gfx.icons)
 
     @property
     def long_score(self) -> bool:

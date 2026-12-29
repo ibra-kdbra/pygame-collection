@@ -4,7 +4,8 @@
     python tools/launcher_pack.py OUT
 
 ``key`` is the light that belongs to the game (a flame, the sun, neon), ``fill`` everything else; ``96`` is the samples and
-``100`` the size in percent of 2560x1440. Everything in the scenes is made here, from nothing.
+``100`` the size in percent of 2560x1440. Everything in the scenes is made here, from nothing;
+Flutter's moth, columns and plants come from the game itself: run ``python tools/flutter_shapes.py OUT`` first.
 """
 
 import math
@@ -13,7 +14,7 @@ import sys
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 which, out, samples, pct, light = sys.argv[sys.argv.index('--') + 1:]
 random.seed(7)
@@ -1091,6 +1092,161 @@ elif which == 'hex_pulse':
         if o.type == 'LIGHT':
             o.visible_glossy = False
     camera((-1.5, -5.0, 4.5), (0.0, -0.45, 0.1), 28, tuple(P), 1.8, (-0.2, 0))
+elif which == 'flutter':
+    # a blue night in the drowned colonnade: the moth between two lamps, its own lantern on the marble, the moon behind the arches
+    shapes = np.load(f'{out}/flutter.npz')
+    dusk((0.05, 0.11, 0.27), (0.004, 0.011, 0.05), 0.5, 0.45)
+
+    def up(p):
+        return np.stack([p[:, 0], -p[:, 2], p[:, 1]], axis=1)
+
+    def shape(name, m, loc=(0, 0, 0), turn=0.0, size=1.0, smooth=True, place=None):
+        """A shape of the game: metres, and there y is up."""
+        key = name + str(m.name)
+        me = bpy.data.meshes.get(key)
+        if me is None:
+            me = bpy.data.meshes.new(key)
+            me.from_pydata(up(shapes[name + '.p']).tolist(), [], shapes[name + '.i'].reshape(-1, 3).tolist())
+            uv = me.uv_layers.new()
+            uv.data.foreach_set('uv', shapes[name + '.u'][shapes[name + '.i']].reshape(-1))
+            me.materials.append(m)
+            if smooth:
+                me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
+        o = bpy.data.objects.new(name, me)
+        sc.collection.objects.link(o)
+        o.location = (loc[0], -loc[2], loc[1])
+        o.rotation_euler = (0, 0, turn)
+        o.scale = (size,) * 3
+        if place is not None:
+            o.matrix_world = place
+        return o
+
+    def picture(m, name, socket, strength=None, space='sRGB'):
+        a = shapes[name].astype(np.float32) / 255
+        im = bpy.data.images.new(name, a.shape[1], a.shape[0], float_buffer=False)
+        im.colorspace_settings.name = space
+        im.pixels.foreach_set(a.reshape(-1))
+        im.pack()
+        t = m.node_tree.nodes.new('ShaderNodeTexImage')
+        t.image = im
+        m.node_tree.links.new(t.outputs[0], m.node_tree.nodes['Principled BSDF'].inputs[socket])
+        if strength is not None:
+            m.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = strength
+
+    def leafy(m, k):
+        """Light comes through it."""
+        nt = m.node_tree
+        b, t, x = nt.nodes['Principled BSDF'], nt.nodes.new('ShaderNodeBsdfTranslucent'), nt.nodes.new('ShaderNodeMixShader')
+        x.inputs[0].default_value = k
+        c = b.inputs['Base Color']
+        if c.is_linked:
+            nt.links.new(c.links[0].from_socket, t.inputs[0])
+        else:
+            t.inputs[0].default_value = c.default_value
+        o = nt.nodes['Material Output']
+        nt.links.new(b.outputs[0], x.inputs[1])
+        nt.links.new(t.outputs[0], x.inputs[2])
+        nt.links.new(x.outputs[0], o.inputs['Surface'])
+        return m
+    marble = mat('marble', rough=0.62, bump=(9, 0.35, 0.03), vary=(2.2, (0.30, 0.285, 0.265), (0.62, 0.60, 0.565)))
+    old = mat('old', rough=0.85, bump=(6, 0.6, 0.05), vary=(1.4, (0.16, 0.16, 0.165), (0.36, 0.355, 0.35)))
+    bronze = mat('bronze', (0.55, 0.27, 0.10), 0.3, 1.0, bump=(30, 0.15, 0.01))
+    lamp = mat('lamp', (0.9, 0.6, 0.35), 0.4, emit=(1, 0.36, 0.085), power=3.4)
+    ivy = leafy(mat('ivy', (0.035, 0.085, 0.025), 0.55), 0.35)
+    tree = mat('tree', (0.014, 0.034, 0.026), 0.85)
+    bark = mat('bark', (0.05, 0.035, 0.025), 0.9)
+    reed = leafy(mat('reed', (0.10, 0.13, 0.045), 0.6), 0.4)
+    pad = mat('pad', (0.03, 0.075, 0.028), 0.35)
+    petal = leafy(mat('petal', (0.85, 0.55, 0.62), 0.45), 0.5)
+    hill = mat('hill', (0.02, 0.035, 0.06), 1.0)
+    water = mat('water', (0.002, 0.006, 0.012), 0.04, 0.0, ior=1.33, bump=(2.2, 0.16, 0.05))
+    water.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = 1.0
+    box((400, 400, 0.02), water, (0, 150, -0.01), bev=0.001)
+
+    def gate(x, top, low, k, z=0.0):
+        for y, flip in ((low, 0), (top, 1)):
+            q = Matrix.Translation((x, -z, y)) @ Matrix.Rotation(math.pi * flip, 4, 'Y') @ Matrix.Rotation(k * 1.3, 4, 'Z')
+            for name, m in (('shaft%d' % (k % 3), marble), ('stone', marble), ('bronze', bronze), ('glass', lamp)):
+                shape(name, m, place=q, smooth=name != 'stone' and name[:5] != 'shaft')
+            own(point((x, -z, y + (-0.32 if flip else 0.32)), (1, 0.46, 0.15), 62, 0.16))
+    gate(0.55, 5.75, 2.42, 0)
+    gate(3.55, 4.35, 1.75, 1)
+    gate(-3.9, 5.5, 1.35, 2, -3.4)
+    gate(-9.6, 4.9, 1.7, 1, -5.0)
+    for i, k in enumerate((0, 1, 0, 2, 3, 0, 1, 0, 1)):
+        shape('bay%d' % k, old, (-21.5 + 4.4 * i, 0, -11.5), smooth=False)
+        if k < 2:
+            shape('ivy%d' % (1 + i % 2), ivy, (-19.6 + 4.4 * i, 5.55, -11.43), size=1.2, smooth=False)
+    for i, (x, z, s) in enumerate(((-13, -22, 1.2), (-9.5, -25, 1.0), (-1.4, -21, 1.15), (0.2, -24, 0.85), (8.5, -22, 1.2), (12, -26, 1.1))):
+        shape('leaf%d' % (i % 2), tree, (x, -0.3, z), i * 1.7, s, False)
+        shape('trunk%d' % (i % 2), bark, (x, -0.3, z), i * 1.7, s)
+    for i, k in enumerate((-1, 0, 1)):
+        shape('hills', hill, (k * 250, -1.5 * abs(k), -120 - 6 * i))
+    for i in range(130):
+        x, z = random.choice(((-6.6, -4.2), (-0.9, -6.0), (2.3, -3.0), (5.2, -4.0), (-9.5, -4.5), (7.6, -2.6)))
+        shape('reed%d' % (i % 2), reed, (x + random.gauss(0, 0.6), -0.05, z + random.gauss(0, 0.45)), random.random() * 6, random.uniform(0.7, 1.25), False)
+    for i in range(120):
+        x, z = random.uniform(-10, 9), random.uniform(-8, 2.6)
+        lathe('pad', [(0.0, 0.012), (0.93, 0.012), (1.0, 0.03)], pad, 28, (x, -z, random.uniform(0.0, 0.006))).scale = (random.uniform(0.16, 0.36),) * 2 + (0.3,)
+        if i % 6 == 0:
+            shape('lotus', petal, (x + 0.1, 0.03, z), i, random.uniform(0.35, 0.5))
+    for i in range(14):
+        shape('rock', old, (random.uniform(-10, 9), -0.05, random.uniform(-9, -3)), i, random.uniform(0.35, 0.8), False)
+    # the moth
+    silk = {k: mat(f'silk{k}', rough=0.55) for k in ('front', 'back')}
+    for k, m in silk.items():
+        picture(m, f'{k}.colour', 'Base Color')
+        picture(m, f'{k}.light', 'Emission Color', 1.5)
+        leafy(m, 0.45)
+    belly = mat('belly', rough=0.35, coat=0.4)
+    picture(belly, 'belly.colour', 'Base Color')
+    picture(belly, 'belly.light', 'Emission Color', 9.0)
+    fur = leafy(mat('fur', (0.90, 0.70, 0.46), 0.8, emit=(1, 0.42, 0.14), power=0.10), 0.45)
+    P = Vector((-0.55, 0.0, 3.36))
+    P.y = -1.15
+    body = Matrix.Translation(P) @ Matrix.Rotation(-0.62, 4, 'Z') @ Matrix.Rotation(-0.30, 4, 'Y') @ Matrix.Rotation(0.20, 4, 'X') @ Matrix.Scale(1.8, 4)
+    for k in range(3):                                       # a thicker coat than the game needs
+        shape('fur', fur, place=body @ Matrix.Translation((0.02, 0, 0.005)) @ Matrix.Rotation(k * 0.9, 4, 'X') @ Matrix.Scale(1 - 0.04 * k, 4) @ Matrix.Translation((-0.02, 0, -0.005)), smooth=False)
+    shape('core', mat('core', (0.6, 0.36, 0.2), 0.9), place=body)
+    shape('belly', belly, place=body)
+    shape('eyes', mat('eyes', (0.01, 0.003, 0.003), 0.05, coat=1), place=body)
+    shape('dark', mat('dark', (0.10, 0.03, 0.018), 0.6), place=body)
+    for front in (True, False):
+        for s in (-1, 1):
+            a = math.radians(62) * (1.0 if front else 0.80) - (0.0 if front else 0.06)
+            turn = Matrix.Translation((0.03 if front else -0.03, -s * 0.035, 0.045)) @ Matrix.Rotation(-s * a, 4, 'X') @ Matrix.Rotation(s * (0.10 if front else -0.05), 4, 'Z') @ Matrix.Scale(1.25, 4)
+            shape(f"{'front' if front else 'back'}{'L' if s < 0 else 'R'}", silk['front' if front else 'back'], place=body @ turn)
+    tail = body @ Vector((-0.2, 0, -0.16))
+    own(point(tuple(tail), (1, 0.50, 0.18), 48, 0.1))
+    spark = mat('spark', (1, 0.8, 0.5), 0.4, emit=(1, 0.55, 0.18), power=26)
+    for i in range(9):                                       # the sparks it is on its way to, and scales in its light
+        q = lathe('s', [(0.024 * math.sin(j * math.pi / 10), -0.024 * math.cos(j * math.pi / 10)) for j in range(11)], spark, 20, (1.35 + 0.42 * i, 0.4, 3.75 + 0.35 * math.sin(i * 0.7)))
+    for i in range(46):
+        lathe('s', [(0.0, -0.004), (0.004, 0.0), (0.0, 0.004)], spark, 6, tuple(P + Vector((-0.3 - abs(random.gauss(0, 0.55)), random.gauss(0, 0.3), -0.25 - abs(random.gauss(0, 0.35)))))).scale = (random.uniform(0.4, 1.5),) * 3
+    M = Vector((7.5, 150, 38))
+    moon = mat('always moon', (0, 0, 0), 1, emit=(1, 1, 1))
+    picture(moon, 'moon.light', 'Emission Color', 1.7)
+    me = bpy.data.meshes.new('moon')
+    rim = [(math.cos(i * math.tau / 96), math.sin(i * math.tau / 96)) for i in range(96)]
+    me.from_pydata([(x, 0, z) for x, z in rim], [], [tuple(range(96))])
+    me.uv_layers.new().data.foreach_set('uv', [k for x, z in rim for k in (0.5 + 0.485 * x, 0.5 - 0.485 * z)])
+    o = add(me, 'moon', moon, tuple(M))
+    o.scale = (9.5,) * 3
+    a = area(tuple(M * 0.42), (0, 0, 2.5), 5.0, (0.45, 0.62, 1), 34000)          # its light, from behind: on the rims and on the water
+    a.visible_camera = False
+    area((-8, -9, 9), (0, 0, 3), 5.0, (0.36, 0.50, 1), 330)
+    mist = bpy.data.materials.new('mist')
+    mist.use_nodes = True
+    nt = mist.node_tree
+    v = nt.nodes.new('ShaderNodeVolumePrincipled')
+    v.inputs['Density'].default_value = 0.0032
+    v.inputs['Color'].default_value = (0.72, 0.82, 1, 1)
+    v.inputs['Anisotropy'].default_value = 0.45
+    nt.links.new(v.outputs[0], nt.nodes['Material Output'].inputs['Volume'])
+    nt.nodes.remove(nt.nodes['Principled BSDF'])
+    box((120, 60, 9), mist, (0, 24, 4.6), bev=0.001)
+    cy.volume_bounces = 1
+    camera((-1.9, -7.9, 2.35), (-1.55, 0, 3.02), 34, tuple(P), 1.8, (0.0, 0))
 
 KEYS = {'lantern_maze': lambda o: o.data.energy == 330, 'marble_tilt': lambda o: o.data.energy == 5200, 'hex_pulse': lambda o: o.data.type == 'POINT'}.get(which, lambda o: 'own' in o)
 sc.view_settings.view_transform = 'Raw'

@@ -55,6 +55,7 @@ TUNING = {
 LAID = 570.0                            # a gate is as wide and as fast to reach as when the one this far before it was passed
 BEHIND = -900.0                         # how far a gate has gone before the engine window forgets it: a wide screen shows it for long
 BEYOND = 2250.0                          # and how far ahead it lays them; the classic window lays them just past the field's edge
+BACK = (0.35, 1.2)                      # seconds after a pause: time stands still until the first, and runs as ever from the second on
 # how a moment feels in the hands: low and high motor (0..1), milliseconds, and which of two at once is felt
 RUMBLE = {"spark": (0.0, 0.10, 25, 0), "gust": (0.10, 0.16, 90, 1), "close": (0.0, 0.45, 80, 2), "hit": (0.85, 0.5, 260, 4), "splash": (0.45, 0.15, 220, 3)}
 PHASE_NAMES = [(0.44, "Dusk"), (0.7, "Night"), (0.94, "Dawn")]
@@ -138,6 +139,13 @@ class Flutter(GameScene):
         self.last_phase_name = None
         self.fall_spin = 0.0
         self.trail_t = 0.0
+        self.back = BACK[1]           # seconds since the last pause
+        self.path: list[tuple] = []   # the way this run went, for its end: (gates behind, height, time of day), and
+        self.stones: list[tuple] = [] # each gate as it was passed: (its middle, its height, a close call?)
+        self.hit: Gate | None = None  # the gate that ended it
+        self.cause = ""               # what ended it: ``water``, or the ``top`` or ``bottom`` of a gate
+        far = {} if self.daily is not None else self.data.get("far", {})
+        self.far = far.get(self.mode or "Normal", 0) if isinstance(far, dict) else 0      # the furthest gate ever passed
         self.landed = False           # the fall is over: it lies on the ground, or on the water
         self.ahead, self.edge = FW + 260.0, -CAP_W * 1.0
         self.ear = random.Random(3)   # small differences between one wing beat and the next: never part of the game's own chance
@@ -170,6 +178,18 @@ class Flutter(GameScene):
         self.outer = self._make_outer()
         self._refresh_sky()
         self._refresh_tints()
+
+    @property
+    def toast_low(self) -> float:
+        """How far up trophy notices are: beside the buttons there is no room for them in a narrow window."""
+        if self.view is None or not self.dead or not self.view.hud.narrow:
+            return 40.0
+        return self.view.hud.panel()[3] + 124.0
+
+    def resume(self) -> None:
+        super().resume()
+        if self.started:
+            self.back = 0.0
 
     def exit(self) -> None:
         super().exit()
@@ -252,8 +272,17 @@ class Flutter(GameScene):
         self.particles.emit(x, y, 5, (255, 214, 140), speed=(30, 120), angle=(95, 175), life=(0.3, 0.6),
                             size=(1.8, 3.4), drag=2.5)
 
-    def _die(self, ground=False):
-        self.dead = True
+    def _far(self) -> None:
+        """Remembers the furthest gate, for the mark that hangs there from now on."""
+        if self.daily is None and self.gate_count > self.far:
+            far = self.data.get("far")
+            self.data["far"] = {**(far if isinstance(far, dict) else {}), self.mode or "Normal": self.gate_count}
+            self.save()
+
+    def _die(self, cause: str = "water"):
+        ground = cause == "water"
+        self.dead, self.cause = True, cause
+        self._far()
         self._fx("hit", ground=ground)
         self.hitstop(0.08)
         self.shake.add(0.5)
@@ -268,12 +297,34 @@ class Flutter(GameScene):
             self.vy = -240.0
         self.fall_spin = random.choice((-1, 1)) * 420
         self.game_over(stats=[("Gates", self.gate_count), ("Sparks", self.spark_count),
-                              ("Near misses", self.graze_count), ("Bonus points", self.bonus)],
-                       delay=0.9 if self.view is None else 2.1)       # time to see it fall into the water
+                              ("Close calls", self.graze_count), ("Bonus points", self.bonus)],
+                       title=self.view.hud.title if self.view is not None else None,
+                       subtitle=self.view.hud.tip if self.view is not None else "",
+                       delay=0.9 if self.view is None else 9.0)       # time to see it fall, and the way it went
 
     # ------------------------------------------------------------------ frame
+    def _after(self, on) -> bool:
+        """The end in the engine window: what flew the moth flies again, and Enter or its button opens the results."""
+        if self.view is None or self._results is None or self.view.hud.end_age < 0.5:
+            return False
+        inp = self.input
+        enter = inp.key_pressed(pygame.K_RETURN) or inp.key_pressed(pygame.K_KP_ENTER)
+        if enter or on == "results" or inp.pressed("pause"):
+            self._results_delay = 0.0
+        elif on == "again" or inp.pressed("restart") or inp.tap() or inp.touches_started:
+            self.restart()
+            return True
+        return False
+
     def update(self, dt):
         super().update(dt)
+        # what of the interface was just clicked or tapped, if anything: such a press does not beat the wings
+        on = self.view.hud.at(self.input.mouse_pos) if self.view is not None and self.input.clicked(1) else None
+        if on == "pause":
+            self.app.auto_pause()
+            return
+        if self.dead and self._after(on):
+            return
         if self.started or self.view is None:               # the day waits for you, however long you look at the start
             self.phase += dt / DAY_LENGTH
         self.wing += dt * (16 if (self.flap_pop > 0.4 or not self.started) else 9)
@@ -283,6 +334,9 @@ class Flutter(GameScene):
         sound.place(self, max((1.0 - abs(g.x - MOTH_X) / 170.0 for g in self.gates), default=0.0) if self.started else 0.0)
         if self.frozen:
             return
+        if self.started and self.back < BACK[1]:            # back from a pause: a moment to find the moth and the next gate
+            self.back += dt
+            dt *= clamp((self.back - BACK[0]) / (BACK[1] - BACK[0])) ** 2
         goal = 0.0 if self.dead else (self.target_speed if self.started else 40.0)
         self.speed = damp(self.speed, goal, 2.5 if not self.dead else 4.0, dt)
         if self.view is None:
@@ -336,6 +390,9 @@ class Flutter(GameScene):
         self.next_x -= dx
         self._spawn_gates()
         self._collide()
+        if not self.dead:
+            to = next((g.x - MOTH_X for g in self.gates if not g.passed), 0.0)
+            self.path.append((self.gate_count + clamp(1.0 - to / 300.0), self.my, self.phase))
         self._ambient(dt)
         self.score = self.gate_count * GATE_POINTS + self.bonus
 
@@ -385,13 +442,14 @@ class Flutter(GameScene):
         mx, my = MOTH_X, self.my
         if my + r >= GROUND_Y:
             self.my = GROUND_Y - r
-            self._die(ground=True)
+            self._die()
             return
         for g in self.gates:
             if abs(g.x - mx) < CAP_W / 2 + r + 24:
                 gap = min(_circle_rect_gap(mx, my, r, rc) for rc in g.rects())
                 if gap <= 0:
-                    self._die()
+                    self.hit = g
+                    self._die("top" if my < g.gy else "bottom")
                     return
                 g.margin = min(g.margin, gap)
             if not g.passed and g.x < mx:
@@ -413,6 +471,7 @@ class Flutter(GameScene):
         self.floaters.add(x + 40, y - 50, f"+{GATE_POINTS}", theme.WHITE, 20, 0.8, 50)
         close = 0 < g.margin < 11
         sound.gate(self, bool(g.amp), close)
+        self.stones.append((g.gy, g.gh, close))
         self._fx("gate", gate=g, close=close)
         self.unlock("first_gate")
         if self.gate_count >= 25:

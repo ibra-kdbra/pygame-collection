@@ -125,12 +125,11 @@ def test_a_run_from_the_first_press_to_the_water_and_again(played):
     assert g.dead and g.landed and g.view.rings and len(g.view.drops.alive)
     a.step(50)
     assert g.view.glow < 0.1                                        # its light goes out
-    a.step(130)
-    assert a.stack[-1] is not g                                     # the results
     a.step(60)
-    _key(pygame.K_r)
+    assert a.stack[-1] is g                                         # time to look at the way it went
+    _key(pygame.K_SPACE)
     a.step(60)
-    assert a.current_game is not g and not a.current_game.dead
+    assert a.current_game is not g and not a.current_game.dead and not a.current_game.started
 
 
 @pytest.mark.parametrize("press", ["mouse", "gamepad", "finger", "up"])
@@ -287,3 +286,127 @@ def test_a_wing_beat_is_never_swallowed_by_other_sounds():
     busy = [mix.Voice(n, mix.role_of(n), 0.0, 9.0, None, None) for n in ("mo_gate", "mo_lift", "mo_hit")]
     assert mix.admit(busy, "mo_flap", mix.role_of("mo_flap"), 0.5) == (True, [])
     assert mix.admit(busy, "mo_flap", mix.role_of("mo_flap"), 0.0)[0]
+
+
+# ---------------------------------------------------------------------------- Interface
+def _down(a, g) -> None:
+    """Into the water, and on until the panel stands."""
+    g.started, g.my, g.vy = True, rules.GROUND_Y - 30, 400.0
+    for _ in range(200):
+        a.step(1)
+        if g.view.hud.end_age > 0.7:
+            return
+    raise AssertionError("the end never came")
+
+
+def _click(a, spot, touch=False) -> None:
+    """A press in the middle of (x, y, width, height), in the picture's own measure."""
+    pos = tuple(int((spot[i] + spot[i + 2] / 2) * a.engine.gfx.size[i] / a.current_game.view.ui_size[i]) for i in (0, 1))
+    for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+        pygame.event.post(pygame.event.Event(kind, pos=pos, button=1, touch=touch))
+    a.step(1)
+
+
+@pytest.mark.parametrize("press", ["enter", "escape", "start", "button"])
+def test_the_results_open_when_asked_for(played, press):
+    a, g = played
+    if press == "button":
+        a.input.last_device = "mouse"
+    _down(a, g)
+    if press == "button":
+        _click(a, g.view.hud.buttons()["results"])
+    elif press == "start":
+        pygame.event.post(pygame.event.Event(pygame.CONTROLLERBUTTONDOWN, instance_id=0, button=pygame.CONTROLLER_BUTTON_START))
+    else:
+        _key(pygame.K_RETURN if press == "enter" else pygame.K_ESCAPE)
+    a.step(4)
+    assert a.current_game is g and a.stack[-1] is not g
+
+
+def test_a_late_wing_beat_does_not_skip_the_end(played):
+    a, g = played
+    g.started, g.my, g.vy = True, rules.GROUND_Y - 30, 400.0
+    while not g.dead:
+        a.step(1)
+    _key(pygame.K_SPACE)
+    a.step(3)
+    assert a.current_game is g
+
+
+def test_the_touch_pause_button_pauses_and_beats_no_wing(played):
+    a, g = played
+    g.started, a.input.last_device = True, "touch"
+    a.step(2)
+    speed, (x, y, r) = g.vy, g.view.hud.pause_at()
+    _click(a, (x - r, y - r, 2 * r, 2 * r), touch=True)
+    assert a.stack[-1] is not g and g.vy >= speed
+
+
+def test_time_comes_back_gently_after_a_pause(played):
+    a, g = played
+    g.started = True
+    a.step(2)
+    g.resume()
+    x, y = g.gates[0].x, g.my
+    a.step(15)
+    assert g.gates[0].x == x and g.my == y                          # a moment to look
+    g._flap()
+    a.step(60)
+    assert g.gates[0].x < x and g.back >= rules.BACK[1]
+
+
+def test_the_furthest_gate_is_kept_for_each_mode_and_not_from_the_daily(app):
+    import datetime
+
+    from arcadium.core.progress import DailyChallenge
+
+    def flown(gates, mode="Normal", daily=None):
+        app.starting_daily = daily
+        g = rules.Flutter(app, by_id("flutter"), mode)
+        app.starting_daily = None
+        before, g.gate_count = g.far, gates
+        g._die()
+        return before
+
+    assert flown(12) == 0
+    assert flown(5) == 12 and flown(5) == 12                        # a shorter flight leaves it where it is
+    assert flown(3, "Hard") == 0
+    assert flown(90, daily=DailyChallenge(datetime.date(2026, 12, 29), "flutter", "Normal", 7)) == 0
+    assert flown(1) == 12
+
+
+def test_the_end_says_what_brought_it_down():
+    from types import SimpleNamespace
+
+    from arcadium.games.flutter.hud3d import ending
+
+    def tell(best=None, **kw):
+        return ending(SimpleNamespace(**{"score": 50, "wind_level": 0.0, "wind_dir": 1, "cause": "bottom", "hit": SimpleNamespace(amp=0), **kw}), best)
+
+    assert tell()[0] == "Into the stone" and "Too low" in tell()[1]
+    assert "Too high" in tell(cause="top")[1]
+    assert tell(cause="water", hit=None)[0] == "Into the water"
+    assert "arrows" in tell(hit=SimpleNamespace(amp=30))[1]
+    assert "downdraft" in tell(wind_level=1.0)[1] and "updraft" in tell(cause="top", wind_level=1.0, wind_dir=-1)[1]
+    assert tell(best=40)[0] == "New best" and tell(best=110, score=95)[0] == "So close"
+
+
+@pytest.mark.parametrize("size", [(960, 540), (540, 960), (1680, 480)])
+def test_the_end_fits_its_panel_and_the_window(size):
+    from arcadium.engine.text import font_data
+    from arcadium.games.flutter.hud3d import GAP
+
+    a, g = _engine(size)
+    try:
+        g.gate_count, g.spark_count, g.best_chain, g.graze_count = 118, 240, 104, 88
+        hud = g.view.hud
+        W, H = g.view.ui_size
+        x, y, w, h = hud.panel()
+        assert x >= 0 and y >= 0 and x + w <= W
+        assert all(bx >= 0 and bx + bw <= W and by + bh <= H for bx, by, bw, bh in hud.buttons().values())
+        f = {k: font_data(k) for k in ("regular", "bold")}
+        ruler = type("Ruler", (), {"measure": lambda _, t, s, weight="regular": f[weight].measure(t, s)})()
+        row = hud.facts(ruler)
+        assert sum(k[3] for k in row) + GAP * (len(row) - 1) <= w - 80
+    finally:
+        close_engine(a)

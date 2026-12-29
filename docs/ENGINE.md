@@ -98,7 +98,7 @@ Progress is recorded below as each phase lands.
   - `engine/blur.py`: fast wide blurs (dual-filter Kawase) for backdrops and glass.
 - **E5, first part: the launcher** (`arcadium/shell/`; it replaced a first version made of card rows, and a toy room):
   - The chosen game's picture fills the screen, and choosing a game switches on the light that belongs to it: a flame catches, the sun comes out, neon stutters on. On top are the name, Play, one row of games and one menu (`home.py`, `menus.py`).
-  - Each picture is rendered in Blender twice, once lit only by its own light and once by everything else (`tools/launcher_art.py`), and a shader adds the two back together (`lights.py`). The games that are 3D and Hex Pulse have such a picture so far; the others show the picture they had.
+  - Each picture is rendered in Blender twice, once lit only by its own light and once by everything else (`tools/launcher_art.py`), and a shader adds the two back together (`lights.py`). The games that are 3D, Hex Pulse and Flutter have such a picture so far; the others show the picture they had.
   - Pictures are read on other threads, the neighbours' before they are asked for, and only a few stay on the graphics card.
   - Everything can be reached with the arrows or a gamepad alone. Letters find a game by its name. A click chooses, a second click plays.
   - Play: the light flares, the picture comes closer and goes dark, and the game opens. Asked again it opens at once; reduced motion skips it, and lights then only fade.
@@ -587,7 +587,7 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_ember_depths_playtest.py`, `tests/test_engine_3d.py`. After changing a number in `data.py` or `world.py`, run the tool again.
 
   **Ember Depths is the eleventh game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
-- **Flutter, phase 3 (Feel), ready for review** ([remakes/flutter.md](remakes/flutter.md)): the next flat game made again in 3D. The classic window keeps its old look, and both share the game logic.
+- **Flutter, phase 4 (Interface), ready for review** ([remakes/flutter.md](remakes/flutter.md)): the next flat game made again in 3D. The classic window keeps its old look, and both share the game logic.
   - `games/flutter/`: `art3d.py` (the colonnade, the moth and the hours of the day), `view3d.py` (light, wind, falls), `hud3d.py` (the interface).
   - For a sky made on the processor: work it out on a background thread down to half floats, and send it in strips, one in a frame. `Environment.from_hdr` does all of that at once and stops the game for 0.2 to 0.3 s.
   - For games that show more of the way than they used to: what is laid early must be as hard as if it had been laid late. Work it out from where a thing will be met, not from now.

@@ -1,7 +1,7 @@
 # Flutter remake
 
-**Phase 3, Feel, is ready for review.** The game runs in the drowned colonnade and sounds like it.
-[Phase 2](#phase-2-rebuild) and [phase 3](#phase-3-feel) say what was built. The interface comes next. See
+**Phase 4, Interface, is ready for review.** [Phase 2](#phase-2-rebuild), [phase 3](#phase-3-feel) and
+[phase 4](#phase-4-interface) say what was built. The playtest comes next. See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: a night with gates that move, rendered by the engine](media/flutter-target.jpg)
@@ -168,7 +168,39 @@ Every hour has its own air over the same water: birds, leaves, wind, crickets. O
 - A wing beat is what the player does, so it is never dropped when other things sound. At first the mixer dropped a third of them.
 - With reduced motion the camera stays still.
 
+## Phase 4: Interface
+
+![Ten moments: the first start, a gamepad, touch, the daily challenge, the furthest gate ahead, a new best by night, a short flight, one close to the best, a new best, the results](media/flutter-interface.jpg)
+
+**Before the first press** the top says the mode, your best and your furthest gate. The foot says how to start on the device in
+your hands. The daily challenge says that its gates are the same for everybody.
+
+**While flying**
+
+- "Your furthest" hangs at the foot of the last gate you ever passed in that mode, so it can be seen coming.
+- Touch gets a pause button. Pressing it does not beat the wings.
+- After a pause time stands still for a third of a second and is up to speed after 1.2.
+
+**After the end** the moth lies on the water, and a panel tells the flight:
+
+- the score, a title, and what brought it down: the water, too high, too low, a gate that moved, or the wind;
+- **the flight itself**: its line through the gates, over the skies it passed. Gold dots are close calls, a gold line is the
+  furthest gate before;
+- gates, sparks, the longest row of them, close calls.
+
+What beats the wings flies again, half a second after the panel is there, so a late wing beat skips nothing. Enter (Start on
+a gamepad) opens the results, which come by themselves after nine seconds. Mouse and touch get two buttons.
+
+**In the launcher** the moth flies through a blue night between the lamps. It is made of the game's own shapes: run
+`python tools/flutter_shapes.py OUT` first, then `tools/launcher_art.py`.
+
+**Speed:** the flight is hundreds of lines. Drawn again every frame, the panel took 16 ms of processor time after 119 gates;
+recorded once and uncovered, it takes 1.6.
+
+**The game's own rules** did not change. The save now remembers the furthest gate of each mode (`far`), not in the daily.
+
+`python tools/flutter_shots.py` takes these pictures, with a simple pilot at the wings.
+
 ## What the next phases must deliver
 
-- **Interface:** the start, the pause and the end in the game's own look, and its picture in the launcher.
 - **Playtest:** how much easier a wide view makes the game, whether nights are as hard as they should be, and people playing it.
