@@ -386,7 +386,7 @@ def test_a_match_from_the_first_key_to_the_results(engine, monkeypatch, mode, wi
         engine.step(1)
         g.view.shoot = lambda *_a: None
     assert engine.top is not g and g.over and g.scores[winner] == 7 and g.winner == winner
-    assert told == ["launch", "goal", "won"]
+    assert told == ["count", "count", "launch", "decided", "goal", "won"]                # (three is over by the time it is asked)
     assert how[0]["won"] == (winner == 0 or g.two_players)
     assert engine.engine.ctx.error == "GL_NO_ERROR"
     engine.back_to_hub()

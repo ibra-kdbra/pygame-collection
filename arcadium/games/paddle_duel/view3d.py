@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import math
 import time
+from dataclasses import replace
 
 import numpy as np
 
+from ...core.tween import approach, clamp
 from ...engine.ahead import Ahead
 from ...engine.blaze import Blaze
-from ...engine.frame import DEFAULT_POST
+from ...engine.frame import DEFAULT_POST, Wave
 from ...engine.renderer3d import Renderer3D
 from . import art3d, cast3d, life3d, rooms3d, table3d
 from . import game as rules
@@ -26,7 +28,10 @@ from .effects3d import Bits, Effects
 from .hud3d import Hud
 from .motion3d import Motion, chase
 
+TENSE_FROM, TENSE_FOR = 5, 14                        # from which hit on a rally takes the light from the room, and how many more it takes
+DIM, SHADE = 0.45, 0.30                              # how much darker its lamps are by then, and how much more the picture's corners are
 KEPT = 2                                             # how many rooms stay made
+WAVE = 0.55                                          # seconds a ring in the picture runs
 SNAP = (560, 640)                                    # how large the photograph is that is taken at the end of a match, in pixels
 
 
@@ -136,24 +141,38 @@ class Sight:
         self.still = False                           # reduced motion: nothing moves but the match
         self.last: tuple | None = None               # where the ball was in the last frame
         self.point = -1                              # who needs only one more to win
+        self.flare = 0.0                             # how much of the last hit still burns in the ball
+        self.tense = 0.0                             # how far everybody has stopped looking at anything but the ball
+        self.decided = False                         # and it is the one that decides the match
+        self.cheer = 0.0                             # somebody has won: the lamps come up
+        self.waves: list = []                        # rings that bend the picture: [where on the table, seconds, how strong]
 
     # ------------------------------------------------------------------ moments, as the game tells them
     def event(self, kind: str, **kw) -> None:
         fx, motion = self.fx, self.motion
-        if kind in ("hit", "wall", "goal", "serve", "launch"):
+        if kind == "hit":
+            kw = {**kw, "tense": self.tense}
+            self.flare = 0.45 + 0.55 * kw["hard"]
+        if kind in ("hit", "wall", "goal", "serve", "launch", "count", "near", "best"):
             getattr(fx, kind)(**kw)
         if kind == "hit":
             motion.hit(kw["side"], kw["hard"], kw.get("off", 0.0))
         elif kind == "goal":
             motion.goal(kw["x"], kw["scorer"])
+            self.waves = [[art3d.on_table(kw["x"], kw["y"]), 0.0, 1.0]]
         elif kind == "serve":
             motion.gaze.back()
         elif kind == "begin":
             motion.man.begin()
+        elif kind == "decided":
+            self.decided = True
+        elif kind == "near":
+            motion.cat.near()
         elif kind == "last":
             self.point = kw["side"]
         elif kind == "won":
             motion.won(kw["winner"])
+            self.decided, self.cheer = False, 1.0
             if not self.still:
                 fx.won(kw["winner"])
         elif kind == "cat":
@@ -172,13 +191,32 @@ class Sight:
         self.still = still
         place = art3d.room_of(g.mode)
         self.motion.man.who = art3d.LOOKS[place].who
-        self.fx.update(dt)
-        self._ball(g, dt)
+        self._light(g, dt)
+        slow = dt * g.pace                           # (whatever flies goes as slowly as the ball does)
+        self.fx.update(slow)
+        self._ball(g, slow)
         at, hot, _light, _power = self.ball(g)
         if g.state == "play":
             self.fx.glow(at, hot, dt)
         self.life.update(place, dt, still)
         self.motion.update(g, at, self.life.visitor, dt, still)
+
+    def _light(self, g, dt: float) -> None:
+        """How much of it is left for the room, and what else goes on with it."""
+        self.flare *= math.exp(-dt * 9.0)
+        long = clamp((g.rally - TENSE_FROM) / TENSE_FOR) if g.state == "play" else 0.0
+        self.tense = approach(self.tense, 1.0 if self.decided else long, dt * (7.0 if self.decided else 0.6 if long > self.tense else 1.3))
+        self.cheer = approach(self.cheer, 0.0, dt / 4.0)
+        for w in self.waves:
+            w[1] += dt * g.pace
+        self.waves = [w for w in self.waves if w[1] < WAVE]
+        if g.state == "idle" and not self.still:
+            self.fx.breathe(dt)
+
+    @property
+    def lamps(self) -> float:
+        """How bright the room's lamps are: they go down in a long rally, and come up for whoever has won."""
+        return (1.0 - DIM * self.tense) * (1.0 + 0.5 * math.sin(math.pi * self.cheer) ** 2)
 
     def _ball(self, g, dt: float) -> None:
         b = g.ball
@@ -205,7 +243,7 @@ class Sight:
         hot = art3d.heat(b.speed, rules.BALL_START, rules.BALL_MAX, rules.BALL_HARD_MAX) if live else 0.0
         x, z = art3d.on_table(b.x, b.y)
         at = (x, art3d.BALL, z) if self.flight.at is None else tuple(self.flight.at)
-        return at, hot, art3d.ball_light(hot), 0.85 + 0.35 * hot if live else 0.80 if self.flight.at is None else 0.60
+        return at, hot, art3d.ball_light(hot), 0.85 + 0.35 * hot + 0.40 * self.flare if live else 0.80 if self.flight.at is None else 0.60
 
 
 def compose(r, place, blaze, bits, g, sight: Sight, cam, clock: float) -> None:
@@ -214,11 +252,13 @@ def compose(r, place, blaze, bits, g, sight: Sight, cam, clock: float) -> None:
     look, motion, life, still = table.look, sight.motion, sight.life, sight.still
     far = math.dist(cam.position, cam.target)
     r.shadow_near, r.shadow_distance = max(0.2, far - 3.2), far + 3.4
-    r.reflection_plane, r.dust = 0.0, look.haze
+    r.reflection_plane, r.floor_plane = 0.0, art3d.FLOOR
+    r.dust, r.beams = look.haze, look.beams
+    r.pulses = [] if still else sight.fx.pulses()
     r.wind = (0.0, 0.0) if still else life3d.WIND
     at, hot, light, power = sight.ball(g)
     pads = [art3d.on_table(0.0, y)[1] for y in g.paddle_y]
-    r.begin(cam, env, [*table.ball_lamps(at, light, power), *life3d.lamps(room, life, still), *cast.lights, *sight.fx.lamps()], time=clock)
+    r.begin(cam, env, [*table.ball_lamps(at, light, power), *_dimmed(life3d.lamps(room, life, still), sight.lamps), *cast.lights, *sight.fx.lamps()], time=clock)
     table.draw(r)
     room.draw(r)
     life3d.draw(r, room, life, bits, still)
@@ -231,14 +271,29 @@ def compose(r, place, blaze, bits, g, sight: Sight, cam, clock: float) -> None:
     cast.draw(r, table, pads, at, room.seat_of_the_cat, clock, motion.act, motion.doze)
     sight.fx.draw(r, bits, cam.position)
     blaze.clear(clock)
-    wide = 0.13 + 0.05 * hot
+    wide = 0.13 + 0.05 * hot + 0.02 * sight.flare
     blaze.halo(at, wide, tuple(c * 0.55 * power for c in light), behind=-wide)      # (before the ball, so that the table doesn't cut it in two)
     if len(g.trail) > 2:
         way = np.array([*g.trail, (g.ball.x, g.ball.y)] if g.state == "play" else g.trail)
         points = np.stack([(way[:, 0] - art3d.MIDDLE[0]) / art3d.PX, np.full(len(way), art3d.BALL), (way[:, 1] - art3d.MIDDLE[1]) / art3d.PX], axis=1)
         k = np.linspace(0, 1, len(points))
-        blaze.trail(points, 0.012 + 0.052 * k, np.float32(light)[None] * (k ** 2.2 * (0.9 + 1.3 * hot))[:, None], cam.position)
+        glow = np.float32(light)[None]
+        blaze.trail(points, 0.020 + 0.085 * k, glow * (k ** 2.6 * (0.28 + 0.5 * hot))[:, None], cam.position)                # soft and wide,
+        blaze.trail(points, 0.005 + 0.030 * k, (0.6 * glow + 0.4) * (k ** 1.8 * (1.0 + 1.9 * hot))[:, None], cam.position)   # and hot in the middle
+    if sight.flare > 0.04 and not still:             # a hit draws the light out to either side, as a lens does
+        blaze.trail(*_streak(at, 0.16 + 0.42 * sight.flare, 0.010, np.float32(light) * 2.2 * sight.flare), cam.position)
     r.draw_extra(blaze)
+
+
+def _streak(at, long: float, wide: float, light) -> tuple:
+    """A line of light through a point, ``long`` metres to the left and to the right: points, widths and light of a trail."""
+    k = np.linspace(-1.0, 1.0, 17)
+    fade = (1.0 - np.abs(k)) ** 2
+    return np.stack([at[0] + long * k, np.full(17, at[1]), np.full(17, at[2])], axis=1), wide * (0.35 + 0.65 * fade), light[None] * fade[:, None]
+
+
+def _dimmed(lamps: list, k: float) -> list:
+    return lamps if abs(k - 1.0) < 1e-3 else [replace(lamp, intensity=lamp.intensity * k) for lamp in lamps]
 
 
 def _lamp(sight: Sight, side: int, i: int) -> float:
@@ -266,6 +321,7 @@ class DuelView:
         self.last = None
         self.hud = Hud(self, host)
         self.show_hud = True
+        self.ground = False                          # whether there is a lens yet
         self.photo = None                            # how whoever sits across took it: a picture for the panel at the end
         self.sight.still = self.calm
         self.loaded = self.kit.get_ready(self.key, 0.0)             # False while the room is still being made: the game waits
@@ -335,10 +391,24 @@ class DuelView:
     def _render(self, frame, cam, target) -> None:
         kit, g, key = self.kit, self.game, self.key
         frame.post = {**DEFAULT_POST, **art3d.POST, **self.look.post}               # the frame is everybody's: start from its own look
+        frame.post["vignette"] += SHADE * self.sight.tense
+        if not self.calm:
+            frame.post["waves"] = self._waves(cam)
         compose(kit.r, (kit.env(key), kit.table(key), kit.room(key), kit.cast(key)), kit.blaze, kit.bits, g, self.sight, cam, 0.0 if self.calm else g.time)
         frame.begin()
         kit.r.render(frame)
         frame.end(target)
+
+    def _waves(self, cam) -> list:
+        """A lost ball bends the picture for a moment, round where it went. (The very first frame has a ring nobody sees, so that
+        the lens is there by the time it is wanted.)"""
+        out = [] if self.ground else [Wave((0.5, 0.5), 9.0, 0.01, 0.0)]
+        self.ground = True
+        for (x, z), age, strong in self.sight.waves:
+            u, v = art3d.on_screen(cam, self.aspect, x, art3d.BALL, z)
+            k = age / WAVE
+            out.append(Wave((u, 1.0 - v), 0.02 + 0.75 * (1 - (1 - k) ** 1.8), 0.05 + 0.07 * k, 0.016 * strong * (1 - k) ** 2))
+        return out
 
     def photograph(self, gfx) -> None:
         """The hotel keeps a picture of every match: of whoever sits across, just as he takes it, or of the cat. (It is made in the

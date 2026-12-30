@@ -110,7 +110,8 @@ class Look:
     ceiling: tuple                                   # the ceiling that polished things show: (its colour, its lamps' colour, how bright they are, which pattern)
     lamp: tuple                                      # the room's own lamps: (colour, how bright)
     who: str | None                                  # who sits across from you (cast3d.WHO)
-    haze: float = 0.0                                # how much the air shows light
+    haze: float = 0.0                                # how much the air shows the light of the lamps
+    beams: float = 0.0                               # and how much that of the sun
     seed: int = 1
     post: dict = field(default_factory=dict)
 
@@ -119,7 +120,7 @@ LOOKS = {
     "garden": Look(
         "The Winter Garden", "garden", ((112, 70, 34), (190, 138, 82)), (236, 196, 116),
         key=((-0.62, 0.66, -0.42), (255, 222, 164), 5.6), fill=((92, 100, 78), (150, 182, 206), 0.85),
-        ceiling=((92, 124, 132), (222, 240, 255), 0.75, "glass"), lamp=((255, 214, 150), 0.6), who="bellboy", haze=0.012, seed=2,
+        ceiling=((92, 124, 132), (222, 240, 255), 0.75, "glass"), lamp=((255, 214, 150), 0.6), who="bellboy", haze=0.012, beams=0.016, seed=2,
         post=dict(exposure=0.86, saturation=1.10, vignette=0.24)),
     "salon": Look(
         "The Salon", "salon", ((50, 24, 12), (116, 64, 30)), (236, 184, 98),
@@ -134,7 +135,7 @@ LOOKS = {
     "terrace": Look(
         "The Terrace", "terrace", ((92, 52, 26), (170, 108, 60)), (242, 202, 130),
         key=((-0.46, 0.40, -0.80), (255, 158, 88), 8.5), fill=((140, 100, 104), (156, 152, 208), 1.25),
-        ceiling=((92, 104, 168), (255, 168, 112), 0.8, "sky"), lamp=((255, 190, 110), 1.2), who=None, haze=0.012, seed=4,
+        ceiling=((92, 104, 168), (255, 168, 112), 0.8, "sky"), lamp=((255, 190, 110), 1.2), who=None, haze=0.012, beams=0.016, seed=4,
         post=dict(exposure=1.0, saturation=1.10, vignette=0.26)),
 }
 PLACES = ("garden", "salon", "midnight", "terrace")

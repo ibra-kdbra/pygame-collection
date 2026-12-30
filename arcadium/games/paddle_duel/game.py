@@ -59,13 +59,17 @@ END_FROM = 0.70              # and from where on it is sent off at an angle wort
 SWIPE = 0.45                 # how much spin can be heard
 LONG = 12                    # hits that make a rally one to talk about: even the cat does
 WORTH = 6                    # hits a rally needs at least to be announced as the longest yet
+NEAR = 30.0                  # pixels a paddle may have missed the ball by for everybody to hear how close that was
+SLOW = 0.20                  # how fast time goes by while the ball that decides the match rolls its last few centimetres,
+CATCH_UP = 0.7               # and the seconds it takes to go by as usual again
+THUD = 0.70                  # from how close to its usual top speed on (0-1) a hit is felt in the table
 LOOK_FOR = 11.0              # seconds the engine window shows how a match went before it goes on to the results,
 SKIP_AFTER = 2.8             # unless something is pressed after this much of it; R starts again without them
 RIVALS = {"Vs CPU Easy": "the Bellboy", "Vs CPU": "the Croupier", "Vs CPU Hard": "the Maestro"}      # who sits across in the engine window
 TONIGHT = [0, 0]             # matches two people have won against each other since the game was opened
 RUMBLE = {                   # what each moment does to a gamepad: (low, high, ms), and how much it matters: a small thing never cuts a big one short
     "ratchet": (0.0, 0.16, 40, 1), "launch": (0.10, 0.22, 80, 1), "hit": (0.34, 0.30, 70, 2), "tip": (0.12, 0.48, 70, 2), "last": (0.22, 0.10, 420, 3),
-    "best": (0.20, 0.55, 200, 3), "point": (0.18, 0.45, 220, 4), "against": (0.55, 0.18, 260, 4), "won": (0.60, 0.70, 520, 6), "lost": (0.90, 0.30, 620, 6)}
+    "best": (0.20, 0.55, 200, 3), "slow": (0.30, 0.0, 420, 4), "point": (0.18, 0.45, 220, 4), "against": (0.55, 0.18, 260, 4), "won": (0.60, 0.70, 520, 6), "lost": (0.90, 0.30, 620, 6)}
 
 
 class Point(NamedTuple):
@@ -125,6 +129,8 @@ class PaddleDuel(GameScene):
         self.trail: deque = deque(maxlen=22)
         self.trail_acc = 0.0
         self.last_count = 99
+        self.passed = False           # the ball is behind a paddle, and nobody can reach it any more
+        self.pace = 1.0               # how fast time goes by: as usual, but for the ball that decides the match
         self.score_pop = [0.0, 0.0]
         self.rally_pop = 0.0
         self.banner: list | None = None
@@ -423,6 +429,7 @@ class PaddleDuel(GameScene):
         b.vy = math.sin(ang) * speed
         b.drive = 1.0
         b.spin = 0.0
+        self.passed = False
         self.rally = 0
         self.struck = None
         self.trail.clear()
@@ -496,6 +503,8 @@ class PaddleDuel(GameScene):
         at, spin = self._pan(self.paddle_x(side)), abs(self.ball.spin)
         self.hear("pd_paddle", 0.55 + 0.45 * hard, round(0.9 + 0.2 * hard, 1) * self._vary(), at)
         self.hear("pd_ring", 0.30 + 0.35 * hard, sound.climb(self.rally), at)
+        if hard > THUD:
+            self.hear("pd_thud", 0.35 + 0.5 * (hard - THUD) / (1.0 - THUD), self._vary(), at * 0.5)
         if abs(off) > TIP:
             self.hear("pd_tip", 0.7, self._vary(), at)
         if spin > SWIPE:
@@ -505,6 +514,22 @@ class PaddleDuel(GameScene):
         self.feel("tip" if abs(off) > TIP else "hit", 0.45 + 0.55 * hard, side)
         if self.pressure() > 0.0 and self.rally <= PRESSURE_FROM + PRESSURE_SPAN:
             self.feel("ratchet", side=1 - side)         # (whoever has hit the ball feels that already)
+
+    def _behind_it(self, side: int) -> None:
+        """The ball has got past the middle of a paddle: from here on it is lost, whatever anybody does. If that decides the match,
+        time goes by slowly until it is over the edge."""
+        self.passed = True
+        b = self.ball
+        off = abs(b.y - self.paddle_y[side]) - self.ph / 2 - BALL_R * 0.8
+        if off < NEAR:                                  # (by a hair)
+            self._tell("near", x=self.paddle_x(side), y=b.y, side=side)
+            self.hear("pd_near", 0.65, self._vary(), self._pan(b.x))
+        if self.scores[1 - side] == WIN_SCORE - 1:
+            self._tell("decided", side=1 - side)
+            if not self.reduced_motion:
+                self.pace = SLOW
+                self.hear("pd_slow", 0.8, pan=self._pan(b.x) * 0.5)
+                self.feel("slow")
 
     def _goal(self, scorer: int):
         self.scores[scorer] += 1
@@ -524,8 +549,9 @@ class PaddleDuel(GameScene):
             self.particles.burst(x, clamp(b.y, FIELD.y, FIELD.bottom), col, 20, 1.1)
             self.particles.sparks(x, b.y, theme.WHITE, 10, 180 if scorer == 0 else 0, 70, 1.2)
             self.flash.trigger(col, 0.22)
-        self.shake.add(0.3)
-        self.hitstop(0.06)
+        over = self.scores[scorer] >= WIN_SCORE
+        self.shake.add(0.45 if over else 0.3)
+        self.hitstop(0.10 if over else 0.06)
         self._heard_goal(scorer, b.speed)
         who = self.names[scorer]
         who = who.lower() if who == "You" else who
@@ -745,6 +771,11 @@ class PaddleDuel(GameScene):
             return
         if self.frozen:
             return
+        if self.reduced_motion:                     # (it may have been switched on just now)
+            self.pace = 1.0
+        elif self.state != "play":
+            self.pace = approach(self.pace, 1.0, dt * (1.0 - SLOW) / CATCH_UP)
+        dt *= self.pace
         pointer = self._pointer_targets()
         axes = self._keyboard_axes()
         if self.state == "idle":
@@ -767,6 +798,7 @@ class PaddleDuel(GameScene):
             if n != self.last_count and n > 0:
                 self.last_count = n
                 self.hear("pd_count", 0.6, sound.COUNT.get(n, 1.0))
+                self._tell("count", n=n)
             if self.serve_t <= 0:
                 self._launch()
         elif self.state == "play":
@@ -861,6 +893,10 @@ class PaddleDuel(GameScene):
                 if touching and in_front:
                     self._paddle_hit(side)
                     break
+            if not self.passed:
+                side = 0 if b.vx < 0 else 1
+                if (self.paddle_x(0) - b.x if side == 0 else b.x - self.paddle_x(1)) >= 2:
+                    self._behind_it(side)
             # goals
             if b.x < FIELD.x - BALL_R * 2:
                 self._goal(1)

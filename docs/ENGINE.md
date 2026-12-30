@@ -677,6 +677,17 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_paddle_duel_playtest.py`. After changing a number in `cpu.py` or `game.py`, run the tool again.
 
   **Paddle Duel is the thirteenth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Paddle Duel, phase 6 (Lacquer and light)** ([remakes/paddle-duel.md](remakes/paddle-duel.md#phase-6-lacquer-and-light)): the same game in better materials, and with a stronger feel. What they are made of belongs to the engine. All of it is off by default:
+  - **Varnish** (`Material.coat`, `coat_roughness`): a clear layer over everything else. What lies under it keeps its own roughness and its `normal_tex`, while the varnish mirrors the surroundings, and the scene too where there is `planar_reflection`. For lacquered wood, enamel, glazed china and patent leather.
+  - **Cloth** (`sheen`, `sheen_strength`, `sheen_roughness`): the light that standing fibres catch where a surface turns away. Velvet takes about 0.8, wool 0.1.
+  - **Brushed metal** (`brushed`, -1 to 1): fine lines along the picture's width or across it, with highlights drawn out the other way. The mesh needs a picture that runs with the lathe, as `mesh.lathe` and `mesh.sweep` give it.
+  - **Fur** (`fur`, `layers`, `hairs`, `combed`): the mesh is drawn again and again, a little further out each time, with fewer hairs in it. For a cat, a carpet, a lawn and a clipped hedge. `hairs` are counted in the mesh's own units. Medium quality draws 6 layers of 10, Low 3 or 4. Every layer costs the whole mesh once more, so keep such meshes plain and give small things few layers.
+  - **Light that runs through metal** (`Material.pulse`, `Renderer3D.pulses`): circles on the ground plane, each with a middle, a radius, a width and a light. Only what is metal in a material shows them, so inlays light up and the lacquer between them doesn't. Four at a time.
+  - **Sunbeams** (`Renderer3D.beams`): the air shows the sun's light, and the shadows in it. Needs the sun's shadows. 0.01 to 0.02 is plenty.
+  - **A second mirror** (`Renderer3D.floor_plane`, `Material.mirror=1`): for a floor under a polished table. It costs the scene once more, so Low does without.
+  - **For slow motion:** let the rules' clock run slower (`PaddleDuel.pace`), begin only once nothing can be changed any more, and give the same clock to whatever flies in the picture. Compare the result of a match with and without it in a test.
+
+  Tests: `tests/test_paddle_duel_rich.py`, `tests/test_engine_3d.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

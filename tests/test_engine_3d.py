@@ -897,7 +897,7 @@ def night(gpu):
     r, size = gpu["r"], gpu["r"].lamp_shadow_size
     r.lamp_shadow_size = 512
     yield {**gpu, "env": gpu["dark"]}
-    r.lamp_shadow_size, r.dust, r.reflection_plane = size, 0.0, None
+    r.lamp_shadow_size, r.dust, r.reflection_plane, r.pulses = size, 0.0, None, []
 
 
 _TOP = dict(position=(0, 8, 0.01), target=(0, 0, 0), fov=60)         # looking straight down
@@ -1080,6 +1080,15 @@ def test_a_material_is_never_left_with_the_last_ones_look(gpu):
              Material(base_color=(10, 10, 10), emissive=(40, 200, 40), double_sided=True),
              Material(base_color=(200, 200, 200), metallic=1.0, roughness=0.2, uv_scale=(3.0, 2.0)),
              Material(base_color=(90, 90, 200), alpha=0.5, alpha_mode="blend", rim=(255, 255, 0), rim_strength=1.0)]
+    _in_any_order(gpu, ball, cam, looks)
+    more = [Material(base_color=(200, 40, 40), roughness=0.9, coat=1.0), Material(base_color=(30, 30, 90), roughness=1.0, sheen=(255, 255, 255), sheen_strength=1.0),
+            Material(base_color=(200, 160, 80), metallic=1.0, roughness=0.35, brushed=0.9), Material(base_color=(200, 160, 80), metallic=1.0, roughness=0.35),
+            Material(base_color=(60, 160, 60), roughness=0.9, fur=0.2, hairs=8.0)]
+    _in_any_order(gpu, ball, cam, more)
+    cyan.release()
+
+
+def _in_any_order(gpu, ball, cam, looks):
     at = [m3.translate(-5 + 2.5 * i, 0, 0) for i in range(5)]
     alone = sum(_render(gpu, cam, [lambda r, i=i: r.draw(ball, looks[i], at[i])], ssao=False)
                 * _column(i) for i in range(5))
@@ -1088,7 +1097,6 @@ def test_a_material_is_never_left_with_the_last_ones_look(gpu):
         img = _render(gpu, cam, [lambda r, i=i, f=fresh: r.draw(ball, f[i], at[i]) for i in order], ssao=False)
         inside = np.abs(img - alone)[:, :, :].max(axis=2)
         assert (inside > 24).mean() < 0.01, order
-    cyan.release()
 
 
 def _column(i):
@@ -1381,3 +1389,146 @@ def test_a_net_of_wires_glows_where_its_knots_are_and_shows_in_mirrors(gpu):
     assert not r.extras                                                                                     # asked for anew every frame
     net.release()
     dark.release()
+
+
+# ---------------------------------------------------------------------------- varnish, cloth, brushed metal, fur
+def _bright(img):
+    return img.sum(axis=2) / 3
+
+
+def test_what_is_new_about_a_material_is_off_until_somebody_asks():
+    m = Material()
+    assert m.coat == m.sheen_strength == m.brushed == m.fur == m.pulse == 0.0 and m.mirror == 0
+
+
+def test_varnish_mirrors_a_lamp_over_something_dull(night):
+    """A small hard highlight in the varnish; and the wood under it still looks like wood."""
+    ball, cam = _mesh(night, "ball", mesh.sphere(1.0, 48, 24)), _cam(position=(0, 0, 4), target=(0, 0, 0))
+    shot = lambda **kw: _bright(_render(night, cam, [lambda r: r.draw(ball, Material(base_color=(120, 60, 30), roughness=0.95, **kw))], lights=[_lamp((0, 3, 5), 160.0, shadows=False)], ssao=False))  # noqa: E731
+    dull, varnished, soft = shot(), shot(coat=1.0, coat_roughness=0.08), shot(coat=1.0, coat_roughness=0.5)
+    more = varnished - dull
+    assert more.max() > 90 and 3 < (more > 45).sum() < 250
+    assert np.median(np.abs(more[dull > 20])) < 12, "elsewhere it is as it was, but for a little light that the varnish keeps"
+    assert (soft - dull).max() < more.max() - 30, "and varnish can be matt"
+
+
+def test_cloth_is_light_where_it_turns_away(night):
+    ball, cam = _mesh(night, "ball", mesh.sphere(1.0, 48, 24)), _cam(position=(0, 0, 4), target=(0, 0, 0))
+    lamps = [_lamp((x, 1.0, 4.0), 60.0, shadows=False) for x in (-4, 4)]
+    shot = lambda **kw: _render(night, cam, [lambda r: r.draw(ball, Material(base_color=(20, 20, 60), roughness=1.0, **kw))], lights=lamps, ssao=False)  # noqa: E731
+    more = shot(sheen=(80, 120, 255), sheen_strength=1.0).astype(int) - shot()
+    y, x = SIZE[1] // 2, SIZE[0] // 2
+    edge = x + int(SIZE[1] / 2 * math.tan(math.asin(1 / 4)) / math.tan(math.radians(cam.fov) / 2)) - 3
+    assert more[y, edge, 2] > 25 and more[y, edge, 2] > 1.5 * abs(more[y, x, 2]), "velvet"
+    assert more[y, edge, 2] > more[y, edge, 0], "in the colour it was given"
+
+
+def test_brushed_metal_draws_a_highlight_out_across_its_lines(night):
+    plate, cam = _mesh(night, "brushed", mesh.plane(4, 4)), _cam(position=(0, 6, 0.01), target=(0, 0, 0), fov=40)
+
+    def wide(brushed):
+        img = _bright(_render(night, cam, [lambda r: r.draw(plate, Material(base_color=(200, 200, 200), metallic=1.0, roughness=0.35, brushed=brushed))], lights=[_lamp((0, 5, 0), 30.0, shadows=False)], ssao=False))
+        lit = img > 0.5 * img.max()
+        return lit.any(axis=0).sum(), lit.any(axis=1).sum()
+
+    (rx, ry), (ax, ay), (bx, by) = wide(0.0), wide(0.9), wide(-0.9)
+    assert abs(rx - ry) <= 2, "a round one"
+    assert max(ax, ay) > 1.6 * min(ax, ay) and max(bx, by) > 1.6 * min(bx, by) and (ax > ay) != (bx > by), "across it, and along it"
+
+
+def test_fur_stands_off_the_skin_as_far_as_it_is_long(gpu):
+    ball, cam = _mesh(gpu, "ball", mesh.sphere(1.0, 48, 24)), _cam(position=(0, 0, 6), target=(0, 0, 0), fov=40)
+    sky = _render(gpu, cam, [], ssao=False)
+
+    def reach(**kw):
+        img = _render(gpu, cam, [lambda r: r.draw(ball, Material(base_color=(250, 60, 20), roughness=0.9, **kw))], ssao=False)
+        row = np.abs(img - sky).sum(axis=2)[SIZE[1] // 2] > 40
+        return np.nonzero(row)[0].max() - SIZE[0] // 2, img
+
+    ctx = gpu["win"].ctx
+    while ctx.error != "GL_NO_ERROR":
+        pass
+    (bald, skin), (short, _i), (long, hair) = reach(), reach(fur=0.06, hairs=9.0), reach(fur=0.25, hairs=9.0, layers=20)
+    assert ctx.error == "GL_NO_ERROR"
+    assert bald <= short < long and 0.08 * bald < long - bald < 0.32 * bald
+    rough = lambda img: np.abs(np.diff(_bright(img)[SIZE[1] // 2 - 12:SIZE[1] // 2 + 12, SIZE[0] // 2 - 12:SIZE[0] // 2 + 12], n=2, axis=1)).mean()  # noqa: E731
+    assert rough(hair) > 2 * rough(skin) + 1, "and there are hairs in it"
+    assert np.abs(reach()[1] - skin).max() <= 1, "what is drawn next has none"
+
+
+def test_light_runs_through_metal_and_through_nothing_else(night):
+    plate, cam = _mesh(night, "ground", mesh.plane(40, 40)), _cam(**_TOP)
+
+    def green(at, **kw):
+        night["r"].pulses = [((0.0, 0.0), 2.0, 0.25, (0.0, 3.0, 0.0))]
+        img = _render(night, cam, [lambda r: r.draw(plate, Material(base_color=(200, 200, 200), roughness=0.5, **kw))], ssao=False)
+        return int(img[_pixel(cam, at)[::-1]][1])
+
+    metal = dict(metallic=1.0, pulse=1.0)
+    assert min(green((2, 0, 0.0), **metal), green((0, 0, -2), **metal)) > 120, "all round, two metres out"
+    assert max(green((0, 0, 0.0), **metal), green((3.2, 0, 0.0), **metal)) < 30, "and neither further in nor further out"
+    assert max(green((2, 0, 0.0), metallic=0.0, pulse=1.0), green((2, 0, 0.0), metallic=1.0)) < 30
+
+
+def test_only_so_many_runs_of_light_at_once(night):
+    from arcadium.engine.renderer3d import MAX_PULSES
+
+    plate, cam = _mesh(night, "ground", mesh.plane(40, 40)), _cam(**_TOP)
+    night["r"].pulses = [((0.0, 0.0), 0.3 * i, 0.1, (1.0, 1.0, 1.0)) for i in range(MAX_PULSES + 5)]
+    _render(night, cam, [lambda r: r.draw(plate, Material(metallic=1.0, pulse=1.0))], ssao=False)
+    assert night["win"].ctx.error == "GL_NO_ERROR"
+
+
+def test_two_mirrors_at_two_heights_show_a_picture_each(gpu):
+    """A table's varnish and the floor under it: neither shows what belongs to the other."""
+    from arcadium.engine.environment import Environment
+
+    r = gpu["r"]
+    ground, top, ball = _mesh(gpu, "ground", mesh.plane(40, 40)), _mesh(gpu, "small top", mesh.plane(2.4, 5.0)), _mesh(gpu, "ball", mesh.sphere(1.0, 48, 24))
+    dark = Environment.night(gpu["win"].ctx, size=(64, 32), samples=8)
+    polish = dict(base_color=(8, 8, 8), roughness=0.05, planar_reflection=1.0)
+    glow = lambda c: Material(base_color=(0, 0, 0), emissive=c, emissive_strength=3.0, casts_shadow=False)  # noqa: E731
+    cam = _cam(position=(0, 3.2, 8), target=(0, 0.6, 0), fov=50)
+    things = [(ground, Material(**polish, mirror=1), m3.identity()), (top, Material(**polish), m3.translate(0, 1.0, 0)),
+              (ball, glow((255, 30, 30)), m3.translate(0, 1.7, 0) @ m3.scale(0.4)), (ball, glow((30, 255, 30)), m3.translate(2.6, 0.7, 0) @ m3.scale(0.4))]
+
+    def shot():
+        return _render(gpu, cam, [lambda r, t=t: r.draw(*t) for t in things], env=dark)            # (at full quality: the poorest does without the second one)
+
+    try:
+        r.reflection_plane, r.floor_plane = 1.0, 0.0
+        both = shot()
+        r.floor_plane = None
+        one = shot()
+    finally:
+        r.reflection_plane = r.floor_plane = None
+    on_top, on_floor = (_pixel(cam, p)[::-1] for p in ((0, 0.3, 0), (2.6, -0.7, 0)))
+    assert both[on_top][0] > 100 and both[on_top][0] > both[on_top][1] + 60, "red in the varnish"
+    assert both[on_floor][1] > 100 and both[on_floor][1] > both[on_floor][0] + 60, "green in the floor"
+    assert one[on_floor][1] < 40 and np.abs(one[on_top].astype(int) - both[on_top]).max() <= 3
+    assert gpu["win"].ctx.error == "GL_NO_ERROR"
+
+
+def test_the_sun_is_seen_in_the_air_where_it_gets_through(gpu):
+    """Beams: brighter air in the sun, none in the shadow of a roof."""
+    from arcadium.engine.environment import Environment
+
+    r = gpu["r"]
+    cube = _mesh(gpu, "cube", mesh.box(1, 1, 1))
+    noon = Environment.from_hdr(gpu["win"].ctx, np.full((16, 32, 3), 0.01, np.float32), sun=(0.0, 1.0, 0.05), sun_intensity=0.0, samples=8)
+    noon.sun_color = (6.0, 6.0, 6.0)
+    black = Material(base_color=(2, 2, 2), roughness=1.0)
+    cam = _cam(position=(0, 1.5, 9), target=(0, 1.5, 0), fov=45)
+    back, roof = m3.translate(0, 0, -5) @ m3.scale(40, 40, 1), m3.translate(-3.2, 4.4, 0) @ m3.scale(5.6, 0.1, 30)
+
+    def shot(beams):
+        r.beams = beams
+        return _bright(_render(gpu, cam, [lambda r: r.draw(cube, black, back), lambda r: r.draw(cube, black, roof)], env=noon, ssao=False))
+
+    try:
+        more = shot(0.03) - shot(0.0)
+    finally:
+        r.beams = 0.0
+    shade, sun = (more[_pixel(cam, p)[1] - 4:_pixel(cam, p)[1] + 4, _pixel(cam, p)[0] - 4:_pixel(cam, p)[0] + 4].mean() for p in ((-2.6, 1.5, 0), (2.6, 1.5, 0)))
+    assert sun > 12 and sun > 2.5 * max(shade, 0.0), (sun, shade)
+    noon.release()

@@ -843,6 +843,15 @@ the monitor's refresh rate. Report any game that does not.
   - **Two gamepads,** if you have them, in 2 Players: whoever touches one first is Player 1. Does each move the right paddle, and shake only for its own player? Does the start name both? Pull one out in the middle of a rally: the match should wait, and go on as before once it is plugged in again.
   - **A gamepad that only lies there:** plug two in and use only one. It should be Player 1's.
   - **A slow computer:** if you can, play at 4K with the graphics on High until it stutters. He should be as good as before, and no better.
+- **D67** Paddle Duel's lacquer and light. Run `python tools/paddle_duel_shots.py` and `python tools/paddle_duel_shots.py --feel`, attach both sheets and the frame rates, then play a match in each room:
+  - **What things are made of:** look at the wood, the brass, the velvet, the carpet and the cat. Does anything look like plastic, or flicker as the camera sways?
+  - **The varnish:** can you see the ceiling and the windows in the table? Do they ever make the ball hard to find?
+  - **Light in the inlays:** it runs out from every hit. Is it too much in a fast rally, or too little to notice?
+  - **A long rally:** the room gets darker from the sixth hit on. Do you notice it? Does it help?
+  - **The last ball** of a match goes over the edge in slow motion. Does it feel good, also when you lose? Is it too long?
+  - **By a hair:** does the sound of a near miss come when you think it should?
+  - **Hard hits:** is the thud right on speakers and on headphones?
+  - **Speed:** this picture costs more than the one before. Note the frame rate on High in all four rooms, at the size of your screen, and once more on Medium.
 
 ### 4.6 Automated tests (U)
 

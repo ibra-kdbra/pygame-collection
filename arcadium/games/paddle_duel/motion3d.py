@@ -1,7 +1,8 @@
 """How everything at Paddle Duel's table moves, for the eye alone.
 
 The game says where ball and paddles are; nothing here changes that, or makes anyone wait. ``Recoil`` is what a hit does to a
-paddle: it is knocked back along its rod by a few millimetres, and turns a little when the ball meets it near an end. ``Manner``
+paddle: it is knocked back along its rod by a few millimetres, and turns a little when the ball meets it near an end; pushed fast,
+it leans into its way. ``Manner``
 is the body of whoever sits across: it comes along with his paddle a moment late, leans in as the ball comes to him, is pleased
 with a point in his own way, sinks into itself when he loses one, and runs down when he has lost the match. ``Nap`` is the cat.
 ``Gaze`` is the camera, which keeps quite still as long as the ball is in play, because you aim with the pointer on the table.
@@ -18,10 +19,12 @@ import numpy as np
 
 from ...core.tween import Wobble, approach, clamp, out_cubic
 from . import art3d
+from . import game as rules
 from .cast3d import LEAN, Act, Doze
 
 KNOCK, TURN = 0.62, 1.5                              # how hard a full hit pushes a paddle back (metres a second), and turns it (radians a second)
 FAR, ROUND = 0.012, 0.05                             # how far that can ever be: metres, and radians
+LEANT = 0.034                                        # radians a paddle leans while it is pushed as fast as a stick can
 LATE = 0.05                                          # metres his body can be behind his paddle
 READY = 0.085                                        # radians he leans in as the ball comes to him
 CHEER_AFTER, SAG_AFTER, DOWN_AFTER = 0.45, 0.30, 0.30          # seconds after a point: when he shows that he is pleased, or sorry, or runs down (as ``game`` plays it)
@@ -43,19 +46,22 @@ class Recoil:
 
     def __init__(self):
         self.back, self.turn = Wobble(820.0, 30.0), Wobble(680.0, 27.0)
+        self.lean = 0.0
 
     def hit(self, hard: float, off: float) -> None:
         self.back.kick(KNOCK * (0.35 + 0.65 * hard))
         self.turn.kick(TURN * off * (0.4 + 0.6 * hard))
 
-    def update(self, dt: float) -> None:
+    def update(self, dt: float, way: float = 0.0) -> None:
+        """On by ``dt``. ``way``: how fast it is pushed, -1 (up) to 1 (down)."""
         self.back.update(dt)
         self.turn.update(dt)
+        self.lean += (LEANT * clamp(way, -1.0, 1.0) - self.lean) * min(1.0, dt * 16.0)
 
     @property
     def pose(self) -> tuple:
         """How far back it is (metres), and how far round (radians)."""
-        return clamp(self.back.value, -0.004, FAR), clamp(self.turn.value, -ROUND, ROUND)
+        return clamp(self.back.value, -0.004, FAR), clamp(self.turn.value + self.lean, -ROUND, ROUND)
 
 
 # ---------------------------------------------------------------------------- whoever sits across
@@ -195,6 +201,11 @@ class Nap:
         self.jump.kick(0.42)
         self.tail.kick(self.rng.choice((-1, 1)) * 1.6)
 
+    def near(self) -> None:
+        """That was close: its ears have seen it."""
+        self.quiet = 0.0
+        self.tip.kick(self.rng.choice((-1, 1)) * 5.0)
+
     def says(self, after: float) -> None:
         self.meow = -after
 
@@ -320,8 +331,8 @@ class Motion:
             self.gaze = Gaze()
             self.gaze.t = OPENING
         else:
-            for pad in self.pads:
-                pad.update(dt)
+            for pad, vy, way in zip(self.pads, g.paddle_vy, (1.0, -1.0), strict=True):
+                pad.update(dt, way * vy / rules.PLAYER_SPEED)
             self.gaze.update(dt, g.state == "play")
         self.act = self.man.update(g, ball, dt, calm)
         self.act.knock = self.pads[1].pose[0]
