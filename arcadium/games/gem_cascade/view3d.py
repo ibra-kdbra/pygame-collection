@@ -18,7 +18,7 @@ from ...engine.renderer3d import Renderer3D
 from . import art3d
 from . import board as B
 from . import game as rules
-from .hud3d import Hud
+from .hud3d import Hud, Pictures
 
 RING = 0.45                                         # seconds the wave of a burst lasts
 
@@ -241,7 +241,7 @@ class CascadeView:
         self.last_t = None
         self.full, self.left = levels(game)         # the columns, which follow the numbers a little later
         self.show_hud = True
-        self.hud = Hud(self, host.gfx.icons)
+        self.hud = Hud(self, host.gfx.icons, host.shared("gem_cascade.pictures", Pictures))
         self.loaded = self.kit.ready(self.hour.key, 0.0)       # False while the place is still being made: the game waits
 
     def fx(self, kind: str, **kw) -> None:
@@ -297,6 +297,8 @@ class CascadeView:
     def _marks(self, r, f) -> None:
         """Rings round the cell that is pointed at or picked up, and round those it can go to."""
         g = self.game
+        if g.lesson is not None and g.lesson[1].mv is None:
+            f.rings(r, [(g.lesson[1].x, g.lesson[1].y, 2.0 if g.reduced_motion else 1.6 + 0.8 * math.sin(g.time * 5))])
         if g.phase != "idle" or g.over:
             return
         beat = 1.0 if g.reduced_motion else 0.8 + 0.2 * math.sin(g.time * 7)

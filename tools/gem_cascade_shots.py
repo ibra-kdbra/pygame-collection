@@ -99,12 +99,29 @@ def main() -> None:
         going().time_left = 7.4
         app.step(30)
 
-    def results():
-        g = going("Moves")                      # (no new level, which would give more swaps)
-        g.moves_left = 1
-        g._try_swap(*g.moves_cache[0])
-        until(lambda: g.over, 1500)
-        app.step(110)
+    def lesson():
+        g = going("Zen")
+        p = g.grid[4][4]
+        p.special = B.PRISM
+        g._teach(B.PRISM, p)
+        app.step(40)
+
+    def end(mode="Moves", best=None, device="mouse", results=False):
+        """A run played to its end, by swapping whatever goes; its best before it was ``best`` times what it makes."""
+        data = store.game("gem_cascade")
+        data.pop(f"best:{mode}", None)
+        g = fresh(mode, device)
+        while not g.over:
+            if g.phase == "idle" and g.moves_cache:
+                g._try_swap(*max(g.moves_cache, key=lambda m: m[0][0]))
+            if g.points and best:
+                g.view.hud.best = round(g.points * best)
+            g.update(1 / 60)
+        app.step(150)
+        if results:
+            g._results_delay = 0.0
+            app.step(60)
+        data.pop(f"best:{mode}", None)
 
     def moment(name, make):
         if args.only in name:
@@ -124,7 +141,10 @@ def main() -> None:
     moment("power-prism", lambda: power(B.PRISM, "Zen", 5))
     moment("level-up", level)
     moment("time-low", low)
-    moment("results", results)
+    moment("lesson", lesson)
+    moment("end", lambda: end(best=1.6))
+    moment("end-best", lambda: end("Timed", 0.8, "keyboard"))
+    moment("results", lambda: end(results=True))
     if not kept:
         raise SystemExit(f"no moment has {args.only!r} in its name")
 

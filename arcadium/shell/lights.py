@@ -35,6 +35,7 @@ LIGHTS = {
     "lantern_maze": Light("flame", 0.9, 0.9, 0.6, 0.66),
     "marble_tilt": Light("sun", 0.8, 0.62, 0.2, 0.70),
     "hex_pulse": Light("neon", 0.55, 1.0, 0.32, 0.70),
+    "gem_cascade": Light("flame", 0.9, 0.9, 0.3, 0.66),
     "flutter": Light("flame", 0.9, 0.9, 0.35, 0.68),
     "neon_highway": Light("neon", 0.8, 0.9, 0.3, 0.70),
     "skyline_stack": Light("rooms", 0.8, 0.85, 0.25, 0.72),

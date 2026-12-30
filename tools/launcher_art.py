@@ -5,7 +5,8 @@
 
 ``key`` is the light that belongs to the game (a flame, the sun, neon), ``fill`` everything else; ``96`` is the samples and
 ``100`` the size in percent of 2560x1440. Everything in the scenes is made here, from nothing;
-Flutter's moth, columns and plants come from the game itself: run ``python tools/flutter_shapes.py OUT`` first.
+Flutter's and Gem Cascade's shapes come from the games themselves: run ``python tools/flutter_shapes.py OUT`` first, or
+``tools/gem_cascade_shapes.py``.
 """
 
 import math
@@ -1247,6 +1248,105 @@ elif which == 'flutter':
     box((120, 60, 9), mist, (0, 24, 4.6), bev=0.001)
     cy.volume_bounces = 1
     camera((-1.9, -7.9, 2.35), (-1.55, 0, 3.02), 34, tuple(P), 1.8, (0.0, 0))
+
+elif which == 'gem_cascade':
+    # dusk in the courtyard: along the wall of stones, a lamp lit beside it, and the prism lifted out of its seat
+    shapes = np.load(f'{out}/gem_cascade.npz')
+    dusk((0.10, 0.13, 0.26), (0.02, 0.04, 0.12), 0.55, 0.5)
+
+    def shape(name, m, loc=(0, 0, 0), size=1.0, turn=0.0, tip=0.0):
+        """A shape of the game, in the wall's own metres: x along it, y up it, z out of it."""
+        key = name + m.name
+        me = bpy.data.meshes.get(key)
+        if me is None:
+            p = shapes[name + '.p']
+            me = bpy.data.meshes.new(key)
+            me.from_pydata(np.stack([p[:, 0], -p[:, 2], p[:, 1]], axis=1).tolist(), [], shapes[name + '.i'].reshape(-1, 3).tolist())
+            me.materials.append(m)
+        o = bpy.data.objects.new(name, me)
+        sc.collection.objects.link(o)
+        o.location = (loc[0], -loc[2], loc[1])
+        o.scale = (size,) * 3
+        o.rotation_euler = (tip, turn, 0)
+        return o
+
+    def jewel(name, colour, ior):
+        """Clear stone. Light that only passes through is tinted and let by, or its seat would lie in the dark."""
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        nt = m.node_tree
+        nt.nodes.remove(nt.nodes['Principled BSDF'])
+        g, t, x, path = (nt.nodes.new(k) for k in ('ShaderNodeBsdfGlass', 'ShaderNodeBsdfTransparent', 'ShaderNodeMixShader', 'ShaderNodeLightPath'))
+        g.inputs['Color'].default_value = t.inputs[0].default_value = (*colour, 1)
+        g.inputs['Roughness'].default_value, g.inputs['IOR'].default_value = 0.0, ior
+        nt.links.new(path.outputs['Is Shadow Ray'], x.inputs[0])
+        nt.links.new(g.outputs[0], x.inputs[1])
+        nt.links.new(t.outputs[0], x.inputs[2])
+        nt.links.new(x.outputs[0], nt.nodes['Material Output'].inputs['Surface'])
+        return m
+
+    CELL, N = 0.25, 8
+    tint = [np.maximum(np.array(c), 0.02) ** 0.62 for c in shapes['colours']]
+    stones = [jewel(f'stone{k}', c, 1.77) for k, c in enumerate(tint)] + [jewel('prism', (0.97, 0.98, 1.0), 2.2)]
+    wet = mat('wet', (0.030, 0.036, 0.046), 0.10, coat=0.6, bump=(34, 0.10, 0.004))
+    foil = mat('foil', (0.80, 0.80, 0.82), 0.34, 1.0)
+    marble = mat('marble', rough=0.30, coat=0.25, bump=(20, 0.10, 0.004), vary=(3.0, (0.46, 0.42, 0.37), (0.76, 0.72, 0.65)))
+    gold = mat('gold', (0.86, 0.56, 0.20), 0.24, 1.0)
+    honey = mat('honey', rough=0.75, bump=(16, 0.5, 0.012), vary=(2.4, (0.24, 0.17, 0.11), (0.46, 0.35, 0.25)))
+    grey = mat('grey', rough=0.7, bump=(16, 0.5, 0.012), vary=(2.4, (0.055, 0.045, 0.045), (0.12, 0.10, 0.10)))
+    lit = mat('lit', (1, 0.8, 0.55), 0.3, emit=(1, 0.52, 0.19), power=9.0)
+    pipe = mat('pipe', (0.9, 0.97, 1.0), 0.02, trans=1.0)
+    pool = mat('pool', (0.02, 0.35, 0.42), 0.1, emit=(0.05, 0.62, 0.75), power=0.10)
+    dew = mat('dew', (1, 1, 1), 0.0, trans=1.0, ior=1.33)
+    for name, m in {'frame.marble': marble, 'frame.basalt': wet, 'frame.gold': gold, 'spout.gold': gold, 'spout.marble': marble, 'foot.marble': marble, 'foot.basalt': wet, 'front.light': honey, 'front.dark': grey}.items():
+        shape(name, m, (0, 0, -0.35) if name.startswith('front') else (0, 0, 0))
+    box((3.0, 0.05, 6), grey, (0, 0.45, 2.0), bev=0.001)
+    shape('gauge.gold', gold, (-1.32, 0, 0.02))
+    shape('gauge.glass', pipe, (-1.32, 0, 0.02))
+    shape('gauge.water', pool, (-1.32, 0, 0.02)).scale = (1, 1, 1.36)
+    LIFT = (4, 3)                                    # the prism's column and row, counted from the foot
+    grid = {}
+    for r in range(N):
+        for c in range(N):
+            free = [k for k in range(6) if not (grid.get((c - 1, r)) == k == grid.get((c - 2, r))) and not (grid.get((c, r - 1)) == k == grid.get((c, r - 2)))]
+            k = grid[c, r] = random.choice(free)
+            x, y = (c + 0.5) * CELL - 1, (r + 0.5) * CELL
+            shape('seat', wet, (x, y, 0))
+            if (c, r) == LIFT:
+                shape('stone6', stones[6], (x, y, 0.20), 0.118, 0.52, -0.10)
+            else:
+                shape(f'stone{k}', stones[k], (x, y, 0.050), 0.105)
+                lathe('foil', [(0.0, 0.0), (0.052, 0.0)], foil, 24, (x, 0.012, y)).rotation_euler = (math.pi / 2, 0, 0)
+    for x, y in shapes['studs']:
+        me = bpy.data.meshes.new('stud')
+        a = 0.028
+        me.from_pydata([(a, 0, 0), (0, 0, a), (-a, 0, 0), (0, 0, -a), (0, -0.016, 0)], [], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)])
+        add(me, 'stud', gold, (x, 0, y))
+    drop = None
+    for i in range(46):                              # threads of it that run down between the stones
+        x, y = random.uniform(-1, 1), random.uniform(0.9, 2.0)
+        k = random.uniform(0.5, 1.2)
+        tube([(x + 0.007 * math.sin(j * 1.3 + i), -0.001, y - k * j / 14) for j in range(15)], random.uniform(0.0018, 0.0040), dew)
+    for i in range(900):                             # water: beads on the stone, and some of it in the air
+        air = i > 700
+        x, y, z = random.uniform(-1, 1), random.uniform(0, 2.0), random.uniform(0.10, 0.34) if air else 0.002
+        s = random.uniform(0.0020, 0.0046) if air else random.uniform(0.0028, 0.0085)
+        if drop is None:
+            drop = lathe('dew', [(math.sin(j * math.pi / 12), -math.cos(j * math.pi / 12)) for j in range(13)], dew, 20).data
+            bpy.data.objects.remove(bpy.data.objects['dew'])
+        o = bpy.data.objects.new('dew', drop)
+        sc.collection.objects.link(o)
+        o.location, o.scale = (x, -z, y), (s, s * (1.0 if air else 0.6), s * (random.uniform(1.2, 3.2) if air else 1.25))
+    L = (-1.30, 1.50, 0.40)
+    shape('lamp.gold', gold, L, 1.25)
+    shape('lamp.glass', lit, L, 1.25)
+    own(point((L[0], -L[2], L[1] - 0.09), (1, 0.50, 0.18), 26, 0.09)).visible_camera = False
+    a = own(area((-0.9, -1.5, 2.5), (0.3, 0, 1.0), 0.5, (1, 0.62, 0.30), 62))      # another one like it, above the picture
+    a.visible_camera = False
+    a = area((2.0, -2.4, 2.2), (0.2, 0, 1.0), 1.6, (0.55, 0.70, 1), 30)
+    a.visible_camera = False
+    x, y = (LIFT[0] + 0.5) * CELL - 1, (LIFT[1] + 0.5) * CELL
+    camera((0.98, -1.06, 0.90), (-0.20, 0, 1.00), 28, (x, -0.22, y), 3.2)
 
 KEYS = {'lantern_maze': lambda o: o.data.energy == 330, 'marble_tilt': lambda o: o.data.energy == 5200, 'hex_pulse': lambda o: o.data.type == 'POINT'}.get(which, lambda o: 'own' in o)
 sc.view_settings.view_transform = 'Raw'

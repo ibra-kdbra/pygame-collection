@@ -38,6 +38,7 @@ SWAP_TIME = 0.14
 POP_TIME = 0.24
 CHAIN_STEP = 0.09           # delay between chain-reaction generations
 HINT_AFTER = 6.0
+LESSON, LESSONS = 7.0, 2     # seconds a gold stone is explained for, and how many times each sort is
 TIMED_START = 90.0
 MOVES_START = 30
 
@@ -126,6 +127,9 @@ class GemCascade(GameScene):
 
         self.flow = 0.0               # 0..1, how much stronger the water runs than usual
         self.pull = None              # the stone that follows the finger: [cell, columns, rows]
+        self.turns: list = []         # each swap that counted: [points, stones it took of each kind, steps, level it reached]
+        self.fired = 0                # powers that went off
+        self.lesson = None            # what the last gold stone does, the first times one is made: [power, stone, seconds left]
         self._felt = [0, 0.0]         # weight of the last rumble, and how long it goes on
         sound.begin(self.audio, self.mode)
         self.view = None              # the engine window's fountain wall (view3d)
@@ -150,8 +154,12 @@ class GemCascade(GameScene):
     # ------------------------------------------------------------------ the engine window
     @property
     def toast_low(self) -> float:
-        """How far up trophy notices are: a narrow window has its buttons there."""
-        return 116.0 if self.view is not None and self.view.ui_size[0] < 900 else 40.0
+        """How far up trophy notices are: clear of the buttons, of a lesson and of the panel at the end."""
+        if self.view is None:
+            return 40.0
+        if self.phase == "end":
+            return self.view.hud.above
+        return 196.0 if self.view.hud.upright and self.lesson is not None else 116.0 if self.view.ui_size[0] < 900 else 40.0
 
     def draw_gpu(self, gfx) -> None:
         """The engine window: the fountain wall and its interface (``view3d``)."""
@@ -286,6 +294,7 @@ class GemCascade(GameScene):
         if self.mode == "Moves":
             self.moves_left -= 1
         self.cascade = 0
+        self.turns.append([0, [0] * B.KINDS, 0, self.level])
         if ga.special == B.PRISM or gb.special == B.PRISM or (ga.special and gb.special):
             plan = B.plan_swap_special(self.grid, a, b)
         else:
@@ -301,6 +310,7 @@ class GemCascade(GameScene):
         self.points += gain
         self.cleared += n
         self.specials_made += len(plan.spawns)
+        self._note(plan, gain)
         self.unlock("first_match")
         if plan.spawns:
             self.unlock("forge")
@@ -343,8 +353,35 @@ class GemCascade(GameScene):
         if self.cascade >= 3:
             self.shake.add(min(0.35, 0.08 * self.cascade))
         self._check_level()
+        self.turns[-1][3] = self.level
         self.phase = "clear"
         self.pt = 0.0
+
+    def _note(self, plan: B.ClearPlan, gain: int) -> None:
+        """What this step adds to the story of the run, which is told at its end."""
+        if not self.turns:                                  # (a board that goes off by itself)
+            self.turns.append([0, [0] * B.KINDS, 0, self.level])
+        turn = self.turns[-1]
+        turn[0] += gain
+        turn[2] = self.cascade
+        for r, c in plan.cells:
+            p = self.grid[r][c]
+            if p is not None and p.kind >= 0:
+                turn[1][p.kind] += 1
+        self.fired += len(plan.activations) + (plan.prism_from is not None)
+        if self.lesson is not None and (plan.activations or plan.prism_from is not None):
+            self.lesson = None                              # it is happening before your eyes
+
+    def _teach(self, special: int, p: Piece) -> None:
+        """A gold stone is explained the first ``LESSONS`` times one of its sort is made."""
+        if self.view is None:
+            return
+        sort = {B.BOMB: "bomb", B.PRISM: "prism"}.get(special, "line")
+        taught = self.data.setdefault("taught", {})
+        if taught.get(sort, 0) < LESSONS:
+            taught[sort] = taught.get(sort, 0) + 1
+            self.save()
+            self.lesson = [special, p, LESSON]
 
     def _gem_pop_fx(self, p: Piece, col: int, row: int):
         x, y = self.cell_center(col, row)
@@ -394,7 +431,7 @@ class GemCascade(GameScene):
     def _finish_clear(self):
         plan = self.plan
         B.apply_clear(self.grid, plan, Piece)
-        for (r, c), (kind, _special) in plan.spawns.items():
+        for (r, c), (kind, special) in plan.spawns.items():
             p = self.grid[r][c]
             p.x, p.y = float(c), float(r)
             p.born = 0.0
@@ -404,6 +441,7 @@ class GemCascade(GameScene):
                                 end_size=0.2, kind="ring", drag=0)
             self.particles.burst(x, y, col, 9, 0.8, colors=[col, theme.WHITE])
             self._fx("made", cell=(r, c), stone=kind)
+            self._teach(special, p)
             self.audio.play("gc_made", 0.9, pan=sound.side(c), cooldown=0.05)
             self.feel("made")
         moves = B.collapse(self.grid, self.rng, Piece)
@@ -430,7 +468,7 @@ class GemCascade(GameScene):
             self._finish("Time's up")
             return
         if self.mode == "Moves" and self.moves_left <= 0:
-            self._finish("Out of moves")
+            self._finish("Out of swaps")
             return
         moves = B.find_moves(self.grid)
         if not moves:
@@ -462,7 +500,7 @@ class GemCascade(GameScene):
                 bonus_text = "+6 sec"
             elif self.mode == "Moves":
                 self.moves_left += 4
-                bonus_text = "+4 moves"
+                bonus_text = "+4 swaps"
             self.level_pop = 1.0
             self._fx("level")
             self.audio.play("gc_level", 0.9)
@@ -477,14 +515,29 @@ class GemCascade(GameScene):
     def _finish(self, title: str):
         self.phase = "end"
         self.selected = None
-        stats = [("Level", self.level), ("Best combo", f"x{self.best_combo}"), ("Cleared", self.cleared),
+        stats = [("Level", self.level), ("Longest cascade", f"x{self.best_combo}"), ("Cleared", self.cleared),
                  ("Specials", self.specials_made)]
         sub = {"Timed": "Score as much as you can in 90 seconds", "Moves": "Make every one of your 30 swaps count",
                "Zen": "A calm session"}[self.mode]
         self.audio.play("gc_end", 0.9)
         self.feel("end")
-        self.game_over(self.points, won=self.level > 1, title=title, subtitle=sub, stats=stats, delay=0.9)
+        if self.view is not None:                           # the panel over the wall tells the run first
+            self.lesson = self.drag = None
+            title, sub = self.view.hud.finish(title)
+        self.game_over(self.points, won=self.level > 1, title=title, subtitle=sub, stats=stats, delay=0.9 if self.view is None else 14.0)
 
+    def _after(self) -> bool:
+        """The end in the engine window: play again, or go on to the results, which come by themselves after a while."""
+        if self._results is None or self.view.hud.end_age < 0.9:      # (whoever was still swapping has let go by then)
+            return False
+        inp = self.input
+        on = self.view.hud.at(inp.mouse_pos) if inp.clicked(1) else None
+        if on == "results" or inp.key_pressed(pygame.K_RETURN) or inp.key_pressed(pygame.K_KP_ENTER) or inp.pressed("pause"):
+            self._results_delay = 0.0
+        elif on == "again" or inp.pressed("restart") or inp.pressed("confirm"):
+            self.restart()
+            return True
+        return False
 
     # ------------------------------------------------------------------ popups
     def _pop(self, x, y, text, color, size, sub=None, subcolor=theme.TEXT):
@@ -626,6 +679,12 @@ class GemCascade(GameScene):
         if self.view is not None and not self.view.loaded:
             self.play_time = 0.0          # the fountain is still being made: nothing begins before you can see it
             return
+        if self.view is not None and self.phase == "end" and self._after():
+            return
+        if self.lesson is not None:
+            self.lesson[2] -= dt
+            if self.lesson[2] <= 0:
+                self.lesson = None
         self.backdrop.update(dt)
         sound.place(self)
         self._felt[1] -= dt
@@ -895,10 +954,10 @@ class GemCascade(GameScene):
 
     def _side_stats(self):
         if self.mode == "Timed":
-            return [("Time", fmt_time(self.time_left)), ("Best combo", f"x{max(1, self.best_combo)}")]
+            return [("Time", fmt_time(self.time_left)), ("Longest cascade", f"x{max(1, self.best_combo)}")]
         if self.mode == "Moves":
-            return [("Moves left", self.moves_left), ("Best combo", f"x{max(1, self.best_combo)}")]
-        return [("Gems cleared", self.cleared), ("Best combo", f"x{max(1, self.best_combo)}")]
+            return [("Swaps left", self.moves_left), ("Longest cascade", f"x{max(1, self.best_combo)}")]
+        return [("Gems cleared", self.cleared), ("Longest cascade", f"x{max(1, self.best_combo)}")]
 
     def _draw_hud(self, surf):
         left, width = PANEL.x, PANEL.w
@@ -925,7 +984,7 @@ class GemCascade(GameScene):
             low = self.moves_left <= 5
             col = theme.RED if low else theme.TEXT
             icons.draw_icon(surf, "sparkle", (left + 14, 98), 20, col)
-            label = f"{self.moves_left} moves"
+            label = f"{self.moves_left} swaps"
             draw_vtext(surf, label, (left + 32, 98), 16, col, anchor="midleft", weight=1.15)
             bx = left + 32 + measure(label, 16, 1.15) + 16
             hud.bar(surf, pygame.Rect(bx, 94, left + width - bx, 8), self.moves_left / MOVES_START,

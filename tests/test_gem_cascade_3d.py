@@ -10,6 +10,7 @@ from arcadium.games.base import by_id
 from arcadium.games.gem_cascade import art3d, hud3d, view3d
 from arcadium.games.gem_cascade import board as B
 from arcadium.games.gem_cascade import game as rules
+from arcadium.shell import kit
 
 from .conftest import close_engine
 
@@ -290,7 +291,9 @@ def test_a_run_from_its_first_swap_to_the_results(played, mode):
         g.update(1 / 60)
     assert g.over and g.points > 0
     a.step(90)
-    assert a.top is not g                           # the results are open
+    assert a.top is g                               # the panel over the wall tells the run first
+    a.step(14 * 60)
+    assert a.top is not g                           # and the results come by themselves
 
 
 def _lab(c) -> np.ndarray:
@@ -300,7 +303,126 @@ def _lab(c) -> np.ndarray:
     f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
     return np.array([116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])])
 
+# ---------------------------------------------------------------- what the interface tells
+def _play(g, seconds: float) -> None:
+    """Swap whatever goes, as fast as the stones settle."""
+    for _ in range(round(seconds * 60)):
+        if g.over:
+            return
+        if g.phase == "idle" and g.moves_cache:
+            g._try_swap(*g.moves_cache[0])
+        g.update(1 / 60)
 
+
+def test_the_story_of_a_run_adds_up_to_its_score(played):
+    a, _ = played
+    g = _fresh(a, "Zen")
+    _play(g, 12)
+    assert len(g.turns) > 5
+    assert sum(t[0] for t in g.turns) == g.points
+    assert 0 < sum(sum(t[1]) for t in g.turns) <= g.cleared
+    rows = hud3d.bars(g.turns, 4)
+    assert len(rows) <= 4 and sum(r[0] for r in rows) == g.points
+    assert max((r[2] for r in rows), default=0) == (g.level if g.level > 1 else 0)
+
+
+def test_a_gold_stone_is_explained_twice_and_then_no_more(played):
+    a, _ = played
+    g = _fresh(a, "Zen")
+    g.data.pop("taught", None)
+    for told in (True, True, False):
+        g.lesson = None
+        g._teach(B.LINE_V, g.grid[3][3])
+        assert (g.lesson is not None) == told
+    g._teach(B.BOMB, g.grid[3][3])                  # another sort is news again
+    a.step(2)
+    for _ in range(round(rules.LESSON * 60) + 2):
+        g.update(1 / 60)
+    assert g.lesson is None
+    assert len({hud3d.lesson(k) for k in (B.LINE_H, B.LINE_V, B.BOMB, B.PRISM)}) == 4
+
+
+def _over(a, device="mouse", mode="Zen"):
+    g = _fresh(a, mode, device=device)
+    _play(g, 3)
+    _still(g)
+    g._finish("Session complete")
+    return g
+
+
+def test_the_end_waits_a_moment_then_plays_again(played):
+    a, _ = played
+    g = _over(a, "keyboard")
+    _key(pygame.K_SPACE)
+    a.step(3)
+    assert a.current_game is g                      # still swapping: that press was not meant for the panel
+    a.step(60)
+    _key(pygame.K_SPACE)
+    a.step(3)
+    assert a.current_game is not g and not a.current_game.over
+
+
+@pytest.mark.parametrize("way", ["again", "results", "enter"])
+def test_the_panel_leads_on(played, way):
+    a, _ = played
+    g = _over(a)
+    a.step(65)
+    if way == "enter":
+        _key(pygame.K_RETURN)
+        a.step(3)
+    else:
+        _click(a, g, way)
+        a.step(2)
+    if way == "again":
+        assert a.current_game is not g
+    else:
+        assert type(a.top).__name__ == "ResultsSheet"
+        a.pop()
+        a.step(30)
+
+
+@pytest.mark.parametrize("size", [(2560, 1080), (1920, 1080), (1440, 1080), (1080, 1080), (608, 1080)])
+def test_the_panel_fits_every_window(played, size):
+    a, _ = played
+    g = _over(a, "touch")
+    hud = g.view.hud
+    g.view.ui_size = size
+    x, y, w, h = hud.panel()
+    assert x >= 0 and y >= 0 and x + w <= size[0]
+    assert set(hud.buttons()) == {"again", "results"}
+    for bx, by, bw, bh in hud.buttons().values():
+        assert bx >= 0 and bx + bw <= size[0] and y + h < by and by + bh <= size[1]
+    assert g.toast_low == 40.0 or g.toast_low >= size[1] - y
+
+
+def _tips() -> set:
+    class Run:
+        points, specials_made, fired, best_combo = 1000, 0, 0, 1
+
+    run = Run()
+    assert hud3d.ending(run, None)[0] is None and hud3d.ending(run, 5000)[0] is None
+    assert hud3d.ending(run, 1050)[0] == "So close" and hud3d.ending(run, 900)[0] == "New best"
+    tips = {hud3d.ending(run, None)[1]}
+    for run.specials_made, run.fired, run.best_combo in ((1, 0, 1), (6, 1, 5), (6, 6, 2), (6, 6, 6)):
+        tips.add(hud3d.ending(run, None)[1])
+    return tips
+
+
+def test_the_end_says_how_it_went():
+    assert len(_tips()) == 5
+
+
+def test_no_words_are_cut_short(played):
+    a, _ = played
+    c = a.engine.gfx.begin_ui(hud3d.FONT)
+    for tip in (*_tips(), "You set off 12 of your 28 gold stones. Match them to use them."):
+        assert " ".join(kit.wrap(c, tip, hud3d.TOLD, 22, "medium", 2)) == tip
+    for rule in hud3d.RULES.values():
+        assert c.measure(rule, 24, "semibold") <= hud3d.ROOM
+    c.end()
+
+
+# (from here on tests open windows of their own, which leaves the shared one unusable)
 @pytest.mark.parametrize("size,mode", [((1280, 540), "Zen"), ((540, 540), "Moves"), ((304, 540), "Timed"), ((960, 540), "Timed")])
 def test_six_kinds_are_six_colours_in_every_window_and_light(size, mode):
     a, g = _engine(size, mode)

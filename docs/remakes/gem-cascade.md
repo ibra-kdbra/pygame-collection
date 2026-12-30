@@ -1,8 +1,8 @@
 # Gem Cascade remake
 
-**Phase 3, Feel, is ready for review**: the game has its own sound and can be felt. [Phase 3](#phase-3-feel) says what was
-made, [phase 2](#phase-2-rebuild) how the game came to run on the wall, and what comes before them is phase 1, Direction, as it
-was approved. See [ENGINE.md](../ENGINE.md) for how every remake runs.
+**Phase 4, Interface, is ready for review**: the game says what is about to be played, explains its gold stones and tells each run
+at its end. [Phase 4](#phase-4-interface) says what was made, [phase 3](#phase-3-feel) how it sounds, [phase 2](#phase-2-rebuild)
+how it came to run on the wall, and what comes before them is phase 1, Direction, as it was approved. See [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: two powers going off on the fountain wall, rendered by the engine](media/gem-cascade-target.jpg)
 
@@ -201,3 +201,37 @@ took the new run's sounds away as it left. `GameScene.instead` now sets them whe
 - The sound was judged by measurements and by the choice of samples, not by ear in the finished game.
 - The shaking was tested in code, not with a gamepad in the hand.
 - Late frames and the square window, as in phase 2.
+
+## Phase 4: Interface
+
+![Six moments: before the first swap, touch, a gold stone explained, the last seconds, the end of a run and a new best](media/gem-cascade-interface.jpg)
+
+**Before the first swap** the corner says the mode and its one rule, and the foot says how to swap on the device in your hands. The
+daily challenge says that its stones are the same for everybody.
+
+**While playing**
+
+- A gold stone is explained when it is made: what it will clear and how to set it off, with a ring round it. Each sort is
+  explained twice, then never again. The lesson goes as soon as a power is set off.
+- In a square or upright window the wall stands a little lower, so that no number lies on the marble.
+- "Swaps" and "cascade" are the only words for those two things.
+
+**After the last swap** a panel over the wall tells the run:
+
+- the score, a title, how far it was from your best, and one thing to try next, chosen from what happened: no gold stones made,
+  many left unused, or only short cascades;
+- **every swap as a bar**, as high as its points and in the colours of the stones it took. The best one carries its points, and
+  a new level is written under the swap that reached it;
+- how many stones of each kind were cleared.
+
+Space (A on a gamepad) plays again, Enter (Start) opens the results, which come by themselves after 14 seconds. Mouse and touch get
+two buttons. Nothing is taken for the first 0.9 seconds, because you may still be swapping when the time runs out.
+
+**In the launcher** the wall stands at dusk beside its lamp, with the prism lifted out of its seat. It is made of the game's own
+shapes: run `python tools/gem_cascade_shapes.py OUT` first, then `tools/launcher_art.py`.
+
+**Speed:** the interface takes 1.4 ms of processor time while playing, 2 with a lesson, and under 4 at the end of a run of 400 swaps.
+
+**The game's own rules** did not change. The save now remembers which gold stones were explained (`taught`).
+
+`python tools/gem_cascade_shots.py` takes these pictures.

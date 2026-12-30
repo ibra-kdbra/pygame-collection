@@ -465,7 +465,7 @@ def camera(aspect: float, sway=(0.0, 0.0)) -> Camera:
     if high * aspect < wide:
         high = wide / aspect
     back = high / 2 / math.tan(math.radians(fov / 2))
-    mid = HALF - 0.070 * 2 * HALF - 0.02 * max(0.0, high - 2.8) + (0.0 if aspect >= ROOMY else 0.12)      # (room for the words above it)
+    mid = HALF - 0.070 * 2 * HALF - 0.02 * max(0.0, high - 2.8) + (0.0 if aspect >= ROOMY else 0.17)      # (room for the words above it)
     eye, at_ = wall(sway[0], mid + sway[1], back), wall(sway[0] * 0.2, mid + sway[1] * 0.2, 0.0)
     return Camera(position=tuple(eye), target=tuple(at_), fov=fov, near=0.3, far=80.0)
 

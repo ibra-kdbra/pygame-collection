@@ -718,8 +718,10 @@ Progress is recorded below as each phase lands.
   - **Time frames in a real window too.** Handing a 4K picture over to the screen takes several milliseconds that a run without a window never shows.
 
   Tests: `tests/test_gem_cascade_3d.py`.
-- **Gem Cascade, phase 3 (Feel), ready for review** ([remakes/gem-cascade.md](remakes/gem-cascade.md#phase-3-feel)): water and stone instead of a song (`sound.py`), stones that follow the finger, land with weight and are shoved by a bomb, and vibration.
+- **Gem Cascade, phase 3 (Feel)** ([remakes/gem-cascade.md](remakes/gem-cascade.md#phase-3-feel)): water and stone instead of a song (`sound.py`), stones that follow the finger, land with weight and are shoved by a bomb, and vibration.
   - `GameScene.instead` names the shared sounds a game replaces. It is set when a run comes up, so that "play again" keeps them.
+- **Gem Cascade, phase 4 (Interface), ready for review** ([remakes/gem-cascade.md](remakes/gem-cascade.md#phase-4-interface)): the mode before the first swap, gold stones explained when they are made, and a panel that tells the run swap by swap.
+  - **In tests**, an app that opens a window of its own and closes it takes the OpenGL context with it: put such tests after those that share a window.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.
