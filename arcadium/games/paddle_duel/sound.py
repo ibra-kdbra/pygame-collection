@@ -7,6 +7,8 @@ You sit close to a table of wood, lacquer and brass, in a hotel that is never qu
 - **The ball** is glass. On leather it knocks, on the rubber of a rail it hardly does, and the harder it is hit the clearer it
   rings: every hit of a rally rings one step higher (``climb``). It rolls (``pd_roll``, and ``pd_race`` when it is fast), and when
   somebody misses it goes over the edge and into the wooden trough.
+- **A hard hit** is felt in the table (``pd_thud``), a ball that gets past a paddle by a hair takes your breath with it
+  (``pd_near``), and while the one that decides the match rolls its last few centimetres the whole room breathes out (``pd_slow``).
 - **The paddles** run on steel rods through brass collars (``pd_rod``), and in a long rally their ends slide in, click by click.
 - **Whoever sits across** is clockwork: he whirrs when he hurries (``pd_works``), each has his own way to be pleased with himself
   (``GLAD``), and when he has lost he runs down.
@@ -196,6 +198,32 @@ def _ring(sr, rng, p):
     s = Shot(sr, rng, 0.9)
     s.knock(G4 * p, 0.0, 0.9, dsp.GLASS, 0.55, 0.85).knock(G5 * p, 0.0, 0.35, dsp.GLASS, 0.35, 0.6).tone(G4 * p, 0.5, 0.0, 0.3, 0.004, 0.3)
     return s.out, -28.0, 0.22
+
+
+def _thud(sr, rng, p):
+    """What the table makes of a hard one: more felt than heard."""
+    s = Shot(sr, rng, 0.42)
+    s.tone(s.bend(128 * p, 46 * p, 0.34, 1.9), 0.34, 0.0, 1.6, 0.0015, 0.26, ((1, 1.0), (2, 0.35), (3, 0.10))).knock(104 * p, 0.0, 0.8, dsp.WOOD, 1.6, 0.3)
+    s.click(420 * p, 0.0, 0.5, 0.016, 1.0)
+    return s.out, -23.0, 0.10
+
+
+def _near(sr, rng, p):
+    """Past it, by the width of a finger."""
+    s = Shot(sr, rng, 0.40)
+    s.rush(3400 * p, 760 * p, 0.30, 0.0, 1.3, 1.4, 0.22).rush(900 * p, 300 * p, 0.34, 0.03, 0.7, 0.9, 0.3)
+    s.knock(G6 * p, 0.012, 0.10, dsp.GLASS, 0.10, 0.2)
+    return s.out, -28.0, 0.14
+
+
+def _slow(sr, rng, p):
+    """And nobody breathes until it has gone over the edge."""
+    s = Shot(sr, rng, 1.5)
+    s.tone(s.bend(G3 * p, G2 / 2 * p, 1.2, 0.55), 1.2, 0.0, 1.0, 0.03, 0.75, ((1, 1.0), (2, 0.5), (3, 0.16)))
+    s.rush(2600 * p, 180 * p, 1.2, 0.0, 0.9, 0.8, 0.10).tone(s.bend(G5 * p, G4 * p, 0.9, 0.7, 0.25, 5.0), 0.9, 0.0, 0.14, 0.02, 0.6)
+    for at, g in ((0.30, 0.8), (0.62, 0.55)):                                                   # a heart
+        s.tone(s.bend(92 * p, 48 * p, 0.16, 1.6), 0.16, at, 1.3 * g, 0.002, 0.12)
+    return s.out, -24.0, 0.24
 
 
 def _wall(sr, rng, p):
@@ -564,7 +592,7 @@ def _steamer(sr, rng, p):
 
 
 SHOTS = {
-    "pd_paddle": _paddle, "pd_ring": _ring, "pd_wall": _wall, "pd_tip": _tip, "pd_swipe": _swipe, "pd_launch": _launch, "pd_count": _count, "pd_edge": _edge, "pd_throw": _throw, "pd_land": _land,
+    "pd_paddle": _paddle, "pd_ring": _ring, "pd_thud": _thud, "pd_near": _near, "pd_slow": _slow, "pd_wall": _wall, "pd_tip": _tip, "pd_swipe": _swipe, "pd_launch": _launch, "pd_count": _count, "pd_edge": _edge, "pd_throw": _throw, "pd_land": _land,
     "pd_ratchet": _ratchet, "pd_spring": _spring, "pd_point": _point, "pd_against": _against, "pd_last": _last, "pd_best": _best, "pd_won": _won, "pd_lost": _lost,
     "pd_wind": _wind, "pd_bell": _bell, "pd_chips": _chips, "pd_baton": _baton, "pd_sigh": _sigh, "pd_rundown": _rundown, "pd_meow": _meow, "pd_mrr": _mrr, "pd_purr": _purr,
     "pd_bird": _bird, "pd_bee": _bee, "pd_sprinkler": _sprinkler, "pd_log": _log, "pd_mouse": _mouse, "pd_chime": _chime,

@@ -276,7 +276,7 @@ def test_the_end_of_a_match_is_one_thing_and_not_a_point_as_well(app, monkeypatc
     assert ears.names.count("pd_rundown") == (mode != TWO and winner == 0), "he has run down"
     assert ears.names.count(sound.GLAD.get(g.room, "-")) == (mode != TWO and winner == 1)
     assert ears.names.count("pd_mrr") == 1, "somebody has woken the cat"
-    assert ears.rumbles == [_felt("won" if winner == 0 else "lost")]
+    assert ears.names.count("pd_slow") == 1 and ears.rumbles == [_felt("slow"), _felt("won" if winner == 0 else "lost")], "everybody has seen it coming"
 
 
 def test_the_cat_has_something_to_say_about_a_long_rally(app, monkeypatch):
@@ -834,7 +834,7 @@ def test_every_moment_moves_the_picture_and_not_the_match(engine):  # noqa: F811
     before = _state(g)
     v.event("hit", x=132.0, y=300.0, side=0, hard=0.8, off=0.9, spin=0.7)
     sight.step(g, STEP)
-    assert motion.pads[0].pose[0] > 0 and motion.pads[0].pose[1] != 0 and motion.pads[1].pose == (0.0, 0.0)
+    assert motion.pads[0].pose[0] > 0 and motion.pads[0].pose[1] != 0 and max(map(abs, motion.pads[1].pose)) < 1e-3
     v.event("last", side=1)
     lamps = set()
     for _ in range(30):

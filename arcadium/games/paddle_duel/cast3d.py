@@ -12,7 +12,7 @@ How they sit just now is an ``Act``, and how the cat lies a ``Doze``. ``motion3d
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -97,22 +97,49 @@ def _strokes(t: float, times, width: float = 0.034) -> float:
     return max(math.exp(-((t - at) / width) ** 2) for at in times)
 
 
-class Gentleman(figure.Figure):
+class Body(figure.Figure):
+    """A figure with pictures of its own."""
+
+    def __init__(self, ctx):
+        super().__init__(ctx)
+        self.textures: list = []
+
+    def tex(self, picture, **kw):
+        if self.ctx is None:
+            return None
+        self.textures.append(textures.Later(self.ctx, picture, repeat=True, **kw))
+        return self.textures[-1]
+
+    def release(self) -> None:
+        super().release()
+        for t in self.textures:
+            t.release()
+        self.textures = []
+
+
+class Gentleman(Body):
     """One of them, sitting at the right-hand end and looking along the table. ``pose`` gives his pieces."""
 
     def __init__(self, ctx, key: str):
         super().__init__(ctx)
         self.who = w = WHO[key]
-        self.coat = Material("coat", base_color=w.coat, roughness=0.34 if key != "maestro" else 0.5, rim=w.eyes, rim_strength=0.10, rim_power=3.0)
-        self.sleeve = self.coat if w.sleeves is None else Material("sleeves", base_color=w.sleeves, roughness=0.6)
+        thread = self.tex(textures.normal_map_from_height(surfaces3d.weave(), 1.6), srgb=False)
+        worn = self.tex(textures.normal_map_from_height(surfaces3d.cloth(), 9.0), srgb=False)
+        # wool for the bellboy, satin for the croupier's waistcoat, and the maestro's best tails
+        cloth = {"bellboy": dict(roughness=0.85, sheen=(255, 150, 130), sheen_strength=0.30), "croupier": dict(roughness=0.42, sheen=(255, 150, 170), sheen_strength=0.22, coat=0.25, coat_roughness=0.35),
+                 "maestro": dict(roughness=0.80, sheen=(150, 170, 255), sheen_strength=0.34)}[key]
+        self.coat = Material("coat", base_color=w.coat, normal_tex=worn, uv_scale=(3.0, 2.0), rim=w.eyes, rim_strength=0.06, rim_power=3.0, **cloth)
+        self.sleeve = self.coat if w.sleeves is None else Material("sleeves", base_color=w.sleeves, normal_tex=worn, uv_scale=(1.0, 1.0), roughness=0.85, sheen=(255, 240, 220), sheen_strength=0.14)
         self.trim = Material("trim", base_color=w.trim, metallic=1.0, roughness=0.24)
-        self.shirt = Material("shirt", base_color=w.shirt, roughness=0.5)
-        self.face = Material("face", base_color=w.face, metallic=w.metal, roughness=0.30 if w.metal else 0.16)
-        self.dark = Material("dark", base_color=(20, 17, 18), roughness=0.35)
+        self.turned = replace(self.trim, name="turned trim", roughness=0.30, brushed=0.7)
+        self.shirt = Material("shirt", base_color=w.shirt, normal_tex=thread, uv_scale=(2.0, 4.0), roughness=0.7, sheen=(255, 250, 240), sheen_strength=0.10)
+        self.face = Material("face", base_color=w.face, metallic=w.metal, roughness=0.36 if w.metal else 0.5, coat=0.6 if w.metal else 1.0, coat_roughness=0.10 if w.metal else 0.06)
+        self.dark = Material("dark", base_color=(20, 17, 18), roughness=0.45, coat=0.5, coat_roughness=0.15)
         self.eye = Material("eye", base_color=(10, 10, 10), roughness=0.2, emissive=w.eyes, emissive_strength=3.6, casts_shadow=False)
-        self.hat = Material("hat", base_color=w.hat_colour, roughness=0.42)
-        self.band = Material("band", base_color=w.band, roughness=0.4, metallic=1.0 if w.hat == "pillbox" else 0.0)
-        self.glove = Material("glove", base_color=(246, 242, 234), roughness=0.55)
+        silk = dict(roughness=0.30, brushed=0.6, coat=0.35, coat_roughness=0.2) if w.hat == "topper" else dict(roughness=0.85, sheen=(255, 160, 140), sheen_strength=0.32) if w.hat == "pillbox" else dict(roughness=0.42)
+        self.hat = Material("hat", base_color=w.hat_colour, **silk)
+        self.band = Material("band", base_color=w.band, roughness=0.4, metallic=1.0 if w.hat == "pillbox" else 0.0, sheen=(255, 200, 200), sheen_strength=0.0 if w.hat == "pillbox" else 0.15)
+        self.glove = Material("glove", base_color=(246, 242, 234), roughness=0.85, sheen=(255, 250, 240), sheen_strength=0.18)
         self.lens = Material("visor", base_color=w.hat_colour, alpha=0.62, alpha_mode="blend", roughness=0.05, double_sided=True)
         self._body(key)
         self._head(key)
@@ -122,6 +149,12 @@ class Gentleman(figure.Figure):
     def _body(self, key: str) -> None:
         coat = [(HIPS, 0.105, 0.135), (HIPS + 0.05, 0.112, 0.145), (HIPS + 0.16, 0.118, 0.150), (CHEST - 0.12, 0.132, 0.176), (CHEST - 0.02, 0.136, 0.196), (CHEST + 0.045, 0.118, 0.190), (CHEST + 0.085, 0.080, 0.135), (CHEST + 0.105, 0.045, 0.060)]
         self.torso = self.tube(coat, 36)
+
+        def on(y: float, z: float, out: float = 0.003) -> tuple:
+            """The point of his chest at this height, so far from its middle."""
+            deep, broad = (float(np.interp(y, [c[0] for c in coat], [c[k] for c in coat])) for k in (1, 2))
+            return -deep * math.sqrt(max(0.0, 1 - (z / broad) ** 2)) - out, y, z
+
         # a shirt front and lapels lie on the chest, buttons run down it
         low, high = HIPS + 0.13, CHEST + 0.066
         front, out = [], []
@@ -140,6 +173,7 @@ class Gentleman(figure.Figure):
         studs += [mesh.torus(0.128, 0.007, 40, 8).transformed(m3.translate(0, HIPS + 0.02, 0) @ m3.scale(0.88, 1, 1.12)), mesh.torus(0.047, 0.008, 28, 8).transformed(m3.translate(0, CHEST + 0.106, 0) @ m3.scale(1, 1, 1.15))]
         for s in (-1, 1):                                                              # epaulettes, or just his shoulder joints
             studs.append(mesh.tube([(0, 0.046, 0.046), (0.010, 0.050, 0.050), (0.018, 0.036, 0.036), (0.022, 0.0, 0.0)], 22).transformed(m3.translate(0, CHEST + 0.052, s * 0.176) @ m3.rotate_x(s * 0.42)))
+        studs += self._finery(key, on)
         self.studs = self.mk(mesh.merge(studs))
         bow = []
         for s in (-1, 1):                                                              # two wings, wider the further out
@@ -152,6 +186,26 @@ class Gentleman(figure.Figure):
         # the key in his back
         bow_ = [mesh.torus(0.036, 0.0085, 26, 8).transformed(m3.translate(0.085, s * 0.040, 0) @ m3.rotate_x(math.pi / 2)) for s in (-1, 1)]
         self.key = self.mk(mesh.merge([mesh.sweep([(0, 0, 0), (0.085, 0, 0)], 0.0085, 10), *bow_]))
+
+    def _finery(self, key: str, on) -> list:
+        """What is sewn on his coat: braid from button to button, a watch chain, or a sash of silver and an order on it."""
+        line = lambda pts, r=0.0026: mesh.sweep([on(y, z, 0.0035) for y, z in pts], r, 6)  # noqa: E731
+        if key == "bellboy":
+            out = []
+            for y in (0.10, 0.04, -0.02, -0.08, -0.14):
+                for dy in (-0.006, 0.006):
+                    out.append(line([(y + dy, z) for z in np.linspace(-0.055, 0.055, 9)]))
+                for side in (-1, 1):                                                     # and it ends in a loop
+                    out.append(line([(y + 0.013 * math.sin(a), side * (0.070 - 0.013 * math.cos(a))) for a in np.linspace(0, math.tau, 13)], 0.0022))
+            return out
+        if key == "croupier":
+            chain = [on(-0.055 - 0.034 * math.sin(math.pi * k), 0.012 + 0.078 * k, 0.004) for k in np.linspace(0, 1, 15)]
+            links = [mesh.torus(0.0052, 0.0014, 10, 5).transformed(m3.translate(*p) @ m3.rotate_x(i * math.pi / 2) @ m3.rotate_z(0.7)) for i, p in enumerate(chain)]
+            pockets = [line([(-0.050 + 0.10 * abs(z), side * (0.075 + z)) for z in np.linspace(-0.026, 0.026, 5)], 0.0020) for side in (-1, 1)]
+            return links + pockets
+        lapels = [line([(0.150, side * 0.058), (0.060, side * 0.074), (-0.020, side * 0.058), (-0.110, side * 0.026)], 0.0030) for side in (-1, 1)]
+        star = [mesh.sweep([on(0.062 + r * math.sin(a), 0.104 + r * math.cos(a), 0.006) for r in (0.0, 0.019)], (0.0030, 0.0006), 5) for a in np.linspace(0, math.tau, 8, endpoint=False)]
+        return lapels + star
 
     def _head(self, key: str) -> None:
         """Round the middle of his head, looking along -x."""
@@ -225,7 +279,7 @@ class Gentleman(figure.Figure):
         m = m3.translate(SEAT, 0.004 * math.sin(time * 1.7) + act.up, body_z) @ m3.rotate_z(act.fore) @ m3.rotate_x(lean * 0.30) @ m3.rotate_y(lean * 0.55)
         plain = (1.0, 1.0, 1.0, 1.0)
         out.append((self.rail, self.trim, m3.translate(SEAT, 0, 0), (0.55, 0.55, 0.55, 1.0)))
-        out.append((self.stand, self.trim, m3.translate(SEAT, 0, body_z), (0.8, 0.8, 0.8, 1.0)))
+        out.append((self.stand, self.turned, m3.translate(SEAT, 0, body_z), (0.8, 0.8, 0.8, 1.0)))
         for part, material in ((self.torso, self.coat), (self.bib, self.shirt), (self.studs, self.trim), (self.bow, self.dark if self.who.hat != "topper" else self.shirt)):
             out.append((part, material, m, plain))
         out.append((self.key, self.trim, m @ m3.translate(0.118, CHEST - 0.07, 0) @ m3.rotate_x(time * 2.4 if act.key is None else act.key), plain))
@@ -314,18 +368,18 @@ class Gentleman(figure.Figure):
         return []
 
 
-class Cat(figure.Figure):
+class Cat(Body):
     """The hotel's cat, lying with its paws under it. It has seen a great many matches."""
 
     def __init__(self, ctx):
         super().__init__(ctx)
-        self.textures: list = []
-        fur = None
-        if ctx is not None:
-            fur = textures.Later(ctx, rgba(surfaces3d.tabby()), repeat=True, bleed=False)
-            self.textures.append(fur)
-        self.fur = Material("fur", base_color_tex=fur, base_color=(255, 255, 255) if ctx is not None else (244, 170, 92), roughness=0.9, uv_scale=(1.0, 1.0), rim=(255, 210, 160), rim_strength=0.16, rim_power=2.2)
-        self.pale = Material("white fur", base_color=(250, 238, 220), roughness=0.9)
+        fur = self.tex(rgba(surfaces3d.tabby()), bleed=False)
+        self.fur = Material("fur", base_color_tex=fur, base_color=(255, 255, 255) if ctx is not None else (244, 170, 92), roughness=0.85, uv_scale=(1.0, 1.0), rim=(255, 210, 160), rim_strength=0.10, rim_power=2.2,
+                            sheen=(255, 226, 180), sheen_strength=0.10, fur=0.020, layers=14, hairs=300.0, combed=-0.75)
+        self.brush = replace(self.fur, name="fur of the tail", fur=0.017, combed=0.8)
+        self.down = replace(self.fur, name="fur of the head", fur=0.0095, layers=10, hairs=380.0, combed=0.0)
+        self.pale = Material("white fur", base_color=(250, 238, 220), roughness=0.9, fur=0.007, layers=8, hairs=420.0)
+        self.whisker = Material("whiskers", base_color=(250, 244, 232), roughness=0.5, casts_shadow=False)
         self.pink = Material("nose", base_color=(226, 128, 120), roughness=0.6)
         self.eye = Material("cat's eyes", base_color=(30, 40, 16), roughness=0.08, emissive=(176, 226, 70), emissive_strength=0.9)
         self.slit = Material("pupils", base_color=(6, 6, 6), roughness=0.1)
@@ -347,6 +401,7 @@ class Cat(figure.Figure):
         skull.uvs = np.stack([np.asarray(skull.positions)[:, 0] * 2.0 + 0.1, np.asarray(skull.positions)[:, 1] * 2.0], axis=1).astype(F32)
         self.head = self.mk(skull)
         self.muzzle = self.mk(mesh.merge([mesh.sphere(0.0185, 16, 10).transformed(m3.translate(s * 0.012, -0.018, 0.050) @ m3.scale(1, 0.78, 0.75)) for s in (-1, 1)] + [mesh.sphere(0.013, 14, 8).transformed(m3.translate(0, -0.030, 0.045))]))
+        self.hairs = self.mk(mesh.merge([mesh.sweep([(s * 0.018, -0.018 - 0.004 * k, 0.058), (s * 0.052, -0.012 - 0.010 * k, 0.058), (s * 0.088, -0.018 - 0.016 * k, 0.046)], (0.0007, 0.0006, 0.0002), 4) for s in (-1, 1) for k in (-1, 0, 1)]))
         self.nose = self.mk(mesh.sphere(0.0062, 12, 8).transformed(m3.translate(0, -0.006, 0.0635) @ m3.scale(1.2, 0.8, 0.7)))
         self.eyes = self.mk(mesh.merge([mesh.sphere(0.0125, 16, 10).transformed(m3.translate(s * 0.024, 0.010, 0.0455) @ m3.rotate_y(s * 0.42) @ m3.scale(1, 1, 0.5)) for s in (-1, 1)]))
         self.pupils = self.mk(mesh.merge([mesh.sphere(0.0066, 12, 8).transformed(m3.translate(s * 0.0252, 0.010, 0.0500) @ m3.rotate_y(s * 0.42) @ m3.scale(0.62, 1.3, 0.5)) for s in (-1, 1)]))
@@ -377,7 +432,7 @@ class Cat(figure.Figure):
         # its tail lies round it, and swings from its root and from half-way
         root, half = self._along(0.0), self._along(0.59)
         swing = m3.translate(*root) @ m3.rotate_y(d.tail) @ m3.translate(*-root)
-        out += [(self.tail, self.fur, m @ swing, plain), (self.tip, self.fur, m @ swing @ m3.translate(*half) @ m3.rotate_y(d.tip) @ m3.translate(*-half), plain)]
+        out += [(self.tail, self.brush, m @ swing, plain), (self.tip, self.brush, m @ swing @ m3.translate(*half) @ m3.rotate_y(d.tip) @ m3.translate(*-half), plain)]
         inv = np.linalg.inv(m.astype(np.float64)) @ np.array((*(ball if d.look is None else d.look), 1.0))
         high = 0.178 + d.up
         to = inv[:3] - (0, high, 0.130)
@@ -385,7 +440,7 @@ class Cat(figure.Figure):
         yaw = max(-far, min(far, math.atan2(to[0], to[2] if d.look is not None else max(to[2], 1e-3))))
         nod = max(-0.35, min(0.45, math.atan2(-to[1], math.hypot(to[0], to[2])))) - 0.30 * d.mouth
         h = m @ m3.translate(0, high, 0.130) @ m3.rotate_y(yaw) @ m3.rotate_x(nod)
-        out += [(self.head, self.fur, h, plain), (self.muzzle, self.pale, h, plain), (self.nose, self.pink, h, plain)]
+        out += [(self.head, self.down, h, plain), (self.muzzle, self.pale, h, plain), (self.nose, self.pink, h, plain), (self.hairs, self.whisker, h, plain)]
         lid = h @ m3.translate(0, 0.010, 0) @ m3.scale(1, d.lids, 1) @ m3.translate(0, -0.010, 0)
         out.append((self.eyes, self.eye, lid, plain))
         if d.lids > 0.3:
@@ -399,12 +454,6 @@ class Cat(figure.Figure):
         """Its pupils when something is going on. (Both are one piece: they grow from between its eyes, and hardly move apart.)"""
         return m @ m3.translate(0, 0.010, 0.0018 * k) @ m3.scale(1 + 0.10 * k, 1 + 0.18 * k, 1.0) @ m3.translate(0, -0.010, 0)
 
-    def release(self) -> None:
-        super().release()
-        for t in self.textures:
-            t.release()
-        self.textures = []
-
 
 class Cast:
     """Everyone in the room. ``lights``: a lamp of his own for whoever sits across, so that he is never lost in the dark."""
@@ -417,7 +466,7 @@ class Cast:
     @property
     def kept(self) -> list:
         """Everything of theirs that has to be on the graphics card before they can be seen."""
-        return [*(self.gentleman.pieces if self.gentleman is not None else ()), *self.cat.pieces, *self.cat.textures]
+        return [thing for who in (self.gentleman, self.cat) if who is not None for thing in (*who.pieces, *who.textures)]
 
     def draw(self, r, table, paddles, ball, seat, time: float = 0.0, act: Act | None = None, doze: Doze | None = None) -> None:
         """``paddles``: where the middle of either one is (z). ``ball``: where the ball is. ``seat``: where the cat lies."""

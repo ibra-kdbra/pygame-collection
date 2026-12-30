@@ -2,6 +2,7 @@
 gives but the game never changes for it, the lights go out and come on as they are heard, and whoever lives in the yard is
 seen where they are heard and never in the way."""
 
+import ast
 import math
 import random
 import re
@@ -19,6 +20,14 @@ from .test_neon_arena_3d import _enemy, _open, _until, engine  # noqa: F401 - th
 
 ASSETS = Path(ng.__file__).parents[2] / "assets" / "audio"
 HUMS = {"ne_swarm", "ne_pull", "ne_fly"}
+
+
+def test_the_target_scene_can_be_played():
+    """Its stand-in for keyboard, mouse and gamepad knows everything the game asks for: rumble as well."""
+    source = (Path(ng.__file__).parents[3] / "tools" / "demos" / "neon_arena_target.py").read_text()
+    hands, = [n for n in ast.parse(source).body if isinstance(n, ast.ClassDef) and n.name == "Hands"]
+    knows = {n.name for n in ast.walk(hands) if isinstance(n, ast.FunctionDef)} | {n.attr for n in ast.walk(hands) if isinstance(n, ast.Attribute)}
+    assert set(re.findall(r"\b(?:self\.input|inp)\.(\w+)", Path(ng.__file__).read_text())) <= knows
 
 
 # ---------------------------------------------------------------- the sounds themselves

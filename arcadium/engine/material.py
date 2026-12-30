@@ -39,8 +39,24 @@ where something has rolled over it (``Renderer3D.tread``); a plant that nothing 
 ``soft`` lets a see-through surface fade out over so many metres where it comes up against something
 solid, instead of being cut off there in a hard line: clouds, mist, smoke and dust on cards.
 
+``coat`` (0-1) is a layer of clear varnish over everything else, as smooth as ``coat_roughness`` says: lacquered wood,
+enamel, glazed china. What lies under it keeps its own roughness and its ``normal_tex``, so that inlays glint in the depth of
+it, while the varnish itself mirrors (``planar_reflection`` too).
+
+``sheen`` (sRGB) times ``sheen_strength`` is the light that standing fibres catch where a surface turns away: velvet, felt and
+wool. ``sheen_roughness``: how ruffled they are.
+
+``brushed`` (-1 to 1) is metal with fine lines along its picture's width (1) or across it (-1), and with highlights drawn out
+the other way: turned knobs, rods, records.
+
+``fur`` is how long a coat of it is, in metres. It is drawn in ``layers``, ``hairs`` to a metre, and ``combed`` (-1 to 1) lays it
+over along the picture. Grass, a carpet's pile and a clipped hedge are fur as well.
+
+``pulse`` is how much the metal in it lights up under ``Renderer3D.pulses``: circles of light that run through its inlays.
+
 ``planar_reflection`` (0-1) makes a flat surface mirror the scene above it, when the
-renderer has a reflection plane at its height: wet roads, polished floors, water. Clear water can have both: ``blend``
+renderer has a reflection plane at its height: wet roads, polished floors, water. ``mirror`` says which: 0 is
+``Renderer3D.reflection_plane``, 1 is ``floor_plane``. Clear water can have both: ``blend``
 with a ``soft`` of a few metres is clear at the shore and thickens with its depth.
 """
 
@@ -81,6 +97,18 @@ class Material:
     trodden: float = 0.0
     soft: float = 0.0                    # 0: cut off where it meets something solid; or how far off that it begins to fade
     planar_reflection: float = 0.0
+    mirror: int = 0                      # in which of the renderer's mirrors it shows: 0 the first, 1 the floor's
+    coat: float = 0.0                    # 0: no varnish
+    coat_roughness: float = 0.05
+    sheen: tuple = (255, 255, 255)
+    sheen_strength: float = 0.0          # 0: no cloth
+    sheen_roughness: float = 0.35
+    brushed: float = 0.0
+    fur: float = 0.0                     # 0: none; or how long it is, in metres
+    layers: int = 16
+    hairs: float = 260.0                 # to a metre, in the mesh's own units
+    combed: float = 0.0
+    pulse: float = 0.0
     ground_light: float = 0.0            # how much it shows of the light in ``Renderer3D.ground``
     casts_shadow: bool = True            # False: light passes through it (ghosts)
     shadow_only: bool = False            # a stand-in: casts a shadow, and is never seen itself
@@ -114,6 +142,11 @@ class Material:
     def rim_linear(self) -> tuple[float, float, float]:
         k = float(self.rim_strength)
         return tuple(srgb_to_linear(c) * k for c in self.rim[:3])
+
+    @property
+    def sheen_linear(self) -> tuple[float, float, float]:
+        k = float(self.sheen_strength)
+        return tuple(srgb_to_linear(c) * k for c in self.sheen[:3])
 
     @property
     def transparent(self) -> bool:

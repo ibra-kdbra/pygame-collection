@@ -29,7 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("ready", "garden", "salon", "midnight", "terrace", "serve", "hit", "long", "point", "trough", "throw", "last", "won", "thumb", "results")
-FEEL = ("tip", "swipe", "embers", "launch", "bell", "chips", "baton", "sad", "paper", "rundown", "bird", "sprinkler", "mouse", "log", "airship", "piano", "gull", "steamer")
+FEEL = ("tip", "swipe", "embers", "launch", "through", "hair", "slowly", "bell", "chips", "baton", "sad", "paper", "rundown", "bird", "sprinkler", "mouse", "log", "airship", "piano", "gull", "steamer")
 INTERFACE = ("first", "later", "fingers", "drum", "rally", "hint", "decider", "victory", "defeat", "evening")
 STEP = 1 / 60
 EASY, USUAL, HARD, TWO = "Vs CPU Easy", "Vs CPU", "Vs CPU Hard", "2 Players"
@@ -443,6 +443,33 @@ class Stager:
         self._until(lambda: g.state == "play")
         self.run(0.17)
         self.closer((0.08, 0.0, 0.0), 0.3)
+
+    def through(self) -> None:
+        """What a hit sets off in everything that is metal: the light of it runs through the table."""
+        self.begin(EASY, (4, 5), 9, (930, 330, 12, 1080, 0.0), (420, 330))
+        self._until(lambda: self.g.rally > 9)
+        self.run(0.20)
+        self.at = (0.62, 0.62, 0.55)
+        self.shown()
+
+    def hair(self) -> None:
+        """Past it, by the width of a finger."""
+        from arcadium.games.paddle_duel import art3d
+
+        self.begin(TWO, (4, 5), 6, (330, 330, 180, 900, 0.0), (404, 420))
+        g = self.g
+        self._until(lambda: g.passed, push=0.0)
+        self.run(STEP, push=0.0)
+        self.closer((art3d.on_table(150, 340)[0], 0.0, art3d.on_table(150, 340)[1]), 0.30)
+
+    def slowly(self) -> None:
+        """The ball that decides a match has all the time in the world."""
+        self.begin(HARD, (6, 5), 21, (1040, 430, 14, 1180, 0.0), (400, 250))
+        g = self.g
+        g.cpu.update = lambda *_a, **_k: 0.0
+        self._until(lambda: g.passed)
+        self.run(0.16)
+        self.shown()
 
     def _across(self, mode: str, scores, side: int, seconds: float, much: float = 0.42) -> None:
         """Whoever sits across, a while after a point."""

@@ -46,10 +46,33 @@ def together(parts) -> list:
     return out
 
 
-def moulding(profile, x0: float, x1: float) -> mesh.MeshData:
-    """A bar with an outline of its own, given as (z, y), from one x to another."""
-    faces, edge = mesh.extrude([(-z, y) for z, y in profile], x1 - x0, 0.0, 0.5)
-    return mesh.merge([faces, edge]).transformed(m3.translate(x0, 0, 0) @ m3.rotate_y(math.pi / 2))
+def moulding(profile, x0: float, x1: float, along: str = "x") -> mesh.MeshData:
+    """A bar with an outline of its own, given as (z, y), from one x to another, or from one z to another with an outline of
+    (x, y). Its picture runs along it: a metre of it is a metre of the bar."""
+    pts = np.array([(-z, y) if along == "x" else (z, y) for z, y in profile], np.float64)
+    if float((pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1]).sum()) < 0:
+        pts = pts[::-1]
+    faces, _edge = mesh.extrude([tuple(p) for p in pts], x1 - x0, 0.0, 0.5)
+    pos, nor, uv, idx = [], [], [], []
+    down = 0.0
+    for (ax, ay), (bx, by) in zip(pts, np.roll(pts, -1, axis=0), strict=True):
+        long = math.hypot(bx - ax, by - ay)
+        if long < 1e-9:
+            continue
+        n, k = ((by - ay) / long, (ax - bx) / long, 0.0), len(pos)
+        for (px, py), v in (((ax, ay), down), ((bx, by), down + long)):
+            for z, u in ((0.0, x0), (x1 - x0, x1)):
+                pos.append((px, py, z))
+                nor.append(n)
+                uv.append((u, v))
+        idx += [k, k + 2, k + 3, k, k + 3, k + 1]
+        down += long
+    side = mesh.MeshData(pos, nor, uv, idx)
+    lo = float(faces.positions[:, 2].min())
+    whole = mesh.merge([faces.transformed(m3.translate(0, 0, -lo)), side])
+    if along == "z":
+        return whole.transformed(m3.translate(0, 0, x0))
+    return whole.transformed(m3.translate(x0, 0, 0) @ m3.rotate_y(math.pi / 2))
 
 
 class Table:
@@ -79,17 +102,28 @@ class Table:
 
     def _materials(self) -> None:
         look = self.look
-        colour, surface = surfaces3d.TOPS[look.top]() if self.ctx is not None else (None, None)
-        self.lacquer = Material("lacquer", base_color_tex=self.tex(colour, bleed=False), metal_rough_tex=self.tex(surface, srgb=False, bleed=False),
-                                metallic=1.0, roughness=1.0, planar_reflection=0.55)
-        wood = surfaces3d.veneer(*look.wood, seed=look.seed) if self.ctx is not None else None
-        self.wood = Material("wood", base_color_tex=self.tex(None if wood is None else surfaces3d.rgba(wood), repeat=True, bleed=False), roughness=0.24, uv_scale=(1.3, 2.6))
-        self.brass = Material("brass", base_color=look.metal, metallic=1.0, roughness=0.22)
+        real = self.ctx is not None
+        colour, surface, relief = surfaces3d.TOPS[look.top]() if real else (None,) * 3
+        # the top: whatever is laid into it glints in the depth of a varnish that mirrors the room; and light runs through its metal
+        self.lacquer = Material("lacquer", base_color_tex=self.tex(colour, bleed=False), metal_rough_tex=self.tex(surface, srgb=False, bleed=False), normal_tex=self.tex(relief, srgb=False, bleed=False),
+                                metallic=1.0, roughness=1.0, coat=1.0, coat_roughness=0.045, planar_reflection=1.0, pulse=1.0)
+        wood = surfaces3d.veneer(*look.wood, seed=look.seed, size=(2048, 512), rings=5) if real else None
+        grain = None if wood is None else self.tex(surfaces3d.rgba(wood), repeat=True, bleed=False)
+        self.wood = Material("wood", base_color_tex=grain, roughness=0.42, uv_scale=(0.8, 3.0), coat=1.0, coat_roughness=0.10)
+        self.block = replace(self.wood, name="wood of the feet", uv_scale=(0.55, 1.6), planar_reflection=0.0)
+        self.brass = Material("brass", base_color=look.metal, metallic=1.0, roughness=0.22, pulse=0.5)
+        self.turned = replace(self.brass, name="turned brass", roughness=0.30, brushed=0.75)
         self.dull = Material("dull brass", base_color=tuple(int(c * 0.62) for c in look.metal), metallic=1.0, roughness=0.42)
         self.rubber = Material("rubber", base_color=(26, 24, 26), roughness=0.72)
-        self.hide = Material("hide", base_color=(58, 20, 16) if look.top != "midnight" else (22, 24, 40), roughness=0.62)
-        self.cream = Material("cream leather", base_color=(238, 226, 200), roughness=0.55)
-        self.enamel = [Material(f"enamel {i}", base_color=c, roughness=0.16) for i, c in enumerate(SIDES)]
+        hide = self.tex(textures.normal_map_from_height(surfaces3d.leather(), 3.0) if real else None, srgb=False, repeat=True)
+        self.hide = Material("hide", base_color=(74, 24, 18) if look.top != "midnight" else (24, 27, 48), roughness=0.55, normal_tex=hide, uv_scale=(5.0, 5.0), sheen=(255, 190, 150), sheen_strength=0.10)
+        self.cream = Material("cream leather", base_color=(238, 226, 200), roughness=0.55, normal_tex=hide, uv_scale=(3.0, 0.4), sheen=(255, 240, 214), sheen_strength=0.18)
+        # clear enamel over metal that a lathe has cut lines into
+        shade, up = surfaces3d.guilloche() if real else (None, None)
+        cut = self.tex(None if up is None else textures.normal_map_from_height(up, 5.0), srgb=False, repeat=True)
+        self.enamel = [Material(f"enamel {i}", base_color=c, base_color_tex=self.tex(None if shade is None else surfaces3d.rgba(shade), repeat=True, bleed=False) if i == 0 else None, normal_tex=cut,
+                                metallic=0.72, roughness=0.36, coat=1.0, coat_roughness=0.05, uv_scale=(3.0, 1.0), emissive=c, emissive_strength=0.05) for i, c in enumerate(SIDES)]
+        self.enamel[1].base_color_tex = self.enamel[0].base_color_tex
         self.tube = [Material(f"tube {i}", base_color=(20, 20, 22), roughness=0.3, emissive=c, emissive_strength=2.4, casts_shadow=False) for i, c in enumerate(GLOW)]
         self.unlit = [Material(f"unlit {i}", base_color=tuple(int(v * 0.30 + 16) for v in c), roughness=0.12) for i, c in enumerate(SIDES)]
         self.lit = [Material(f"lit {i}", base_color=(30, 30, 30), roughness=0.2, emissive=c, emissive_strength=4.5, casts_shadow=False) for i, c in enumerate(GLOW)]
@@ -111,22 +145,33 @@ class Table:
             q = lambda *pts, s=s: [(s * (z + a), b) for a, b in pts]  # noqa: E731
             still.append((moulding(q((0.0, -0.02), (0.0, LIP - 0.004), (0.004, LIP), (0.014, LIP), (0.014, -0.02)), -end, end), self.rubber))
             still.append((moulding(q((0.014, -0.02), (0.014, LIP + 0.0015), (0.022, LIP + 0.0015), (0.022, -0.02)), -end, end), self.brass))
-            still.append((moulding(q((0.022, -0.03), (0.022, LIP), (0.088, LIP - 0.001), (0.104, LIP - 0.008), (RIM, LIP - 0.026), (RIM, -0.060), (0.096, -0.072), (0.096, -0.165), (0.022, -0.165)), -end - 0.06, end + 0.06), self.wood))
+            still.append((moulding(q((0.022, -0.03), (0.022, LIP), (0.088, LIP - 0.0008), (0.098, LIP - 0.004), (0.1055, LIP - 0.010), (0.111, LIP - 0.018), (RIM, LIP - 0.030), (RIM, -0.056), (0.112, -0.064), (0.104, -0.070), (0.096, -0.073), (0.096, -0.165), (0.022, -0.165)), -end - 0.066, end + 0.066), self.wood))
             still.append((moulding(q((0.095, -0.088), (0.0995, -0.088), (0.0995, -0.096), (0.095, -0.096)), -end - 0.05, end + 0.05), self.brass))
+            still.append((moulding(q((0.095, -0.146), (0.0985, -0.146), (0.0985, -0.151), (0.095, -0.151)), -end - 0.05, end + 0.05), self.brass))
         # the ends: a trough lined with hide, and a rail behind it
         for s in (-1, 1):
             trough = [mesh.box(END, 0.02, 2 * z, 1.0).transformed(m3.translate(s * (x + END / 2), -0.085, 0)),
                       mesh.box(0.012, 0.09, 2 * z, 1.0).transformed(m3.translate(s * (x - 0.006), -0.0455, 0))]
             still.append((mesh.merge(trough), self.hide))
             still.append((mesh.box(0.008, 0.006, 2 * z).transformed(m3.translate(s * (x - 0.0035), -0.0012, 0)), self.brass))
-            still.append((mesh.rounded_box(0.066, 0.186, 2 * z + 0.05, 0.012, 2).transformed(m3.translate(s * (end + 0.033), LIP - 0.093, 0)), self.wood))
+            rail = [(end + a, b) for a, b in ((0.0, -0.165), (0.0, LIP - 0.004), (0.004, LIP), (0.050, LIP), (0.059, LIP - 0.004), (0.065, LIP - 0.012), (0.066, LIP - 0.024), (0.066, -0.165))]
+            still.append((moulding([(s * a, b) for a, b in rail], -z - 0.022, z + 0.022, "z"), self.wood))
             still.append((mesh.box(0.010, 0.004, 2 * z + 0.02).transformed(m3.translate(s * (end + 0.030), LIP + 0.0008, 0)), self.brass))
+            # stitches along the lining, and brass over the corners, in steps
+            still.append((mesh.merge([mesh.box(0.003, 0.0016, 0.012).transformed(m3.translate(s * (x + END - 0.016), -0.0745, k)) for k in np.arange(-z + 0.03, z - 0.02, 0.022)]), self.cream))
+            cap = []
+            for near in (-1, 1):
+                for k, (a, b, high) in enumerate(((0.118, 0.034, 0.0030), (0.096, 0.052, 0.0048), (0.070, 0.066, 0.0066))):
+                    cap.append(mesh.rounded_box(a, high * 2, b, 0.0014, 1).transformed(m3.translate(s * (end + 0.064 - a / 2), LIP, near * (z + 0.020 + b / 2 + 0.002 * k))))
+                cap.append(mesh.rounded_box(0.030, 0.012, 0.030, 0.003, 1).transformed(m3.translate(s * (end + 0.038), LIP + 0.004, near * (z + 0.052))))
+                cap.append(mesh.rounded_box(0.012, 0.100, 0.064, 0.003, 1).transformed(m3.translate(s * (end + 0.0625), -0.075, near * (z + 0.055))))
+            still.append((mesh.merge(cap), self.brass))
         # its feet: two stepped blocks with a shelf of brass between them
         foot = []
         for s in (-1, 1):
             for wide, deep, y0, y1 in ((0.30, 0.86, -0.17, -0.30), (0.22, 0.70, -0.30, FLOOR + 0.12), (0.30, 0.84, FLOOR + 0.12, FLOOR + 0.05), (0.38, 0.98, FLOOR + 0.05, FLOOR)):
                 foot.append(mesh.rounded_box(wide, y0 - y1, deep, 0.008, 1).transformed(m3.translate(s * 0.92, (y0 + y1) / 2, 0)))
-        still.append((mesh.merge(foot), self.wood))
+        still.append((mesh.merge(foot), self.block))
         bands = [mesh.box(0.228, 0.012, 0.708).transformed(m3.translate(s * 0.92, y, 0)) for s in (-1, 1) for y in (-0.33, FLOOR + 0.15)]
         still.append((mesh.merge(bands), self.brass))
         # lamps along the far rail: one for every point
@@ -189,7 +234,7 @@ class Table:
         base = m3.translate(s * (surfaces3d.SLOT + back), 0.0, z)
         if side:
             base = base @ m3.rotate_y(math.pi)
-        r.draw(self.rod, self.brass, base)
+        r.draw(self.rod, self.turned, base)
         r.draw(self.grip, self.wood, base)
         if turn:
             base = base @ m3.rotate_y(turn)
@@ -202,8 +247,8 @@ class Table:
             r.draw(self.bar, self.enamel[side], base @ end)
             r.draw(self.pad, self.cream, base @ m3.translate(-0.004 * press, 0, 0) @ end)
             r.draw(self.light, self.tube[side], base @ end, (glow, glow, glow, 1.0))
-            r.draw(self.tip, self.brass, base @ m3.translate(0, 0, e * reach))
-        r.draw(self.collar, self.brass, base)
+            r.draw(self.tip, self.turned, base @ m3.translate(0, 0, e * reach))
+        r.draw(self.collar, self.turned, base)
         r.draw(self.badge, self.enamel[side], base)
 
     # ---------------------------------------------------------------- the ball

@@ -13,14 +13,18 @@ Each frame:
    * solid surfaces: Cook-Torrance GGX for the sun and up to 64 point and spot
      lights, plus image-based light from the environment (pre-filtered
      reflections, spherical-harmonic diffuse), occlusion, emissive light and
-     height fog;
+     height fog. Varnish, cloth, brushed metal and fur are kinds of ``Material``;
    * the sky, then see-through surfaces sorted back to front, with the finished
      solid scene bent through those that are clear bodies (``Material.refraction``);
-   * with ``dust``, the light of every lamp hanging in the air.
+   * with ``dust``, the light of every lamp hanging in the air, and with
+     ``beams`` the sun's.
 
 A game seen from above can light its floor with any number of lamps
 (``ground``, a ``groundlight.GroundLight``), and ``draw_extra()`` takes things
-that draw themselves, such as a ``wires.WireNet``.
+that draw themselves, such as a ``wires.WireNet``. ``pulses`` are circles of
+light that run outwards through the metal of whatever answers to them
+(``Material.pulse``). A second mirror, ``floor_plane``, is for a polished floor
+under something that mirrors as well (``Material.mirror`` says which one).
 
 Up to four point lights can cast shadows (``PointLight.shadows``), all round
 them: sharp where a thing touches what it shades and softer further away, the
@@ -44,7 +48,9 @@ MAX_LIGHTS = 64
 MODES = {"opaque": 0.0, "mask": 1.0, "blend": 2.0, "add": 3.0}
 MAX_CASCADES = 4
 MAX_LAMPS = 4                   # point lights with shadows
+MAX_PULSES = 4                  # circles of light running through metal
 CULL_FROM = 16                  # groups of this many copies or more are looked through one by one
+ALPHA_TO_COVERAGE = 0x809E      # OpenGL's name for it
 LAMP_NEAR = 0.05                # what is nearer to a lamp than this casts no shadow
 LAMP_GUARD = 0.05               # share of each of a lamp's views kept beyond its quarter turn, for soft edges
 INSTANCE_FLOATS = 20            # mat4 model + vec4 tint
@@ -178,6 +184,9 @@ centroid out vec4 v_tangent;        // centroid: kept inside its triangle, or a 
 out vec2 v_uv;
 out vec4 v_tint;
 out float v_depth;
+uniform vec4 fur;            // how long it is in metres (0: none), in how many layers, how many hairs to a metre, how far it is combed along the picture
+flat out float v_layer;      // which layer of the fur this is: 0 the skin, 1 the tips
+out vec3 v_root;             // where on the thing itself its hairs grow
 uniform vec2 plant;          // how far the wind carries its tips in metres (0: not a plant), how much darker it is trodden down
 uniform vec4 wind;           // which way it blows, and how hard (x, z); how far everything leans just now (x, z)
 uniform vec4 tread;          // the ground the trodden places are mapped over: its corner and one over its size, in the mesh's own frame
@@ -191,7 +200,10 @@ float gust(vec2 at, vec2 way, float t) {
 }
 
 void main() {
-    Instance inst = instances[base + gl_InstanceID];
+    int layers = max(int(fur.y + 0.5), 1);
+    Instance inst = instances[base + gl_InstanceID / layers];
+    v_layer = float(gl_InstanceID % layers) / float(max(layers - 1, 1));
+    v_root = in_position;
     vec3 at = in_position;
     vec3 n = in_normal;
     float dark = 1.0;
@@ -217,6 +229,12 @@ void main() {
     v_world = w.xyz;
     v_normal = normalize(nm * n);
     v_tangent = vec4(normalize(mat3(inst.model) * in_tangent.xyz + vec3(1e-9)), in_tangent.w * dark);
+    if (v_layer > 0.0) {
+        // every layer lies a little further out, combed along the picture and hanging the more the longer it is
+        vec3 way = v_normal * v_layer + (v_tangent.xyz * fur.w - vec3(0.0, 0.32, 0.0)) * v_layer * v_layer;
+        w.xyz += way * fur.x;
+        v_world = w.xyz;
+    }
     v_uv = in_uv;
     v_tint = inst.tint;
     vec4 vp = view * w;
@@ -239,6 +257,8 @@ centroid in vec4 v_tangent;
 in vec2 v_uv;
 in vec4 v_tint;
 in float v_depth;
+flat in float v_layer;
+in vec3 v_root;
 uniform sampler2D base_tex;
 uniform sampler2D mr_tex;
 uniform sampler2D normal_tex;
@@ -260,6 +280,14 @@ uniform vec4 base_factor;
 uniform vec3 emissive_factor;
 uniform vec4 mparams;      // metallic, roughness, normal scale, occlusion strength
 uniform vec4 mflags;         // alpha cutoff, alpha mode (2 blend, 3 add), double sided, single layer
+uniform vec2 coat;           // a layer of clear varnish: how much of it, and how rough it is
+uniform vec4 sheen;          // light caught by the fibres of cloth: linear colour, how rough they stand
+uniform float brushed;       // metal with fine lines along its picture (1) or across it (-1)
+uniform vec4 fur;            // see the vertex shader
+uniform float pulse;         // how much the metal in it answers to the circles of light that run over it:
+uniform int pulses;          // how many there are,
+uniform vec4 pulse_at[MAX_PULSES];       // their middles (x, z), how far they have come, how wide they are,
+uniform vec3 pulse_light[MAX_PULSES];    // and their light
 uniform vec4 rim;            // a glow along the silhouette: linear colour, how tightly it hugs the edge
 uniform vec2 uv_scale;
 uniform vec2 uv_shift;
@@ -290,6 +318,8 @@ float v_smith(float ndv, float ndl, float a) {
     return 0.5 / max(gv + gl, 1e-5);
 }
 
+vec3 line_t = vec3(1.0, 0.0, 0.0), line_b = vec3(0.0, 0.0, 1.0);      // which way a brushed surface's lines run, and across them
+
 vec3 shade(vec3 n, vec3 v, vec3 l, vec3 diffuse, vec3 f0, float a) {
     float ndl = dot(n, l);
     if (ndl <= 0.0) return vec3(0.0);
@@ -298,8 +328,44 @@ vec3 shade(vec3 n, vec3 v, vec3 l, vec3 diffuse, vec3 f0, float a) {
     float ndh = max(dot(n, h), 0.0);
     float vdh = max(dot(v, h), 0.0);
     vec3 f = f0 + (1.0 - f0) * pow(1.0 - vdh, 5.0);
-    vec3 spec = d_ggx(ndh, a) * v_smith(ndv, ndl, a) * f;
-    return ((1.0 - f) * diffuse / PI + spec) * ndl;
+    float dv;
+    if (brushed != 0.0) {                                    // light drawn out across the lines
+        float at = max(a * (1.0 - brushed), 2e-3), ab = max(a * (1.0 + brushed), 2e-3);
+        vec3 k = vec3(ab * dot(line_t, h), at * dot(line_b, h), at * ab * ndh);
+        float w2 = at * ab / max(dot(k, k), 1e-12);
+        float gv = ndl * length(vec3(at * dot(line_t, v), ab * dot(line_b, v), ndv));
+        float gl = ndv * length(vec3(at * dot(line_t, l), ab * dot(line_b, l), ndl));
+        dv = at * ab * w2 * w2 / PI * 0.5 / max(gv + gl, 1e-5);
+    } else dv = d_ggx(ndh, a) * v_smith(ndv, ndl, a);
+    vec3 lit = (1.0 - f) * diffuse / PI + dv * f;
+    if (sheen.a > 0.0) {                                     // fibres that stand up catch it at a slant
+        float k = 1.0 / sheen.a;
+        lit += sheen.rgb * (2.0 + k) * pow(max(1.0 - ndh * ndh, 1e-3), k * 0.5) / (2.0 * PI) / (4.0 * (ndl + ndv - ndl * ndv) + 1e-3);
+    }
+    return lit * ndl;
+}
+
+// the light a coat of varnish throws back before anything reaches what is under it; ``kept``: how much of the rest gets through
+vec3 varnish(vec3 n, vec3 v, vec3 l, out float kept) {
+    vec3 h = normalize(v + l);
+    float f = (0.04 + 0.96 * pow(1.0 - max(dot(v, h), 0.0), 5.0)) * coat.x;
+    kept = 1.0 - f;
+    float ndl = dot(n, l);
+    if (ndl <= 0.0) return vec3(0.0);
+    float a = coat.y * coat.y;
+    return vec3(d_ggx(max(dot(n, h), 0.0), a) * v_smith(max(dot(n, v), 1e-4), ndl, a) * f * ndl);
+}
+
+// one hair of a coat of fur: every little cell of the space it grows in has one, of its own length and thickness
+float hair(vec3 root, float layer, out float tone) {
+    vec3 cell = floor(root * fur.z);
+    vec3 dice = fract(sin(vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(113.5, 271.9, 124.6)))) * 43758.5453);
+    float far = length(fract(root * fur.z) - 0.5 - (dice - 0.5) * 0.5);
+    float tall = 0.45 + 0.55 * dice.x;
+    tone = 0.82 + 0.36 * dice.y;
+    float thick = 0.74 * (1.0 - layer / tall * 0.72);
+    float soft = clamp(length(fwidth(root)) * fur.z, 0.05, 0.6);
+    return layer > tall ? 0.0 : clamp((thick - far) / soft + 0.5, 0.0, 1.0);
 }
 
 float shadow_at(vec3 world, vec3 ng, float depth) {
@@ -435,6 +501,13 @@ void main() {
     if (mode == 1 && base_c.a < mflags.x) discard;
     if (mode < 2 && dissolved(v_tint.a)) discard;
     if (mflags.w > 0.5 && base_c.a < 0.02) discard;      // where it has faded away it hides nothing
+    float cover = 1.0;
+    if (fur.x > 0.0) {
+        float tone = 0.9;
+        if (v_layer > 0.0) cover = hair(v_root, v_layer, tone);
+        if (cover < 0.03) discard;
+        base_c.rgb *= tone * mix(0.42, 1.12, sqrt(v_layer));      // dark between the roots
+    }
     vec3 ng = normalize(v_normal);
     if (mflags.z > 0.5 && !gl_FrontFacing) ng = -ng;
     vec3 n = ng;
@@ -445,6 +518,8 @@ void main() {
         vec3 tn = texture(normal_tex, uv).xyz * 2.0 - 1.0;
         tn.xy *= mparams.z;
         n = normalize(t * tn.x + b * tn.y + ng * max(tn.z, 1e-3));
+        line_t = normalize(t - n * dot(n, t));
+        line_b = cross(n, line_t);
     }
     vec4 mr = texture(mr_tex, uv);
     float metallic = clamp(mparams.x * mr.b, 0.0, 1.0);
@@ -453,14 +528,20 @@ void main() {
     vec3 v = normalize(camera.xyz - v_world);
     float ndv = max(dot(n, v), 1e-4);
     vec3 diffuse = base_c.rgb * (1.0 - metallic);
-    vec3 f0 = mix(vec3(0.04), base_c.rgb, metallic);
+    vec3 f0 = mix(vec3(0.04 - 0.025 * coat.x), base_c.rgb, metallic);        // (under varnish the step down into a paint is a small one)
     bool clear_body = glass.x > 1.0 && mode == 2;
     if (clear_body) {
         diffuse = vec3(0.0);
         f0 = vec3(pow((glass.x - 1.0) / (glass.x + 1.0), 2.0));
     }
 
-    vec3 color = shade(n, v, sun_dir.xyz, diffuse, f0, a) * sun_color.rgb * shadow_at(v_world, ng, v_depth);
+    vec3 color = shade(n, v, sun_dir.xyz, diffuse, f0, a);
+    float kept = 1.0;
+    if (coat.x > 0.0) {
+        vec3 over = varnish(ng, v, sun_dir.xyz, kept);
+        color = color * kept + over;
+    }
+    color *= sun_color.rgb * shadow_at(v_world, ng, v_depth);
     float behind = max(-dot(n, sun_dir.xyz), 0.0);
     if (translucency > 0.0 && behind > 0.0)
         color += diffuse / PI * translucency * behind * sun_color.rgb * shadow_at(v_world, -ng, v_depth);
@@ -490,7 +571,11 @@ void main() {
         if (att <= 0.0) continue;
         // a lamp whose glowing body is in the scene: a mirror shows that body, and no highlight on top of it
         bool shown = lc.w < 0.5 && refl_strength > 0.0 && lights[i * 4 + 2].y > 0.5;
-        vec3 light = (shown ? diffuse / PI * max(dot(n, l), 0.0) : shade(n, v, l, diffuse, f0, a)) * lc.rgb * att;
+        vec3 light;
+        if (coat.x > 0.0) {                                  // (what lies under the varnish is never a mirror itself)
+            vec3 over = varnish(ng, v, l, kept);
+            light = (shade(n, v, l, diffuse, f0, a) * kept + (shown ? vec3(0.0) : over)) * lc.rgb * att;
+        } else light = (shown ? diffuse / PI * max(dot(n, l), 0.0) : shade(n, v, l, diffuse, f0, a)) * lc.rgb * att;
         if (translucency > 0.0) light += diffuse / PI * translucency * max(-dot(n, l), 0.0) * lc.rgb * att;
         if (le.z > 0.5 && dot(light, light) > 0.0)
             light *= lamp_seen(int(le.z + 0.5) - 1, lp.xyz, v_world, ng, range, le.w);
@@ -517,6 +602,11 @@ void main() {
     vec3 fr = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - ndv, 5.0);
     vec2 ab = texture(brdf_lut, vec2(ndv, rough)).rg;
     vec3 r = reflect(-v, n);
+    if (brushed != 0.0) {                                    // it mirrors what lies across its lines, drawn out
+        vec3 line = brushed > 0.0 ? line_t : line_b;
+        vec3 bent = cross(cross(line, v), line);
+        r = reflect(-v, normalize(mix(n, bent, abs(brushed) * 0.8)));
+    }
     vec3 env_r = textureLod(env_spec, env_uv(r), rough * env.x).rgb;
     if (env_mix > 0.0) env_r = mix(env_r, textureLod(env_spec2, env_uv(r), rough * env.x).rgb, env_mix);
     if (refl_strength > 0.0) {
@@ -528,10 +618,30 @@ void main() {
     vec3 spec_ibl = env_r * (fr * ab.x + ab.y);
     vec3 diff_ibl = sh_eval(n) * diffuse * (1.0 - fr);
     float spec_occ = clamp(pow(ndv + ao, exp2(-16.0 * a - 1.0)) - 1.0 + ao, 0.0, 1.0);
-    color += (diff_ibl * ao + spec_ibl * spec_occ) * sun_color.w;
+    vec3 round_ = diff_ibl * ao + spec_ibl * spec_occ;
+    if (sheen.a > 0.0) round_ += sheen.rgb * sh_eval(n) * (0.10 + 0.62 * pow(1.0 - ndv, 3.0)) * ao;
+    if (coat.x > 0.0) {
+        float cv = max(dot(ng, v), 1e-4);
+        float fc = (0.04 + 0.96 * pow(1.0 - cv, 5.0)) * coat.x;
+        vec3 rc = reflect(-v, ng);
+        vec3 over = textureLod(env_spec, env_uv(rc), coat.y * env.x).rgb;
+        if (env_mix > 0.0) over = mix(over, textureLod(env_spec2, env_uv(rc), coat.y * env.x).rgb, env_mix);
+        if (refl_strength > 0.0)
+            over = mix(over, textureLod(refl_tex, gl_FragCoord.xy * viewport.zw, coat.y * refl_lod).rgb / max(sun_color.w, 1e-3), refl_strength);
+        round_ = round_ * (1.0 - fc) + over * fc * mix(0.35, 1.0, ao);
+    }
+    color += round_ * sun_color.w;
     if (clear_body) color += seen_through(n, ng, v, base_c.rgb, rough) * (1.0 - fr);
     color *= abs(v_tangent.w);               // shade baked into the vertices (MeshData.shaded)
     color += emissive_factor * texture(emissive_tex, uv).rgb * v_tint.rgb;     // tints colour the glow too
+    if (pulse > 0.0) {
+        vec3 run = vec3(0.0);
+        for (int i = 0; i < pulses; i++) {
+            float d = (length(v_world.xz - pulse_at[i].xy) - pulse_at[i].z) / pulse_at[i].w;
+            run += pulse_light[i] * exp(-d * d);
+        }
+        color += run * pulse * metallic * (0.25 + base_c.rgb);
+    }
     float edge = rim.w > 0.0 ? pow(1.0 - clamp(dot(n, v), 0.0, 1.0), rim.w) : 0.0;
     color += rim.rgb * v_tint.rgb * edge;
     if (ground_veil > 0.0 && ground_light > 0.0) color *= mix(1.0, textureLod(ground_tex, (v_world.xz - ground.xy) * ground.zw, 0.0).a, ground_veil);
@@ -547,9 +657,9 @@ void main() {
     if (mode == 2 && edge > 0.0) alpha = min(alpha * mix(1.0, 1.0 / max(base_factor.a, 0.05), edge), 1.0);
     if (soft > 0.0 && mode >= 2)
         alpha *= clamp((eye_distance(texture(behind_depth, gl_FragCoord.xy * viewport.zw).r) - v_depth) / soft, 0.0, 1.0);
-    out_color = vec4(color * alpha, mode == 3 ? 0.0 : alpha);        // 3 (add): light on top of what is behind
+    out_color = vec4(color * alpha, mode == 3 ? 0.0 : alpha * cover);        // 3 (add): light on top of what is behind; fur: how much of the pixel a hair covers
 }
-"""
+""".replace("MAX_PULSES", str(MAX_PULSES))
 
 DEPTH_FS = VERSION + DISSOLVE + """
 in vec2 v_uv;
@@ -680,8 +790,40 @@ DUST_FS = VERSION + FRAME_BLOCK + LAMPS + """
 in vec2 v_uv;
 uniform sampler2D depth_tex;
 uniform float dust;
+uniform float beams;                 // how much of the sun's light the air shows
+uniform sampler2DShadow shadow_map;
 out vec4 out_color;
 const int STEPS = 14;
+const int BEAM_STEPS = 24;
+const float PI = 3.14159265359;
+
+// how thick the dust hangs: slow clouds of it, drifting
+float cloud(vec3 p) {
+    p = p * 1.7 + vec3(camera.w * 0.045, -camera.w * 0.02, camera.w * 0.03);
+    return 0.62 + 0.38 * (sin(p.x * 2.1 + 1.7 * sin(p.y * 1.3 + p.z)) * sin(p.y * 2.7 + 1.3 * sin(p.z * 1.9 - p.x)) + 0.5 * sin(p.z * 5.3 + p.x * 3.1 + 2.0 * sin(p.y * 2.2)));
+}
+
+// the sun's light between the eye and what it sees, where nothing stands in its way
+vec3 sunlit(vec3 ro, vec3 rd, float len, float jitter) {
+    int count = int(shadow.z + 0.5);
+    if (beams <= 0.0 || count == 0 || sun_dir.w < 0.5) return vec3(0.0);
+    float ahead = -dot(rd, vec3(view[0][2], view[1][2], view[2][2]));         // distances in the shadow map are measured straight ahead
+    float t0 = 0.0, t1 = min(len, splits[count - 1] / max(ahead, 0.1));
+    float acc = 0.0;
+    for (int k = 0; k < BEAM_STEPS; k++) {
+        float t = mix(t0, t1, (float(k) + jitter) / float(BEAM_STEPS));
+        vec3 p = ro + rd * t;
+        int c = 0;
+        while (c < count - 1 && t * ahead > splits[c]) c++;
+        vec4 s = cascade[c] * vec4(p, 1.0);
+        vec2 tile = vec2(float(c % 2), float(c / 2)) * 0.5;
+        if (any(lessThan(s.xy, tile)) || any(greaterThan(s.xy, tile + 0.5))) { acc += 1.0; continue; }
+        acc += texture(shadow_map, vec3(s.xy, s.z)) * cloud(p);
+    }
+    float mu = dot(rd, sun_dir.xyz);
+    float phase = 0.7 / (4.0 * PI) + 0.3 * (1.0 - 0.36) / (4.0 * PI * pow(1.36 - 1.2 * mu, 1.5));
+    return sun_color.rgb * beams * phase * acc / float(BEAM_STEPS) * (t1 - t0);
+}
 
 void main() {
     vec4 p = inv_view_proj * vec4(v_uv * 2.0 - 1.0, texture(depth_tex, v_uv).r * 2.0 - 1.0, 1.0);
@@ -725,7 +867,7 @@ void main() {
         }
         sum += lc.rgb * haze * acc / float(steps) * (a1 - a0) / D;
     }
-    out_color = vec4(min(sum * dust, vec3(60.0)), 1.0);
+    out_color = vec4(min(sum * dust + sunlit(ro, rd, len, jitter), vec3(60.0)), 1.0);
 }
 """.replace("LAMP_START", str(LAMP_NEAR * 1.02))
 
@@ -934,6 +1076,8 @@ class Renderer3D:
         self.ssao_strength = 1.4
         self.lamp_shadow_size = 1024     # texels along each of the six views of a light that casts shadows
         self.dust = 0.0                  # how much the air shows the light of the lamps (0: clear air)
+        self.beams = 0.0                 # and that of the sun: shafts of it, wherever something stands in its way
+        self.pulses: list = []           # circles of light that run through metal: ((x, z), how far, how wide, linear light) each, MAX_PULSES at most
         self.time = 0.0
         self.wind = (0.0, 0.0)           # which way and how hard it blows (x, z), for plants (``Material.sway``)
         self.lean = (0.0, 0.0)           # how far every plant leans just now, wind or no wind: whatever it stands on was moved
@@ -941,10 +1085,11 @@ class Renderer3D:
         self.back_light = None           # a second sun that casts no shadows, for the edges of things: (towards it, its linear light), or None
         self.ground = None               # a GroundLight: what glows lights the floor (``Material.ground_light``)
         self.reflection_plane = None     # mirror plane: a height (y up), a plane (nx, ny, nz, d) with n.p + d = 0, or None
+        self.floor_plane = None          # a second one, for materials whose ``mirror`` is 1 (not at the lowest graphics quality)
         self.reflection_scale = 0.5      # reflection resolution as a share of the frame
-        self._refl = None
+        self._refl: dict = {}            # each mirror's picture: (texture, depth, framebuffer, mip levels)
+        self._mirrors: dict = {}         # and those that show this frame
         self._behind = None              # what clear bodies show: (picture, framebuffer, mip levels), made when needed
-        self._mirror_on = False          # the reflection texture holds this frame's mirror image
         self._values: dict = {}          # what each program's material uniforms were last set to
         self._forget()
         self._cull = "back"
@@ -960,10 +1105,11 @@ class Renderer3D:
         self._quad = {p: ctx.vertex_array(p, []) for p in (self.ssao_prog, self.blur_prog, self.sky_prog, self.dust_prog,
                                                            self.dust_blur)}
         for prog, names in ((self.main, ("base_tex", "mr_tex", "normal_tex", "occ_tex", "emissive_tex", "brdf_lut",
-                                         "env_spec", "shadow_map", "ssao_tex", "refl_tex")),
+                                         "env_spec", "shadow_map", "ssao_tex")),
                             (self.prepass, ("base_tex",)), (self.depth, ("base_tex",))):
             for unit, name in enumerate(names):
                 _set(prog, name, unit)
+        _set(self.main, "refl_tex", 10)
         _set(self.main, "behind_tex", 15)
         _set(self.main, "behind_depth", 16)
         for prog in (self.main, self.prepass):
@@ -972,6 +1118,7 @@ class Renderer3D:
         for prog in (self.main, self.dust_prog):
             _set(prog, "lamp_shadow", 13)
             _set(prog, "lamp_depth", 14)
+        _set(self.dust_prog, "shadow_map", 7)
         self.frame_ubo = ctx.buffer(reserve=FRAME_FLOATS * 4)
         self.frame_ubo_refl = ctx.buffer(reserve=FRAME_FLOATS * 4)
         self.light_ubo = ctx.buffer(reserve=MAX_LIGHTS * 64)
@@ -1213,16 +1360,18 @@ class Renderer3D:
         # 2. pre-pass + ambient occlusion
         see_through = any(it.material.clear for it in clear)
         soft = any(it.material.soft > 0.0 for it in clear)
-        if self._ao or self.dust > 0 or see_through or soft:
+        if self._ao or self.dust > 0 or self.beams > 0 or see_through or soft:
             self._prepass(opaque)
         if self._ao:
             self._ssao_pass()
         # 3. the scene mirrored in the reflection plane, for wet roads and polished floors
-        mirrors = self.reflection_plane is not None and any(it.material.planar_reflection > 0 for it in visible)
-        self._mirror_on = False
-        if mirrors:
-            self._reflection_pass(view, proj, cascades)
-            self._mirror_on = True
+        self._mirrors = {}
+        planes = {0: self.reflection_plane, 1: self.floor_plane if q.ssao else None}
+        shown = {}
+        for slot, plane in planes.items():
+            if plane is not None and any(it.material.planar_reflection > 0 and it.material.mirror == slot for it in visible):
+                shown[slot] = self._reflection_pass(view, proj, cascades, slot, plane)
+        self._mirrors = shown
         # 4. solid surfaces into the HDR frame
         fbo = frame.scene_fbo
         fbo.use()
@@ -1233,12 +1382,16 @@ class Renderer3D:
         self._forget()
         self._bind_shared()
         _set(self.main, "clip_on", 0)
-        if mirrors:
-            self._refl[0].use(10)
-            _set(self.main, "refl_tex", 10)
-            _set(self.main, "refl_lod", float(self._refl[3]))
+        furry = [it for it in opaque if it.material.fur > 0.0]
         for it in opaque:
-            self._draw_item(self.main, it, textures=True)
+            if it.material.fur <= 0.0:
+                self._draw_item(self.main, it, textures=True)
+        if furry:
+            # the samples of a pixel are shared out between its hairs, as they are along an edge
+            ctx.enable_direct(ALPHA_TO_COVERAGE)
+            for it in furry:
+                self._draw_item(self.main, it, textures=True)
+            ctx.disable_direct(ALPHA_TO_COVERAGE)
         # 5. sky behind everything
         ctx.depth_func = "<="
         ctx.disable(ctx.CULL_FACE)
@@ -1276,9 +1429,9 @@ class Renderer3D:
         ctx.disable(ctx.CULL_FACE)
         ctx.disable(ctx.DEPTH_TEST)
         # 7. the lamps' light in the air
-        if self.dust > 0 and self.lights:
+        if (self.dust > 0 and self.lights) or (self.beams > 0 and cascades):
             self._dust_pass(fbo)
-        self._mirror_on = False
+        self._mirrors = {}
 
     # ------------------------------------------------------------------ passes
     def _copy_behind(self, fbo) -> None:
@@ -1352,6 +1505,12 @@ class Renderer3D:
         way, light = self.back_light or ((0.0, 1.0, 0.0), (0.0, 0.0, 0.0))
         _set(self.main, "back_dir", tuple(float(v) for v in m3.normalize(way)))
         _set(self.main, "back_light", tuple(float(v) for v in light))
+        runs = self.pulses[-MAX_PULSES:]
+        _set(self.main, "pulses", len(runs))
+        if runs:
+            rest = MAX_PULSES - len(runs)
+            _set(self.main, "pulse_at", [(float(x), float(z), float(far), max(float(wide), 1e-4)) for (x, z), far, wide, _c in runs] + [(0.0, 0.0, 0.0, 1.0)] * rest)
+            _set(self.main, "pulse_light", [tuple(float(v) for v in c) for _at, _far, _wide, c in runs] + [(0.0, 0.0, 0.0)] * rest)
         second, mix = self._env_mix()
         second.specular.use(11)
         _set(self.main, "env_spec2", 11)
@@ -1360,14 +1519,14 @@ class Renderer3D:
         self._bind_lamps(self.main)
         (self.ao_tex if self._ao else self.white).use(8)
 
-    def _reflection_pass(self, view, proj, cascades) -> None:
-        """Draw everything above the reflection plane, mirrored, into the reflection texture."""
+    def _reflection_pass(self, view, proj, cascades, slot: int, plane) -> tuple:
+        """Draw everything above a mirror, mirrored, into the picture that belongs to it: (that, its mip levels)."""
         ctx = self.ctx
         w, hh = self.size
         scale = self.reflection_scale * self.quality.reflections
         rs = (max(1, int(w * scale)), max(1, int(hh * scale)))
-        if self._refl is None or self._refl[0].size != rs:
-            self._release_reflection()
+        if slot not in self._refl or self._refl[slot][0].size != rs:
+            self._release_reflection(slot)
             tex = ctx.texture(rs, 4, dtype="f2")
             tex.repeat_x = tex.repeat_y = False
             depth = ctx.depth_renderbuffer(rs)
@@ -1375,9 +1534,9 @@ class Renderer3D:
             levels = max(1, int(math.log2(max(rs))) - 2)
             tex.build_mipmaps(0, levels)
             tex.filter = (ctx.LINEAR_MIPMAP_LINEAR, ctx.LINEAR)
-            self._refl = (tex, depth, fbo, levels)
-        tex, _depth, fbo, _levels = self._refl
-        n, d = _plane(self.reflection_plane)
+            self._refl[slot] = (tex, depth, fbo, levels)
+        tex, _depth, fbo, levels = self._refl[slot]
+        n, d = _plane(plane)
         mirror = np.identity(4)
         mirror[:3, :3] -= 2.0 * np.outer(n, n)
         mirror[:3, 3] = -2.0 * d * n
@@ -1403,7 +1562,7 @@ class Renderer3D:
         seen = self._visible_items(planes, mask=True)
         for i, it in enumerate(self.items):
             m = it.material
-            if m.transparent or m.shadow_only or m.planar_reflection > 0 or not seen[i]:
+            if m.transparent or m.shadow_only or (m.planar_reflection > 0 and m.mirror == slot) or not seen[i]:
                 continue
             self._draw_item(self.main, it, textures=True, count=False)
         self._cull = "back"
@@ -1413,9 +1572,10 @@ class Renderer3D:
         ctx.depth_func = "<"
         if self.extras:
             self._paint_extras(fbo, mirrored=True)
-        tex.build_mipmaps(0, self._refl[3])
+        tex.build_mipmaps(0, levels)
         _set(self.main, "clip_on", 0)
         self.stats["reflected"] = True
+        return tex, levels
 
     def _visible_items(self, planes, mask: bool = False):
         """The items whose bounding spheres touch the frustum ``planes`` (or a mask over ``self.items``)."""
@@ -1447,23 +1607,23 @@ class Renderer3D:
             self.rows.append(rows[seen])
             self.count += at[-1]
 
-    def _release_reflection(self) -> None:
-        if self._refl is not None:
-            tex, depth, fbo, _levels = self._refl
-            fbo.release()
-            depth.release()
-            tex.release()
-            self._refl = None
+    def _release_reflection(self, *slots) -> None:
+        for slot in slots or tuple(self._refl):
+            tex, depth, fbo, _levels = self._refl.pop(slot, (None,) * 4)
+            if tex is not None:
+                fbo.release()
+                depth.release()
+                tex.release()
 
     def _forget(self) -> None:
         """A new pass: other code has changed the textures and the state since the last material was set."""
         self._bound = None               # (program, material, mirror) whose uniforms are set
-        self._units = [None] * 5         # the texture in each of a material's units
+        self._units = {}                 # the texture in each of a material's units
         self._face = None                # which side is being left out
 
     def _texture(self, unit: int, tex, default) -> None:
         tex = _gl(tex, default)
-        if self._units[unit] is not tex:
+        if self._units.get(unit) is not tex:
             self._units[unit] = tex
             tex.use(unit)
 
@@ -1471,7 +1631,7 @@ class Renderer3D:
         mode = MODES[mat.alpha_mode]
         # the shadow and depth passes look at a material's picture only to cut holes in it: solid ones are all alike
         plain = prog is not self.main and mode != 1.0
-        key = (id(prog), mode, mat.double_sided) if plain else (id(prog), id(mat), self._mirror_on)
+        key = (id(prog), mode, mat.double_sided) if plain else (id(prog), id(mat), len(self._mirrors))
         if key == self._bound:              # items are sorted by material: neighbours share it
             return
         self._bound = key
@@ -1499,7 +1659,16 @@ class Renderer3D:
             self._texture(2, mat.normal_tex, self.flat)
             self._texture(3, mat.occlusion_tex, self.white)
             self._texture(4, mat.emissive_tex, self.white)
-            put("refl_strength", float(mat.planar_reflection) if self._mirror_on else 0.0)
+            mirror = self._mirrors.get(mat.mirror) if mat.planar_reflection > 0.0 else None
+            put("refl_strength", 0.0 if mirror is None else float(mat.planar_reflection))
+            if mirror is not None:
+                self._texture(10, mirror[0], self.black)
+                put("refl_lod", float(mirror[1]))
+            put("coat", (float(mat.coat), max(float(mat.coat_roughness), 0.045)))
+            put("sheen", (*mat.sheen_linear, float(mat.sheen_roughness) if mat.sheen_strength > 0.0 else 0.0))
+            put("brushed", max(-0.95, min(0.95, float(mat.brushed))))
+            put("pulse", float(mat.pulse))
+            put("fur", (float(mat.fur), float(self._layers(mat)), float(mat.hairs), float(mat.combed)) if mat.fur > 0.0 else (0.0, 1.0, 0.0, 0.0))
             put("fog_amount", float(mat.fog))
             put("rim", (*mat.rim_linear, float(mat.rim_power)))
             put("glass", (float(mat.refraction), float(mat.thickness), float(self._behind[2]))
@@ -1524,9 +1693,18 @@ class Renderer3D:
                 ctx.cull_face = face
         self._material_uniforms(prog, it.material)
         prog["base"].value = base
+        if prog is self.main and it.material.fur > 0.0:
+            copies *= self._layers(it.material)
         it.mesh.vao(prog).render(instances=copies)
         if prog is self.main and count:
             self.stats["drawn"] += 1
+
+    def _layers(self, mat: Material) -> int:
+        """In how many layers a coat of fur is drawn: fewer at lower graphics quality, and in a mirror only its skin and tips."""
+        if self._cull == "front":
+            return 2
+        q = self.quality
+        return max(2, round(mat.layers * (1.0 if q.shadows >= 1.0 else 0.6 if q.ssao else 0.35)))
 
     def _shadow_pass(self, cascades) -> None:
         ctx = self.ctx
@@ -1638,6 +1816,8 @@ class Renderer3D:
         self._bind_lamps(prog)
         _set(prog, "depth_tex", 0)
         _set(prog, "dust", float(self.dust))
+        _set(prog, "beams", float(self.beams))
+        self.shadow_tex.use(7)
         self._quad[prog].render(vertices=3)
         self._plain.clear(14)
         bp = self.dust_blur

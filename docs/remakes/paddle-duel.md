@@ -1,9 +1,9 @@
 # Paddle Duel remake
 
-**All five phases are done.** Phase 1, Direction, [phase 2, Rebuild](#phase-2-rebuild),
-[phase 3, Feel](#phase-3-feel), and [phase 4, Interface](#phase-4-interface), are approved.
-[Phase 5, Playtest](#phase-5-playtest), is ready for review: how good the opponents are and what a
-good shot is worth, measured with made-up players, and what we changed because of it.
+**All five phases are done:** Phase 1, Direction, [phase 2, Rebuild](#phase-2-rebuild),
+[phase 3, Feel](#phase-3-feel), [phase 4, Interface](#phase-4-interface), and
+[phase 5, Playtest](#phase-5-playtest). **Since then the picture and the feel were taken further, in
+[phase 6, Lacquer and light](#phase-6-lacquer-and-light), which is ready for review.**
 This is the thirteenth remake on the Arcadium engine. Before it came
 [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
@@ -725,4 +725,106 @@ New tests are in `tests/test_paddle_duel_playtest.py`.
 | Same game | Done, with measured changes in both windows: the list above |
 | Clear at a glance | Done; measured in the [Rebuild phase](#phase-2-rebuild) |
 | No stalls | Done here. To be confirmed on a real GPU |
-| Fast enough: 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D62 to D66 |
+| Fast enough: 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D62 to D67 |
+
+## Phase 6: Lacquer and light
+
+![Before on the left, now on the right: the four rooms, a hard hit late in a rally, and the end of a match](media/paddle-duel-lacquer.jpg)
+
+The five phases made a good match of it, but from close by the hotel still looked like a model of
+one: flat wood, plain cushions, a cat of clay. This phase is about what things are made of, how
+they catch the light, and what a hit feels like. **No rule, size, speed or score changed.**
+
+### What things are made of now
+
+![From close by: the tables, the chairs and the cat](media/paddle-duel-lacquer-close.jpg)
+
+- **Lacquer:** everything polished has a layer of clear varnish over it. The wood and the inlays keep
+  their own shine underneath, so they glint in the depth of it, and the varnish mirrors the room.
+- **The tables** are painted anew, each in three pictures: the colour, what is metal and how smooth
+  it is, and how it stands up. The Winter Garden has fish scales edged with gold dust and a flower of
+  mother-of-pearl. The Salon has sunbursts of veneer, with a rose. The Midnight Room has two skylines with
+  lit windows under a sky of silver. The Terrace has waves with foam on them, and a compass.
+- **Rails** are made of real mouldings, and the grain runs along them.
+- **Turned brass** has the fine lines of the lathe on it, and draws a light out into a streak across them.
+- **Chairs** have cushions held down by buttons, with piping round the seams, folds where somebody
+  has sat, and nails of brass. Velvet is light where it turns away from you.
+- **The cat has fur.** So have the carpets, the hedges and the lawn.
+- **The opponents** wear cloth that has creased at the elbows.
+- **The rooms** have a ceiling now, which only the varnish shows: glass, coffers and chandeliers. The floors
+  mirror the table and whoever sits at it. In the Winter Garden and on the Terrace you can see the
+  sun in the air, with the shadow of the bars or the palms in it.
+
+### What a hit feels like
+
+- **The table answers.** A circle of light runs out from every hit through all the metal that is let into
+  the lacquer, further the harder you hit and the longer the rally has gone on. The skyline lights up
+  as it goes by. A point lights half the table and more, and a new longest rally all of it. It counts
+  to the serve too, and before the first move it breathes.
+- **Hard hits** go through the table: you hear and feel a thud, the ball flares up, and its light is
+  drawn out to either side.
+- **By a hair:** if a ball misses the end of a paddle by little more than its own width, you hear it go
+  by, the end of the paddle catches the light, and the cat's tail twitches.
+- **A long rally** takes the light from the room, until there is little left but the ball and what it
+  lights. It all comes back with the point.
+- **The ball that decides the match** goes over the edge in slow motion, with a low falling note. It
+  begins only once nobody can reach the ball any more, so it never helps or hurts anyone. Then the
+  lamps come up for whoever has won.
+- **A lost ball** bends the picture round itself for a moment.
+- **Paddles lean** into the way they are pushed, by less than two pixels at their ends. The ball still
+  meets them where the rules say.
+
+### Clear at a glance
+
+The measurements of the earlier phases still hold, with the bar where it was: nothing outshines the
+ball, and neither paddle can be taken for the other. They found two faults on the way. The compass of the
+Terrace was nearly as bright as the ball, so it is made of darker metal now. And the flash of a hit was so strong at first that the
+ball was lost in it.
+
+### Reduced motion and settings
+
+- **Reduced motion:** no slow motion, no light running through the inlays, no bent picture, no
+  streaks. The lamps still go down in a long rally, and come up for whoever has won: that is slow,
+  and nothing moves.
+- **Graphics on Low** has a third of the layers of fur and no mirror in the floor.
+
+### In both windows
+
+Slow motion, its rumble, and the sounds of a near miss, a hard hit and the last ball belong to the match,
+so the classic window has them too. Everything else is in the engine window.
+
+### Loading
+
+- **The first match in a room** can be played 1.3 to 1.7 seconds after it was chosen, on the development
+  machine. The version before took 0.8 to 1.4, measured the same way. At first it was over a second more, so
+  the painters learned to work out one fan of a carpet and lay it out side by side, and to leave alone
+  what an inlay doesn't touch. The pictures are the same.
+- **While a room is made** the longest wait for a frame is what it was: 0.07 to 0.09 seconds.
+
+### Performance
+
+- **A frame costs 1.4 to 1.7 times as much as before:** 0.7 to 1.0 seconds at 1280 x 720 on High, and 0.4 to
+  0.6 for the version before. Both were drawn by the processor, as the development machine has no
+  graphics card, so only the comparison counts. Most of it goes to the fur and the mirror in the floor.
+- **Triangles:** 330,000 to 376,000 in a frame, shadows and mirrors included. That is little for a graphics card.
+- **Not yet measured on real hardware.** The 60 fps target still has to be checked on a real GPU. If High is too
+  much, Medium draws fewer layers of fur, and Low leaves out the mirror in the floor too.
+
+### Engine work
+
+The new parts belong to the engine, for any game that wants them. See
+[ENGINE.md](../ENGINE.md).
+
+- **`Material`:** `coat` (varnish), `sheen` (velvet, felt, wool), `brushed` (turned and brushed metal),
+  `fur` (fur, grass, the pile of a carpet), and `pulse` (metal that light can run through).
+- **`Renderer3D`:** `pulses`, `beams` (the sun in the air) and `floor_plane` (a second mirror).
+
+All of it is off unless a game asks for it. The target scenes of the other twelve remakes were drawn with
+the engine before and after: at most 4 pixels in 10,000 changed, by a shade, along edges.
+
+`python tools/paddle_duel_shots.py --feel` stages the new moments as well: `through`, `hair` and
+`slowly`. LOCAL_TESTING.md, D67, lists what to look at. New tests are in
+`tests/test_paddle_duel_rich.py` and `tests/test_engine_3d.py`.
+
+The comparison also showed that the target scene of Neon Arena could not be opened any more: its
+stand-in for the controls did not know what rumble is. It can again, and a test watches over it.

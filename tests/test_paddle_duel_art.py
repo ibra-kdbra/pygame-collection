@@ -86,7 +86,7 @@ def test_a_paddle_is_as_long_as_it_hits(tables, side):
         long = _metres(g.PADDLE_H * (1 - (1 - g.PADDLE_MIN) * k))
         r = Recorder()
         tables["salon"].draw_paddle(r, side, 0.13, long)
-        z = r.points("enamel 0", "enamel 1", "cream leather", "brass")[:, 2]
+        z = r.points("enamel 0", "enamel 1", "cream leather", "brass", "turned brass")[:, 2]
         assert np.allclose((z.min(), z.max()), (0.13 - long / 2, 0.13 + long / 2), atol=5e-4), k
         x = r.points("cream leather")[:, 0] * (1 if side == 0 else -1)
         assert x.max() == pytest.approx(-sf.SLOT + tb.PADDLE[0] / 2, abs=1e-3)
@@ -110,7 +110,7 @@ def test_a_paddle_reaches_to_both_rails_and_its_knob_stays_over_the_edge(tables)
         y = g.FIELD.y + ph / 2 + 4
         r = Recorder()
         tables["salon"].draw_paddle(r, 0, a.on_table(0, y)[1], _metres(ph))
-        z = r.points("enamel 0", "brass")[:, 2].min()
+        z = r.points("enamel 0", "brass", "turned brass")[:, 2].min()
         assert -a.HALF[1] < z < -a.HALF[1] + 0.012
     for side, s in ((0, -1), (1, 1)):
         knob = tables["salon"].knob_at(side, 0.2)
@@ -422,7 +422,7 @@ def stage():
         cam = a.camera(SIZE[0] / SIZE[1])
         far = math.dist(cam.position, cam.target)
         r.shadow_near, r.shadow_distance = far - 3.2, far + 3.4
-        r.reflection_plane, r.dust = 0.0, look.haze
+        r.reflection_plane, r.floor_plane, r.dust, r.beams = 0.0, a.FLOOR, look.haze, look.beams
         frame.post.update(**{**a.POST, **look.post})
         r.begin(cam, env, time=1.0)
         table.draw(r)

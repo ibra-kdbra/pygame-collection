@@ -19,12 +19,13 @@ from ...engine import mesh, procedural, textures
 from ...engine.material import Material
 from ...engine.painting import colour, mix, rgba, rough, step
 from ...engine.renderer3d import PointLight
-from . import art3d, life3d, surfaces3d
+from . import art3d, furniture3d, life3d, surfaces3d
 from .art3d import FLOOR
 from .table3d import together
 
 F32 = np.float32
 WALL = -2.30                                         # where the far wall stands
+CEILING = 3.36                                       # how high it is, from the floor. The camera is higher up and sees its back, which isn't drawn: only polished things show it
 WIDE = 15.2                                          # how far a room goes from left to right: past the edges of a screen of 32:9
 
 
@@ -132,6 +133,31 @@ class Room:
         """A thing that moves: it is never made one with the rest."""
         self.free[name] = data, material
 
+    def relief(self, height, strength: float = 2.0):
+        """A picture of how something stands up, 0-1, as a material wants it."""
+        return self.tex(None if self.ctx is None else textures.normal_map_from_height(height, strength), srgb=False)
+
+    def rug(self, colours, seed: int, size, at_z: float = 0.02) -> Material:
+        """A carpet under the table, its pile cut along the lines of its pattern."""
+        woven, pile = surfaces3d.carpet(*colours, seed)
+        wool = Material("rug", base_color_tex=self.tex(rgba(woven)), normal_tex=self.relief(pile, 5.0), roughness=0.95,
+                        sheen=colours[2], sheen_strength=0.10, sheen_roughness=0.5)
+        data = mesh.rounded_box(size[0], 0.016, size[1], 0.007, 1)
+        data.uvs = np.asarray(data.positions)[:, (0, 2)] / 0.86
+        self.put(data, wool, m3.translate(0, FLOOR + 0.008, at_z))
+        return wool
+
+    def ceiling(self, picture, lamps, strength: float, tile: float = 1.68, deep: float = 5.0) -> None:
+        """What is over everybody's heads. Nobody sees it but the varnish: ``picture`` is its plaster, ``lamps`` what shines in it."""
+        if self.ctx is None:
+            return
+        data = mesh.plane(WIDE, deep).transformed(m3.rotate_x(math.pi))
+        data.uvs = np.asarray(data.positions)[:, (0, 2)] / tile
+        self.put(data, Material("ceiling", base_color=(0, 0, 0), roughness=0.9, emissive=(255, 255, 255), emissive_strength=1.0, emissive_tex=self.tex(rgba(picture)), casts_shadow=False),
+                 m3.translate(0, FLOOR + CEILING, WALL + deep / 2))
+        for shape, tone, power in lamps:
+            self.put(shape, Material("ceiling lamp", base_color=(0, 0, 0), roughness=0.9, emissive=tone, emissive_strength=strength * power, casts_shadow=False), m3.translate(0, FLOOR + CEILING, 0))
+
     def floor(self, picture, roughness, tile: float, normal=None, size=(WIDE, 7.5), at_z: float = -0.4, **kw) -> None:
         """The floor, its picture ``tile`` metres wide."""
         w, d = size
@@ -155,16 +181,13 @@ class Room:
         self.kept, self.still, self.many = [], [], []
 
     # ---------------------------------------------------------------- furniture
-    def armchair(self, cloth: Material, *places) -> None:
-        """A club chair, facing +z: three steps up to its arms, a deep seat, a strip of brass round its foot."""
-        body = [block(0.86, 0.16, 0.80, y=0.05, r=0.02), block(0.80, 0.30, 0.17, y=0.20, z=-0.315, r=0.05, steps=4), block(0.70, 0.17, 0.15, y=0.49, z=-0.32, r=0.06, steps=4)]
-        for s in (-1, 1):
-            body += [block(0.15, 0.24, 0.78, s * 0.355, 0.20, 0.0, r=0.05, steps=4), block(0.12, 0.10, 0.60, s * 0.350, 0.42, -0.06, r=0.04, steps=4)]
-        body += [block(0.56, 0.16, 0.60, y=0.20, z=0.075, r=0.05, steps=4), block(0.53, 0.30, 0.13, y=0.35, z=-0.215, r=0.055, steps=4)]
-        self.put(mesh.merge(body), cloth, *places)
-        trim = [mesh.box(0.875, 0.012, 0.815).transformed(m3.translate(0, y, 0)) for y in (0.075, 0.115)]
-        trim += [block(0.06, 0.05, 0.06, x, 0, z, 0.005, 1) for x in (-0.36, 0.36) for z in (-0.33, 0.33)]
-        self.put(mesh.merge(trim), self.brass, *places)
+    def armchair(self, cloth: Material, *places, cord: Material | None = None) -> None:
+        """Club chairs, facing +z: buttons in their backs, piping along every seam, and nails round their arms."""
+        for i, place in enumerate(places):           # (no two have been sat in alike)
+            made = furniture3d.club_chair(i * 20)
+            self.put(made["cloth"], cloth, place)
+            self.put(made["cord"], cord or cloth, place)
+            self.put(made["brass"], self.brass, place)
 
     def side_table(self, top: Material, *places, high: float = 0.56, wide: float = 0.24) -> None:
         self.put(lathe((high - 0.024, wide * 0.98), (high - 0.018, wide), (high - 0.004, wide), (high, wide * 0.98), sides=48), top, *places)
@@ -189,53 +212,59 @@ class Room:
             y = np.arange(64, dtype=F32)[:, None] / 64
             c = mix(np.ones((64, 16, 3), F32) * colour((44, 106, 40)), colour((112, 158, 62)), np.broadcast_to(1 - y, (64, 16)))
             c = c * (1.0 - 0.25 * np.exp(-((np.arange(16) - 7.5) / 1.6) ** 2))[None, :, None]
-            self.leaf = Material("palm", base_color_tex=self.tex(rgba(c), repeat=False), roughness=0.62, double_sided=True, translucency=0.6, sway=0.035)
+            self.leaf = Material("palm", base_color_tex=self.tex(rgba(c), repeat=False), roughness=0.55, double_sided=True, translucency=0.6, sway=0.035, coat=0.5, coat_roughness=0.32)
         for rise, share in ((1.16, 0.45), (0.80, 0.55)):
             n = max(3, round(count * share))
             places = [at(x, 0.29 * size, z, i * 360 / n + rng.uniform(-14, 14) + rise * 50, size * rng.uniform(0.85, 1.12)) for i in range(n)]
             self.put(frond(rise=rise, droop=0.42 + 0.3 * (1.2 - rise)), self.leaf, *places)
 
-    def panelling(self, wood: Material, cloth: Material, high: float = 2.8, step_: float = 0.84) -> None:
+    def panelling(self, wood: Material, cloth: Material, high: float = CEILING, step_: float = 0.84) -> None:
         """A wall of wood with panels of silk in it, strips of brass, and a skirting."""
         z = WALL
         self.put(mesh.plane(WIDE, high).transformed(m3.translate(0, FLOOR + high / 2, z) @ m3.rotate_x(math.pi / 2)), wood)
         self.put(block(WIDE, 0.13, 0.05, 0, FLOOR, z + 0.025, 0.006, 1, 1.0), wood)
         n = int(WIDE / 2 / step_)
         self.put(block(step_ - 0.17, 1.14, 0.035, 0, 0.0, z + 0.012, 0.010, 1), cloth, *[at(i * step_, y, 0) for i in range(-n, n + 1) for y in (0.26, 1.50)])
-        self.put(mesh.merge([mesh.box(WIDE, 0.008, 0.012).transformed(m3.translate(0, FLOOR + 0.135, z + 0.052))]), self.brass)
+        self.put(mesh.merge([mesh.box(WIDE, 0.008, 0.012).transformed(m3.translate(0, FLOOR + y, z + 0.052)) for y in (0.135, 2.78)]), self.brass)
+        frame = [mesh.box(w, h, 0.010).transformed(m3.translate(x_, 0.57 + y_, z + 0.032)) for w, h, x_, y_ in
+                 ((step_ - 0.21, 0.006, 0, -0.545), (step_ - 0.21, 0.006, 0, 0.545), (0.006, 1.09, 0.105 - step_ / 2, 0), (0.006, 1.09, step_ / 2 - 0.105, 0))]
+        self.put(mesh.merge(frame), self.brass, *[at(i * step_, y, 0) for i in range(-n, n + 1) for y in (0.26, 1.50)])
         self.put(mesh.merge([mesh.box(0.010, high, 0.016).transformed(m3.translate(dx, high / 2, z + 0.008)) for dx in (-0.024, 0.0, 0.024)]), self.brass, *[at((i + 0.5) * step_, 0, 0) for i in range(-n, n)])
 
     # ---------------------------------------------------------------- the salon
     def _salon(self) -> None:
         c, rg = surfaces3d.herringbone((64, 34, 18), (142, 86, 46), 2)
-        self.floor(c, rg, 1.05)
-        rug = surfaces3d.carpet((104, 14, 22), (150, 42, 34), (214, 166, 88), 1)
-        data = mesh.rounded_box(4.5, 0.016, 2.55, 0.007, 1)
-        data.uvs = np.asarray(data.positions)[:, (0, 2)] / 0.86
-        cloth = Material("rug", base_color_tex=self.tex(rgba(rug)), roughness=0.95)
-        self.put(data, cloth, m3.translate(0, FLOOR + 0.008, 0.02))
+        self.floor(c, rg, 1.05, planar_reflection=0.7, mirror=1, coat=0.7, coat_roughness=0.20)
+        self.rug(((124, 16, 26), (176, 50, 40), (232, 182, 100)), 1, (4.5, 2.55))
         edge = Material("rug's edge", base_color=(46, 10, 16), roughness=0.95)
         self.put(mesh.merge([mesh.box(4.66, 0.012, 2.71)]), edge, m3.translate(0, FLOOR + 0.006, 0.02))
         gold = Material("rug's gold", base_color=(196, 148, 74), roughness=0.9)
         self.put(mesh.merge([mesh.box(w, 0.0168, d).transformed(m3.translate(x, 0, z)) for w, d, x, z in ((4.52, 0.022, 0, -1.31), (4.52, 0.022, 0, 1.31), (0.022, 2.6, -2.29, 0), (0.022, 2.6, 2.29, 0))]), gold, m3.translate(0, FLOOR + 0.0085, 0.02))
-        wood = Material("panels", base_color_tex=self.tex(rgba(surfaces3d.veneer((54, 26, 13), (122, 68, 32), 5, rings=7))), roughness=0.3, uv_scale=(0.9, 1.4))
-        silk = Material("silk", base_color_tex=self.tex(rgba(surfaces3d.carpet((12, 52, 92), (18, 66, 112), (92, 110, 112), 6))), roughness=0.55, uv_scale=(2.6, 2.6))
+        wood = Material("panels", base_color_tex=self.tex(rgba(surfaces3d.veneer((54, 26, 13), (122, 68, 32), 5, rings=7))), roughness=0.45, uv_scale=(0.9, 1.4), coat=0.8, coat_roughness=0.16)
+        fans, thread = surfaces3d.carpet((14, 62, 104), (22, 82, 132), (186, 156, 96), 6)
+        silk = Material("silk", base_color_tex=self.tex(rgba(fans)), normal_tex=self.relief(thread, 2.2), roughness=0.55, uv_scale=(2.6, 2.6),
+                        sheen=(150, 190, 255), sheen_strength=0.22)
         self.panelling(wood, silk)
         self._fireplace(0.0)
-        hide = Material("club leather", base_color=(34, 74, 52), roughness=0.38, normal_tex=self.tex(textures.normal_map_from_height(surfaces3d.leather(), 1.6), srgb=False), uv_scale=(3.0, 3.0))
+        hide = Material("club leather", base_color_tex=self.tex(rgba(surfaces3d.hide((40, 88, 62), 3))), roughness=0.5, normal_tex=self.relief(surfaces3d.leather(), 1.6), uv_scale=(3.0, 3.0), coat=0.6, coat_roughness=0.30)
         self.armchair(hide, at(-1.12, 0, -1.50, 34), at(1.12, 0, -1.50, -34))
-        self.seat_of_the_cat = (-1.10, 0.36, -1.47, 34)
-        top = Material("table top", base_color=(18, 12, 10), roughness=0.12)
+        self.seat_of_the_cat = (-1.09, 0.395, -1.45, 34)
+        top = Material("table top", base_color=(18, 12, 10), roughness=0.4, coat=1.0, coat_roughness=0.06)
         self.side_table(top, at(-1.92, 0, -1.62), at(1.92, 0, -1.62))
         self.lamp(-1.92, 0.56, -1.62)
         self.lamp(1.92, 0.56, -1.62)
         self._gramophone(-2.36, -0.62, 90)
         self.lights.append(PointLight((-2.9, 0.9, 1.1), (112, 150, 255), 9.0, 5.0, soft=0.5, haze=0.0))              # (the evening, through a window nobody sees)
+        # two chandeliers, each three rings of glass rods, hanging from gilded coffers
+        rods = [mesh.box(0.016, 0.10, 0.006).transformed(m3.translate(cx, -0.30 - 0.07 * k, -1.42) @ m3.rotate_y(a) @ m3.translate(0, 0, r))
+                for cx in (-1.75, 1.75) for k, (r, n) in enumerate(((0.44, 44), (0.31, 32), (0.18, 20))) for a in np.linspace(0, math.tau, n, endpoint=False)]
+        rings = [mesh.torus(r, 0.008, 48, 6).transformed(m3.translate(cx, -0.35 - 0.07 * k, -1.42)) for cx in (-1.75, 1.75) for k, r in enumerate((0.445, 0.315, 0.185))]
+        self.ceiling(coffers((58, 34, 20), (214, 158, 78)), [(mesh.merge(rods), (255, 214, 160), 1.0), (mesh.merge(rings), (255, 190, 116), 0.5)], 1.5)
 
     def _fireplace(self, x: float) -> None:
         """A chimneypiece in steps of black marble and brass, with a fire in it."""
         z = WALL
-        stone = Material("black marble", base_color_tex=self.tex(rgba(surfaces3d.marble((26, 24, 26), (150, 132, 110), 512, 512, 4, 0.5))), roughness=0.16)
+        stone = Material("black marble", base_color_tex=self.tex(rgba(surfaces3d.marble((22, 24, 28), (226, 222, 214), 1024, 1024, 4, 0.8))), roughness=0.4, coat=1.0, coat_roughness=0.07)
         parts = []
         for k, (half, wide, high) in enumerate(((0.36, 0.13, 0.62), (0.49, 0.09, 0.78), (0.58, 0.07, 0.92))):
             deep = 0.24 - 0.06 * k
@@ -247,6 +276,11 @@ class Room:
         self.put(mesh.box(0.72, 0.50, 0.02).transformed(m3.translate(x, FLOOR + 0.29, z + 0.012)), soot)
         trim = [mesh.box(0.012, 0.50, 0.012).transformed(m3.translate(x + s * 0.366, FLOOR + 0.29, z + 0.245)) for s in (-1, 1)]
         trim.append(mesh.box(0.744, 0.012, 0.012).transformed(m3.translate(x, FLOOR + 0.545, z + 0.245)))
+        for k, (half, high) in enumerate(((0.49, 0.62), (0.58, 0.78), (0.65, 0.92))):                       # a line of brass along every step, and reeds down the pillars
+            deep = 0.243 - 0.06 * k
+            trim += [mesh.box(0.006, high, 0.006).transformed(m3.translate(x + s * (half - 0.004), FLOOR + high / 2, z + deep)) for s in (-1, 1)]
+            trim.append(mesh.box(2 * half, 0.006, 0.006).transformed(m3.translate(x, FLOOR + high - 0.004, z + deep)))
+        trim += [mesh.box(0.005, 0.44, 0.008).transformed(m3.translate(x + s * (0.405 + 0.014 * i), FLOOR + 0.27, z + 0.242)) for s in (-1, 1) for i in range(5)]
         fender = [mesh.sweep([(x - 0.44, FLOOR + y, z + 0.30), (x - 0.44, FLOOR + y, z + 0.56), (x + 0.44, FLOOR + y, z + 0.56), (x + 0.44, FLOOR + y, z + 0.30)], 0.007, 8) for y in (0.07, 0.15)]
         fender += [mesh.sweep([(x + dx, FLOOR + 0.045, z + 0.56), (x + dx, FLOOR + 0.15, z + 0.56)], 0.004, 6) for dx in np.linspace(-0.40, 0.40, 9)]
         self.put(mesh.merge(trim + fender), self.brass)
@@ -263,9 +297,9 @@ class Room:
 
     def _gramophone(self, x: float, z: float, turn: float) -> None:
         """A cabinet with a gramophone on it, its horn open to the room."""
-        wood = Material("cabinet", base_color_tex=self.tex(rgba(surfaces3d.veneer((60, 28, 14), (132, 74, 36), 8))), roughness=0.24)
+        wood = Material("cabinet", base_color_tex=self.tex(rgba(surfaces3d.veneer((60, 28, 14), (132, 74, 36), 8))), roughness=0.45, coat=1.0, coat_roughness=0.08)
         self.put(mesh.merge([block(0.46, 0.56, 0.44, y=0.03, r=0.01), block(0.50, 0.03, 0.48, y=0.0, r=0.006, steps=1), block(0.50, 0.025, 0.48, y=0.59, r=0.006, steps=1), block(0.36, 0.10, 0.36, y=0.615, r=0.012)]), wood, at(x, 0, z, turn))
-        disc = Material("record", base_color=(12, 12, 14), roughness=0.28)
+        disc = Material("record", base_color=(16, 16, 18), roughness=0.42, metallic=0.35, brushed=0.85)
         self.put(lathe((0.722, 0.15), (0.727, 0.15), (0.7275, 0.0), sides=48), disc, at(x, 0, z, turn))
         label = Material("label", base_color=(176, 36, 32), roughness=0.6)
         self.put(lathe((0.7274, 0.045), (0.7285, 0.045), (0.7286, 0.0), sides=32), label, at(x, 0, z, turn))
@@ -281,7 +315,7 @@ class Room:
     # ---------------------------------------------------------------- the winter garden
     def _garden(self) -> None:
         c, rg = surfaces3d.chequers(((226, 220, 204), (158, 156, 144)), ((44, 82, 68), (128, 166, 146)), 3, 1024, 4)
-        self.floor(c, rg, 2.0, at_z=WALL + 3.75)
+        self.floor(c, rg, 2.0, at_z=WALL + 3.75, planar_reflection=0.85, mirror=1)
         z = WALL
         plaster = Material("wall", base_color=(222, 214, 194), roughness=0.7)
         self.put(mesh.merge([block(WIDE, 0.36, 0.16, 0, FLOOR, z - 0.02, 0.012, 1), block(WIDE, 0.045, 0.24, 0, FLOOR + 0.36, z - 0.02, 0.012, 1)]), plaster)
@@ -293,16 +327,17 @@ class Room:
         # the bars of the roof are over the camera's head: only their shadows are in the picture
         roof = Material("roof bars", shadow_only=True)
         self.put(mesh.merge([mesh.box(0.022, 0.03, 9.0).transformed(m3.translate(i * 0.92 - 1.1, 1.72, -1.0)) for i in range(-6, 7)] + [mesh.box(WIDE, 0.03, 0.022).transformed(m3.translate(0, 1.72, -4.5 + i * 0.8)) for i in range(10)]), roof)
+        self.ceiling(*_glass_roof())
         self._outside()
-        pot = Material("glazed pot", base_color=(36, 92, 104), roughness=0.14)
+        pot = Material("glazed pot", base_color=(30, 88, 104), roughness=0.5, coat=1.0, coat_roughness=0.06, rim=(140, 220, 230), rim_strength=0.05)
         clay = Material("clay pot", base_color=(178, 92, 58), roughness=0.62)
         for i, (x, far, size, which) in enumerate(((-2.45, -1.75, 1.25, pot), (-1.28, -1.98, 1.0, clay), (0.42, -1.98, 0.86, clay), (1.42, -1.96, 1.1, pot), (2.55, -1.65, 1.3, clay), (-2.62, -0.30, 1.05, clay), (2.72, 0.55, 1.1, pot))):
             self.palm(which, x, far, size, seed=i + 3, count=11)
-        wicker = Material("wicker", base_color_tex=self.tex(wicker_picture()), roughness=0.62, uv_scale=(5.0, 5.0))
-        cushion = Material("cushion", base_color=(206, 104, 74), roughness=0.85)
+        wicker = Material("wicker", base_color_tex=self.tex(wicker_picture()), normal_tex=self.relief(wicker_height(), 6.0), roughness=0.5, uv_scale=(5.0, 5.0), coat=0.5, coat_roughness=0.25)
+        cushion = self._linen((214, 98, 66))
         self._wicker(wicker, cushion, at(-0.72, 0, -1.52, 24), at(1.86, 0, -1.62, -34))
-        self.seat_of_the_cat = (-0.72, 0.375, -1.50, 24)
-        white = Material("white top", base_color=(236, 232, 220), roughness=0.2)
+        self.seat_of_the_cat = (-0.72, 0.402, -1.50, 24)
+        white = Material("white top", base_color_tex=self.tex(rgba(surfaces3d.marble((232, 228, 218), (120, 122, 124), 512, 512, 14, 0.7))), roughness=0.4, uv_scale=(1.6, 1.6), coat=1.0, coat_roughness=0.08)
         self.side_table(white, at(-0.02, 0, -1.60), high=0.52, wide=0.21)
         self._tea(-0.02, 0.52, -1.60)
 
@@ -311,15 +346,19 @@ class Room:
         px = 512
         x = np.arange(px, dtype=F32)[None] / px
         grass = mix(np.ones((px, px, 3), F32) * colour((92, 138, 50)), colour((140, 176, 74)), 0.6 * procedural.fbm(px, px, 40, 4, seed=5) + 0.4 * np.broadcast_to(np.floor(x * 8) % 2, (px, px)))
-        lawn = Material("lawn", base_color_tex=self.tex(rgba(grass)), roughness=0.95)
+        lawn = Material("lawn", base_color_tex=self.tex(rgba(grass)), roughness=0.95, fur=0.05, layers=8, hairs=30.0, combed=0.35)
         data = mesh.plane(40, 16)
         data.uvs = np.asarray(data.positions)[:, (0, 2)] / 4.0
         self.put(data, lawn, m3.translate(0, FLOOR - 0.35, WALL - 8.1))
-        hedge = Material("hedge", base_color_tex=self.tex(rgba(mix(np.ones((256, 256, 3), F32) * colour((24, 62, 26)), colour((74, 122, 48)), procedural.fbm(256, 256, 40, 3, seed=9)))), roughness=0.95, uv_scale=(2.0, 2.0))
+        leaves = mix(np.ones((256, 256, 3), F32) * colour((26, 70, 28)), colour((92, 146, 58)), procedural.fbm(256, 256, 40, 3, seed=9))
+        hedge = Material("hedge", base_color_tex=self.tex(rgba(leaves)), roughness=0.8, uv_scale=(2.0, 2.0), fur=0.055, layers=12, hairs=34.0, combed=0.2)
         self.put(mesh.rounded_box(1.9, 0.7, 0.5, 0.12, 3), hedge, *[m3.translate(x_, FLOOR, WALL - 1.9) for x_ in (-9.2, -6.9, -4.6, -2.3, 2.3, 4.6, 6.9, 9.2)])
         self.put(mesh.sphere(0.42, 24, 16), hedge, *[m3.translate(x_, FLOOR + 0.05, WALL - 1.6) for x_ in (-1.0, 1.0)])
-        gravel = Material("gravel", base_color=(214, 196, 160), roughness=0.95)
-        self.put(mesh.plane(1.1, 14.0), gravel, m3.translate(0, FLOOR - 0.34, WALL - 7.4))
+        stones = procedural.fbm(256, 256, 48, 2, seed=15)
+        gravel = Material("gravel", base_color_tex=self.tex(rgba(colour((222, 204, 168)) * (0.62 + 0.5 * stones)[..., None])), normal_tex=self.relief(stones, 5.0), roughness=0.95)
+        data = mesh.plane(1.1, 14.0)
+        data.uvs = np.asarray(data.positions)[:, (0, 2)] / 0.8
+        self.put(data, gravel, m3.translate(0, FLOOR - 0.30, WALL - 7.4))
 
     def _wicker(self, wicker: Material, cushion: Material, *places) -> None:
         """A cane chair with a fan for a back."""
@@ -332,10 +371,17 @@ class Room:
             parts.append(mesh.sweep([(s * 0.33, 0.52, -0.30), (s * 0.35, 0.50, 0.0), (s * 0.34, 0.47, 0.24), (s * 0.32, 0.30, 0.29)], 0.026, 8))
             parts += [mesh.sweep([(s * 0.29, 0.18, z), (s * 0.30, 0.0, z * 1.05)], 0.018, 8) for z in (-0.26, 0.26)]
         self.put(mesh.merge(parts), wicker, *places)
-        self.put(block(0.54, 0.075, 0.50, y=0.31, z=0.01, r=0.034, steps=4), cushion, *places)
+        for i, place in enumerate(places):
+            pad, cord = furniture3d.seat_pad(seed=i + 3)
+            self.put(pad, cushion, place @ m3.translate(0, 0.305, 0.01))
+            self.put(cord, replace(cushion, name="cushion's cord", base_color=tuple(min(255, int(c * 0.6 + 100)) for c in cushion.base_color)), place @ m3.translate(0, 0.305, 0.01))
+
+    def _linen(self, tone) -> Material:
+        """The cloth of a garden cushion."""
+        return Material("cushion", base_color=tone, normal_tex=self.relief(surfaces3d.weave(), 1.4), roughness=0.9, uv_scale=(7.0, 7.0), sheen=(255, 236, 210), sheen_strength=0.16, sheen_roughness=0.5)
 
     def _tea(self, x: float, y: float, z: float) -> None:
-        china = Material("china", base_color=(244, 240, 230), roughness=0.1)
+        china = Material("china", base_color=(244, 240, 230), roughness=0.4, coat=1.0, coat_roughness=0.05)
         pot = [mesh.tube([(0.0, 0.026, 0.026), (0.006, 0.030, 0.030), (0.03, 0.045, 0.045), (0.055, 0.042, 0.042), (0.072, 0.026, 0.026), (0.078, 0.024, 0.024), (0.084, 0.010, 0.010), (0.092, 0.008, 0.008), (0.096, 0.002, 0.002)], 24),
                mesh.sweep([(0.036, 0.03, 0), (0.062, 0.040, 0), (0.072, 0.066, 0)], [0.010, 0.007, 0.005], 8), mesh.sweep([(-0.036, 0.055, 0), (-0.066, 0.058, 0), (-0.068, 0.028, 0), (-0.040, 0.022, 0)], 0.004, 8)]
         cup = [lathe((0, 0.034), (0.003, 0.040), (0.006, 0.042), (0.0065, 0.0), sides=24), lathe((0.006, 0.014), (0.010, 0.020), (0.030, 0.030), (0.032, 0.028), (0.014, 0.017), (0.013, 0.0), sides=24)]
@@ -352,29 +398,29 @@ class Room:
         w, dd = WIDE, 7.5
         data = mesh.plane(w, dd)
         data.uvs = np.asarray(data.positions)[:, (0, 2)] / 2.2
-        self.put(data, Material("floor", base_color_tex=self.tex(rgba(c)), metal_rough_tex=self.tex(surfaces3d.surface(inlay, 0.12 + 0.1 * inlay), srgb=False), roughness=1.0, metallic=1.0), m3.translate(0, FLOOR, WALL + dd / 2 - 0.30))
-        rug = Material("rug", base_color_tex=self.tex(rgba(surfaces3d.carpet((22, 26, 62), (44, 56, 118), (158, 172, 210), 7))), roughness=0.95)
-        data = mesh.rounded_box(4.3, 0.016, 2.4, 0.007, 1)
-        data.uvs = np.asarray(data.positions)[:, (0, 2)] / 0.86
-        self.put(data, rug, m3.translate(0, FLOOR + 0.008, 0.02))
+        self.put(data, Material("floor", base_color_tex=self.tex(rgba(c)), metal_rough_tex=self.tex(surfaces3d.surface(inlay, 0.10 + 0.12 * inlay), srgb=False), roughness=1.0, metallic=1.0, planar_reflection=0.9, mirror=1), m3.translate(0, FLOOR, WALL + dd / 2 - 0.30))
+        self.rug(((24, 28, 70), (50, 64, 134), (176, 190, 226)), 7, (4.3, 2.4))
         self._skyline()
         z = WALL - 0.30
         steel = [mesh.box(0.06, 2.6, 0.08).transformed(m3.translate(i * 1.25, FLOOR + 1.25, z)) for i in range(-6, 7)]
         steel += [mesh.box(WIDE, 0.07, 0.10).transformed(m3.translate(0, FLOOR + 0.035, z)), mesh.box(WIDE, 0.03, 0.05).transformed(m3.translate(0, FLOOR + 0.95, z))]
         self.put(mesh.merge(steel), self.brass)
-        velvet = Material("velvet", base_color=(34, 44, 128), roughness=0.85, rim=(120, 140, 255), rim_strength=0.35, rim_power=2.2)
+        plush = (0.70 + 0.55 * procedural.fbm(512, 512, 7, 4, seed=17))[..., None] * colour((30, 38, 118))              # (stroked this way here, and that way there)
+        velvet = Material("velvet", base_color_tex=self.tex(rgba(plush)), roughness=0.95, uv_scale=(1.4, 1.4), sheen=(128, 150, 255), sheen_strength=0.85, sheen_roughness=0.30)
         self.armchair(velvet, at(0.98, 0, -1.52, -26), at(2.12, 0, -1.40, -50))
-        self.seat_of_the_cat = (0.98, 0.36, -1.50, -26)
-        top = Material("table top", base_color=(16, 18, 30), roughness=0.08)
+        self.seat_of_the_cat = (0.98, 0.395, -1.48, -26)
+        top = Material("table top", base_color=(16, 18, 30), roughness=0.4, coat=1.0, coat_roughness=0.05)
         self.side_table(top, at(1.58, 0, -1.72), at(-2.45, 0, 0.30))
         self.lamp(1.58, 0.56, -1.72)
         self.lamp(-2.45, 0.56, 0.30, power=0.8)
         self._piano(-1.25, -1.42)
+        bars = [mesh.box(1.5 - 0.34 * k, 0.03, 0.022).transformed(m3.translate(cx, -0.05 - 0.05 * k, -1.35 + s * (0.06 + 0.075 * k))) for cx in (-1.9, 1.9) for k in range(3) for s in (-1, 1)]
+        self.ceiling(coffers((14, 18, 40), (120, 140, 196)), [(mesh.merge(bars), (190, 212, 255), 1.0)], 2.0)
         self.lights.append(PointLight((-1.75, 0.75, -1.05), self.look.lamp[0], 1.1, 2.6, soft=0.25, haze=0.0))        # (a lamp for the pianist, just over the picture's edge)
 
     def _piano(self, x: float, z: float) -> None:
         """A grand piano with its lid up."""
-        black = Material("piano", base_color=(22, 24, 38), roughness=0.14, rim=(120, 150, 255), rim_strength=0.30, rim_power=2.6)
+        black = Material("piano", base_color=(10, 11, 18), roughness=0.4, coat=1.0, coat_roughness=0.045, rim=(120, 150, 255), rim_strength=0.12, rim_power=3.0)
         t = np.linspace(0, 1, 30)[1:-1]
         tail = [(-0.60 + 0.02, 0.0), (0.62, 0.0), (0.62, 0.42)]
         curve = [(0.62 - 0.52 * (3 * k * k - 2 * k ** 3), 0.42 + 0.72 * k) for k in t]
@@ -398,7 +444,16 @@ class Room:
         self.loose("key", mesh.box(0.0205, 0.012, 0.13).transformed(m3.translate(0, 0, 0.065)), replace(ivory, casts_shadow=False))
         self.keys_at = np.stack([place @ m3.translate(-0.49 + i * 0.0222, 0.728, 0.040) for i in range(life3d.KEYS)]).astype(F32)
         self.put(mesh.merge([mesh.box(0.012, 0.016, 0.080).transformed(m3.translate(-0.479 + i * 0.0222, 0.738, 0.080)) for i in range(44) if i % 7 not in (2, 6)]), black, place)
-        self.put(mesh.merge([block(0.62, 0.07, 0.32, 0.02, 0.42, 0.52, 0.025, 3), *(lathe((0, 0.014), (0.42, 0.022)).transformed(m3.translate(0.02 + sx * 0.26, 0, 0.52 + sz * 0.12)) for sx in (-1, 1) for sz in (-1, 1))]), black, place)
+        # the lid's prop, a desk with the music open on it, a strip of brass along its case, and the pedals
+        prop = [mesh.sweep([(0.54, 0.875, -0.62), (0.36, 1.60, -0.50)], 0.008, 8), *(mesh.box(w_, 0.006, 0.010).transformed(m3.translate(0.01, y_, 0.006)) for w_, y_ in ((1.22, 0.845), (1.22, 0.625)))]
+        prop += [mesh.rounded_box(0.026, 0.008, 0.10, 0.003, 1).transformed(m3.translate(dx, 0.06, 0.10)) for dx in (-0.05, 0.01, 0.07)]
+        self.put(mesh.merge(prop), gold, place)
+        self.put(mesh.merge([mesh.rounded_box(0.72, 0.20, 0.014, 0.005, 1).transformed(m3.translate(0.02, 0.97, -0.13) @ m3.rotate_x(-0.28)), block(0.20, 0.52, 0.05, 0.01, 0.07, 0.03, 0.01, 1)]), black, place)
+        pages = [mesh.rounded_box(0.17, 0.205, 0.003, 0.001, 1).transformed(m3.translate(0.02 + s * 0.088, 0.985, -0.113) @ m3.rotate_x(-0.28) @ m3.rotate_y(-s * 0.10)) for s in (-1, 1)]
+        self.put(mesh.merge(pages), Material("music", base_color=(240, 232, 212), roughness=0.9, translucency=0.2), place)
+        velvety = Material("piano's stool", base_color=(26, 32, 96), roughness=0.95, sheen=(128, 150, 255), sheen_strength=0.7)
+        self.put(furniture3d.cushion(0.60, 0.09, 0.31, furniture3d.buttons_on(0.60, 0.31, 4, 2), "y", 0.014, 0.012, n=30).transformed(m3.translate(0.02, 0.475, 0.52)), velvety, place)
+        self.put(mesh.merge([block(0.62, 0.035, 0.32, 0.02, 0.405, 0.52, 0.010, 2), *(lathe((0, 0.014), (0.42, 0.022)).transformed(m3.translate(0.02 + sx * 0.26, 0, 0.52 + sz * 0.12)) for sx in (-1, 1) for sz in (-1, 1))]), black, place)
 
     def _skyline(self) -> None:
         """The city far below the windows, all its lights on."""
@@ -435,8 +490,9 @@ class Room:
     # ---------------------------------------------------------------- the terrace
     def _terrace(self) -> None:
         c, height = surfaces3d.paving(((150, 122, 92), (206, 176, 138)), 6)
-        self.floor(c, 0.72, 1.5, normal=self.tex(textures.normal_map_from_height(height, 2.4), srgb=False), size=(WIDE, 7.0), at_z=WALL + 3.5)
-        stone = Material("balustrade", base_color=(226, 206, 174), roughness=0.75)
+        self.floor(c, 0.66, 1.5, normal=self.tex(textures.normal_map_from_height(height, 2.4), srgb=False), size=(WIDE, 7.0), at_z=WALL + 3.5)
+        grit = procedural.fbm(256, 256, 12, 5, seed=19)
+        stone = Material("balustrade", base_color_tex=self.tex(rgba(colour((232, 212, 180)) * (0.84 + 0.20 * grit)[..., None])), normal_tex=self.relief(procedural.fbm(256, 256, 40, 3, seed=20), 2.0), roughness=0.8, uv_scale=(2.0, 2.0))
         z = WALL + 0.12
         self.put(mesh.merge([block(WIDE, 0.10, 0.26, 0, FLOOR, z, 0.015, 1), block(WIDE, 0.075, 0.28, 0, FLOOR + 0.70, z, 0.02, 2)]), stone)
         self.put(lathe((0.10, 0.050), (0.13, 0.050), (0.15, 0.030), (0.19, 0.034), (0.28, 0.066), (0.34, 0.060), (0.46, 0.028), (0.60, 0.024), (0.64, 0.044), (0.70, 0.050), sides=16), stone,
@@ -450,10 +506,10 @@ class Room:
         pot = Material("terracotta", base_color=(186, 96, 60), roughness=0.65)
         for i, (x, far, size) in enumerate(((-2.45, -1.55, 1.15), (2.45, -1.55, 1.15), (0.0, -1.78, 0.75))):
             self.palm(pot, x, far, size, seed=i + 21, count=12)
-        wicker = Material("wicker", base_color_tex=self.tex(wicker_picture()), roughness=0.62, uv_scale=(5.0, 5.0))
-        cushion = Material("cushion", base_color=(38, 78, 140), roughness=0.85)
+        wicker = Material("wicker", base_color_tex=self.tex(wicker_picture()), normal_tex=self.relief(wicker_height(), 6.0), roughness=0.5, uv_scale=(5.0, 5.0), coat=0.5, coat_roughness=0.25)
+        cushion = self._linen((34, 74, 146))
         self._wicker(wicker, cushion, at(-1.20, 0, -1.42, 28), at(1.20, 0, -1.42, -28))
-        self.seat_of_the_cat = (-1.20, 0.375, -1.40, 28)
+        self.seat_of_the_cat = (-1.20, 0.402, -1.40, 28)
         top = Material("table top", base_color=(232, 224, 206), roughness=0.3)
         self.side_table(top, at(-0.62, 0, -1.62), high=0.50, wide=0.19)
         self._drinks(-0.62, 0.50, -1.62)
@@ -489,6 +545,26 @@ class Room:
 
 
 # ---------------------------------------------------------------------------- pictures only rooms need
+def coffers(ground, gilt, px: int = 256) -> np.ndarray:
+    """A square of a ceiling that is set in steps, a line of gilt along each: as bright as it is seen."""
+    y, x = np.mgrid[0:px, 0:px].astype(F32) / px
+    d = np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y))                    # how far from the edge
+    c = colour(ground) * (0.35 + 0.65 * np.floor(np.clip(d / 0.5, 0, 1) * 5) / 4)[..., None] ** 1.5
+    lines = np.clip(sum(np.exp(-((d - k) / 0.006) ** 2) for k in (0.02, 0.10, 0.20, 0.30)), 0, 1)
+    return mix(c, colour(gilt), lines * 0.8)
+
+
+def _glass_roof() -> tuple:
+    """The sky, and clouds, through the panes of a glass roof: (its picture, lamps, how bright they are)."""
+    px = 512
+    y, x = np.mgrid[0:px, 0:px].astype(F32) / px
+    clouds = procedural.fbm(px, px, 3, 5, seed=16)
+    c = mix(np.ones((px, px, 3), F32) * colour((128, 178, 222)), colour((255, 252, 244)), step(0.42, 0.72, clouds))
+    bar = lambda v, n, half: np.minimum((v * n) % 1.0, 1 - (v * n) % 1.0) / n < half  # noqa: E731
+    iron = bar(x, 2, 0.022) | bar(y, 2, 0.022) | bar(x, 6, 0.006) | bar(y, 6, 0.006)
+    return np.where(iron[..., None], colour((60, 74, 66)), c), [], 1.0
+
+
 def flame_picture(px: int = 128) -> np.ndarray:
     """A tongue of fire on black."""
     y, x = np.mgrid[0:px, 0:px].astype(F32) / px
@@ -501,10 +577,16 @@ def flame_picture(px: int = 128) -> np.ndarray:
     return rgba(c, k)
 
 
-def wicker_picture(px: int = 128) -> np.ndarray:
-    """Cane woven over and under."""
+def wicker_height(px: int = 128) -> np.ndarray:
+    """Cane woven over and under: how it stands up, 0-1."""
     y, x = np.mgrid[0:px, 0:px].astype(F32) / px * 4
     over = ((np.floor(x) + np.floor(y)) % 2 == 0)
     across, along = np.where(over, y % 1.0, x % 1.0), np.where(over, x % 1.0, y % 1.0)
-    round_ = np.sqrt(np.clip(1 - (across * 2 - 1) ** 2, 0, 1)) * (0.55 + 0.45 * np.sin(along * math.pi))
-    return rgba(colour((226, 190, 132)) * (0.22 + 0.78 * round_)[..., None])
+    return np.sqrt(np.clip(1 - (across * 2 - 1) ** 2, 0, 1)) * (0.55 + 0.45 * np.sin(along * math.pi))
+
+
+def wicker_picture(px: int = 128) -> np.ndarray:
+    """And how it looks: every cane a little different from the next."""
+    cane = np.random.default_rng(4).uniform(0.82, 1.12, (4, 4)).astype(F32)
+    i = (np.arange(px) * 4 // px)
+    return rgba(np.clip(colour((226, 190, 132)) * ((0.22 + 0.78 * wicker_height(px)) * cane[i][:, i])[..., None], 0, 1))

@@ -116,10 +116,11 @@ measured with made-up players. Try it with `arcadium --game astro_drift`. How it
 **Paddle Duel** is the thirteenth: tables of lacquer and brass in a grand hotel, a ball of glass
 that lights them, and a clockwork gentleman across from you. Every opponent has a room and a table of
 their own, and a lost ball drops into the trough and is thrown back. The ball rings a step higher
-with every hit, the hotel around you is awake, and its cat watches the match. At the end you get a
-photograph and the match point by point, and how high you win counts. A good shot is worth it: how
-hard your opponents are was measured with made-up players. Two people can have a gamepad each. Try
-it with `arcadium --game paddle_duel`. How it was made:
+with every hit and sends light through the inlays, the hotel around you is awake, and its cat watches
+the match. In a long rally the lamps go down, and the last ball of a match falls in slow motion. At
+the end you get a photograph and the match point by point, and how high you win counts. A good shot
+is worth it: how hard your opponents are was measured with made-up players. Two people can have a
+gamepad each. Try it with `arcadium --game paddle_duel`. How it was made:
 [docs/remakes/paddle-duel.md](docs/remakes/paddle-duel.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with
