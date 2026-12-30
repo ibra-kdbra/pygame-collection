@@ -206,8 +206,8 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 ### 4.3 Games inside the engine window (C)
 
 - **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 44 automatically; then play these by hand for a minute each:
-  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths, Astro Drift (the finished remakes);
-  - Paddle Duel, Blockfall, Jungle Leap.
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths, Astro Drift, Paddle Duel (the finished remakes);
+  - Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Minefield, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
 - **C4** The pause menu, results screen, notifications and How to play appear over every game (spot-check while playing; S2 to S4 cover them in detail).
@@ -811,7 +811,7 @@ the monitor's refresh rate. Report any game that does not.
   - **The cat:** does it look alive? Does it say too much?
   - **Visitors:** stay in each room until you have heard everything twice. Did you find each of them by ear? Did any of them get in the way of the match?
   - **The camera:** it leans after a lost ball and comes back before the serve. Is that comfortable over a whole match? While the ball is in play it must not move at all.
-  - **Rumble:** your hits, a point, a lost point, a serve, the clicks of a long rally, both ends of a match. What is too strong, and what don't you feel? In 2 Players only the first player's gamepad should shake.
+  - **Rumble:** your hits, a point, a lost point, a serve, the clicks of a long rally, both ends of a match. What is too strong, and what don't you feel? In 2 Players with one gamepad, only the first player's should shake; with two, see D66.
   - **Reduced motion:** nobody should lean, nod or come by, and the sounds should all still be there.
   - **A window wider than 16:9,** if you have the screen for it: can you see the bird, the gull and the evening boat?
   - **The classic window:** play one match with `arcadium --classic --game paddle_duel`. The sounds and the rumble should be the same.
@@ -831,6 +831,18 @@ the monitor's refresh rate. Report any game that does not.
   - **Shape of the window:** narrow and upright, and as wide as you can. Does anything overlap or leave the window?
   - **Reduced motion:** numbers should change without rolling, and panels should be there at once.
   - **Other games:** finish a run of Astro Drift, Neon Arena, Ember Depths and Skyline Stack. Behind the results, only the place should be left of the panel about the run.
+
+- **D66** Paddle Duel, after its playtest. Play five matches against each of the three opponents, and say:
+  - **How it went:** note the result and the length of each match. Which opponent is a fair one for you? Is there one between too easy and too hard?
+  - **Good hits:** a ball off the end of your paddle flies faster now, and a curved one is harder for him. Do you win points with them? Do you use them more than before?
+  - **Making him run:** send the ball from one side to the other for a while. Can you tell that he gets worse?
+  - **The maestro** curves the ball himself now, about three times in ten, with a swing of his paddle. Do you see it coming? Is it fair?
+  - **The bellboy:** serves are slower at his table. Is he a good place to begin, or dull?
+  - **Playing it safe:** play one match against the maestro in which you only ever return the ball with the middle of your paddle. It should at least take long.
+  - **What is said at the end:** did you ever read the same tip twice in a row? You should not. Did any of them help?
+  - **Two gamepads,** if you have them, in 2 Players: whoever touches one first is Player 1. Does each move the right paddle, and shake only for its own player? Does the start name both? Pull one out in the middle of a rally: the match should wait, and go on as before once it is plugged in again.
+  - **A gamepad that only lies there:** plug two in and use only one. It should be Player 1's.
+  - **A slow computer:** if you can, play at 4K with the graphics on High until it stutters. He should be as good as before, and no better.
 
 ### 4.6 Automated tests (U)
 

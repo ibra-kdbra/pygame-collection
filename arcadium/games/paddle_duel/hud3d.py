@@ -42,8 +42,8 @@ PHOTO_AT, FROM = 1.6, 2.1       # seconds after the last point the photograph is
 PANEL, TALL = (1240.0, 690.0), (724.0, 930.0)   # how the match went: beside each other, or below each other in a narrow window
 MANNERS = {                     # how each of them plays
     "bellboy": "Slow to see where a shot is going, and easy on his guests",
-    "croupier": "Reads almost every shot, but a long rally tires him",
-    "maestro": "Quick, and hardly ever wrong until a rally gets long",
+    "croupier": "Sure of a straight ball, less so of one that curves",
+    "maestro": "Quick, hardly ever wrong, and he curves the ball himself",
 }
 KNOW = ("Where it meets your paddle decides where it goes", "Move as you hit, and the ball curves that way", "Every hit is faster. Long rallies shrink both paddles")
 HOW = {"serve": "Straight from the serve", "curve": "It curved past the paddle", "end": "Off the end of the paddle"}
@@ -512,6 +512,8 @@ class Hud:
     def keys(self) -> list:
         """What moves a paddle, for whatever was used last."""
         g, dev = self.game, self.game.input.last_device
+        if g.two_pads and dev == "gamepad":
+            return [("Gamepad 1", "Player 1"), ("Gamepad 2", "Player 2")]
         if g.two_players:
             return {"touch": [("Left half", "Player 1"), ("Right half", "Player 2")], "mouse": [("Drag left", "Player 1"), ("Drag right", "Player 2")],
                     "gamepad": [("Left stick", "Player 1"), ("↑  ↓", "Player 2")]}.get(dev, [("W  S", "Player 1"), ("↑  ↓", "Player 2")])

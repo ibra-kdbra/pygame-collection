@@ -350,6 +350,8 @@ class App:
         # drop every scene above the game (results / pause overlays) before swapping
         while self.stack and self.stack[-1].overlay:
             self.stack.pop().exit()
+        if not replace:
+            self.input.seat_pads()
         cls = info.load_scene()
         random.seed(daily.seed if daily is not None else None)
         self.progress.game_launched()
@@ -391,6 +393,8 @@ class App:
             return
         if e.type in (pygame.WINDOWFOCUSLOST, pygame.WINDOWMINIMIZED):
             self.auto_pause()
+        if e.type == getattr(pygame, "CONTROLLERDEVICEREMOVED", -1) and self.input.in_use(e.instance_id):
+            self.auto_pause()                       # (its battery is empty, or somebody has tripped over the cable)
         if e.type == pygame.KEYDOWN:
             if e.key == pygame.K_F11 or (e.key == pygame.K_RETURN and e.mod & pygame.KMOD_ALT):
                 self.set_fullscreen(not self.settings["fullscreen"])

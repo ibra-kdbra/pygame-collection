@@ -1,8 +1,9 @@
 # Paddle Duel remake
 
-**Phase 1, Direction, [phase 2, Rebuild](#phase-2-rebuild), and [phase 3, Feel](#phase-3-feel), are
-approved. [Phase 4, Interface](#phase-4-interface), is ready for review:** what you read, how a match
-opens and ends, and a best result that can still be bettered after your first win.
+**All five phases are done.** Phase 1, Direction, [phase 2, Rebuild](#phase-2-rebuild),
+[phase 3, Feel](#phase-3-feel), and [phase 4, Interface](#phase-4-interface), are approved.
+[Phase 5, Playtest](#phase-5-playtest), is ready for review: how good the opponents are and what a
+good shot is worth, measured with made-up players, and what we changed because of it.
 This is the thirteenth remake on the Arcadium engine. Before it came
 [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md), [Dune Runner](dune-runner.md),
 [Spectre Hunter](spectre-hunter.md), [Word Rescue](word-rescue.md),
@@ -54,7 +55,8 @@ table you would like to run your hand over, and somebody to beat.
 - **Rules:** first to seven, the serve, how the ball leaves a paddle, spin from a moving paddle,
   the ball getting faster with every hit, and paddles that shrink in a long rally.
 - **Modes:** Vs CPU Easy, Vs CPU, Vs CPU Hard and 2 Players.
-- **Opponents:** how fast each one reads a shot, how well it aims, and how it tires.
+- **Opponents:** how fast each one reads a shot, how well it aims, and how it tires. (The
+  [playtest](#phase-5-playtest) changed that later.)
 - **Sizes:** what looks as big as the rules say also hits like that. Tests compare the court, the
   ball and both paddles with them, however far the paddles have shrunk.
 - **Progress:** saves, high scores and the five trophies.
@@ -67,7 +69,8 @@ Nothing in the rules (`game.py`, `cpu.py`) changed for this phase. The target sc
 - **Scale:** 400 of the game's pixels are one metre. That makes the court 2.8 by 1.35 m, about the
   size of a table for table tennis, and the ball 5 cm across.
 - **Camera:** it looks down on the table at 47 degrees from a chair on the near side. The far
-  edge of the court is 18% shorter than the near one.
+  edge of the court is 18% shorter than the near one. The [playtest](#phase-5-playtest) looked at
+  what a steeper view would be worth.
 - **The whole table is always in the picture,** with both troughs, on every shape of screen from
   32:9 to an upright 9:16. It never scrolls.
 - **Your opponent has room at the right** on wide screens. In a 4:3 window you see part of
@@ -493,12 +496,14 @@ He runs down, or takes his hat off to himself. Then one panel tells how it went:
 | Lost after leading by three or more | It slipped away | You led 4–0. Then the first that fits. |
 | Any other loss | The Maestro wins | The first that fits |
 
-For a win: how many you have won in a row, from three on; how many of your points curved or came off the
-end; that a moving paddle curves the ball, if you never did it; or that fewer points left to them count
-for more.
+For a win: that it was your first; how many you have won in a row, from three on; how many of your points
+curved or came off the end; that a moving paddle curves the ball, if you never did it; that fewer points
+left to them count for more; how many you have won in all; or your longest rally.
 
 For a loss: balls you never touched, long rallies, a paddle that never moved as it hit, ends that you
 never used, balls far out of reach, balls missed by a hair, or what troubles whoever sat across.
+
+None of them comes again until two matches later.
 
 - **Going on:** any key, click, tap or button goes on after 2.8 seconds, so that nobody who is still
   playing does it by accident, and it goes on by itself after eleven. R (View on a gamepad) starts
@@ -572,3 +577,152 @@ at their most telling moment.
 
 LOCAL_TESTING.md lists what to check. `python tools/paddle_duel_shots.py --interface` stages the ten
 moments above, and `--cover` makes the cover. The tests are in `tests/test_paddle_duel_interface.py`.
+
+## Phase 5: Playtest
+
+![Of 100 hits of a kind, how many win the point there and then, before and after. Easy: plain 36 to 30, off the end of the paddle 30 to 35, curved 36 to 45. Vs CPU: 11 to 8, 9 to 16, 12 to 29. Hard: 4 to 3, 3 to 7, 4 to 19. Of 100 matches against the Maestro, how many are won by how good the player is: an expert 26 before and 53 now, somebody better still 47 and 88, the best 62 and 92, and anybody weaker hardly any, before and now. Below, a curve that got past the Croupier, the Maestro who has just curved the ball himself, and the start of a match with two gamepads](media/paddle-duel-playtest.jpg)
+
+### How it was measured
+
+`tools/paddle_duel_playtest.py` lets made-up players play the game itself, without its picture and
+sound, on every core, in about six minutes. Both versions were measured with the same players, thousands of
+matches each. The full tables are in [paddle-duel-playtest.md](paddle-duel-playtest.md).
+
+The players look at the ball a few times a second and make out where it will arrive, less exactly the
+further off it is and the more rails it touches. What they decide happens a moment later. A hand on a
+mouse doesn't stop quite where it was meant to, a key can't be tapped for less than a moment, and a
+curve needs the right one.
+
+| Player | From seeing to doing | Looks | Sees the ball off by about | Aims with the ends | Curves on purpose |
+|---|---|---|---|---|---|
+| Expert | 0.20 s | 12 times a second | 3 pixels | 85 hits in 100 | 35 in 100 |
+| Average | 0.27 s | 7 times a second | 6 pixels | 50 in 100 | 12 in 100 |
+| Novice | 0.36 s | 5 times a second | 11 pixels | never | never |
+
+How good a real player is on this scale is an assumption, so the tables also go through the whole
+range from novice to expert, and beyond. What counts is one version against the other.
+
+### What it found, and what changed
+
+Everything here changed in both windows. The Bellboy is the opponent in Easy, the Croupier in Vs CPU,
+and the Maestro in Hard.
+
+1. **A good shot was worth no more than a plain one.** Against the Croupier, a curved ball won the
+   point 12 times in 100, one off the end of the paddle 9 times, and a plain one 11 times. Whoever
+   always curved lost: an average player won 20 of 100 matches that way, and 62 by playing as usual.
+   - **Why:** he made the same mistakes whatever you did. And a ball sent off at an angle has further to
+     go, so it gave him more time.
+   - **Change:** his mistakes come from what you make him do now. A ball off a rail is harder for him
+     to read, and a curved one much harder. Long runs tire him for the rest of the rally. And a ball
+     off the end of a paddle flies up to half as fast again, for that one shot.
+   - **Result:** 29 for a curve, 16 for the end, 8 for a plain ball. Whoever always curves wins 73 of
+     100 matches now.
+2. **The Maestro was a wall.** Experts won one match in four against him, and one with the mouse took
+   five minutes.
+   - **Change:** a curve gets past him four times as often, and running tires him the most. He has
+     learned something too: three times in ten he swings his paddle and curves the ball himself. Nobody
+     else does.
+   - **Result:** experts win half of their matches, in three and a half minutes. He is still too good for
+     an average player, who wins 4 in 100.
+3. **The Bellboy gave points away.** More than a third of the balls served to him went past untouched, so the
+   usual rally had two hits, and it was over before anything had begun.
+   - **Change:** serves are slower at his table, and he gets to nearly nine in ten of them.
+   - **Result:** four hits in the usual rally, and three for novices, who still win about 80 of 100
+     matches. A match takes about 25 seconds longer.
+4. **Matches against the Croupier dragged on:** three and a half minutes for good players. Now it is two
+   and a half to three. He is still the one for average players, who win about half.
+5. **The same words after every match.** In an evening of twelve matches, the tip at the end was the
+   one from the match before 94 times in 100 for an average player against the Maestro, and 48 times
+   for a novice against the Bellboy.
+   - **Change:** a tip is never one of the last two. There are more of them, and your first win against
+     each opponent is a moment of its own.
+   - **Result:** never. The novice reads eight different ones in an evening instead of five.
+6. **A trophy hardly anybody could win.** *Clean sheet* asked for 7–0 against the Maestro, which an
+   expert does once in a hundred matches.
+   - **Change:** 7–0 against the Croupier counts too. An expert does that in one match of ten or so.
+7. **After a point he had lost, he read the next serve at once,** without the moment he needs for any
+   other ball. He needs it now.
+8. **Two people had one gamepad between them.** With two, both moved the first player's paddle.
+   - **Change:** each player can have their own. Whoever touches one first is Player 1, and one that only
+     lies there is nobody's. Each shakes for its own player, and the start of a match names both.
+   - **For every game:** a gamepad that is unplugged lets go of whatever was held on it. Until now, a
+     stick stayed pushed for ever. And the game pauses if somebody was playing with it.
+
+### As it should be
+
+- **Serves.** The ball is served to whoever lost the last point, and that is worth nothing, for either
+  side. Nobody runs away with a match because of it.
+- **Two people.** Both seats are worth the same: of 780 matches between equal players, 49 in 100 were
+  won at the left. A match takes a minute and a half between novices, and three and a quarter between
+  experts. One in four gets to six all.
+- **Slower and faster computers.** Between 30 and 144 pictures a second we found no difference that
+  we could tell from luck. At 20, an expert wins a little less often. The Maestro's own curves are the
+  same on all of them.
+- **Hiding.** Not moving wins nothing, and following the ball up and down wins
+  against the Bellboy at most, and not often.
+- **Trophies.** The first comes with the first point against the Croupier or the Bellboy. The one for a
+  long rally takes an average player about a dozen matches against the Croupier.
+
+### What we left
+
+- **Always returning the ball with the middle of the paddle** still beats everybody, if you never miss: an
+  expert who does nothing else wins every match against the Maestro. He makes twice as many points
+  against that as before. It is a dull way to win, and a real one. For an average player it is worth
+  less than it was, 68 wins against the Croupier in 100 instead of 84.
+- **Keys.** With them an expert wins 30 of 100 matches against the Maestro, with a stick 55, with the
+  mouse 76. We tried a faster paddle, and one that gets going more quickly. The first made it worse and
+  the second made no difference we could tell from luck. For everybody else the devices are close.
+- **The classic window is easier.** There the court is 810 pixels high on a 1080p screen, and at the
+  table 465, so you see the ball less exactly. Our average player beats the Croupier 99 times in 100
+  there, and 54 times here. How much of that is true for real eyes, only people can tell. We tried a
+  steeper look at the table, from 53 degrees instead of 47. The court gets 9% higher that way, but the
+  bird, the airship and the sailing boats are no longer in the picture. The chair stays where it is.
+
+### How matches go
+
+Matches won in 100, and the minutes of the one in the middle, before and after:
+
+| | Expert, mouse | Expert, keys | Average, mouse | Average, keys | Novice, mouse | Novice, keys |
+|---|---|---|---|---|---|---|
+| Easy, won | 100 → 100 | 100 → 100 | 100 → 100 | 99 → 100 | 88 → 74 | 79 → 82 |
+| Easy, minutes | 1:09 → 1:29 | 1:21 → 1:33 | 1:12 → 1:38 | 1:13 → 1:42 | 1:27 → 1:53 | 1:29 → 1:55 |
+| Vs CPU, won | 95 → 100 | 74 → 96 | 68 → 54 | 46 → 45 | 0 → 2 | 0 → 1 |
+| Vs CPU, minutes | 3:13 → 2:31 | 3:33 → 2:36 | 3:34 → 2:59 | 3:17 → 2:45 | 1:52 → 1:37 | 1:41 → 1:38 |
+| Hard, won | 46 → 76 | 5 → 30 | 0 → 4 | 0 → 4 | 0 → 0 | 0 → 0 |
+| Hard, minutes | 4:58 → 3:34 | 3:51 → 3:32 | 3:06 → 2:50 | 2:47 → 2:35 | 1:40 → 1:31 | 1:32 → 1:27 |
+
+- **Luck:** with 80 matches in each of these, a number can be off by five or so.
+- **Your results stay,** all of them, also those from when an opponent was easier or harder.
+- **Not modelled:** getting tired, nerves at six all, and learning from one match to the next.
+
+### Found in review
+
+An independent review of the code found these, all fixed:
+
+- the last two tips could still come again when only one fitted, and always after a 7–0;
+- a second gamepad that only lay there took the first player's place;
+- after a match was started again, two gamepads could change sides if one had been unplugged;
+- the Croupier's card said that he reads every straight ball but none that curves. The second was never
+  true, nor the first once he is tired;
+- after a point he had lost, he read the next serve at once (number 7 above);
+- in the measurements, how often somebody came back from three points behind counted only you, and what
+  was said at the end depended on which matches the same computer core had played before. Both
+  versions were measured again.
+
+### Frame cost
+
+Nothing changed: the rules take 0.01 ms of a frame on the development machine. That machine has no GPU,
+so 60 fps still has to be confirmed on real hardware.
+
+New tests are in `tests/test_paddle_duel_playtest.py`.
+
+### Status against the Rebuild criteria
+
+| Criterion | Status |
+|---|---|
+| Playable, with every device | Done; covered by tests, and played through by the made-up players. Real gamepads and a real touch screen have not been tried |
+| Matches the target | Done |
+| Same game | Done, with measured changes in both windows: the list above |
+| Clear at a glance | Done; measured in the [Rebuild phase](#phase-2-rebuild) |
+| No stalls | Done here. To be confirmed on a real GPU |
+| Fast enough: 60 fps in the local tests | **Not yet confirmed:** needs a real GPU. Use LOCAL_TESTING.md, D62 to D66 |

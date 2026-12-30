@@ -98,7 +98,7 @@ INFO = GameInfo(
     post_fx={'bloom': 0.75, 'spread': 1.2, 'threshold': 0.55},
     entry="game:PaddleDuel",
     controls=[("W / S or Up / Down", "Move paddle"), ("Mouse / Touch", "It follows"),
-              ("Gamepad", "Left stick or the cross"), ("2 Players", "W / S vs Up / Down"),
+              ("Gamepad", "Left stick or the cross"), ("2 Players", "W / S vs Up / Down, or a gamepad each"),
               ("Move as you hit", "The ball curves"), ("Esc / P / Menu", "Pause")],
     color=theme.CYAN,
     thumbnail=thumbnail,
@@ -116,6 +116,6 @@ INFO = GameInfo(
         Achievement("beat_cpu", "Seven and out", "Win a match against the CPU."),
         Achievement("long_rally", "Rally on", "Keep one rally going for 20 hits against the CPU."),
         Achievement("hard_win", "Hard return", "Win a match in Vs CPU Hard."),
-        Achievement("clean_sheet", "Clean sheet", "Win 7-0 in Vs CPU Hard."),
+        Achievement("clean_sheet", "Clean sheet", "Win 7-0 in Vs CPU or Vs CPU Hard."),
     ],
 )
