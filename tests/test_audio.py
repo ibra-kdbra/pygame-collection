@@ -457,3 +457,33 @@ def test_no_piece_of_a_song_is_dropped_while_the_mixer_changes_over(watched_mixe
     m.feed()
     m.channel = kept
     assert len(m.ready) == waiting
+
+
+def test_sounds_are_made_beside_the_game_and_kept_for_the_next_run(monkeypatch):
+    import threading
+    import time
+
+    from arcadium.core import sfx
+    from arcadium.core.audio import Audio
+
+    a = Audio({"master": 1.0, "sfx": 1.0, "music": 1.0}, True)
+    if not a.enabled:
+        pytest.skip("no mixer")
+    made, real = [], sfx.render
+    monkeypatch.setattr(sfx, "render", lambda *x, **k: made.append(threading.current_thread()) or real(*x, **k))
+
+    def run():
+        for i in range(4):
+            a.define(f"mine{i}", wave="sine", freq=300 + i, duration=0.1)
+        until = time.monotonic() + 10
+        while (a._pending or (a._maker and a._maker.is_alive())) and time.monotonic() < until:
+            a.update(1 / 60)
+            time.sleep(0.005)
+
+    run()
+    assert len(made) == 4 and threading.main_thread() not in made
+    assert all((f"mine{i}", 0, 1.0) in a._sounds for i in range(4))
+    run()
+    assert len(made) == 4                                    # the same recipes again: nothing to do
+    a.define("mine0", wave="sine", freq=900, duration=0.1)
+    assert ("mine0", 0, 1.0) not in a._sounds

@@ -195,3 +195,26 @@ def test_tools_that_take_pictures_draw_them_at_high_quality():
     takers = [p for p in tools.glob("*_shots.py") if "engine=True" in p.read_text(encoding="utf-8")]
     assert len(takers) >= 9
     assert [p.name for p in takers if 'app.engine.set_quality("high")' not in p.read_text(encoding="utf-8")] == []
+
+
+def test_games_played_long_ago_leave_the_graphics_card(app):
+    gone = []
+
+    class Thing:
+        def __init__(self, name):
+            self.name = name
+
+        def release(self):
+            gone.append(self.name)
+
+    host = app.engine
+    for game in ("a", "b", "c", "d"):
+        for part in ("art", "renderer"):
+            host.shared(f"{game}.{part}", lambda _ctx, n=f"{game}.{part}": Thing(n))
+        host.keep_games(game, {"a", game})                    # the first one still stands underneath
+    assert gone == ["b.renderer", "b.art"]
+    host.keep_games("c", {"c"})                               # back to the one before: it is still there
+    assert gone == ["b.renderer", "b.art", "a.renderer", "a.art"] and "c.art" in host._shared and "d.art" in host._shared
+    host.shared("icons")
+    host.keep_games("e", {"e"})
+    assert "icons" in host._shared and "d.art" not in host._shared

@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
-GAMES = "neon_highway,lantern_maze,spectre_hunter,dune_runner,hyperdrive,marble_tilt,skyline_stack,block_roll,word_rescue,neon_arena,depths,astro_drift,paddle_duel"
+GAMES = "neon_highway,lantern_maze,spectre_hunter,dune_runner,hyperdrive,marble_tilt,skyline_stack,block_roll,word_rescue,neon_arena,depths,astro_drift,paddle_duel,hex_pulse,flutter,gem_cascade"
 
 
 def main() -> None:
@@ -46,6 +46,10 @@ def main() -> None:
         info = by_id(name)
         app.launch(info, info.modes[info.default_mode] if info.modes else None)
         app.step(3)
+        until = time.perf_counter() + 30
+        while not getattr(getattr(app.current_game, "view", None), "loaded", True) and time.perf_counter() < until:
+            app.step(1)                          # places that are made in the background: loading is not what is measured
+            time.sleep(0.01)
         pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_UP, mod=0, unicode="", scancode=0))
         app.step(25)
         ctx.finish()

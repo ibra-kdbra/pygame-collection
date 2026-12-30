@@ -223,6 +223,7 @@ float gust(vec2 at, vec2 way, float t) {
     return smoothstep(0.0, 1.7, g) + 0.22 * sin(t * 7.0 + dot(at, vec2(12.9, 7.3))) * smoothstep(-0.6, 1.2, g);
 }
 
+invariant gl_Position;       // the same depth to the last bit in every pass (``depth_first``)
 void main() {
     int layers = max(int(fur.y + 0.5), 1);
     Instance inst = instances[base + gl_InstanceID / layers];
@@ -630,7 +631,8 @@ void main() {
         color = color * kept + over;
     }
     vec3 sunshine = sun_color.rgb * stained(v_world);
-    color *= sunshine * sunlit * shadow_at(v_world, ng, v_depth);
+    color *= sunshine * sunlit;
+    if (color.r + color.g + color.b > 0.0) color *= shadow_at(v_world, ng, v_depth);       // (nothing to darken where the sun is behind)
     float behind = max(-dot(n, sun_dir.xyz), 0.0);
     if (translucency > 0.0 && behind > 0.0)
         color += diffuse / PI * translucency * behind * sunshine * shadow_at(v_world, -ng, v_depth);
@@ -1125,10 +1127,10 @@ class _Item:
     sort_key: float = 0.0
     tags: dict = field(default_factory=dict)
     spread: tuple | None = None          # many copies: (each one's row, centre, radius and scale), to leave out those not seen
-    spans: list | None = None            # and then (first row, how many) for the camera and for each cascade
+    spans: dict | None = None            # and then (first row, how many) for each view
 
-    def span(self, view: int | None) -> tuple[int, int]:
-        """The instances to draw for a view: 0 the camera, 1 and up the cascades, None any other."""
+    def span(self, view) -> tuple[int, int]:
+        """The instances to draw for a view: 0 the camera, 1 and up the cascades, "mirror0" and "mirror1", None any other."""
         return (self.base, self.count) if view is None or self.spans is None else self.spans[view]
 
 
@@ -1192,8 +1194,10 @@ class Renderer3D:
         self.floor_plane = None          # a second one, for materials whose ``mirror`` is 1 (not at the lowest graphics quality)
         self.reflection_scale = 0.5      # reflection resolution as a share of the frame
         self._refl: dict = {}            # each mirror's picture: (texture, depth, framebuffer, mip levels)
+        self.depth_first = False         # lay down the depths of the solid things before their colours: pays where much hides behind much and is dear to paint
         self._mirrors: dict = {}         # and those that show this frame
         self._behind = None              # what clear bodies show: (picture, framebuffer, mip levels), made when needed
+        self._looks: dict = {}           # what each material of this frame sets
         self._values: dict = {}          # what each program's material uniforms were last set to
         self._forget()
         self._cull = "back"
@@ -1431,6 +1435,7 @@ class Renderer3D:
         ctx = self.ctx
         self.resize(frame.size)
         self.quality = q = frame.quality
+        self._looks = {}
         self._shadow_target(max(16, int(self.full_shadow_size * q.shadows)))
         self._ao = self.ssao and q.ssao
         w, h = self.size
@@ -1443,7 +1448,11 @@ class Renderer3D:
         planes = m3.frustum_planes(view_proj)
         cascades = self._fit_cascades(view, aspect) if self.cascades else []
         self.stats = {"items": len(self.items), "instances": self.count, "drawn": 0, "shadow_drawn": 0}
-        self._cull_instances([planes, *(c[2] for c in cascades)])
+        mirrors = {0: self.reflection_plane, 1: self.floor_plane if q.ssao else None}
+        used = {it.material.mirror for it in self.items if it.material.planar_reflection > 0}
+        mirrors = {slot: self._mirrored(view, proj, plane) for slot, plane in mirrors.items() if plane is not None and slot in used}
+        views = {0: planes, **{i + 1: c[2] for i, c in enumerate(cascades)}, **{f"mirror{slot}": m[4] for slot, m in mirrors.items()}}
+        self._cull_instances(views)
         self._upload(view, proj, view_proj, cascades)
         self._cascades = cascades
         self.items.sort(key=lambda it: (id(it.material), id(it.mesh)))
@@ -1460,6 +1469,8 @@ class Renderer3D:
             it.sort_key = -float(np.linalg.norm(it.center - cam_pos))
         clear.sort(key=lambda it: it.sort_key)
 
+        self._cull = "back"                       # (an error halfway through the last frame may have left these)
+        ctx.disable_direct(ALPHA_TO_COVERAGE)
         ctx.enable(ctx.DEPTH_TEST)
         ctx.depth_func = "<"
         # blending left on by whatever drew last (an interface canvas, say) would add each pass onto the
@@ -1479,11 +1490,10 @@ class Renderer3D:
             self._ssao_pass()
         # 3. the scene mirrored in the reflection plane, for wet roads and polished floors
         self._mirrors = {}
-        planes = {0: self.reflection_plane, 1: self.floor_plane if q.ssao else None}
         shown = {}
-        for slot, plane in planes.items():
-            if plane is not None and any(it.material.planar_reflection > 0 and it.material.mirror == slot for it in visible):
-                shown[slot] = self._reflection_pass(view, proj, cascades, slot, plane)
+        for slot, mirror in mirrors.items():
+            if any(it.material.planar_reflection > 0 and it.material.mirror == slot for it in visible):
+                shown[slot] = self._reflection_pass(proj, cascades, slot, mirror)
         self._mirrors = shown
         # 4. solid surfaces into the HDR frame
         fbo = frame.scene_fbo
@@ -1496,9 +1506,18 @@ class Renderer3D:
         self._bind_shared()
         _set(self.main, "clip_on", 0)
         furry = [it for it in opaque if it.material.fur > 0.0]
-        for it in opaque:
-            if it.material.fur <= 0.0:
-                self._draw_item(self.main, it, textures=True)
+        solid = [it for it in opaque if it.material.fur <= 0.0]
+        if self.depth_first:
+            _write(fbo, colour=False, depth=True)
+            for it in solid:
+                self._draw_item(self.prepass, it, textures=False)
+            _write(fbo, colour=True, depth=True)
+            ctx.depth_func = "<="
+            self._forget()
+            self._bind_shared()
+        for it in solid:
+            self._draw_item(self.main, it, textures=True)
+        ctx.depth_func = "<"
         if furry:
             # the samples of a pixel are shared out between its hairs, as they are along an edge
             ctx.enable_direct(ALPHA_TO_COVERAGE)
@@ -1658,7 +1677,18 @@ class Renderer3D:
             _set(prog, f"stain_{name}", none if pane is None else getattr(pane, name))
         _set(prog, "stain_blur", 0.0 if pane is None else pane.blur)
 
-    def _reflection_pass(self, view, proj, cascades, slot: int, plane) -> tuple:
+    def _mirrored(self, view, proj, plane) -> tuple:
+        """The camera on the other side of a mirror: (the plane's normal, its distance, view, view and lens, what it sees, where it is)."""
+        n, d = _plane(plane)
+        mirror = np.identity(4)
+        mirror[:3, :3] -= 2.0 * np.outer(n, n)
+        mirror[:3, 3] = -2.0 * d * n
+        view_r = (view @ mirror).astype(np.float32)
+        vp_r = proj @ view_r
+        cam = np.asarray(self.camera.position, np.float64)
+        return n, d, view_r, vp_r, m3.frustum_planes(vp_r), cam - 2.0 * (float(n @ cam) + d) * n
+
+    def _reflection_pass(self, proj, cascades, slot: int, mirror) -> tuple:
         """Draw everything above a mirror, mirrored, into the picture that belongs to it: (that, its mip levels)."""
         ctx = self.ctx
         w, hh = self.size
@@ -1675,17 +1705,9 @@ class Renderer3D:
             tex.filter = (ctx.LINEAR_MIPMAP_LINEAR, ctx.LINEAR)
             self._refl[slot] = (tex, depth, fbo, levels)
         tex, _depth, fbo, levels = self._refl[slot]
-        n, d = _plane(plane)
-        mirror = np.identity(4)
-        mirror[:3, :3] -= 2.0 * np.outer(n, n)
-        mirror[:3, 3] = -2.0 * d * n
-        view_r = (view @ mirror).astype(np.float32)
-        vp_r = proj @ view_r
-        cam = np.asarray(self.camera.position, np.float64)
-        cam_r = cam - 2.0 * (float(n @ cam) + d) * n
+        n, d, view_r, vp_r, planes, cam_r = mirror
         self.frame_ubo_refl.write(self._pack_frame(view_r, proj, vp_r, cascades, tuple(cam_r), False,
                                                    (rs[0], rs[1])))
-        planes = m3.frustum_planes(vp_r)
         fbo.use()
         ctx.viewport = (0, 0, *rs)
         fbo.clear(0.0, 0.0, 0.0, 1.0, depth=1.0)
@@ -1703,7 +1725,7 @@ class Renderer3D:
             m = it.material
             if m.transparent or m.shadow_only or (m.planar_reflection > 0 and m.mirror == slot) or not seen[i]:
                 continue
-            self._draw_item(self.main, it, textures=True, count=False)
+            self._draw_item(self.main, it, textures=True, view=f"mirror{slot}")
         self._cull = "back"
         self._paint_solids(mirrored=True)
         ctx.depth_func = "<="
@@ -1738,12 +1760,12 @@ class Renderer3D:
         reach = reach + np.concatenate([it.spread[3] * (it.material.sway * push) for it in groups])
         ends = np.cumsum([0] + [it.count for it in groups])
         for it in groups:
-            it.spans = []
-        for planes in views:
+            it.spans = {}
+        for name, planes in views.items():
             seen = (centers @ planes[:, :3].T + planes[:, 3] >= -reach[:, None]).all(axis=1)
             at = np.concatenate(([0], np.cumsum(seen)))[ends].tolist()
             for it, first, end in zip(groups, at[:-1], at[1:], strict=True):
-                it.spans.append((self.count + first, end - first))
+                it.spans[name] = (self.count + first, end - first)
             self.rows.append(rows[seen])
             self.count += at[-1]
 
@@ -1767,6 +1789,26 @@ class Renderer3D:
             self._units[unit] = tex
             tex.use(unit)
 
+    def _look(self, mat: Material) -> tuple:
+        """What a material sets that no pass changes: the first four are for every program that looks at its picture."""
+        return (("base_factor", mat.base_linear),
+                ("mflags", _flags(mat)),
+                ("uv_scale", (float(mat.uv_scale[0]), float(mat.uv_scale[1]))),
+                ("uv_shift", (float(mat.uv_shift[0]), float(mat.uv_shift[1]))),
+                ("emissive_factor", mat.emissive_linear),
+                ("mparams", (float(mat.metallic), float(mat.roughness), float(mat.normal_scale), float(mat.occlusion_strength))),
+                ("coat", (float(mat.coat), max(float(mat.coat_roughness), 0.045))),
+                ("sheen", (*mat.sheen_linear, float(mat.sheen_roughness) if mat.sheen_strength > 0.0 else 0.0)),
+                ("brushed", max(-0.95, min(0.95, float(mat.brushed)))),
+                ("pulse", float(mat.pulse)),
+                ("fog_amount", float(mat.fog)),
+                ("rim", (*mat.rim_linear, float(mat.rim_power))),
+                ("translucency", float(mat.translucency)),
+                ("sunlit", float(mat.sunlit)),
+                ("ground_light", float(mat.ground_light) if self.ground is not None else 0.0),
+                ("soft", float(mat.soft) if mat.transparent else 0.0),
+                ("plant", (float(mat.sway), float(mat.trodden))))
+
     def _material_uniforms(self, prog, mat: Material) -> None:
         mode = MODES[mat.alpha_mode]
         # the shadow and depth passes look at a material's picture only to cut holes in it: solid ones are all alike
@@ -1783,18 +1825,19 @@ class Renderer3D:
                 last[name] = value
                 _set(prog, name, value)
 
-        put("base_factor", mat.base_linear)
-        put("mflags", (float(mat.alpha_cutoff), mode, 1.0 if mat.double_sided else 0.0,
-                       1.0 if mat.single_layer and mat.alpha_mode == "blend" else 0.0))
         if plain:
+            put("base_factor", mat.base_linear)
+            put("mflags", _flags(mat))
             return
-        put("uv_scale", (float(mat.uv_scale[0]), float(mat.uv_scale[1])))
-        put("uv_shift", (float(mat.uv_shift[0]), float(mat.uv_shift[1])))
+        looks = self._looks.get(id(mat))        # the same in every pass of this frame
+        if looks is None:
+            looks = self._looks[id(mat)] = self._look(mat)
+        for name, value in looks if prog is self.main else looks[:4]:
+            if last.get(name) != value:
+                last[name] = value
+                _set(prog, name, value)
         self._texture(0, mat.base_color_tex, self.white)
         if prog is self.main:
-            put("emissive_factor", mat.emissive_linear)
-            put("mparams", (float(mat.metallic), float(mat.roughness), float(mat.normal_scale),
-                            float(mat.occlusion_strength)))
             self._texture(1, mat.metal_rough_tex, self.white)
             self._texture(2, mat.normal_tex, self.flat)
             self._texture(3, mat.occlusion_tex, self.white)
@@ -1804,20 +1847,9 @@ class Renderer3D:
             if mirror is not None:
                 self._texture(10, mirror[0], self.black)
                 put("refl_lod", float(mirror[1]))
-            put("coat", (float(mat.coat), max(float(mat.coat_roughness), 0.045)))
-            put("sheen", (*mat.sheen_linear, float(mat.sheen_roughness) if mat.sheen_strength > 0.0 else 0.0))
-            put("brushed", max(-0.95, min(0.95, float(mat.brushed))))
-            put("pulse", float(mat.pulse))
             put("fur", (float(mat.fur), float(self._layers(mat)), float(mat.hairs), float(mat.combed)) if mat.fur > 0.0 else (0.0, 1.0, 0.0, 0.0))
-            put("fog_amount", float(mat.fog))
-            put("rim", (*mat.rim_linear, float(mat.rim_power)))
             put("glass", (float(mat.refraction), float(mat.thickness), float(self._behind[2]))
                 if mat.clear and self._behind else (0.0, 1.0, 0.0))
-            put("translucency", float(mat.translucency))
-            put("sunlit", float(mat.sunlit))
-            put("ground_light", float(mat.ground_light) if self.ground is not None else 0.0)
-            put("soft", float(mat.soft) if mat.transparent else 0.0)
-            put("plant", (float(mat.sway), float(mat.trodden)))
             cut = mat.cut
             put("facets", 0 if cut is None else len(cut.planes))
             if cut is not None:
@@ -1828,9 +1860,9 @@ class Renderer3D:
                 put("stone_work", self._stone_work())
                 put("brilliance", float(mat.brilliance))
 
-    def _draw_item(self, prog, it: _Item, textures: bool, count: bool = True) -> None:
+    def _draw_item(self, prog, it: _Item, textures: bool, view=0) -> None:
         ctx = self.ctx
-        base, copies = it.span(0 if count else None)         # the mirrored view looks from elsewhere: all of them
+        base, copies = it.span(view)
         if not copies:
             return
         face = "neither" if it.material.double_sided else self._cull
@@ -1846,7 +1878,7 @@ class Renderer3D:
         if prog is self.main and it.material.fur > 0.0:
             copies *= self._layers(it.material)
         it.mesh.vao(prog).render(instances=copies)
-        if prog is self.main and count:
+        if prog is self.main and view == 0:
             self.stats["drawn"] += 1
 
     def _layers(self, mat: Material) -> int:
@@ -2191,6 +2223,11 @@ class _Packer:
         v = list(v)[:4]
         self.data[self.i:self.i + len(v)] = v
         self.i += 4
+
+
+def _flags(mat: Material) -> tuple:
+    return (float(mat.alpha_cutoff), MODES[mat.alpha_mode], 1.0 if mat.double_sided else 0.0,
+            1.0 if mat.single_layer and mat.alpha_mode == "blend" else 0.0)
 
 
 def _set(prog, name, value) -> None:

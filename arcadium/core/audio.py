@@ -29,6 +29,7 @@ import pygame
 from ..config import IS_WEB
 from . import mix
 from .soundspec import Sfx, midi_to_freq
+from .turns import short_turns
 
 RATE = 44100
 MUSIC_FADE_MS = 900          # a song coming in
@@ -149,6 +150,7 @@ class Audio:
         self._turn: dict[str, int] = {}     # round-robin position per sound
         self._cooldown: dict[str, float] = {}
         self._pending: deque = deque()      # (name, variant) waiting to be pre-rendered
+        self._maker = None                  # the thread that does it, while there is anything to do
         self._music: _Music | None = None
         self._fading: list[_Music] = []
         self._music_name: str | None = None
@@ -272,9 +274,12 @@ class Audio:
     # ------------------------------------------------------------------ sfx
     def define(self, name: str, sfx: Sfx | None = None, **params) -> None:
         """Register a custom sound effect, e.g. ``audio.define("laser2", wave="saw", freq=900)``."""
-        self._custom[name] = sfx or Sfx(**params)
-        self._sounds = {k: v for k, v in self._sounds.items() if k[0] != name}
-        self._loud = {k: v for k, v in self._loud.items() if k[0] != name}
+        new = sfx or Sfx(**params)
+        if self._custom.get(name) == new:
+            return                                 # another run of the same game: what is made stays
+        self._custom[name] = new
+        self._sounds = {k: v for k, v in list(self._sounds.items()) if k[0] != name}      # (lists: the maker may be adding to them)
+        self._loud = {k: v for k, v in list(self._loud.items()) if k[0] != name}
         if self.enabled:
             self._pending.append((name, 0))
 
@@ -362,7 +367,7 @@ class Audio:
         if len(self._sounds) > SOUND_CACHE:
             for k in list(self._sounds)[: len(self._sounds) - SOUND_CACHE]:
                 if k[2] != 1.0:  # keep the base takes, drop old pitched copies first
-                    del self._sounds[k]
+                    self._sounds.pop(k, None)
 
     def warm(self, *names: str) -> None:
         """Render sounds now so their first use never causes a hitch."""
@@ -370,6 +375,7 @@ class Audio:
             for n in names:
                 if self._render(n, 0) is not None:
                     self._loudness(n, 0)
+                    self._pending.extend((n, v) for v in range(1, len(self._takes(n))) if (n, v) not in self._loud)
 
     def play(self, name: str, volume: float = 1.0, pitch: float = 1.0, pan: float = 0.0, cooldown: float = 0.0):
         """Play a sound effect. ``pan`` is -1 (left) .. 1 (right)."""
@@ -468,11 +474,12 @@ class Audio:
         rate, making = self.rate, self._loop_making
 
         def work() -> None:
-            for key, make in new.items():
-                try:
-                    making[key] = recorded.loop(key, make, rate)
-                except Exception:  # a broken loop only silences itself
-                    making[key] = False
+            with short_turns():
+                for key, make in new.items():
+                    try:
+                        making[key] = recorded.loop(key, make, rate)
+                    except Exception:  # a broken loop only silences itself
+                        making[key] = False
 
         threading.Thread(target=work, name="arcadium-loops", daemon=True).start()
 
@@ -573,12 +580,28 @@ class Audio:
                 self._music.pump(MUSIC_BUDGET)
         except Exception:
             self._music = None
-        if self._pending:
+        if self._pending and IS_WEB:                # no threads there: a little in every frame
             end = time.perf_counter() + WARM_BUDGET
             while self._pending and time.perf_counter() < end:
-                name, variant = self._pending.popleft()
-                try:
-                    if self._render(name, variant) is not None:
-                        self._loudness(name, variant)
-                except Exception:  # a broken definition only costs that one sound
-                    self._custom.pop(name, None)
+                self._make_next()
+        elif self._pending and (self._maker is None or not self._maker.is_alive()):
+            self._maker = threading.Thread(target=self._make_all, name="arcadium-sounds", daemon=True)
+            self._maker.start()
+
+    def _make_all(self) -> None:
+        with short_turns():
+            while self._pending:
+                self._make_next()
+
+    def _make_next(self) -> None:
+        name, variant = self._pending.popleft()
+        recipe = self._custom.get(name)
+        try:
+            if self._render(name, variant) is not None:
+                self._loudness(name, variant)
+        except Exception:  # a broken definition only costs that one sound
+            self._custom.pop(name, None)
+            return
+        if self._custom.get(name) is not recipe:    # defined anew meanwhile: that one is waiting too
+            self._sounds.pop((name, variant, 1.0), None)
+            self._loud.pop((name, variant), None)

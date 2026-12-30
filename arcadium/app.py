@@ -365,6 +365,8 @@ class App:
             self.push(scene)
         self.current_game = scene
         self._game_started_at = self.time
+        if self.engine is not None:
+            self.engine.keep_games(info.id, {s.info.id for s in self.stack if hasattr(s, "info")})
         entry = self.storage.game(info.id)
         if not entry.get("seen_help") and not self.headless:
             entry["seen_help"] = True
@@ -590,8 +592,11 @@ class App:
             self.toasts.show("Could not save screenshot", theme.RED, "info")
 
     async def run(self) -> None:
+        last = time.perf_counter()
         while self.running:
-            raw = self.clock.tick(FPS) / 1000.0
+            self.clock.tick(FPS)
+            now = time.perf_counter()               # (the clock's own answer is in whole milliseconds: 16 or 17, never 16.7)
+            raw, last = now - last, now
             dt = min(raw, MAX_DT)
             if raw > 0:
                 self.fps += (1.0 / raw - self.fps) * 0.05

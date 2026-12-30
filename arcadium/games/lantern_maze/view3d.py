@@ -42,6 +42,7 @@ class Kit:
         self.ctx = host.ctx
         self.ahead = Ahead(threaded=not host.headless)
         self.r = r = Renderer3D(host.ctx, (1280, 720), shadow_size=16, cascades=0)      # there is no sun down here
+        r.depth_first = True                         # (walls behind walls)
         r.ssao_radius = 0.3
         self.art = art3d.Kit(host.ctx)
         self._env = None

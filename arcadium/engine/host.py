@@ -156,6 +156,9 @@ class Gfx:
         return (x / self.ui_scale, y / self.ui_scale)
 
 
+KEPT_GAMES = 2                      # the one that is played and the one before it
+
+
 class EngineHost:
     """Owns the engine window and draws the app's scene stack into it each frame."""
 
@@ -196,9 +199,11 @@ class EngineHost:
         self.last_legacy_bottom = False
         self.crt = False                # retro scanlines over classic games
         self._shared: dict[str, object] = {}
+        self._games: list[str] = []     # the games whose resources may be in there, the one opened last at the end
 
     def shared(self, name: str, factory=None):
-        """Resources made once and shared by every engine scene: the interface's, or ``factory(ctx)``'s."""
+        """Resources made once and shared by every engine scene: the interface's, or ``factory(ctx)``'s. A game calls its own
+        "<its id>.<thing>": see ``keep_games``."""
         obj = self._shared.get(name)
         if obj is None:
             if factory is not None:
@@ -215,6 +220,16 @@ class EngineHost:
                 raise KeyError(name)
             self._shared[name] = obj
         return obj
+
+    def keep_games(self, last: str, running) -> None:
+        """``last`` has just been opened: let go of what belongs to games opened before the last ``KEPT_GAMES``, but never of the
+        ``running`` ones, or every game played would stay on the graphics card."""
+        self._games = [g for g in self._games if g != last] + [last]
+        for game in self._games[:-KEPT_GAMES]:
+            if game not in running:
+                self._games.remove(game)
+                for key in [k for k in self._shared if k.startswith(game + ".")][::-1]:
+                    self._shared.pop(key).release()
 
     # ------------------------------------------------------------------ geometry
     @property

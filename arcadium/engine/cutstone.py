@@ -91,9 +91,11 @@ out vec3 v_local;
 out vec3 v_world;
 flat out vec3 v_normal;
 flat out int v_stone;
+flat out mat3 v_back;             // from the world into the stone
 void main() {
     v_stone = first + gl_InstanceID;
     vec4 w = stones[v_stone].model * vec4(in_position, 1.0);
+    v_back = inverse(mat3(stones[v_stone].model));
     v_local = in_position;
     v_normal = in_normal;
     v_world = w.xyz;
@@ -120,6 +122,7 @@ in vec3 v_local;
 in vec3 v_world;
 flat in vec3 v_normal;
 flat in int v_stone;
+flat in mat3 v_back;
 out vec4 out_color;
 
 vec3 outside(vec3 d) {
@@ -144,9 +147,8 @@ float thrown_back(float c, float n1, float n2) {                 // Fresnel, for
 
 void main() {
     mat3 turn = mat3(stones[v_stone].model);
-    mat3 back = inverse(turn);
     vec4 stone = stones[v_stone].color;
-    vec3 eye = back * (camera.xyz - stones[v_stone].model[3].xyz);
+    vec3 eye = v_back * (camera.xyz - stones[v_stone].model[3].xyz);
     vec3 n = normalize(v_normal);
     vec3 px = dFdx(v_local), py = dFdy(v_local);
     vec3 sum = vec3(0.0);

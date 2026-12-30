@@ -42,6 +42,7 @@ class Kit:
         self.ctx = ctx = host.ctx
         self.joiner, self.builder = (Ahead(threaded=not host.headless) for _ in range(2))          # one makes tables, the other the rooms round them
         self.r = r = Renderer3D(ctx, (1280, 720), shadow_size=2048, cascades=1)
+        r.depth_first = True
         r.ssao_radius, r.ssao_strength, r.shadow_softness = 0.14, 1.1, 1.3
         self.blaze = Blaze(ctx, None)                # (halos and trails: nothing burns here)
         self.bits = Bits(ctx)

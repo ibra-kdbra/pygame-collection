@@ -732,3 +732,12 @@ Progress is recorded below as each phase lands.
   - A game that plays its own soundtrack (Pulse Runner) takes its channel from `Audio.track_channel`. Two are kept for this, so it never shares one with the launcher's song.
 
   Tests: `tests/test_audio.py`.
+- **Performance pass over the engine**, each part measured before and after on an RTX 2060:
+  - Sounds are prepared on a thread of their own (`Audio._make_all`), and every take of a recording is ready before it is needed. They used to be made between frames, and a long one held the picture for up to a quarter of a second in the first seconds of a game. A game that starts again keeps the sounds it has.
+  - `EngineHost.keep_games`: only the last two games opened stay on the graphics card. A game's shared resources have to be called `"<its id>.<thing>"` for this. All sixteen 3D games opened one after another used to end at 3.0 GB and now end at 0.7 GB.
+  - A mirror leaves out the copies it cannot see, as the camera and the shadows did already.
+  - `Renderer3D.depth_first` lays down the depths of the solid things before their colours, so nothing hidden is painted. It is a switch, because it only pays where much hides behind much: Paddle Duel (about a fifth of its graphics time) and Lantern Maze. Elsewhere it gained nothing.
+  - What a material sets is worked out once in a frame, not once in every pass.
+  - Tried and left out: sorting solid things from near to far, which gained nothing in any game.
+
+  Tests: `tests/test_engine_3d.py`, `tests/test_engine_host.py`, `tests/test_audio.py`.

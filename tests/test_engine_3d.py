@@ -616,6 +616,46 @@ def test_wet_floor_mirrors_what_stands_on_it(gpu):
     dark.release()
 
 
+def test_a_mirror_shows_what_the_camera_does_not_see_and_leaves_out_the_rest(gpu):
+    """Copies in a big group are left out of the mirror by what the mirror sees, not by what the camera does."""
+    from arcadium.engine import renderer3d
+
+    ground, ball = _mesh(gpu, "ground", mesh.plane(40, 40)), _mesh(gpu, "ball", mesh.sphere(0.3))
+    floor, glow = Material(base_color=(20, 20, 24), roughness=0.05, planar_reflection=1.0), Material(base_color=(0, 0, 0), emissive=(255, 40, 40), emissive_strength=3.0)
+    cam = _cam(position=(0, 1.2, 6), target=(0, 0.2, 0), fov=40)
+    mats = np.array([m3.translate((i % 20 - 10) * 1.5, 4.0 if i < 20 else 0.5, -2.0 * (i // 20) + 60.0 * (i >= 60)) for i in range(80)], np.float32)
+    r = gpu["r"]
+    r.reflection_plane = 0.0
+    things = [lambda r: r.draw(ground, floor), lambda r: r.draw_instanced(ball, glow, mats)]
+    culled = _render(gpu, cam, things)
+    group = next(it for it in r.items if it.count == len(mats))
+    assert 0 < group.span("mirror0")[1] < len(mats)
+    real = renderer3d._Item.span
+    renderer3d._Item.span = lambda self, view: real(self, None if isinstance(view, str) else view)
+    try:
+        whole = _render(gpu, cam, things)
+    finally:
+        renderer3d._Item.span = real
+        r.reflection_plane = None
+    assert np.abs(culled - whole).max() <= 1
+
+
+def test_depths_first_paint_the_same_picture(gpu):
+    ground, box, ball = _mesh(gpu, "ground", mesh.plane(40, 40)), _mesh(gpu, "box", mesh.box(1, 1, 1)), _mesh(gpu, "ball", mesh.sphere(0.6))
+    red, blue, faded = Material(base_color=(220, 60, 50)), Material(base_color=(60, 90, 220), metallic=0.6, roughness=0.3), Material(base_color=(240, 240, 230))
+    things = [lambda r: r.draw(ground, Material(base_color=(120, 130, 110)))]
+    things += [lambda r, i=i: r.draw(box, (red, blue)[i % 2], m3.translate(i * 0.5 - 1.5, 0.5, -i * 0.9)) for i in range(7)]
+    things += [lambda r: r.draw(ball, faded, m3.translate(0.4, 0.7, 1.4), tint=(1, 1, 1, 0.5))]
+    r, cam = gpu["r"], _cam(position=(0, 1.6, 6), target=(0, 0.6, 0))
+    plain = _render(gpu, cam, things)
+    r.depth_first = True
+    try:
+        first = _render(gpu, cam, things)
+    finally:
+        r.depth_first = False
+    assert plain.std() > 20 and np.abs(first - plain).max() <= 1
+
+
 def test_a_tilted_mirror_plane_reflects_along_its_normal(gpu):
     from arcadium.engine.renderer3d import _plane
 
