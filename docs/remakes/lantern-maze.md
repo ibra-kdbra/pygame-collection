@@ -310,7 +310,7 @@ to the key of the game's music.
 
   | Place | All the time | Now and then, far off | Underfoot |
   |---|---|---|---|
-  | The Crypt | A draught that nearly whistles | A sigh, a slab shifting, a bell | Stone |
+  | The Crypt | A draught that nearly whistles | A sigh, a slab shifting, a chain | Stone |
   | The Cellars | Timbers settling, a slow drip | A beam, a cask | Brick |
   | The Roots | Leaves, a trickle, crickets | An owl, frogs, a rustle | Earth |
   | The Cisterns | Water lapping, drops that ring | A gurgle, a chain | Water, and wet stone on the dry slabs |

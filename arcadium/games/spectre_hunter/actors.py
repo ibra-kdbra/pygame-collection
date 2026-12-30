@@ -742,7 +742,7 @@ class Poltergeist(Enemy):
         self.phased = False
         self.side = self.rng.choice((-1, 1))
         self.rate = 1.0 + 0.1 * (g.spawn_diff - 1)
-        self.thing = 0                       # what it holds up, and then throws: a book, a bottle or a candlestick
+        self.thing = 0                       # what it holds up, and then throws: a book, a bottle or a kettle
 
     def on_hit(self, g, dirx):
         self.vx += dirx * 120
@@ -821,7 +821,7 @@ class Poltergeist(Enemy):
 
 
 def draw_object(surf, x, y, ang, variant):
-    """A hurled household thing: book, bottle or candlestick (drawn with a few polygons)."""
+    """A hurled household thing: book, bottle or kettle (drawn with a few polygons)."""
     ca, sa = math.cos(ang), math.sin(ang)
 
     def rot(px, py):
@@ -837,9 +837,10 @@ def draw_object(surf, x, y, ang, variant):
         pygame.draw.polygon(surf, (110, 230, 180), [rot(4, -2), rot(11, -2), rot(11, 2), rot(4, 2)])
         pygame.draw.polygon(surf, (240, 250, 240), [rot(-6, -2), rot(0, -2), rot(0, 1), rot(-6, 1)])
     else:
-        pygame.draw.polygon(surf, (210, 170, 80), [rot(-10, -2), rot(10, -2), rot(10, 2), rot(-10, 2)])
-        pygame.draw.polygon(surf, (210, 170, 80), [rot(-3, -8), rot(3, -8), rot(3, 8), rot(-3, 8)])
-        pygame.draw.circle(surf, (255, 220, 140), rot(10, 0), 3)
+        pygame.draw.lines(surf, (70, 56, 54), False, [rot(-6, -3), rot(-4, -10), rot(3, -10), rot(5, -3)], 2)      # its handle
+        pygame.draw.polygon(surf, (210, 170, 80), [rot(5, 3), rot(12, -5), rot(14, -3), rot(8, 7)])
+        pygame.draw.polygon(surf, (210, 170, 80), [rot(-8, 1), rot(-5, -5), rot(5, -5), rot(8, 1), rot(7, 7), rot(-7, 7)])
+        pygame.draw.circle(surf, (255, 220, 140), rot(-3, 0), 2)
 
 
 class Bat(Enemy):

@@ -28,7 +28,7 @@ cast, the materials and today's version for comparison
 
 One night, six places. A hunter in a long blue coat runs through a haunted town
 with a lantern blaster in both hands, and light is the only thing the dead are
-afraid of. Lamps pool on wet cobbles, candles gutter in the manor, torches burn
+afraid of. Lamps pool on wet cobbles, gas globes glow in the manor, iron lanterns burn
 teal in the vaults, and the moon grows larger until the Pale Regent stands
 beneath it.
 
@@ -96,12 +96,12 @@ A test now checks every stage and every Endless section for both faults.
 
 | Stage | Place | Light | Ground |
 |---|---|---|---|
-| Lamplit streets | Timbered houses with lit windows and slate roofs, a church tower behind | Violet night, a full moon, amber street lamps | Wet cobbles that mirror the lamps, on a stone embankment with barred cellar arches |
-| Whispering graves | Tombs, iron railings, a mausoleum, bare trees, a ruined abbey and pines | Green moonlight and mist | Grass over earth, cut away to show roots and coffins |
-| Hollow manor | Damask walls, gilt portraits, marble columns, red curtains, chandeliers | Candles, with moonlight falling through tall windows | A polished floor and a long red carpet; wine casks below |
+| Lamplit streets | Timbered houses with lit windows and slate roofs, the town hall's clock tower behind | Violet night, a full moon, amber street lamps | Wet cobbles that mirror the lamps, on a stone embankment with barred cellar arches |
+| Whispering graves | Plain headstones, iron railings, the gravedigger's cottage, bare trees, pines, and the manor on its hill | Green moonlight and mist | Grass over earth, cut away to show roots and coffins |
+| Hollow manor | Damask walls, gilt portraits, marble columns, red curtains, suits of armour | Gas chandeliers and oil lamps, with moonlight falling through tall windows | A polished floor and a long red carpet; wine casks below |
 | Clockwork roofs | Chimneys and rooftops around a great clock whose hands turn as you play | Deep blue moonlight, the clock face glowing | Slate, over attics with round windows |
-| The deep vaults | Arches on heavy pillars, shelves of skulls, tombs and crystals | Teal torches | Wet flagstones; skulls in niches below |
-| Moonlit reckoning | Marble ruins, broken rose windows and floating stones | A huge silver moon | Pale marble that shines |
+| The deep vaults | Arches on heavy pillars, shelves of skulls, strongboxes and crystals | Teal wall lanterns | Wet flagstones; skulls in niches below |
+| Moonlit reckoning | Marble ruins and stone knights on a terrace, the Regent's castle and its long bridge, floating stones | A huge silver moon | Pale marble that shines |
 
 - **The ground is the map.** The terrain is built from each stage's tiles: one
   front face for each solid tile, and nothing where there is no tile.
@@ -132,10 +132,10 @@ A test now checks every stage and every Endless section for both faults.
 |---|---|---|
 | Wisp | A blue flame with a face, licking backwards as it drifts | Its glow, visible from far away |
 | Shade | A violet hooded robe, open at the front on darkness, with bone hands | Eye colour and stance: arms up before a charge, then flat along the ground |
-| Poltergeist | A lilac bedsheet ghost | It raises an arm with a book, a bottle or a candlestick before it throws |
+| Poltergeist | A lilac bedsheet ghost | It raises an arm with a book, a bottle or a brass kettle before it throws |
 | Bat | A magenta body with ribbed wings | Pink wings against the sky |
-| The Mourning Duchess | Mulberry silk, a ruff, a porcelain mask, and candles burning on a horned headdress | Arms thrown wide as a spell gathers |
-| The Pale Regent | A blue robe under a white mantle, a long beard, a crown of ice and a crescent sceptre | The same, in cold blue |
+| The Mourning Duchess | Mulberry silk, a ruff, a porcelain mask, and a wide hat with plumes and glowing pins | Arms thrown wide as a spell gathers |
+| The Pale Regent | A blue robe under a white mantle, a long beard, a crown of ice and a sceptre with a shard of it | The same, in cold blue |
 
 - **You can see through them.** Robes and sheets fade out towards the hem, and an
   edge of light closes their outline.
@@ -346,7 +346,7 @@ New tests:
 
 ## Phase 3: Feel
 
-![Twelve moments: a landing, the charged beam, three spectres banished, a shade's charge, a book, a bottle and a candlestick smashed, a slab caving in, a lantern lit, the hunter fallen, pillars of light landing, a boss losing a third of itself, a boss banished, and the gate](media/spectre-hunter-feel.jpg)
+![Twelve moments: a landing, the charged beam, three spectres banished, a shade's charge, a book, a bottle and a brass kettle smashed, a slab caving in, a lantern lit, the hunter fallen, pillars of light landing, a boss losing a third of itself, a boss banished, and the gate](media/spectre-hunter-feel.jpg)
 
 ### Sound
 
@@ -356,14 +356,14 @@ Both windows get the new sound, made in code (`games/spectre_hunter/sound.py`).
 
   | Place | All the time | Now and then, far off |
   |---|---|---|
-  | Lamplit streets | Night air between houses, gas lamps humming | A church bell |
+  | Lamplit streets | Night air between houses, gas lamps humming | A dog howling |
   | Graveyard | Damp wind in long grass, two crickets | An owl |
   | Manor | A big closed room and the clock in its hall | A creaking board |
   | Rooftops | High wind, whistling round the chimneys in the gusts | A crow |
   | Vaults | Water running somewhere in the dark | A drip |
-  | The last stage | A choir, a long way away | A church bell |
+  | The last stage | Low strings, a long way away | Thunder behind the hills |
 
-- **The blaster** hums as it charges, from low to bright, and a bell says it is full.
+- **The blaster** hums as it charges, from low to bright, and a chime says it is full.
   A bolt that meets a wall pings off it.
 - **Spectres are heard where they are.** The nearest wisp flutters and the nearest
   poltergeist moans, each to its own side and louder as it nears. A shade growls
@@ -373,7 +373,7 @@ Both windows get the new sound, made in code (`games/spectre_hunter/sound.py`).
   groans, a poltergeist wails, a bat squeaks. What a poltergeist throws breaks as
   what it is: paper, glass or brass.
 - **Bosses:** the Duchess laments and the Regent rings like ice, louder as they lose
-  their strength. A bell tolls when the arena is sealed and when they fall, their
+  their strength. An iron gate slams when the arena is sealed and when they fall, their
   spells gather with a rising note, and the pillars land with a thud.
 - **Footfalls** keep time with the stride, one foot then the other, on stone, grass,
   carpet or slate, on wood along a platform, and a creak a rung up a ladder.
@@ -427,7 +427,7 @@ walls and whoever stands near.
 | The beam | A flare and a ring, light left hanging along its whole path, sparks and smoke where it ends |
 | A spectre banished | A ring and a flash in its own colour, with embers, dark smoke or scraps of wing |
 | A shade's charge | Dust off its hem and the dark streaming behind it; chips off the wall it hits |
-| What a poltergeist throws | A book's pages flutter down, a bottle bursts into glass, a candlestick throws sparks |
+| What a poltergeist throws | A book's pages flutter down, a bottle bursts into glass, a kettle throws sparks and steam |
 | A loose slab | Grit falls from under it, then it goes down in pieces |
 | A lantern, a heart, a full lantern of oil | Light catches and rises |
 | The hunter hurt, fallen and back again | Sparks the way it is knocked; the last light of the lantern scatters; light gathers from the ground |

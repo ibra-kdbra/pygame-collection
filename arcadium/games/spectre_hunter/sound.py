@@ -1,8 +1,9 @@
 """Spectre Hunter's sounds, made in code.
 
 - **A bed for each place**, a seamless loop: wind and humming gas lamps in the streets, crickets among the graves, a
-  clock in the manor's hall, gusts that whistle over the roofs, running water in the vaults, and a far choir at the
-  last. Now and then something is heard over it (``FAR``): a church bell, an owl, a creaking board, a raven, a drip.
+  clock in the manor's hall, gusts that whistle over the roofs, running water in the vaults, and strings a
+  long way off at the last. Now and then something is heard over it (``FAR``): a dog, an owl, a creaking board, a raven,
+  a drip, thunder.
 - **The blaster's hum** as it charges, in three layers that the game crossfades as the light gathers.
 - **Voices**: a wisp's flutter, a poltergeist's moan and the presence of each boss, louder and to the side they are on.
 - **One-shots** (``SHOTS``): footsteps for each kind of ground, how each spectre goes out, what breaks when it is hit.
@@ -76,11 +77,11 @@ def vaults(rate: int) -> np.ndarray:
 
 
 def finale(rate: int) -> np.ndarray:
-    """A choir too far off to be singing for you."""
+    """Strings, too far off to be playing for you."""
     s = Loop(rate, 9.0, 16)
     for hz in (110.0, 164.8, 220.0, 261.6, 329.6, 440.0):
         for off in (-0.4, 0.4):                                    # two voices to a note
-            v = sum(s.tone((hz + off) * k, 1.2 * k, 41 + int(5 * off)) / k ** 1.5 for k in (1, 2))
+            v = sum(s.tone((hz + off) * k, 0.7 * k, 41 + int(5 * off)) / k ** 1.25 for k in (1, 2, 3, 4, 5))
             s.add(v * s.swell(int(s.rng.integers(1, 4)), 0.6), 0.16 * (110.0 / hz) ** 0.4, 97)
     s.add(s.noise(300, 2600, 1.1) * s.swell(2, 0.6), 0.5, 59)
     return s.done()
@@ -89,8 +90,8 @@ def finale(rate: int) -> np.ndarray:
 BEDS = {"town": town, "graveyard": graveyard, "manor": manor, "roofs": roofs, "vaults": vaults, "finale": finale}
 BED_LEVEL = {"town": 0.17, "graveyard": 0.2, "manor": 0.2, "roofs": 0.26, "vaults": 0.22, "finale": 0.17}
 # heard now and then: name, volume, and the least and most seconds between
-FAR = {"town": ("sh_bell", 0.13, 16.0, 34.0), "graveyard": ("sh_owl", 0.17, 9.0, 22.0), "manor": ("sh_creak", 0.2, 7.0, 18.0),
-       "roofs": ("sh_caw", 0.14, 10.0, 24.0), "vaults": ("sh_drip", 0.2, 1.4, 5.0), "finale": ("sh_bell", 0.17, 11.0, 24.0)}
+FAR = {"town": ("sh_howl", 0.13, 16.0, 34.0), "graveyard": ("sh_owl", 0.17, 9.0, 22.0), "manor": ("sh_creak", 0.2, 7.0, 18.0),
+       "roofs": ("sh_caw", 0.14, 10.0, 24.0), "vaults": ("sh_drip", 0.2, 1.4, 5.0), "finale": ("sh_rumble", 0.2, 11.0, 24.0)}
 
 
 # ---------------------------------------------------------------------------- the blaster, and voices
@@ -206,7 +207,8 @@ SHOTS = {
     "sh_glass": dict(wave="bell", freq=2450, duration=0.35, volume=0.2, noise_mix=0.3),
     "sh_clang": dict(wave="bell", freq=620, duration=0.45, volume=0.22, noise_mix=0.12),
     # the bosses
-    "sh_toll": dict(wave="bell", freq=98, duration=2.2, volume=0.5),
+    "sh_portcullis": dict(wave="noise", freq=190, freq_end=46, duration=1.3, attack=0.002, decay=0.35, sustain=0.18, release=0.8,
+                          volume=0.5, lowpass=0.2),
     "sh_pillar": dict(wave="noise", freq=420, freq_end=60, duration=0.5, attack=0.002, decay=0.26, sustain=0.2, release=0.2,
                       volume=0.4, lowpass=0.22),
     "sh_gather": dict(wave="triangle", freq=220, freq_end=660, duration=0.6, attack=0.2, decay=0.2, sustain=0.7, release=0.15,
@@ -215,7 +217,10 @@ SHOTS = {
     "sh_kindle": dict(wave="noise", freq=500, freq_end=2200, duration=0.4, attack=0.05, decay=0.2, sustain=0.2, release=0.15,
                       volume=0.24, lowpass=0.35),
     # far off (see FAR)
-    "sh_bell": dict(wave="bell", freq=196, duration=2.4, volume=0.3),
+    "sh_howl": dict(wave="sine", freq=330, freq_end=452, duration=1.7, attack=0.22, decay=0.4, sustain=0.75, release=0.7, volume=0.26,
+                    vibrato=0.3, vibrato_rate=5),
+    "sh_rumble": dict(wave="noise", freq=120, freq_end=48, duration=2.6, attack=0.3, decay=0.8, sustain=0.45, release=1.3, volume=0.34,
+                      lowpass=0.12, vibrato=3.0, vibrato_rate=7),
     "sh_owl": dict(wave="sine", freq=370, freq_end=345, duration=0.95, attack=0.05, decay=0.3, sustain=0.7, release=0.25, volume=0.24,
                    vibrato=0.35, vibrato_rate=6),
     "sh_creak": dict(wave="saw", freq=128, freq_end=205, duration=0.5, attack=0.08, decay=0.2, sustain=0.5, release=0.15,
@@ -228,4 +233,4 @@ SHOTS = {
 STEPS = {"town": "sh_step_stone", "graveyard": "sh_step_grass", "manor": "sh_step_rug", "roofs": "sh_step_slate",
          "vaults": "sh_step_stone", "finale": "sh_step_stone"}
 GOES = {"wisp": ("sh_snuff", 0.5), "shade": ("sh_shade_out", 0.5), "poltergeist": ("sh_wail", 0.45), "bat": ("sh_squeak", 0.45)}
-BREAKS = ("sh_paper", "sh_glass", "sh_clang")                     # a book, a bottle, a candlestick
+BREAKS = ("sh_paper", "sh_glass", "sh_clang")                     # a book, a bottle, a kettle

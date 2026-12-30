@@ -218,20 +218,27 @@ def decor_sprite(name, theme_name):
     body = mulc(th["stone"], 1.25)
     dark = mulc(th["stone"], 0.7)
     lit = mulc(th["rim"], 0.75)
-    w, h = {"tomb": (34, 44), "cross": (30, 52), "tree": (96, 150), "crate": (36, 34), "barrel": (30, 36),
-            "column": (30, 96), "bones": (46, 22), "candelabra": (26, 60), "statue": (36, 84), "chimney": (30, 60),
+    w, h = {"tomb": (34, 44), "barrow": (62, 52), "tree": (96, 150), "crate": (36, 34), "barrel": (30, 36),
+            "column": (30, 96), "bones": (46, 22), "oil_lamp": (26, 60), "armour": (44, 84), "statue": (44, 100), "chimney": (30, 60),
             "bush": (52, 28), "urn": (24, 38), "fence": (40, 40), "clockpost": (22, 70)}[name]
     s = _canvas(w, h)
     if name == "tomb":
         pygame.draw.rect(s, body, (4 * SS, 14 * SS, 26 * SS, 30 * SS), border_top_left_radius=13 * SS,
                          border_top_right_radius=13 * SS)
         pygame.draw.rect(s, lit, (4 * SS, 14 * SS, 3 * SS, 30 * SS), border_top_left_radius=13 * SS)
-        pygame.draw.line(s, dark, (17 * SS, 20 * SS), (17 * SS, 30 * SS), 2 * SS)
-        pygame.draw.line(s, dark, (12 * SS, 24 * SS), (22 * SS, 24 * SS), 2 * SS)
-    elif name == "cross":
-        pygame.draw.rect(s, body, (12 * SS, 4 * SS, 6 * SS, 48 * SS))
-        pygame.draw.rect(s, body, (4 * SS, 14 * SS, 22 * SS, 6 * SS))
-        pygame.draw.rect(s, lit, (12 * SS, 4 * SS, 2 * SS, 48 * SS))
+        for y, half in ((22, 5), (26, 7), (30, 6), (34, 4)):                 # who it was, worn away
+            pygame.draw.line(s, dark, ((17 - half) * SS, y * SS), ((17 + half) * SS, y * SS), SS)
+    elif name == "barrow":
+        iron, wood = (50, 52, 66), mulc(th["plat"], 0.9)
+        pygame.draw.polygon(s, mulc(th["plat"], 0.45), _p([(12, 26), (22, 17), (36, 16), (46, 26)]))        # a load of earth
+        pygame.draw.line(s, wood, (22 * SS, 22 * SS), (12 * SS, 4 * SS), 2 * SS)                             # and the spade in it
+        pygame.draw.line(s, wood, (8 * SS, 6 * SS), (16 * SS, 2 * SS), 2 * SS)
+        pygame.draw.polygon(s, wood, _p([(8, 25), (50, 25), (42, 39), (14, 39)]))
+        pygame.draw.line(s, lit, (8 * SS, 25 * SS), (50 * SS, 25 * SS), SS)
+        pygame.draw.line(s, mulc(wood, 0.7), (1 * SS, 31 * SS), (52 * SS, 42 * SS), 2 * SS)
+        pygame.draw.line(s, mulc(wood, 0.7), (16 * SS, 38 * SS), (12 * SS, 52 * SS), 2 * SS)
+        pygame.draw.circle(s, iron, (52 * SS, 43 * SS), 9 * SS, 2 * SS)
+        pygame.draw.circle(s, iron, (52 * SS, 43 * SS), 2 * SS)
     elif name == "tree":
         trunk = mulc(th["far"], 0.6)
         pygame.draw.polygon(s, trunk, _p([(40, 150), (50, 150), (48, 90), (52, 60), (44, 60), (42, 90)]))
@@ -263,18 +270,40 @@ def decor_sprite(name, theme_name):
             pygame.draw.circle(s, (20, 24, 30), (x * SS, 13 * SS), 2 * SS)
         pygame.draw.line(s, bone, (26 * SS, 20 * SS), (44 * SS, 14 * SS), 3 * SS)
         pygame.draw.line(s, bone, (24 * SS, 16 * SS), (42 * SS, 21 * SS), 3 * SS)
-    elif name == "candelabra":
+    elif name == "oil_lamp":
         gold = (190, 150, 70)
-        pygame.draw.line(s, gold, (13 * SS, 60 * SS), (13 * SS, 22 * SS), 3 * SS)
-        pygame.draw.arc(s, gold, (3 * SS, 18 * SS, 20 * SS, 16 * SS), math.pi, math.tau, 2 * SS)
-        for x in (4, 13, 22):
-            pygame.draw.rect(s, (240, 232, 210), (x * SS - SS, 8 * SS, 3 * SS, 12 * SS))
-            pygame.draw.ellipse(s, (255, 210, 120), (x * SS - SS, 3 * SS, 3 * SS, 6 * SS))
-        pygame.draw.rect(s, gold, (6 * SS, 56 * SS, 14 * SS, 4 * SS))
-    elif name == "statue":
-        pygame.draw.polygon(s, body, _p([(18, 6), (24, 14), (26, 40), (32, 84), (4, 84), (10, 40), (12, 14)]))
-        pygame.draw.circle(s, body, (18 * SS, 10 * SS), 7 * SS)
-        pygame.draw.polygon(s, lit, _p([(12, 14), (10, 40), (4, 84), (8, 84), (14, 40)]))
+        pygame.draw.line(s, gold, (13 * SS, 58 * SS), (13 * SS, 26 * SS), 3 * SS)
+        pygame.draw.ellipse(s, gold, (6 * SS, 21 * SS, 14 * SS, 8 * SS))                                    # the tank, and its wheel
+        pygame.draw.circle(s, gold, (22 * SS, 24 * SS), 2 * SS)
+        pygame.draw.polygon(s, (255, 206, 128), _p([(8, 4), (18, 4), (25, 20), (1, 20)]))                   # the shade
+        pygame.draw.polygon(s, (255, 236, 190), _p([(10, 6), (16, 6), (19, 18), (7, 18)]))
+        pygame.draw.line(s, gold, (1 * SS, 20 * SS), (25 * SS, 20 * SS), 2 * SS)
+        pygame.draw.line(s, gold, (8 * SS, 4 * SS), (18 * SS, 4 * SS), 2 * SS)
+        pygame.draw.rect(s, gold, (4 * SS, 56 * SS, 18 * SS, 4 * SS), border_radius=2 * SS)
+    elif name in ("statue", "armour"):
+        steel = name == "armour"
+        shine = (196, 206, 226) if steel else lit
+        metal, shadow = ((122, 130, 152), (70, 76, 96)) if steel else (body, dark)
+        if not steel:
+            pygame.draw.rect(s, body, (4 * SS, 82 * SS, 36 * SS, 18 * SS))
+            pygame.draw.rect(s, lit, (2 * SS, 79 * SS, 40 * SS, 4 * SS))
+        for x in (16, 23):                                                                                    # legs, coat, shoulders
+            pygame.draw.rect(s, metal, (x * SS, 48 * SS, 6 * SS, 31 * SS), border_radius=2 * SS)
+            pygame.draw.rect(s, shadow, (x * SS, 62 * SS, 6 * SS, 2 * SS))
+            pygame.draw.rect(s, metal, ((x - 1) * SS, 76 * SS, 9 * SS, 4 * SS), border_radius=2 * SS)
+        pygame.draw.polygon(s, metal, _p([(14, 24), (31, 24), (28, 40), (33, 54), (12, 54), (17, 40)]))
+        pygame.draw.polygon(s, shine, _p([(14, 24), (17, 24), (19, 40), (15, 54), (12, 54), (17, 40)]))
+        for x in (12, 33):
+            pygame.draw.circle(s, metal, (x * SS, 26 * SS), 5 * SS)
+            pygame.draw.line(s, metal, (x * SS, 28 * SS), ((x + (-5 if x < 20 else 2)) * SS, 42 * SS), 4 * SS)
+        pygame.draw.rect(s, metal, (17 * SS, 8 * SS, 11 * SS, 15 * SS), border_top_left_radius=5 * SS, border_top_right_radius=5 * SS)
+        pygame.draw.line(s, shadow, (18 * SS, 14 * SS), (27 * SS, 14 * SS), SS)
+        pygame.draw.polygon(s, (150, 40, 54) if steel else metal, _p([(21, 8), (24, 8), (32, 3), (25, 1)]))
+        pygame.draw.polygon(s, shadow, _p([(28, 44), (42, 44), (42, 58), (35, 70), (28, 58)]))                  # shield and halberd
+        pygame.draw.polygon(s, metal, _p([(30, 46), (40, 46), (40, 57), (35, 66), (30, 57)]))
+        pygame.draw.line(s, (120, 84, 54) if steel else shadow, (6 * SS, 6 * SS), (6 * SS, 80 * SS), 2 * SS)
+        pygame.draw.polygon(s, shine, _p([(6, 0), (8, 6), (4, 6)]))
+        pygame.draw.polygon(s, shine, _p([(6, 9), (1, 6), (0, 13), (1, 19), (6, 15)]))
     elif name == "chimney":
         pygame.draw.rect(s, mulc(th["stone"], 1.1), (4 * SS, 12 * SS, 22 * SS, 48 * SS))
         pygame.draw.rect(s, dark, (1 * SS, 6 * SS, 28 * SS, 8 * SS))
@@ -303,13 +332,13 @@ def decor_sprite(name, theme_name):
 
 DECOR_BY_THEME = {
     "town": [("crate", 3), ("barrel", 3), ("fence", 2), ("urn", 1), ("chimney", 0)],
-    "graveyard": [("tomb", 5), ("cross", 3), ("tree", 2), ("fence", 2), ("bush", 2)],
-    "manor": [("candelabra", 3), ("statue", 2), ("urn", 2), ("crate", 1)],
+    "graveyard": [("tomb", 7), ("barrow", 1), ("tree", 2), ("fence", 2), ("bush", 2)],
+    "manor": [("oil_lamp", 3), ("armour", 2), ("urn", 2), ("crate", 1)],
     "roofs": [("chimney", 4), ("clockpost", 2), ("crate", 1), ("barrel", 1)],
-    "vaults": [("bones", 5), ("urn", 2), ("column", 2), ("candelabra", 1)],
+    "vaults": [("bones", 5), ("urn", 2), ("column", 2), ("oil_lamp", 1)],
     "finale": [("column", 4), ("statue", 3), ("bush", 2), ("urn", 1)],
 }
-DECOR_LIGHT = {"candelabra": 120}
+DECOR_LIGHT = {"oil_lamp": 120}
 
 
 def make_decor(m, theme_name, seed=7, c0=1, c1=None):
@@ -363,7 +392,7 @@ def _strip(theme_name, kind, w=WIDTH, h=330):
     col = (*col, 255)
     glass = th["glass"]
     style = {"town": "houses", "graveyard": "trees", "manor": "arches", "roofs": "towers", "vaults": "arches",
-             "finale": "spires"}[theme_name]
+             "finale": "castle"}[theme_name]
     x = 0
     while x < w:
         if style == "houses":
@@ -393,10 +422,9 @@ def _strip(theme_name, kind, w=WIDTH, h=330):
                     y0 = h - rnd.randint(40, th_)
                     d = rnd.choice((-1, 1))
                     pygame.draw.line(s, col, (tx, y0), (tx + d * rnd.randint(25, 60), y0 - rnd.randint(18, 50)), 3)
-                if rnd.random() < 0.5:
+                if rnd.random() < 0.5:                             # a headstone, leaning on nobody
                     cx = x + rnd.randint(60, 110)
-                    pygame.draw.rect(s, col, (cx, h - 54, 6, 54))
-                    pygame.draw.rect(s, col, (cx - 9, h - 44, 24, 5))
+                    pygame.draw.rect(s, col, (cx - 11, h - 44, 24, 44), border_top_left_radius=11, border_top_right_radius=11)
                 x += rnd.randint(130, 220)
         elif style == "arches":
             aw = 200 if kind == "far" else 150
@@ -421,14 +449,26 @@ def _strip(theme_name, kind, w=WIDTH, h=330):
             if kind == "mid" and rnd.random() < 0.6:
                 s.fill(mulc(glass, 0.9), (x + bw // 2 - 4, h - bh + 24, 9, 14))
             x += bw + rnd.randint(0, 30)
-        else:  # spires
-            bw = rnd.randint(40, 90)
-            bh = rnd.randint(120, 300) if kind == "far" else rnd.randint(70, 180)
+        else:  # a castle: round towers under witch's hats, others flat with teeth, and the wall between them
+            bw = rnd.randint(40, 80)
+            bh = rnd.randint(110, 250) if kind == "far" else rnd.randint(70, 160)
             pygame.draw.rect(s, col, (x, h - bh, bw, bh))
-            pygame.draw.polygon(s, col, [(x - 4, h - bh), (x + bw + 4, h - bh), (x + bw // 2, h - bh - bw * 2)])
+            pygame.draw.rect(s, col, (x - 5, h - bh, bw + 10, 12))
+            if rnd.random() < 0.55:
+                mid, top = x + bw / 2, h - bh
+                pygame.draw.polygon(s, col, [(x - 9, top), (x + bw * 0.24, top - bw * 0.5), (mid - 3, top - bw * 1.15),
+                                             (mid, top - bw * 1.3), (mid + 3, top - bw * 1.15), (x + bw * 0.76, top - bw * 0.5),
+                                             (x + bw + 9, top)])
+            else:
+                for k in range(-5, bw + 1, 16):
+                    pygame.draw.rect(s, col, (x + k, h - bh - 10, 9, 10))
             if kind == "mid" and rnd.random() < 0.5:
-                pygame.draw.circle(s, (0, 0, 0, 0), (x + bw // 2, h - bh + 30), 10)
-            x += bw + rnd.randint(-5, 40)
+                s.fill(mulc(glass, 0.9), (x + bw // 2 - 4, h - bh + 26, 8, 14))
+            gap, wall = rnd.randint(10, 60), rnd.randint(40, 70)
+            pygame.draw.rect(s, col, (x + bw - 2, h - wall, gap + 4, wall))
+            for k in range(4, gap - 6, 14):
+                pygame.draw.rect(s, col, (x + bw + k, h - wall - 7, 8, 7))
+            x += bw + gap
     return s
 
 
@@ -755,10 +795,22 @@ def boss_frames(kind):
             pygame.draw.ellipse(s, (30, 10, 50), ((cx + ex - 4) * SS, 38 * SS, 8 * SS, 13 * SS))
             pygame.draw.circle(s, trim, ((cx + ex) * SS, 44 * SS), 2 * SS)
         pygame.draw.ellipse(s, (30, 10, 50), ((cx - 5) * SS, 58 * SS, 10 * SS, 9 * SS))
-        # crown / veil
+        # her hat with its plumes and glowing pins, or his crown
         if duchess:
-            pygame.draw.polygon(s, (30, 14, 44), _p([(cx - 30, 36), (cx - 22, 10), (cx, 26), (cx + 22, 10), (cx + 30, 36)]))
-            pygame.draw.polygon(s, trim, _p([(cx - 30, 36), (cx - 22, 10), (cx, 26), (cx + 22, 10), (cx + 30, 36)]), SS)
+            felt = (30, 14, 44)
+            for k, (px, py) in enumerate(((40, 13), (34, 7), (24, 4))):                              # plumes, nodding a little
+                sway = math.sin(ph + k) * 1.5
+                plume = [(cx + 4, 25), (cx + px * 0.5, py + 2 + sway), (cx + px + 4, py + 6 + sway), (cx + px + 10, py + 16 + sway),
+                         (cx + px, py + 13 + sway), (cx + 16, 28)]
+                pygame.draw.polygon(s, mulc(cloth, 1.5 - 0.2 * k), _p(plume))
+                pygame.draw.lines(s, trim, False, _p(plume[:4]), SS)
+            pygame.draw.polygon(s, felt, _p([(cx - 20, 32), (cx - 17, 11), (cx + 15, 9), (cx + 20, 32)]))
+            pygame.draw.ellipse(s, felt, ((cx - 46) * SS, 25 * SS, 92 * SS, 13 * SS))
+            pygame.draw.ellipse(s, trim, ((cx - 46) * SS, 25 * SS, 92 * SS, 13 * SS), SS)
+            pygame.draw.line(s, (214, 170, 90), ((cx - 19) * SS, 27 * SS), ((cx + 19) * SS, 27 * SS), 3 * SS)
+            for px, py in ((-28, 11), (-15, 4), (-1, 5)):
+                pygame.draw.line(s, (214, 170, 90), ((cx - 8) * SS, 24 * SS), ((cx + px) * SS, py * SS), SS)
+                pygame.draw.circle(s, (255, 190, 235), ((cx + px) * SS, (py + 1) * SS), 3 * SS)
         else:
             for k in range(-2, 3):
                 pygame.draw.polygon(s, trim, _p([(cx + k * 10 - 4, 26), (cx + k * 10 + 4, 26), (cx + k * 10, 4 + abs(k) * 5)]))

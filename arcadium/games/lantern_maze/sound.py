@@ -93,7 +93,7 @@ def deep(rate: int) -> np.ndarray:
 BEDS = {"crypt": crypt, "cellars": cellars, "roots": roots, "cisterns": cisterns, "deep": deep}
 BED_LEVEL = {"crypt": 0.24, "cellars": 0.24, "roots": 0.21, "cisterns": 0.3, "deep": 0.25}
 # heard now and then: what, how loud, and the least and most seconds between
-FAR = {"crypt": ((("lm_sigh", 0.2), ("lm_sigh", 0.2), ("lm_slab", 0.24), ("lm_toll", 0.13)), 7.0, 16.0),
+FAR = {"crypt": ((("lm_sigh", 0.2), ("lm_sigh", 0.2), ("lm_slab", 0.24), ("lm_chain", 0.12)), 7.0, 16.0),
        "cellars": ((("lm_beam", 0.24), ("lm_beam", 0.22), ("lm_cask", 0.2)), 6.0, 14.0),
        "roots": ((("lm_owl", 0.13), ("lm_frog", 0.15), ("lm_frog", 0.13), ("lm_rustle", 0.2)), 6.0, 15.0),
        "cisterns": ((("lm_gurgle", 0.2), ("lm_chain", 0.16), ("lm_gurgle", 0.17)), 7.0, 16.0),
@@ -424,12 +424,6 @@ def _slab(sr, rng, p):
     return s.out, -28, 0.8
 
 
-def _toll(sr, rng, p):
-    """A bell. There is no telling whose."""
-    s = Shot(sr, rng, 3.0)
-    return s.knock(D4 * 0.75 * p, 0.0, 1.0, dsp.BELL, 1.1, 2.9).dark(1600).out, -28, 0.9
-
-
 def _beam(sr, rng, p):
     """A beam takes the weight a little differently."""
     s = Shot(sr, rng, 0.9)
@@ -521,6 +515,6 @@ SHOTS = {
     "lm_shimmer": _shimmer, "lm_crystal": _crystal, "lm_cluster": _cluster,
     "lm_hum": _call, "lm_through": _through, "lm_arrive": _arrive, "lm_paper": _paper,
     "lm_wings": _wings, "lm_scurry": _scurry, "lm_plink": _plink, "lm_grit": _grit,
-    "lm_sigh": _sigh, "lm_slab": _slab, "lm_toll": _toll, "lm_beam": _beam, "lm_cask": _cask, "lm_owl": _owl, "lm_frog": _frog, "lm_rustle": _rustle,
+    "lm_sigh": _sigh, "lm_slab": _slab, "lm_beam": _beam, "lm_cask": _cask, "lm_owl": _owl, "lm_frog": _frog, "lm_rustle": _rustle,
     "lm_gurgle": _gurgle, "lm_chain": _chain, "lm_groan": _groan, "lm_pebble": _pebble}
 SOON = ("lm_light", "lm_step_stone", "lm_bump", "lm_bail", "lm_hum", "lm_shimmer", "lm_crystal")          # heard within moments: made before the game opens

@@ -22,7 +22,7 @@ from .art import DECOR_BY_THEME
 from .art3d import (BY_THEME, CAM_DIST, FRONT, MIRROR, VIEW_H, VIEW_W, WALL, M,
                     crumble_data, environment, fittings_data, lin, materials,
                     soften, terrain_data, tuft_data)
-from .backdrops3d import BACKDROPS, CLOCK, PERIOD, clock_hands
+from .backdrops3d import BACKDROPS, CLOCK, LANDMARKS, PERIOD, clock_hands
 
 CHUNK = 24                     # columns of terrain per mesh
 PIECE = 12                     # columns an Endless course grows by at a time
@@ -191,13 +191,14 @@ class Stage:
                        max_opacity=0.94, start=CAM_DIST + 1.5)
         mk = self._mk = lambda data: mesh.Mesh(ctx, data)      # noqa: E731
         self.back = {k: mk(d) for k, d in BACKDROPS[theme]().meshes().items()}
+        self.landmarks = [{k: mk(d) for k, d in b().meshes().items()} for b in LANDMARKS.get(theme, ())]     # even and odd stretches
         self.lamp = {k: mk(d) for k, d in P.lamp().meshes().items()}
         self.lantern = {k: mk(d) for k, d in P.lantern().meshes().items()}
         self.gate = {k: mk(d) for k, d in P.gate().meshes().items()}
         self.bars = {k: mk(d) for k, d in P.gate_bars().meshes().items()}
         self.seal = {k: mk(d) for k, d in P.seal().meshes().items()}
         self.portal = mk(P.portal())
-        self.torch = {k: mk(d) for k, d in P.torch().meshes().items()} if theme == "vaults" else {}
+        self.wall_lantern = {k: mk(d) for k, d in P.wall_lantern().meshes().items()} if theme == "vaults" else {}
         self.cuts = [{k: mk(d) for k, d in b.meshes().items()} for b in P.cutaways(theme)]
         self.mirror = GROUND if theme in MIRROR else None       # the height of its shining floor
         self.decor: dict = {}
@@ -257,9 +258,9 @@ class Stage:
         self.dressing = [(name, x / M, m.rows - y / M) for name, x, y in decor]
 
     def sconces(self, cx: float, near: float) -> list:
-        """The indoor stages' wall lights near ``cx``: the manor's candles, or a torch on every other pillar."""
+        """The indoor stages' wall lights near ``cx``: the manor's gas globes, or an iron lantern on every other pillar."""
         if self.look.theme == "manor":
-            return [(16.0 * k - 4.0 + d, GROUND + 3.55, WALL + 0.4) for k in _steps(cx, near, 16.0, -4.0) for d in (-2.55, 2.55)]
+            return [(16.0 * k - 4.0 + d, GROUND + 3.57, WALL + 0.4) for k in _steps(cx, near, 16.0, -4.0) for d in (-2.55, 2.55)]
         if self.look.theme == "vaults":
             return [(12.8 * k + 6.4, GROUND + 3.9, WALL + 1.5) for k in _steps(cx, near, 12.8, 6.4)]
         return []
@@ -280,8 +281,8 @@ class Stage:
                 out.append(PointLight((x, y + 0.95, P.PROP_Z + 1.2), (255, 214, 160) if on else (150, 180, 235),
                                       26.0 * (1 + 0.06 * math.sin(t * 8 + x)) if on else 2.5, 11.0 if on else 4.0))
         for name, x, y in self.dressing:
-            if name == "candelabra" and abs(x - cx) < near:
-                out.append(PointLight((x, y + 1.35, P.PROP_Z + 0.6), lamp, 7.0 * (1 + 0.1 * math.sin(t * 11 + x)), 7.0))
+            if name == "oil_lamp" and abs(x - cx) < near:
+                out.append(PointLight((x, y + 1.4, P.PROP_Z + 0.6), lamp, 7.0 * (1 + 0.05 * math.sin(t * 11 + x)), 7.0))
         for x, y, z in self.sconces(cx, near):
             out.append(PointLight((x, y, z + 0.9), lamp, 15.0 * (1 + 0.07 * math.sin(t * 9 + x)), 13.0))
         if self.look.theme == "manor":                                      # the chandeliers
@@ -302,6 +303,8 @@ class Stage:
         for k in range(k0 - side, k0 + side + 1):
             at = m3.translate(k * PERIOD, GROUND, 0)
             for name, part in self.back.items():
+                r.draw(part, mats[name], at)
+            for name, part in (self.landmarks[k % 2] if self.landmarks else {}).items():
                 r.draw(part, mats[name], at)
             if self.look.theme == "roofs":
                 for _l, _w, hand in clock_hands(t):
@@ -335,10 +338,10 @@ class Stage:
             if abs(x - cx) < near:
                 for mat, part in self.prop(name).items():
                     r.draw(part, mats[mat], m3.translate(x, y, P.PROP_Z))
-                if name == "candelabra":
-                    self.glow(r, x, y + 1.35, P.PROP_Z + 0.3, 1.2, self.look.lamp, 0.35)
+                if name == "oil_lamp":
+                    self.glow(r, x, y + 1.4, P.PROP_Z + 0.4, 1.5, self.look.lamp, 0.35)
         for x, y, z in self.sconces(cx, near):
-            for name, part in self.torch.items():
+            for name, part in self.wall_lantern.items():
                 r.draw(part, mats[name], m3.translate(x, y, z))
             self.glow(r, x, y, z + 0.2, 1.7, self.look.lamp, 0.5)
         if self.gate_at and abs(self.gate_at[0] - cx) < near:
@@ -422,7 +425,7 @@ class Stage:
 
     # ---------------------------------------------------------------- getting ready, and tidying up
     def meshes(self) -> list:
-        groups = (self.back, self.lamp, self.lantern, self.gate, self.bars, self.seal, self.torch, *self.cuts,
+        groups = (self.back, *self.landmarks, self.lamp, self.lantern, self.gate, self.bars, self.seal, self.wall_lantern, *self.cuts,
                   *self.decor.values())
         return [part for group in groups for part in group.values()] + [
             self.portal, self.crumble, self.tuft, self.card, self.moon, self.cube]
