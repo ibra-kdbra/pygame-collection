@@ -55,7 +55,7 @@ should look are in [docs/media/engine/](media/engine/):
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
 - Only the remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
-  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths, Astro Drift and Paddle Duel. The classic GPU 3D path and the classic CRT, shockwave and
+  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths, Astro Drift, Paddle Duel and Blockfall. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -860,6 +860,16 @@ the monitor's refresh rate. Report any game that does not.
   - **A full row** (L lets one go): is it too bright on your screen?
   - **The halls:** which one do you like least, and is any of them too dark or too busy?
   - **Shape of the window:** make it as wide as you can, then narrow and upright. Are the field, the piece you hold and the next five always there?
+- **D69** `python tools/blockfall_shots.py`: stages sixteen moments of Blockfall in the engine window, from the first piece to the results, and saves a picture of each and a sheet (`blockfall.png`) in `blockfall-shots/`. Attach the sheet, and the frame rates it prints, above all for `full`, `burn` and `change`. Then play `arcadium --game blockfall`, Marathon as far as you get and Ultra once:
+  - **Loading:** say how long it took until the first piece could fall. Does playing again begin at once?
+  - **Does it play as before?** Compare with `arcadium --classic --game blockfall`. Do moves, turns and drops come as fast as you press, and does the piece ever seem to be somewhere else than it is?
+  - **The thirtieth line:** the hall changes while you play. Did the picture stop for a moment? Did it take your eyes off the next piece?
+  - **A full row:** is it too bright, or do four rows feel like too little?
+  - **What is told under the window:** did you read it without losing the piece? Did you miss that it isn't in the middle any more?
+  - **Every way in:** play with the keys, a gamepad if you have one, and the buttons with a mouse. If you have a touch screen, play with two thumbs: hold a direction and turn at the same time.
+  - **Ultra:** did you look at the moon or the sand to see how much time was left, or only at the clock?
+  - **Stacked out:** the stones go dark from below. Is it clear that the run is over?
+  - **Reduced motion:** the view should stay still, and one hall should fade into the next.
 
 ### 4.6 Automated tests (U)
 

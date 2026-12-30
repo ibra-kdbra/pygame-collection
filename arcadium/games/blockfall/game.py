@@ -52,6 +52,7 @@ HELD_BUTTONS = ("left", "right", "down")
 class Blockfall(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
+        self.view = None             # the engine's picture of the game, where there is an engine window
         self.ultra = mode == "Ultra"
         self.rng = random.Random(random.getrandbits(32))
         self.bag = L.Bag(self.rng)
@@ -106,7 +107,53 @@ class Blockfall(GameScene):
         self.vpressed: set[str] = set()
         self.vheld: set[str] = set()
         self.hover: str | None = None
+        self.holding: dict = {}              # finger (or "mouse") -> the button it holds down
+        self.fingers: dict = {}              # where fingers are in the engine window, which has no bars at its sides
 
+        self.audio.warm("rotate", "drop", "land", "clear", "match", "swap", "powerup", "lose", "tick")
+        self._spawn()
+        host = getattr(app, "engine", None)
+        if host is None:
+            self._prerender()
+        else:
+            from .view3d import FallView
+
+            self.native = True
+            self.particles.limit = 0         # the hall has splinters of its own
+            self.view = FallView(host, self)
+
+    # ------------------------------------------------------------------ the engine window
+    toast_corner = True                      # trophies are told in the corner: what happens at the window is told below it
+
+    @property
+    def toast_low(self) -> float:
+        """And how far over the lower edge."""
+        return 40.0 if self.view is None else self.view.hud.notices()
+
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the hall with its window, and the HUD (``view3d``)."""
+        self.view.draw(gfx)
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def handle(self, event) -> None:
+        if self.view is not None and event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
+            w, h = self.view.ui_size
+            self.fingers[event.finger_id] = (event.x * w, event.y * h)
+
+    def _tell(self, kind: str, **kw) -> bool:
+        """Let the engine window's hall react to a moment; False in the classic window, which shows its own."""
+        if self.view is None:
+            return False
+        self.view.event(kind, **kw)
+        return True
+
+    # ------------------------------------------------------------------ prerender
+    def _prerender(self) -> None:
+        """What the classic window draws with."""
         self.backdrop = Backdrop(colors=(theme.VIOLET, theme.BLUE, theme.PINK), grid=False, blob_strength=0.2)
         self._stars = self._make_stars()
         self._board_base = self._make_board_base()
@@ -116,10 +163,7 @@ class Blockfall(GameScene):
             gem(kind, C, "ghost")
             gem(kind, C, "white")
             gem(kind, C, "gray")
-        self.audio.warm("rotate", "drop", "land", "clear", "match", "swap", "powerup", "lose", "tick")
-        self._spawn()
 
-    # ------------------------------------------------------------------ prerender
     def _make_stars(self):
         rnd = random.Random(11)
         return [(rnd.uniform(4, BW - 4), rnd.uniform(4, BH - 4), rnd.uniform(0, math.tau), rnd.uniform(0.35, 1.0))
@@ -146,6 +190,11 @@ class Blockfall(GameScene):
     # ------------------------------------------------------------------ helpers
     def _fall_interval(self) -> float:
         return L.fall_interval(self.level)
+
+    def fall_time(self) -> float:
+        """Seconds that the piece in hand takes for a row just now."""
+        interval = self._fall_interval()
+        return min(interval, max(0.02, interval / SOFT_FACTOR)) if self._held("down") else interval
 
     def _spawn(self, kind: str | None = None):
         kind = kind or self.bag.pop()
@@ -180,21 +229,33 @@ class Blockfall(GameScene):
 
     # ------------------------------------------------------------------ input
     def _read_buttons(self):
-        """Translate mouse/touch presses into virtual button presses."""
+        """Translate what the mouse and every finger press into virtual button presses."""
         inp = self.input
         self.vpressed.clear()
-        pos = inp.mouse_pos
-        self.hover = next((n for n, r in BUTTONS.items() if r.collidepoint(pos)), None)
-        if inp.clicked(1):
-            hit = self.hover
-            if hit is None and HOLD_RECT.collidepoint(pos):
+        self.fingers = {f: at for f, at in self.fingers.items() if f in inp.touches}
+        touched = bool(inp.touches or inp.touches_started or inp.touches_ended)     # (the system plays the first finger as a mouse as well)
+        if touched:
+            down = {**inp.touches, **self.fingers}
+            started = {f: down.get(f, at) for f, at in inp.touches_started.items()}
+        else:
+            down = {"mouse": inp.mouse_pos} if inp.mouse_down(1) else {}
+            started = {"mouse": inp.mouse_pos} if inp.clicked(1) else {}
+        self.hover = None if touched else self._button_at(inp.mouse_pos)
+        for who, at in started.items():
+            hit = self._button_at(at)
+            if hit is None and self.view is None and HOLD_RECT.collidepoint(at):
                 hit = "hold"
             if hit:
                 self.vpressed.add(hit)
                 if hit in HELD_BUTTONS:
-                    self.vheld.add(hit)
-        if not inp.mouse_down(1):
-            self.vheld.clear()
+                    self.holding[who] = hit
+        self.holding = {who: name for who, name in self.holding.items() if who in down}
+        self.vheld = set(self.holding.values())
+
+    def _button_at(self, at) -> str | None:
+        if self.view is not None:
+            return self.view.hud.at(at)
+        return next((n for n, r in BUTTONS.items() if r.collidepoint(at)), None)
 
     def _act(self, name: str) -> bool:
         """Pressed-this-frame for an action (keyboard, pad or on-screen button)."""
@@ -236,11 +297,13 @@ class Blockfall(GameScene):
         if p.kind == "O":
             self.audio.play("tick", 0.4, pitch=0.8, cooldown=0.05)
             return
+        x, y = p.x, p.y
         kick = L.try_rotate(self.grid, p, direction)
         if kick is None:
             self.audio.play("error", 0.25, pitch=1.4, cooldown=0.08)
             return
         self.last_rot = True
+        self._tell("turn", way=direction, dx=p.x - x, dy=p.y - y)
         self._on_adjust()
         self.audio.play("rotate", 0.8, pitch=1.0 + (0.08 if direction > 0 else -0.06))
         if kick and p.kind == "T":
@@ -258,6 +321,8 @@ class Blockfall(GameScene):
         self.audio.play("swap", 0.7)
         cx, cy = BX + (p.x + 2) * C, BY + (p.y - L.HIDDEN + 1) * C
         self.particles.burst(cx, max(BY, cy), PALETTE[p.kind], 10, 0.5)
+        if old is None:
+            self._tell("next")
         self._spawn(old)
         self.can_hold = False
 
@@ -265,9 +330,9 @@ class Blockfall(GameScene):
         p = self.piece
         dist = self.ghost_y - p.y
         top_px = BY + (p.y - L.HIDDEN) * C
-        for cx in {c for c, _ in p.cells()}:
-            col = PALETTE[p.kind]
-            self.trails.append([BX + cx * C, top_px, BY + (self.ghost_y - L.HIDDEN) * C, col, 0.0])
+        if not self._tell("drop", stone=p.kind, cells=p.cells(y=self.ghost_y), rows=dist):
+            for cx in {c for c, _ in p.cells()}:
+                self.trails.append([BX + cx * C, top_px, BY + (self.ghost_y - L.HIDDEN) * C, PALETTE[p.kind], 0.0])
         p.y = self.ghost_y
         self.score += 2 * dist
         if dist > 0:
@@ -303,12 +368,14 @@ class Blockfall(GameScene):
             pts, label, _ = L.clear_score(0, tspin, self.b2b, 0, self.level)
             self._award(pts, label, theme.VIOLET)
             self.audio.play("match", 0.8, pitch=0.9)
+        self._tell("next")
         self._spawn()
 
-    def _award(self, pts: int, label: str, color, sub: str = ""):
+    def _award(self, pts: int, label: str, color, sub: str = "", b2b: bool = False, combo: int = 0):
         self.score += pts
         self.score_pop = 1.0
         if label:
+            self._tell("award", label=label, points=pts, b2b=b2b, combo=combo)
             self.banner = [label, sub or (f"+{pts:,}" if pts else ""), color, 0.0]
 
     def _start_clear(self, rows: list[int], tspin: str | None):
@@ -335,7 +402,8 @@ class Blockfall(GameScene):
         if had_b2b:
             sub = "Back-to-back  " + sub
             self.b2b_pop = 1.0
-        self._award(pts, label, col, sub)
+        self._award(pts, label, col, sub, had_b2b, self.combo)
+        self._tell("clear", rows={y: [L.KINDS[v - 1] for v in self.grid[y]] for y in rows}, spin=bool(tspin))
         if self.combo >= 1:
             self.combo_pop = 1.0
             self.floaters.add(BX + BW / 2, BY + BH * 0.62, f"Combo x{self.combo}", theme.AMBER, 18, 1.0, 40)
@@ -382,6 +450,7 @@ class Blockfall(GameScene):
             self.unlock("marathon_done")
             self._finish(True, "Marathon complete")
             return
+        self._tell("next")
         self._spawn()
 
     def _finish(self, won: bool, title: str):
@@ -411,6 +480,8 @@ class Blockfall(GameScene):
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
+        if self.view is not None and not self.view.loaded:
+            return                    # the hall is still being built: nothing begins before you can see it
         self._tick_visuals(dt)
         if self.over:
             if self.state == "dead":
@@ -420,8 +491,11 @@ class Blockfall(GameScene):
             return
         self._read_buttons()
         inp = self.input
+        if "pause" in self.vpressed:
+            self.app.auto_pause()
+            return
         if not self.started:
-            if inp.any_pressed() or self.vpressed:
+            if inp.any_pressed() or self.vpressed or inp.touches_started:
                 self.started = True   # the key that starts the run is not also a move (Space would hard drop)
             return
         self.run_time += dt
@@ -487,9 +561,7 @@ class Blockfall(GameScene):
     def _gravity(self, dt: float):
         p = self.piece
         soft = self._held("down")
-        interval = self._fall_interval()
-        if soft:
-            interval = min(interval, max(0.02, interval / SOFT_FACTOR))
+        interval = self.fall_time()
         if self._grounded():
             self.fall_acc = 0.0
             self.lock_t += dt
@@ -517,7 +589,8 @@ class Blockfall(GameScene):
             self.audio.play("land", 0.25, pitch=1.4, cooldown=0.05)
 
     def _tick_visuals(self, dt: float):
-        self.backdrop.update(dt)
+        if self.view is None:
+            self.backdrop.update(dt)
         self.px_off = damp(self.px_off, 0.0, 28, dt)
         self.frame_glow = damp(self.frame_glow, 0.0, 3.5, dt)
         self.hold_pop = max(0.0, self.hold_pop - dt * 5)

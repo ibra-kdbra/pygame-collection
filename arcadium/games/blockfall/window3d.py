@@ -298,18 +298,25 @@ LOW = SILL - 20 / PER
 
 class Light:
     """What the window does to the light: every stone colours it, the smoked glass holds nearly all of it back, and the outermost
-    openings let it through as it is. ``renderer.stain`` shows it on the floor, the walls and in the air."""
+    openings let it through as it is. ``renderer.stain`` shows it on the floor, the walls and in the air. Made on any thread: it
+    needs the graphics card from the first ``show`` on."""
 
     def __init__(self, ctx, look: art3d.Look):
-        from ...engine.stain import Stain
-
-        self.size = w, h = int(ACROSS * 2 * PER), int(TALL * PER)
-        self.stain = Stain(ctx, self.size, corner=(-ACROSS, LOW, 0.0), right=(ACROSS * 2, 0.0, 0.0), up=(0.0, TALL, 0.0))
+        self.ctx = ctx
+        self.size = _w, h = int(ACROSS * 2 * PER), int(TALL * PER)
         self.base = self._base(look)
         self.tile = {k: self._tile(k) for k in STONES}
         self.col0, self.row0 = int(round((ACROSS - SIDE) * PER)), int(round(h - (TOP - LOW) * PER))
-        self._shown = None
-        self.show({})
+        self._shown = self._stain = None
+
+    @property
+    def stain(self):
+        from ...engine.stain import Stain
+
+        if self._stain is None:
+            self._stain = Stain(self.ctx, self.size, corner=(-ACROSS, LOW, 0.0), right=(ACROSS * 2, 0.0, 0.0), up=(0.0, TALL, 0.0))
+            self._stain.write(self.base)
+        return self._stain
 
     def _base(self, look) -> np.ndarray:
         w, h = self.size
@@ -354,7 +361,9 @@ class Light:
         self.stain.write(out)
 
     def release(self) -> None:
-        self.stain.release()
+        if self._stain is not None:
+            self._stain.release()
+            self._stain = self._shown = None
 
 
 class Glass:
