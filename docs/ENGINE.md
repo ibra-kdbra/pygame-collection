@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths, Astro Drift and Paddle Duel, then the rest. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths, Astro Drift, Paddle Duel and Blockfall, then the rest. |
 
 ## Why a new engine
 
@@ -688,6 +688,12 @@ Progress is recorded below as each phase lands.
   - **For slow motion:** let the rules' clock run slower (`PaddleDuel.pace`), begin only once nothing can be changed any more, and give the same clock to whatever flies in the picture. Compare the result of a match with and without it in a test.
 
   Tests: `tests/test_paddle_duel_rich.py`, `tests/test_engine_3d.py`.
+- **Blockfall, phase 1 (Direction)** ([remakes/blockfall.md](remakes/blockfall.md)): a tall window that you set with cut stones, in six halls that look out on six hours, with the real game running in the target scene (`tools/demos/blockfall_target.py`). New in the engine:
+  - **Cut stones** (`engine/gems.py`): a `Cut` is a solid given by its planes, and `CUTS` has seven of them. `Cut.mesh()` is its mesh, and `Material.cut` makes the renderer follow light through the same planes, from facet to facet, until it finds its way out. `refraction` bends it, `fire` spreads its colours, `thickness` says how deep the base colour is, `glow` lets the stone shine by itself, and `brilliance` above 1 brightens what it shows of its surroundings. At most 72 facets. In a dark place give a scene bright surroundings (`Environment`) where the light should come from: a stone can only show what is around it.
+  - **Stained light** (`engine/stain.py`, `Renderer3D.stain`): a picture on a flat pane that the sun shines through. Its colours land on whatever the light reaches, softer the further it has come, and with `beams` in the air as well. Write a new picture whenever the pane changes. The pane must not cast a shadow itself (`casts_shadow=False`).
+  - **For a flat board in a 3D scene:** look at it straight on and slide the lens (`Camera.shift`) by as much as the camera sways. The board stays where it is to a fraction of a pixel, its cells stay square, and everything before and behind it moves.
+
+  Tests: `tests/test_blockfall_art.py`, `tests/test_engine_3d.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

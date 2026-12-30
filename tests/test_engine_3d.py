@@ -1399,6 +1399,7 @@ def _bright(img):
 def test_what_is_new_about_a_material_is_off_until_somebody_asks():
     m = Material()
     assert m.coat == m.sheen_strength == m.brushed == m.fur == m.pulse == 0.0 and m.mirror == 0
+    assert m.cut is None and m.fire == m.glow == 0.0 and m.brilliance == 1.0
 
 
 def test_varnish_mirrors_a_lamp_over_something_dull(night):
@@ -1532,3 +1533,149 @@ def test_the_sun_is_seen_in_the_air_where_it_gets_through(gpu):
     shade, sun = (more[_pixel(cam, p)[1] - 4:_pixel(cam, p)[1] + 4, _pixel(cam, p)[0] - 4:_pixel(cam, p)[0] + 4].mean() for p in ((-2.6, 1.5, 0), (2.6, 1.5, 0)))
     assert sun > 12 and sun > 2.5 * max(shade, 0.0), (sun, shade)
     noon.release()
+
+
+# ---------------------------------------------------------------------------- cut stones, and light that comes through something coloured
+@pytest.mark.parametrize("name", ["step", "brilliant", "cushion", "princess", "hexagon", "trillion", "rose"])
+def test_a_cut_stone_is_a_closed_solid_that_fits_its_place(name):
+    from arcadium.engine import gems
+
+    cut = gems.CUTS[name]()
+    data = cut.mesh()
+    p, n, t = np.asarray(data.positions, float), np.asarray(data.normals, float), np.asarray(data.indices).reshape(-1, 3)
+    area = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]) / 2
+    assert np.linalg.norm(area.sum(axis=0)) < 2e-4 * np.linalg.norm(area, axis=1).sum(), "closed: its faces look every way alike"
+    assert ((area * n[t[:, 0]]).sum(axis=1) > 0).all(), "and all of them outwards"
+    assert 20 < len(cut.planes) <= gems.MOST and np.allclose(np.linalg.norm(cut.planes[:, :3], axis=1), 1, atol=1e-6)
+    out = p @ cut.planes[:, :3].T - cut.planes[:, 3]
+    assert out.max() < 1e-5 and (np.abs(out).min(axis=0) < 1e-5).all(), "every plane that the light meets is a face of the mesh"
+    assert 0.44 < np.abs(p[:, :2]).max() < 0.49, "it leaves room for its setting"
+    assert 0.12 < p[:, 2].max() < 0.25 and -0.40 < p[:, 2].min() < -0.14, "the table towards you, the point away"
+
+
+def test_a_cut_says_when_it_is_no_solid_or_has_too_many_facets():
+    from arcadium.engine import gems
+
+    with pytest.raises(ValueError, match="enclose nothing"):
+        gems.Cut([(1, 0, 0, 1), (1, 0, 0, 2), (1, 0, 0, 3), (1, 0, 0, 4)])
+    with pytest.raises(ValueError, match="at most"):
+        gems.Cut(gems.ring(gems.around(gems.MOST), 0.0, 0.4, 1e-6) + gems.flat(0.2) + gems.flat(-0.2))
+    box = gems.Cut([(2, 0, 0, 1), (-1, 0, 0, 1), (0, 1, 0, 1), (0, -1, 0, 1), (0, 0, 1, 1), (0, 0, -1, 1), (1, 1, 1, 9)])
+    assert len(box.planes) == 6 and len(box.mesh().indices) == 36, "a plane that touches nothing is no facet"
+
+
+def _backlit(gpu):
+    """Light from behind, from the left half of it, and from nowhere else."""
+    from arcadium.engine.environment import Environment, equirect_dirs
+
+    if "backlit" not in gpu:
+        d = equirect_dirs(64, 32).reshape(32, 64, 3)
+        gpu["backlit"] = Environment.from_hdr(gpu["win"].ctx, np.repeat(np.float32((d[..., 2:3] < -0.2) & (d[..., :1] < 0.1)) * 0.9, 3, 2), sun=(0, 1, 0), sun_intensity=0.0, samples=8)
+        gpu["backlit"].sun_color = (0.0, 0.0, 0.0)
+    return gpu["backlit"]
+
+
+def test_light_finds_its_way_through_a_cut_stone(gpu):
+    """It comes out in the stone's colour, brighter in some facets than in others, and none of it from a stone in the dark."""
+    from arcadium.engine import gems
+
+    cut = gems.CUTS["cushion"]()
+    stone, cam = _mesh(gpu, "cushion", cut.mesh()), _cam(position=(0, 0, 4), target=(0, 0, 0), fov=16)
+
+    def shot(env=None, size=1.0, **kw):
+        m = Material(base_color=(240, 40, 60), **{**dict(cut=cut, refraction=1.72, thickness=0.6, roughness=0.04), **kw})
+        return _render(gpu, cam, [lambda r: r.draw(stone, m, m3.scale(size))], env=env or _backlit(gpu), ssao=False)[14:94, 56:136].astype(float)
+
+    lit = shot()
+    red, green = lit[..., 0], lit[..., 1]
+    assert red.mean() > 60 and red.mean() > 2.5 * green.mean(), "ruby red"
+    assert red.std() > 25, "not one even patch: what is behind it is thrown about by its facets"
+    assert abs(shot(size=0.5)[20:60, 20:60].mean() - lit.mean()) < 0.1 * lit.mean(), "and a stone half as big is as red"
+    assert shot(thickness=0.15).mean() < 0.75 * lit.mean() and shot(brilliance=2.0).mean() > 1.2 * lit.mean()
+    if "dark" in gpu:
+        assert shot(env=gpu["dark"]).mean() < 12 and shot(env=gpu["dark"], glow=0.6).mean() > 12
+    plain = shot(cut=None)
+    assert np.abs(plain - lit).mean() > 20 and gpu["win"].ctx.error == "GL_NO_ERROR"
+
+
+def test_a_cut_stone_sparkles_as_it_turns_and_shows_in_a_mirror(gpu):
+    from arcadium.engine import gems
+
+    cut = gems.CUTS["brilliant"]()
+    stone, floor = _mesh(gpu, "round stone", cut.mesh()), _mesh(gpu, "ground", mesh.plane(40, 40))
+    blue = Material(base_color=(80, 140, 255), cut=cut, refraction=1.72, thickness=0.8, fire=0.02, roughness=0.04)
+    cam = _cam(position=(0, 0.6, 5), target=(0, 0.2, 0), fov=30)
+    r = gpu["r"]
+    try:
+        r.reflection_plane = 0.0
+        shots = [_render(gpu, cam, [lambda r, a=a: r.draw(stone, blue, m3.translate(0, 0.6, 0) @ m3.rotate_y(a)),
+                                    lambda r: r.draw(floor, Material(base_color=(8, 8, 8), roughness=0.05, planar_reflection=1.0))], env=_backlit(gpu), ssao=False) for a in (0.0, 0.12)]
+        turned = np.abs(shots[0] - shots[1]).max(axis=2)[34:62, 80:112]
+        assert (turned > 40).mean() > 0.08, "a small turn, and other facets light up"
+        below = shots[0][_pixel(cam, (0, -0.6, 0))[1] - 4:_pixel(cam, (0, -0.6, 0))[1] + 4, 88:104]
+        assert below[..., 2].mean() > below[..., 0].mean() + 20
+    finally:
+        r.reflection_plane = None
+    assert gpu["win"].ctx.error == "GL_NO_ERROR"
+
+
+def _painted_light(gpu, picture, soft=0.012, beams=0.0, height=2.0):
+    """A pane over the ground, the sun right above it; the ground seen from below the pane."""
+    from arcadium.engine.environment import Environment
+    from arcadium.engine.stain import Stain
+
+    r, ctx = gpu["r"], gpu["win"].ctx
+    if "above" not in gpu:
+        gpu["above"] = Environment.from_hdr(ctx, np.full((16, 32, 3), 0.002, np.float32), sun=(0.0, 1.0, 0.0001), sun_intensity=0.0, samples=8)
+        gpu["above"].sun_color = (3.0, 3.0, 3.0)
+    h, w = picture.shape[:2]
+    pane = Stain(ctx, (w, h), corner=(-2.0, height, -2.0), right=(4.0, 0.0, 0.0), up=(0.0, 0.0, 4.0), soft=soft)
+    pane.write(picture)
+    ground, grey = _mesh(gpu, "ground", mesh.plane(40, 40)), Material(base_color=(180, 180, 180), roughness=1.0)
+    cam = _cam(position=(0, 1.6, 0.01), target=(0, 0, 0), fov=80)
+    try:
+        r.stain, r.beams = pane, beams
+        img = _render(gpu, cam, [lambda r: r.draw(ground, grey)], env=gpu["above"], ssao=False)
+        r.stain = None
+        bare = _render(gpu, cam, [lambda r: r.draw(ground, grey)], env=gpu["above"], ssao=False)
+    finally:
+        r.stain, r.beams = None, 0.0
+        pane.release()
+    assert ctx.error == "GL_NO_ERROR"
+    return img, bare, cam
+
+
+def test_the_sun_takes_on_the_colours_of_what_it_comes_through(gpu):
+    """Each colour falls where it belongs, and where the pane lets nothing through there is a shadow."""
+    picture = np.zeros((64, 64, 3), np.float32)
+    picture[:, :32] = (1.0, 0.0, 0.0)                                                          # its left half is red
+    picture[:32, 32:] = (0.0, 0.0, 1.0)                                                        # and of the right one the upper half blue, the rest black
+    img, bare, cam = _painted_light(gpu, picture)
+    at = lambda x, z: img[_pixel(cam, (x, 0, z))[::-1]]  # noqa: E731
+    red, other, black = at(-0.8, 0.0), [at(0.8, z) for z in (-0.8, 0.8)], None
+    blue, black = sorted(other, key=lambda c: -c[2])
+    assert red[0] > 90 and red[2] < 25 and blue[2] > 90 and blue[0] < 25 and black.max() < 25, (red, blue, black)
+    assert bare[54, 96].min() > 90, "and without the pane the sun is white again"
+
+
+def test_coloured_light_gets_softer_the_further_it_has_come(gpu):
+    stripes = np.repeat(np.repeat((np.arange(64) // 4 % 2)[None, :, None], 64, 0), 3, 2).astype(np.float32)
+    depth = []
+    for soft in (0.002, 0.30):
+        img, _bare, _cam_ = _painted_light(gpu, stripes, soft=soft)
+        row = _bright(img)[50:58, 40:152].mean(axis=0)
+        depth.append(row.std())
+    assert depth[0] > 3 * depth[1] and depth[0] > 20, depth
+
+
+def test_a_stain_wants_a_picture_of_its_own_size(gpu):
+    from arcadium.engine.stain import Stain
+
+    pane = Stain(gpu["win"].ctx, (8, 4), corner=(0, 0, 0), right=(2, 0, 0), up=(0, 1, 0))
+    try:
+        with pytest.raises(ValueError, match="8 x 3"):
+            pane.write(np.ones((8, 4, 3), np.float32))
+        pane.write(np.ones((4, 8, 3), np.float32) * 0.5)
+        assert np.allclose(np.frombuffer(pane.texture.read(), np.float16), 0.5)
+    finally:
+        pane.release()

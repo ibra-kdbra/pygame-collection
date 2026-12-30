@@ -41,6 +41,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import math3d as m3
+from .gems import MOST as MAX_FACETS
 from .material import Material, srgb_to_linear
 
 VERSION = "#version 430\n"
@@ -173,6 +174,25 @@ float lamp_m(float z, float far) {
 }
 """.replace("LAMP_NEAR", str(LAMP_NEAR))
 
+STAIN = """
+uniform sampler2D stain_tex;         // a coloured pane that the sun's light comes through (Stain)
+uniform vec4 stain_plane;            // where it is: which way is inside, and how far off (0: there is none)
+uniform vec4 stain_across;           // where on it a point is, from its left edge to its right,
+uniform vec4 stain_high;             // and from its lower edge to its upper
+uniform float stain_blur;            // texels that the light spreads over for each metre it has come
+
+// what is left of the sun's light at p, if it came through the pane
+vec3 stained(vec3 p) {
+    float in_front = dot(stain_plane, vec4(p, 1.0)), slope = -dot(stain_plane.xyz, sun_dir.xyz);
+    if (in_front <= 0.0 || slope < 1e-3) return vec3(1.0);
+    float way = in_front / slope;
+    vec4 q = vec4(p + sun_dir.xyz * way, 1.0);
+    vec2 uv = vec2(dot(stain_across, q), dot(stain_high, q));
+    if (uv != clamp(uv, 0.0, 1.0)) return vec3(1.0);
+    return textureLod(stain_tex, uv, log2(max(way * stain_blur, 1.0))).rgb;
+}
+"""
+
 GEOMETRY_VS = VERSION + FRAME_BLOCK + INSTANCE_BLOCK + """
 layout (location = 0) in vec3 in_position;
 layout (location = 1) in vec3 in_normal;
@@ -186,7 +206,9 @@ out vec4 v_tint;
 out float v_depth;
 uniform vec4 fur;            // how long it is in metres (0: none), in how many layers, how many hairs to a metre, how far it is combed along the picture
 flat out float v_layer;      // which layer of the fur this is: 0 the skin, 1 the tips
-out vec3 v_root;             // where on the thing itself its hairs grow
+out vec3 v_root;             // where on the thing itself its hairs grow, and where light enters a cut stone
+out vec3 v_eye;              // the eye as the thing itself sees it,
+flat out mat3 v_turn;        // and which way its own axes point in the world
 uniform vec2 plant;          // how far the wind carries its tips in metres (0: not a plant), how much darker it is trodden down
 uniform vec4 wind;           // which way it blows, and how hard (x, z); how far everything leans just now (x, z)
 uniform vec4 tread;          // the ground the trodden places are mapped over: its corner and one over its size, in the mesh's own frame
@@ -226,6 +248,8 @@ void main() {
     }
     vec4 w = inst.model * vec4(at, 1.0);
     mat3 nm = transpose(inverse(mat3(inst.model)));
+    v_eye = (camera.xyz - inst.model[3].xyz) * nm;
+    v_turn = mat3(inst.model);
     v_world = w.xyz;
     v_normal = normalize(nm * n);
     v_tangent = vec4(normalize(mat3(inst.model) * in_tangent.xyz + vec3(1e-9)), in_tangent.w * dark);
@@ -250,7 +274,7 @@ bool dissolved(float alpha) {
 }
 """
 
-MAIN_FS = VERSION + FRAME_BLOCK + COMMON + DISSOLVE + LAMPS + """
+MAIN_FS = VERSION + FRAME_BLOCK + COMMON + DISSOLVE + LAMPS + STAIN + """
 in vec3 v_world;
 centroid in vec3 v_normal;
 centroid in vec4 v_tangent;
@@ -259,6 +283,13 @@ in vec4 v_tint;
 in float v_depth;
 flat in float v_layer;
 in vec3 v_root;
+in vec3 v_eye;
+flat in mat3 v_turn;
+uniform int facets;                  // a cut stone: how many flat faces it has (0: not one),
+uniform vec4 facet[MAX_FACETS];      // which way each of them looks and how far out it lies, in the stone's own frame,
+uniform vec4 stone;                  // how strongly it bends light, how much more it bends blue than red, how far light goes until it has the stone's colour, how much it shines by itself
+uniform float brilliance;            // how much brighter than in nature it is what it shows of its surroundings
+uniform ivec2 stone_work;            // how many rays are followed for a pixel, and how often each may bounce
 uniform sampler2D base_tex;
 uniform sampler2D mr_tex;
 uniform sampler2D normal_tex;
@@ -493,6 +524,56 @@ vec3 seen_through(vec3 n, vec3 ng, vec3 v, vec3 tint, float rough) {
     return hit.rgb * dye;
 }
 
+// what a ray sees that has left a stone: its surroundings, and the sun itself as a spark
+vec3 beyond(vec3 o) {
+    vec3 c = textureLod(env_spec, env_uv(o), 0.6).rgb;
+    if (env_mix > 0.0) c = mix(c, textureLod(env_spec2, env_uv(o), 0.6).rgb, env_mix);
+    return (c * sun_color.w + sun_color.rgb * 1.6 * pow(max(dot(o, sun_dir.xyz), 0.0), 90.0)) * brilliance;
+}
+
+// how much of the light that reaches a facet from inside is thrown back; o: where the rest goes
+float held(vec3 d, vec3 m, float bends, out vec3 o) {
+    o = refract(d, -m, bends);
+    if (dot(o, o) < 0.5) return 1.0;
+    float f0 = (bends - 1.0) / (bends + 1.0);
+    return f0 * f0 + (1.0 - f0 * f0) * pow(1.0 - dot(o, m), 5.0);
+}
+
+// a ray's way through a cut stone, from facet to facet, and all the light that leaves it along the way
+vec3 through_stone(vec3 p, vec3 n, vec3 tint) {
+    vec3 d = refract(normalize(p - v_eye), n, 1.0 / stone.x);
+    vec3 sum = vec3(0.0), dyed = max(tint, vec3(2e-3));
+    float left = 1.0, way = 0.0;
+    for (int b = 0; b < stone_work.y; b++) {
+        float t = 1e9;
+        vec3 m = n;
+        for (int i = 0; i < facets; i++) {
+            float towards = dot(facet[i].xyz, d);
+            if (towards < 1e-4) continue;
+            float far = (facet[i].w - dot(facet[i].xyz, p)) / towards;
+            if (far < t) { t = far; m = facet[i].xyz; }
+        }
+        t = max(t, 0.0);
+        p += d * t;
+        way += t;
+        vec3 o, dye = pow(dyed, vec3(way / stone.z));
+        float back = held(d, m, stone.x, o);
+        if (back < 1.0) {
+            vec3 seen = beyond(normalize(v_turn * o));
+            if (stone.y > 0.0) {                             // its fire: red leaves a little steeper than blue
+                vec3 r, u;
+                if (held(d, m, stone.x - stone.y, r) < 1.0) seen.r = beyond(normalize(v_turn * r)).r;
+                if (held(d, m, stone.x + stone.y, u) < 1.0) seen.b = beyond(normalize(v_turn * u)).b;
+            }
+            sum += left * (1.0 - back) * dye * seen;
+        }
+        left *= back;
+        if (left < 0.04) return sum;
+        d = reflect(d, m);
+    }
+    return sum + left * pow(dyed, vec3(way / stone.z)) * sh_eval(v_turn * d) * 0.5 * sun_color.w * brilliance;         // (what is still in there comes out somewhere)
+}
+
 void main() {
     if (clip_on == 1 && dot(vec4(v_world, 1.0), clip_plane) < 0.0) discard;
     vec2 uv = v_uv * uv_scale + uv_shift;
@@ -534,6 +615,10 @@ void main() {
         diffuse = vec3(0.0);
         f0 = vec3(pow((glass.x - 1.0) / (glass.x + 1.0), 2.0));
     }
+    if (facets > 0) {
+        diffuse = vec3(0.0);
+        f0 = vec3(pow((stone.x - 1.0) / (stone.x + 1.0), 2.0));
+    }
 
     vec3 color = shade(n, v, sun_dir.xyz, diffuse, f0, a);
     float kept = 1.0;
@@ -541,10 +626,11 @@ void main() {
         vec3 over = varnish(ng, v, sun_dir.xyz, kept);
         color = color * kept + over;
     }
-    color *= sun_color.rgb * shadow_at(v_world, ng, v_depth);
+    vec3 sunshine = sun_color.rgb * stained(v_world);
+    color *= sunshine * shadow_at(v_world, ng, v_depth);
     float behind = max(-dot(n, sun_dir.xyz), 0.0);
     if (translucency > 0.0 && behind > 0.0)
-        color += diffuse / PI * translucency * behind * sun_color.rgb * shadow_at(v_world, -ng, v_depth);
+        color += diffuse / PI * translucency * behind * sunshine * shadow_at(v_world, -ng, v_depth);
     if (back_light.r + back_light.g + back_light.b > 0.0) {
         color += min(shade(n, v, back_dir, diffuse, f0, max(a, 0.18)), vec3(0.32)) * back_light;       // (never more than something white throws back: at this angle a mirror would only blind)
         if (translucency > 0.0) color += diffuse / PI * translucency * max(-dot(n, back_dir), 0.0) * back_light;
@@ -632,6 +718,16 @@ void main() {
     }
     color += round_ * sun_color.w;
     if (clear_body) color += seen_through(n, ng, v, base_c.rgb, rough) * (1.0 - fr);
+    if (facets > 0) {
+        vec3 inside = vec3(0.0), nl = normalize(ng * v_turn), dx = dFdx(v_root), dy = dFdy(v_root);
+        for (int i = 0; i < stone_work.x; i++) {             // several rays for a pixel, or its fine facets would flicker
+            vec2 at = stone_work.x == 1 ? vec2(0.0) : vec2(float(i % 2) - 0.5, float(i / 2) - (stone_work.x > 2 ? 0.5 : 0.0)) * 0.5;
+            inside += through_stone(v_root + dx * at.x + dy * at.y, nl, base_c.rgb);
+        }
+        inside /= float(stone_work.x);
+        // its own light sits in the depth of it: brightest where most of its colour is
+        color += inside * (1.0 - fr) + base_c.rgb * stone.w * (0.35 + 0.65 * ndv) * (0.55 + 0.9 * dot(inside, vec3(0.3, 0.5, 0.2)));
+    }
     color *= abs(v_tangent.w);               // shade baked into the vertices (MeshData.shaded)
     color += emissive_factor * texture(emissive_tex, uv).rgb * v_tint.rgb;     // tints colour the glow too
     if (pulse > 0.0) {
@@ -659,7 +755,7 @@ void main() {
         alpha *= clamp((eye_distance(texture(behind_depth, gl_FragCoord.xy * viewport.zw).r) - v_depth) / soft, 0.0, 1.0);
     out_color = vec4(color * alpha, mode == 3 ? 0.0 : alpha * cover);        // 3 (add): light on top of what is behind; fur: how much of the pixel a hair covers
 }
-""".replace("MAX_PULSES", str(MAX_PULSES))
+""".replace("MAX_PULSES", str(MAX_PULSES)).replace("MAX_FACETS", str(MAX_FACETS))
 
 DEPTH_FS = VERSION + DISSOLVE + """
 in vec2 v_uv;
@@ -785,7 +881,7 @@ void main() {
 }
 """
 
-DUST_FS = VERSION + FRAME_BLOCK + LAMPS + """
+DUST_FS = VERSION + FRAME_BLOCK + LAMPS + STAIN + """
 // the light of the lamps hanging in dusty air, between the eye and the first solid thing
 in vec2 v_uv;
 uniform sampler2D depth_tex;
@@ -809,7 +905,9 @@ vec3 sunlit(vec3 ro, vec3 rd, float len, float jitter) {
     if (beams <= 0.0 || count == 0 || sun_dir.w < 0.5) return vec3(0.0);
     float ahead = -dot(rd, vec3(view[0][2], view[1][2], view[2][2]));         // distances in the shadow map are measured straight ahead
     float t0 = 0.0, t1 = min(len, splits[count - 1] / max(ahead, 0.1));
-    float acc = 0.0;
+    float side = dot(stain_plane, vec4(ro, 1.0)), nearer = -dot(stain_plane.xyz, rd);
+    if (side > 0.0 && nearer > 1e-4) t1 = min(t1, side / nearer);            // only the air inside: what is beyond the coloured pane is another place
+    vec3 acc = vec3(0.0);
     for (int k = 0; k < BEAM_STEPS; k++) {
         float t = mix(t0, t1, (float(k) + jitter) / float(BEAM_STEPS));
         vec3 p = ro + rd * t;
@@ -817,8 +915,9 @@ vec3 sunlit(vec3 ro, vec3 rd, float len, float jitter) {
         while (c < count - 1 && t * ahead > splits[c]) c++;
         vec4 s = cascade[c] * vec4(p, 1.0);
         vec2 tile = vec2(float(c % 2), float(c / 2)) * 0.5;
-        if (any(lessThan(s.xy, tile)) || any(greaterThan(s.xy, tile + 0.5))) { acc += 1.0; continue; }
-        acc += texture(shadow_map, vec3(s.xy, s.z)) * cloud(p);
+        if (any(lessThan(s.xy, tile)) || any(greaterThan(s.xy, tile + 0.5))) { acc += stained(p); continue; }
+        float open = texture(shadow_map, vec3(s.xy, s.z));
+        if (open > 0.0) acc += open * cloud(p) * stained(p);
     }
     float mu = dot(rd, sun_dir.xyz);
     float phase = 0.7 / (4.0 * PI) + 0.3 * (1.0 - 0.36) / (4.0 * PI * pow(1.36 - 1.2 * mu, 1.5));
@@ -1077,6 +1176,7 @@ class Renderer3D:
         self.lamp_shadow_size = 1024     # texels along each of the six views of a light that casts shadows
         self.dust = 0.0                  # how much the air shows the light of the lamps (0: clear air)
         self.beams = 0.0                 # and that of the sun: shafts of it, wherever something stands in its way
+        self.stain = None                # a coloured pane that the sun shines through (``stain.Stain``), or None
         self.pulses: list = []           # circles of light that run through metal: ((x, z), how far, how wide, linear light) each, MAX_PULSES at most
         self.time = 0.0
         self.wind = (0.0, 0.0)           # which way and how hard it blows (x, z), for plants (``Material.sway``)
@@ -1115,6 +1215,8 @@ class Renderer3D:
         for prog in (self.main, self.prepass):
             _set(prog, "tread_tex", 17)
         _set(self.main, "ground_tex", 18)
+        for prog in (self.main, self.dust_prog):
+            _set(prog, "stain_tex", 19)
         for prog in (self.main, self.dust_prog):
             _set(prog, "lamp_shadow", 13)
             _set(prog, "lamp_depth", 14)
@@ -1511,6 +1613,7 @@ class Renderer3D:
             rest = MAX_PULSES - len(runs)
             _set(self.main, "pulse_at", [(float(x), float(z), float(far), max(float(wide), 1e-4)) for (x, z), far, wide, _c in runs] + [(0.0, 0.0, 0.0, 1.0)] * rest)
             _set(self.main, "pulse_light", [tuple(float(v) for v in c) for _at, _far, _wide, c in runs] + [(0.0, 0.0, 0.0)] * rest)
+        self._bind_stain(self.main)
         second, mix = self._env_mix()
         second.specular.use(11)
         _set(self.main, "env_spec2", 11)
@@ -1518,6 +1621,14 @@ class Renderer3D:
         self.shadow_tex.use(7)
         self._bind_lamps(self.main)
         (self.ao_tex if self._ao else self.white).use(8)
+
+    def _bind_stain(self, prog) -> None:
+        """The coloured pane in the sun's way."""
+        pane, none = self.stain, (0.0, 0.0, 0.0, 0.0)
+        (self.white if pane is None else pane.texture).use(19)
+        for name in ("plane", "across", "high"):
+            _set(prog, f"stain_{name}", none if pane is None else getattr(pane, name))
+        _set(prog, "stain_blur", 0.0 if pane is None else pane.blur)
 
     def _reflection_pass(self, view, proj, cascades, slot: int, plane) -> tuple:
         """Draw everything above a mirror, mirrored, into the picture that belongs to it: (that, its mip levels)."""
@@ -1677,6 +1788,15 @@ class Renderer3D:
             put("ground_light", float(mat.ground_light) if self.ground is not None else 0.0)
             put("soft", float(mat.soft) if mat.transparent else 0.0)
             put("plant", (float(mat.sway), float(mat.trodden)))
+            cut = mat.cut
+            put("facets", 0 if cut is None else len(cut.planes))
+            if cut is not None:
+                if last.get("facet") is not cut:
+                    last["facet"] = cut
+                    prog["facet"].write(np.concatenate([cut.planes, np.zeros((MAX_FACETS - len(cut.planes), 4), np.float32)]).tobytes())
+                put("stone", (max(float(mat.refraction), 1.01), float(mat.fire), max(float(mat.thickness), 1e-3), float(mat.glow)))
+                put("stone_work", self._stone_work())
+                put("brilliance", float(mat.brilliance))
 
     def _draw_item(self, prog, it: _Item, textures: bool, count: bool = True) -> None:
         ctx = self.ctx
@@ -1705,6 +1825,13 @@ class Renderer3D:
             return 2
         q = self.quality
         return max(2, round(mat.layers * (1.0 if q.shadows >= 1.0 else 0.6 if q.ssao else 0.35)))
+
+    def _stone_work(self) -> tuple[int, int]:
+        """How many rays are followed into a cut stone for each pixel, and how often each may bounce."""
+        q = self.quality
+        if self._cull == "front":                            # in a mirror
+            return 1, 3
+        return (4, 6) if q.shadows >= 1.0 else (2, 5) if q.ssao else (1, 4)
 
     def _shadow_pass(self, cascades) -> None:
         ctx = self.ctx
@@ -1817,6 +1944,7 @@ class Renderer3D:
         _set(prog, "depth_tex", 0)
         _set(prog, "dust", float(self.dust))
         _set(prog, "beams", float(self.beams))
+        self._bind_stain(prog)
         self.shadow_tex.use(7)
         self._quad[prog].render(vertices=3)
         self._plain.clear(14)
