@@ -134,6 +134,50 @@ def test_results_count_up_and_retry_restarts(app):
     assert app.current_game is not None and app.current_game is not game
 
 
+LONG = "Three words are quickly said, but what is worth knowing after a game now and then takes a little longer than one line is wide."
+
+
+def test_results_have_room_for_two_lines_about_a_game(app):
+    """What does not fit in one line is not cut off: the sheet grows."""
+    starts = []
+    for words, lines in (("", 0), ("A short one.", 1), (LONG, 2)):
+        play(app).game_over(10, subtitle=words, delay=0.0)
+        settle(app)
+        sheet = app.top
+        assert role(sheet) == "results" and len(sheet.lines) == lines and " ".join(sheet.lines) == words
+        starts.append(sheet.box_y)                                # where the score begins
+        assert sheet.height <= 1080
+        app.back_to_hub()
+        app.step(2)
+    assert starts[0] < starts[1] < starts[2]
+
+
+def test_a_result_that_is_no_amount_does_not_count_up(app):
+    """7–2 is a place in an order of results: on its way there is nothing to be shown."""
+    import dataclasses
+
+    game = play(app)
+    said = []
+    game.info = dataclasses.replace(game.info, format_score=lambda v: (said.append(int(v)), "x")[1], format_mode_score=None, counts_up=False)
+    game.game_over(12, delay=0.0)
+    settle(app, 100)
+    assert 12 in said and not set(said) & set(range(1, 12))
+
+
+@pytest.mark.parametrize("game_id", ["astro_drift", "neon_arena", "depths", "skyline_stack", "paddle_duel"])
+def test_the_panel_about_a_game_leaves_as_the_results_come(app, game_id):
+    """A game that is covered has no time of its own any more, but its panel must not stay on under the sheet."""
+    game = play(app, game_id)
+    game.view.shoot = lambda *_a: None
+    for _ in range(300):
+        if game.view.loaded:
+            break
+        app.step(1)
+    game.game_over(10, delay=0.0)
+    settle(app, 30)
+    assert role(app.top) == "results" and game.view.hud.gone > 0.2
+
+
 def test_results_escape_goes_to_the_launcher(app):
     game = play(app)
     game.game_over(10, delay=0.0)

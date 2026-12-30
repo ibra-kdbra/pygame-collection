@@ -2,9 +2,24 @@
 
 import pygame
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ...gfx.text import draw_vtext
 from ..base import Achievement, GameInfo
+
+COVER = covers.path("paddle_duel")
+WIN = 7                      # points that win a match
+
+
+def as_score(yours: int, theirs: int) -> int:
+    """How a match ended, as one number that is higher the better it went. A match you lost counts your points, 0 to 6; one you won
+    counts from 8 (by a single point) to 14 (they got none). Seven alone is a win from before anybody wrote down how high it was."""
+    return 2 * WIN - theirs if yours > theirs else yours
+
+
+def result(score, _mode=None) -> str:
+    """And how that is said: 7–2, or 5–7."""
+    n = int(score)
+    return "Won" if n == WIN else f"{WIN}–{2 * WIN - n}" if n > WIN else f"{n}–{WIN}"
 
 
 def _tri(x):
@@ -21,6 +36,15 @@ def _ball_at(t, w, h, fx, fy, fw, fh, r):
 
 
 def thumbnail(surf, t):
+    """The cover: a rally in the Winter Garden, rendered by the engine (``tools/paddle_duel_shots.py --cover``)."""
+    art = covers.scaled(COVER, surf.get_size())
+    if art is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art, t)
+
+
+def _drawn(surf, t):
+    """Without the cover's file, a preview drawn by hand: two paddles and a ball that never gets past them."""
     w, h = surf.get_size()
     surf.blit(draw.vgradient((w, h), (20, 18, 46), theme.BG), (0, 0))
     m = max(3, int(min(w, h) * 0.09))
@@ -73,13 +97,16 @@ INFO = GameInfo(
     category="classic",
     post_fx={'bloom': 0.75, 'spread': 1.2, 'threshold': 0.55},
     entry="game:PaddleDuel",
-    controls=[("W / S or Up / Down", "Move paddle"), ("Drag / Touch", "Slide paddle"),
-              ("2 Players", "W / S vs Up / Down"), ("Esc / P", "Pause")],
+    controls=[("W / S or Up / Down", "Move paddle"), ("Mouse / Touch", "It follows"),
+              ("Gamepad", "Left stick or the cross"), ("2 Players", "W / S vs Up / Down, or a gamepad each"),
+              ("Move as you hit", "The ball curves"), ("Esc / P / Menu", "Pause")],
     color=theme.CYAN,
     thumbnail=thumbnail,
     modes=["Vs CPU Easy", "Vs CPU", "Vs CPU Hard", "2 Players"],
     default_mode=1,
-    score_label="Points",
+    score_label="Final score",
+    format_score=result,
+    counts_up=False,
     music="paddle_duel",
     order=20,
     replaces="Pong",
@@ -89,6 +116,6 @@ INFO = GameInfo(
         Achievement("beat_cpu", "Seven and out", "Win a match against the CPU."),
         Achievement("long_rally", "Rally on", "Keep one rally going for 20 hits against the CPU."),
         Achievement("hard_win", "Hard return", "Win a match in Vs CPU Hard."),
-        Achievement("clean_sheet", "Clean sheet", "Win 7-0 in Vs CPU Hard."),
+        Achievement("clean_sheet", "Clean sheet", "Win 7-0 in Vs CPU or Vs CPU Hard."),
     ],
 )

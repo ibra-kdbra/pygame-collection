@@ -39,6 +39,23 @@ ACTIONS: dict[str, tuple[tuple[int, ...], tuple[int, ...]]] = {
 STICK_DEADZONE = 0.28
 NAV_DELAY = 0.38
 NAV_RATE = 0.075
+IN_USE = 20.0               # seconds for which a gamepad counts as being played with after it was touched,
+PUT_AWAY = 300.0            # and after which it is nobody's any more
+
+
+class Pad:
+    """One gamepad of several. ``seat``: whose it is, counted from 0. It gets the lowest one that is free when somebody first touches
+    it: one that only lies there is nobody's, and one that lost its power for a moment comes back to where it was."""
+
+    def __init__(self) -> None:
+        self.seat: int | None = None
+        self.held: set[int] = set()
+        self.axes = [0.0] * 6
+        self.touched = -math.inf        # when a button or a stick of it was moved the last time, by ``Input.clock``
+
+    def let_go(self) -> None:
+        self.held.clear()
+        self.axes = [0.0] * 6
 
 
 class Input:
@@ -64,6 +81,9 @@ class Input:
         self.touches_started: dict[int, tuple[float, float]] = {}
         self.touches_ended: dict[int, tuple[float, float]] = {}
 
+        # All gamepads together, which is all a game for one needs, and each for itself (see ``seated``), by instance id.
+        self.pads: dict[int, Pad] = {}
+        self.clock = 0.0
         self.held_pad: set[int] = set()
         self.pressed_pad: set[int] = set()
         self.released_pad: set[int] = set()
@@ -98,19 +118,57 @@ class Input:
         try:
             if self._ctrl and self._ctrl.is_controller(index):
                 pad = self._ctrl.Controller(index)
-                self._controllers[pad.as_joystick().get_instance_id()] = pad
+                which = pad.as_joystick().get_instance_id()
+                self._controllers[which] = pad
+                self._pad(which)
         except Exception:  # noqa: S110
             pass
+
+    def _pad(self, which: int) -> Pad:
+        return self.pads.setdefault(which, Pad())
+
+    def _touch(self, pad: Pad) -> None:
+        pad.touched = self.clock
+        if pad.seat is None:
+            taken = {p.seat for p in self.pads.values()}
+            pad.seat = next(n for n in range(len(taken) + 1) if n not in taken)
+
+    def _remove_device(self, which: int) -> None:
+        """It is gone, and with it whatever was held on it."""
+        self._controllers.pop(which, None)
+        if self.pads.pop(which, None) is not None:
+            self.held_pad = set().union(*(p.held for p in self.pads.values()))
+            self._merge_axes()
+
+    def seated(self, seat: int) -> Pad | None:
+        """The gamepad of the first player (0), the second (1) and so on."""
+        return next((p for p in self.pads.values() if p.seat == seat), None)
+
+    def seat_pads(self) -> None:
+        """Whoever comes from the menu sits down anew: the gaps that unplugged gamepads have left are closed, and those that nobody has
+        touched for minutes are nobody's. (A match that is started again leaves everybody where they are.)"""
+        for p in self.pads.values():
+            if self.clock - p.touched > PUT_AWAY:
+                p.seat = None
+        for n, p in enumerate(sorted((p for p in self.pads.values() if p.seat is not None), key=lambda p: p.seat)):
+            p.seat = n
+
+    def in_use(self, which: int) -> bool:
+        """Somebody is playing with this gamepad, or was until a moment ago."""
+        return which in self.pads and self.clock - self.pads[which].touched < IN_USE
 
     @property
     def has_gamepad(self) -> bool:
         return bool(self._controllers)
 
-    def rumble(self, low: float, high: float, ms: int) -> None:
-        """Shake the gamepads (``low``: the heavy motor, ``high``: the light one, 0..1) for ``ms`` milliseconds."""
-        if self.last_device != "gamepad":
+    def rumble(self, low: float, high: float, ms: int, seat: int | None = None) -> None:
+        """Shake the gamepads (``low``: the heavy motor, ``high``: the light one, 0..1) for ``ms`` milliseconds, or only the one of
+        ``seat`` if somebody is playing with it."""
+        if seat is None and self.last_device != "gamepad":
             return
-        for pad in list(self._controllers.values()):
+        for which, pad in list(self._controllers.items()):
+            if seat is not None and not (self.in_use(which) and self.pads[which].seat == seat):
+                continue
             try:
                 pad.rumble(max(0.0, min(1.0, low)), max(0.0, min(1.0, high)), int(ms))
             except Exception:  # noqa: S112 - not every pad can rumble
@@ -136,6 +194,7 @@ class Input:
 
     def end_frame(self, dt: float) -> None:
         """Update key-repeat timers used by :meth:`nav`."""
+        self.clock += dt
         for name in ("up", "down", "left", "right"):
             if self.held(name):
                 if name in self._nav_timers:
@@ -195,20 +254,33 @@ class Input:
         elif t == getattr(pygame, "CONTROLLERDEVICEADDED", -1):
             self._add_device(e.device_index)
         elif t == getattr(pygame, "CONTROLLERDEVICEREMOVED", -1):
-            self._controllers.pop(e.instance_id, None)
+            self._remove_device(e.instance_id)
         elif t == getattr(pygame, "CONTROLLERBUTTONDOWN", -1):
+            pad = self._pad(getattr(e, "instance_id", 0))
+            pad.held.add(e.button)
+            self._touch(pad)
             self.held_pad.add(e.button)
             self.pressed_pad.add(e.button)
             self.last_device = "gamepad"
         elif t == getattr(pygame, "CONTROLLERBUTTONUP", -1):
-            self.held_pad.discard(e.button)
+            self._pad(getattr(e, "instance_id", 0)).held.discard(e.button)
+            if not any(e.button in p.held for p in self.pads.values()):
+                self.held_pad.discard(e.button)
             self.released_pad.add(e.button)
         elif t == getattr(pygame, "CONTROLLERAXISMOTION", -1):
             if 0 <= e.axis < 6:
-                self.axes[e.axis] = max(-1.0, min(1.0, e.value / 32767))
-                self._update_stick()
+                pad = self._pad(getattr(e, "instance_id", 0))
+                pad.axes[e.axis] = max(-1.0, min(1.0, e.value / 32767))
+                if abs(pad.axes[e.axis]) > STICK_DEADZONE:
+                    self._touch(pad)
+                self._merge_axes()
         elif t in (pygame.WINDOWFOCUSLOST,):
             self.release_all()
+
+    def _merge_axes(self) -> None:
+        """Of several gamepads the one whose stick is pushed the furthest counts: one that lies on the table doesn't hold it back."""
+        self.axes = [max((p.axes[i] for p in self.pads.values()), key=abs, default=0.0) for i in range(6)]
+        self._update_stick()
 
     def _update_stick(self) -> None:
         lx, ly = self.axes[0], self.axes[1]
@@ -233,6 +305,8 @@ class Input:
         self.held_pad.clear()
         self._stick_dirs.clear()
         self.axes = [0.0] * 6
+        for pad in self.pads.values():
+            pad.let_go()
 
     # ------------------------------------------------------------------ helpers
     def touch_in(self, rect) -> int | None:

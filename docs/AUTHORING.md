@@ -41,6 +41,8 @@ INFO = GameInfo(
     format_score=None,                # e.g. lambda v: f"{v:.1f}s"
     reverse_score_modes=(),           # modes ranked the other way, e.g. ("Time Attack",) in a points game
     format_mode_score=None,           # f(value, mode) -> str when modes show scores differently
+    counts_up=True,                   # the results count up to the score; False when it stands for
+                                      #   something that is no amount, like a match won 7-2
     music="arcade",                   # menu | arcade | calm | action | retro | space | None
     order=10,                         # sort order inside the category
     replaces="Arc Dash",              # legacy title it replaces (docs only), or None
@@ -173,6 +175,8 @@ inp.last_device           # "keyboard" | "mouse" | "touch" | "gamepad" — adapt
 inp.touches               # {finger_id: (x, y)} every finger held now (multi-touch)
 inp.touches_started, inp.touches_ended   # fingers that went down / up this frame
 inp.touch_in(rect), inp.touch_started_in(rect)   # finger id inside rect, or None
+inp.seated(1)             # the second player's own gamepad (0: the first one's), or None: .axes and .held
+inp.rumble(0.4, 0.2, 90)  # every gamepad; with seat=1 only the second player's
 ```
 
 The mouse fields follow only the first finger. Use `touches` for twin sticks or
@@ -180,6 +184,11 @@ on-screen buttons that must work while another finger is down.
 
 Every game must be playable with **keyboard alone** and with **mouse/touch
 alone**. Gamepad works automatically through the actions above.
+
+With several gamepads, everything above hears all of them, which is what a game for one player needs. In a
+game for two at once, ask for each player's with `seated`. A seat goes to whoever touches a gamepad first, so
+one that only lies there is nobody's. It stays theirs until somebody comes from the menu again, even if the
+gamepad is unplugged for a while, and the app pauses the game when that happens to one in use.
 
 ## 4. Audio (`self.audio`)
 

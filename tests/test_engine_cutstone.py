@@ -1,9 +1,9 @@
-"""Stones that light goes through (engine/gems.py), and the six cuts of Gem Cascade."""
+"""Stones that light goes through (engine/cutstone.py), and the six cuts of Gem Cascade."""
 
 import numpy as np
 import pytest
 
-from arcadium.engine import gems, mesh
+from arcadium.engine import cutstone, mesh
 from arcadium.games.gem_cascade import art3d
 from arcadium.games.gem_cascade import board as B
 
@@ -16,19 +16,19 @@ def _volume(data: mesh.MeshData) -> float:
 
 
 def test_a_cut_is_the_body_behind_all_its_faces():
-    planes, data = gems.cut([*CUBE, (0, 0, 1, 5)])                   # the last face is too far out to touch it
+    planes, data = cutstone.cut([*CUBE, (0, 0, 1, 5)])                   # the last face is too far out to touch it
     assert len(planes) == 6
     assert _volume(data) == pytest.approx(8.0)
     corner = np.array((1, 1, 1)) / 3**0.5
-    planes, data = gems.cut([*CUBE, (*corner, 2 / 3**0.5)])
+    planes, data = cutstone.cut([*CUBE, (*corner, 2 / 3**0.5)])
     assert len(planes) == 7
     assert _volume(data) == pytest.approx(8.0 - 1 / 6)               # one corner taken off
 
 
 def test_too_many_faces_are_refused():
-    a = np.linspace(0, 2 * np.pi, gems.MOST + 1, endpoint=False)
+    a = np.linspace(0, 2 * np.pi, cutstone.MOST + 1, endpoint=False)
     with pytest.raises(ValueError):
-        gems.cut([*((np.cos(t), np.sin(t), 0, 1) for t in a), (0, 0, 1, 1), (0, 0, -1, 1)])
+        cutstone.cut([*((np.cos(t), np.sin(t), 0, 1) for t in a), (0, 0, 1, 1), (0, 0, -1, 1)])
 
 
 @pytest.mark.parametrize("kind", range(7))
@@ -101,7 +101,7 @@ def test_stones_are_seen_in_their_colours():
     win = Window((240, 80), headless=True)
     env = Environment.sky(win.ctx)
     frame, r = Frame(win.ctx, (240, 80)), Renderer3D(win.ctx, (240, 80))
-    stones = gems.Gems(win.ctx, [art3d.stone(k) for k in range(3)])
+    stones = cutstone.Gems(win.ctx, [art3d.stone(k) for k in range(3)])
     r.sky = False
     r.begin(Camera(position=(0, 0, 8), target=(0, 0, 0), fov=17.0), env)
     stones.begin()

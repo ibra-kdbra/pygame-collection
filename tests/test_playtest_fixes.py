@@ -66,3 +66,32 @@ def test_hand_duel_read_meter_ignores_flat_predictions(app):
 def test_depths_daily_mode_keeps_its_label(app):
     sc = launch(app, "depths", "Daily")
     assert sc.daily_run and sc.daily is None and sc.daily_label
+
+
+def test_blockfall_start_key_is_not_a_move(app):
+    sc = launch(app, "blockfall", "Marathon")
+    y0 = sc.piece.y
+    key(pygame.K_SPACE)            # Space is hard drop once the run is going
+    app.step(2)
+    assert sc.started
+    assert sc.piece is not None and sc.piece.y == y0
+    assert not any(any(row) for row in sc.grid)
+
+
+def test_blockfall_hold_into_a_blocked_spawn_ends_the_run_cleanly(app):
+    import arcadium.games.blockfall.logic as L
+
+    sc = launch(app, "blockfall", "Marathon")
+    key(pygame.K_DOWN)
+    app.step(2)
+    assert sc.started
+    for y in range(L.ROWS):
+        for x in range(L.COLS):
+            if (x, y) not in {(c, r) for c, r in sc.piece.cells()}:
+                sc.grid[y][x] = 1
+    sc.hold_kind = "I" if sc.piece.kind != "I" else "T"   # a different shape cannot fit the freed cells
+    sc.can_hold = True
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_c, mod=0, unicode="c", scancode=0))
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_LEFT, mod=0, unicode="", scancode=0))
+    app.step(3)                     # used to raise AttributeError on the dead piece
+    assert sc.piece is None and sc.over

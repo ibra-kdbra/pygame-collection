@@ -70,6 +70,13 @@ class Hands:
         self.axes, self.touches, self.touches_started = [0.0] * 6, {}, {}
         self.mouse_pos, self.mouse_moved, self.last_device = (0.0, 0.0), False, "keyboard"
         self.down, self.bomb, self.fly = None, False, None
+        self.consumed, self.pressed_pad = False, frozenset()                   # there is no gamepad here
+
+    def rumble(self, *_how) -> None:
+        """And so there is nothing to shake."""
+
+    def consume(self) -> None:
+        """What is pressed at the end of a run is for whoever plays one to its end."""
 
     def key_held(self, key) -> bool:
         return self.fly is None and self.down is not None and bool(self.down[key])

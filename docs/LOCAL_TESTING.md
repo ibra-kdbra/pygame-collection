@@ -202,10 +202,10 @@ Compare each with its `docs/media/engine/screen_*.jpg`.
 
 ### 4.3 Games inside the engine window (C)
 
-- **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 37 automatically; then play these by hand for a minute each:
-  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths, Astro Drift (the finished remakes);
+- **C1** Every game starts from the launcher, plays, and returns to the launcher with Esc then "Quit to menu". The tour in 4.4 covers all 38 automatically; then play these by hand for a minute each:
+  - Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths, Astro Drift, Paddle Duel (the finished remakes);
   - Hex Pulse (compare with `docs/remakes/media/hex-pulse-interface.jpg`; choose a place by its picture with keys, mouse and gamepad; with a gamepad, a wall that lands is a soft tap; say whether the places' sounds are good to listen to for ten minutes, whether each rule was clear without help, and whether an end ever felt unfair);
-  - Paddle Duel, Jungle Leap.
+  - Blockfall, Jungle Leap.
 - **C2** Pictures look like the classic window but sharper: same colours, glow on bright things, no washed-out or dark look. Compare one game with `arcadium --classic`.
 - **C3** Mouse-aimed and clicked games (Neon Arena, Spectre Hunter, Gem Cascade, Pair Up, Bubble Pop) hit exactly where the pointer is, in a window, in fullscreen, and after resizing.
 - **C4** The pause menu, results screen, notifications and How to play appear over every game (spot-check while playing; S2 to S4 cover them in detail).
@@ -800,6 +800,64 @@ the monitor's refresh rate. Report any game that does not.
   - **The far rail:** do you misjudge the ball there more often than at the near one?
   - **What is said:** did you see match point, whose point it was, and how long the rally was, without losing the ball from your eyes?
   - **Reduced motion:** the view should stay still, and so should the cat.
+- **D64** `python tools/paddle_duel_shots.py --feel --size 3840x2160`: stages eighteen moments of Paddle Duel's feel and saves a picture of each and a sheet (`feel.png`) in `paddle-duel-shots/`. Attach the sheet. Then play `arcadium --game paddle_duel` with sound, ideally with headphones and a gamepad, a match in each of the four modes:
+  - **The ball:** does it sound like glass on leather and wood? Does the ring that climbs with every hit help you to feel how long a rally is, or does it get on your nerves after ten matches?
+  - **Rolling:** can you hear where the ball is and how fast? Is it ever louder than the hits?
+  - **Hits:** does your paddle have weight? Can you hear and feel the difference between its middle and its brass end, and between a straight ball and a swipe?
+  - **The rooms:** is each quiet enough under the music and still there? Say which one is too loud or too soft.
+  - **Whoever sits across:** are the bellboy, the croupier and the maestro fun to beat, and annoying when they win? Does anything they do take your eyes off the ball?
+  - **The cat:** does it look alive? Does it say too much?
+  - **Visitors:** stay in each room until you have heard everything twice. Did you find each of them by ear? Did any of them get in the way of the match?
+  - **The camera:** it leans after a lost ball and comes back before the serve. Is that comfortable over a whole match? While the ball is in play it must not move at all.
+  - **Rumble:** your hits, a point, a lost point, a serve, the clicks of a long rally, both ends of a match. What is too strong, and what don't you feel? In 2 Players with one gamepad, only the first player's should shake; with two, see D66.
+  - **Reduced motion:** nobody should lean, nod or come by, and the sounds should all still be there.
+  - **A window wider than 16:9,** if you have the screen for it: can you see the bird, the gull and the evening boat?
+  - **The classic window:** play one match with `arcadium --classic --game paddle_duel`. The sounds and the rumble should be the same.
+
+- **D65** `python tools/paddle_duel_shots.py --interface --size 3840x2160`: stages ten moments of Paddle Duel's interface and saves a picture of each and a sheet (`interface.png`) in `paddle-duel-shots/`. Attach the sheet. Then play `arcadium --game paddle_duel` as if you had never seen it, at least four matches against one opponent and two against somebody beside you:
+  - **The start:** did the three drawings tell you what you needed? Were you done reading before you wanted to play? From the fourth match on they are gone: do you miss them?
+  - **While you play:** do you know how it stands without looking away from the ball? Is anything ever in the way?
+  - **Reading:** which words are too small from where you sit? Try it from a sofa too, if you can.
+  - **Between two points:** do you have the time to read how the last one was made?
+  - **Hints:** which ones came? Did they come at the right moment, and did they help?
+  - **The end of a match:** does the panel come too soon, too late, or just right after he has run down? Did you ever skip it by accident? Is what it says about the match true?
+  - **The photograph:** does the picture stop for a moment while it is taken, about a second and a half after the last point? Is he well in it, in all three rooms?
+  - **Your best:** win a match, then win one by more. Is the new result there as your best, on the panel, on the results and before the next match? If you have a save from before, its best says Won until you win again.
+  - **The longest rally:** can you hear and feel it when you pass it?
+  - **Going on:** try a key, a click, a tap, a button, Esc and R at the end.
+  - **Touch:** does the pause button work, and is it ever pressed by accident?
+  - **Shape of the window:** narrow and upright, and as wide as you can. Does anything overlap or leave the window?
+  - **Reduced motion:** numbers should change without rolling, and panels should be there at once.
+  - **Other games:** finish a run of Astro Drift, Neon Arena, Ember Depths and Skyline Stack. Behind the results, only the place should be left of the panel about the run.
+
+- **D66** Paddle Duel, after its playtest. Play five matches against each of the three opponents, and say:
+  - **How it went:** note the result and the length of each match. Which opponent is a fair one for you? Is there one between too easy and too hard?
+  - **Good hits:** a ball off the end of your paddle flies faster now, and a curved one is harder for him. Do you win points with them? Do you use them more than before?
+  - **Making him run:** send the ball from one side to the other for a while. Can you tell that he gets worse?
+  - **The maestro** curves the ball himself now, about three times in ten, with a swing of his paddle. Do you see it coming? Is it fair?
+  - **The bellboy:** serves are slower at his table. Is he a good place to begin, or dull?
+  - **Playing it safe:** play one match against the maestro in which you only ever return the ball with the middle of your paddle. It should at least take long.
+  - **What is said at the end:** did you ever read the same tip twice in a row? You should not. Did any of them help?
+  - **Two gamepads,** if you have them, in 2 Players: whoever touches one first is Player 1. Does each move the right paddle, and shake only for its own player? Does the start name both? Pull one out in the middle of a rally: the match should wait, and go on as before once it is plugged in again.
+  - **A gamepad that only lies there:** plug two in and use only one. It should be Player 1's.
+  - **A slow computer:** if you can, play at 4K with the graphics on High until it stutters. He should be as good as before, and no better.
+- **D67** Paddle Duel's lacquer and light. Run `python tools/paddle_duel_shots.py` and `python tools/paddle_duel_shots.py --feel`, attach both sheets and the frame rates, then play a match in each room:
+  - **What things are made of:** look at the wood, the brass, the velvet, the carpet and the cat. Does anything look like plastic, or flicker as the camera sways?
+  - **The varnish:** can you see the ceiling and the windows in the table? Do they ever make the ball hard to find?
+  - **Light in the inlays:** it runs out from every hit. Is it too much in a fast rally, or too little to notice?
+  - **A long rally:** the room gets darker from the sixth hit on. Do you notice it? Does it help?
+  - **The last ball** of a match goes over the edge in slow motion. Does it feel good, also when you lose? Is it too long?
+  - **By a hair:** does the sound of a near miss come when you think it should?
+  - **Hard hits:** is the thud right on speakers and on headphones?
+  - **Speed:** this picture costs more than the one before. Note the frame rate on High in all four rooms, at the size of your screen, and once more on Medium.
+- **D68** `python tools/demos/blockfall_target.py`: the Blockfall target scene, with the real game in it. Compare with `docs/remakes/media/blockfall-target.jpg`, play a little in each of the six halls (1 to 6), and note the frame rate at 1080p. Also try `--look high`, `--look clear`, `--look close` and `--look stones`:
+  - **Speed:** the stones are what costs most here. Note the frame rate with an empty window (`--look empty`) and with a full one (`--look high`), at the size of your screen.
+  - **Clear at a glance:** can you always see at once where the piece in your hand is, and where it would land? In which hall is it hardest?
+  - **The seven stones:** do you ever take one kind for another? If you or somebody you know can't tell red from green well, are the cuts enough?
+  - **The coloured light:** do you notice that the stack lights the floor? Does it ever draw your eyes from the game?
+  - **A full row** (L lets one go): is it too bright on your screen?
+  - **The halls:** which one do you like least, and is any of them too dark or too busy?
+  - **Shape of the window:** make it as wide as you can, then narrow and upright. Are the field, the piece you hold and the next five always there?
 
 - **D64** `python tools/demos/gem_cascade_target.py`: the Gem Cascade target scene, with the real game in it. Compare with `docs/remakes/media/gem-cascade-target.jpg`, make some swaps in each hour (1 to 3), and note the frame rate at 1080p. Also try `--look powers`, `--look stones`, `--look morning` and `--look night`:
   - **The stones:** do they look like real gems? Do you ever take one kind for another, at night above all?

@@ -14,7 +14,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from ...engine import gems, mesh, procedural, textures
+from ...engine import cutstone, mesh, procedural, textures
 from ...engine import math3d as m3
 from ...engine.environment import Environment, _clamp_sun, _float_texture, equirect_dirs, sun_direction
 from ...engine.material import Material, srgb_to_linear
@@ -104,10 +104,10 @@ def stone(kind: int):
     """The cut of a kind of gem (6: the prism): its faces and its mesh, one unit from the middle to the rim, its table towards z."""
     o = _outline(kind)
     side = _sides(o)
-    rim = gems.facets(o, side, 1.0, 0.0, 90)
+    rim = cutstone.facets(o, side, 1.0, 0.0, 90)
     table = np.array([(0.0, 0.0, 1.0, 0.40)])
     g = 0.05                                         # half the thickness of the rim
-    f = gems.facets
+    f = cutstone.facets
     if kind == 3:                                    # steps
         parts = [f(o, side, 1.0, g, 52), f(o, side, 0.86, 0.23, 38), f(o, side, 1.0, -g, 128), f(o, side, 0.80, -0.36, 138), f(o, side, 0.42, -0.70, 152)]
         table = np.array([(0.0, 0.0, 1.0, 0.36)])
@@ -125,7 +125,7 @@ def stone(kind: int):
         parts = [f(o, side, 1.0, g, 45), f(o, long, 0.80, 0.22, 30), f(o, side, 1.0, -g, 130), f(o, long, 0.62, -0.42, 143)]
     else:                                            # the trilliant and the drop
         parts = [f(o, side, 1.0, g, 42), f(o, side[::2], 0.82, 0.215, 27), f(o, side, 1.0, -g, 132), f(o, side[::2], 0.66, -0.42, 143)]
-    return gems.cut(np.concatenate([rim, table, *parts]))
+    return cutstone.cut(np.concatenate([rim, table, *parts]))
 
 
 def light_below(kind: int, size: int = 96, rays: int = 24000) -> np.ndarray:
@@ -495,7 +495,7 @@ class Fountain:
         self.crown, self.trunk = mk(lk.crown(7, 11, 0.075, 4200)), mk(lk.trunk(3, 1.0))
         self.pot = mk(mesh.revolve([(0, 0), (0.17, 0), (0.20, 0.03), (0.27, 0.30), (0.25, 0.36), (0.285, 0.38), (0.285, 0.43), (0.24, 0.43), (0.24, 0.36), (0, 0.36)], 40))
         self.still: list = [{}, {}, {}, {}]               # what the renderer has worked out about the copies that never move
-        self.stones = gems.Gems(ctx, [stone(k) for k in range(7)], bend=[1.77] * 6 + [2.2], fire=[0.035] * 6 + [0.16])
+        self.stones = cutstone.Gems(ctx, [stone(k) for k in range(7)], bend=[1.77] * 6 + [2.2], fire=[0.035] * 6 + [0.16])
         self.shades = [mk(stone(k)[1]) for k in range(7)]          # stand-ins that cast the gems' shadows
         paint, bumps = sf.stone(1024)
         soft = (paint * 0.62 + np.uint8(255) * 0.38).astype(np.uint8)

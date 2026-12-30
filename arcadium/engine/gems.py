@@ -1,15 +1,15 @@
-"""Cut stones that are seen through properly: light goes in at one facet, bounces about inside and leaves by another.
+"""Cut stones: how a jeweller's facets lie, and the solid they enclose.
 
-A cut is a convex body, given by the flat faces that bound it (``cut``). The same faces make its mesh and are handed to the
-shader, which follows a ray through each pixel from face to face: thrown back where it meets one too flatly (that is what makes
-a stone glitter), let out where it does not, split into colours on the way. What it sees outside is the scene's own surroundings,
-its sun and up to eight lamps, and the ground the stone lies on.
+A ``Cut`` is a handful of flat planes, as a real stone is. They make its mesh, and the renderer follows the light between the very
+same planes on its way through (``Material.cut``), so a stone sparkles as it turns: what you see in it is what its facets throw
+back and forth, not a picture.
 
-    stones = Gems(ctx, [cut(...), cut(...)])
-    stones.put(0, matrices, colours)                     # every frame, after the renderer's begin()
-    renderer.draw_solid(stones)
+    cut = gems.round_brilliant()
+    mesh = Mesh(ctx, cut.mesh())
+    ruby = Material("ruby", base_color=(224, 24, 60), cut=cut, refraction=1.76, thickness=0.5)
 
-``colours`` are linear, for light that has gone once across a stone one unit wide; the fourth number is light of the stone's own.
+Every cut fills a square of 1 by 1 but for a narrow rim, so stones can lie side by side. It faces +z: the table towards whoever
+looks at it, the point away. Nothing here uses OpenGL.
 """
 
 from __future__ import annotations
@@ -18,251 +18,187 @@ import math
 
 import numpy as np
 
-from .mesh import Mesh, MeshData, flat_normals
-from .renderer3d import COMMON, FRAME_BLOCK, VERSION
+from .mesh import MeshData
 
-F32 = np.float32
-MOST = 72                                                # faces a cut can have
-LAMPS = 8
-
-
-def facets(outline, angles, reach: float, z: float, tilt: float) -> np.ndarray:
-    """A ring of faces round a stone: one for each of ``angles`` (radians), leaning ``tilt`` degrees from lying flat (above 90 it
-    faces down), and passing through the point ``reach`` of the way out to the outline at height ``z``. Rows of (normal, distance)."""
-    o = np.asarray(outline, np.float64).reshape(-1, 2)
-    t = math.radians(tilt)
-    out = []
-    for a in angles:
-        way = np.array((math.cos(a), math.sin(a)))
-        far = float((o @ way).max()) * reach
-        out.append((way[0] * math.sin(t), way[1] * math.sin(t), math.cos(t), far * math.sin(t) + z * math.cos(t)))
-    return np.array(out)
+MOST = 72                                            # as many facets as a stone may have
+GIRDLE = 0.462                                       # half as wide as a stone is, where it is widest
+FULL = math.tau
 
 
-def cut(planes) -> tuple[np.ndarray, MeshData]:
-    """The body that lies behind every one of ``planes`` (N x 4: outward normal, distance): the faces it really has, and its mesh."""
-    p = np.asarray(planes, np.float64).reshape(-1, 4)
-    faces, used = [], []
-    for i, (nx, ny, nz, d) in enumerate(p):
-        n = np.array((nx, ny, nz))
-        side = np.cross(n, (0.0, 0.0, 1.0) if abs(nz) < 0.9 else (1.0, 0.0, 0.0))
-        side /= np.linalg.norm(side)
-        up = np.cross(n, side)
-        poly = [n * d + 9 * (a * side + b * up) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]      # a big square, cut down by all the others
-        for j, q in enumerate(p):
-            if j == i or not poly:
-                continue
-            gap = [float(v @ q[:3]) - q[3] for v in poly]
-            kept = []
-            for k, v in enumerate(poly):
-                w, a, b = poly[(k + 1) % len(poly)], gap[k], gap[(k + 1) % len(poly)]
-                if a <= 1e-9:
-                    kept.append(v)
-                if (a < -1e-9 and b > 1e-9) or (a > 1e-9 and b < -1e-9):
-                    kept.append(v + (w - v) * (a / (a - b)))
-            poly = kept
-        if len(poly) >= 3:
-            c = np.mean(poly, axis=0)
-            area = sum(float(np.linalg.norm(np.cross(a - c, b - c))) for a, b in zip(poly, poly[1:] + poly[:1], strict=True))
-            if area > 1e-5:
-                used.append(i)
-                faces.append(poly)
-    if len(used) > MOST:
-        raise ValueError(f"a cut can have {MOST} faces, not {len(used)}")
-    pos, idx = [], []
-    for poly in faces:
-        base = len(pos)
-        pos += poly
-        idx += [(base, base + k, base + k + 1) for k in range(1, len(poly) - 1)]
-    pos, idx = np.array(pos), np.array(idx).reshape(-1)
-    normals = np.concatenate([np.tile(p[i, :3], (len(poly), 1)) for i, poly in zip(used, faces, strict=True)])
-    if (flat_normals(pos, idx)[0] * normals[0]).sum() < 0:
-        idx = idx.reshape(-1, 3)[:, ::-1].reshape(-1)
-    return p[used], MeshData(pos, normals, pos[:, :2], idx)
+class Cut:
+    """A solid with flat faces, given by its planes: N x 4, a unit normal pointing out and how far out the plane lies."""
+
+    def __init__(self, planes, name: str = ""):
+        p = np.asarray(planes, np.float64).reshape(-1, 4)
+        size = np.linalg.norm(p[:, :3], axis=1, keepdims=True)
+        p = p / size
+        faces = [face(p, i) for i in range(len(p))]
+        real = [i for i, f in enumerate(faces) if f is not None]       # a plane that touches nothing is no facet
+        if len(real) < 4:
+            raise ValueError(f"these planes enclose nothing: {name or 'a cut'}")
+        if len(real) > MOST:
+            raise ValueError(f"{name or 'a cut'} has {len(real)} facets, and the renderer follows at most {MOST}")
+        self.name = name
+        self.planes = p[real].astype(np.float32)
+        self.faces = [faces[i] for i in real]
+
+    def mesh(self) -> MeshData:
+        """Its faces, flat and sharp: a corner belongs to one of them only."""
+        points, normals, uvs, tris = [], [], [], []
+        at = 0
+        for n, f in zip(self.planes[:, :3].astype(np.float64), self.faces, strict=True):
+            points.append(f)
+            normals.append(np.repeat(n[None], len(f), axis=0))
+            uvs.append(f[:, :2] + 0.5)
+            k = np.arange(1, len(f) - 1)
+            tris.append(np.stack([np.zeros_like(k), k, k + 1], axis=1) + at)
+            at += len(f)
+        return MeshData(np.concatenate(points), np.concatenate(normals), np.concatenate(uvs), np.concatenate(tris).reshape(-1))
 
 
-VS = VERSION + FRAME_BLOCK + """
-struct Stone { mat4 model; vec4 color; };
-layout (std430, binding = 3) readonly buffer Stones { Stone stones[]; };
-uniform int first;
-in vec3 in_position;
-in vec3 in_normal;
-out vec3 v_local;
-out vec3 v_world;
-flat out vec3 v_normal;
-flat out int v_stone;
-void main() {
-    v_stone = first + gl_InstanceID;
-    vec4 w = stones[v_stone].model * vec4(in_position, 1.0);
-    v_local = in_position;
-    v_normal = in_normal;
-    v_world = w.xyz;
-    gl_Position = view_proj * w;
-}
-"""
-
-FS = VERSION + FRAME_BLOCK + COMMON + """
-struct Stone { mat4 model; vec4 color; };
-layout (std430, binding = 3) readonly buffer Stones { Stone stones[]; };
-uniform vec4 faces[""" + str(MOST) + """];
-uniform int face_count;
-uniform float bend;              // index of refraction
-uniform float fire;              // how far apart red and blue leave
-uniform int rays;                // for each pixel
-uniform int bounces;
-uniform sampler2D around;        // the surroundings, all the way round
-uniform vec4 lamp_at[""" + str(LAMPS) + """];        // where a lamp is, and how sharp its image
-uniform vec3 lamp_light[""" + str(LAMPS) + """];
-uniform int lamp_count;
-uniform vec3 ground_up;          // what the stones lie on: which way it faces, and what it looks like from inside one
-uniform vec3 ground_light;
-in vec3 v_local;
-in vec3 v_world;
-flat in vec3 v_normal;
-flat in int v_stone;
-out vec4 out_color;
-
-vec3 outside(vec3 d) {
-    float under = smoothstep(0.10, -0.12, dot(d, ground_up));
-    if (under >= 1.0) return ground_light;
-    vec3 c = textureLod(around, env_uv(d), 1.5).rgb * sun_color.w;
-    c += sun_color.rgb * (6.0 * pow(max(dot(d, sun_dir.xyz), 0.0), 220.0) + 0.35 * pow(max(dot(d, sun_dir.xyz), 0.0), 9.0));
-    for (int i = 0; i < lamp_count; i++) {
-        float k = max(dot(d, normalize(lamp_at[i].xyz - v_world)), 0.0);
-        c += lamp_light[i] * pow(k, lamp_at[i].w);
-    }
-    return mix(c, ground_light, under);
-}
-
-float thrown_back(float c, float n1, float n2) {                 // Fresnel, for light of every direction
-    float s = n1 / n2 * sqrt(max(0.0, 1.0 - c * c));
-    if (s >= 1.0) return 1.0;
-    float t = sqrt(1.0 - s * s);
-    float a = (n1 * c - n2 * t) / (n1 * c + n2 * t), b = (n1 * t - n2 * c) / (n1 * t + n2 * c);
-    return 0.5 * (a * a + b * b);
-}
-
-void main() {
-    mat3 turn = mat3(stones[v_stone].model);
-    mat3 back = inverse(turn);
-    vec4 stone = stones[v_stone].color;
-    vec3 eye = back * (camera.xyz - stones[v_stone].model[3].xyz);
-    vec3 n = normalize(v_normal);
-    vec3 px = dFdx(v_local), py = dFdy(v_local);
-    vec3 sum = vec3(0.0);
-    for (int s = 0; s < rays; s++) {
-        vec2 o = rays == 1 ? vec2(0.0) : vec2((float(s) + 0.5) / float(rays), fract(float(s) * 0.618 + 0.31)) - 0.5;
-        vec3 p = v_local + px * o.x + py * o.y;
-        vec3 d = normalize(p - eye);
-        float f = thrown_back(max(-dot(d, n), 0.0), 1.0, bend);
-        vec3 light = f * outside(normalize(turn * reflect(d, n)));
-        vec3 left = vec3(1.0 - f);
-        d = refract(d, n, 1.0 / bend);
-        for (int b = 0; b < bounces; b++) {
-            float way = 1e9;
-            vec3 m = n;
-            for (int i = 0; i < face_count; i++) {
-                float k = dot(faces[i].xyz, d);
-                if (k > 1e-5) {
-                    float t = (faces[i].w - dot(faces[i].xyz, p)) / k;
-                    if (t < way) { way = t; m = faces[i].xyz; }
-                }
-            }
-            way = max(way, 0.0);
-            p += d * way;
-            left *= pow(stone.rgb, vec3(way * 0.5));
-            light += left * stone.rgb * stone.a * way * 0.5;          // a light of its own, if it has one
-            float g = thrown_back(dot(d, m), bend, 1.0);
-            vec3 leaves = left * (1.0 - g);
-            if (max(leaves.r, max(leaves.g, leaves.b)) > 0.004) {
-                vec3 o1 = refract(d, -m, bend);
-                vec3 r = refract(d, -m, bend - fire), v = refract(d, -m, bend + fire);
-                if (dot(v, v) < 0.5) v = o1;
-                vec3 c = vec3(outside(normalize(turn * r)).r, outside(normalize(turn * o1)).g, outside(normalize(turn * v)).b);
-                light += leaves * c;
-            }
-            left *= g;
-            if (max(left.r, max(left.g, left.b)) < 0.012) break;     // nothing more to see
-            d = reflect(d, m);
-            p -= m * 1e-4;
-        }
-        light += left * stone.rgb * 0.10;                             // what is still inside comes out somewhere
-        sum += min(light, vec3(24.0));
-    }
-    out_color = vec4(apply_fog(sum / float(rays), v_world, 1e9), 1.0);
-}
-"""
+def face(planes: np.ndarray, i: int):
+    """The polygon that one plane of a solid adds to its skin, counter-clockwise seen from outside, or None if it is hidden."""
+    n, d = planes[i, :3], planes[i, 3]
+    side = np.cross(n, (0.0, 1.0, 0.0) if abs(n[1]) < 0.9 else (1.0, 0.0, 0.0))
+    side /= np.linalg.norm(side)
+    up = np.cross(n, side)
+    poly = [n * d + (side * a + up * b) * 8.0 for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    for j, (*m, e) in enumerate(planes):
+        if j == i:
+            continue
+        m = np.array(m)
+        far = [float(m @ p) - e for p in poly]
+        cut = []
+        for k, p in enumerate(poly):
+            q, a, b = poly[(k + 1) % len(poly)], far[k], far[(k + 1) % len(poly)]
+            if a <= 1e-9:
+                cut.append(p)
+            if (a < -1e-9 and b > 1e-9) or (a > 1e-9 and b < -1e-9):
+                cut.append(p + (q - p) * (a / (a - b)))
+        poly = cut
+        if len(poly) < 3:
+            return None
+    f = np.array(poly)
+    keep = np.linalg.norm(f - np.roll(f, 1, axis=0), axis=1) > 1e-6
+    f = f[keep]
+    if len(f) < 3:
+        return None
+    area = np.linalg.norm(np.cross(f[1:-1] - f[0], f[2:] - f[0]).sum(axis=0)) * 0.5
+    return f if area > 2e-5 else None
 
 
-class Gems:
-    """See the module. ``bend`` is how strongly the stones bend light (1.5 glass, 1.77 ruby, 2.4 diamond) and ``fire`` how far they
-    split it into colours."""
+# ---------------------------------------------------------------------------- how facets are laid
+def rounded(turn, half: float = GIRDLE, square: float = 4.0) -> np.ndarray:
+    """How far out a facet lies that faces ``turn`` (radians), on an outline between a circle (``square`` 2) and a square
+    (much more)."""
+    c, s = np.abs(np.cos(turn)), np.abs(np.sin(turn))
+    q = square / (square - 1.0)                      # (the outline's own power, turned into that of its tangents)
+    return half * (c ** q + s ** q) ** (1.0 / q)
 
-    def __init__(self, ctx, cuts, bend=1.9, fire=0.045):
-        self.ctx = ctx
-        self.bend, self.fire = ([float(v)] * len(cuts) if np.ndim(v) == 0 else list(map(float, v)) for v in (bend, fire))
-        self.cuts = [(np.asarray(planes, F32), Mesh(ctx, data)) for planes, data in cuts]
-        self.rays, self.bounces = 2, 4
-        self.lamps: list = []                            # (place, linear light, how sharp)
-        self.ground = ((0.0, 1.0, 0.0), (0.02, 0.02, 0.02))
-        self.prog = self._rows = None                    # (made by ``upload``: stones can be cut on another thread)
-        self._queue: list = []
 
-    @property
-    def uploaded(self) -> bool:
-        return self.prog is not None
+def ring(turns, lean: float, half, height: float) -> list:
+    """One row of facets: each faces ``turns`` and leans back by ``lean`` degrees from upright (0) towards the table (90), through
+    the points ``half`` far out and ``height`` high. A row with a negative ``height`` leans the other way, to the point behind."""
+    a = math.radians(lean)
+    turns = np.atleast_1d(np.asarray(turns, np.float64))
+    half = np.broadcast_to(half, turns.shape)
+    way = -1.0 if height < 0 else 1.0
+    return [(math.cos(t) * math.cos(a), math.sin(t) * math.cos(a), way * math.sin(a), h * math.cos(a) + abs(height) * math.sin(a))
+            for t, h in zip(turns, half, strict=True)]
 
-    def upload(self) -> None:
-        if self.prog is None:
-            self.prog = self.ctx.program(vertex_shader=VS, fragment_shader=FS)
-            self._rows = self.ctx.buffer(reserve=80 * 256, dynamic=True)
-            for _planes, body in self.cuts:
-                body.upload()
 
-    def begin(self) -> None:
-        self._queue = []
+def flat(height: float) -> list:
+    """The table, or with a negative height the little face at the other end."""
+    return [(0.0, 0.0, 1.0 if height > 0 else -1.0, abs(height))]
 
-    def put(self, which: int, matrices, colours) -> None:
-        m = np.asarray(matrices, F32).reshape(-1, 4, 4)
-        if len(m):
-            rows = np.empty((len(m), 20), F32)
-            rows[:, :16] = m.transpose(0, 2, 1).reshape(-1, 16)
-            rows[:, 16:] = colours
-            self._queue.append((which, rows))
 
-    def paint(self, renderer, mirrored: bool = False) -> None:
-        """Called by the renderer with its frame's view bound."""
-        if not self._queue:
-            return
-        self.upload()
-        rows = np.concatenate([r for _w, r in self._queue])
-        if rows.nbytes > self._rows.size:
-            self._rows.orphan(rows.nbytes * 2)
-        self._rows.write(rows.tobytes())
-        self._rows.bind_to_storage_buffer(3)
-        p = self.prog
-        renderer.env.background.use(0)
-        lamps = self.lamps[:LAMPS]
-        rest = LAMPS - len(lamps)
-        values = {"around": 0, "rays": 1 if mirrored else max(1, int(self.rays)), "bounces": 3 if mirrored else self.bounces, "lamp_count": len(lamps),
-                  "lamp_at": [(*map(float, at), float(k)) for at, _c, k in lamps] + [(0.0, 0.0, 0.0, 1.0)] * rest,
-                  "lamp_light": [tuple(map(float, c)) for _a, c, _k in lamps] + [(0.0, 0.0, 0.0)] * rest,
-                  "ground_up": tuple(map(float, self.ground[0])), "ground_light": tuple(map(float, self.ground[1]))}
-        for name, value in values.items():
-            p[name].value = value
-        first = 0
-        for which, r in self._queue:
-            planes, body = self.cuts[which]
-            p["faces"].write(np.concatenate([planes, np.zeros((MOST - len(planes), 4), F32)]).astype(F32).tobytes())
-            p["face_count"].value = len(planes)
-            p["first"].value = first
-            p["bend"].value, p["fire"].value = self.bend[which], self.fire[which]
-            body.vao(p).render(instances=len(r))
-            first += len(r)
+def around(n: int, off: float = 0.0) -> np.ndarray:
+    """``n`` directions round the stone, the first of them ``off`` steps on."""
+    return (np.arange(n) + off) * FULL / n
 
-    def release(self) -> None:
-        for _planes, body in self.cuts:
-            body.release()
-        if self.prog is not None:
-            self._rows.release()
-            self.prog.release()
+
+EDGE = 0.02                                          # half as thick as the girdle is: enough to be seen from the side
+SKIN = 1e-6
+
+
+def _girdle(turns, half) -> list:
+    return ring(turns, 0.0, half, SKIN)
+
+
+# ---------------------------------------------------------------------------- the cuts
+def step_cut() -> Cut:
+    """An emerald cut: long steps along its sides and an oblong table."""
+    sides, corners = around(4), around(4, 0.5)
+    chop = GIRDLE * 1.17
+    far = np.where(np.arange(4) % 2 == 0, 1.0, 0.0)          # the steps at its ends are steeper: that leaves the table oblong
+    rows = _girdle(sides, GIRDLE) + _girdle(corners, chop)
+    for lean, height, drawn in ((42, EDGE, 0.0), (57, 0.075, 0.040), (70, 0.115, 0.100)):
+        rows += [p for t, f in zip(sides, far, strict=True) for p in ring(t, lean + 4 * (1 - f), GIRDLE - drawn - 0.05 * (1 - f) * (drawn > 0), height)]
+        rows += ring(corners, lean, chop - drawn * 1.1, height)
+    for lean, height, drawn in ((48, EDGE, 0.0), (60, 0.105, 0.090), (72, 0.165, 0.190)):
+        rows += ring(sides, lean, GIRDLE - drawn, -height) + ring(corners, lean, chop - drawn * 1.1, -height)
+    return Cut(rows + flat(0.142) + flat(-0.235), "step")
+
+
+def round_brilliant() -> Cut:
+    """The cut everyone knows: a round stone with an eight-sided table."""
+    rows = _girdle(around(16, 0.5), GIRDLE)
+    rows += ring(around(16, 0.5), 48, GIRDLE, EDGE) + ring(around(8), 56, GIRDLE * 0.985, 0.030) + ring(around(8, 0.5), 68, GIRDLE * 0.80, 0.118)
+    rows += ring(around(12), 52, GIRDLE, -EDGE) + ring(around(8, 0.5), 62, GIRDLE * 0.80, -0.115)       # (flat enough for light from behind)
+    return Cut(rows + flat(0.158), "brilliant")
+
+
+def cushion() -> Cut:
+    """A brilliant on a rounded square."""
+    t16, t8, s8 = around(16, 0.5), around(8), around(8, 0.5)
+    rows = _girdle(around(20), rounded(around(20)))
+    rows += ring(t16, 46, rounded(t16), EDGE) + ring(t8, 58, rounded(t8) * 0.975, 0.034) + ring(s8, 70, rounded(s8) * 0.74, 0.118)
+    rows += ring(s8, 52, rounded(s8), -EDGE) + ring(t8, 62, rounded(t8) * 0.80, -0.105)
+    return Cut(rows + flat(0.150) + flat(-0.255), "cushion")
+
+
+def princess() -> Cut:
+    """A sharp square with a table that stands on its corner, and chevrons behind it."""
+    sides, corners = around(4), around(4, 0.5)
+    rows = _girdle(sides, GIRDLE) + _girdle(corners, GIRDLE * 1.36)
+    rows += ring(sides, 50, GIRDLE, EDGE) + ring(corners, 63, GIRDLE * 1.12, 0.052) + ring(sides, 72, GIRDLE * 0.82, 0.110)
+    for lean, height, drawn, off in ((50, EDGE, 0.0, 0.16), (58, 0.085, 0.075, 0.20), (66, 0.145, 0.175, 0.25)):
+        for way in (-off, off):
+            rows += ring(sides + way, lean, (GIRDLE - drawn) * 1.0, -height)
+    return Cut(rows + flat(0.142), "princess")
+
+
+def hexagon() -> Cut:
+    """A table with six sides on a square with cut corners."""
+    t6, s6 = around(6), around(6, 0.5)
+    rows = _girdle(around(4), GIRDLE) + _girdle(around(4, 0.5), GIRDLE * 1.14)
+    rows += ring(around(4), 44, GIRDLE, EDGE) + ring(around(4, 0.5), 46, GIRDLE * 1.14, EDGE)
+    rows += ring(s6, 60, GIRDLE * 0.93, 0.056) + ring(t6, 71, GIRDLE * 0.80, 0.106)
+    rows += ring(around(12, 0.5), 52, rounded(around(12, 0.5), square=5.0), -EDGE) + ring(t6, 64, GIRDLE * 0.72, -0.13)
+    return Cut(rows + flat(0.146) + flat(-0.245), "hexagon")
+
+
+def trillion() -> Cut:
+    """Three sides to everything but its outline."""
+    up, down = math.pi / 2, -math.pi / 2             # the table's point is at the top, so its sides face down and to either side
+    main, between = around(3) + down, around(3) + up
+    t12 = around(12)
+    rows = _girdle(around(16), rounded(around(16), square=3.4)) + ring(t12, 45, rounded(t12, square=3.4), EDGE)
+    rows += ring(main, 66, GIRDLE * 0.74, 0.088) + ring(between, 58, GIRDLE * 0.98, 0.060)
+    rows += ring(main - 0.42, 60, GIRDLE * 0.93, 0.055) + ring(main + 0.42, 60, GIRDLE * 0.93, 0.055)
+    rows += ring(around(12, 0.5), 53, rounded(around(12, 0.5), square=3.4), -EDGE) + ring(between, 60, GIRDLE * 0.80, -0.115)
+    return Cut(rows + flat(0.150) + flat(-0.255), "trillion")
+
+
+def rose() -> Cut:
+    """No table at all: a low dome of triangles that meet in a point, as stones were cut before there were saws for them."""
+    t6, t12 = around(6, 0.5), around(12)
+    rows = _girdle(around(16, 0.5), rounded(around(16, 0.5), square=3.0))
+    rows += ring(t12, 46, rounded(t12, square=3.0), EDGE) + ring(around(12, 0.5), 60, rounded(around(12, 0.5), square=3.0) * 0.86, 0.082)
+    rows += ring(t6, 76, 0.0, 0.176)
+    rows += ring(around(8), 58, rounded(around(8), square=3.0), -EDGE)
+    return Cut(rows + flat(-0.150), "rose")
+
+
+CUTS = {"step": step_cut, "brilliant": round_brilliant, "cushion": cushion, "princess": princess, "hexagon": hexagon, "trillion": trillion,
+        "rose": rose}

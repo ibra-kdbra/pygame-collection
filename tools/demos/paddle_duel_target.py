@@ -63,6 +63,9 @@ class Hands:
     def __init__(self):
         self.down, self.axes, self.mouse_pos, self.mouse_moved, self.last_device, self.fly = (), (0.0, 0.0), (0.0, 0.0), False, "keyboard", None
 
+    def seated(self, _seat) -> None:
+        return None
+
     def key_held(self, *keys) -> bool:
         if self.fly is not None:
             return (pygame.K_w in keys and self.fly < 0) or (pygame.K_s in keys and self.fly > 0)
@@ -73,6 +76,15 @@ class Hands:
 
     def clicked(self, _b=1) -> bool:
         return False
+
+    def pressed(self, _action) -> bool:
+        return False
+
+    def consume(self) -> None:
+        """What is pressed at the end of a match is for whoever plays one to its end."""
+
+    def rumble(self, *_how) -> None:
+        """Nobody holds a gamepad here."""
 
     def any_pressed(self) -> bool:
         return self.fly is not None or bool(self.down and any(self.down[k] for k in (pygame.K_w, pygame.K_s, pygame.K_UP, pygame.K_DOWN, pygame.K_SPACE)))
@@ -113,8 +125,7 @@ class Watch:
         self.sight = sight
 
     def event(self, kind: str, **kw) -> None:
-        if kind in ("hit", "wall", "goal", "serve"):
-            getattr(self.sight.fx, kind)(**kw)
+        self.sight.event(kind, **kw)
 
     def aim(self, pos) -> tuple:
         return pos                                                   # (the pointer is on the table already)

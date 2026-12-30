@@ -32,10 +32,11 @@ Games marked with a legacy title replace an older prototype that used to live in
 | **Rebound** | Roll, bounce and spring through ring-gated levels. | Campaign, Create, My Levels | Left / Right  (A / D): Roll the ball; Up / W / Space: Jump. Hold as you land to bounce higher; Down / S: Fall faster, drop through ledges, dive in water; Hold mouse / Touch pads: Roll toward the cursor, aim above the ball to jump; Backspace: Back to level select | Bounce |
 | **Spectre Hunter** | Run, jump and light up a haunted night. | Story, Endless | Arrows / A D: Run; Up / W / X / K: Jump, climb ladders; Down / S: Climb down, drop through; Space / J / Z / Click: Fire, hold to charge | GhostBusters |
 
-## Puzzle (5)
+## Puzzle (6)
 
 | Game | What it is | Modes | Controls | Replaces |
 |---|---|---|---|---|
+| **Blockfall** | Stack glossy gems and clear the lines. | Marathon, Ultra | Left / Right: Move (hold to slide); Down: Soft drop; Space: Hard drop; Up / X: Rotate clockwise; Z: Rotate back; C / Shift: Hold piece; Mouse / Touch: On-screen buttons | Tetris |
 | **Pair Up** | Flip, remember and match every pair. | Easy, Normal, Hard | Click / Tap: Flip a card; Arrows / WASD: Move the cursor; Enter / Space: Flip the selected card | Memory Puzzle |
 | **Gem Cascade** | Swap gems, chain cascades, forge special jewels. | Timed, Moves, Zen | Drag / Swipe: Swap with a neighbour; Click / Tap: Pick a gem, then a neighbour; Arrows / WASD: Move cursor (or swap when picked); Enter / Space: Pick up / put down a gem; H: Show a hint; C: Finish a Zen session | new |
 | **Tile Slide** | Slide the tiles to restore the picture. | 3x3, 4x4, 5x5 | Click / Tap: Slide a tile (and its line); Arrows / WASD: Move a tile into the gap; H / Space (hold): Peek at the picture; N: Toggle tile numbers; T: Change picture | Picture Sliding Puzzle |
@@ -48,7 +49,7 @@ Games marked with a legacy title replace an older prototype that used to live in
 |---|---|---|---|---|
 | **Noughts & Crosses** | Best of five on a classic grid, or go ultimate. | Vs CPU, 2 Players, Ultimate | Arrows / WASD: Move the cursor; Space / Enter: Place a mark; Click / Tap: Place a mark | Tic Tac Toe |
 | **Dots & Boxes** | Close boxes, keep the turn, outscore your rival. | Small vs Easy CPU, Small vs Smart CPU, Large vs Easy CPU, Large vs Smart CPU, 2 Players | Click / Tap: Draw the nearest line; Arrows / WASD: Move between lines; Tab: Next free line; Space / Enter: Draw the line | Dots & Boxes |
-| **Paddle Duel** | Rally, spin and race to seven. | Vs CPU Easy, Vs CPU, Vs CPU Hard, 2 Players | W / S or Up / Down: Move paddle; Drag / Touch: Slide paddle; 2 Players: W / S vs Up / Down | Pong |
+| **Paddle Duel** | Rally, spin and race to seven. | Vs CPU Easy, Vs CPU, Vs CPU Hard, 2 Players | W / S or Up / Down: Move paddle; Mouse / Touch: It follows; Gamepad: Left stick or the cross; 2 Players: W / S vs Up / Down, or a gamepad each; Move as you hit: The ball curves | Pong |
 | **Hand Duel** | First to five. The CPU learns how you play. | Classic, Elements | 1-3 / 1-5: Choose a gesture; Arrows + Space: Move and confirm; Click / Tap: Choose a card | Rock Paper Scissor |
 | **Patience** | The classic card game, dealt fair. | Draw 1, Draw 3 | Arrows: Move the cursor; Enter: Pick up / drop; Space: Draw from the stock; Drag / Click: Move a card, or click to auto-move; X: Send to its best spot; H: Hint; U / Z / Backspace: Undo; R / N / W: Replay, new deal, winnable | new |
 | **Four Up** | Drop discs, line up four, win the match. | Vs CPU, Vs CPU Hard, 2 Players | Mouse / Touch: Hover or press a column, release to drop; Left / Right: Choose a column; Enter / Space: Drop the disc; 1 - 7: Drop straight into a column | new |

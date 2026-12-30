@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games: Neon Arena, Ember Depths, Hex Pulse, Astro Drift, Flutter and Paddle Duel first. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games: Neon Arena, Ember Depths, Hex Pulse, Astro Drift, Flutter, Paddle Duel, Gem Cascade and Blockfall first. |
 
 ## Why a new engine
 
@@ -663,12 +663,54 @@ Progress is recorded below as each phase lands.
   - `games/paddle_duel/view3d.py` makes a room on two threads while the window goes on, and keeps the last two. `compose` puts the whole picture together, for the game and for the target scene.
 
   Tests: `tests/test_paddle_duel_3d.py`, `tests/test_engine_3d.py`.
+- **Paddle Duel, phase 3 (Feel)** ([remakes/paddle-duel.md](remakes/paddle-duel.md#phase-3-feel)):
+  - **Sound, in both windows** (`sound.py`): an air for each of the four rooms, a glass ball that rings one step higher with every hit of a rally, and a way to be pleased for each opponent. `PaddleDuel.hear` plays a sound now or in a moment, and `PaddleDuel.feel` shakes the gamepad and never lets a small moment cut a big one short. Many sounds have a recording, mixed from finished ones by `tools/audio/more_effects.py`.
+  - **Weight in the engine window** (`motion3d.py`): `Recoil` is a paddle on its rod, `Manner` whoever sits across, `Nap` the cat, and `Gaze` the camera. None of it touches the rules.
+  - **The rooms are alive** (`life3d.py`): whatever is heard now and then can be seen on the side it is heard from. The game tells the scene with a `heard` event.
+  - **For games you aim in with the pointer:** the camera keeps still while there is something to aim at, and leans only in between. `art3d.camera` limits how far, so that the table never leaves the picture in any shape of window.
+  - **For sounds that play notes:** don't vary their pitch as you do with knocks and rustles, or they are out of tune with the music (`sound.TUNED`).
+
+  Tests: `tests/test_paddle_duel_feel.py`. Screenshots of the moments: `python tools/paddle_duel_shots.py --feel`.
+- **Paddle Duel, phase 4 (Interface)** ([remakes/paddle-duel.md](remakes/paddle-duel.md#phase-4-interface)):
+  - **Plates round the table** (`hud3d.py`): nothing is drawn over the court while the ball is on it. `Hud.sill` is where the table ends in the window, and what stands under it is measured from there.
+  - **A picture taken in the game** (`DuelView.photograph`): the scene is drawn once more, with another camera (`art3d.portrait`), into a texture the interface shows. Two things to know: bind `gfx.screen` before you release the framebuffer you drew into, and leave out what hangs right before that camera (`effects3d.CLEAR`).
+  - **For results that are no amounts:** make them a number that is higher the better they are (`as_score`), and say it in words with `format_score`. `GameInfo.counts_up = False` keeps the results screen from counting up to it.
+  - **For anything that fades out under the results:** a game that is covered has no time of its own any more. Give what leaves at least a frame's time (`Hud.gone`).
+  - The results screens of both windows have room for two lines about a game.
+
+  Tests: `tests/test_paddle_duel_interface.py`, `tests/test_shell_screens.py`. Screenshots of the moments: `python tools/paddle_duel_shots.py --interface`.
+- **Paddle Duel, phase 5 (Playtest)** ([remakes/paddle-duel.md](remakes/paddle-duel.md#phase-5-playtest)):
+  - **Measured:** `tools/paddle_duel_playtest.py` (report in `remakes/paddle-duel-playtest.md`) lets made-up players play the game itself: who beats whom and how high, how long matches and rallies are, what each kind of hit is worth, and what a device, the angle you see the table at, a trick or a slow computer changes.
+  - **Changes in both windows:** the opponents' mistakes come from what they are made to do (`cpu.py`: `RAIL`, `CURVED`, `TIRE`), the best of them curves the ball himself (`SLICE`), a ball off the end of a paddle is faster for one shot (`DRIVE`), serves are slower against the first one (`BALL_EASY`), and no tip at the end is one of the last two (`PaddleDuel._say`).
+  - **A gamepad for each player** (`core/input.py`): every one has a state of its own (`Pad`), and a seat that goes to whoever touches one first. `Input.seated(1)` is the second player's, and `rumble(..., seat=1)` shakes only that one. Games for one player hear them all together, as before. One that is unplugged lets go of whatever was held on it, and the app pauses if somebody was playing with it.
+  - **For opponents:** if their mistakes are dice alone, every way to play is worth the same, and the dullest wins. Measure what each kind of move wins by itself, not only who wins the match.
+
+  Tests: `tests/test_paddle_duel_playtest.py`. After changing a number in `cpu.py` or `game.py`, run the tool again.
+
+  **Paddle Duel is the thirteenth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Paddle Duel, phase 6 (Lacquer and light)** ([remakes/paddle-duel.md](remakes/paddle-duel.md#phase-6-lacquer-and-light)): the same game in better materials, and with a stronger feel. What they are made of belongs to the engine. All of it is off by default:
+  - **Varnish** (`Material.coat`, `coat_roughness`): a clear layer over everything else. What lies under it keeps its own roughness and its `normal_tex`, while the varnish mirrors the surroundings, and the scene too where there is `planar_reflection`. For lacquered wood, enamel, glazed china and patent leather.
+  - **Cloth** (`sheen`, `sheen_strength`, `sheen_roughness`): the light that standing fibres catch where a surface turns away. Velvet takes about 0.8, wool 0.1.
+  - **Brushed metal** (`brushed`, -1 to 1): fine lines along the picture's width or across it, with highlights drawn out the other way. The mesh needs a picture that runs with the lathe, as `mesh.lathe` and `mesh.sweep` give it.
+  - **Fur** (`fur`, `layers`, `hairs`, `combed`): the mesh is drawn again and again, a little further out each time, with fewer hairs in it. For a cat, a carpet, a lawn and a clipped hedge. `hairs` are counted in the mesh's own units. Medium quality draws 6 layers of 10, Low 3 or 4. Every layer costs the whole mesh once more, so keep such meshes plain and give small things few layers.
+  - **Light that runs through metal** (`Material.pulse`, `Renderer3D.pulses`): circles on the ground plane, each with a middle, a radius, a width and a light. Only what is metal in a material shows them, so inlays light up and the lacquer between them doesn't. Four at a time.
+  - **Sunbeams** (`Renderer3D.beams`): the air shows the sun's light, and the shadows in it. Needs the sun's shadows. 0.01 to 0.02 is plenty.
+  - **A second mirror** (`Renderer3D.floor_plane`, `Material.mirror=1`): for a floor under a polished table. It costs the scene once more, so Low does without.
+  - **For slow motion:** let the rules' clock run slower (`PaddleDuel.pace`), begin only once nothing can be changed any more, and give the same clock to whatever flies in the picture. Compare the result of a match with and without it in a test.
+
+  Tests: `tests/test_paddle_duel_rich.py`, `tests/test_engine_3d.py`.
+- **Blockfall, phase 1 (Direction)** ([remakes/blockfall.md](remakes/blockfall.md)): a tall window that you set with cut stones, in six halls that look out on six hours, with the real game running in the target scene (`tools/demos/blockfall_target.py`). New in the engine:
+  - **Cut stones** (`engine/gems.py`): a `Cut` is a solid given by its planes, and `CUTS` has seven of them. `Cut.mesh()` is its mesh, and `Material.cut` makes the renderer follow light through the same planes, from facet to facet, until it finds its way out. `refraction` bends it, `fire` spreads its colours, `thickness` says how deep the base colour is, `glow` lets the stone shine by itself, and `brilliance` above 1 brightens what it shows of its surroundings. At most 72 facets. In a dark place give a scene bright surroundings (`Environment`) where the light should come from: a stone can only show what is around it.
+  - **Stained light** (`engine/stain.py`, `Renderer3D.stain`): a picture on a flat pane that the sun shines through. Its colours land on whatever the light reaches, softer the further it has come, and with `beams` in the air as well. Write a new picture whenever the pane changes. The pane must not cast a shadow itself (`casts_shadow=False`).
+  - **For a flat board in a 3D scene:** look at it straight on and slide the lens (`Camera.shift`) by as much as the camera sways. The board stays where it is to a fraction of a pixel, its cells stay square, and everything before and behind it moves.
+
+  Tests: `tests/test_blockfall_art.py`, `tests/test_engine_3d.py`.
 - **Gem Cascade, phase 1 (Direction)** ([remakes/gem-cascade.md](remakes/gem-cascade.md)): a fountain wall that carries cut stones, with the real game running in the target scene (`tools/demos/gem_cascade_target.py`). New in the engine:
-  - **Cut stones** (`engine/gems.py`): `cut` makes a body out of flat faces, and `Gems` follows light through it from face to face. The body must be convex. `rays` is what it costs: two for each pixel are hard to tell from three, and three from sixteen.
+  - **Cut stones** (`engine/cutstone.py`): `cut` makes a body out of flat faces, and `Gems` follows light through it from face to face. The body must be convex. `rays` is what it costs: two for each pixel are hard to tell from three, and three from sixteen.
   - `Renderer3D.draw_solid(thing)`: something solid that draws itself, and again in the mirror. It casts no shadow; give it a `shadow_only` stand-in.
   - **For games where colour matters:** look at every colour in every light. Under a warm lamp, red and orange become one.
 
-  Tests: `tests/test_engine_gems.py`.
+  Tests: `tests/test_engine_cutstone.py`.
 - **Gem Cascade, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/gem-cascade.md](remakes/gem-cascade.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic.
   - `Gems` can be made on another thread: its program waits for `upload`.
   - **For games you point at:** follow the pointer back through a camera without its sway and shake (`view3d.cell_under`), and test it at the edges of cells in every shape of window.

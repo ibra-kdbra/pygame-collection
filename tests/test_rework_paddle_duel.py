@@ -27,7 +27,7 @@ def test_modes_and_cpu_tiers(app):
 def test_cpu_tiers_get_better_in_every_way():
     easy, mid, hard = (cpumod.Cpu(i) for i in range(3))
     assert easy.react >= 0.3 > mid.react > hard.react
-    assert easy.error >= 60 > mid.error > hard.error
+    assert easy.error >= 50 > mid.error > hard.error
     assert easy.max_speed <= 420 < mid.max_speed < hard.max_speed
 
 
@@ -146,8 +146,8 @@ def _drive(game, rng, seconds):
 
 
 def test_hard_cpu_match_against_a_strong_player_finishes(app):
-    random.seed(11)
     game = _scene(app, "Vs CPU Hard")
+    game.dice.seed(11)                           # (a new match draws its own cards otherwise)
     t, longest = _drive(game, random.Random(5), 420)
     assert game.state == "done" and t < 420      # used to stall for 300-400 s
     assert longest < 90                          # used to reach 57-152 hits

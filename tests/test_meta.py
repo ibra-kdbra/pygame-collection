@@ -248,10 +248,10 @@ def test_a_save_from_before_games_were_removed_loads_and_does_not_count(tmp_path
     path = tmp_path / "save.json"
     path.write_text(json.dumps({
         "version": 1,
-        "favorites": ["blockfall"],
-        "games": {"blockfall": {"best:Marathon": 900, "plays": 4, "runs": 4, "time": 60.0, "last": 5}},
-        "meta": {"recent": [["blockfall", "Marathon", 900, 5]]},
-        "trophies": {"blockfall": {"tetra": 5}, prog.META_ID: {"first_run": 5}},
+        "favorites": ["serpent"],
+        "games": {"serpent": {"best:Marathon": 900, "plays": 4, "runs": 4, "time": 60.0, "last": 5}},
+        "meta": {"recent": [["serpent", "Marathon", 900, 5]]},
+        "trophies": {"serpent": {"tetra": 5}, prog.META_ID: {"first_run": 5}},
         "daily": {"days": {day: {"game": "serpent", "best": 4, "runs": 1}}, "longest": 1},
     }), encoding="utf-8")
     app.storage = Storage(path=path)
@@ -264,7 +264,7 @@ def test_a_save_from_before_games_were_removed_loads_and_does_not_count(tmp_path
         key(k)
         app.step(30)
     assert isinstance(app.top, ProfileOverlay)
-    assert app.storage.game("blockfall")["best:Marathon"] == 900          # kept, not deleted
+    assert app.storage.game("serpent")["best:Marathon"] == 900          # kept, not deleted
 
 
 # --------------------------------------------------------------------------- screens

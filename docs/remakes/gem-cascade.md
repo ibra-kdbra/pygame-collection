@@ -80,7 +80,7 @@ stone, a clear knock of glass that rises with a cascade. Samples to choose from 
 
 ## What is new in the engine
 
-- `engine/gems.py`: cut stones. `cut` turns a list of flat faces into a body, and `Gems` follows light through it: Fresnel
+- `engine/cutstone.py`: cut stones. `cut` turns a list of flat faces into a body, and `Gems` follows light through it: Fresnel
   reflection, light thrown back inside, colour by how far it travelled, and colours that part on the way out.
 - `Renderer3D.draw_solid(thing)`: something solid that draws itself, and again in the mirror.
 

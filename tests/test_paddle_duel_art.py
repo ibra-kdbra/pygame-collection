@@ -86,7 +86,7 @@ def test_a_paddle_is_as_long_as_it_hits(tables, side):
         long = _metres(g.PADDLE_H * (1 - (1 - g.PADDLE_MIN) * k))
         r = Recorder()
         tables["salon"].draw_paddle(r, side, 0.13, long)
-        z = r.points("enamel 0", "enamel 1", "cream leather", "brass")[:, 2]
+        z = r.points("enamel 0", "enamel 1", "cream leather", "brass", "turned brass")[:, 2]
         assert np.allclose((z.min(), z.max()), (0.13 - long / 2, 0.13 + long / 2), atol=5e-4), k
         x = r.points("cream leather")[:, 0] * (1 if side == 0 else -1)
         assert x.max() == pytest.approx(-sf.SLOT + tb.PADDLE[0] / 2, abs=1e-3)
@@ -110,7 +110,7 @@ def test_a_paddle_reaches_to_both_rails_and_its_knob_stays_over_the_edge(tables)
         y = g.FIELD.y + ph / 2 + 4
         r = Recorder()
         tables["salon"].draw_paddle(r, 0, a.on_table(0, y)[1], _metres(ph))
-        z = r.points("enamel 0", "brass")[:, 2].min()
+        z = r.points("enamel 0", "brass", "turned brass")[:, 2].min()
         assert -a.HALF[1] < z < -a.HALF[1] + 0.012
     for side, s in ((0, -1), (1, 1)):
         knob = tables["salon"].knob_at(side, 0.2)
@@ -175,7 +175,7 @@ def test_every_shape_is_sound(tables, rooms, crew, key):
 def _everything(r, tables, rooms, crew, key, pads=(0.1, -0.1), ball=(0.1, a.BALL, 0.0), scores=(3, 4)):
     table = tables[key]
     table.draw(r)
-    rooms[key].draw(r, 1.0)
+    rooms[key].draw(r)
     for side in (0, 1):
         table.draw_paddle(r, side, pads[side])
     table.draw_ball(r, ball, np.identity(3), a.ball_light(0.5))
@@ -187,7 +187,7 @@ def _everything(r, tables, rooms, crew, key, pads=(0.1, -0.1), ball=(0.1, a.BALL
 def test_nothing_stands_in_the_table_or_hangs_over_the_court(tables, rooms, crew, key):
     """Furniture keeps clear of the table, and nothing but the paddles and the ball is over the court."""
     r = Recorder()
-    rooms[key].draw(r, 0.0)
+    rooms[key].draw(r)
     p = np.concatenate([r.points(n) for n in {c[0] for c in r.calls} if n != "roof bars"])
     inside = (np.abs(p[:, 0]) < a.HALF[0] + a.END + 0.05) & (np.abs(p[:, 2]) < a.HALF[1] + a.RIM)
     assert not (inside & (p[:, 1] > -0.18)).any()
@@ -201,8 +201,8 @@ def test_everything_is_the_same_every_time(tables, rooms):
     for key in a.PLACES:
         again = rm.Room(None, a.LOOKS[key], key)
         r, s = Recorder(), Recorder()
-        rooms[key].draw(r, 0.5)
-        again.draw(s, 0.5)
+        rooms[key].draw(r)
+        again.draw(s)
         assert len(r.calls) == len(s.calls)
         for one, two in zip(r.calls, s.calls, strict=True):
             assert one[0] == two[0] and np.array_equal(one[1].positions, two[1].positions) and np.array_equal(one[2], two[2])
@@ -383,7 +383,7 @@ def test_the_rooms_go_on_past_the_edges_of_the_widest_screen(rooms):
     cam = a.camera(aspect)
     for key in a.PLACES:
         r = Recorder()
-        rooms[key].draw(r, 0.0)
+        rooms[key].draw(r)
         p = r.points()
         for u in (0.0, 1.0):
             px, py = a.aim(cam, aspect, u, 0.6, a.FLOOR)
@@ -422,11 +422,11 @@ def stage():
         cam = a.camera(SIZE[0] / SIZE[1])
         far = math.dist(cam.position, cam.target)
         r.shadow_near, r.shadow_distance = far - 3.2, far + 3.4
-        r.reflection_plane, r.dust = 0.0, look.haze
+        r.reflection_plane, r.floor_plane, r.dust, r.beams = 0.0, a.FLOOR, look.haze, look.beams
         frame.post.update(**{**a.POST, **look.post})
         r.begin(cam, env, time=1.0)
         table.draw(r)
-        place.draw(r, 1.0)
+        place.draw(r)
         r.lights = [*place.lights, *cast.lights]
         if pads is not None:
             for side in (0, 1):

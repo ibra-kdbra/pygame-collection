@@ -262,7 +262,7 @@ class Hud(Panels):
         for k in self.since:
             self.since[k] += dt
         if g.over and g._results is None:
-            self.gone += dt
+            self.gone += max(dt, 1 / 60)                # (a game that is covered by the results has no time of its own any more)
         log = g.told[0]
         said = (w.turn, log[-1][0], log[-1][2]) if log else None
         self.quiet = self.quiet + dt if said == self.said else 0.0

@@ -387,7 +387,7 @@ class Hud:
         touch = float(g.input.last_device == "touch" and not g.over)
         self.touch_a = touch if calm else kit.damp(self.touch_a, touch, 9, dt)
         if g.over and g._results is None:
-            self.gone += dt
+            self.gone += max(dt, 1 / 60)                # (a game that is covered by the results has no time of its own any more)
         self._introduce(dt)
         self._teach(dt)
 

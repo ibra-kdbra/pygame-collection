@@ -285,7 +285,7 @@ class Hud:
         self.key_a = kit.damp(self.key_a, float(device in ("keyboard", "gamepad")), 9, dt)
         self.touch_a = kit.damp(self.touch_a, float(device == "touch"), 10, dt)
         if g.over and g._results is None:
-            self.gone += dt
+            self.gone += max(dt, 1 / 60)                # (a game that is covered by the results has no time of its own any more)
         low = self._notices()
         self.low = low if calm or g.over else kit.damp(self.low, low, 12, dt)
         self._teach(dt)

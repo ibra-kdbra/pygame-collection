@@ -33,7 +33,7 @@ UNDER = -0.10                                        # no light from over the ta
 
 UP = math.radians(47.0)                              # how steeply the camera looks down
 AWAY = 4.7                                           # how far it is from the middle of the table
-WIDE, TALL = 2.06, 1.02                              # at least this much is seen to either side of the middle, and above and below
+WIDE, TALL = 2.06, 1.158                             # at least this much is seen to either side of the middle, and above and below (so a wide screen shows more at its sides, and as much of the room above)
 RAISE = 0.24                                         # how much of the picture's height the table sits below its middle
 ASIDE = 0.05                                         # and how much of its width to the left, where somebody sits at the other end
 
@@ -59,10 +59,28 @@ def camera(aspect: float = 16 / 9, shake=(0.0, 0.0), close: float = 1.0, aside: 
     least = (HALF[0] + END + 0.04) * near                                          # both ends of the table always show
     half = max(TALL, WIDE / aspect) if aspect >= 1.5 else max(TALL, (least + (WIDE - least) * max(0.0, (aspect - 1.0) / 0.5)) / aspect)
     x, y = shake
-    aside = min(aside, max(0.0, 1.0 - least / (half * aspect)))      # (never so far that the table would leave the picture)
+    aside = min(aside, max(0.0, 1.0 - least / (half * aspect)))      # (never so far that the table would leave the picture,
+    room, drift = half * aspect * (1.0 - aside), near - 0.6          # (how much there is to the left of the middle, and how far its end moves with the camera)
+    x = math.copysign(min(abs(x), 0.9 * max(0.0, room - (HALF[0] + END) * near) / drift), x)         # nor leaning so far,
+    close = min(close, max(1.0, room / (least + drift * abs(x))))                                    # and never so close)
     at = (x, AWAY * math.sin(UP) + y, AWAY * math.cos(UP) + y * 0.4)
     return Camera(position=at, target=(x * 0.4, 0.0, 0.0), fov=math.degrees(2 * math.atan(half / AWAY / close)), near=1.2, far=400.0,
                   shift=(aside, RAISE * min(1.0, 1.1 / half)))
+
+
+def portrait(z: float, down: bool = False) -> Camera:
+    """From close by, at whoever sits across: he is ``z`` metres from the middle of his end, where his paddle took him. ``down``: his
+    head hangs, and he has to be looked at from under his hat."""
+    z *= 0.55
+    if down:
+        return Camera(position=(0.90, 0.22, 0.70 + z), target=(1.78, 0.27, z + 0.02), fov=33.0, near=0.2, far=400.0)
+    return Camera(position=(0.92, 0.50, 0.86 + z), target=(1.80, 0.29, z), fov=33.0, near=0.2, far=400.0)
+
+
+def portrait_of_the_cat(seat) -> Camera:
+    """And at the cat, on whatever it has chosen to lie: over the edge of the table."""
+    x, y, z = float(seat[0]), float(seat[1]) + FLOOR, float(seat[2])
+    return Camera(position=(x * 0.72, y + 0.80, z + 0.92), target=(x, y + 0.12, z), fov=31.0, near=0.2, far=400.0)
 
 
 def on_screen(cam: Camera, aspect: float, x: float, y: float, z: float) -> tuple[float, float]:
@@ -92,7 +110,8 @@ class Look:
     ceiling: tuple                                   # the ceiling that polished things show: (its colour, its lamps' colour, how bright they are, which pattern)
     lamp: tuple                                      # the room's own lamps: (colour, how bright)
     who: str | None                                  # who sits across from you (cast3d.WHO)
-    haze: float = 0.0                                # how much the air shows light
+    haze: float = 0.0                                # how much the air shows the light of the lamps
+    beams: float = 0.0                               # and how much that of the sun
     seed: int = 1
     post: dict = field(default_factory=dict)
 
@@ -101,7 +120,7 @@ LOOKS = {
     "garden": Look(
         "The Winter Garden", "garden", ((112, 70, 34), (190, 138, 82)), (236, 196, 116),
         key=((-0.62, 0.66, -0.42), (255, 222, 164), 5.6), fill=((92, 100, 78), (150, 182, 206), 0.85),
-        ceiling=((92, 124, 132), (222, 240, 255), 0.75, "glass"), lamp=((255, 214, 150), 0.6), who="bellboy", haze=0.012, seed=2,
+        ceiling=((92, 124, 132), (222, 240, 255), 0.75, "glass"), lamp=((255, 214, 150), 0.6), who="bellboy", haze=0.012, beams=0.016, seed=2,
         post=dict(exposure=0.86, saturation=1.10, vignette=0.24)),
     "salon": Look(
         "The Salon", "salon", ((50, 24, 12), (116, 64, 30)), (236, 184, 98),
@@ -116,7 +135,7 @@ LOOKS = {
     "terrace": Look(
         "The Terrace", "terrace", ((92, 52, 26), (170, 108, 60)), (242, 202, 130),
         key=((-0.46, 0.40, -0.80), (255, 158, 88), 8.5), fill=((140, 100, 104), (156, 152, 208), 1.25),
-        ceiling=((92, 104, 168), (255, 168, 112), 0.8, "sky"), lamp=((255, 190, 110), 1.2), who=None, haze=0.012, seed=4,
+        ceiling=((92, 104, 168), (255, 168, 112), 0.8, "sky"), lamp=((255, 190, 110), 1.2), who=None, haze=0.012, beams=0.016, seed=4,
         post=dict(exposure=1.0, saturation=1.10, vignette=0.26)),
 }
 PLACES = ("garden", "salon", "midnight", "terrace")

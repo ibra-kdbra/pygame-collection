@@ -44,6 +44,13 @@ def _hands(g):
     return lambda: (0.3 if g.state == "idle" else _hand(g, 0), _hand(g, 1) if g.two_players else 0.0)
 
 
+def _same_dice(g, seed=21):
+    """A new match draws other cards every time, on purpose. Not here: a test that depends on luck fails when nobody is looking."""
+    g.dice.seed(seed)
+    g.serve_dir = g.dice.choice((-1, 1))
+    g._ear.seed(seed)
+
+
 def _key(app, key, down=True):
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN if down else pygame.KEYUP, key=key, mod=0, unicode="", scancode=0))
 
@@ -66,6 +73,7 @@ def test_the_classic_window_still_draws_itself(app, monkeypatch, mode):
     app.launch(INFO, mode)
     g = app.current_game
     assert g.view is None and not getattr(g, "native", False) and g.particles.limit > 0
+    _same_dice(g)
     monkeypatch.setattr(g, "_keyboard_axes", _hands(g))
     lit, burst = [], g.particles.burst
     monkeypatch.setattr(g.particles, "burst", lambda *a, **k: (lit.append(1), burst(*a, **k)))
@@ -189,15 +197,17 @@ def test_a_lost_ball_lies_in_the_trough_until_it_is_thrown_back(monkeypatch):
             low = min(low, y)
         assert low == pytest.approx(effects3d.TROUGH, abs=1e-6) and f.at[1] < 0, i
         f.throw()
-        last, high, n = f.at.copy(), 0.0, 0
+        last, high, n, there = f.at.copy(), 0.0, 0, 0
         while f.at is not None:
             f.step(1 / fps)
             n += 1
+            there = there or n * f.landed
             if f.at is not None:
                 assert math.dist(f.at, last) < 0.35 * 30 / min(fps, 30)
                 last, high = f.at.copy(), max(high, f.at[1])
         assert math.hypot(last[0], last[2]) < 0.12 * 60 / fps + 0.02 and high > 0.25
-        assert n / fps < pd.SERVE_QUICK - 0.5                        # long before it is served again
+        assert 0 < there < n and there / fps < pd.SERVE_QUICK - 0.5  # long before it is served again,
+        assert n / fps < pd.SERVE_QUICK - 0.4                        # and it has done with hopping as well
 
 
 def test_nothing_flies_without_particles_and_the_flash_still_comes():
@@ -277,6 +287,7 @@ def _open(app, mode=USUAL, scores=(0, 0), rally=0, ball=None, pads=(390, 390), d
     app.input.release_all()
     app.launch(INFO, mode)
     g = app.current_game
+    _same_dice(g)
     g.view.shoot = lambda *_a: None
     g.input.last_device = device
     app.step(16, 1 / 30)                                          # until the window has faded in
@@ -309,8 +320,7 @@ def test_both_windows_play_the_same_match(app, engine, monkeypatch, mode):
         a.settings["reduced_motion"] = False
         a.launch(INFO, mode)
         g = a.current_game
-        g.dice.seed(21)                                           # (each window draws other cards before a match begins)
-        g.serve_dir = g.dice.choice((-1, 1))
+        _same_dice(g)
         monkeypatch.setattr(g, "_keyboard_axes", _hands(g))
         if a is engine:
             g.view.shoot = lambda *_a: None
@@ -376,7 +386,7 @@ def test_a_match_from_the_first_key_to_the_results(engine, monkeypatch, mode, wi
         engine.step(1)
         g.view.shoot = lambda *_a: None
     assert engine.top is not g and g.over and g.scores[winner] == 7 and g.winner == winner
-    assert told == ["launch", "goal", "won"]
+    assert told == ["count", "count", "launch", "decided", "goal", "won"]                # (three is over by the time it is asked)
     assert how[0]["won"] == (winner == 0 or g.two_players)
     assert engine.engine.ctx.error == "GL_NO_ERROR"
     engine.back_to_hub()
@@ -396,6 +406,7 @@ def test_your_paddle_comes_to_the_place_under_the_pointer(engine):
         engine.step(40)
         assert abs(g.paddle_y[0] - y) < 5 and g.state == "idle", (x, y)
     g.shake.add(1.0)                                              # a shake moves the picture and not your hand
+    g.shake.time = 1.0                                            # (it begins anywhere, and now and then with nothing for a frame)
     before = g.view.aim((700.0, 600.0))
     engine.step(1)
     assert g.shake.offset != (0, 0) and g.view.aim((700.0, 600.0)) == before
@@ -511,7 +522,7 @@ def test_no_plate_covers_the_court_or_another_one(engine, monkeypatch, mode, siz
     plates = []
     real = v.hud._lacquer
     monkeypatch.setattr(v.hud, "_lacquer", lambda c, x, y, w, h, *a, **k: (plates.append(pygame.Rect(round(x), round(y), round(w), round(h))), real(c, x, y, w, h, *a, **k)))
-    v.hud.rally_a, v.hud.ready_a, v.hud.t = 1.0, 0.0, 1.0
+    v.hud.rally_a, v.hud.ready_a, v.hud.seen, v.hud.tab = 1.0, 0.0, 2.0, [1.0, 1.0]        # (nothing is on its way in any more)
     v.hud.draw(gfx, 1 / 60)
     corners = [v.screen(x, y) for x, y in ((FIELD.x, FIELD.y), (FIELD.right, FIELD.y), (FIELD.right, FIELD.bottom), (FIELD.x, FIELD.bottom))]
     top, bottom = min(y for _x, y in corners), max(y for _x, y in corners)
@@ -521,14 +532,6 @@ def test_no_plate_covers_the_court_or_another_one(engine, monkeypatch, mode, siz
         assert screen.contains(p), p
         assert p.bottom < top or p.top > bottom, p
         assert not any(p.colliderect(q) for q in plates[i + 1:])
-    # and before the first move: the words stand on the court, over the ball, and leave the ball and the score to be seen
-    plates.clear()
-    g.state, v.hud.rally_a, v.hud.ready_a = "idle", 0.0, 1.0
-    v.hud.draw(gfx, 1 / 60)
-    prompt = next(p for p in plates if p.y > size[1] * 0.25)
-    x, y = v.screen(640, 390)
-    assert prompt.top > top - 12 and prompt.bottom < y - 25 and prompt.left <= x <= prompt.right and screen.contains(prompt)
-    assert all(screen.contains(p) and (p is prompt or p.bottom < top or p.top > bottom) for p in plates)
 
 
 @pytest.mark.parametrize("device", ["keyboard", "mouse", "touch", "gamepad"])

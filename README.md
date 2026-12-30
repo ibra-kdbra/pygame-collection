@@ -118,11 +118,14 @@ shows how risky a jump is, and when a run is over you see the way you flew. How 
 measured with made-up players. Try it with `arcadium --game astro_drift`. How it was made:
 [docs/remakes/astro-drift.md](docs/remakes/astro-drift.md).
 
-**Paddle Duel** is being remade now: tables of lacquer and brass in a grand
-hotel, a ball of glass that lights them, and a clockwork gentleman across from you. Every opponent
-has a room and a table of their own, and a lost ball drops into the trough and is thrown back. All
-four modes already run on the engine. Its own sounds and the final interface are still to come. Try
-it with `arcadium --game paddle_duel`. The plan:
+**Paddle Duel**: tables of lacquer and brass in a grand hotel, a ball of glass
+that lights them, and a clockwork gentleman across from you. Every opponent has a room and a table of
+their own, and a lost ball drops into the trough and is thrown back. The ball rings a step higher
+with every hit and sends light through the inlays, the hotel around you is awake, and its cat watches
+the match. In a long rally the lamps go down, and the last ball of a match falls in slow motion. At
+the end you get a photograph and the match point by point, and how high you win counts. A good shot
+is worth it: how hard your opponents are was measured with made-up players. Two people can have a
+gamepad each. Try it with `arcadium --game paddle_duel`. How it was made:
 [docs/remakes/paddle-duel.md](docs/remakes/paddle-duel.md).
 
 **Gem Cascade** is being remade too: real cut stones on a *salsabil*, the leaning fountain wall of an
@@ -130,6 +133,12 @@ old Damascus courtyard. Water carries the stones down, and two glass columns fil
 level and your time. All three modes already run on the engine, with sounds of water and stone. The
 final interface is still to come. Try it with `arcadium --game gem_cascade`. The plan:
 [docs/remakes/gem-cascade.md](docs/remakes/gem-cascade.md).
+
+**Blockfall** is being remade now: cut gems that you set into a tall dark
+window, and the light of dawn, noon, dusk and the stars that shines through them into the hall. The
+game itself still looks as before. Try the new picture, with the real game in it, with
+`python tools/demos/blockfall_target.py`. The plan:
+[docs/remakes/blockfall.md](docs/remakes/blockfall.md).
 
 Jump straight into a game with `arcadium --game orbit_dash`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
@@ -165,6 +174,7 @@ every game (`tools/engine_tour.py`).
 | **Ember Depths** | Action | Ten floors down, one failing flame. |
 | **Rebound** | Action | Roll, bounce and spring through ring-gated levels. |
 | **Spectre Hunter** | Action | Run, jump and light up a haunted night. |
+| **Blockfall** | Puzzle | Stack glossy gems and clear the lines. |
 | **Pair Up** | Puzzle | Flip, remember and match every pair. |
 | **Gem Cascade** | Puzzle | Swap gems, chain cascades, forge special jewels. |
 | **Tile Slide** | Puzzle | Slide the tiles to restore the picture. |
