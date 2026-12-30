@@ -8,7 +8,7 @@ the day that shines through them into the hall. Everything is the engine and eve
 Keys: left and right move, up turns, down is faster, Space drops, C holds. 1 to 6 change the hall (6 is Ultra's), H lets the
 game play by itself, L lets a row go, R starts again, F1 hides the HUD. ``--look`` picks a scene: dawn (default, the target
 picture), noon, dusk, aurora, stars, eclipse, clear (a row lets its light go), high (a stack that is nearly at the top) or empty.
-``--look stones`` lines up the seven kinds, ``--look close`` is a view from close by, and ``--look rose`` looks up at the rose window.
+``--look stones`` lines up the seven kinds, ``--look close`` is a view from close by, and ``--look dial`` looks up at the clock above it.
 """
 
 from __future__ import annotations
@@ -142,11 +142,11 @@ class Target(Demo):
         r.shadow_near, r.shadow_distance = 3.0, 13.6
         self.kept: dict = {}
         self.hands = Hands()
-        self.close = look if look in ("close", "rose") else None
+        self.close = look if look in ("close", "dial") else None
         self.line_up = look == "stones"
         self.hud = not self.close and not self.line_up
         self.auto, self.wait, self.plan = False, 0.0, None
-        self._open(look if look in SCENES else "dusk" if look == "close" else "stars" if look == "rose" else "dawn")
+        self._open(look if look in SCENES else "dusk" if look == "close" else "stars" if look == "dial" else "dawn")
 
     # ---------------------------------------------------------------- a run
     def _enter(self, hall: str, lines: int = 0) -> None:
@@ -277,7 +277,7 @@ class Target(Demo):
         w, h = self.size
         if self.close == "close":
             return Camera(position=(1.15, 0.95, 2.05), target=(0.40, 1.42, 0.0), fov=38, near=0.1, far=300.0)
-        if self.close == "rose":
+        if self.close == "dial":
             return Camera(position=(-1.9, 1.5, 7.2), target=(0.0, 4.3, 0.0), fov=52, near=0.1, far=300.0)
         if self.line_up:
             return Camera(position=(0.0, 0.16, 5.0), target=(0.0, 0.02, 0.0), fov=2 * math.degrees(math.atan(1.02 / max(w / h, 0.5) / 5.0 * 1.0)), near=0.1, far=300.0)
@@ -315,7 +315,7 @@ class Target(Demo):
             flash = {y - L.HIDDEN: full for y in g.clear_rows}
         kinds = {**lying, **{c: g.piece.kind for c in hand}}
         k.light.show(kinds, {y: 3.0 * f for y, f in flash.items()})
-        lamps = hall.lights(t, self.size[0] / self.size[1])
+        lamps = hall.lights(self.size[0] / self.size[1])
         if kinds:                                    # what the stones throw onto the steps and the floor before them
             c = stones3d.average(list(kinds.values()))
             lamps.append(PointLight((0.0, 0.35, 1.7), tuple(255 * float(v) ** (1 / 2.2) for v in c / max(c.max(), 1e-3)), 0.03 * min(len(kinds), 90) * look.bright, 5.0, soft=0.8, haze=0.0, seen=True))
@@ -326,7 +326,7 @@ class Target(Demo):
         r.begin(cam, k.env, lights=lamps, time=t)
         r.backdrop = k.outside
         r.stain = k.light.stain
-        hall.draw(r, t)
+        hall.draw(r)
         k.glass.draw(r)
         places: dict = {}
         for (c, y), kind in lying.items():

@@ -137,7 +137,7 @@ vec3 outside(vec2 at, float px) {
         float surf = smoothstep(0.05, 0.0, abs(at.y + 7.3 + 0.35 * sin(at.x * 0.8 + sin(time * 0.5) * 0.8) + 0.3 * wave));
         c = mix(c, vec3(1.0), surf * 0.7);
     }
-    // the headland, with its town going up in steps and a dome on top
+    // the headland, with its town going up in steps and a lighthouse on top
     float land = 3.6 * exp(-pow((at.x - 15.5) / 3.9, 2.0)) + 0.7 * exp(-pow((at.x - 10.5) / 2.4, 2.0)) + 0.35 * (fbm(vec2(at.x * 0.9, 4.0), 4) - 0.5) - 0.12;
     float back = 2.1 * exp(-pow((at.x + 17.0) / 6.0, 2.0)) + 0.9 * (fbm(vec2(at.x * 0.3, 8.0), 4) - 0.5) - 0.25;
     if (at.y > 0.0) c = mix(c, mix(rgb(120, 160, 186), rgb(150, 190, 206), at.y / 2.0), smoothstep(0.0, px, back - at.y) * 0.85);
@@ -154,11 +154,13 @@ vec3 outside(vec2 at, float px) {
                 if (lit2 > 0.0) c = mix(rgb(250, 244, 230), rgb(246, 214, 176), step(0.72, hash(vec2(seed, 4.0)))) * lit2 * vec3(1.0, 0.99, 0.97) * 1.05;
             }
         }
-        vec2 dome = at - vec2(15.6, 3.75);
-        if (abs(dome.x) < 0.62 && dome.y < 0.0 && dome.y > -0.8) c = rgb(252, 246, 234) * (dome.x < 0.15 ? 1.05 : 0.74);
-        float r = length(dome * vec2(1.0, 0.86));
-        if (dome.y >= 0.0 && r < 0.60) c = mix(rgb(14, 96, 160), rgb(80, 196, 220), clamp(0.62 - dome.x * 0.9 + dome.y * 0.5, 0.0, 1.0));
-        if (abs(dome.x) < 0.035 && dome.y > 0.5 && dome.y < 1.25) c = rgb(255, 214, 120) * 1.2;
+        // white, with two red bands; its lamp waits for the night
+        vec2 q = at - vec2(15.6, 3.30);
+        float lw = 0.34 - 0.075 * q.y, shade = q.x < 0.10 ? 1.0 : 0.72;
+        if (q.y > -0.4 && q.y < 2.0 && abs(q.x) < lw) c = (abs(q.y - 0.55) < 0.17 || abs(q.y - 1.35) < 0.17 ? rgb(206, 66, 48) : rgb(252, 246, 234)) * shade;
+        if (abs(q.y - 2.04) < 0.05 && abs(q.x) < 0.30) c = rgb(60, 66, 76);
+        if (q.y > 2.09 && q.y < 2.42 && abs(q.x) < 0.17) c = abs(fract(q.x / 0.113 + 0.5) - 0.5) < 0.10 ? rgb(60, 66, 76) : rgb(255, 240, 196) * 1.15;
+        if (q.y >= 2.42 && q.y < 2.66 && abs(q.x) < 0.22 * (1.0 - (q.y - 2.42) / 0.26)) c = rgb(186, 56, 42) * shade;
     }
     return c;
 }
@@ -200,10 +202,23 @@ vec3 outside(vec2 at, float px) {
     for (int i = 0; i < 3; i++) {
         float k = float(i) / 2.0, seed = float(i) * 13.0 + 2.0;
         float top = roofs(p.x + float(i) * 3.7, seed, mix(1.1, 1.7, k), mix(0.7, 0.3, k), mix(3.4, 2.0, k));
-        if (i == 1 && abs(p.x + 14.2) < 0.36) top = max(top, 6.4 - 2.4 * abs(p.x + 14.2) / 0.36 * step(5.2, p.y));       // a church
+        float tx = p.x + 14.2;                                                              // the harbour's clock tower, with a flat roof
+        bool tower = i == 1 && abs(tx) < (p.y > 5.15 && p.y < 5.42 ? 0.62 : 0.48);
+        if (tower) top = max(top, 5.42);
         vec3 wall = mix(rgb(150, 72, 78), rgb(34, 22, 36), k);
         vec2 cell = floor(p * vec2(7.0, 6.0) / mix(0.8, 1.2, k)), f = fract(p * vec2(7.0, 6.0) / mix(0.8, 1.2, k));
         if (hash(cell + seed) > 0.72 && abs(f.x - 0.5) < 0.28 && abs(f.y - 0.5) < 0.32) wall = rgb(255, 190, 92) * (0.8 + 1.0 * hash(cell + 2.0));
+        if (tower && p.y > 3.6) {
+            vec2 q = vec2(tx, p.y - 4.52);
+            float r = length(q), t = atan(q.x, q.y);
+            wall = rgb(92, 48, 60);
+            if (r < 0.37) wall = rgb(255, 214, 132) * 1.5;
+            if (r < 0.35 && r > 0.29 && abs(fract(t * 6.0 / PI + 0.5) - 0.5) < 0.14) wall = rgb(70, 34, 40);
+            // twenty past eight, as on the dial in the window
+            vec2 h = vec2(sin(4.363), cos(4.363)), m = vec2(sin(2.094), cos(2.094));
+            if (dot(q, h) > 0.0 && dot(q, h) < 0.19 && abs(dot(q, vec2(-h.y, h.x))) < 0.030) wall = rgb(50, 24, 32);
+            if (dot(q, m) > 0.0 && dot(q, m) < 0.29 && abs(dot(q, vec2(-m.y, m.x))) < 0.022) wall = rgb(50, 24, 32);
+        }
         c = mix(c, wall, smoothstep(0.0, px, top - p.y));
     }
     // cranes on the quay
@@ -347,7 +362,7 @@ vec3 outside(vec2 at, float px) {
     return c;
 }
 """, """
-// ---- the eclipse: a black sun with its crown, a red horizon all round, and steps that somebody built for this hour
+// ---- the eclipse: a black sun with its crown, a red horizon all round, and flat hills of red stone in the desert
 vec3 outside(vec2 at, float px) {
     vec2 sun = vec2(14.9, 6.6);
     float up = clamp(at.y / 17.0, 0.0, 1.0);
@@ -377,18 +392,18 @@ vec3 outside(vec2 at, float px) {
     float last = smoothstep(0.90, 1.0, share);
     vec2 bead = p - big * vec2(cos(2.45), sin(2.45));
     c += rgb(255, 246, 226) * last * (40.0 * exp(-dot(bead, bead) * 26.0) + 5.0 * exp(-length(bead) * 1.7));
-    // stepped temples and dunes against the glow
-    for (int i = 0; i < 3; i++) {
-        vec2 q = at - (i == 0 ? vec2(-14.6, 0.0) : i == 1 ? vec2(-20.5, 0.0) : vec2(19.6, 0.0));
-        float size = i == 0 ? 5.2 : i == 1 ? 3.4 : 3.8, each = size / 7.0;
-        float level = floor(q.y / each);
-        float half_ = (size * 1.12 - (level + 0.5) * each * 0.98) - 0.10 * step(0.72, fract(q.y / each)) * each * 3.0;
-        bool stairs = abs(q.x) < size * 0.13;
-        if (q.y >= 0.0 && q.y < size && (abs(q.x) < half_)) {
-            float edge = smoothstep(0.10, 0.0, fract(q.y / each)) + (stairs ? 0.5 * step(0.5, fract(q.y / each * 3.0)) : 0.0);
-            c = mix(rgb(30, 18, 30), rgb(112, 52, 50), 0.25 * edge + 0.35 * smoothstep(1.2, 0.0, at.y) + 0.25 * step(0.0, q.x * sun.x) * 0.5);
+    // flat hills and dunes against the glow
+    for (int i = 0; i < 4; i++) {
+        vec2 q = at - (i == 0 ? vec2(-22.0, 0.0) : i == 1 ? vec2(20.8, 0.0) : i == 2 ? vec2(-13.6, 0.0) : vec2(11.6, 0.0));
+        float high = i == 0 ? 3.3 : i == 1 ? 2.7 : i == 2 ? 4.6 : 1.7, wide = i == 0 ? 3.6 : i == 1 ? 3.2 : i == 2 ? 1.15 : 1.5;
+        float rag = 0.34 * (fbm(vec2(q.y * 1.3 + float(i) * 7.0, float(i)), 4) - 0.5), top = high + 0.22 * (fbm(vec2(at.x * 0.9, float(i) + 5.0), 4) - 0.5);
+        float foot = 1.5 * pow(clamp(1.0 - q.y / (high * 0.62), 0.0, 1.0), 1.6);                       // what has fallen off them lies at their feet
+        float in_ = min(wide + foot + rag - abs(q.x), top - q.y);
+        if (q.y >= -0.2 && in_ > 0.0) {
+            float beds = fbm(vec2(at.x * 0.10, q.y * 3.4 + float(i)), 4), gully = fbm(vec2(q.x * 2.4 + float(i) * 3.0, q.y * 0.25), 4);
+            vec3 stone = mix(rgb(44, 24, 36), rgb(128, 58, 50), 0.55 * beds + 0.35 * smoothstep(2.0, 0.0, q.y) + 0.20 * gully);
+            c = mix(c, stone * (0.62 + 0.55 * gully), smoothstep(0.0, px, in_));
         }
-        if (q.y >= size && q.y < size + each * 1.4 && abs(q.x) < each * 0.9) c = abs(q.x) < each * 0.25 && q.y < size + each * 0.9 ? rgb(255, 170, 80) * 1.6 : rgb(28, 16, 28);
     }
     float dune = 0.5 * fbm(vec2(at.x * 0.22, 3.0), 3) - 0.1;
     if (at.y < dune) {

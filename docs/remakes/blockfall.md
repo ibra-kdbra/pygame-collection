@@ -9,7 +9,7 @@ Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Ember Depths](ember-depths.md), [Astro Drift](astro-drift.md) and
 [Paddle Duel](paddle-duel.md). See [ENGINE.md](../ENGINE.md) for how every remake runs.
 
-![Target frame: a long piece on its way to four rows at once in the Chapel, rendered by the engine](media/blockfall-target.jpg)
+![Target frame: a long piece on its way to four rows at once in the Library, rendered by the engine](media/blockfall-target.jpg)
 
 The target frame is rendered by the engine from code. The real game runs in it, with its own
 rules, and `python tools/demos/blockfall_target.py` lets you play it:
@@ -22,7 +22,7 @@ rules, and `python tools/demos/blockfall_target.py` lets you play it:
 - `--look noon`, `dusk`, `aurora`, `stars`, `eclipse`, `clear`, `high` or `empty` opens on another
   scene.
 - `--look stones` lines up all seven stones and the settings that wait for them, `--look close`
-  shows the window from close by, and `--look rose` looks up at the rose above it.
+  shows the window from close by, and `--look dial` looks up at the clock above it.
 
 The mood board below collects the six halls and their palettes, the stones, the materials and
 today's version for comparison (`tools/demos/blockfall_moodboard.py` builds it).
@@ -47,7 +47,7 @@ The remake gives it stones worth looking at, and a reason to fill rows that you 
 
 | Pillar | What it means in the game |
 |---|---|
-| A window you fill with light | The stack is stained glass. What you have built is what lights the hall, on the floor, on the steps and in the air. |
+| A window you fill with light | The stack is stained glass. What you have built is what lights the hall, on the floor, on the walls and in the air. |
 | The hour goes with your lines | Marathon leads from dawn to the stars, thirty lines to a hall. You can see how far you have come without reading a number. |
 | Clear at a glance | The window never moves, its cells stay square, and nothing lies in front of it. Every kind of piece has its own colour and its own cut. |
 | Same rules, same scores | Pieces, turns, speeds, delays and points are unchanged. Only the picture moves to 3D. |
@@ -73,7 +73,7 @@ Nothing in the rules (`game.py`, `logic.py`) changed for this phase. The target 
   pixel at 4K. Tests measure that.
 - **All that matters is always in the picture,** on every shape of screen from 32:9 to an upright
   9:16: the field, what you hold, and the five pieces that come next. A wide screen sees more of
-  the hall, and an upright one the whole rose above the window.
+  the hall, and an upright one the whole clock above the window.
 - **What it costs:** a cell is 40 pixels wide at 1080p instead of today's 45, because there is a
   hall around it. The stones make up for that by being easier to tell apart. Whether they do so
   entirely is something for the Playtest to measure.
@@ -84,16 +84,20 @@ Today both modes and all levels look alike. Now each has a place of its own.
 
 | Hall | When | Outside | Inside |
 |---|---|---|---|
-| The Chapel | Lines 1 to 30 | Dawn over mountains in the mist | Sandstone, pointed arches and candles |
-| The Bath | 31 to 60 | Noon, a bay and a white town | Carved plaster, star tiles, a pool and orange trees |
-| The Station | 61 to 90 | The last sun over a harbour | Brick and iron, a great clock, lamps and benches |
-| The Ice Hall | 91 to 120 | Northern lights over a frozen sea | Blue ice, icicles, clear crystals and snow |
+| The Library | Lines 1 to 30 | Dawn over mountains in the mist | Walnut and oak, books to the ceiling, a globe, reading lamps and an armchair |
+| The Bath | 31 to 60 | Noon, a bay and a white town with a lighthouse | White plaster, tiles like a fish's scales, a pool and orange trees |
+| The Station | 61 to 90 | The last sun over a harbour and its clock tower | Brick and iron, a great clock, lamps and benches |
+| The Ice Hall | 91 to 120 | Northern lights over a frozen sea | Blue ice, icicles, clear crystals, snow, and an expedition's crates and storm lamps |
 | The Observatory | 121 to 150 | Beyond the hours: a world with rings, its moon and the river of stars | Dark marble with veins of gold, a telescope and orreries |
-| The Eclipse | Ultra | A total eclipse over dunes and stepped temples | Carved stone, two bowls of fire and two great cats |
+| The Eclipse | Ultra | A total eclipse over dunes and flat hills of red stone | A lookout of rammed earth: two tall hourglasses with glowing sand, an old camera on its tripod and a folding chair |
 
+- **They are everyday places:** somewhere to read, to bathe, to wait for a train or to look at the
+  sky. No candles, and nothing that belongs to a religion.
 - **Ultra's two minutes are those of the eclipse.** In Rebuild its shadow comes and goes with the
-  clock, so you can see how much time is left.
-- **Each hall has its own arches,** and its metal, its floor and its lamps follow from what it is.
+  clock, and so does the sand in the hourglasses: you can see how much time is left.
+- **A clock of coloured glass** is set above every window, and its hands show the hall's own hour:
+  ten past six in the Library, noon in the Bath.
+- **Each hall has its own openings,** and its metal, its floor and its lamps follow from what it is.
 - **The stones keep their colours in every light,** and the glass behind them is dark at noon as
   well as under the stars.
 
@@ -178,9 +182,9 @@ For the Playtest to measure:
 Everything is made in code:
 
 - seven stones and their settings;
-- six windows with their frames, their tracery and a rose of twelve petals in the stones' colours;
-- six halls with candlesticks, lanterns, orange trees, a clock, benches, crystals, a telescope,
-  orreries, bowls of fire and stone cats;
+- six windows with their frames, and a clock of coloured glass above each;
+- six halls with books, a globe, reading lamps, orange trees, a station clock, benches, crystals,
+  storm lamps, a telescope, orreries, hourglasses and a camera;
 - six views, painted by the graphics card for every pixel.
 
 No asset needs a licence.
@@ -201,7 +205,7 @@ Needed in Rebuild:
   that let their light go, and the rest coming down;
 - a way from one hall to the next that does not take your eyes off the piece in your hand;
 - the next hall built while you still play in this one;
-- the eclipse running by Ultra's clock;
+- the eclipse and the hourglasses running by Ultra's clock;
 - the pointer and the finger read on the window, for the buttons at first.
 
 ## Performance target
@@ -209,9 +213,9 @@ Needed in Rebuild:
 60 frames per second at 1080p on a mid-range GPU from the last five years, as for the first
 thirteen remakes. The most that any of the nine scenes of the target took in one frame at 16:9:
 
-- 54 draws, and 18 into the sun's shadow map;
+- 55 draws, and 19 into the sun's shadow map;
 - about 200,000 triangles, and most of them once more for what is mirrored in the floor;
-- 9 lamps at once, none of them with shadows. Very wide screens see more of the hall, and light more.
+- 7 lamps at once, none of them with shadows. Very wide screens see more of the hall, and light more.
 
 What costs most is not the number of things but the stones: light is followed through each of
 their pixels, facet by facet. A window that is full to the top covers 15% of the screen with
