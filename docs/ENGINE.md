@@ -694,6 +694,12 @@ Progress is recorded below as each phase lands.
   - **For a flat board in a 3D scene:** look at it straight on and slide the lens (`Camera.shift`) by as much as the camera sways. The board stays where it is to a fraction of a pixel, its cells stay square, and everything before and behind it moves.
 
   Tests: `tests/test_blockfall_art.py`, `tests/test_engine_3d.py`.
+- **Blockfall, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/blockfall.md](remakes/blockfall.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic. Nothing new in the engine, but patterns worth copying:
+  - **From one place into the next while the game goes on** (`games/blockfall/effects3d.py`, `Change`): keep the last picture of the old place (`ctx.copy_framebuffer`) and let the new one grow over it from a point, first over what matters and then over the rest. That costs one full-screen triangle, and only one place is ever drawn.
+  - **Places made ahead** (`games/blockfall/view3d.py`, `Kit`): `want("this", "next", "first")` says what will be needed, and what has not been used for longest is given up. A place that is being made at that moment is left alone until the next time.
+  - **Between the rules' own steps** (`Hand`): a game on a grid can look smooth without changing the rules. Show the piece on its way to the next row, which the rules know to be free, and start a turn from where the piece was seen last.
+
+  Tests: `tests/test_blockfall_3d.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

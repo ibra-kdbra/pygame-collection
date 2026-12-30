@@ -306,17 +306,23 @@ def test_the_dial_shows_the_hour_of_its_hall(key):
 def test_an_hourglass_and_a_shelf_of_books_are_sound():
     """The sand stays in its glass however much of it has run, and no book sticks out of its shelf."""
     kit = hl.Kit(None, "eclipse")
-    for left in (0.02, 0.3, 0.55, 0.98):
-        parts = hl.hourglass(kit, 0.0, 0.0, [], left)
-        glass = next(np.asarray(d.positions, float) for d, m in parts if m.name == "an hourglass")
-        order = np.argsort(glass[:, 1])
-        wide = np.hypot(glass[order, 0], glass[order, 2])
-        for d, m in parts:
-            _sound(d, f"{m.name} at {left}")
-            if m.name == "glowing sand":
-                p = np.asarray(d.positions, float)
-                assert (np.hypot(p[:, 0], p[:, 2]) < np.interp(p[:, 1], glass[order, 1], wide) + 1e-3).all(), left
-                assert glass[:, 1].min() < p[:, 1].min() and p[:, 1].max() < glass[:, 1].max()
+    parts = hl.hourglass(kit, 0.0, 0.0, [])
+    glass = next(np.asarray(d.positions, float) for d, m in parts if m.name == "an hourglass")
+    order = np.argsort(glass[:, 1])
+    wide = np.hypot(glass[order, 0], glass[order, 2])
+    for d, m in parts:
+        _sound(d, m.name)
+    above = []
+    for left in (0.0, 0.02, 0.3, 0.55, 0.98, 1.0):
+        d = hl.sand(left)
+        _sound(d, f"sand at {left}")
+        p = np.asarray(d.positions, float)
+        above.append(p[:, 1].max())
+        assert (np.hypot(p[:, 0], p[:, 2]) < np.interp(p[:, 1], glass[order, 1], wide) + 1e-3).all(), left
+        assert glass[:, 1].min() < p[:, 1].min() and p[:, 1].max() < glass[:, 1].max()
+    assert above[1:] == sorted(above[1:]) and above[-1] > above[1] + 0.2, "the less time there is, the lower it stands"
+    hl.ROOMS["eclipse"][0](kit, [])
+    assert len(kit.glasses) == 2 and all(abs(x) > a.LANCET + a.LANCET_HALF for x, _z in kit.glasses)
     row = hl.books(np.random.default_rng(3), -0.8, 0.8, 1.0, 0.3, 0.1)
     p = np.asarray(row.positions, float)
     assert np.abs(p[:, 0]).max() < 0.8 + 1e-6 and p[:, 1].min() == pytest.approx(1.0) and p[:, 1].max() < 1.3 and p[:, 2].max() <= 0.1 + 1e-6
@@ -352,7 +358,8 @@ def _scene(target, key):
 def test_the_target_scenes_are_played_by_the_games_own_rules(target):
     for key, scene in target.SCENES.items():
         t = _scene(target, key)
-        lying, hand, ghost = t._cells()
+        lying = {(x, y - L.HIDDEN): v for y, row in enumerate(t.game.grid) for x, v in enumerate(row) if v}
+        hand, ghost = ([(x, y - L.HIDDEN) for x, y in t.game.piece.cells(y=at)] for at in (t.game.piece.y, t.game.ghost_y)) if t.game.piece else ([], [])
         assert t.game.lines == scene["lines"] and t.game.level == 1 + scene["lines"] // 10
         assert (len(lying) + (4 if t.game.state == "play" else 0)) % 2 == 0 and all(0 <= x < L.COLS and 0 <= y < L.VISIBLE for x, y in lying)
         if key not in ("clear", "empty"):

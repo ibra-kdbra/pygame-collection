@@ -1,7 +1,7 @@
 """The six halls of the House of Hours: the wall with the window, the walls to either side, the floor, and what stands in them.
 
 Metres, with the field's middle at x = 0, the floor at y = 0 and the window at z = 0; the hall runs towards the camera. Everything
-here is built once and keeps still.
+here is built once and keeps still, but for the sand in the hourglasses.
 """
 
 from __future__ import annotations
@@ -100,6 +100,7 @@ class Kit:
         self.ctx, self.hall, self.look = ctx, hall, art3d.LOOKS[hall]
         self.pictures, self.made = [], {}
         self.crystals: list = []                     # (a cut stone, where it stands): never merged with anything
+        self.glasses: list = []                      # where hourglasses stand: their sand runs
 
     def _tex(self, picture, **kw):
         from ...engine.textures import Later
@@ -604,6 +605,7 @@ def lookout(kit: Kit, lamps: list) -> list:
     stone = kit.skin("trim")
     for s in (-1, 1):
         out += hourglass(kit, s * 3.40, 1.15, lamps)
+        kit.glasses.append((s * 3.40, 1.15))
         for px in (2.79, 4.86):
             out.append((boxed(block(0.14, 4.9, 0.10, s * px, 0, FACE + 0.05, 0.012, 2)), stone))
     out += plate_camera(kit, 4.36, 1.55)
@@ -612,29 +614,41 @@ def lookout(kit: Kit, lamps: list) -> list:
     return out
 
 
-def hourglass(kit: Kit, x: float, z: float, lamps: list, left: float = 0.55) -> list:
-    """One for two minutes, as tall as a child, in a brass stand. Its sand glows. ``left``: how much of it is still above."""
+GLASS_Y, GLASS_HALF, GLASS_WIDE = 0.88, 0.48, 0.185  # an hourglass's waist, from there to its ends, and how wide it is
+RUNS = 60                                            # its sand in so many steps: one every two seconds
+
+
+def _bulb(k):
+    """How wide an hourglass is ``k`` of the way from its waist to an end."""
+    k = np.clip(k, 0, 1)
+    return 0.012 + (GLASS_WIDE - 0.012) * np.sin(np.minimum(k * 1.12, 1.0) * math.pi / 2) ** 1.5 * (1.0 - 0.30 * np.clip((k - 0.86) / 0.14, 0, 1) ** 2)
+
+
+def sand(left: float) -> mesh.MeshData:
+    """What is in an hourglass that stands at (0, 0) when so much of it is still above (1-0)."""
+    mid, half, out = GLASS_Y, GLASS_HALF, []
+    heap_top = mid - half * 0.985
+    if left < 1.0:                                   # below it lies in a heap
+        low = 0.62 * (1 - left) ** 0.6
+        heap = [(mid + k * half, float(_bulb(abs(k))) * 0.95) for k in np.linspace(-0.985, -0.985 + low * 0.55, 8)]
+        far, foot = heap[-1][1], heap[-1][0]
+        heap += [(foot + (1 - f) * low * half * 0.62, far * f + 0.002) for f in (0.75, 0.5, 0.25, 0.0)]
+        out.append(lathe(*heap, sides=32))
+        heap_top = heap[-1][0]
+    if left > 0.0:                                   # (a bulb is narrow below: half the sand stands higher than half-way)
+        top = 0.80 * left ** 0.45
+        out.append(lathe(*[(mid + k * half, float(_bulb(k)) * 0.95) for k in np.linspace(0.0, top, 14)], (mid + top * 0.88 * half, 0.02), sides=32))
+        out.append(rod([(0, heap_top, 0), (0, mid, 0)], 0.0035, 6))
+    return mesh.merge(out)
+
+
+def hourglass(kit: Kit, x: float, z: float, lamps: list) -> list:
+    """One for two minutes, as tall as a child, in a brass stand. What is in it is ``sand``'s: it runs."""
     brass, m = kit.metal, at(x, 0, z)
-    sand = kit.plain("glowing sand", (255, 178, 92), 0.8, emissive=(255, 142, 52), emissive_strength=2.6)
     clear = kit.plain("an hourglass", (214, 226, 236), 0.04, alpha=0.16, alpha_mode="blend", rim=(255, 220, 180), rim_strength=0.8, casts_shadow=False)
-    y0, y1, wide = 0.40, 1.36, 0.185                 # its glass: from here to there, and how wide it is
-    mid, half = (y0 + y1) / 2, (y1 - y0) / 2
-
-    def body(k):                                     # how wide it is ``k`` of the way from its waist to an end
-        k = np.clip(k, 0, 1)
-        return 0.012 + (wide - 0.012) * np.sin(np.minimum(k * 1.12, 1.0) * math.pi / 2) ** 1.5 * (1.0 - 0.30 * np.clip((k - 0.86) / 0.14, 0, 1) ** 2)
-
-    ks = np.linspace(-1, 1, 41)
-    out = [(lathe(*[(mid + k * half, float(body(abs(k)))) for k in ks], sides=36).transformed(m), clear)]
-    top = 0.80 * left ** 0.45                        # (a bulb is narrow below: half the sand stands higher than half-way)
-    out.append((lathe(*[(mid + k * half, float(body(k)) * 0.95) for k in np.linspace(0.0, top, 14)], (mid + top * 0.88 * half, 0.02), sides=32).transformed(m), sand))
-    low = 0.62 * (1 - left) ** 0.6                   # and below it lies in a heap
-    edge = -1 + low * 0.55
-    heap = [(mid + k * half, float(body(abs(k))) * 0.95) for k in np.linspace(-0.985, edge, 8)]
-    far = heap[-1][1]
-    heap += [(heap[-1][0] + (1 - f) * low * half * 0.62, far * f + 0.002) for f in (0.75, 0.5, 0.25, 0.0)]
-    out.append((lathe(*heap, sides=32).transformed(m), sand))
-    out.append((rod([(x, heap[-1][0], z), (x, mid, z)], 0.0035, 6), sand))
+    mid, half = GLASS_Y, GLASS_HALF
+    y0, y1 = mid - half, mid + half
+    out = [(lathe(*[(mid + k * half, float(_bulb(abs(k)))) for k in np.linspace(-1, 1, 41)], sides=36).transformed(m), clear)]
     for y in (y0 - 0.045, y1 - 0.005):
         out.append((lathe((0.0, 0.225), (0.008, 0.240), (0.040, 0.240), (0.048, 0.225), sides=40).transformed(at(x, y, z)), brass))
     for i in range(3):
@@ -700,7 +714,7 @@ ROOMS = {"dawn": (library, 1.62), "noon": (bath, 1.62), "dusk": (station, 1.62),
 
 
 class Hall:
-    """One hall, on the graphics card: ``draw`` puts it into a frame, and ``lights`` says what shines in it."""
+    """One hall, on the graphics card: ``draw`` puts it into a frame, and ``lights`` says what shines in it. Made on any thread."""
 
     def __init__(self, ctx, hall: str):
         self.ctx, self.name, self.look = ctx, hall, art3d.LOOKS[hall]
@@ -713,12 +727,24 @@ class Hall:
         self.items = [(mesh.Mesh(ctx, data), material) for data, material in together(parts)]
         self.crystals = [(mesh.Mesh(ctx, cut.mesh()), np.stack(places), Material("a crystal of ice", base_color=(150, 222, 246), alpha_mode="blend", refraction=1.31,
                                                                                  thickness=0.30, roughness=0.05, rim=(190, 240, 255), rim_strength=0.35, rim_power=2.0)) for cut, places in self.kit.crystals]
+        self.glasses = [at(x, 0, z) for x, z in self.kit.glasses]
+        self.sand = [mesh.Mesh(ctx, sand(i / RUNS)) for i in range(RUNS + 1)] if self.glasses else []
+        self.glow = Material("glowing sand", base_color=(255, 178, 92), roughness=0.8, emissive=(255, 142, 52), emissive_strength=2.6)
 
-    def draw(self, r) -> None:
+    @property
+    def shapes(self) -> list:
+        return [*(i[0] for i in self.items), *(c[0] for c in self.crystals), *self.sand]
+
+    def draw(self, r, left: float = 0.55) -> None:
+        """``left``: how much sand is still above, where there are hourglasses."""
         for shape, material in self.items:
             r.draw(shape, material)
         for shape, places, material in self.crystals:
             r.draw_instanced(shape, material, places)
+        if self.sand:
+            shape = self.sand[math.ceil(min(max(left, 0.0), 1.0) * RUNS)]
+            for m in self.glasses:
+                r.draw(shape, self.glow, m)
 
     def lights(self, aspect: float = 16 / 9) -> list:
         """The hall's lamps, those that stand together as one. The far ones are left out where the picture is too narrow for them."""
@@ -731,7 +757,7 @@ class Hall:
         return out
 
     def release(self) -> None:
-        for shape in (*(i[0] for i in self.items), *(c[0] for c in self.crystals)):
+        for shape in self.shapes:
             shape.release()
         self.kit.release()
 

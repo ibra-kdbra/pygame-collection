@@ -1,6 +1,7 @@
 # Blockfall remake
 
-**Phase 1, Direction, is ready for review.** This is the fourteenth remake on the Arcadium engine.
+**Phase 1, Direction, is approved. [Phase 2, Rebuild](#phase-2-rebuild), is ready for review:** the
+game runs on the engine in the engine window. This is the fourteenth remake on the Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -12,7 +13,7 @@ Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 ![Target frame: a long piece on its way to four rows at once in the Library, rendered by the engine](media/blockfall-target.jpg)
 
 The target frame is rendered by the engine from code. The real game runs in it, with its own
-rules, and `python tools/demos/blockfall_target.py` lets you play it:
+rules and its own view, and `python tools/demos/blockfall_target.py` lets you play it:
 
 - The left and right arrows move a piece, up turns it, down makes it fall faster, Space drops it
   and C holds it.
@@ -93,8 +94,8 @@ Today both modes and all levels look alike. Now each has a place of its own.
 
 - **They are everyday places:** somewhere to read, to bathe, to wait for a train or to look at the
   sky. No candles, and nothing that belongs to a religion.
-- **Ultra's two minutes are those of the eclipse.** In Rebuild its shadow comes and goes with the
-  clock, and so does the sand in the hourglasses: you can see how much time is left.
+- **Ultra's two minutes are those of the eclipse.** The moon goes on its way with the clock, and the
+  sand runs in the hourglasses: you can see how much time is left.
 - **A clock of coloured glass** is set above every window, and its hands show the hall's own hour:
   ten past six in the Library, noon in the Bath.
 - **Each hall has its own openings,** and its metal, its floor and its lamps follow from what it is.
@@ -148,11 +149,12 @@ The target frame shows a first HUD in the narrow windows on either side of the f
 - **on the left:** the piece you hold, score, level, lines and time;
 - **on the right:** the next five pieces, as real stones.
 
-This is a sketch. The final interface is phase 4.
+This was a sketch. [Rebuild](#phase-2-rebuild) made a first working version of it, and the final
+interface is phase 4.
 
 ## Found in today's game
 
-To be put right in the engine window by Rebuild:
+Put right in the engine window by Rebuild:
 
 - Every level and both modes have the same dark field. A picture of line 5 and one of line 145 can
   only be told apart by their numbers.
@@ -199,29 +201,30 @@ Done for this phase:
 - **Stained light** (`engine/stain.py`, `Renderer3D.stain`): a picture that the sun shines through.
   Its colours land on whatever the light reaches, and in the air between.
 
-Needed in Rebuild:
+Done in Rebuild:
 
-- the game's own state driving the scene in the engine window: pieces that slide and turn, rows
-  that let their light go, and the rest coming down;
-- a way from one hall to the next that does not take your eyes off the piece in your hand;
-- the next hall built while you still play in this one;
-- the eclipse and the hourglasses running by Ultra's clock;
-- the pointer and the finger read on the window, for the buttons at first.
+- the game's own state drives the scene in the engine window: pieces slide, turn and sink, rows let
+  their light go, and the rest comes down;
+- the way from one hall to the next never takes your eyes off a piece;
+- the next hall is built while you still play in this one;
+- the eclipse and the hourglasses run by Ultra's clock;
+- the pointer and every finger are read on the buttons.
 
 ## Performance target
 
 60 frames per second at 1080p on a mid-range GPU from the last five years, as for the first
-thirteen remakes. The most that any of the nine scenes of the target took in one frame at 16:9:
+thirteen remakes. The most that any moment of the game takes in one frame at 16:9:
 
-- 55 draws, and 19 into the sun's shadow map;
+- 59 draws, or 70 while four rows burn, and 19 into the sun's shadow map;
 - about 200,000 triangles, and most of them once more for what is mirrored in the floor;
-- 7 lamps at once, none of them with shadows. Very wide screens see more of the hall, and light more.
+- 7 lamps at once, none of them with shadows. Very wide screens see more of the hall, and light more;
+- 6 to 7 milliseconds of our own work on the development machine, before the graphics card begins.
 
 What costs most is not the number of things but the stones: light is followed through each of
 their pixels, facet by facet. A window that is full to the top covers 15% of the screen with
 them. No real GPU has run any of it yet, and this is the first number to look at.
 
-## What the Rebuild phase must deliver
+## What the Rebuild phase had to deliver
 
 - **Playable:** both modes end to end on the engine, with scores, trophies, saves and the daily run,
   by keyboard, gamepad, mouse and touch.
@@ -232,3 +235,91 @@ them. No real GPU has run any of it yet, and this is the first number to look at
   also in a stack that is nearly full.
 - **No stalls:** the next hall is ready before its first line.
 - **Fast enough:** 60 fps in the local tests.
+
+## Phase 2: Rebuild
+
+![Before the first piece; the Library; a piece in the middle of a turn; one that has just been dropped; four rows burning; noon taking over from dawn; the Bath, the Station, the Ice Hall, the Observatory and the Eclipse; the last seconds of Ultra; a nearly full window; one that goes dark; the buttons for a touch screen; the results, played in the engine window](media/blockfall-rebuild.jpg)
+
+The game now runs on the engine in the engine window, from the first piece to the results:
+
+- both modes: Marathon through its five halls, and Ultra in the light of the eclipse;
+- every piece exactly where the rules have it, or on its way there;
+- a hall that changes with every thirtieth line, while you play on;
+- a first version of the HUD, and buttons for mouse and touch.
+
+The classic window (`arcadium --classic`) keeps its old look. Both windows run the same game logic,
+so scores, trophies, saves and the daily run are shared.
+
+### What you see
+
+| Moment | What you see |
+|---|---|
+| A new piece | It comes in front of the frame, and goes into the window once all of it is below the edge |
+| Moving and turning | A piece slides from cell to cell, goes round, and sinks evenly from row to row |
+| It is about to lock | Its gold goes dull. Once it is as dark as lead, it lies |
+| A hard drop | A streak of light in the stone's colour, as wide as the piece |
+| A full row | It burns white, lights up the hall, throws splinters of light into it and is used up |
+| The rows above | They fall into the gap |
+| The next pieces | They move up, and the first one grows |
+| The thirtieth line | The light of the next hour breaks out of the burning row and runs over the window, and then over the walls and the floor |
+| Ultra | The moon passes over the sun and the sand runs down. In the last ten seconds the clock turns red |
+| Stacked out | The stones go dark, row by row from below |
+
+- **Reduced motion:** the camera, the water, the clouds and the lights in the sky stand still. Pieces
+  are where they are, without sliding or turning, and one hall fades into the next.
+
+### Clear at a glance
+
+- **Nothing is ever told in front of the field.** What a clear is called and what it was worth stands
+  under the window, where the stones throw their light. So does the name of a hall when you come into
+  it. A test checks that, in nine shapes of window from 32:9 to an upright 9:16.
+- **No hall changes over a piece.** The light needs a quarter of a second for the window. That is less
+  than the rows take to burn, and there is no piece in your hand until then. The walls and the floor
+  follow in the next second and a quarter, to the left and right of where you look.
+- **What you hold and the next five** are real stones in the narrow windows. A held piece that you
+  can't take back yet sits in dark metal.
+
+### Mouse and touch
+
+- **Seven buttons and a pause button** appear as soon as you use a mouse or a finger, and go when you
+  touch a key again.
+- **They keep off the window.** On most screens they stand to its left and right, one group for each
+  thumb. On an upright screen they go below it.
+- **You can also touch the piece you hold** to swap it.
+
+### Loading
+
+- **The first run** could begin 3 seconds after it was chosen, on the development machine. Until then
+  you read the hall's name, and no time runs.
+- **The next hall** was ready about 2 seconds after that, in the background, long before its thirtieth
+  line. If a computer is slower than you are, you simply stay in the old hall until it is done.
+- **Playing again begins at once.** The hall you are in, the next one and the first one stay ready.
+
+### What changed in the game logic
+
+No piece, turn, speed, delay or point changed. One thing is better in both windows:
+
+- **Two thumbs can play at once.** The buttons used to know only one finger. While you held a
+  direction, you could not turn.
+
+### Tests
+
+`tests/test_blockfall_3d.py` plays it:
+
+- both windows play the same run with the same keys, step by step, to the last point, in both modes;
+- both modes to their ends: the last line of Marathon, the last second of Ultra, and a full window;
+- a piece is never seen inside another one or below the floor, at any speed, and a turn begins where
+  the piece was, also at a wall;
+- the change of an hour, also when the next hall is not ready yet;
+- two thumbs at once, every button with a mouse, and where the buttons are in every shape of window.
+
+`python tools/blockfall_shots.py` stages the sixteen moments in the picture above.
+
+### Left for later
+
+- **Feel:** keys that are pressed while rows burn are still lost, as before. The halls have no sounds
+  of their own yet, and a gamepad doesn't shake with the stones.
+- **Interface:** the final HUD, how a run opens and ends, and dragging and flicking a piece with a
+  mouse or a finger.
+- **Playtest:** how far players of different strength get, which hall they reach, and whether all
+  kinds are told apart at the highest speed.
