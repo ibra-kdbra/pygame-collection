@@ -35,7 +35,7 @@ from arcadium.core import dsp, sfx  # noqa: E402
 OUT = Path(__file__).resolve().parents[2] / "arcadium/assets/audio/sfx"
 FIELD = Path(os.environ.get("ARCADIUM_FIELD_SRC", kit.SRC / "field"))        # footsteps, fire, rain: see CREDITS.md
 MADE: dict = {}
-LOUD = {"confirm": -23.0}                   # sounds with nothing older to match
+LOUD = {"confirm": -23.0, "lm_toll": -28.0}    # sounds with nothing older to match (the second is only the stuff of a ferry's and a buoy's bell)
 
 
 def sound(name: str, wet: float = 0.0, size: float = 0.5):

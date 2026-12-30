@@ -77,8 +77,8 @@ INFO = GameInfo(
     id="spectre_hunter",
     title="Spectre Hunter",
     tagline="Run, jump and light up a haunted night.",
-    description="Cross a haunted town, a graveyard, a manor, a clock tower and the catacombs with a lantern blaster in "
-                "hand. Tap to fire, hold to charge a piercing beam, collect the glowing motes the spectres leave behind, "
+    description="Cross a haunted town, a graveyard, a manor, a clock tower and the deep vaults with a lantern blaster "
+                "in hand. Tap to fire, hold to charge a piercing beam, collect the glowing motes the spectres leave behind, "
                 "and light the lanterns along the way. Face a boss spectre at the end of every third stage, or run the "
                 "Endless course as far as you can.",
     category="action",

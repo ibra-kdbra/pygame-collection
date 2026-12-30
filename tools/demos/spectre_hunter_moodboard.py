@@ -28,15 +28,15 @@ AMBER, GHOST = (255, 184, 96), (120, 200, 255)
 LOOKS = [
     ("town", "Lamplit streets", "Lit windows and wet cobbles under a violet sky",
      [(34, 24, 92), (150, 128, 150), (92, 96, 150), (255, 200, 120), (86, 50, 46)]),
-    ("graveyard", "Whispering graves", "Pines, tombs and a ruined abbey in green mist",
+    ("graveyard", "Whispering graves", "Headstones, pines and the manor on its hill in green mist",
      [(4, 60, 58), (24, 92, 80), (120, 140, 134), (190, 200, 196), (60, 50, 40)]),
-    ("manor", "Hollow manor", "Candles, damask and tall windows on red carpet",
+    ("manor", "Hollow manor", "Gaslight, damask and tall windows on red carpet",
      [(58, 20, 20), (150, 40, 50), (44, 82, 74), (206, 172, 150), (255, 190, 110)]),
     ("roofs", "Clockwork roofs", "Slate and chimneys around a great lit clock",
      [(8, 30, 90), (30, 64, 130), (90, 120, 160), (226, 206, 160), (60, 150, 160)]),
-    ("vaults", "The deep vaults", "Teal torches, crystals and skulls on wet flags",
+    ("vaults", "The deep vaults", "Teal lanterns, crystals and skulls on wet flags",
      [(4, 14, 18), (24, 60, 70), (96, 150, 160), (90, 210, 230), (206, 200, 180)]),
-    ("finale", "Moonlit reckoning", "Marble ruins below a silver moon",
+    ("finale", "Moonlit reckoning", "The Regent's castle below a silver moon",
      [(56, 24, 120), (110, 70, 170), (176, 160, 210), (236, 236, 250), (255, 110, 210)]),
 ]
 PILLARS = ["Light is your weapon", "Every threat reads", "Six places, one night", "Same hunt, real world"]
@@ -51,8 +51,8 @@ CHANGES = [
 MATERIALS = [
     ("town", (610, 680, 420), "The hunter", "Blue wool, an amber scarf, brass and walnut; the blaster's lamp glows with its charge"),
     ("town", (1200, 560, 620), "Lamplight", "Warm light pools on wet cobbles, timber and dressed stone"),
-    ("manor", (340, 440, 640), "The manor", "Damask, gilt frames, candles and a floor polished like glass"),
-    ("vaults", (1080, 520, 640), "The vaults", "Bone, crystal and dripping masonry in cold torchlight"),
+    ("manor", (340, 440, 640), "The manor", "Damask, gilt frames, gas globes and a floor polished like glass"),
+    ("vaults", (1080, 520, 640), "The vaults", "Bone, crystal and dripping masonry in cold lamplight"),
 ]
 
 

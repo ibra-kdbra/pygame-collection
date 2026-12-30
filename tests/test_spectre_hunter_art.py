@@ -111,6 +111,18 @@ def test_bosses_tower_over_their_hit_box_and_differ():
     assert c3.Boss.SPEC["duchess"]["rim"] != c3.Boss.SPEC["regent"]["rim"]
 
 
+def test_the_duchess_wears_a_hat_with_plumes_and_glowing_pins():
+    who = c3.Boss(None, "duchess")
+    pose = who.pose("idle", 0.4)
+    parts = [part for part, _m, _at, _t in pose]
+    assert sum(p is who.plume for p in parts) == 5 and sum(p is who.pin for p in parts) == 4
+    brim, face = _bounds(pose, [who.crown]), _bounds(pose, [who.mask])
+    assert brim[0][0] < face[0][0] and brim[1][0] > face[1][0]                        # wider than her face on both sides
+    assert brim[1][1] > face[1][1]                                                    # and on top of it
+    glow = [at[:3, 3] for part, mat, at, _t in pose if mat is who.jewel and part is who.ball_]
+    assert len(glow) == 5 and sum(p[1] > brim[1][1] for p in glow) >= 2                # their heads stand over the crown
+
+
 def test_ghosts_cast_no_shadow_and_show_no_inside():
     ghosts = [c3.Shade().shroud, c3.Poltergeist().veil, c3.Wisp().flame, c3.Boss(None, "duchess").silk]
     assert all(not m.casts_shadow for m in ghosts)
@@ -171,11 +183,16 @@ def test_every_look_has_its_backdrop_kit_and_colours():
         p = np.concatenate([d.positions for d in data.values()])
         assert p[:, 2].max() <= a.BACK + 0.75                                  # nothing of it stands in the way
         assert sum(len(d.indices) // 3 for d in data.values()) < 40000
+        for landmark in b3.LANDMARKS.get(theme, ()):
+            far = landmark().meshes()
+            used |= set(far)
+            assert max(d.positions[:, 2].max() for d in far.values()) < -30       # over the roofs, never in the street
+            assert max(np.abs(d.positions[:, 0]).max() for d in far.values()) < b3.PERIOD / 2
         for cut in p3.cutaways(theme):
             used |= set(cut.meshes())
     for name in p3.DECOR:
         used |= set(p3.decor(name).meshes())
-    for build in (p3.lamp(), p3.lantern(), p3.gate(), p3.gate_bars(), p3.torch(), *(p3.thrown(k) for k in range(3))):
+    for build in (p3.lamp(), p3.lantern(), p3.gate(), p3.gate_bars(), p3.wall_lantern(), *(p3.thrown(k) for k in range(3))):
         used |= set(build.meshes())
     mats = a.materials(_NoSurfaces(), a.LOOKS[0])
     # the clock face is made by the stage, the bottle's glass by the poltergeist that throws it
