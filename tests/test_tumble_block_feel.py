@@ -1,4 +1,4 @@
-"""Tumble Block's feel: every sound is there and clean, each moment is heard and felt once, the temple gives under the block
+"""Tumble Block's feel: every sound is there and clean, each moment is heard and felt once, the ruin gives under the block
 but never changes the game, a move that is taken back rolls back, and whoever lives in the lakes never gets in the way."""
 
 import math
@@ -13,7 +13,7 @@ from arcadium.engine import math3d as m3
 from arcadium.games.base import by_id
 from arcadium.games.block_roll import art3d, effects3d, life3d, motion3d, rules, sound, view3d
 from arcadium.games.block_roll import game as tb
-from arcadium.games.block_roll import temple3d as tp
+from arcadium.games.block_roll import pillars3d as tp
 from arcadium.games.block_roll.levels import LEVELS
 
 from .test_tumble_block_3d import _go, _open, _ruin, _until, engine  # noqa: F401 - the engine window, once for these tests too
@@ -431,7 +431,7 @@ def _met(life):
 def test_whoever_is_heard_is_there_on_that_side_and_leaves_again(shores, place):
     site = shores[place]
     for name, _volume in sound.FAR[place][0]:
-        if name == "tb_bell":                               # (it hangs in a temple that nobody sees)
+        if name == "tb_bell":                               # (it hangs on a ferry that nobody sees)
             continue
         sides, came = [], 0
         for n in range(12):

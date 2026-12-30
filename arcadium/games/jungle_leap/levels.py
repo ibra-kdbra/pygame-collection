@@ -3,7 +3,7 @@
 Legend
     #  earth        S  stone brick     =  wooden plank (one-way)   ^  thorns
     |  vine         ~  water           ,  bush  :  fern  I  pillar (scenery)
-    P  start        G  idol portal     o  fruit    *  hidden gem   +  heart
+    P  start        G  gate            o  fruit    *  hidden gem   +  heart
     T  checkpoint   b  beetle          f  frog     c  crumbling block
     m  moving platform (sideways)      n  moving platform (up and down)
 
@@ -256,8 +256,8 @@ SSSSSSSSSSS...............SSSSSSSSSSSSSS..SSSSSS...............SSSSSSSSSSSSSSSSS
 """.strip("\n"),
     ),
     LevelDef(
-        8, 'Idol of Dusk', 'ruins',
-        'Everything you have learned: climb, kick off walls, swim, ride and run. The idol waits at the top.',
+        8, 'Gate of Dusk', 'ruins',
+        'Everything you have learned: climb, kick off walls, swim, ride and run. The gate waits at the top.',
         150,
         """
 ................................................................................................................................................................

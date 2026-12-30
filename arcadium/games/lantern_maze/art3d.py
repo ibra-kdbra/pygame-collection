@@ -57,10 +57,10 @@ class Place:
 
 PALE = {"stone": (226, 216, 198), "clay": (206, 178, 156), "moss": (134, 150, 92), "pot": (204, 138, 98)}
 PLACES = {p.key: p for p in (
-    Place("crypt", "The Crypt", "Pale limestone, ribbed vaults, urns in their niches and candles that burnt out long ago.",
+    Place("crypt", "The Crypt", "Pale limestone, ribbed vaults, urns in their niches and bottles that were emptied long ago.",
           {1: (("ashlar", "stone"),), 2: (("bricks", "clay"),), 3: (("ashlar", "stone"), ("growth", "moss"))},
           ("vault", "stone"), ("flags", "stone"), ("column", "stone"), PALE,
-          span=(("arch", "stone"),), ledge=(("arch", "stone"),), niches=0.34, props=(("rubble", 0.05), ("urns", 0.09), ("cobweb", 0.10), ("candle", 0.05))),
+          span=(("arch", "stone"),), ledge=(("arch", "stone"),), niches=0.34, props=(("rubble", 0.05), ("urns", 0.09), ("cobweb", 0.10), ("bottles", 0.05))),
     Place("cellars", "The Cellars", "Brick, oak posts and beams, barrels, crates and sacks nobody came back for.",
           {1: (("ashlar", "stone"),), 2: (("bricks", "clay"),), 3: (("bricks", "clay"), ("growth", "moss"))},
           ("joists", "oak"), ("setts", "clay2"), ("post", "oak"),
@@ -112,12 +112,12 @@ def _urns(seed: int):
     return props3d.join(a + b)
 
 
-def _candle(seed: int):
-    return props3d._moved(props3d.candles(seed), m3.translate(0, 0, 0.26))
+def _bottles(seed: int):
+    return props3d._moved(props3d.bottles(seed), m3.translate(0, 0, 0.26))
 
 
 PROPS = {                                                        # name -> (how many different ones, maker of (surface, mesh) pairs)
-    "rubble": (3, props3d.rubble), "urns": (3, _urns), "candle": (2, _candle), "cobweb": (1, props3d.cobweb), "niche_urn": (3, props3d.niche_urn), "niche_candles": (2, props3d.niche_candles),
+    "rubble": (3, props3d.rubble), "urns": (3, _urns), "bottles": (2, _bottles), "cobweb": (1, props3d.cobweb), "niche_urn": (3, props3d.niche_urn), "niche_bottles": (2, props3d.niche_bottles),
     "barrels": (2, props3d.barrels), "crates": (2, props3d.crates), "sacks": (2, props3d.sacks), "coil": (1, props3d.coil),
     "roots": (4, props3d.roots), "danglers": (3, props3d.danglers), "fern": (4, props3d.fern), "toadstools": (3, props3d.toadstools),
     "chain": (2, props3d.chain), "spout": (2, props3d.spout), "stumps": (4, props3d.stumps), "spires": (4, props3d.spires),
@@ -189,7 +189,7 @@ class Kit:
             "slate": lambda: of("slate", (104, 110, 134), 0.62), "ochre": lambda: of("slate", (190, 156, 128), 0.62), "calcite": lambda: of("stone", (206, 196, 176), 0.4), "pot": lambda: of("stone", (186, 112, 74), 0.6),
             "sacking": lambda: of("earth", (188, 160, 118), 0.95), "bark": lambda: of("oak", (150, 118, 86), 0.92),
             "iron": lambda: Material(name, base_color=(92, 82, 76), metallic=0.85, roughness=0.52),
-            "rope": lambda: Material(name, base_color=(170, 138, 92), roughness=0.95), "wax": lambda: Material(name, base_color=(222, 208, 176), roughness=0.5),
+            "rope": lambda: Material(name, base_color=(170, 138, 92), roughness=0.95), "bottle": lambda: Material(name, base_color=(52, 84, 58), roughness=0.14), "cork": lambda: Material(name, base_color=(176, 132, 88), roughness=0.9), "wax": lambda: Material(name, base_color=(222, 208, 176), roughness=0.5),
             "cap": lambda: Material(name, base_color=(206, 128, 58), roughness=0.55),
             "leaf": lambda: Material(name, base_color=(142, 186, 88), roughness=0.6, double_sided=True),
         }[name]
@@ -316,7 +316,7 @@ class Halls:
             self._piece(name, surface, edge, (me,), shade)
         if niche:
             if rng.random() < 0.8:
-                self._prop("niche_urn" if rng.random() < 0.66 else "niche_candles", edge, (me,))
+                self._prop("niche_urn" if rng.random() < 0.66 else "niche_bottles", edge, (me,))
         elif free:
             k = rng.random()
             for name, share in p.props:

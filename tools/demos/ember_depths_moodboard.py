@@ -26,7 +26,7 @@ TEXT, DIM, FAINT = (250, 247, 242), (208, 200, 194), (156, 148, 146)
 AMBER, TEAL = (255, 178, 74), (96, 190, 206)
 
 REALMS = [
-    ("hero", "The Undercroft", "Floors 1 to 3: pale stone, urns, candle ends and cobwebs",
+    ("hero", "The Undercroft", "Floors 1 to 3: pale stone, urns, empty bottles and cobwebs",
      [(255, 200, 142), (206, 188, 160), (138, 124, 100), (104, 226, 150), (190, 36, 38)]),
     ("hollow", "The Hollow", "Floors 4 and 5: the Warden's soot-black brick, iron, and old red cloth",
      [(255, 160, 96), (178, 96, 62), (96, 44, 30), (190, 36, 38), (168, 162, 168)]),
@@ -53,7 +53,7 @@ CHANGES = [
 # (image, pixels in a 1920x1080 render: x, y, width, title, line)
 MATERIALS = [
     ("hero", (900, 400, 340), "Stone with edges", "Every slab is cut and laid on its own, worn round and chipped, and nothing repeats"),
-    ("sunken", (1080, 260, 340), "Water", "A hand deep and black. It mirrors the priest's staff, and a few dry stones stand out of it"),
+    ("sunken", (1080, 260, 340), "Water", "A hand deep and black. It mirrors the caller's staff, and a few dry stones stand out of it"),
     ("ember", (600, 620, 340), "Fire below", "The cracks glow by themselves, and go on glowing in the rooms you have left behind"),
     ("warden", (1160, 400, 340), "Iron and red cloth", "The Warden's plate is the best there is to find, and you can wear it yourself"),
 ]
@@ -123,7 +123,7 @@ def main() -> int:
     th = tw * 9 / 16
     for i, (key, head, line) in enumerate((("today", "TODAY", "The same room, the same turn, as the game draws it now"),
                                            ("hollow", "THE HOLLOW", "A Moss Brute with its fists up. The tile it is going to hit glows red"),
-                                           ("sunken", "THE SUNKEN HALLS", "A Hollow Priest and the imps it has called"),
+                                           ("sunken", "THE SUNKEN HALLS", "A Hollow Caller and the imps it has called"),
                                            ("ember", "THE EMBER DEEP", "A Powder Keg about to go off, and how far that will reach"))):
         bx, by = hx + (i % 2) * (tw + 30), ty + (i // 2) * (th + 120)
         c.text(head, bx, by, 20, AMBER if key == "today" else FAINT, weight="semibold", tracking=0.12)

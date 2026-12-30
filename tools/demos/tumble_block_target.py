@@ -2,7 +2,7 @@
 
     python tools/demos/tumble_block_target.py
 
-One of the game's own levels as a temple of pillars standing in a lake, played with the game's own rules. Everything is the
+One of the game's own levels as pillars standing in a lake, played with the game's own rules. Everything is the
 engine and everything is made in code: no downloaded assets.
 
 Keys: the arrow keys or W A S D roll the block, Q and E turn the view, Tab picks the other cube, U takes a move back, R starts

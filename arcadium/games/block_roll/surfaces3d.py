@@ -2,7 +2,7 @@
 
 Everything is painted with noise when it is needed: there are no picture files. Nothing here uses OpenGL, so a lake can be
 painted on another thread. Pictures are H x W x 4 uint8, top row first; repeating ones wrap round. Most are only light and
-dark: the colour comes from the material, so the same stone serves all four temples.
+dark: the colour comes from the material, so the same stone serves all four places.
 """
 
 from __future__ import annotations
@@ -49,32 +49,29 @@ def _segment(x, y, a, b):
     return np.hypot(x - ax - dx * k, y - ay - dy * k)
 
 
-def _petal(x, y, turn: float, long: float, wide: float):
-    """Inside (negative) and outside a pointed leaf that runs from the middle outwards."""
-    c, s = math.cos(turn), math.sin(turn)
-    u, v = (x * c + y * s) / long, (-x * s + y * c) / wide
-    return np.abs(v) - np.sin(np.clip(u, 0, 1) * math.pi) ** 0.8 + (u < 0) + (u > 1)
-
-
 def _groove(d, wide: float):
     """A line cut into the stone: 1 in its middle, 0 outside."""
     return 1 - step(wide * 0.35, wide, np.abs(d))
 
 
-MOTIFS = ("plain", "lily", "moth", "star", "thread")
+MOTIFS = ("plain", "leaf", "moth", "star", "thread")
 
 
 def motif(kind: str, x, y):
     """The lines of a carving, 0..1, on a floor that runs from -1 to 1 both ways."""
     edge = np.maximum(np.abs(x), np.abs(y))
-    r, a = np.hypot(x, y), np.arctan2(y, x)
+    a = np.arctan2(y, x)
     out = _groove(edge - 0.8, 0.042)
-    if kind == "lily":                               # a water lily, seen from above
-        for ring, (n, long, wide) in enumerate(((8, 0.6, 0.15), (8, 0.36, 0.11))):
-            for k in range(n):
-                d = _petal(x, y, (k + 0.5 * ring) * math.tau / n, long, wide)
-                out = np.maximum(out, _groove(d * wide, 0.028) * (r < long + 0.03))
-        out = np.maximum(out, _groove(r - 0.1, 0.03))
+    if kind == "leaf":                               # a leaf with its veins, blown there and pressed into the stone
+        u, v = (x + y) * 0.7071 + 0.04, (y - x) * 0.7071
+        long = np.clip((u + 0.50) / 1.06, 0, 1)
+        half = 0.33 * np.sin(long * math.pi) ** 0.8 * (1.15 - 0.45 * long)
+        inside = (u > -0.50) & (u < 0.56)
+        out = np.maximum(out, _groove(np.abs(v) - half, 0.030) * inside)
+        out = np.maximum(out, 1 - step(0.016, 0.040, _segment(u, v, (-0.68, 0.0), (0.54, 0.0))))
+        for at in (-0.30, -0.12, 0.06, 0.24):
+            vein = 1 - step(0.012, 0.030, _segment(u, np.abs(v), (at, 0.0), (at + 0.20, 0.26)))
+            out = np.maximum(out, vein * (np.abs(v) < half) * inside)
     elif kind == "moth":                             # a moth with its wings spread
         u = np.abs(x)
         upper = np.hypot((u - 0.32) / 0.3, (y - 0.14 - 0.35 * (u - 0.3)) / 0.22) - 1
@@ -260,6 +257,13 @@ def shades(colours, seed: int = 0, wide: int = 64, root: float = 0.5, tip: float
     share = np.array([n for _c, n in colours], np.float64)
     row = np.stack([names[i] for i in rng.choice(len(names), wide, p=share / share.sum())]) * rng.uniform(0.86, 1.14, (wide, 1))
     return rgba(np.clip(row[None] * np.linspace(tip, root, 16)[:, None, None], 0, 1))
+
+
+def petals() -> np.ndarray:
+    """What the colour of a flower is multiplied by, from the tips of its petals (the first row) to its button (the last)."""
+    v = np.linspace(0, 1, 32)[:, None]
+    rgb = np.where(v < 0.78, 1.06 - 0.42 * v, np.array((0.95, 0.52, 0.16)))
+    return rgba(np.repeat(np.clip(rgb, 0, 1)[:, None], 4, axis=1))
 
 
 # ---------------------------------------------------------------------------- letters

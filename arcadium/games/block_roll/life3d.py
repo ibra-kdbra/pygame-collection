@@ -22,7 +22,7 @@ from ...engine.fx3d import Pool
 from ...engine.material import Material, srgb_to_linear
 from . import art3d
 from . import lake3d as lk
-from . import temple3d as tp
+from . import pillars3d as tp
 
 F32 = np.float32
 FISH = {"meadow": (9, ((255, 150, 66), (250, 240, 226), (232, 84, 44), (70, 82, 92))), "dusk": (6, ((250, 214, 200), (226, 110, 74)))}

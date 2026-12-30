@@ -53,16 +53,17 @@ def urn(seed: int = 0, tall: float = 0.46):
     return [("pot", mesh.merge(parts))]
 
 
-def candles(seed: int = 0):
-    """Stubs burnt out long ago, in their own wax."""
+def bottles(seed: int = 0):
+    """Old bottles, no two of one size, and none with anything left in it."""
     rng = np.random.default_rng(seed)
-    parts = []
-    for x, z, r, h in ((-0.09, 0, 0.034, 0.17), (0.0, 0.03, 0.03, 0.08), (0.085, -0.02, 0.036, 0.12)):
-        ring = 1 + rng.uniform(-0.25, 0.4, 12)
-        foot = mesh.loft([mesh.ring(r * 1.9, r * 1.9, 0.0, 12, 0, ring), mesh.ring(r * 1.3, r * 1.3, 0.014, 12, 0, ring), mesh.ring(r, r, 0.03, 12), mesh.ring(r, r, h, 12), mesh.ring(r * 0.6, r * 0.6, h - 0.012, 12)])
-        parts.append(_at(foot, x, 0, z))
-    wicks = [_at(mesh.tube([(0, 0.003, 0.003), (0.02, 0.002, 0.002)], 5), x, h - 0.012, z, lean=0.4) for x, z, h in ((-0.09, 0, 0.17), (0.0, 0.03, 0.08), (0.085, -0.02, 0.12))]
-    return [("wax", mesh.merge(parts)), ("iron", mesh.merge(wicks))]
+    glass, cork = [], []
+    for x, z in ((-0.09, 0.0), (0.0, 0.03), (0.085, -0.02)):
+        r, h = rng.uniform(0.026, 0.036), rng.uniform(0.10, 0.17)
+        body = [(0, r * 0.9, r * 0.9), (0.008, r, r), (h * 0.62, r, r), (h * 0.74, r * 0.62, r * 0.62), (h * 0.80, r * 0.36, r * 0.36), (h, r * 0.34, r * 0.34)]
+        glass.append(_at(mesh.tube(body, 12), x, 0, z))
+        if rng.random() < 0.6:
+            cork.append(_at(mesh.tube([(h - 0.004, r * 0.30, r * 0.30), (h + 0.014, r * 0.34, r * 0.34)], 8), x, 0, z))
+    return [("bottle", mesh.merge(glass))] + ([("cork", mesh.merge(cork))] if cork else [])
 
 
 def rubble(seed: int = 0, count: int = 9, wide: float = 0.8):
@@ -371,11 +372,11 @@ def join(pieces) -> list:
 
 
 def niche_urn(seed: int = 0):
-    """An urn on the sill of a niche, with a candle or two beside it."""
+    """An urn on the sill of a niche, standing by itself."""
     y, z = 0.935, -0.17
     out = _moved(urn(seed, 0.5), m3.translate(0, y, z))
     return out
 
 
-def niche_candles(seed: int = 0):
-    return _moved(candles(seed), m3.translate(0, 0.935, -0.1))
+def niche_bottles(seed: int = 0):
+    return _moved(bottles(seed), m3.translate(0, 0.935, -0.1))

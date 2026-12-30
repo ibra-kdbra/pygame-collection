@@ -676,37 +676,45 @@ def heart_sprite() -> pygame.Surface:
     return _cached_prop(("heart",), make)
 
 
-def totem_sprite(th: str, lit: bool) -> pygame.Surface:
+def lamp_post_sprite(th: str, lit: bool) -> pygame.Surface:
+    """A checkpoint: an explorer's post with a storm lamp on its arm, which burns once you have been there."""
     def make():
         p = pal(th)
         w, h = 48, 92
         big = _canvas(w, h)
-        stone = p["stone"]
-        dark = p["stone_dark"]
-        # base, shaft with a carved face, crest
-        _rrect(big, dark, 6, 72, 36, 18, 4)
-        _rrect(big, stone, 6, 71, 36, 15, 4)
-        _rrect(big, _mul(stone, 0.8), 11, 28, 26, 46, 5)
-        _rrect(big, stone, 10, 27, 26, 46, 5)
-        _rrect(big, _mul(stone, 1.15), 12, 29, 6, 40, 3)
-        eye = (255, 214, 90) if lit else _mul(dark, 0.75)
-        for ex in (17, 29):
-            _ell(big, _mul(dark, 0.6), ex, 42, 4.5, 4)
-            _ell(big, eye, ex, 42, 3.2, 2.8)
-        _poly(big, _mul(dark, 0.55), [(17, 56), (29, 56), (23, 64)])
-        _line(big, _mul(dark, 0.55), (14, 36), (20, 38), 1.5)
-        _line(big, _mul(dark, 0.55), (32, 36), (26, 38), 1.5)
-        _rrect(big, _mul(stone, 0.95), 7, 17, 34, 13, 4)
-        _poly(big, p["leaf"], [(10, 18), (4, 8), (16, 14)])
-        _poly(big, p["leaf_light"], [(38, 18), (44, 8), (32, 14)])
-        _poly(big, p["leaf"], [(20, 17), (24, 3), (28, 17)])
-        gem = (255, 190, 70) if lit else _mul(dark, 0.8)
-        _circ(big, gem, 24, 22, 4.2)
+        wood, dark, light = p["wood"], p["wood_dark"], p["wood_light"]
+        iron = _mul(p["stone_dark"], 0.5)
+        # the post, held up by a few stones
+        _rrect(big, dark, 10, 6, 9, 80, 2)
+        _rrect(big, wood, 10, 6, 7, 80, 2)
+        _rrect(big, light, 11, 8, 2, 74, 1)
+        for y in (30, 58):
+            _line(big, dark, (13, y), (15, y + 7), 1.2)
+        for x, y, rx, ry in ((7, 86, 7, 5), (22, 87, 7, 4.5), (14, 88, 6, 4)):
+            _ell(big, p["stone_dark"], x, y + 1, rx, ry)
+            _ell(big, p["stone"], x, y, rx, ry - 0.6)
+        _poly(big, p["leaf"], [(24, 88), (33, 78), (30, 91)])
+        _poly(big, p["leaf_light"], [(6, 86), (0, 77), (3, 91)])
+        # its arm and the strut under it, and a board that points on
+        _line(big, dark, (16, 28), (30, 15), 3.4)
+        _rrect(big, dark, 6, 11, 38, 6, 2)
+        _rrect(big, wood, 6, 11, 38, 4, 2)
+        _poly(big, dark, [(4, 45), (26, 45), (33, 51), (26, 57), (4, 57)])
+        _poly(big, light, [(4, 44), (26, 44), (32, 50), (26, 55), (4, 55)])
+        _line(big, dark, (9, 50), (22, 50), 1.3)
+        # the lamp
+        glass = (255, 190, 78) if lit else _mul(p["stone_dark"], 0.9)
+        _line(big, iron, (37, 16), (37, 20), 1.4)
+        _rrect(big, iron, 33, 19, 8, 4, 1.5)
+        _rrect(big, glass, 31.5, 22, 11, 13, 4)
         if lit:
-            _circ(big, (255, 250, 220), 23, 21, 1.6)
+            _ell(big, (255, 246, 206), 37, 29, 3, 4)
+        for x in (31, 42):
+            _line(big, iron, (x + 0.5, 22), (x + 0.5, 35), 1.1)
+        _rrect(big, iron, 30.5, 34, 13, 4, 1.5)
         return _done(big, w, h)
 
-    return _cached_prop(("totem", th, lit), make)
+    return _cached_prop(("lamp post", th, lit), make)
 
 
 def goal_frame(th: str) -> pygame.Surface:
@@ -757,23 +765,27 @@ def portal_swirl(th: str) -> pygame.Surface:
     return _cached_prop(("swirl", th), make)
 
 
-def idol_sprite() -> pygame.Surface:
+def compass_sprite() -> pygame.Surface:
+    """The golden compass that hangs over the gate."""
     def make():
         big = _canvas(34, 40)
         gold, dark, light = (255, 200, 70), (190, 130, 30), (255, 240, 170)
-        _rrect(big, dark, 8, 30, 18, 8, 2)
-        _rrect(big, gold, 8, 29, 18, 7, 2)
-        _rrect(big, dark, 10, 12, 14, 20, 4)
-        _rrect(big, gold, 9.5, 11, 14, 20, 4)
-        _circ(big, gold, 17, 9, 7.5)
-        _circ(big, light, 14.5, 6.5, 2.2)
-        _ell(big, dark, 14, 9.5, 1.5, 1.8)
-        _ell(big, dark, 20, 9.5, 1.5, 1.8)
-        _poly(big, gold, [(9, 5), (12, 0), (14, 4), (17, -1), (20, 4), (22, 0), (25, 5)])
-        _line(big, dark, (13, 16), (21, 16), 1.4)
+        _circ(big, dark, 17, 4.5, 4.2)
+        _circ(big, gold, 17, 4.0, 3.6)
+        _circ(big, dark, 17, 4.5, 1.6)
+        _circ(big, dark, 17, 24, 14.5)
+        _circ(big, gold, 17, 23.2, 14)
+        _circ(big, dark, 17, 23.2, 11)
+        _circ(big, (250, 244, 224), 17, 23.6, 10.4)
+        for dx, dy in ((0, -1), (1, 0), (0, 1), (-1, 0)):
+            _line(big, dark, (17 + dx * 7.6, 23.6 + dy * 7.6), (17 + dx * 9.4, 23.6 + dy * 9.4), 1.4)
+        _poly(big, (226, 84, 66), [(22.5, 17), (18.8, 25.2), (15.2, 22)])
+        _poly(big, (74, 92, 120), [(11.5, 30.2), (18.8, 25.2), (15.2, 22)])
+        _circ(big, dark, 17, 23.6, 1.5)
+        _ell(big, light, 8.5, 14.5, 2.4, 1.6)
         return _done(big, 34, 40)
 
-    return _cached_prop(("idol",), make)
+    return _cached_prop(("compass",), make)
 
 
 def mover_sprite(th: str) -> pygame.Surface:
@@ -851,7 +863,7 @@ def entity_icon(th: str, kind: str) -> pygame.Surface:
         elif kind == "heart":
             put(heart_sprite(), scale=1.0)
         elif kind == "checkpoint":
-            put(totem_sprite(th, True), scale=0.4)
+            put(lamp_post_sprite(th, True), scale=0.4)
         elif kind == "beetle":
             put(beetle_frame(th, 0), scale=0.85)
         elif kind == "frog":
@@ -901,7 +913,7 @@ class Background:
         else:
             self._disc(self.sky, (250, 130), 54, p["sun"], (255, 255, 230))
         self.far = self._ridge(2048, 190, p["far"], rng, 0.55)
-        self.mid = self._tree_line(2048, 230, p["mid"], rng) if not self.night else self._temples(2048, 280, p["mid"], rng)
+        self.mid = self._tree_line(2048, 230, p["mid"], rng) if not self.night else self._aqueduct(2048, 280, p["mid"], rng)
         self.near_lines = self._canopy_fringe(p, rng)
         self.trunks = [self._trunk(rng) for _ in range(4)]
         self.trunk_x = [rng.randint(0, 2400) for _ in range(9)]
@@ -947,27 +959,33 @@ class Background:
         pygame.draw.rect(s, col, (0, h * 0.8, w, h * 0.2))
         return s
 
-    def _temples(self, w, h, col, rng):
-        """Stepped ziggurats with a few lit windows for the dusk theme."""
+    def _aqueduct(self, w, h, col, rng):
+        """An old aqueduct with broken stretches, and lamps in its watchtowers, for the dusk theme."""
         s = pygame.Surface((w, h), pygame.SRCALPHA)
         lit = self.p["glow"]
-        x = 0
-        while x < w:
-            bw = rng.randint(150, 300)
-            steps = rng.randint(3, 5)
-            cx = x + bw // 2
-            for i in range(steps):
-                sw = bw * (1 - i / (steps + 0.6))
-                sh = rng.randint(24, 40)
-                y = h - (i + 1) * 36 - 10
-                pygame.draw.rect(s, col, (cx - sw / 2, y, sw, sh + 36))
-                if rng.random() < 0.5 and i > 0:
-                    pygame.draw.rect(s, lit, (cx - 4, y + 10, 8, 14), border_radius=3)
-            top = h - steps * 36 - 10
-            pygame.draw.rect(s, col, (cx - 22, top - 34, 44, 34))
-            pygame.draw.polygon(s, col, [(cx - 28, top - 34), (cx, top - 62), (cx + 28, top - 34)])
-            pygame.draw.rect(s, lit, (cx - 4, top - 24, 8, 12), border_radius=3)
-            x += bw + rng.randint(60, 220)
+        span, pier, top = 128, 30, 78
+        for k in range(w // span):
+            x = k * span
+            tower, gone = k % 5 == 2, k % 7 == 5
+            pygame.draw.rect(s, col, (x, top + (rng.randint(26, 80) if gone else 0), pier, h))
+            if tower:
+                high = rng.randint(30, 52)
+                pygame.draw.rect(s, col, (x - 10, top - high, pier + 20, h))
+                for q in range(3):                               # battlements, one of them missing now and then
+                    if rng.random() < 0.8:
+                        pygame.draw.rect(s, col, (x - 10 + q * 19, top - high - 10, 12, 12))
+                pygame.draw.rect(s, lit, (x + pier // 2 - 4, top - high + 14, 8, 14), border_radius=2)
+            if gone:
+                continue
+            body = pygame.Surface((span - pier, h), pygame.SRCALPHA)
+            body.fill(col)
+            wide = span - pier
+            pygame.draw.circle(body, (0, 0, 0, 0), (wide // 2, 30 + wide // 2), wide // 2)
+            pygame.draw.rect(body, (0, 0, 0, 0), (0, 30 + wide // 2, wide, h))
+            s.blit(body, (x + pier, top))
+            for q in range(4):                                   # the parapet has lost some stones
+                if rng.random() < 0.7:
+                    pygame.draw.rect(s, col, (x + 6 + q * 32, top - 7, 22, 8))
         pygame.draw.rect(s, col, (0, h - 24, w, 24))
         return s
 
@@ -1044,7 +1062,7 @@ class Background:
         # far ridges, then a flat fill down to where the mid layer's own fill takes over
         self._tile_x(surf, self.far, -int(cam_x * 0.06) % self.far.get_width(), far_y)
         surf.fill(self.p["far"], (0, far_y + far_h - 1, WIDTH, max(0, mid_y + mid_h - (far_y + far_h) + 1)))
-        # mid trees or temples
+        # mid trees or the aqueduct
         self._tile_x(surf, self.mid, -int(cam_x * 0.14) % self.mid.get_width(), mid_y)
         surf.fill(self.p["mid"], (0, mid_y + mid_h - 1, WIDTH, HEIGHT))
         # light shafts or fireflies sit between the far and near layers

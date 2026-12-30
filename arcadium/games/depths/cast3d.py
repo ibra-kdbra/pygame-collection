@@ -437,7 +437,7 @@ class Wraith(Someone):
         return out
 
 
-class Priest(Someone):
+class Caller(Someone):
     """A tall robe and a crown with no one in them, and a staff that calls."""
 
     kind = "summoner"
@@ -717,7 +717,7 @@ class LanternEater(Someone):
         return out
 
 
-KINDS = {c.kind: c for c in (Hero, Gloomling, Scuttler, PowderKeg, Mimic, GlimMage, Brute, Wraith, Priest, Imp, Warden, LanternEater)}
+KINDS = {c.kind: c for c in (Hero, Gloomling, Scuttler, PowderKeg, Mimic, GlimMage, Brute, Wraith, Caller, Imp, Warden, LanternEater)}
 
 
 class Cast:

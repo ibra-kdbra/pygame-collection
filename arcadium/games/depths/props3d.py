@@ -148,15 +148,17 @@ def rubble(seed: int = 0, count: int = 9, surface: str = "stone") -> list:
     return [(surface, hewn(np.array(blocks), rng, 0.018, rng.uniform(0.7, 1.05, count), tile=SPAN))]
 
 
-def candles(seed: int = 0) -> list:
-    """Candle ends in their own wax."""
+def bottles(seed: int = 0) -> list:
+    """Old bottles, no two of one size, and none with anything left in it."""
     rng = np.random.default_rng(seed)
-    wax, wick = [], []
+    glass, cork = [], []
     for x, z in ((-0.12, 0.16), (0.02, 0.22), (0.13, 0.15), (0.05, 0.10)):
-        h, r = rng.uniform(0.05, 0.19), rng.uniform(0.026, 0.036)
-        wax.append(_at(mesh.tube([(0, r * 1.9, r * 1.9), (0.010, r * 1.5, r * 1.5), (0.025, r, r), (h, r * 0.95, r * 0.95), (h - 0.008, r * 0.5, r * 0.5)], 10), x, 0, z))
-        wick.append(_bar((x, h - 0.01, z), (x + 0.006, h + 0.025, z), 0.003, 4))
-    return [("wax", mesh.merge(wax)), ("iron", mesh.merge(wick))]
+        r, h = rng.uniform(0.026, 0.036), rng.uniform(0.10, 0.17)
+        body = [(0, r * 0.9, r * 0.9), (0.008, r, r), (h * 0.62, r, r), (h * 0.74, r * 0.62, r * 0.62), (h * 0.80, r * 0.36, r * 0.36), (h, r * 0.34, r * 0.34)]
+        glass.append(_at(mesh.tube(body, 12), x, 0, z))
+        if rng.random() < 0.6:
+            cork.append(_at(mesh.tube([(h - 0.004, r * 0.30, r * 0.30), (h + 0.014, r * 0.34, r * 0.34)], 8), x, 0, z))
+    return [("bottle", mesh.merge(glass))] + ([("cork", mesh.merge(cork))] if cork else [])
 
 
 def web_picture(size: int = 256) -> np.ndarray:
@@ -475,7 +477,7 @@ def fangs() -> tuple:
 
 
 WALLS = {"lamp": (3, dead_lamp), "niche": (3, shelf), "banner": (4, banner), "chains": (3, chains), "spout": (2, spout)}
-FEET = {"urns": (3, urns), "rubble": (4, rubble), "candles": (3, candles), "web": (1, web), "bones": (4, bones), "cage": (1, cage), "reeds": (4, reeds), "shells": (3, shells), "cinders": (4, cinders), "needles": (4, needles)}
+FEET = {"urns": (3, urns), "rubble": (4, rubble), "bottles": (3, bottles), "web": (1, web), "bones": (4, bones), "cage": (1, cage), "reeds": (4, reeds), "shells": (3, shells), "cinders": (4, cinders), "needles": (4, needles)}
 ALL = {**WALLS, **FEET}
 
 

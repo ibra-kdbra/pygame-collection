@@ -4,7 +4,7 @@
   of crickets and frogs, wind over ice, and at night the crystals' own hum. Now and then something is heard over it (``FAR``).
 - **The block** is three sounds at once: how heavy it is, what it lands on (``GROUND``: limestone, sandstone, snow or polished
   stone), and the amber, which rings (``NOTE``): a high note when it stands, a lower one when it lies, and one for each cube.
-- **The temple**: plates, the bridges whose pillars they raise out of the water or let down again, clay that complains before it
+- **The ruin**: plates, the bridges whose pillars they raise out of the water or let down again, clay that complains before it
   breaks, the gate that parts the block, and the way home.
 - **The lake**, which takes whatever falls: with a splash, or through its ice.
 
@@ -178,7 +178,7 @@ def _bump(sr, rng, p):
 
 # ---------------------------------------------------------------------------- plates and bridges
 def _press(sr, rng, p):
-    """A plate gives by the thickness of a coin, and something under the temple has heard it."""
+    """A plate gives by the thickness of a coin, and something under the ruin has heard it."""
     s = Shot(sr, rng, 1.1)
     s.click(1900 * p, 0.0, 0.9, 0.007).knock(D4 * p, 0.0, 0.9, dsp.BELL, 0.6, 0.9).knock(D5 * p, 0.05, 0.6, dsp.GLASS, 0.5, 0.8)
     s.click(1300 * p, 0.07, 0.5, 0.008)
@@ -224,7 +224,7 @@ def _lock(sr, rng, p):
 
 
 def _rising(sr, rng, p):
-    """A whole temple comes up out of its lake."""
+    """A whole ruin comes up out of its lake."""
     s = Shot(sr, rng, 1.9)
     s.rush(70 * p, 190 * p, 1.5, 0.0, 2.4, 0.7, 0.45).rush(420 * p, 1900 * p, 1.6, 0.05, 0.9, 0.6, 0.45)
     for _ in range(18):
@@ -344,7 +344,7 @@ def _hint(sr, rng, p):
 
 
 def _home(sr, rng, p):
-    """Down the shaft and into the light, and the whole temple knows it."""
+    """Down the shaft and into the light, and the whole ruin knows it."""
     s = Shot(sr, rng, 3.0)
     s.rush(900 * p, 200 * p, 0.7, 0.0, 1.1, 0.7, 0.3).tone(s.bend(D4 * p, D4 * 0.5 * p, 0.6), 0.6, 0.0, 0.3, 0.02, 0.5)
     for k, step in enumerate((0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0)):
@@ -401,7 +401,7 @@ def _frog(sr, rng, p):
 
 
 def _bell(sr, rng, p):
-    """Another temple, on the far shore, where somebody still rings the evening in."""
+    """A ferry's bell on the far shore: the last one of the evening."""
     s = Shot(sr, rng, 4.4)
     s.knock(D4 * 0.5 * p, 0.0, 1.0, dsp.BELL, 1.7, 4.0).knock(D4 * 1.19 * p, 0.0, 0.3, dsp.BELL, 1.1, 2.6)
     return s.dark(1500).out, -31, 0.9

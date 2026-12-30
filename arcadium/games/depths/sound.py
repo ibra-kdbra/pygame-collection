@@ -540,7 +540,7 @@ def _v_wraith(sr, rng, p):
 
 
 def _v_summoner(sr, rng, p):
-    """A Hollow Priest: three notes that were a hymn once."""
+    """A Hollow Caller: three notes, always the same, and something always answers."""
     s = Shot(sr, rng, 1.0)
     for k, (step, sec) in enumerate(((1.0, 0.24), (EB, 0.24), (0.944, 0.44))):
         _throat(s, C3 * step * p, C3 * step * p, sec, 0.22 * k, 0.8, (380, 700), 0.0, breath=0.2, peak=0.3)

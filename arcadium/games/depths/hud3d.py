@@ -47,7 +47,7 @@ MEET = {                               # what helps against somebody, said the f
     "bloat": "Hisses, and bursts a turn later. Step away, or let it burst among others.", "mimic": "It only looked like a chest. Slow to begin with: hit it, or leave it.",
     "caster": "Its bolts go through armour, but it has to stand in your light to aim. Go straight for it.", "brute": "Rears back before every blow. Step away, and it hits nothing.",
     "wraith": "Comes through walls and drinks your oil. Strike it as soon as it is near.", "summoner": "Calls imps to its side. Reach it first and leave them for later.",
-    "imp": "Weak, and worth no points. There will be more while the priest lives.", "boss1": "Step aside when it raises its axe, and out of its line when it lowers its head.",
+    "imp": "Weak, and worth no points. There will be more while the caller lives.", "boss1": "Step aside when it raises its axe, and out of its line when it lowers its head.",
     "boss2": "Drinks your oil and calls wraiths. The way back up is behind you, and it won't follow."}
 TIPS = ("heal", "brute", "sleep", "many", "oil", "boss", "full", "try", "rest")
 

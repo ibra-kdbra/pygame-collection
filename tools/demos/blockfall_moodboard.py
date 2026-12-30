@@ -3,7 +3,7 @@
     python tools/demos/blockfall_moodboard.py IMAGES_DIR OUT.png
 
 IMAGES_DIR holds the renders made by blockfall_target.py, one per ``--look``: hero.png (dawn, the target picture), noon.png, dusk.png,
-aurora.png, stars.png, eclipse.png, clear.png, stones.png, close.png and rose.png at 1920x1080 or 3840x2160, wide.png (aurora at
+aurora.png, stars.png, eclipse.png, clear.png, stones.png, close.png and dial.png at 1920x1080 or 3840x2160, wide.png (aurora at
 2560x720), tall.png (dusk at 1080x1920), and today.png, a screenshot of the current game. The board is drawn by the engine.
 """
 
@@ -27,12 +27,12 @@ TEXT, DIM, FAINT = (248, 244, 236), (206, 202, 214), (160, 156, 176)
 GOLD, TEAL = (236, 190, 110), (96, 226, 255)
 
 LOOKS = [
-    ("hero", "The Chapel", "Lines 1 to 30 \u00b7 dawn over the mountains, sandstone and candles", [(148, 132, 118), (255, 196, 142), (150, 120, 176), (74, 66, 96), (226, 178, 104)]),
-    ("noon", "The Bath", "31 to 60 \u00b7 noon by the sea: carved plaster, star tiles and orange trees", [(216, 207, 189), (22, 92, 168), (20, 140, 150), (206, 96, 44), (232, 186, 96)]),
+    ("hero", "The Library", "Lines 1 to 30 \u00b7 dawn over the mountains, walnut, oak and books", [(203, 173, 138), (255, 196, 142), (150, 120, 176), (96, 54, 32), (226, 178, 104)]),
+    ("noon", "The Bath", "31 to 60 \u00b7 noon by the sea: white plaster, glazed tiles and orange trees", [(226, 221, 208), (22, 92, 168), (20, 140, 150), (206, 96, 44), (232, 186, 96)]),
     ("dusk", "The Station", "61 to 90 \u00b7 the last sun over a harbour, brick and iron", [(111, 60, 44), (255, 128, 60), (120, 52, 110), (30, 58, 44), (214, 160, 92)]),
-    ("aurora", "The Ice Hall", "91 to 120 \u00b7 northern lights, blue ice, clear crystals and snow", [(112, 158, 190), (124, 240, 204), (22, 40, 92), (150, 214, 255), (196, 216, 232)]),
+    ("aurora", "The Ice Hall", "91 to 120 \u00b7 northern lights, blue ice, crystals and storm lamps", [(112, 158, 190), (124, 240, 204), (22, 40, 92), (150, 214, 255), (196, 216, 232)]),
     ("stars", "The Observatory", "121 to 150 \u00b7 beyond the hours: dark marble with veins of gold", [(19, 19, 31), (92, 80, 168), (196, 120, 160), (30, 120, 150), (238, 196, 118)]),
-    ("eclipse", "The Eclipse", "Ultra \u00b7 its two minutes are those of a total eclipse", [(75, 60, 54), (238, 128, 72), (52, 40, 104), (18, 16, 36), (244, 190, 96)]),
+    ("eclipse", "The Eclipse", "Ultra \u00b7 two minutes of a total eclipse, and two hourglasses", [(112, 68, 54), (238, 128, 72), (52, 40, 104), (18, 16, 36), (244, 190, 96)]),
 ]
 PILLARS = ["A window you fill with light", "The hour goes with your lines", "Clear at a glance", "Same rules, same scores"]
 CHANGES = [
@@ -47,8 +47,8 @@ CHANGES = [
 MATERIALS = [
     ("close", (0.30, 0.30, 0.42), "Cut stones", "Light goes in at the back, from facet to facet, and comes out in the stone's colour"),
     ("hero", (0.56, 0.70, 0.27), "Their light on the floor", "Every stone colours the light of its own cell, and it falls where the sun would throw it"),
-    ("noon", (0.0, 0.70, 0.26), "Plaster and star tiles", "Painted with numbers, like everything here, and glazed so that they shine"),
-    ("rose", (0.395, 0.155, 0.21), "The rose", "Over every window: twelve petals in the stones' own colours"),
+    ("noon", (0.0, 0.70, 0.26), "Plaster and glazed tiles", "Painted with numbers, like everything here, and each leans a little its own way"),
+    ("dial", (0.395, 0.095, 0.21), "The clock", "Over every window, in the stones' own colours: its hands show the hour of the hall"),
 ]
 
 
@@ -101,7 +101,7 @@ def main() -> int:
     hh = hw * 9 / 16
     c.shadow(hx, hy, hw, hh, radius=24, blur=50, color=(0, 0, 0, 160), offset=(0, 20))
     c.image(tex["hero"], hx, hy, hw, hh, radius=24)
-    label = "Target frame \u00b7 a long one on its way to four rows at once, in the Chapel, rendered by the engine"
+    label = "Target frame \u00b7 a long one on its way to four rows at once, in the Library, rendered by the engine"
     c.text(label, hx + hw - c.measure(label, 22, "semibold"), hy + hh + 36, 22, DIM, weight="semibold")
     # the halls and their palettes, beside the hero
     sx = hx + hw + 50
@@ -137,7 +137,7 @@ def main() -> int:
     tall_w = tall_h * 1080 / 1920
     wide_w = cw - tall_w - 30
     wide_h = wide_w * 720 / 2560
-    head("AN UPRIGHT SCREEN SEES ALL OF THE ROSE", hx, gy)
+    head("AN UPRIGHT SCREEN SEES ALL OF THE CLOCK", hx, gy)
     c.image(tex["tall"], hx, gy + 24, tall_w, tall_h, radius=16)
     wx = hx + tall_w + 30
     head("A WIDE ONE SEES MORE OF THE HALL: 32:9", wx, gy)

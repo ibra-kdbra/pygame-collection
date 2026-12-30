@@ -141,7 +141,7 @@ _ow(2, 0, "Whisper Falls", [
     "..T... ..,,.. ~~~...",
 ], signs=[])
 
-_ow(3, 0, "Cliffside Shrine", [
+_ow(3, 0, "Cliffside Lookout", [
     "..T... ...... ~~....",
     "...... ...... ~~.C..",
     "..?... ...... ~~....",
@@ -150,7 +150,7 @@ _ow(3, 0, "Cliffside Shrine", [
     "...... ..,,.. ..u...",
     ".b.... ..,,.. ......",
     "..T... ..,,.. ...T..",
-], chests=["heart"], signs=[["An old shrine. A cloak lets you dash over two tiles of water.", "Press the item button to dash."]])
+], chests=["heart"], signs=[["An old lookout. A cloak lets you dash over two tiles of water.", "Press the item button to dash."]])
 
 _ow(0, 1, "Old Orchard", [
     "..T... ..,,.. ..T...",

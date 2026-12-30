@@ -1,6 +1,6 @@
-"""Tumble Block's look in 3D: a temple of pillars standing in a lake, at four times and in four places.
+"""Tumble Block's look in 3D: pillars standing in a lake, at four times and in four places.
 
-Every floor the rules know is the top of a pillar (``temple3d``), so the void between them has a depth that can be seen: water,
+Every floor the rules know is the top of a pillar (``pillars3d``), so the void between them has a depth that can be seen: water,
 and what grows and lies in it (``lake3d``). The block is a case of gold and amber glass with two lights inside, a blue and a
 pink one, which are the two cubes it comes apart into. The camera is the classic window's own.
 
@@ -23,7 +23,7 @@ from ...engine.material import Material, srgb_to_linear
 from ...engine.renderer3d import Camera, Fog, PointLight
 from . import lake3d as lk
 from . import surfaces3d as sf
-from . import temple3d as tp
+from . import pillars3d as tp
 from .rules import BRIDGE, FRAGILE, GOAL, HARD, SOFT, TELE
 
 F32 = np.float32
@@ -57,7 +57,7 @@ LOOKS = {
     "meadow": Look(
         "meadow", "Meadow", sun=(47.0, 236.0), sunlight=((255, 236, 200), 9.6),
         sky=dict(zenith=(122, 170, 226), horizon=(214, 232, 244), glow=(255, 240, 214), brightness=2.4, stars=0.0), air=2.9,
-        fog=((120, 190, 200), 0.004, 0.10, 0.5), floor=((240, 232, 206), (196, 202, 166)), stone=(180, 176, 150), motif="lily",
+        fog=((120, 190, 200), 0.004, 0.10, 0.5), floor=((240, 232, 206), (196, 202, 166)), stone=(180, 176, 150), motif="leaf",
         clay=(226, 142, 92), ground=dict(turf=(98, 158, 62), rock=(178, 172, 150), bed=(226, 214, 172)),
         water=dict(color=(10, 138, 150), alpha=0.94, soft=4.6, roughness=0.07, ripple=1.4),
         greens=(((92, 160, 58), 4), ((126, 186, 70), 3), ((66, 132, 62), 3), ((164, 202, 82), 1)),
@@ -285,9 +285,9 @@ class Shared(Maker):
 
 _THINGS = {
     "boulder": lambda k: lk.boulder(40 + k), "stump": tp.stump, "fallen": tp.fallen, "snowcap": lambda k: lk.snowcap(40 + k),
-    "tuft": lambda k: lk.tuft(10 + k), "reed": lambda k: lk.tuft(20 + k, 13, 0.85, 0.16, 0.22, 0.034), "flower": lambda _k: lk.lotus(6, 0.7),
-    "crown": lambda k: lk.crown(30 + k), "trunk": lk.trunk, "pad": lambda _k: lk.card(), "mist": lambda _k: lk.card(), "lotus": lambda _k: lk.lotus(),
-    "lantern": lambda _k: lk.paper_lantern(), "fir": lk.fir, "shard": lambda k: lk.shards(50 + k), "ivy": lambda k: lk.ivy(60 + k),
+    "tuft": lambda k: lk.tuft(10 + k), "reed": lambda k: lk.tuft(20 + k, 13, 0.85, 0.16, 0.22, 0.034), "flower": lambda _k: lk.bloom(6, 0.7),
+    "crown": lambda k: lk.crown(30 + k), "trunk": lk.trunk, "pad": lambda _k: lk.card(), "mist": lambda _k: lk.card(), "bloom": lambda _k: lk.bloom(),
+    "lantern": lambda _k: lk.glass_float(), "fir": lk.fir, "shard": lambda k: lk.shards(50 + k), "ivy": lambda k: lk.ivy(60 + k),
     "fringe": lambda k: lk.fringe(70 + k), "icicles": lambda k: lk.icicles(80 + k), "drift": lambda k: lk.drift(90 + k), "moth": lambda _k: lk.moth(),
     "thread": lambda _k: tp.thread(),
 }
@@ -334,6 +334,7 @@ def _nature(kit: Kit) -> dict:
     stone, stone_n = sh.stone
     rock = Material("rock", base_color=g["rock"], roughness=0.9, base_color_tex=stone, normal_tex=stone_n, normal_scale=1.2)
     white = Material("shades", roughness=0.6)
+    petals = pic(sf.petals(), repeat=False, mipmaps=False)
     out = {
         "turf": Material("turf", base_color=g["turf"], roughness=0.9, base_color_tex=pic(turf), normal_tex=pic(turf_n, srgb=False)),
         "bed": Material("bed", base_color=g["bed"], roughness=0.95, base_color_tex=pic(bed), normal_tex=pic(bed_n, srgb=False)),
@@ -342,12 +343,12 @@ def _nature(kit: Kit) -> dict:
         "trunk": Material("bark", base_color=(112, 84, 62), roughness=0.9, base_color_tex=stone, normal_tex=stone_n),
         "moth": Material("moth", base_color=(255, 236, 210), roughness=0.8, translucency=0.7, double_sided=True, emissive=(255, 190, 130), emissive_strength=0.35, casts_shadow=False),
         "mist": Material("mist", base_color=look.fog[0], alpha=0.3, alpha_mode="blend", roughness=1.0, soft=0.8, base_color_tex=pic(sf.mist(), repeat=False), casts_shadow=False),
-        "flower": Material("petals", roughness=0.6, translucency=0.5, double_sided=True, casts_shadow=False),
-        "lotus": Material("lotus", roughness=0.5, translucency=0.5, double_sided=True, emissive=(255, 255, 255), emissive_strength=1.5 if look.glow else 0.06),
+        "flower": Material("petals", base_color_tex=petals, roughness=0.6, translucency=0.5, double_sided=True, casts_shadow=False),
+        "bloom": Material("bloom", base_color_tex=petals, roughness=0.5, translucency=0.5, double_sided=True, emissive=(255, 255, 255), emissive_strength=1.5 if look.glow else 0.06),
         "pad": Material("pad", base_color=(70, 146, 84) if kit.key == "meadow" else (84, 90, 96) if kit.key == "dusk" else (26, 40, 66), roughness=0.62, alpha_mode="mask", base_color_tex=pic(sf.pad(), repeat=False, bleed=True), double_sided=True),
         ("fir", "needles"): Material("needles", base_color=(40, 84, 84), roughness=0.85), ("fir", "snow"): kit.snow,
-        ("lantern", "paper"): Material("paper", base_color=(255, 214, 160), roughness=0.8, translucency=0.6, emissive=(255, 150, 58), emissive_strength=2.6, emissive_tex=sh.shine, double_sided=True),
-        ("lantern", "wood"): Material("wood", base_color=(70, 44, 36), roughness=0.8), ("lantern", "flame"): Material("flame", base_color=(0, 0, 0), emissive=(255, 210, 130), emissive_strength=7.0, casts_shadow=False),
+        ("lantern", "glass"): Material("lit glass", base_color=(150, 96, 44), roughness=0.1, emissive=(255, 128, 34), emissive_strength=1.15),
+        ("lantern", "rope"): Material("rope", base_color=(92, 66, 48), roughness=0.9),
         "shard": Material("shard", base_color=(150, 214, 246), roughness=0.1, emissive=(70, 170, 230), emissive_strength=0.16) if kit.key == "frost" else Material("crystal", base_color=(60, 54, 96), roughness=0.12, emissive=(255, 255, 255), emissive_strength=1.0, emissive_tex=pic(sf.shades((((255, 255, 255), 1),), 3, root=0.95, tip=0.32), repeat=False, mipmaps=False)),
     }
     if look.glow:                                    # at night the grass gives off light too
@@ -549,9 +550,9 @@ class Lake(Maker):
             if life is not None:
                 if thing == "moth":
                     continue
-                if thing in ("pad", "lotus", "lantern"):
+                if thing in ("pad", "bloom", "lantern"):
                     mats = life.bob(mats)
-                if thing in ("shard", "lotus"):
+                if thing in ("shard", "bloom"):
                     tints = life.shine(mats, tints)
             if thing == "lantern":
                 mats = mats.copy()

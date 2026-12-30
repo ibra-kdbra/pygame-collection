@@ -1,8 +1,8 @@
 """Tumble Block's interface over a level in the engine window, in UI pixels (1080 tall).
 
-Tablets of the temple's own stone, inlaid with gold and dark in the colour of the lake they hang over. On the left the level;
+Tablets of the ruin's own stone, inlaid with gold and dark in the colour of the lake they hang over. On the left the level;
 in the middle your moves, a small block that tips along a path of floors towards two stars; on the right what else can be done;
-and below a dial with the plan of the temple, turned the way you see it. Before the first move a level says what its stars are
+and below a dial with the plan of the ruin, turned the way you see it. Before the first move a level says what its stars are
 for and points at whatever is new. When the block is home a panel awards the stars one by one, shows which moves brought it
 closer and which did not, and asks where to go.
 
@@ -492,7 +492,7 @@ class Hud:
             self._round(c, "pause", "pause", a=a * self.touch_a)
 
     def _dial(self, c, a: float) -> None:
-        """The plan of the temple, turned the way you see it: the way home in gold, plates and bridges in their colours, and you."""
+        """The plan of the ruin, turned the way you see it: the way home in gold, plates and bridges in their colours, and you."""
         g, lv = self.game, self.game.level
         r = DIAL
         x, y = self._button("rot_l")[0] + BUTTON + 12 + r, self._button("rot_l")[1]

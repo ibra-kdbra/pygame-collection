@@ -13,7 +13,7 @@ from arcadium.games.block_roll import art3d as a
 from arcadium.games.block_roll import lake3d as lk
 from arcadium.games.block_roll import levels, rules, view
 from arcadium.games.block_roll import surfaces3d as sf
-from arcadium.games.block_roll import temple3d as tp
+from arcadium.games.block_roll import pillars3d as tp
 
 ALL = range(len(levels.LEVELS))
 ASPECTS = (16 / 9, 16 / 10, 4 / 3, 21 / 9)
@@ -138,10 +138,10 @@ def test_a_floors_top_fits_its_pillar_and_the_way_there_is_flat():
 
 
 def test_every_shape_is_sound_and_none_is_inside_out(shared):
-    temple = {"pillar": tp.pillar(1), "top": tp.carved_top(2), "stump": tp.stump(1), "fallen": tp.fallen(0), "landing": tp.landing(), "heart": tp.heart(), "thread": tp.thread(), "drift": lk.drift(90), "boulder": lk.boulder(41), "snowcap": lk.snowcap(41), "shards": lk.shards(51), "trunk": lk.trunk(0)}
-    for name, group in (("brittle", tp.brittle(1)), ("soft", tp.soft_plate(2)), ("hard", tp.hard_plate(3)), ("bridge", tp.bridge(1)), ("gate", tp.gate()), ("goal", tp.goal()), ("half", tp.half_block()), ("fir", lk.fir(1)), ("lantern", lk.paper_lantern())):
-        temple.update({f"{name} {part}": d for part, d in group.items()})
-    for name, data in temple.items():
+    parts = {"pillar": tp.pillar(1), "top": tp.carved_top(2), "stump": tp.stump(1), "fallen": tp.fallen(0), "landing": tp.landing(), "heart": tp.heart(), "thread": tp.thread(), "drift": lk.drift(90), "boulder": lk.boulder(41), "snowcap": lk.snowcap(41), "shards": lk.shards(51), "trunk": lk.trunk(0)}
+    for name, group in (("brittle", tp.brittle(1)), ("soft", tp.soft_plate(2)), ("hard", tp.hard_plate(3)), ("bridge", tp.bridge(1)), ("gate", tp.gate()), ("goal", tp.goal()), ("half", tp.half_block()), ("fir", lk.fir(1)), ("lantern", lk.glass_float())):
+        parts.update({f"{name} {part}": d for part, d in group.items()})
+    for name, data in parts.items():
         _sound(data)
         assert _facing(data).min() > -1e-7, name
     for name in a._THINGS:
@@ -395,9 +395,9 @@ def test_the_water_next_to_the_pillars_is_open(shared, lakes, i):
         if thing in ("moth", "mist"):
             continue
         away = plan.distance(mats[:, 0, 3], mats[:, 2, 3])
-        assert away.min() > {"pad": 0.4, "lotus": 0.4, "stump": 1.8}.get(thing, 0.3), thing
+        assert away.min() > {"pad": 0.4, "bloom": 0.4, "stump": 1.8}.get(thing, 0.3), thing
     stumps = [m[:3, 3] for (thing, _k), (mats, _t) in lakes[i].things.items() if thing == "stump" for m in mats]
-    for p in stumps:                                                  # what is left of the temple stood on the same grid
+    for p in stumps:                                                  # what is left of the ruin stood on the same grid
         grid = np.array(p)[[0, 2]] - np.array(tp.place(levels.LEVELS[i], (0, 0)))[[0, 2]]
         assert np.allclose(grid, np.round(grid), atol=1e-4) and p[1] < -tp.SUNK - 0.4
 
@@ -410,14 +410,14 @@ def test_things_float_stand_and_grow_where_they_belong(lakes):
             seen.add((a.PLACES[levels.LEVELS[i].world], thing))
             p = mats[:, :3, 3]
             ground = plan.height(p[:, 0], p[:, 2])
-            if thing in ("pad", "lotus", "lantern"):                  # on the water, where there is some
+            if thing in ("pad", "bloom", "lantern"):                  # on the water, where there is some
                 assert np.abs(p[:, 1] - tp.WATER).max() < 0.06 and (ground < tp.WATER).all(), thing
             elif thing in ("trunk", "fir", "flower"):                 # on dry land
                 assert (ground > tp.WATER + 0.05).all(), thing
-    own = {"meadow": {"trunk", "crown", "pad", "lotus", "flower", "reed", "tuft"}, "dusk": {"lantern", "moth", "reed", "mist"}, "frost": {"fir", "shard"}, "neon": {"shard", "lotus", "tuft"}}
+    own = {"meadow": {"trunk", "crown", "pad", "bloom", "flower", "reed", "tuft"}, "dusk": {"lantern", "moth", "reed", "mist"}, "frost": {"fir", "shard"}, "neon": {"shard", "bloom", "tuft"}}
     for place, things in own.items():
         assert things <= {t for p, t in seen if p == place}
-    assert not {t for p, t in seen if p == "frost"} & {"pad", "lotus", "tuft"}         # nothing grows on ice
+    assert not {t for p, t in seen if p == "frost"} & {"pad", "bloom", "tuft"}         # nothing grows on ice
 
 
 def test_the_land_is_sound_and_grass_never_grows_under_water(lakes):
