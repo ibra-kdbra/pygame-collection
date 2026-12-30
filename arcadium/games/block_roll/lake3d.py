@@ -14,7 +14,7 @@ import numpy as np
 
 from ...engine import math3d as m3
 from ...engine import mesh, procedural
-from .temple3d import SUNK, WATER, hewn, laid_on, place
+from .pillars3d import SUNK, WATER, laid_on, place
 
 F32 = np.float32
 SPREAD = 46.0                                        # metres from the middle to where the lake is no longer made
@@ -335,20 +335,24 @@ def card(size: float = 1.0, y: float = 0.0) -> mesh.MeshData:
     return mesh.plane(size, size).transformed(m3.translate(0, y, 0))
 
 
-def lotus(petals: int = 9, open_: float = 0.8) -> mesh.MeshData:
-    """A water lily in flower, about one metre across: two rings of pointed petals."""
+def bloom(petals: int = 5, open_: float = 0.8) -> mesh.MeshData:
+    """A small water flower wide open, about one metre across: a ring of round petals, and a button in the middle."""
     p, n, uv, idx = [], [], [], []
-    for ring, (count, long, up) in enumerate(((petals, 0.5, 0.18), (petals - 2, 0.36, 0.36), (petals - 4, 0.22, 0.42))):
-        for k in range(count):
-            a = (k + 0.5 * ring) * math.tau / count
-            c, s = math.cos(a), math.sin(a)
-            shape = [(0.03, 0.0, 0.0), (long * 0.55, long * 0.24, up * 0.4), (long * open_ + 0.1, 0.0, up), (long * 0.55, -long * 0.24, up * 0.4)]
-            b = len(p)
-            p += [(r * c - w * s, y + 0.03, r * s + w * c) for r, w, y in shape]
-            way = _unit(np.array((c * -0.5 * (ring + 0.4), 1.0, s * -0.5 * (ring + 0.4))))
-            n += [way] * 4
-            uv += [((k + 0.5) / count, v) for v in (0.95, 0.5, 0.04, 0.5)]
-            idx += [b, b + 1, b + 2, b, b + 2, b + 3]
+    for k in range(petals):
+        a = k * math.tau / petals
+        c, s = math.cos(a), math.sin(a)
+        wide = 0.46 * math.sin(math.pi / petals)
+        shape = [(0.03, 0.0, 0.0), (0.24, wide * 0.62, 0.05), (0.40, wide * 0.80, 0.10), (0.50, wide * 0.42, 0.13), (0.50, -wide * 0.42, 0.13), (0.40, -wide * 0.80, 0.10), (0.24, -wide * 0.62, 0.05)]
+        b = len(p)
+        p += [(r * (0.2 + open_) * c - w * s, y + 0.03 + 0.004 * k, r * (0.2 + open_) * s + w * c) for r, w, y in shape]
+        n += [_unit(np.array((c * -0.25, 1.0, s * -0.25)))] * len(shape)
+        uv += [((k + 0.5) / petals, v) for v in (0.95, 0.6, 0.3, 0.04, 0.04, 0.3, 0.6)]
+        idx += [q for i in range(1, len(shape) - 1) for q in (b, b + i + 1, b + i)]
+    b, ring = len(p), 8
+    p += [(0.0, 0.12, 0.0)] + [(0.10 * math.cos(i * math.tau / ring), 0.075, 0.10 * math.sin(i * math.tau / ring)) for i in range(ring)]
+    n += [(0.0, 1.0, 0.0)] + [_unit(np.array((math.cos(i * math.tau / ring), 1.2, math.sin(i * math.tau / ring)))) for i in range(ring)]
+    uv += [(0.5, 0.95)] * (ring + 1)
+    idx += [q for i in range(ring) for q in (b, b + 1 + (i + 1) % ring, b + 1 + i)]
     return mesh.MeshData(p, n, uv, idx, np.tile((1.0, 0.0, 0.0, 1.0), (len(p), 1)))
 
 
@@ -397,16 +401,18 @@ def drift(seed: int) -> mesh.MeshData:
     return mesh.MeshData(pos, mesh.flat_normals(F32(pos), np.array(idx)), pos[:, [0, 2]], idx, np.tile((1.0, 0.0, 0.0, 1.0), (len(pos), 1)))
 
 
-def paper_lantern() -> dict:
-    """A lantern set adrift on the lake: a square of paper round a flame, on a wooden raft. About half a metre."""
-    paper = []
-    for k in range(4):
-        p = np.array([(-0.15, 0.07, 0.17), (0.15, 0.07, 0.17), (0.17, 0.42, 0.19), (-0.17, 0.42, 0.19)])
-        paper.append(mesh.MeshData(p, np.tile((0.0, 0.0, 1.0), (4, 1)), np.array([(0, 1), (1, 1), (1, 0), (0, 0)], float), [0, 1, 2, 0, 2, 3], np.tile((1.0, 0.0, 0.0, 1.0), (4, 1))).transformed(m3.rotate_y(k * math.pi / 2)))
-    wood = [hewn(0.46, 0.05, 0.46, 0.012).transformed(m3.translate(0, 0.02, 0))]
-    wood += [hewn(0.02, 0.4, 0.02, 0.004).transformed(m3.translate(sx * 0.165, 0.24, sz * 0.165)) for sx in (-1, 1) for sz in (-1, 1)]
-    wood += [hewn(0.4, 0.022, 0.022, 0.004).transformed(m3.rotate_y(k * math.pi / 2) @ m3.translate(0, 0.43, 0.19)) for k in range(4)]
-    return {"paper": mesh.merge(paper), "wood": mesh.merge(wood), "flame": mesh.sphere(0.055, 10, 8).transformed(m3.translate(0, 0.17, 0) @ m3.scale(1, 1.6, 1))}
+def glass_float() -> dict:
+    """A fisherman's glass float adrift on the lake, with a lamp in it and a net of rope round it. About half a metre."""
+    r, y = 0.215, 0.13
+    glass = mesh.sphere(r, 22, 14).transformed(m3.translate(0, y, 0))
+    lines = []
+    for k in range(6):
+        for way in (-1, 1):
+            e = np.linspace(1.35, -0.75, 9)
+            a = k * math.tau / 6 + way * np.linspace(0, 1.5, 9)
+            lines.append(mesh.sweep(np.stack([np.cos(a) * np.cos(e), np.sin(e), np.sin(a) * np.cos(e)], axis=1) * (r + 0.004) + (0, y, 0), 0.0075, 5))
+    top = mesh.tube([(0.0, 0.052, 0.052), (0.035, 0.050, 0.050), (0.05, 0.030, 0.030)], 10).transformed(m3.translate(0, y + r - 0.012, 0))
+    return {"glass": glass, "rope": mesh.merge([*lines, top])}
 
 
 def moth() -> mesh.MeshData:
@@ -455,7 +461,7 @@ def dress(plan: Plan, key: str) -> dict:
         put("flower", 1, p + (0, 0.16, 0), (0.1, 0.2), _pick(rng, len(p), ((1.0, 0.98, 0.94), (1.0, 0.78, 0.2), (0.95, 0.45, 0.66), (0.62, 0.5, 0.98))))
         p, away = plan.scatter(rng, 900, 0.25, 9, near=3.0, apart=1.6)
         _trees(plan, rng, put, p, away)
-        _lilies(plan, rng, put, ((0.98, 0.72, 0.82), (1.0, 0.96, 0.95)))
+        _lilies(plan, rng, put, ((1.0, 0.80, 0.22), (1.0, 0.92, 0.50)))
         p, _ = plan.scatter(rng, 2500, -0.35, 0.12, clump=0.47, steep=2.0)
         put("reed", 2, p, (0.9, 1.5), grey(len(p)))
     elif key == "dusk":
@@ -465,7 +471,7 @@ def dress(plan: Plan, key: str) -> dict:
         put("reed", 2, p, (1.0, 1.9), grey(len(p)))
         p, away = plan.scatter(rng, 700, 0.25, 9, near=3.5, apart=2.4)
         _trees(plan, rng, put, p, away)
-        _lilies(plan, rng, put, ((0.96, 0.62, 0.78),), share=0.6)
+        _lilies(plan, rng, put, ((1.0, 0.72, 0.34),), share=0.6)
         p, _ = plan.scatter(rng, 260, -9, -0.5, near=1.0, far=17.0, steep=9.0, apart=1.5)
         p[:, 1] = WATER
         put("lantern", 1, p, (0.9, 1.15), turn=rng.uniform(0, 1.5, len(p)))
@@ -519,11 +525,11 @@ def _lilies(plan: Plan, rng, put, colours, share: float = 1.0) -> None:
     k = rng.uniform(0.75, 1.1, len(p))
     put("pad", 1, p, (0.3, 0.72), F32(np.stack([k, k, k, np.ones(len(p))], axis=1)))
     q = p[rng.random(len(p)) < 0.2] + (0.0, 0.02, 0.0)
-    put("lotus", 1, q, (0.3, 0.46), _pick(rng, len(q), colours, 0.12))
+    put("bloom", 1, q, (0.26, 0.40), _pick(rng, len(q), colours, 0.12))
 
 
 def ruins(plan: Plan, rng, out: dict, grey) -> None:
-    """The rest of the temple: stumps on the same grid as the floors, lower than any bridge that waits, and blocks that fell."""
+    """What else is left of it: stumps on the same grid as the floors, lower than any bridge that waits, and blocks that fell."""
     lv = plan.level
     spots = []
     for x in range(-9, lv.width + 9):

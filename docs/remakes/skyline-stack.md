@@ -289,7 +289,7 @@ the key of the game's music.
   | Height | All the time | Now and then, far off |
   |---|---|---|
   | Street | The city, tyres on wet asphalt, dripping gutters | A car horn, a tram's bell, a siren |
-  | Rooftops | A steady wind, ventilators, a rope tapping its flagpole | Pigeons, a church clock, a helicopter |
+  | Rooftops | A steady wind, ventilators, a rope tapping its flagpole | Pigeons, a tower clock, a helicopter |
   | Clouds | Soft wind, the cables humming | Thunder, an airliner, swifts |
   | High air | A thin wind whistling round the corners | A gust, the steel answering it, a jet |
   | Edge of space | The hum of the tower itself | A satellite's beep, a radio reading numbers, metal cooling |

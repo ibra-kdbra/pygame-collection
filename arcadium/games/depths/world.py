@@ -684,7 +684,7 @@ class World:
                 made += 1
 
     def _count(self, m: Mon) -> None:
-        """One more. A priest calls imps without end, so they are worth nothing: sparing it must not beat going on."""
+        """One more. A caller calls imps without end, so they are worth nothing: sparing it must not beat going on."""
         self.kills_by[m.kind] = self.kills_by.get(m.kind, 0) + 1
         self.kills += m.kind != "imp"
 
@@ -982,7 +982,7 @@ class World:
         lit = (m.x, m.y) in self.visible
         if sees and m.cd == 0 and imps < 4:
             m.cd = 5
-            self.say("The Hollow Priest chants. Imps appear!", C_BAD)
+            self.say("The Hollow Caller sings out. Imps appear!", C_BAD)
             self._summon_around(m, "imp", 2)
         elif lit and cheb <= 2:
             if not self._step_away(m, self.visible) and cheb <= 1:      # (no further than your light reaches, or they would never aim)

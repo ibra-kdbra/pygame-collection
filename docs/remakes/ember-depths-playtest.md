@@ -22,7 +22,7 @@ Three numbers in a cell are one in ten / the middle one / nine in ten.
 
 ### What ends their runs, and what their health goes to
 
-| Player | Share of | Glim Mage | Imp | Mimic | Pale Wraith | The dark | Powder Keg | Moss Brute | Scuttler | Gloomling | Lantern Eater | Warden | Hollow Priest | Poison |
+| Player | Share of | Glim Mage | Imp | Mimic | Pale Wraith | The dark | Powder Keg | Moss Brute | Scuttler | Gloomling | Lantern Eater | Warden | Hollow Caller | Poison |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | expert | ends | 4% | 11% | 4% | 18% | 61% | 0% | 0% | 0% | 0% | 4% | 0% | 0% | 0% |
 | expert | health | 21% | 18% | 19% | 9% | 9% | 1% | 3% | 5% | 4% | 6% | 2% | 2% | 2% |
@@ -114,14 +114,14 @@ How many runs win each, and after how many turns in the middle.
 | expert | rests until well | 9.4 | 58% | 3,254 | 373 | 11,397 / 17,782 / 19,557 | 0% |
 | expert | tries no potion | 8.9 | 32% | 2,838 | 123 | 9,607 / 16,526 / 19,841 | 0% |
 | expert | tries every potion | 9.8 | 70% | 3,160 | 139 | 17,104 / 19,094 / 20,164 | 0% |
-| expert | leaves the priest to its imps | 9.7 | 70% | 3,224 | 310 | 16,277 / 18,638 / 20,161 | 0% |
+| expert | leaves the caller to its imps | 9.7 | 70% | 3,224 | 310 | 16,277 / 18,638 / 20,161 | 0% |
 | novice | as they do | 7.4 | 8% | 1,597 | 69 | 6,308 / 11,789 / 17,774 | 0% |
 | novice | dives | 6.5 | 0% | 798 | 29 | 5,003 / 8,323 / 14,965 | 0% |
 | novice | never rests | 7.4 | 8% | 1,618 | 63 | 6,308 / 12,145 / 17,758 | 0% |
 | novice | rests until well | 6.5 | 8% | 1,554 | 236 | 5,290 / 9,426 / 16,407 | 0% |
 | novice | tries no potion | 6.1 | 5% | 1,246 | 53 | 5,333 / 7,547 / 14,646 | 0% |
 | novice | tries every potion | 8.9 | 30% | 2,163 | 82 | 9,541 / 16,218 / 19,798 | 0% |
-| novice | leaves the priest to its imps | 7.5 | 7% | 1,978 | 180 | 6,308 / 12,741 / 17,150 | 0% |
+| novice | leaves the caller to its imps | 7.5 | 7% | 1,978 | 180 | 6,308 / 12,741 / 17,150 | 0% |
 
 ## The bosses
 

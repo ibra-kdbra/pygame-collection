@@ -76,7 +76,7 @@ def problem(m: TileMap) -> str | None:
     if len(m.find("start")) != 1:
         return "Place exactly one start point"
     if len(m.find("goal")) != 1:
-        return "Place exactly one idol portal"
+        return "Place exactly one gate"
     return None
 
 
@@ -398,7 +398,7 @@ class JungleLeap(GameScene):
             PaletteItem("Pillar", PILLAR),
         ]
         objects = [
-            PaletteItem("Start", entity="start", unique=True), PaletteItem("Idol portal (goal)", entity="goal", unique=True),
+            PaletteItem("Start", entity="start", unique=True), PaletteItem("Gate (goal)", entity="goal", unique=True),
             PaletteItem("Fruit", entity="fruit"), PaletteItem("Hidden gem", entity="gem"),
             PaletteItem("Heart", entity="heart"), PaletteItem("Checkpoint", entity="checkpoint"),
             PaletteItem("Beetle", entity="beetle"), PaletteItem("Frog", entity="frog"),
@@ -570,7 +570,7 @@ class JungleLeap(GameScene):
                 self.unlock("gem_collector")
             last = d.number >= len(LEVELS)
             nxt = None if last else (lambda: self._start_adventure(d.number))
-            self.game_over(score, won=True, title="Temple cleared" if last else "Level complete", subtitle=d.name,
+            self.game_over(score, won=True, title="Jungle cleared" if last else "Level complete", subtitle=d.name,
                            stats=stats, next_action=nxt, next_label="Next level", delay=0.5)
         else:
             self.game_over(score, won=True, title="Level cleared", subtitle="Your own level", stats=stats,
@@ -892,8 +892,8 @@ class JungleLeap(GameScene):
             title = "Test run" if self.kind == "test" else "Your level"
             draw_vtext(surf, title, (rect.centerx, rect.y + 60), 28, theme.TEXT, anchor="center", weight=1.2,
                        alpha=int(255 * a))
-            draw_paragraph(surf, "Reach the idol portal. Esc returns to the editor." if self.kind == "test"
-                           else "Reach the idol portal at the end.", (rect.x + 40, rect.y + 104, rect.w - 80, 60), 17,
+            draw_paragraph(surf, "Reach the gate. Esc returns to the editor." if self.kind == "test"
+                           else "Reach the gate at the end.", (rect.x + 40, rect.y + 104, rect.w - 80, 60), 17,
                            theme.TEXT_DIM, line_height=1.35, align="center", max_lines=2)
         dev = self.input.last_device
         txt = "Tap the arrows or jump to start" if dev == "touch" else (

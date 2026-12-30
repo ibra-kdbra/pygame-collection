@@ -80,7 +80,7 @@ to the fifth.
 
 | Floors | Place | Ceiling | What was left there |
 |---|---|---|---|
-| 1, 5, 9 ... | The Crypt | Ribbed vaults on round columns | Urns and burnt-out candles, some in niches; rubble; cobwebs |
+| 1, 5, 9 ... | The Crypt | Ribbed vaults on round columns | Urns and empty bottles, some in niches; rubble; cobwebs |
 | 2, 6, 10 ... | The Cellars | Oak beams on oak posts | Barrels, crates, sacks, coils of rope |
 | 3, 7, 11 ... | The Roots | Vaults with roots hanging through | Roots down the walls, ferns, toadstools, earth over the flagstones |
 | 4, 8, 12 ... | The Cisterns | Plain vaults on heavy piers | Chains and drain pipes, over still water with stepping stones |

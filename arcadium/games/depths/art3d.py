@@ -50,11 +50,11 @@ class Realm:
 
 
 REALMS = {r.key: r for r in (
-    Realm("undercroft", "The Undercroft", "Pale stone, dressed by masons who meant it to last. Urns, candle ends, cobwebs.", (1, 3),
+    Realm("undercroft", "The Undercroft", "Pale stone, dressed by masons who meant it to last. Urns, empty bottles, cobwebs.", (1, 3),
           ("flags", "stone"), ("ashlar", "stone"), ("coping", "trim"), ("cut", "rock"), ("pillar", "trim"),
           {"stone": (206, 188, 160), "trim": (232, 218, 192), "rock": (150, 136, 128), "moss": (138, 150, 92), "earth": (204, 184, 152)},
           over=(("drifts", "earth", 0.10),), climbs=(("growth", "moss", 0.10),),
-          hangs=(("lamp", 0.16), ("niche", 0.18)), lies=(("urns", 0.10), ("rubble", 0.09), ("candles", 0.08), ("web", 0.09))),
+          hangs=(("lamp", 0.16), ("niche", 0.18)), lies=(("urns", 0.10), ("rubble", 0.09), ("bottles", 0.08), ("web", 0.09))),
     Realm("hollow", "The Hollow", "The Warden's own halls: soot-black brick, iron and old red cloth, and the bones of whoever came before.", (4, 5),
           ("basket", "clay"), ("brickwork", "clay2"), ("coping", "trim"), ("cut", "rock"), ("pillar_square", "trim"),
           {"clay": (178, 132, 112), "clay2": (184, 112, 92), "trim": (168, 162, 168), "rock": (140, 116, 114), "stone": (168, 162, 168), "cloth": (190, 36, 38)},

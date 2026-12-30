@@ -55,7 +55,7 @@ INFO = GameInfo(
     tagline="Vault gaps, swing up vines and find the hidden gems.",
     description="Run and leap through eight jungle and ruin levels: stomp beetles, ride drifting platforms, swim "
                 "ponds, climb vines and wall-jump up shafts. Collect fruit, find each level's hidden gem and reach "
-                "the idol portal with your three hearts. Then build your own levels in Create and play them in "
+                "the gate with your three hearts. Then build your own levels in Create and play them in "
                 "My Levels.",
     category="action",
     post_fx={'bloom': 0.25, 'threshold': 0.92, 'white': 0.05, 'vignette': 0.15},
@@ -74,7 +74,7 @@ INFO = GameInfo(
     achievements=[
         Achievement("first_stomp", "Bounce back", "Stomp an enemy in Adventure."),
         Achievement("untouched", "Not a scratch", "Clear Adventure level 4 or later without a hit."),
-        Achievement("temple_cleared", "Temple cleared", "Clear the final level in Adventure."),
+        Achievement("temple_cleared", "Jungle cleared", "Clear the final level in Adventure."),
         Achievement("gem_collector", "Gem collector", "Find the hidden gem in all eight Adventure levels."),
         Achievement("home_grown", "Home grown", "Clear a level you built yourself."),
     ],

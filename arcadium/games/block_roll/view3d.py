@@ -1,4 +1,4 @@
-"""Tumble Block drawn by the engine: the temples in their lakes, the block, what happens to them, and the level select.
+"""Tumble Block drawn by the engine: the ruins in their lakes, the block, what happens to them, and the level select.
 
 The view only reads the game's state; the rules stay in ``rules.py`` and ``game.py`` and are the same in both windows. Moments
 it should react to (a plate, a fall, the way home) arrive through ``event``. The block stands and rolls exactly where the game
@@ -23,7 +23,7 @@ from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import Camera, Renderer3D
 from . import art3d, rules
 from . import motion3d as mo
-from . import temple3d as tp
+from . import pillars3d as tp
 from .effects3d import Bits, Effects
 from .hud3d import Hud, ease
 from .levels import LEVELS
@@ -239,7 +239,7 @@ class Tip:
 
 
 # ---------------------------------------------------------------------------- the view
-class TempleView:
+class LakeView:
     """Draws one game, from the level select to the last results."""
 
     def __init__(self, host, game):
@@ -657,7 +657,7 @@ class TempleView:
             lit = np.ones(len(site.board.order))
             for group, age in self.pulses.items():
                 lit[site.board.group == group] = 1.0 + 1.5 * (1.0 - age / PULSE) ** 2
-            if home > 0.0:                                                 # the whole temple knows it
+            if home > 0.0:                                                 # the whole ruin knows it
                 lit += 1.1 * mo.wave(site.board.places, self.spot(g.level.goal, 0.0), home)
         site.board.draw(r, place, t=t, lit=lit, **show)
         for cell in show.get("gone", ()):                                  # what is left of a broken floor's post

@@ -18,7 +18,7 @@ from ...engine.material import Material, srgb_to_linear
 from ...engine.painting import rgba
 from ...engine.renderer3d import PointLight
 from . import art3d
-from . import temple3d as tp
+from . import pillars3d as tp
 
 
 GOLD, VIOLET, WHITE = (255, 206, 104), (170, 110, 255), (236, 246, 255)
