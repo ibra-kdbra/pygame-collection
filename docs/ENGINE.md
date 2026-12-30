@@ -668,6 +668,15 @@ Progress is recorded below as each phase lands.
   - The results screens of both windows have room for two lines about a game.
 
   Tests: `tests/test_paddle_duel_interface.py`, `tests/test_shell_screens.py`. Screenshots of the moments: `python tools/paddle_duel_shots.py --interface`.
+- **Paddle Duel, phase 5 (Playtest)** ([remakes/paddle-duel.md](remakes/paddle-duel.md#phase-5-playtest)):
+  - **Measured:** `tools/paddle_duel_playtest.py` (report in `remakes/paddle-duel-playtest.md`) lets made-up players play the game itself: who beats whom and how high, how long matches and rallies are, what each kind of hit is worth, and what a device, the angle you see the table at, a trick or a slow computer changes.
+  - **Changes in both windows:** the opponents' mistakes come from what they are made to do (`cpu.py`: `RAIL`, `CURVED`, `TIRE`), the best of them curves the ball himself (`SLICE`), a ball off the end of a paddle is faster for one shot (`DRIVE`), serves are slower against the first one (`BALL_EASY`), and no tip at the end is one of the last two (`PaddleDuel._say`).
+  - **A gamepad for each player** (`core/input.py`): every one has a state of its own (`Pad`), and a seat that goes to whoever touches one first. `Input.seated(1)` is the second player's, and `rumble(..., seat=1)` shakes only that one. Games for one player hear them all together, as before. One that is unplugged lets go of whatever was held on it, and the app pauses if somebody was playing with it.
+  - **For opponents:** if their mistakes are dice alone, every way to play is worth the same, and the dullest wins. Measure what each kind of move wins by itself, not only who wins the match.
+
+  Tests: `tests/test_paddle_duel_playtest.py`. After changing a number in `cpu.py` or `game.py`, run the tool again.
+
+  **Paddle Duel is the thirteenth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

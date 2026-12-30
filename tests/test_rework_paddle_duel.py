@@ -27,7 +27,7 @@ def test_modes_and_cpu_tiers(app):
 def test_cpu_tiers_get_better_in_every_way():
     easy, mid, hard = (cpumod.Cpu(i) for i in range(3))
     assert easy.react >= 0.3 > mid.react > hard.react
-    assert easy.error >= 60 > mid.error > hard.error
+    assert easy.error >= 50 > mid.error > hard.error
     assert easy.max_speed <= 420 < mid.max_speed < hard.max_speed
 
 

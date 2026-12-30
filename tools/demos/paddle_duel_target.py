@@ -63,6 +63,9 @@ class Hands:
     def __init__(self):
         self.down, self.axes, self.mouse_pos, self.mouse_moved, self.last_device, self.fly = (), (0.0, 0.0), (0.0, 0.0), False, "keyboard", None
 
+    def seated(self, _seat) -> None:
+        return None
+
     def key_held(self, *keys) -> bool:
         if self.fly is not None:
             return (pygame.K_w in keys and self.fly < 0) or (pygame.K_s in keys and self.fly > 0)

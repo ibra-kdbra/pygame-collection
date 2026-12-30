@@ -25,7 +25,7 @@ from ...gfx.text import draw_vtext
 from ...ui import hud
 from ..base import GameScene
 from . import WIN, as_score, result, sound
-from .cpu import Cpu
+from .cpu import HASTE, Cpu
 
 FIELD = pygame.Rect(80, 120, 1120, 540)
 PADDLE_W = 16
@@ -33,10 +33,12 @@ PADDLE_H = 112
 PADDLE_INSET = 44            # distance of paddle centre from the field edge
 BALL_R = 10
 BALL_START = 470.0
-BALL_MAX = 1180.0            # normal top speed, reached after about 14 hits
+BALL_EASY = 400.0            # and in Easy, where a rally ought to get going
+BALL_MAX = 1180.0            # a rally's normal top speed, reached after about 14 hits
 BALL_HARD_MAX = 1500.0       # long rallies keep speeding up, slowly, so they cannot go on for ever
 SPEEDUP = 1.07               # per paddle hit
 SPEEDUP_LATE = 1.025         # per hit once past BALL_MAX
+DRIVE = 0.5                  # how much faster a ball flies off the very end of a paddle: a steep one has further to go, and would be late
 MAX_ANGLE = math.radians(58)
 PLAYER_SPEED = 780.0
 POINTER_SPEED = 1500.0
@@ -77,7 +79,7 @@ class Point(NamedTuple):
 
 
 class Ball:
-    __slots__ = ("x", "y", "vx", "vy", "spin", "angle")
+    __slots__ = ("x", "y", "vx", "vy", "spin", "angle", "drive")
 
     def __init__(self):
         self.x = float(FIELD.centerx)
@@ -85,6 +87,7 @@ class Ball:
         self.vx = self.vy = 0.0
         self.spin = 0.0
         self.angle = 0.0
+        self.drive = 1.0        # how much faster it flies than its rally is, because it was sent off at an angle
 
     @property
     def speed(self):
@@ -139,6 +142,9 @@ class PaddleDuel(GameScene):
         self.longest = self._kept("rallies", mode)            # the longest rally,
         self.stand = self._book()     # and how the matches went
         self.outdone = self.beaten = False      # whether this match has beaten the rally, and the result
+        told = self.data.get("told")
+        self.told_before = [t for t in told if isinstance(t, str)][-2:] if isinstance(told, list) else []    # what was said after the last two,
+        self.told = ""                                                                                       # and after this one
         self.backdrop = Backdrop(colors=(theme.CYAN, theme.VIOLET, theme.PINK), grid=False, blob_strength=0.16)
         self._field = None
         self._make_sounds()
@@ -216,16 +222,25 @@ class PaddleDuel(GameScene):
         self._far_t = self._ear.uniform(6.0, 10.0)
         self._last_far = ""
         self._soon: list = []                           # sounds on their way: [seconds, name, volume, pitch, pan]
-        self._felt = [0, 0.0]                           # how much the rumble matters that is still going, and its seconds left
+        self._felt = [[0, 0.0], [0, 0.0]]               # for either player's gamepad: how much the rumble matters that is still going, and its seconds left
         self._heat = 0.2                                # how much of the band plays
 
-    def feel(self, kind: str, k: float = 1.0) -> None:
-        """Shake the gamepad for a moment, ``k`` as hard as it can be, unless something that matters more is still doing so."""
+    @property
+    def two_pads(self) -> bool:
+        """Two players with a gamepad each. A single one is the first player's, unless the other one has come off during the match."""
+        return self.two_players and self.input.seated(1) is not None
+
+    def feel(self, kind: str, k: float = 1.0, side: int | None = None) -> None:
+        """Shake the gamepad of ``side``, or everybody's, for a moment, ``k`` as hard as it can be, unless something that matters more
+        is still doing so."""
         low, high, ms, weight = RUMBLE[kind]
-        if self._felt[1] > 0.0 and weight < self._felt[0]:
-            return
-        self._felt = [weight, ms / 1000.0]
-        self.input.rumble(low * k, high * k, ms)
+        both = self.two_pads
+        for s in (0, 1) if side is None else (side,):
+            felt = self._felt[s]
+            if (s == 1 and not both) or (felt[1] > 0.0 and weight < felt[0]):
+                continue
+            felt[:] = weight, ms / 1000.0
+            self.input.rumble(low * k, high * k, ms, *((s,) if both else ()))
 
     def hear(self, name: str, volume: float, pitch: float = 1.0, pan: float = 0.0, after: float = 0.0, cooldown: float = 0.0) -> None:
         """Play a sound, now or ``after`` some seconds."""
@@ -289,7 +304,8 @@ class PaddleDuel(GameScene):
                 pan = self._ear.choice((-1.0, 1.0)) * self._ear.uniform(0.3, 0.8)
             self._tell("heard", what=name, pan=pan)
             self.hear(name, volume, 1.0 if name in sound.TUNED else self._ear.choice((0.97, 1.0, 1.03)), pan, after=sound.LEAD.get(name, 0.0))
-        self._felt[1] -= dt
+        for felt in self._felt:
+            felt[1] -= dt
         for it in self._soon:
             it[0] -= dt
         for _t, name, volume, pitch, pan in [it for it in self._soon if it[0] <= 0.0]:
@@ -375,6 +391,11 @@ class PaddleDuel(GameScene):
             self.mouse_side = None
         return down
 
+    @staticmethod
+    def _pad_way(axes, held) -> float:
+        """Up (-1) or down (1) on a gamepad: its stick, or else the cross."""
+        return axes[1] if abs(axes[1]) > 0.3 else float(PAD_DOWN in held) - float(PAD_UP in held)
+
     def _keyboard_axes(self):
         inp = self.input
         k = inp.key_held
@@ -382,11 +403,14 @@ class PaddleDuel(GameScene):
         dn_s = k(pygame.K_s)
         up_a = k(pygame.K_UP)
         dn_a = k(pygame.K_DOWN)
-        pad = inp.axes[1] if abs(inp.axes[1]) > 0.3 else float(PAD_DOWN in inp.held_pad) - float(PAD_UP in inp.held_pad)
+        if self.two_pads:
+            pad, other = (0.0 if p is None else self._pad_way(p.axes, p.held) for p in (inp.seated(0), inp.seated(1)))
+        else:
+            pad, other = self._pad_way(inp.axes, inp.held_pad), 0.0
         if self.two_players:
             a0 = (1.0 if dn_s else 0.0) - (1.0 if up_w else 0.0)
             a1 = (1.0 if dn_a else 0.0) - (1.0 if up_a else 0.0)
-            return clamp(a0 + pad, -1.0, 1.0), a1
+            return clamp(a0 + pad, -1.0, 1.0), clamp(a1 + other, -1.0, 1.0)
         a0 = (1.0 if (dn_s or dn_a) else 0.0) - (1.0 if (up_w or up_a) else 0.0)
         return clamp(a0 + pad, -1.0, 1.0), 0.0       # (keys and a stick together are no faster than either)
 
@@ -394,8 +418,10 @@ class PaddleDuel(GameScene):
     def _launch(self):
         b = self.ball
         ang = self.dice.uniform(-0.38, 0.38)
-        b.vx = math.cos(ang) * BALL_START * self.serve_dir
-        b.vy = math.sin(ang) * BALL_START
+        speed = BALL_EASY if self.cpu and self.cpu.level == 0 else BALL_START
+        b.vx = math.cos(ang) * speed * self.serve_dir
+        b.vy = math.sin(ang) * speed
+        b.drive = 1.0
         b.spin = 0.0
         self.rally = 0
         self.struck = None
@@ -422,9 +448,12 @@ class PaddleDuel(GameScene):
         py = self.paddle_y[side]
         r = clamp((b.y - py) / (self.ph / 2 + BALL_R), -1.0, 1.0)
         angle = r * MAX_ANGLE
-        speed = max(b.speed, BALL_START) * SPEEDUP
-        if speed > BALL_MAX:
-            speed = min(BALL_HARD_MAX, max(b.speed, BALL_MAX) * SPEEDUP_LATE)
+        was = max(b.speed / b.drive, BALL_EASY)
+        pace = was * SPEEDUP
+        if pace > BALL_MAX:
+            pace = min(BALL_HARD_MAX, max(was, BALL_MAX) * SPEEDUP_LATE)
+        speed = min(BALL_HARD_MAX, pace * (1.0 + DRIVE * r * r))
+        b.drive = speed / pace
         direction = 1 if side == 0 else -1
         b.vx = math.cos(angle) * speed * direction
         b.vy = math.sin(angle) * speed
@@ -473,10 +502,9 @@ class PaddleDuel(GameScene):
             self.hear("pd_swipe", 0.6 * spin, self._vary(), at)
         if PRESSURE_FROM < self.rally <= PRESSURE_FROM + PRESSURE_SPAN:
             self.hear("pd_ratchet", 0.6, 1.0 + 0.04 * (self.rally - PRESSURE_FROM), 0.0, after=0.10)
-        if side == 0:                                   # (the gamepad is the first player's)
-            self.feel("tip" if abs(off) > TIP else "hit", 0.45 + 0.55 * hard)
-        elif self.pressure() > 0.0 and self.rally <= PRESSURE_FROM + PRESSURE_SPAN:
-            self.feel("ratchet")
+        self.feel("tip" if abs(off) > TIP else "hit", 0.45 + 0.55 * hard, side)
+        if self.pressure() > 0.0 and self.rally <= PRESSURE_FROM + PRESSURE_SPAN:
+            self.feel("ratchet", side=1 - side)         # (whoever has hit the ball feels that already)
 
     def _goal(self, scorer: int):
         self.scores[scorer] += 1
@@ -527,7 +555,8 @@ class PaddleDuel(GameScene):
             return
         yours = scorer == 0 or self.two_players
         self.hear("pd_point" if yours else "pd_against", 0.85, pan=self._pan(self.paddle_x(scorer)) * 0.5, after=0.10)
-        self.feel("point" if scorer == 0 else "against")
+        self.feel("point", side=scorer)
+        self.feel("against", side=1 - scorer)
         if self.scores[scorer] == WIN_SCORE - 1:        # one more, and it is over
             self._tell("last", side=scorer)
             self.hear("pd_last", 0.6, after=0.55)
@@ -546,18 +575,22 @@ class PaddleDuel(GameScene):
         self.winner = winner
         self.state = "done"
         self._tell("won", winner=winner)
-        self.feel("won" if winner == 0 else "lost")
+        self.feel("won", side=winner)
+        self.feel("lost", side=1 - winner)
         self.hear("pd_won" if winner == 0 or self.two_players else "pd_lost", 0.9, after=0.25)
         if self.cpu and winner == 0:
             self.hear("pd_rundown", 0.75, pan=0.75, after=0.30)
             self.unlock("beat_cpu")
             if self.cpu.level == 2:
                 self.unlock("hard_win")
-                if self.scores[1] == 0:
-                    self.unlock("clean_sheet")
+            if self.cpu.level >= 1 and self.scores[1] == 0:
+                self.unlock("clean_sheet")
         self._write_down(winner == 0)
         self.beaten = self.before is not None and self.final > self.before
         title, tip = self.ending()
+        if self.cpu and self.told:
+            self.data["told"] = [*self.told_before[-1:], self.told]
+            self.save()
         stats = [("Longest rally", self.best_rally), ("Top speed", int(self.top_speed / 10)), ("Time", self.clock),
                  ("Tonight", f"{TONIGHT[0]}–{TONIGHT[1]}") if self.two_players else ("Matches won", f"{self.stand['won']} of {self.stand['won'] + self.stand['lost']}")]
         self.game_over(score=self.final, won=winner == 0 or self.two_players, title=title, subtitle=tip, stats=stats, submit=not self.two_players,
@@ -611,44 +644,61 @@ class PaddleDuel(GameScene):
             return "The first match tonight. Who wants to play again?"
         return f"Tonight it stands {a} all." if a == b else f"Tonight it stands {max(a, b)}–{min(a, b)} for Player {1 if a > b else 2}."
 
+    def _say(self, fits: list) -> str:
+        """Of all the (name, words) that fit, best first, one that wasn't said after either of the last two matches. (Three of them always fit.)"""
+        self.told, words = next((f for f in fits if f[0] not in self.told_before), fits[0])
+        return words
+
     def _next(self, before: int | None, theirs: int) -> str:
         """What is left after a match you won."""
+        level, fits = self.cpu.level, []
+        better = ("There is somebody better in the Salon: try Vs CPU.", "There is somebody better upstairs: try Vs CPU Hard.", "Nobody in this house plays better than that.")[level]
         if theirs == 0:
-            return ("There is somebody better in the Salon: try Vs CPU.", "There is somebody better upstairs: try Vs CPU Hard.", "Nobody in this house plays better than that.")[self.cpu.level]
+            fits.append(("better", better))
+        if self.stand["won"] == 1 and (before is None or before < WIN):
+            fits.append(("first", f"Your first win against {self.rival}."))
         if self.stand["row"] >= 3:
-            return f"That makes {self.stand['row']} wins in a row."
+            fits.append(("row", f"That makes {self.stand['row']} wins in a row."))
         if self.beaten and before > WIN:
-            return f"It was {result(before)} until now."
+            fits.append(("best", f"It was {result(before)} until now."))
         curves = sum(p.how == "curve" for p in self.points if p.side == 0)
         if curves >= 3:
-            return f"{curves} of your points curved past the paddle."
+            fits.append(("curves", f"{curves} of your points curved past the paddle."))
         ends = sum(p.how == "end" for p in self.points if p.side == 0)
         if ends >= 3:
-            return f"{ends} of your points came off the end of the paddle."
+            fits.append(("ends", f"{ends} of your points came off the end of the paddle."))
         if self.returns >= 12 and not self.curved:
-            return "Move your paddle as you hit, and the ball curves."
-        return f"{WIN}–{theirs}: the fewer points you leave, the better it counts."
+            fits.append(("swipe", "Move your paddle as you hit, and the ball curves."))
+        if 0 < theirs <= 2 and level < 2:
+            fits.append(("better", better))
+        won, all_told = self.stand["won"], self.stand["won"] + self.stand["lost"]           # (these three are always true)
+        fits += [("fewer", f"{WIN}–{theirs}: the fewer points you leave, the better it counts." if theirs else "It doesn't get better than 7–0."),
+                 ("stand", f"That makes {won} of {all_told} matches against {self.rival}."),
+                 ("rally", f"Your longest rally here went to {max(self.longest, self.best_rally)} hits.")]
+        return self._say(fits)
 
     def _advice(self, who: str) -> str:
-        """After a match you lost: the first of these that fits."""
-        lost = [p for p in self.points if p.side == 1]
+        """After a match you lost: what would help."""
+        lost, fits = [p for p in self.points if p.side == 1], []
         served = sum(p.how == "serve" for p in lost)
         if served >= 3:
-            return f"{served} balls went past before you touched them: wait in the middle."
-        late = sum(p.hits > PRESSURE_FROM for p in lost)
-        if late >= 4:
-            return "From the seventh hit on both paddles shrink: go for the point before that."
+            fits.append(("serve", f"{served} balls went past before you touched them: wait in the middle."))
         if self.returns >= 12 and not self.curved:
-            return f"Move your paddle as you hit: the ball curves, and {self.rival} doesn't expect that."
+            fits.append(("swipe", f"Move your paddle as you hit: the ball curves, and {self.rival} doesn't expect that."))
         if self.returns >= 12 and self.ended * 8 < self.returns:
-            return "The ends of your paddle send the ball off at an angle: use them."
+            fits.append(("ends", "The ends of your paddle send the ball off at an angle: use them."))
+        if sum(p.hits > PRESSURE_FROM for p in lost) >= 4:
+            fits.append(("shrink", "From the seventh hit on both paddles shrink: go for the point before that."))
         if sum(p.off > 120 for p in lost) * 2 >= len(lost):
-            return "Go back to the middle after every hit: most balls were far out of reach."
+            fits.append(("middle", "Go back to the middle after every hit: most balls were far out of reach."))
         near = sum(p.off < 30 for p in lost)
         if near >= 3:
-            return f"{near} balls missed your paddle by a hair. That is practice."
-        return (f"{who} is slow to see where a shot is going: hit it fast, and to the ends.", f"{who} tires in a long rally: keep the ball in play.",
-                f"{who} is quick. Only curves and long rallies trouble him.")[self.cpu.level]
+            fits.append(("hair", f"{near} balls missed your paddle by a hair. That is practice."))
+        fits += [("rival", (f"{who} is slow to see where a shot is going: curve it, or send it off a rail.", f"{who} is sure of a straight ball: let it curve, or send it off a rail.",
+                            f"A straight ball hardly ever gets past {self.rival}: let it curve, or send it off a rail.")[self.cpu.level]),                # (always true)
+                 ("tire", f"Running tires {self.rival}: send the ball to one side, and then to the other."),
+                 ("where", "High on your paddle the ball goes up, low on it down: aim where nobody is.")]
+        return self._say(fits)
 
     def _look_on(self) -> bool:
         """How the match went is up for a look, in the engine window: a press goes on to the results, and R starts the next one
@@ -763,7 +813,7 @@ class PaddleDuel(GameScene):
                                            FIELD.bottom - BALL_R, FIELD.centery, b.vx > 0)
                 else:
                     want = clamp((FIELD.centery - self.paddle_y[1]) / 0.1, -300, 300)
-                vy = damp(vy, want, 14, dt)
+                vy = damp(vy, want, HASTE, dt)
             else:
                 tgt = self.target_y[side]
                 if abs(axis) > 0.05:

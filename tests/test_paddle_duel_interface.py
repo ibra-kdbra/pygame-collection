@@ -20,7 +20,7 @@ from .test_paddle_duel_3d import EASY, FIELD, HARD, TWO, USUAL, _finger, _key, _
 table = kit3d.engine                                    # the same window
 INFO = by_id("paddle_duel")
 WINDOWS = ((810, 1080), (960, 1080), (1080, 1080), (1263, 1080), (1264, 1080), (1279, 1080), (1280, 1080), (1440, 1080), (1728, 1080), (1920, 1080), (2580, 1080), (3840, 1080))
-KEPT = ("won", "lost", "row", "rallies", "shown", "tips")
+KEPT = ("won", "lost", "row", "rallies", "shown", "tips", "told")
 
 
 def _forget(app):
@@ -192,7 +192,9 @@ ENDINGS = [                      # mode, what is known, the match, how far off e
     (HARD, {}, "P3 " * 7, 30, "Seven to nothing", "Nobody in this house plays better than that."),
     (USUAL, dict(won=5, row=2), "p3 " + "P3 " * 7, 30, "The match is yours", "That makes 3 wins in a row."),
     (USUAL, dict(best=11), "p3 p3 " + "P3 " * 7, 30, "Your finest win yet", "It was 7–3 until now."),
-    (USUAL, dict(best=7), "p3 p3 " + "P3 " * 7, 30, "The match is yours", "7–2: the fewer points you leave, the better it counts."),
+    (USUAL, dict(best=7), "p3 p3 p3 " + "P3 " * 7, 30, "Back from 0–3", "7–3: the fewer points you leave, the better it counts."),
+    (USUAL, dict(best=13), "p3 p3 " + "P3 " * 7, 30, "The match is yours", "There is somebody better upstairs: try Vs CPU Hard."),
+    (HARD, dict(best=13), "p3 p3 " + "P3 " * 7, 30, "The match is yours", "7–2: the fewer points you leave, the better it counts."),
     (USUAL, dict(best=13), "p3 p3 C3 C5 C4 P3 P3 P3 P3", 30, "The match is yours", "3 of your points curved past the paddle."),
     (USUAL, dict(best=13), "p3 p3 E3 E5 C4 E3 P3 P3 P3", 30, "The match is yours", "3 of your points came off the end of the paddle."),
     (USUAL, dict(best=13), CLOSE + " P4", 30, "By a single point", "7–6: the fewer points you leave, the better it counts."),
@@ -201,9 +203,9 @@ ENDINGS = [                      # mode, what is known, the match, how far off e
     (USUAL, dict(best=6), CLOSE + " p4", 200, "One point short", "Go back to the middle after every hit: most balls were far out of reach."),
     (HARD, dict(best=6), "P3 P3 P3 P3 " + "p9 " * 7, 60, "It slipped away", "You led 4–0. From the seventh hit on both paddles shrink: go for the point before that."),
     (HARD, dict(best=6), "s0 s0 s0 p3 p4 p5 p3", 60, "{Who} wins", "3 balls went past before you touched them: wait in the middle."),
-    (EASY, dict(best=6), "p3 " * 7, 60, "{Who} wins", "{Who} is slow to see where a shot is going: hit it fast, and to the ends."),
-    (USUAL, dict(best=6), "p3 " * 7, 60, "{Who} wins", "{Who} tires in a long rally: keep the ball in play."),
-    (HARD, dict(best=6), "p3 " * 7, 60, "{Who} wins", "{Who} is quick. Only curves and long rallies trouble him."),
+    (EASY, dict(best=6), "p3 " * 7, 60, "{Who} wins", "{Who} is slow to see where a shot is going: curve it, or send it off a rail."),
+    (USUAL, dict(best=6), "p3 " * 7, 60, "{Who} wins", "{Who} is sure of a straight ball: let it curve, or send it off a rail."),
+    (HARD, dict(best=6), "p3 " * 7, 60, "{Who} wins", "A straight ball hardly ever gets past {who}: let it curve, or send it off a rail."),
     (TWO, {}, "P3 P3 P3 P3 " + "p3 " * 7, 60, "Back from 0–4", "The first match tonight. Who wants to play again?"),
 ]
 
@@ -214,12 +216,13 @@ def test_the_end_says_what_is_true(classic, case):
     _know(classic, mode, **known)
     g = _play(classic, mode)
     _story(g, words, float(off))
-    assert g.over and (g._results["title"], g._results["subtitle"]) == (title.format(Who="The CPU"), tip.format(Who="The CPU")) == g.ending()
+    assert g.over and (g._results["title"], g._results["subtitle"]) == (title.format(Who="The CPU"), tip.format(Who="The CPU", who="the CPU")) == g.ending()
 
 
 def test_it_says_what_you_never_tried(classic):
     for returns, curved, ended, tip in ((14, 0, 9, "Move your paddle as you hit: the ball curves, and the CPU doesn't expect that."), (16, 5, 1, "The ends of your paddle send the ball off at an angle: use them."),
-                                        (16, 5, 5, "The CPU tires in a long rally: keep the ball in play."), (6, 0, 0, "The CPU tires in a long rally: keep the ball in play.")):
+                                        (16, 5, 5, "The CPU is sure of a straight ball: let it curve, or send it off a rail."), (6, 0, 0, "The CPU is sure of a straight ball: let it curve, or send it off a rail.")):
+        classic.storage.game_data("paddle_duel").pop("told", None)
         g = _play(classic)
         g.returns, g.curved, g.ended = returns, curved, ended
         _story(g, "P1 " + "p3 " * 7, 60.0)
@@ -239,7 +242,7 @@ def test_both_windows_say_the_same(classic, engine):
         g = _open(engine, mode)
         _story(g, words, float(off))
         who = "The CPU" if g.two_players else cast3d.WHO[g.view.look.who].name
-        assert g.ending() == (title.format(Who=who), tip.format(Who=who)) and g._results["title"] == g.ending()[0]
+        assert g.ending() == (title.format(Who=who), tip.format(Who=who, who=who[0].lower() + who[1:])) and g._results["title"] == g.ending()[0]
     assert set(pd.RIVALS) == {EASY, USUAL, HARD} and all(cast3d.WHO[art3d.LOOKS[art3d.room_of(m)].who].name.lower() == name.lower() for m, name in pd.RIVALS.items())
 
 
@@ -415,10 +418,11 @@ def test_later_matches_say_what_there_is_to_beat(engine):
 
 
 def test_whoever_sits_across_plays_as_he_is_said_to():
-    """Slow, sharp and quick, easy on his guests or not, and all of them worse in a long rally: the opponents' own numbers."""
+    """Slow, sharp and quick, easy on his guests or not, troubled by curves, and one who curves the ball himself: the opponents' own numbers."""
     assert set(hud3d.MANNERS) == set(cast3d.WHO)
     (slow, sharp, quick), (easy, _usual, hard) = cpus.REACT, cpus.AIM
-    assert slow > 0.3 > sharp > 0.1 > quick and easy < 0.4 < hard and min(cpus.TIRE_RATE) > 0.0
+    assert slow > 0.3 > sharp > 0.1 > quick and easy < 0.4 < hard
+    assert all(curved > 1.5 * straight for straight, curved in list(zip(cpus.ERROR, cpus.CURVED, strict=True))[1:]) and cpus.SLICE[:2] == (0.0, 0.0) < cpus.SLICE[1:]
 
 
 # ---------------------------------------------------------------- while it is played
