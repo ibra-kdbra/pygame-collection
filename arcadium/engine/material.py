@@ -25,6 +25,12 @@ seen through it: 1.5 for glass, 1.33 for water, 2.4 for a diamond. ``thickness``
 is, in metres. It works for balls and for anything cut roughly as deep as it is wide. The base colour
 is what light turns into on its way through, roughness frosts it, and solid things inside it show too.
 
+``cut`` (a ``gems.Cut``) makes a solid thing a cut stone, whose mesh is the cut's own (``Cut.mesh``): light is followed on its way through
+it from facet to facet. ``refraction`` is how strongly it bends (1.76 for a ruby, 2.4 for a diamond), ``fire`` how much more it bends
+blue than red (0.02 is a lot), ``thickness`` how far light goes until it has all of the base colour, in the mesh's own units, and
+``glow`` how much the stone shines by itself. ``brilliance`` above 1 lets more come through it than goes in, for stones that must be
+bright in a dark place.
+
 ``translucency`` (0-1) lets light through a thin thing to its other side: leaves, petals, paper, cloth.
 
 ``ground_light`` (0-1 and more) is how much of the renderer's ``ground`` it shows: the light that any number of glowing things
@@ -92,6 +98,10 @@ class Material:
     uv_shift: tuple = (0.0, 0.0)
     refraction: float = 0.0              # 0: not a solid clear thing; or how strongly it bends light
     thickness: float = 0.1
+    cut: object = None                   # a cut stone: how its facets lie (gems.Cut)
+    fire: float = 0.0
+    glow: float = 0.0
+    brilliance: float = 1.0
     translucency: float = 0.0
     sway: float = 0.0                    # 0: stiff; or how far a full wind moves the tips, in metres
     trodden: float = 0.0

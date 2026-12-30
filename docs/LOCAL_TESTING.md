@@ -852,6 +852,14 @@ the monitor's refresh rate. Report any game that does not.
   - **By a hair:** does the sound of a near miss come when you think it should?
   - **Hard hits:** is the thud right on speakers and on headphones?
   - **Speed:** this picture costs more than the one before. Note the frame rate on High in all four rooms, at the size of your screen, and once more on Medium.
+- **D68** `python tools/demos/blockfall_target.py`: the Blockfall target scene, with the real game in it. Compare with `docs/remakes/media/blockfall-target.jpg`, play a little in each of the six halls (1 to 6), and note the frame rate at 1080p. Also try `--look high`, `--look clear`, `--look close` and `--look stones`:
+  - **Speed:** the stones are what costs most here. Note the frame rate with an empty window (`--look empty`) and with a full one (`--look high`), at the size of your screen.
+  - **Clear at a glance:** can you always see at once where the piece in your hand is, and where it would land? In which hall is it hardest?
+  - **The seven stones:** do you ever take one kind for another? If you or somebody you know can't tell red from green well, are the cuts enough?
+  - **The coloured light:** do you notice that the stack lights the floor? Does it ever draw your eyes from the game?
+  - **A full row** (L lets one go): is it too bright on your screen?
+  - **The halls:** which one do you like least, and is any of them too dark or too busy?
+  - **Shape of the window:** make it as wide as you can, then narrow and upright. Are the field, the piece you hold and the next five always there?
 
 ### 4.6 Automated tests (U)
 
