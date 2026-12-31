@@ -459,6 +459,11 @@ class FallView:
         u, v = art3d.on_screen(self.cam, self.aspect, x, y)
         return u * self.ui_size[0], v * self.ui_size[1]
 
+    def reach(self) -> tuple[float, float]:
+        """How wide a column is on the screen, and where the middle of the window is, in UI pixels."""
+        x = self.screen(0.0, 0.0)[0]
+        return self.screen(art3d.CELL, 0.0)[0] - x, x
+
     def room(self) -> tuple:
         """What the picture shows of the window's plane: its lower left corner, and how wide and high it is, in metres."""
         x0, y0 = self.screen(0.0, 0.0)

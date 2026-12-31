@@ -4,10 +4,11 @@ import math
 
 import pygame
 
-from ...gfx import draw, theme
+from ...gfx import covers, draw, theme
 from ..base import Achievement, GameInfo
 from .sprites import PALETTE
 
+COVER = covers.path("blockfall")
 _ORDER = "TZLJISO"
 _PERIOD = 5.0
 # Stack rows from the bottom of the demo field (rows 0 and 1 leave a 2-wide gap for the falling square piece).
@@ -59,6 +60,15 @@ def _stack_color(r, c):
 
 
 def thumbnail(surf, t):
+    """The cover: dusk at the Station, and four rows that catch light, rendered by the engine (``tools/blockfall_shots.py --cover``)."""
+    art = covers.scaled(COVER, surf.get_size())
+    if art is None:
+        return _drawn(surf, t)
+    covers.drift(surf, art, t)
+
+
+def _drawn(surf, t):
+    """Without the cover's file, a preview drawn by hand: a square piece falls into its gap, and two rows go."""
     w, h = surf.get_size()
     surf.blit(draw.vgradient((w, h), (22, 16, 52), theme.BG), (0, 0))
     draw.glow(surf, (w * 0.5, h * 0.5), int(max(w, h) * 0.55), theme.VIOLET, 0.22)
@@ -154,9 +164,9 @@ INFO = GameInfo(
     post_fx={'bloom': 0.7, 'spread': 1.15},
     daily='Ultra',
     entry="game:Blockfall",
-    controls=[("Left / Right", "Move (hold to slide)"), ("Down", "Soft drop"), ("Space", "Hard drop"),
-              ("Up / X", "Rotate clockwise"), ("Z", "Rotate back"), ("C / Shift", "Hold piece"),
-              ("Mouse / Touch", "On-screen buttons")],
+    controls=[("Left / Right", "Move (hold to slide)"), ("Up, Z / Pad B, Y", "Turn right, left"), ("Down", "Faster"),
+              ("Space / Pad A", "Drop"), ("C, Shift / Pad X", "Hold a piece for later"),
+              ("Drag / Tap", "Move, faster / Turn"), ("Flick down / up", "Drop / Hold")],
     color=theme.VIOLET,
     thumbnail=thumbnail,
     modes=["Marathon", "Ultra"],

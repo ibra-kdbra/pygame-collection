@@ -708,6 +708,15 @@ Progress is recorded below as each phase lands.
   - **A stiff spring** needs small steps of its own, or it is softer at 30 frames a second than at 144.
 
   Tests: `tests/test_blockfall_feel.py`.
+- **Blockfall, phase 4 (Interface)** ([remakes/blockfall.md](remakes/blockfall.md#phase-4-interface)): fingers and the mouse can lead a piece, in both windows. Nothing new in the engine, but patterns worth copying:
+  - **Gestures as a part of their own** (`games/blockfall/hands.py`): it is told once a frame where the fingers are, how wide a column is and where the middle is, and answers with steps, turns, a drop or a hold. It knows neither the rules nor the screen, so tests can lead it along any path at any frame rate.
+  - **Two directions, kept apart:** what a finger goes to the side while it is on its way down is an accident, and the other way round. Tell them apart by where it has been going in the last 0.09 seconds, not by where it began.
+  - **Pay in advance:** the piece moves after 0.6 of a column, and the rest is owed. Whoever limits what is owed must not forget what has been paid, or a slow pull goes further than the finger.
+  - **Something new in the hand** (`Hands.fresh`): a pull was meant for the piece before. Ignore it until the finger has stopped or gone elsewhere.
+  - **News one after the other** (`hud3d.py`, `News`): what is worth telling waits in a list, and its size and colour come from what it is worth.
+  - **A chart from what happened** (`panels3d.sections`, `chart`): one mark for each thing a player did says more than an average, and needs no axis.
+
+  Tests: `tests/test_blockfall_interface.py`. Screenshots of the moments: `python tools/blockfall_shots.py --interface`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

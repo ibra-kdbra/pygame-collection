@@ -1,8 +1,9 @@
 # Blockfall remake
 
-**Phases 1 and 2, Direction and [Rebuild](#phase-2-rebuild), are approved.
-[Phase 3, Feel](#phase-3-feel), is ready for review:** the halls have sounds and visitors, and what
-lands in the window has weight. This is the fourteenth remake on the Arcadium engine.
+**Phases 1 to 3, Direction, [Rebuild](#phase-2-rebuild) and [Feel](#phase-3-feel), are approved.
+[Phase 4, Interface](#phase-4-interface), is ready for review:** a finger or the mouse can lead a
+piece, and a run opens and ends with a page of its own. This is the fourteenth remake on the
+Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -62,7 +63,8 @@ The remake gives it stones worth looking at, and a reason to fill rows that you 
   points as you can make.
 - **Points:** singles to quads, spins, combos, back-to-back and the all clear.
 - **Progress:** saves, high scores, the daily run and the trophies.
-- **Controls:** keyboard, gamepad, and the buttons for mouse and touch.
+- **Controls:** keyboard, gamepad, and the buttons for mouse and touch. (The
+  [interface](#a-piece-in-your-hand) added a second way to play with those two.)
 
 Nothing in the rules (`game.py`, `logic.py`) changed for this phase. The target scene plays by them.
 
@@ -151,7 +153,7 @@ The target frame shows a first HUD in the narrow windows on either side of the f
 - **on the right:** the next five pieces, as real stones.
 
 This was a sketch. [Rebuild](#phase-2-rebuild) made a first working version of it, and the final
-interface is phase 4.
+interface is [phase 4](#phase-4-interface).
 
 ## Found in today's game
 
@@ -168,10 +170,10 @@ Put right in both windows by [Feel](#nothing-you-press-is-lost):
 - While full rows burn, for a third of a second, whatever you pressed was lost: a turn, a hold, and
   also the direction you want the next piece to slide in. At high levels that is when you need it.
 
-For the Interface phase:
+Put right in both windows by [Interface](#a-piece-in-your-hand):
 
-- Mouse and touch can only play with the buttons at the edge of the screen. You can't drag a piece
-  or drop it with a flick.
+- Mouse and touch could only play with the buttons at the edge of the screen. You couldn't drag a
+  piece or drop it with a flick.
 
 For the Playtest to measure:
 
@@ -264,7 +266,7 @@ so scores, trophies, saves and the daily run are shared.
 | The next pieces | They move up, and the first one grows |
 | The thirtieth line | The light of the next hour breaks out of the burning row and runs over the window, and then over the walls and the floor |
 | Ultra | The moon passes over the sun and the sand runs down. In the last ten seconds the clock turns red |
-| Stacked out | The stones go dark, row by row from below |
+| The window is full | The stones go dark, row by row from below |
 
 - **Reduced motion:** the camera, the water, the clouds and the lights in the sky stand still. Pieces
   are where they are, without sliding or turning, and one hall fades into the next.
@@ -321,7 +323,7 @@ No piece, turn, speed, delay or point changed. One thing is better in both windo
 - **Feel:** keys that were pressed while rows burned were still lost, the halls had no sounds of their
   own, and a gamepad didn't shake with the stones. [Phase 3](#phase-3-feel) did all three.
 - **Interface:** the final HUD, how a run opens and ends, and dragging and flicking a piece with a
-  mouse or a finger.
+  mouse or a finger. [Phase 4](#phase-4-interface) did that.
 - **Playtest:** how far players of different strength get, which hall they reach, and whether all
   kinds are told apart at the highest speed.
 
@@ -442,9 +444,146 @@ LOCAL_TESTING.md lists what to check. `python tools/blockfall_shots.py --feel` s
 above and saves the sheet at the top of this section. The tests are in
 `tests/test_blockfall_feel.py`.
 
-### Still to come
+### Left for later
 
 - **Interface:** the final HUD, how a run opens and ends, and dragging and flicking a piece with a
-  mouse or a finger.
+  mouse or a finger. [Phase 4](#phase-4-interface) did that.
 - **Playtest:** how far players of different strength get, which hall they reach, whether all kinds
   are told apart at the highest speed, and the single long frames.
+
+## Phase 4: Interface
+
+![Twelve moments: before the first run, before a later one, and before Ultra on a touch screen; a hint; four rows at once and what they were worth; more points than ever; the plates for a combo and for back-to-back; a piece led by a finger, with the buttons gone quiet; the last ten lines; and three runs that are over: the window full at dusk, the whole day, and Ultra](media/blockfall-interface.jpg)
+
+### A piece in your hand
+
+Mouse and touch had only the buttons. Now you can also take hold of the piece itself, in both
+windows. It doesn't matter where on the screen you touch, so your finger never covers the piece.
+
+| What you do | What the piece does |
+|---|---|
+| Drag to the side | It goes with your finger, column by column |
+| Pull down slowly | It comes down with it, row by row |
+| Tap | It turns: to the right on the right half of the screen, to the left on the left half |
+| Flick down | It drops |
+| Flick up | It is put aside, or swapped for the one that is there |
+| Mouse wheel, right click | They turn it either way, and hold it |
+
+- **It doesn't do what you didn't mean.** A flick down is never quite straight, but it doesn't push the
+  piece into the next column on its way. A finger that trembles moves nothing. A press that lasts
+  longer than a tap, and goes nowhere, does nothing.
+- **A pull is for the piece it began with.** When that one locks while you still pull, the next one
+  isn't dragged down with it. A drag to the side goes on.
+- **One finger leads and another can tap,** so you can turn a piece on its way.
+- **The buttons stay,** for whoever likes them better. They go quiet while you lead a piece, and come
+  back as soon as you touch one.
+- **It is the same at every frame rate,** from 24 to 240 a second. Tests measure that.
+
+What the hand wants is worked out in `games/blockfall/hands.py`, which knows neither the rules nor
+the screen.
+
+### While you play
+
+- **On the left:** the piece you hold, your score, level, lines and time. Ultra has the time first,
+  because nothing there matters more.
+- **What a row was worth** appears under the score for a moment. Otherwise your best stands there, until
+  you pass it.
+- **The level** has a small pane for every line. When all ten are lit, the next level begins.
+- **The lines** have a small strip in five colours, one for each hour of the day. It shows how much of
+  the day is already lit.
+- **Two plates** stand at the foot of the narrow windows only while they are true: how long your
+  combo is, and that the next four rows count half as much again.
+- **What is told under the window** is as large as it is worth: a single is small, four rows are big.
+- **More points than ever** are announced once, with three notes, at the moment you pass your best.
+- **The last ten lines** of a Marathon are announced too.
+
+Nothing is ever told in front of the field. That was so before, and it still is.
+
+### Before the first piece
+
+The panel stands in the window itself, because the window is still empty. You can see the first
+piece above it, and its shadow below.
+
+- **In your first three runs** it shows the three things one has to know as small moving drawings: a row
+  that is full lets go, four at once are worth eight times one, and a piece can be kept aside.
+- **Later** it shows what there is to beat: your best score, the most lines and in which hour that was,
+  and your shortest whole day.
+- **Below that** is what does what, for the keyboard, the gamepad, the mouse or your fingers, whichever
+  you used last.
+
+### Hints
+
+There are six. Each comes only when it would help just now: how to lead a piece, dropping, keeping one
+aside, leaving a column open for the long piece, turning the other way, and turning an amethyst into a
+gap.
+
+- Nobody gets one in the first 18 seconds, and there are at least 24 seconds between two.
+- No hint comes while the stack is higher than twelve rows.
+- It goes as soon as you have done what it says.
+- Each one comes in two runs at most, and never again after that.
+
+### When it is over
+
+The light goes out, or the sun comes back, as before. Then a panel shows how it went:
+
+- **What the run was:** "Full at dusk", "Further than ever", "Your best run yet", "From dawn to the
+  stars". There are fifteen of these.
+- **One thing worth knowing,** out of what really happened: a column that stood six rows over the
+  others, gaps that lay buried, how few lines were missing to the next hour, something you have never
+  tried. It is never one of the last two you were told.
+- **Your lines, how often you filled four at once, and your pieces a minute,** with what was new about
+  them.
+- **Row by row:** every row of the run is a pane in the light of its hour, as high as many went at once.
+  A small amethyst marks a T-spin. In Ultra the run is in four half minutes.
+- **The window as you left it,** in small.
+
+A press goes on to the results, but only after a moment, so that the last key of the run doesn't skip
+it. R begins the next run at once. If you do nothing, it goes on by itself after 12 seconds. The
+classic window shows the same words with its results.
+
+### Records
+
+New in the save file, for each mode: how many runs you began, and the most lines. For a whole Marathon
+there is the shortest time as well. A run that you break off counts as begun, but it can't be the
+shortest day. What older saves hold stays as it is, and a save file with nonsense in it does no harm.
+
+### The launcher
+
+The launcher's picture of the game is now a view of the game itself: dusk at the Station, at the moment
+when four rows catch light. `python tools/blockfall_shots.py --cover` renders it again.
+
+### Reduced motion
+
+Nothing swells, slides or counts up. The drawings in the first panel show their last picture, and the
+panel at the end is there all at once.
+
+### Fairness
+
+No piece, turn, speed, delay or point changed. The same made-up hands on the keyboard, on the version
+approved last time and on this one, gave the same window, piece and score at each of 12,000 steps.
+
+The new way to play uses the same moves as the keys. A pulled piece gets one point a row, and a dropped
+one gets two. How it compares with the keyboard is for the Playtest to measure.
+
+### Performance
+
+A frame takes 4.5 to 5.8 ms of our own work on the development machine, up to 0.4 ms more than before.
+The two panels cost about as much as playing does.
+
+### Not verified here
+
+- **Fingers:** dragging and flicking were tested with made-up fingers only. How long a tap may be, how
+  far a finger goes for a column, and how fast a flick has to be are all at the top of `hands.py`, and
+  easy to change.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/blockfall_shots.py --interface` stages the moments
+above and saves the sheet at the top of this section. The tests are in
+`tests/test_blockfall_interface.py`: every text in eleven shapes of window, on nothing else and never in
+front of the field.
+
+### Still to come
+
+- **Playtest:** how far players of different strength get and which hall they reach, how points in Ultra
+  and Marathon compare, whether all kinds are told apart at the highest speed, how much the kept keys
+  help, how fingers compare with keys, and the single long frames.

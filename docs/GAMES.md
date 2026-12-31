@@ -39,7 +39,7 @@ Games marked with a legacy title replace an older prototype that used to live in
 
 | Game | What it is | Modes | Controls | Replaces |
 |---|---|---|---|---|
-| **Blockfall** | Stack glossy gems and clear the lines. | Marathon, Ultra | Left / Right: Move (hold to slide); Down: Soft drop; Space: Hard drop; Up / X: Rotate clockwise; Z: Rotate back; C / Shift: Hold piece; Mouse / Touch: On-screen buttons | Tetris |
+| **Blockfall** | Stack glossy gems and clear the lines. | Marathon, Ultra | Left / Right: Move (hold to slide); Up, Z / Pad B, Y: Turn right, left; Down: Faster; Space / Pad A: Drop; C, Shift / Pad X: Hold a piece for later; Drag / Tap: Move, faster / Turn; Flick down / up: Drop / Hold | Tetris |
 | **Pair Up** | Flip, remember and match every pair. | Easy, Normal, Hard | Click / Tap: Flip a card; Arrows / WASD: Move the cursor; Enter / Space: Flip the selected card | Memory Puzzle |
 | **Gem Cascade** | Swap gems, chain cascades, forge special jewels. | Timed, Moves, Zen | Drag / Swipe: Swap with a neighbour; Click / Tap: Pick a gem, then a neighbour; Arrows / WASD: Move cursor (or swap when picked); Enter / Space: Pick up / put down a gem; H: Show a hint; C: Finish a Zen session | new |
 | **Tile Slide** | Slide the tiles to restore the picture. | 3x3, 4x4, 5x5 | Click / Tap: Slide a tile (and its line); Arrows / WASD: Move a tile into the gap; H / Space (hold): Peek at the picture; N: Toggle tile numbers; T: Change picture | Picture Sliding Puzzle |

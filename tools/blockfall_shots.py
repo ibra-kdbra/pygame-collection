@@ -5,11 +5,15 @@
     python tools/blockfall_shots.py --headless           # offscreen (for checking the tool)
     python tools/blockfall_shots.py --only burn,change   # just these; the sheet uses what is already in OUT
     python tools/blockfall_shots.py --feel               # the Feel phase's moments instead (feel.png)
+    python tools/blockfall_shots.py --interface          # and the interface's (interface.png)
+    python tools/blockfall_shots.py --cover --headless --size 2560x1440    # remake the launcher's picture
 
 The game is the real one, played by somebody who knows how: before the first piece, a run in each of the six halls, a piece that is
 turned, one that is dropped, four rows that let their light go, the light of noon running over the Library, a window that is nearly
 full, one that goes dark, the buttons for a touch screen, and the results. ``--feel`` stages what weight and light do at the window,
-and who comes by in the halls, seen from closer by on the sheet. In a window it draws two seconds of each and prints the frame rate. Uses a fresh save folder inside OUT, so your own progress is never touched.
+and who comes by in the halls, seen from closer by on the sheet. ``--interface`` stages what is told before the first piece, while the
+stones fall and at the end. ``--cover`` renders the launcher's picture of the game, without the interface. In a window it draws two
+seconds of each and prints the frame rate. Uses a fresh save folder inside OUT, so your own progress is never touched.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("ready", "dawn", "turn", "drop", "burn", "change", "noon", "dusk", "aurora", "stars", "eclipse", "last", "full", "dark", "touch", "results")
 FEEL = ("blow", "twist", "four", "combo", "level", "back", "robin", "orange", "train", "sled", "comet", "hawk")
+INTERFACE = ("first", "later", "fingers", "hint", "quad", "better", "plates", "lead", "ten", "lost", "won", "sunlight")
 STEP = 1 / 60
 
 
@@ -70,8 +75,11 @@ def main(argv=None) -> int:
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
+    p.add_argument("--interface", action="store_true", help="stage what the interface tells (interface.png)")
+    p.add_argument("--cover", action="store_true", help="render the launcher's picture of the game into arcadium/assets/covers")
     args = p.parse_args(argv)
-    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "blockfall.png")
+    names, sheet = ((("cover",), None) if args.cover else (FEEL, "feel.png") if args.feel else
+                    (INTERFACE, "interface.png") if args.interface else (NAMES, "blockfall.png"))
     size = tuple(int(v) for v in args.size.lower().split("x"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
@@ -103,6 +111,10 @@ def main(argv=None) -> int:
         img = app.engine.read()
         path = out / f"{name}.png"
         whole = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
+        if args.cover:
+            from arcadium.gfx import covers
+
+            path, whole = covers.path("blockfall"), pygame.transform.smoothscale(whole, (960, 540))
         pygame.image.save(whole, str(path))
         if args.feel:
             (x, y), k = stage.at, stage.close
@@ -112,7 +124,7 @@ def main(argv=None) -> int:
             pygame.image.save(whole.subsurface(near.clamp(whole.get_rect())), str(out / f"{name}-near.png"))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
     done = [out / (f"{n}-near.png" if args.feel else f"{n}.png") for n in names]
-    if all(f.exists() for f in done):
+    if sheet and all(f.exists() for f in done):
         _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
         print(f"sheet: {out / sheet}")
     return 0
@@ -132,12 +144,19 @@ class Stager:
 
     # ------------------------------------------------------------------ helpers
     def begin(self, mode: str = "Marathon", lines: int = 0, pieces: int = 0, score: int = 0, seconds: float = 0.0, seed: int = 28, tall: int = 0, quads: bool = False,
-              device: str = "keyboard") -> None:
+              device: str = "keyboard", kept: dict | None = None, best: int | None = None) -> None:
         """A run in which so many ``pieces`` lie, or as many as make the stack so many rows ``tall``, and the count stands at ``lines``.
-        ``quads``: on until four rows are full but for one piece, which is in hand."""
+        ``quads``: on until four rows are full but for one piece, which is in hand. ``kept``: what the save file says about runs in this
+        mode (somebody's fifth one, if nothing is said), and ``best`` the best score."""
         from arcadium.games.blockfall import logic as L
 
         self.fps = None
+        entry = self.app.storage.game(self.info.id)
+        entry.pop(f"best:{mode}", None)
+        if best is not None:
+            entry[f"best:{mode}"] = best
+        entry["data"] = {"tips": dict.fromkeys(("hand", "drop", "hold", "four", "back", "twist"), 9),
+                         **{k: {"seconds" if k == "fast" else mode: v} for k, v in {"runs": 5, **(kept or {})}.items()}}
         self.app.launch(self.info, mode)
         g = self.g = self.app.current_game
         g.bag = L.Bag(random.Random(seed))                           # (the same pieces every time)
@@ -165,6 +184,8 @@ class Stager:
                 g.lines = min(g.lines, 9)                            # (a run that ends by itself is not what is wanted here)
                 g._finish_clear()
         g._tell = tell
+        g.over, g._results, g.state, g.over_t, g.beaten = False, None, "play", 0.0, False        # (a stack this tall may have been the end of it)
+        g.drops, g.holds, g.backs, g.hint, g.clears = max(g.pieces, 1), 1, 3, "", []
         g.lines, g.level, g.score, g.run_time = lines, 1 + lines // 10, score, seconds
         g.combo, g.b2b, g.banner, g.level_pop, g.hold_pop = -1, False, None, 0.0, 0.0
         g.lock_flash, g.row_anim = [], 1.0
@@ -173,7 +194,7 @@ class Stager:
         v.kit.want(v.here)
         while not v.kit.get_ready(v.here, 0.01):
             time.sleep(0.005)
-        v.hud.score, v.hud.then = float(score), None
+        v.hud.score, v.hud.then = float(score), []
         if g.started:
             v.hud.ready_a, v.hud.t = 0.0, 1.0
         v.hud.touch_a = 0.0
@@ -335,6 +356,152 @@ class Stager:
         self.shown()
         g.input.touches.clear()
 
+    # ------------------------------------------------------------------ what the interface tells
+    def _before(self, mode: str, device: str, **how) -> None:
+        self.begin(mode, device=device, **how)
+        self.g.view.hud.t = 0.0
+        self.run(1.86)
+        self.shown()
+
+    def first(self) -> None:
+        """Somebody's first run."""
+        self._before("Marathon", "keyboard", kept={"runs": 0})
+
+    def later(self) -> None:
+        """Somebody who has been here before, and has something to beat."""
+        self._before("Marathon", "gamepad", kept={"lines": 112, "fast": 0}, best=214300)
+
+    def fingers(self) -> None:
+        """Ultra, with a finger."""
+        self._before("Ultra", "touch", kept={"runs": 1}, best=8200)
+
+    def hint(self) -> None:
+        """One thing worth knowing, when there is nothing else to say."""
+        self.begin(lines=17, pieces=16, score=6450, seconds=201, best=18450)
+        self.down_to(7)
+        g = self.g
+        g.holds, g.hint_t = 0, 0.2
+        self.app.storage.game_data(self.info.id)["tips"].clear()
+        self.run(0.8)
+        self.shown()
+
+    def quad(self) -> None:
+        """Four rows at once, said as loud as they are worth, and the points under the score."""
+        self._burn(76, 0.30, 34)
+
+    def better(self) -> None:
+        """More points than ever."""
+        self.begin(lines=103, pieces=25, score=214290, seconds=930, seed=40, best=214300)
+        self.down_to(6)
+        self.g.score += 40
+        self.run(0.9)
+        self.shown()
+
+    def plates(self) -> None:
+        """One full row after the other, and after the last four another four would count half as much again."""
+        self.begin(lines=52, pieces=26, score=88200, seconds=520, seed=8, best=214300)
+        self.down_to(6)
+        self.g.combo, self.g.b2b = 3, True
+        self.run(0.5)
+        self.shown()
+
+    def lead(self) -> None:
+        """A finger leads the piece, wherever it is, and the buttons keep quiet."""
+        self.begin(lines=8, pieces=13, score=7650, seconds=84, seed=21, device="touch", best=18450)
+        self.down_to(7)
+        g = self.g
+        g.led = True
+        self.run(0.8)
+        g._tell("hand", at=(1500.0, 420.0))
+        self.run(0.12)
+        self.shown()
+
+    def ten(self) -> None:
+        """The last ten lines of a day."""
+        import pygame
+
+        self.begin(lines=136, pieces=12, score=305400, seconds=1100, seed=34, quads=True, best=361250)
+        self.run(0.1)
+        self.press(pygame.K_SPACE)
+        while self.g.state != "clear":
+            self.run(STEP)
+        self.run(2.3)
+        self.shown()
+
+    def _history(self, lines: int, seconds: float, seed: int, fours: float) -> None:
+        """The rows that went in a run up to here. ``fours``: how often they went four at a time."""
+        from arcadium.games.blockfall import story
+
+        g, rng = self.g, random.Random(seed)
+        g.clears, n = [], 0
+        while n < lines:
+            rows = min(lines - n, 4 if rng.random() < fours else rng.choice((1, 1, 1, 2, 2, 3)))
+            spin = rows == 2 and rng.random() < 0.3
+            g.clears.append(story.Clear(seconds * (n + rows) / lines * (0.97 + 0.02 * rng.random()), rows, spin, story.hour_of(n)))
+            n += rows
+        g.quads, g.twists, g.best_combo = sum(c.rows == 4 for c in g.clears), sum(c.spin for c in g.clears), 4
+        g.pieces = int(lines * 2.6)
+
+    def _told(self) -> None:
+        """Until all of it can be read, and what to press."""
+        g = self.g
+        while g.over_t < 3.6:
+            self.run(STEP)
+        self.shown()
+
+    def lost(self) -> None:
+        """The window was full, in the third hall."""
+        self.begin(lines=71, tall=20, score=118300, seconds=640, seed=5, kept={"lines": 58}, best=96400)
+        self._history(71, 640.0, 3, 0.18)
+        self.g._die()
+        self._told()
+
+    def won(self) -> None:
+        """From dawn to the stars."""
+        import pygame
+
+        self.begin(lines=146, pieces=12, score=361250, seconds=1190, seed=34, quads=True, kept={"lines": 150, "fast": 1263}, best=342780)
+        self._history(146, 1190.0, 6, 0.5)
+        self.run(0.1)
+        self.press(pygame.K_SPACE)
+        while not self.g.over:
+            self.run(STEP)
+        self._told()
+
+    def sunlight(self) -> None:
+        """Ultra is over, and the sun is back."""
+        self.begin("Ultra", lines=51, pieces=33, score=88400, seed=14, kept={"lines": 47}, best=91200, device="touch")
+        self._history(51, 118.0, 8, 0.35)
+        self.g.time_left, self.g.run_time = 0.02, 119.98
+        self.run(0.1)
+        self._told()
+
+    def cover(self) -> None:
+        """Dusk at the Station: a long one has just come down, and four rows catch light. From closer by than one ever sits, and with
+        the light a little up: it is a small picture among many."""
+        from dataclasses import replace
+
+        import pygame
+
+        from arcadium.engine.renderer3d import Camera
+        from arcadium.games.blockfall import art3d
+
+        self.begin(lines=71, pieces=26, score=128940, seconds=702, seed=34, quads=True)
+        view = self.g.view
+        view.show_hud = False
+        self.run(0.1)
+        self.press(pygame.K_SPACE)
+        while self.g.state != "clear":
+            self.run(STEP)
+        self.run(0.045)
+        make, look = art3d.camera, art3d.LOOKS["dusk"]
+        art3d.LOOKS["dusk"] = replace(look, post={**look.post, "exposure": 1.45 * look.post.get("exposure", 1.0), "vignette": 0.25})
+        art3d.camera = lambda aspect=16 / 9, sway=(0.0, 0.0): Camera(position=(2.4, 0.75, 5.0), target=(0.05, 2.0, 0.0), fov=47.0, near=0.2, far=400.0)
+        try:
+            self.shown()
+        finally:
+            art3d.camera, art3d.LOOKS["dusk"] = make, look
+
     # ------------------------------------------------------------------ the feel of it
     def blow(self) -> None:
         """A piece from high up has just landed, and the stones around it know."""
@@ -446,6 +613,7 @@ class Stager:
         g = self.g
         g.time_left, g.level, g.best_combo, g.quads = 0.05, 6, 4, 5
         while self.app.top is g:
+            g._results_delay = min(g._results_delay, 1.4)       # (how the run went is in the sheet of the interface)
             self.run(STEP)
         while not self.app.top.covers_below:                # drawn: the results blur what is behind them until they are open
             self.app.step(1, 1 / 30)

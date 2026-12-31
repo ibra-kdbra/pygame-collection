@@ -15,7 +15,8 @@ from ...gfx.text import draw_text, draw_vtext
 from ...ui import hud
 from ..base import GameScene
 from . import logic as L
-from . import sound
+from . import sound, story
+from .hands import Hands, Moves
 from .sprites import PALETTE, gem, gem_index
 
 C = 30                       # board cell size in px
@@ -29,14 +30,18 @@ SOFT_FACTOR = 18.0           # soft drop is this many times faster than gravity
 MAX_RESETS = 15              # lock-delay resets allowed per piece
 CLEAR_TIME = 0.32
 ULTRA_TIME = 120.0
-MARATHON_GOAL = 150
+MARATHON_GOAL = story.GOAL
 STARS = 64
 LAST = 10                    # Ultra's last seconds: every one of them is heard
+LOOK_FOR = 12.0              # seconds that the engine window tells how a run went, before the results come,
+SKIP_AFTER = 2.9             # unless something is pressed after this much of it; R starts again without them
+HINTS = 18.0, 24.0, 6.5      # seconds until the first hint of a run, from one to the next, and for how long it can be read
+TWICE = 2                    # in so many runs one is given, and then never again
 TALL = 12, 19                # from so many rows on the window begins to groan, and with so many it can't take much more
 FAR_DOWN = 9                 # a piece dropped from so many rows up is felt in the frame
 RUMBLE = {                   # what each moment does to a gamepad: (low, high, ms), and how much it matters: a small thing never cuts a big one short
     "set": (0.0, 0.12, 30, 1), "stuck": (0.0, 0.16, 40, 1), "slip": (0.12, 0.30, 60, 2), "drop": (0.42, 0.26, 70, 2), "tick": (0.0, 0.24, 40, 2),
-    "row1": (0.16, 0.30, 110, 3), "row2": (0.28, 0.40, 160, 3), "row3": (0.46, 0.52, 240, 4), "row4": (0.78, 0.70, 400, 5), "level": (0.12, 0.40, 160, 3),
+    "row1": (0.16, 0.30, 110, 3), "row2": (0.28, 0.40, 160, 3), "row3": (0.46, 0.52, 240, 4), "row4": (0.78, 0.70, 400, 5), "level": (0.12, 0.40, 160, 3), "best": (0.20, 0.46, 220, 4),
     "hour": (0.45, 0.22, 620, 6), "empty": (0.50, 0.70, 480, 6), "won": (0.60, 0.70, 640, 7), "lost": (0.90, 0.30, 640, 7)}
 
 HOLD_RECT = pygame.Rect(250, 60, 220, 124)
@@ -55,6 +60,7 @@ BUTTONS = {
     "hold": pygame.Rect(1050, 588, 190, 72),
 }
 HELD_BUTTONS = ("left", "right", "down")
+LEAST_STEP = 30.0            # a finger goes at least so far for a column, however small the window is
 
 
 class Blockfall(GameScene):
@@ -76,10 +82,29 @@ class Blockfall(GameScene):
         self.combo = -1
         self.best_combo = 0
         self.quads = 0
+        self.twists = 0              # rows that an amethyst filled by being turned into its place
+        self.holds = self.drops = self.backs = 0             # how often a piece was put aside, dropped, and turned the other way
+        self.clears: list[story.Clear] = []                  # every time that rows let their light go
         self.b2b = False
         self.run_time = 0.0
         self.time_left = ULTRA_TIME
         self._last_sec = int(ULTRA_TIME)
+
+        # what was known before this run
+        best = self.best
+        self.before = best if isinstance(best, (int, float)) and not isinstance(best, bool) and best > 0 else None
+        self.far = self._known("lines", mode or "Marathon")   # the most lines in this mode,
+        self.fast = self._known("fast", "seconds")            # the shortest time from dawn to the stars,
+        self.runs = self._known("runs", mode or "Marathon")   # and how many runs were begun
+        got = self.data.get("told")
+        self.told_before = [t for t in got if isinstance(t, str)] if isinstance(got, list) else []
+        self.told = ""               # which of its tips the end gave
+        self.passed = False          # whether the best score has been left behind
+        self.beaten = False          # and whether it stayed that way
+        self.over_t = 0.0            # seconds since the run was over
+        self.hint = ""               # what the engine window says would help just now
+        self.hinted: list[str] = []  # the names of all that were given in this run
+        self.hint_t = HINTS[0]       # seconds until the next one, or until this one goes
 
         # piece control state
         self.fall_acc = 0.0
@@ -118,6 +143,9 @@ class Blockfall(GameScene):
         self.hover: str | None = None
         self.holding: dict = {}              # finger (or "mouse") -> the button it holds down
         self.fingers: dict = {}              # where fingers are in the engine window, which has no bars at its sides
+        self.hands = Hands()                 # and what those (and a mouse) that are on no button want of the piece,
+        self.moves = Moves()                 # just now
+        self.led = False                     # whether whoever plays by mouse or touch led the piece last, or used the buttons
 
         self._make_sounds()
         self._spawn()
@@ -130,6 +158,18 @@ class Blockfall(GameScene):
             self.native = True
             self.particles.limit = 0         # the hall has splinters of its own
             self.view = FallView(host, self)
+
+    # ------------------------------------------------------------------ what is remembered from run to run
+    def _known(self, what: str, key: str) -> int:
+        """A count from the save file, which may hold anything."""
+        got = self.data.get(what)
+        n = got.get(key, 0) if isinstance(got, dict) else 0
+        return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 0
+
+    def _note_down(self, what: str, key: str, n: int) -> None:
+        got = self.data.get(what)
+        self.data[what] = {**(got if isinstance(got, dict) else {}), key: n}
+        self.save()
 
     # ------------------------------------------------------------------ the engine window
     toast_corner = True                      # trophies are told in the corner: what happens at the window is told below it
@@ -147,6 +187,10 @@ class Blockfall(GameScene):
         super().exit()
         if self.view is not None:
             self.view.release()
+
+    def resume(self) -> None:
+        super().resume()
+        self.hands.clear()                   # (whatever was held before the pause means nothing any more)
 
     def handle(self, event) -> None:
         if self.view is not None and event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
@@ -307,6 +351,7 @@ class Blockfall(GameScene):
         self.last_rot = False
         self.px_off = 0.0
         self.spawn_pop = 1.0
+        self.hands.fresh()
         if L.collides(self.grid, p.kind, p.rot, p.x, p.y):
             self._die()
             return
@@ -328,19 +373,20 @@ class Blockfall(GameScene):
             self.lock_t = 0.0
 
     # ------------------------------------------------------------------ input
-    def _read_buttons(self):
-        """Translate what the mouse and every finger press into virtual button presses."""
+    def _read_buttons(self, dt: float):
+        """Translate what the mouse and every finger press into virtual button presses, and what they do beside them into moves."""
         inp = self.input
         self.vpressed.clear()
-        self.fingers = {f: at for f, at in self.fingers.items() if f in inp.touches}
+        self.fingers = {f: at for f, at in self.fingers.items() if f in inp.touches or f in inp.touches_started}
         touched = bool(inp.touches or inp.touches_started or inp.touches_ended)     # (the system plays the first finger as a mouse as well)
         if touched:
-            down = {**inp.touches, **self.fingers}
-            started = {f: down.get(f, at) for f, at in inp.touches_started.items()}
+            down = {f: self.fingers.get(f, at) for f, at in inp.touches.items()}
+            started = {f: self.fingers.get(f, at) for f, at in inp.touches_started.items()}          # (one may be gone again already)
         else:
             down = {"mouse": inp.mouse_pos} if inp.mouse_down(1) else {}
             started = {"mouse": inp.mouse_pos} if inp.clicked(1) else {}
         self.hover = None if touched else self._button_at(inp.mouse_pos)
+        free = {}
         for who, at in started.items():
             hit = self._button_at(at)
             if hit is None and self.view is None and HOLD_RECT.collidepoint(at):
@@ -349,8 +395,30 @@ class Blockfall(GameScene):
                 self.vpressed.add(hit)
                 if hit in HELD_BUTTONS:
                     self.holding[who] = hit
+                self.led = self.led and hit == "pause"
+            else:
+                free[who] = at
         self.holding = {who: name for who, name in self.holding.items() if who in down}
         self.vheld = set(self.holding.values())
+        if not self.started:
+            self.moves = Moves()             # (the press that starts the run does nothing else)
+            return
+        self.moves = m = self.hands.update(dt, down, free, *self._reach())
+        if not touched and self.hover is None:
+            if inp.wheel:
+                m.turns += [1 if inp.wheel < 0 else -1] * min(2, abs(inp.wheel))
+            m.hold = m.hold or inp.clicked(3)
+        if m:
+            self.led = True
+            if m.at is not None:
+                self._tell("hand", at=m.at)
+
+    def _reach(self) -> tuple[float, float]:
+        """How far a finger goes for a column, and where the middle of the window is, on the screen."""
+        if self.view is None:
+            return max(LEAST_STEP, C), BX + BW / 2
+        cell, middle = self.view.reach()
+        return max(LEAST_STEP, cell), middle
 
     def _button_at(self, at) -> str | None:
         if self.view is not None:
@@ -397,6 +465,7 @@ class Blockfall(GameScene):
 
     def _rotate(self, direction: int):
         p = self.piece
+        self.backs += direction < 0
         if p.kind == "O":
             self.hear("bf_turn", 0.28, 0.96, self._pan(), cooldown=0.05)
             return
@@ -424,6 +493,7 @@ class Blockfall(GameScene):
         old = self.hold_kind
         self.hold_kind = p.kind
         self.can_hold = False
+        self.holds += 1
         self.hold_pop = 1.0
         self.hear("bf_hold" if old is None else "bf_swap", 0.7, 1.0, -0.4)
         cx, cy = BX + (p.x + 2) * C, BY + (p.y - L.HIDDEN + 1) * C
@@ -436,6 +506,7 @@ class Blockfall(GameScene):
     def _hard_drop(self):
         p = self.piece
         dist = self.ghost_y - p.y
+        self.drops += 1
         top_px = BY + (p.y - L.HIDDEN) * C
         if not self._tell("drop", stone=p.kind, cells=p.cells(y=self.ghost_y), rows=dist):
             for cx in {c for c, _ in p.cells()}:
@@ -505,7 +576,9 @@ class Blockfall(GameScene):
         pts, label, difficult = L.clear_score(n, tspin, self.b2b, self.combo, self.level)
         had_b2b = self.b2b and difficult
         self.b2b = difficult
+        self.clears.append(story.Clear(self.run_time, n, bool(tspin), story.hour_of(self.lines)))
         self.lines += n
+        self.twists += bool(tspin)
         self.unlock("first_line")
         if n == 4:
             self.quads += 1
@@ -519,6 +592,8 @@ class Blockfall(GameScene):
             sub = "Back-to-back  " + sub
             self.b2b_pop = 1.0
         self._award(pts, label, col, sub, had_b2b, self.combo)
+        if not self.ultra and self.lines - n < MARATHON_GOAL - LAST <= self.lines < MARATHON_GOAL:
+            self._tell("last")
         self._tell("clear", rows={y: [L.KINDS[v - 1] for v in self.grid[y]] for y in rows}, spin=bool(tspin))
         if self.combo >= 1:
             self.combo_pop = 1.0
@@ -574,22 +649,36 @@ class Blockfall(GameScene):
             self.particles.burst(BX + BW / 2, BY + BH * 0.6, theme.AMBER, 24, 1.4)
         if not self.ultra and self.lines >= MARATHON_GOAL:
             self.unlock("marathon_done")
-            self._finish("Marathon complete")
+            self._finish()
             return
         self._tell("next")
         self._spawn()
 
-    def _finish(self, title: str):
+    def _finish(self):
         """The end that everybody hopes for: the last line of Marathon, or the last second of Ultra."""
         self._tell("won")
         self.hear("bf_time" if self.ultra else "bf_won", 0.85)
         self.feel("won")
-        self.game_over(won=True, title=title, stats=self._stats(), delay=1.2)
+        self._end(True, 1.2)
+
+    def _end(self, won: bool, delay: float) -> None:
+        """The run is over. ``delay``: how long the classic window looks at it before the results come."""
+        self.beaten = self.score > (self.before or 0)
+        title, tip = story.title(self), story.tip(self)
+        self.data["told"] = [*self.told_before[-1:], self.told]
+        mode = self.mode or "Marathon"
+        if self.lines > self.far:
+            self._note_down("lines", mode, self.lines)
+        if won and not self.ultra and not 0 < self.fast <= self.run_time:
+            self._note_down("fast", "seconds", max(1, int(self.run_time)))
+        self.save()
+        self.ending = title, tip
+        self.game_over(won=won, title=title, subtitle=tip, stats=self._stats(), delay=delay if self.view is None else LOOK_FOR)
 
     def _stats(self):
         mins, secs = divmod(int(self.run_time), 60)
         rows = [("Lines", self.lines), ("Level", self.level), ("Best combo", self.best_combo)]
-        rows.append(("Quads", self.quads) if self.ultra else ("Time", f"{mins}:{secs:02d}"))
+        rows.append(("Four at once", self.quads) if self.ultra else ("Time", f"{mins}:{secs:02d}"))
         return rows
 
     def _die(self):
@@ -605,7 +694,45 @@ class Blockfall(GameScene):
         self.hear("bf_lost", 0.7, after=0.6)
         self.feel("lost")
         self.particles.burst(BX + BW / 2, BY + 40, theme.RED, 20, 1.2)
-        self.game_over(title="Stacked out", stats=self._stats(), delay=1.6)
+        self._end(False, 1.6)
+
+    def _look_on(self) -> bool:
+        """How the run went is up for a look, in the engine window: a press goes on to the results, and R starts the next one without
+        them. True when this scene is done."""
+        if self.view is None or self._results is None:
+            return False
+        if self.over_t > 0.8 and self.input.pressed("restart"):
+            self.input.consume()
+            self.restart()
+            return True
+        if self.over_t > SKIP_AFTER and (self.input.any_pressed() or self.input.pressed("pause")):
+            self._results_delay = 0.0
+        return False
+
+    def _teach(self, dt: float) -> None:
+        """One hint at a time, while there is time to read it, and every one of them in two runs at most."""
+        self.hint_t -= dt
+        if self.hint:
+            if self.hint_t <= 0 or self.hinted[-1] not in dict(story.hints(self)):        # (or it has been done meanwhile)
+                self.hint, self.hint_t = "", HINTS[1]
+            return
+        if self.hint_t > 0 or self.view is None:
+            return
+        for name, words in story.hints(self):
+            if name not in self.hinted and self._known("tips", name) < TWICE:
+                self.hinted.append(name)
+                self._note_down("tips", name, self._known("tips", name) + 1)
+                self.hint, self.hint_t = words, HINTS[2]
+                return
+        self.hint_t = 3.0
+
+    def _past_the_best(self) -> None:
+        """More points than ever, and the run goes on."""
+        self.passed = True
+        self._tell("best")
+        for i, semi in enumerate((0, 7, 12)):                 # G, D and G again
+            self.hear("bf_note", 0.42 + 0.06 * i, 2.0 ** (semi / 12), after=0.30 + 0.11 * i)
+        self.feel("best")
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
@@ -615,17 +742,21 @@ class Blockfall(GameScene):
         self._tick_visuals(dt)
         self._sounds(dt)
         if self.over:
+            self.over_t += dt
             if self.state == "dead":
                 self.dead_t += dt
+            self._look_on()
             return
-        self._read_buttons()
+        self._read_buttons(dt)
         inp = self.input
         if "pause" in self.vpressed:
+            self.hands.clear()
             self.app.auto_pause()
             return
         if not self.started:
             if inp.any_pressed() or self.vpressed or inp.touches_started:
                 self.started = True   # the key that starts the run is not also a move (Space would hard drop)
+                self._note_down("runs", self.mode or "Marathon", self.runs + 1)
                 self._tell("start")
                 self.hear("bf_start", 0.6)
             return
@@ -633,6 +764,9 @@ class Blockfall(GameScene):
             self._keep(dt)
             return
         self.run_time += dt
+        if self.before is not None and not self.passed and self.score > self.before:
+            self._past_the_best()
+        self._teach(dt)
         if self.ultra:
             self.time_left -= dt
             sec = int(math.ceil(self.time_left))
@@ -643,7 +777,7 @@ class Blockfall(GameScene):
             self._last_sec = sec
             if self.time_left <= 0:
                 self.time_left = 0.0
-                self._finish("Time Up")
+                self._finish()
                 return
         if self.state == "clear":
             self._keep(dt)
@@ -678,6 +812,8 @@ class Blockfall(GameScene):
         if pressed:
             self._kept.append("left" if pressed < 0 else "right")
         self._kept += [name for name in ("hold", "cw", "ccw") if self._act(name)]
+        m = self.moves
+        self._kept += ["left" if m.steps < 0 else "right"] * abs(m.steps) + ["cw" if way > 0 else "ccw" for way in m.turns] + ["hold"] * m.hold
 
     def _control(self, dt: float):
         kept, self._kept = self._kept, []
@@ -712,7 +848,31 @@ class Blockfall(GameScene):
         if self._act("hard"):
             self._hard_drop()
             return
+        if self.moves and self._by_hand():
+            return
         self._gravity(dt)
+
+    def _by_hand(self) -> bool:
+        """What a finger or the mouse does with the piece itself. True when that was the end of it."""
+        m, was = self.moves, self.piece
+        if m.hold:
+            self._hold()
+            return self.piece is not was
+        for way in m.turns:
+            self._rotate(way)
+        for i in range(abs(m.steps)):
+            if not self._shift(1 if m.steps > 0 else -1, i == 0):
+                break
+        if m.drop:
+            self._hard_drop()
+            return True
+        for _ in range(m.rows):
+            if self._grounded():
+                break
+            L.try_move(self.grid, self.piece, 0, 1)
+            self.fall_acc = 0.0
+            self._sunk(1, True)
+        return False
 
     def _gravity(self, dt: float):
         p = self.piece
@@ -731,9 +891,14 @@ class Blockfall(GameScene):
                 break
             self.fall_acc -= interval
             steps += 1
+        self._sunk(steps, soft)
+
+    def _sunk(self, steps: int, soft: bool) -> None:
+        """The piece has come down by so many rows. ``soft``: because it was told to."""
+        p = self.piece
+        if steps:
             self.last_rot = False
-            if soft:
-                self.score += 1
+            self.score += steps * soft
             if p.y > self.lowest_y:
                 self.lowest_y = p.y
                 self.resets = 0
