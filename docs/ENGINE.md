@@ -717,6 +717,17 @@ Progress is recorded below as each phase lands.
   - **A chart from what happened** (`panels3d.sections`, `chart`): one mark for each thing a player did says more than an average, and needs no axis.
 
   Tests: `tests/test_blockfall_interface.py`. Screenshots of the moments: `python tools/blockfall_shots.py --interface`.
+- **Blockfall, phase 5 (Playtest)** ([remakes/blockfall.md](remakes/blockfall.md#phase-5-playtest)):
+  - **Measured:** `tools/blockfall_playtest.py` (report in `remakes/blockfall-playtest.md`) lets made-up players play the game itself, with keys, buttons, a finger and a mouse: how far they get, what ends a run, what two minutes are worth, whether the pieces can be told apart, and how long frames take while the next hall is built.
+  - **Shorter turns while something is made ahead** (`engine/ahead.py`, `TURN`): 0.2 ms instead of 0.5. A thread that does many small array operations lets go of Python's lock again and again, but only for an instant, and whoever waits for it begins to wait anew each time. The turn has to be shorter than those operations. That holds for every game that builds something in the background.
+  - **How fast was a hand when it let go?** (`games/blockfall/hands.py`): go by what was seen. The picture in which the finger is gone says nothing about how it moved, and counting it as a stop loses flicks, the more of them the slower the computer.
+  - **A delay that fits the hand** (`Blockfall._tapped`): where a tap and a hold mean different things, learn from the last taps where the line between them is, within limits that don't slow down anybody who is quick.
+  - **Changes in both windows** besides these: a turn counts as a spin only where the piece lies (`_hard_drop`), and a drop isn't taken for 0.15 s after a piece has locked by itself (`LATE`).
+  - **A tool that uses SDL ignores a polite request to stop,** because SDL catches it. Set `SDL_NO_SIGNAL_HANDLERS=1`, and let worker processes end when whoever started them is gone.
+
+  Tests: `tests/test_blockfall_playtest.py`. After changing a speed, a delay or a rule in `game.py`, `hands.py` or `logic.py`, run the tool again.
+
+  **Blockfall is the fourteenth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

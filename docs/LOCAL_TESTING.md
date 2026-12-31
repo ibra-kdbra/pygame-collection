@@ -896,6 +896,12 @@ the monitor's refresh rate. Report any game that does not.
   - **Shape of the window:** make it narrow and upright, then as wide as you can. Is every text easy to read, also on the panel at the end?
   - **The launcher:** does the new picture say what the game is, also when it is small?
   - **Reduced motion:** nothing in the panels should slide, swell or count.
+- **D72** Blockfall's playtest: `python tools/blockfall_playtest.py --only building,gestures,check` (about a minute). Attach what it prints. "The longest five" under "A hall is being built" should stay under about 25 ms on a fast computer, and all the runs in "Against the whole program" should come out the same. Then play `arcadium --game blockfall`:
+  - **Tapping left and right:** does one tap always move the piece by one column? Try short taps and slow ones, for a whole run. After ten taps the game has adapted to you. Does holding a key still make the piece slide as soon as you want it to?
+  - **Flicking:** twenty times in a row, with the mouse and with a finger if you have a touch screen. Did every one of them drop the piece? Did a slow pull ever do so?
+  - **At high speed:** did a key ever drop a piece that you didn't mean to let go? And did the game ever not take a drop that you did mean?
+  - **How far do you get?** Tell us the lines and minutes of your first three runs, and of three later ones, and how often you have played such games before. The table under "How far players get" in `docs/remakes/blockfall.md` is a guess that only real players can put right.
+  - **The later halls:** did you get to see them? Would you want an easier way there?
 
 ### 4.6 Automated tests (U)
 

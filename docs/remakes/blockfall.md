@@ -1,9 +1,9 @@
 # Blockfall remake
 
-**Phases 1 to 3, Direction, [Rebuild](#phase-2-rebuild) and [Feel](#phase-3-feel), are approved.
-[Phase 4, Interface](#phase-4-interface), is ready for review:** a finger or the mouse can lead a
-piece, and a run opens and ends with a page of its own. This is the fourteenth remake on the
-Arcadium engine.
+**Phases 1 to 4, Direction, [Rebuild](#phase-2-rebuild), [Feel](#phase-3-feel) and
+[Interface](#phase-4-interface), are approved. [Phase 5, Playtest](#phase-5-playtest), is ready for
+review:** made-up players have measured the game, and five things changed because of it. This is the
+fourteenth remake on the Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -80,7 +80,7 @@ Nothing in the rules (`game.py`, `logic.py`) changed for this phase. The target 
   the hall, and an upright one the whole clock above the window.
 - **What it costs:** a cell is 40 pixels wide at 1080p instead of today's 45, because there is a
   hall around it. The stones make up for that by being easier to tell apart. Whether they do so
-  entirely is something for the Playtest to measure.
+  entirely was something for the [Playtest](#as-it-should-be) to measure. (They do.)
 
 ## The six halls
 
@@ -143,7 +143,8 @@ Measured in all six halls, at three heights of the window:
   ruby, or amethyst and sapphire, can look almost the same. That is why each stone has its own cut.
   The round sapphire is easy to know at any size. The step cut and the cushion are the two that are
   most alike, but aquamarine and topaz are far apart in colour for everyone.
-- Whether the cuts are enough in the middle of a fast game is for the Playtest and for you to say.
+- Whether that is enough in the middle of a fast game was for the [Playtest](#as-it-should-be) to say:
+  yes, because the shape of a piece says most of it.
 
 ## Interface
 
@@ -175,7 +176,7 @@ Put right in both windows by [Interface](#a-piece-in-your-hand):
 - Mouse and touch could only play with the buttons at the edge of the screen. You couldn't drag a
   piece or drop it with a flick.
 
-For the Playtest to measure:
+Measured by the [Playtest](#phase-5-playtest):
 
 - how far players of different strength get in Marathon, which hall they reach, and how long that
   takes;
@@ -325,7 +326,7 @@ No piece, turn, speed, delay or point changed. One thing is better in both windo
 - **Interface:** the final HUD, how a run opens and ends, and dragging and flicking a piece with a
   mouse or a finger. [Phase 4](#phase-4-interface) did that.
 - **Playtest:** how far players of different strength get, which hall they reach, and whether all
-  kinds are told apart at the highest speed.
+  kinds are told apart at the highest speed. [Phase 5](#phase-5-playtest) did that.
 
 ## Phase 3: Feel
 
@@ -419,8 +420,8 @@ burn, played two runs in each mode on the version approved last time and on this
 and 410 rows. Both gave the same window, piece and score at every step. What sounds and comes by
 draws from a chance of its own.
 
-The keys that are now kept do make the game a little kinder at high speed. How much is for the
-Playtest to measure.
+The keys that are now kept do make the game a little kinder at high speed. How much is in the
+[Playtest](#as-it-should-be).
 
 ### Performance
 
@@ -430,8 +431,8 @@ Playtest to measure.
   once. In play it is one at a time.
 - **Memory on disk:** the 67 new recordings take 2.5 MB.
 - **Single long frames:** while the next hall is built in the background, one frame now and then takes
-  20 to 70 ms on the development machine. The version before did that as well. It is on the list for
-  the Playtest phase.
+  20 to 70 ms on the development machine. The version before did that as well. (The
+  [Playtest](#what-it-found-and-what-changed) put it right.)
 
 ### Not verified here
 
@@ -449,7 +450,7 @@ above and saves the sheet at the top of this section. The tests are in
 - **Interface:** the final HUD, how a run opens and ends, and dragging and flicking a piece with a
   mouse or a finger. [Phase 4](#phase-4-interface) did that.
 - **Playtest:** how far players of different strength get, which hall they reach, whether all kinds
-  are told apart at the highest speed, and the single long frames.
+  are told apart at the highest speed, and the single long frames. [Phase 5](#phase-5-playtest) did that.
 
 ## Phase 4: Interface
 
@@ -563,7 +564,7 @@ No piece, turn, speed, delay or point changed. The same made-up hands on the key
 approved last time and on this one, gave the same window, piece and score at each of 12,000 steps.
 
 The new way to play uses the same moves as the keys. A pulled piece gets one point a row, and a dropped
-one gets two. How it compares with the keyboard is for the Playtest to measure.
+one gets two. How it compares with the keyboard is in the [Playtest](#as-it-should-be).
 
 ### Performance
 
@@ -582,8 +583,118 @@ above and saves the sheet at the top of this section. The tests are in
 `tests/test_blockfall_interface.py`: every text in eleven shapes of window, on nothing else and never in
 front of the field.
 
-### Still to come
+### Left for later
 
 - **Playtest:** how far players of different strength get and which hall they reach, how points in Ultra
   and Marathon compare, whether all kinds are told apart at the highest speed, how much the kept keys
-  help, how fingers compare with keys, and the single long frames.
+  help, how fingers compare with keys, and the single long frames. [Phase 5](#phase-5-playtest) did that.
+
+## Phase 5: Playtest
+
+![Of 100 flicks down, how many drop the piece, before and after. With a finger: 42 at 30 pictures a second, 90 at 60, 97 at 144, now 100 at all of them. With the mouse: 47, 93 and 99, now 100. Of 100 pieces, how many lie where they weren't meant to: 6.1 to 3.6 for somebody who plays for the first time, 2.5 to 1.9 for a novice, 0.8 to 0.7 for an average player, and 0.1 for an expert, as before. Below, a piece led by a finger, an amethyst that was dropped beside the wall, and the last ten lines in the Observatory](media/blockfall-playtest.jpg)
+
+### How it was measured
+
+`tools/blockfall_playtest.py` lets made-up players play the game itself, frame by frame, without its
+picture and sound. All of it takes about 20 minutes on four cores, for some 10,000 runs. 24 runs were
+played again through the whole program, with the events of a real keyboard, and all of them came out the
+same, to the last point. The full tables are in [blockfall-playtest.md](blockfall-playtest.md).
+
+Everybody sees a piece, thinks about where it goes, and presses one key after the other. They judge
+worse when they are in a hurry, they slip, and sometimes they notice it in time. When a piece locks
+under their fingers, those go on for a moment, and the next piece gets what was meant for the last.
+
+| Player | Thinks for | A key every | Looks at the next piece | Leaves a gap with |
+|---|---|---|---|---|
+| Expert | 0.30 s | 0.07 s | always | 3 of 100 pieces |
+| Average | 0.55 s | 0.12 s | always | 7 of 100 |
+| Novice | 0.90 s | 0.16 s | never | 21 of 100 |
+| First time | 1.30 s | 0.22 s | never | 31 of 100 |
+
+How good a real player is on this scale is an assumption, so the tables also go through the whole range
+of pace and judgement. What counts is one version against the other.
+
+### What it found, and what changed
+
+The first four changed in both windows.
+
+1. **One flick in ten wasn't understood,** and more than half of them on a computer that draws 30 pictures
+   a second.
+   - **Why:** when a finger left the glass, the game added one more picture in which it stood still. It
+     never had: it was only gone.
+   - **Change:** what counts is how fast the hand was when it was seen last. It may also be a little slower
+     than before, and it is measured in columns. So a flick is the same in both windows and at every size.
+   - **Result:** every ordinary flick is understood, at 30, 60 and 144 pictures a second. An expert with a
+     finger makes a quarter more points in Ultra.
+2. **Whoever presses a little longer got one column too many.** A direction that was held for 0.16 seconds
+   made the piece slide. That is right for quick hands. But of a first-time player's 100 pieces, 6 ended up
+   where they weren't meant to.
+   - **Change:** the game learns how long you usually tap, and waits for between 0.16 and 0.22 seconds. It
+     remembers that for the next run. A longer wait for everybody would have cost experts 3% of their
+     points in Ultra.
+   - **Result:** 4 of 100. A first run is a third longer, with 14 lines instead of 11 on average, and a
+     novice's has 48 instead of 43. For experts nothing changes. On a slow computer it matters most: a
+     novice's middle run there has 45 lines instead of 15.
+3. **A piece that was only dropped counted as a small T-spin.** An amethyst that you put upright beside a
+   wall has three corners taken, however it got there. It brought twice the points of a single, and kept
+   back-to-back alive. Every small T-spin in hundreds of runs came about like that, and none was meant.
+   - **Change:** a turn counts only where the piece lies, not if it is dropped afterwards.
+   - **Result:** none in 1,200 runs. A piece that is really turned into a gap counts as before.
+4. **A drop could hit the wrong piece.** At high speed, a piece locks by itself just before you drop it, and
+   your key throws down the next one. That happened to an average player in one run of three.
+   - **Change:** for 0.15 seconds after a piece has locked by itself, a drop isn't taken. After a drop there
+     is no such wait, so nobody is slowed down.
+   - **Result:** it is worth hardly a line, but no piece is lost to it any more.
+5. **Single frames took up to 68 ms while the next hall was built.** The thread that builds it does
+   thousands of small steps, and hardly ever let the picture in between them.
+   - **Change:** in the engine, the two take turns two and a half times as often. Every game that builds
+     something in the background gains from it.
+   - **Result:** 21 ms at most on the development machine.
+
+### As it should be
+
+- **The game has no wall.** It gets harder evenly, and most runs of good players that end early end among
+  the stars, where it is fastest.
+- **Keys that are kept while rows burn** are worth it. An expert in Ultra makes 80,000 points with them, and
+  67,000 by waiting for the next piece instead. Before phase 3, when they were lost, it was 46,000 for
+  somebody who pressed them all the same.
+- **The mouse is nearly as good as the keys:** 100 pieces a minute for an expert instead of 114. A finger is
+  as quick as the buttons on the screen, at about 84.
+- **The frame rate makes no difference** to how far one gets, from 30 to 240 pictures a second.
+- **Every piece can be told apart at a glance,** also at the highest speed, and also by those who can't see
+  red, green or blue. In every hall, colour-blind eyes can bear at least 79% of the haze that others can. The
+  shape of a piece says most of it.
+- **Nobody loses a run to a pause.** It costs one piece at most, and the key that closes the menu doesn't
+  press anything in the game.
+- **Hints come in the first two or three runs,** about two in each, and then hardly ever. They stay away when
+  the window is getting full: for first-time players that is a quarter of the time.
+- **Trophies:** everybody wins *Row cleared* in their first run. *Four at once* takes a plan, *Marathon master*
+  a good player, and an expert finds *Spotless* in one run of three. Nobody wins *Tight twist* by chance: such
+  a gap has to be built on purpose.
+
+### How far players get
+
+| | Expert | Average | Novice | First time |
+|---|---|---|---|---|
+| Lines in the middle run | 150 | 150 | 39 (35 before) | 12 (9 before) |
+| Minutes | 3.4 | 5.5 | 3.4 | 3.3 |
+| Sees noon | all | all | 67 of 100 | 7 of 100 |
+| Sees dusk | all | all | 30 of 100 | none |
+| Sees the northern lights | all | 99 of 100 | 11 of 100 | none |
+| Sees the stars | all | 95 of 100 | 1 of 100 | none |
+| All 150 lines | 95 of 100 | 73 of 100 | none | none |
+| Points in Ultra | 79,000 | 27,000 | 6,500 | 1,200 |
+
+- **For you to say:** whoever plays for the first time hardly ever leaves the Library, and a novice usually sees
+  two of the five halls. The later ones are a reward for practice. If everybody should get to see them,
+  an easier mode with a slower fall and shorter hours would do it. Nothing of that kind was changed.
+- **Not modelled:** getting tired, learning from one run to the next, building gaps for T-spins on purpose, and
+  pushing a piece under a roof.
+
+### Not verified here
+
+- **Real hands:** how long people tap and how fast they flick are assumptions. The game now adapts to the
+  first, and is generous with the second.
+- **Long frames and the frame rate** on a real GPU.
+
+LOCAL_TESTING.md lists what to check. The tests are in `tests/test_blockfall_playtest.py`.
