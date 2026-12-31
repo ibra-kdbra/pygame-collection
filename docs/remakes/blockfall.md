@@ -1,9 +1,7 @@
 # Blockfall remake
 
-**Phases 1 to 4, Direction, [Rebuild](#phase-2-rebuild), [Feel](#phase-3-feel) and
-[Interface](#phase-4-interface), are approved. [Phase 5, Playtest](#phase-5-playtest), is ready for
-review:** made-up players have measured the game, and five things changed because of it. This is the
-fourteenth remake on the Arcadium engine.
+**All five phases (Direction, Rebuild, Feel, Interface, Playtest) are approved**
+(see [Playtest](#phase-5-playtest) at the end). This is the fourteenth remake on the Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),

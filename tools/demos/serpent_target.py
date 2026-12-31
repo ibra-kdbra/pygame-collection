@@ -23,9 +23,9 @@ from common import Demo, run
 
 from arcadium.engine import Frame
 from arcadium.engine.groundlight import GroundLight
-from arcadium.engine.renderer3d import Camera, PointLight, Renderer3D
+from arcadium.engine.renderer3d import Camera, Renderer3D
 from arcadium.games.base import by_id
-from arcadium.games.serpent import art3d, fruit3d, houses3d, serpent3d
+from arcadium.games.serpent import art3d, effects3d, fruit3d, hud3d, view3d
 from arcadium.games.serpent import game as rules
 from arcadium.games.serpent.layouts import COLS, LAYOUTS, ROWS
 
@@ -61,7 +61,7 @@ class Target(Demo):
         self.frame = Frame(self.ctx, self.size)
         self.r = r = Renderer3D(self.ctx, self.size, shadow_size=2048, cascades=1)
         r.ssao_radius, r.ssao_strength, r.shadow_softness = 0.12, 1.2, 1.2
-        self.ground = GroundLight(self.ctx, (-8, -6, 16, 12), (512, 384))
+        self.ground, self.bits = GroundLight(self.ctx, view3d.AREA, (512, 384)), effects3d.Bits(self.ctx)
         self.ground.wrap = 0.6
         self.kept: dict = {}
         self.hands, self.look = Hands(), look
@@ -71,31 +71,22 @@ class Target(Demo):
     # ---------------------------------------------------------------- a run
     def _house(self, house: str) -> None:
         if house not in self.kept:
-            built = houses3d.House(self.ctx, house)
-            self.kept[house] = built, serpent3d.Serpent(self.ctx, art3d.LOOKS[house].coat), fruit3d.Fruit(self.ctx, built.green), art3d.environment(self.ctx, house)
+            self.kept[house] = view3d.Place(self.ctx, house), art3d.environment(self.ctx, house)
         self.key, self.style = house, art3d.LOOKS[house]
-        self.house, self.snake, self.fruit, self.env = self.kept[house]
-        self.frame.post.update(**{**art3d.POST, **self.style.post})
+        self.place, self.env = self.kept[house]
 
     def _enter(self, house: str) -> None:
         self._house(house)
         app = SimpleNamespace(settings=Settings(), audio=Quiet(), input=self.hands, storage=SimpleNamespace(game_data=lambda _i: {}, best=lambda *_a: 0, mark_dirty=lambda: None, submit=lambda *_a: False),
                               progress=Quiet(), engine=None, gpu=None, starting_daily=None, current_game=None)
         self.game = g = rules.Serpent(app, by_id("serpent"), MODES[house])
-        self.steps, step = 0, g._step
-        self.left, self.goes = deque(maxlen=3), False    # the cells that its tail has left, and whether it is leaving one
+        self.sight, self.words = view3d.Sight(house, seed=5), None
 
-        def count():
-            tail = g.body[-1]
-            step()
-            if not g.dying:
-                self.steps += 1
-                self.goes = g.body[-1] != tail
-                if self.goes:
-                    self.left.appendleft(tail)
-        g._step = count
-        self.kinds: dict = {}                            # which fruit lies where: the rules only know that it is one
-        self.eaten_at: list = []                         # how many steps ago something was swallowed
+        def tell(kind, **kw):
+            self.sight.event(kind, **kw)
+            if self.words is not None:
+                self.words.event(kind, **kw)
+        g._tell = tell
 
     def _open(self, s: dict) -> None:
         random.seed(5)
@@ -110,9 +101,10 @@ class Target(Demo):
         for it in g.items:
             it.age = 2.6
         g.score, g.eaten, g.streak, g.streak_t, g.speed_level = s["score"], s["eaten"], s["streak"], 2.7, 1 + s["eaten"] // 4
-        self.kinds = {id(it): fruit3d.KINDS[s["kinds"]] for it in g.items if it.kind == rules.APPLE}
-        self.steps = 20 + s["eaten"]
-        self.eaten_at = [self.steps - 5]
+        self.sight.kinds = {id(it): fruit3d.KINDS[s["kinds"]] for it in g.items if it.kind == rules.APPLE}
+        g.steps, g.goes = 20 + s["eaten"], False
+        self.sight.eaten = [g.steps - 5]
+        g.tongue_t = -0.25                               # (its tongue is out)
         if "stage" in s:
             g.obstacles = LAYOUTS[s["stage"]] - set(g.body) - {it.pos for it in g.items}
         if "rising" in s:
@@ -171,15 +163,14 @@ class Target(Demo):
             self.frame.resize(self.size)
         if self.args.headless:
             return
-        g, was = self.game, self.game.eaten
+        g = self.game
         if self.auto and g.started:
             self._find()
         g.update(dt)
-        if g.eaten != was:
-            self.eaten_at.append(self.steps)
+        self.sight.step(g, dt)
         self.hands.now.clear()
-        self.clock += dt
-        if g.over:
+        self.clock += dt * (1.0 - 0.55 * self.sight.slow)
+        if g.over and self.sight.dead > 2.0:
             self._enter(self.key)
 
     def stats(self):
@@ -204,55 +195,16 @@ class Target(Demo):
             return Camera(position=(0.0, 1.02, 1.02), target=(0.0, 0.055, 0.0), fov=2 * math.degrees(math.atan(0.88 / (w / h) / 1.40)), near=0.05, far=60.0)
         return Camera(position=(0.0, 2.05, 1.60), target=(0.0, 0.0, 0.02), fov=2 * math.degrees(math.atan(1.30 / (w / h) / 2.55)), near=0.05, far=60.0)
 
-    def _gather(self, draw) -> list:
-        """What shines: (x, y, z, colour, how strong) each."""
-        g, out, r = self.game, [], self.r
-        for it in g.items:
-            x, z = art3d.at_cell(*it.pos)
-            kind = self.kinds.setdefault(id(it), random.choice(self.style.fruit)) if it.kind == rules.APPLE else it.kind
-            draw.append((kind, x, z, 0.0 if it.kind == rules.SLOW else self.clock * 0.7 if it.kind == rules.GOLD else 0.4))
-            out.append((x, 0.16, z, fruit3d.LIGHT[kind], 0.16 if it.kind == rules.APPLE else 0.24))
-        if self.house.pots is not None:
-            for spot in self.house.pots.draw(r, g.obstacles) + self.house.lamps:
-                out.append((*spot, 0.13))
-            if g.incoming:
-                k = 1.0 - max(0.0, g.incoming_t) / rules.WARN_TIME
-                out += [(*spot[:1], 0.12, *spot[2:], 0.19) for spot in self.house.pots.draw(r, g.incoming - g.obstacles, k)]
-        return out
-
     def draw(self):
-        r, g, cam = self.r, self.game, self._camera()
-        wet = self.key == "lily"
-        r.reflection_plane, r.beams, r.wind = houses3d.LEVEL if wet else 0.0, self.style.beams, (0.6 * math.sin(self.clock * 0.7), 0.4 * math.cos(self.clock * 0.5))
-        r.back_light = ((0.5, 0.45, -0.75), art3d.lin((120, 150, 255), 0.7)) if self.key == "night" else None
-        night = self.key == "night"
-        lamps = [PointLight(p, (90, 255, 240), 0.55, 1.3, soft=0.25, seen=True) for p in self.house.under]
-        if night and self.look not in ("fruit", "coats"):
-            for it in g.items:
-                x, z = art3d.at_cell(*it.pos)
-                lamps.append(PointLight((x, 0.42, z + 0.16), fruit3d.LIGHT.get(self.kinds.get(id(it), ""), fruit3d.LIGHT.get(it.kind, (255, 160, 90))), 0.5, 0.9, soft=0.1, seen=True))
-        r.begin(cam, self.env, lights=lamps, time=self.clock)
-        self.house.draw(r, self.clock)
-        if self.look == "fruit":
-            self._line_up_fruit()
-        elif self.look == "coats":
-            self._line_up_coats()
+        r, cam = self.r, self._camera()
+        self.frame.post.update(**view3d.post(self.style, self.sight.slow))
+        if self.look in ("fruit", "coats"):
+            r.reflection_plane, r.beams, r.wind, r.back_light, r.ground = 0.0, self.style.beams, (0.0, 0.0), None, None
+            r.begin(cam, self.env, time=self.clock)
+            self.place.house.draw(r, self.clock)
+            self._line_up_fruit() if self.look == "fruit" else self._line_up_coats()
         else:
-            fruit: list = []
-            glow = self._gather(fruit)
-            for kind, x, z, turn in fruit:
-                self.fruit.draw(r, kind, x, z, turn, 1.10, -0.02 if wet else 0.0)
-            k = min(1.0, g.acc / g.interval()) if g.started and not g.dying else 0.0
-            cells, begin, end = serpent3d.lying(g.body, self.left, k, self.goes)
-            lumps = [(self.steps + k - n, 0.34) for n in self.eaten_at if self.steps - n < len(g.body)]
-            self.snake.pose(cells, begin, end, self.steps, math.pi / 2 - g.head_angle, lumps, 0.9 if self.args.headless else max(0.0, math.sin(self.clock * 2.4)) ** 6, dive=art3d.dive if wet else None)
-            self.snake.draw(r)
-            self.ground.begin()
-            if night:
-                for x, y, z, colour, much in glow:
-                    self.ground.add([(x, y, z)], art3d.lin(colour, much), 1.5)
-            self.ground.render()
-        r.ground = self.ground if night else None
+            view3d.compose(r, self.place, self.env, self.ground, self.bits, self.game, self.sight, cam, self.clock)
         self.frame.begin()
         r.render(self.frame)
         self.frame.end(self.window.screen)
@@ -261,13 +213,13 @@ class Target(Demo):
 
     def _line_up_fruit(self) -> None:
         for i, kind in enumerate((*fruit3d.KINDS, "gold", "slow")):
-            self.fruit.draw(self.r, kind, (i - 2.5) * 0.27, 0.0, 0.5 if kind == "gold" else 0.0)
+            self.place.fruit.draw(self.r, kind, (i - 2.5) * 0.27, 0.0, 0.5 if kind == "gold" else 0.0)
 
     def _line_up_coats(self) -> None:
         for i, house in enumerate(art3d.HOUSES):
             if house not in self.kept:
                 self._house(house)
-            snake = self.kept[house][1]
+            snake = self.kept[house][0].serpent
             y = 6.3 + i * 2.1
             snake.pose([(16.9 - k, y) for k in range(9)], 0.0, 7.8, 8 + i, math.pi / 2, out=0.9)
             snake.draw(self.r)
@@ -275,57 +227,22 @@ class Target(Demo):
 
     # ---------------------------------------------------------------- the interface
     def _hud(self, cam) -> None:
-        """Labels of black enamel, as they stand beside the plants in a botanical garden."""
+        """The game's own, in an interface 1080 pixels tall, as in its window."""
         from arcadium.engine.canvas import Canvas
 
-        c = self._c = getattr(self, "_c", None) or Canvas(self.ctx)
         w, h = self.size
-        k = min(h / 1080, w / 1080)
-        wide = w / k
-        g = self.game
-        c.begin(self.window.screen, self.size, scale=k)
-        cream, dim, gold = (250, 244, 224), (190, 194, 172), (255, 206, 92)
+        ui = SimpleNamespace(game=self.game, look=self.style, calm=False, ui_size=(1080 * w / h, 1080.0))
+        ui.screen = lambda col, row, high=0.0: tuple(a * b for a, b in zip(art3d.on_screen(cam, w / h, *(lambda x, z: (x, high, z))(*art3d.at_cell(col, row))), ui.ui_size, strict=True))
+        if self.words is None:
+            self._c = getattr(self, "_c", None) or Canvas(self.ctx)
+            self.words = hud3d.Hud(ui)
+        self.words.view = ui
 
-        def label(x, y, wide_, high):
-            c.shadow(x, y, wide_, high, radius=9, blur=18, color=(0, 0, 0, 130), offset=(0, 6))
-            c.rect(x, y, wide_, high, (15, 24, 20, 236), radius=9)
-            c.rect(x + 5, y + 5, wide_ - 10, high - 10, (0, 0, 0, 0), radius=5, border=1.4, border_color=(*cream, 150))
-            for sx in (x + 14, x + wide_ - 14):
-                c.circle(sx, y + high / 2, 3.2, (196, 188, 160))
-        # where we are
-        label(28, 24, 292, 78)
-        c.text(self.style.name, 58, 58, 26, cream, weight="bold")
-        c.text(f"{g.mode_name} \u00b7 {self.style.hour}", 58, 84, 17, dim)
-        # the score, and what the next bite is worth
-        mid = wide / 2
-        text = f"{g.score:,}"
-        sw = max(190, c.measure(text, 48, "bold") + 80)
-        label(mid - sw / 2, 20, sw, 86)
-        c.text(text, mid, 79, 48, cream, weight="bold", align="center")
-        if g.streak > 1:
-            bw = 170
-            c.rect(mid - bw / 2, 114, bw, 30, (15, 24, 20, 226), radius=15)
-            c.text(f"\u00d7{g.streak}", mid - bw / 2 + 16, 135.5, 19, gold, weight="bold")
-            c.rect(mid - bw / 2 + 52, 126, bw - 70, 6, (255, 255, 255, 46), radius=3)
-            c.rect(mid - bw / 2 + 52, 126, max(6.0, (bw - 70) * g.streak_t / rules.STREAK_WINDOW), 6, gold, radius=3)
-        # how long it is, and how fast
-        label(wide - 28 - 292, 24, 292, 78)
-        for x, name, value in ((wide - 28 - 262, "Length", len(g.body)), (wide - 28 - 172, "Fruit", g.eaten), (wide - 28 - 92, "Speed", g.speed_level)):
-            c.text(name, x, 50, 16, dim)
-            c.text(str(value), x, 84, 28, cream, weight="bold")
-        # what doesn't lie there for long says so
-        for it in g.items:
-            if it.ttl:
-                x, z = art3d.at_cell(*it.pos)
-                px, py = art3d.on_screen(cam, w / h, x, 0.09, z - 0.01)
-                side = art3d.on_screen(cam, w / h, x + art3d.CELL, 0.09, z - 0.01)[0] - px
-                px, py, r, colour = px * wide, py * h / k, 0.74 * side * wide, gold if it.kind == rules.GOLD else (110, 232, 255)
-                c.ring(px, py, r, 3.0, (*colour, 60))
-                c.arc(px, py, r, 3.6, -math.pi / 2, -math.pi / 2 + math.tau * max(0.0, 1 - it.age / it.ttl), colour)
-        if g.incoming:
-            c.rect(mid - 130, h / k - 74, 260, 46, (15, 24, 20, 226), radius=23)
-            c.text(f"New pots in {max(0.0, g.incoming_t):.1f}", mid, h / k - 44, 22, cream, weight="semibold", align="center")
-        c.end()
+        def begin():
+            self._c.begin(self.window.screen, self.size, scale=h / 1080)
+            return self._c
+
+        self.words.draw(SimpleNamespace(begin_ui=begin, icons=None), 0.0 if self.args.headless else 1 / 60)
 
 
 if __name__ == "__main__":

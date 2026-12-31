@@ -516,8 +516,10 @@ class App:
         host.crt = bool(self.settings["crt"])
 
         def on_top(gfx):
+            row = getattr(self.top, "toast_row", None)
             # trophy notices go to the corner on the results screen, and over games that ask for it
-            draw_toasts(gfx, self.toasts, corner=role(self.top) == "results" or getattr(self.top, "toast_corner", False), low=getattr(self.top, "toast_low", 40.0))
+            draw_toasts(gfx, self.toasts, corner=role(self.top) == "results" or getattr(self.top, "toast_corner", False), low=getattr(self.top, "toast_low", 40.0),
+                        **({"row": row} if row else {}))
             if self.settings["show_fps"]:
                 draw_fps(gfx, self.fps)
 

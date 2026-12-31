@@ -736,6 +736,14 @@ Progress is recorded below as each phase lands.
   - **Leaves are strips with a picture cut out** (`plants3d.strip`), with light coming through (`translucency`) and the stalk's end of the picture at the root (`sway`). A dozen kinds of plants, each once or twice as a mesh and then instanced, fill a garden with thirty draws.
 
   Tests: `tests/test_serpent_art.py`, `tests/test_engine_3d.py`.
+- **Serpent, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/serpent.md](remakes/serpent.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic. Nothing new in the engine, but patterns worth copying:
+  - **Something that moves has to stop before what is in its way** (`games/serpent/view3d.py`, `Sight.hold`): the rules only know cells, but a head is longer than half of one. The view lets it wait right before a wall, for as long as the rules would still let it turn, and catch up afterwards.
+  - **A point of the screen on a floor seen at a slant** (`games/serpent/art3d.py`, `on_floor`): take the ray through it back to the floor, and compare places on the floor, never points on the screen.
+  - **Nothing in front of the floor** (`games/serpent/houses3d.py`, `aside`): follow the line from the camera through every point of a plant down to the floor, and move the plant away by as much as it covers.
+  - **Dice for a daily run** (`games/serpent/game.py`, `_next_dice`): give every fruit dice of its own, made from the day's number and the fruit's. Then it doesn't matter what else was rolled meanwhile.
+  - **Trophies over a game whose lower edge matters:** a scene's `toast_row` names strips, each (from, to, how far down), and the notices stand side by side in them.
+
+  Tests: `tests/test_serpent_3d.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

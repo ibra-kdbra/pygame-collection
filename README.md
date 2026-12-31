@@ -133,8 +133,8 @@ learns how long you hold a key. Try it with `arcadium --game blockfall`. How it 
 
 **Serpent** is the fifteenth, and is being remade now: the glasshouse of a botanical garden after the
 last visitor has gone, and a serpent with shimmering scales that comes out from under the leaves to look
-for fruit. Every mode has a house and a serpent of its own. The game itself still looks as before. Try the
-new picture, with the real game in it, with `python tools/demos/serpent_target.py`. The plan:
+for fruit. Every mode has a house and a serpent of its own, and all three already run on the engine. Its
+own sounds and the final interface are still to come. Try it with `arcadium --game serpent`. The plan:
 [docs/remakes/serpent.md](docs/remakes/serpent.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with

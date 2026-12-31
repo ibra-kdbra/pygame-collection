@@ -55,7 +55,7 @@ should look are in [docs/media/engine/](media/engine/):
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
 - Only the remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
-  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths, Astro Drift, Paddle Duel and Blockfall. The classic GPU 3D path and the classic CRT, shockwave and
+  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths, Astro Drift, Paddle Duel, Blockfall and Serpent. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -910,6 +910,16 @@ the monitor's refresh rate. Report any game that does not.
   - **Snakes:** some people can't stand the sight of them. If you know somebody like that: is this one too real?
   - **The houses:** which one do you like least, and is any of them too dark or too busy?
   - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole floor always there?
+- **D74** `python tools/serpent_shots.py`: stages sixteen moments of Serpent in the engine window, from the first step to the results, and saves a picture of each and a sheet (`serpent.png`) in `serpent-shots/`. Attach the sheet, and the frame rates it prints, above all for `old`, `knot` and `shift`. Then play `arcadium --game serpent`, a few runs in each mode:
+  - **Loading:** say how long it took until you could begin, in each of the three houses. Does playing again begin at once?
+  - **Does it play as before?** Compare with `arcadium --classic --game serpent`. Does it turn as soon as you press, and is it ever somewhere else than you think?
+  - **Along a wall:** run along the edge, along pots and along yourself, and turn at the last moment. Does its head ever go into something? Does it feel as if it gets stuck?
+  - **The open edge:** in Wrap, do you always know where it will come out again?
+  - **New pots:** in Maze, is it clear in time where they will stand? Did one ever come up without you having seen it?
+  - **The blow:** do you see at once what you ran into?
+  - **Slowness:** do you notice when it begins, and above all when it ends?
+  - **Every way in:** play with the keys, a gamepad if you have one, clicks and swipes with the mouse. If you have a touch screen, tap beside its head near the back and near the front, swipe, keep a finger down for several corners, and use two thumbs.
+  - **Reduced motion:** nothing should sway, fall or shake.
 
 ### 4.6 Automated tests (U)
 
