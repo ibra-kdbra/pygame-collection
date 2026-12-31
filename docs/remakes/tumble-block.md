@@ -89,8 +89,8 @@ Today a world is a set of colours. Each one is now a lake.
 
 | World | Levels | The lake | Light |
 |---|---|---|---|
-| Meadow | 1 to 6 | A clear lagoon with sand and sunlight on its bed, water lilies, islands with grass and trees. Pale mossy limestone, ivy, a carved flower. | A summer morning |
-| Dusk | 7 to 12 | Violet water under mist, with paper lanterns adrift, reeds, and moths round the lights. Sandstone with a carved moth. | The last of the sun, and the lanterns |
+| Meadow | 1 to 6 | A clear lagoon with sand and sunlight on its bed, water lilies, islands with grass and trees. Pale mossy limestone, ivy, a carved leaf. | A summer morning |
+| Dusk | 7 to 12 | Violet water under mist, with glass floats adrift, a lamp in each, reeds, and moths round the lights. Sandstone with a carved moth. | The last of the sun, and the lanterns |
 | Frost | 13 to 18 | A frozen lake with long cracks, snowed-in banks, firs and ice crystals. Snow on the floors' edges and icicles under them. | A blue winter night, with northern lights in the ice |
 | Neon | 19 to 24 | Black water like a mirror, with glowing crystals and lilies. Polished stone with lines of light in it, and threads of light down the pillars. | Its own |
 
@@ -149,7 +149,7 @@ Everything is made in code:
   the goal;
 - the block, its panes and its two hearts;
 - four kinds of lake, with their beds, banks, water and ice;
-- trees, firs, grass, ivy, reeds, water lilies, crystals, icicles, snow, paper lanterns and
+- trees, firs, grass, ivy, reeds, water lilies, crystals, icicles, snow, glass floats and
   moths;
 - the pictures on all of it.
 
@@ -313,7 +313,7 @@ from the recordings the other games already use.
   | Place | All the time | Now and then, far off |
   |---|---|---|
   | Meadow | Water against stone, a breeze, warblers | A fish jumps, swallows, a dragonfly |
-  | Dusk | A still lake, crickets, the first frogs | A fish jumps, a frog, a temple bell |
+  | Dusk | A still lake, crickets, the first frogs | A fish jumps, a frog, a ferry's bell |
   | Frost | Wind over ice, an icicle | The ice sings, the ice groans, a gust |
   | Neon | Crystals humming to each other | A drop, a crystal that answers, a shoal of lights |
 
@@ -349,7 +349,7 @@ place that is in the picture and not hidden behind a pillar, also after you turn
 
 - **In the water:** goldfish and carp swim round the pillars, and make off when the block
   comes down near them.
-- **On the water:** every landing sends a ring out from the pillars, and lilies, lotuses and
+- **On the water:** every landing sends a ring out from the pillars, and lily pads, flowers and
   lanterns ride on it. Bridges send one out too when they move.
 - **Over the water:** a dragonfly, swallows, moths round the lanterns, and fireflies. They all
   stay below the floors, so nobody ever hides the path.
@@ -382,7 +382,7 @@ The Particles setting thins the dust, drops, chips and specks, and the snow and 
 
 - **Landings:** a firm push, a little longer for lying down and light for a single cube.
 - **Warnings:** a high buzz when clay creaks, and a short knock when a cube is blocked.
-- **The temple:** a tap for a plate, and a low push when a bridge locks in.
+- **The ruin:** a tap for a plate, and a low push when a bridge locks in.
 - **The end:** a sharp rattle when clay breaks, a heavy blow when the block reaches the lake,
   and the longest one for the way home.
 
@@ -421,7 +421,7 @@ moments above and saves the sheet at the top of this section.
 
 ![Twelve moments: a level's name as it rises from its lake, the start of the first level, two things pointed out in the level that brings them, a level on its way with the best so far marked, a star lost, two cubes steered on a touch screen, a hint with a gamepad, three stars, two stars and what was missing, the start of a level on a touch screen, the level select with new stars and a level that has just opened, and one that is still locked](media/tumble-block-interface.jpg)
 
-The signs are tablets that might belong to the temple: a slab in the colour of the lake you are
+The signs are tablets that might belong to the ruin: a slab in the colour of the lake you are
 on, with a thin edge and a gold stud at each end (`games/block_roll/hud3d.py`).
 
 ### While you play

@@ -28,7 +28,7 @@ UNDERFOOT = {
     "vaults": (((120, 176, 190), 0.26), ((150, 220, 235), 3)),
     "finale": (((190, 178, 214), 0.4), None),
 }
-# what each thing a poltergeist throws breaks into: a book, a bottle, a candlestick
+# what each thing a poltergeist throws breaks into: a book, a bottle, a kettle
 WRECKS = ((170, 44, 56), (80, 210, 160), (226, 176, 90))
 # the light each spectre goes out with
 SOULS = {"wisp": (90, 190, 255), "shade": (255, 96, 60), "poltergeist": (190, 150, 255), "bat": (255, 96, 170)}
@@ -285,7 +285,7 @@ class Effects:
             self.bits(x, y, 7, (196, 70, 140), 0.07, 2.2, floor, 1.6, 0.9)
 
     def smash(self, kind: int, x, y, floor: float = NEVER) -> None:
-        """What a poltergeist threw breaks: a book's pages, a bottle's glass, a candlestick's sparks."""
+        """What a poltergeist threw breaks: a book's pages, a bottle's glass, a kettle's sparks and steam."""
         kind %= 3
         y = max(y, floor + 0.12)
         self.puff(x, y, 3, (150, 140, 150), 0.2, 0.32, (0.0, 0.5, 0.0), 0.08, 0.6)
@@ -301,6 +301,7 @@ class Effects:
             self.spark(x, y, 8, (150, 255, 210), 3.6, None, 1.0, 4.0, floor)
         else:
             self.bits(x, y, 5, WRECKS[2], 0.1, 2.4, floor, 2.2)
+            self.puff(x, y + 0.15, 4, (226, 230, 240), 0.16, 0.3, (0.0, 1.5, 0.0), 0.06, 0.7)
             self.spark(x, y, 16, AMBER, 5.0, math.pi / 2, 1.3, 7.0, floor, 0.55)
             self.flash(x, y, AMBER, 9.0, 4.0, 0.2)
 

@@ -563,7 +563,7 @@ the monitor's refresh rate. Report any game that does not.
   - **The lakes:** does anything out on the water pull your eye from the path? Lanterns, crystals and the lights in the ice are the ones to watch.
   - **Sharpness:** leaves, grass, carved lines and the threads of light in Neon should stand still while the view turns, with no shimmer or crawling.
 
-- **D42** `python tools/tumble_block_shots.py`: stages fifteen moments of Tumble Block in the engine window, from the level select to the results, and saves a picture of each and a sheet (`temples.png`) in `tumble-block-shots/`. Attach the sheet, and the frame rates it prints. Then play `arcadium --game block_roll`, at least the first eight levels and the first of each place you can reach:
+- **D42** `python tools/tumble_block_shots.py`: stages fifteen moments of Tumble Block in the engine window, from the level select to the results, and saves a picture of each and a sheet (`places.png`) in `tumble-block-shots/`. Attach the sheet, and the frame rates it prints. Then play `arcadium --game block_roll`, at least the first eight levels and the first of each place you can reach:
   - **Loading:** say how long a level's name showed the first time you opened a place, and whether you ever saw it again after that.
   - **Level select:** move over the cards quickly, then stop on one. Its picture should show at once and turn into the live level beside the cards without a jump. Open it: the view should come over to it.
   - **Going on:** choose Next level on the results. It should rise out of its lake without a hitch.
@@ -708,7 +708,7 @@ the monitor's refresh rate. Report any game that does not.
 - **D55** Ember Depths, after its playtest. Play until you have reached floor 7 or run out of patience, and say:
   - **How far you get:** note the floor and score of five runs, and what ended each. Could you have done better, or did it feel like bad luck?
   - **Glim Mages:** did a bolt ever come from somebody you could not see? None should. Once a mage stands in your light you have a turn: did you use it, and was it enough?
-  - **Hollow Priests:** did you go for the priest, or fight its imps? Did you notice that imps bring no points?
+  - **Hollow Callers:** did you go for the caller, or fight its imps? Did you notice that imps bring no points?
   - **The bosses:** you can walk past both. Did you know? Did 1,000 points make you want to fight?
   - **Far down:** with good armour, do brutes and mimics still worry you on floors 8 to 10? Too much?
   - **The oil:** did it run out? If so, did you see it coming, and what would you do differently?

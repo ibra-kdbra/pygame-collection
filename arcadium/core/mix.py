@@ -60,7 +60,7 @@ _NAMES = {
     "note": "tb_ring ne_gem ad_heart mo_flap mo_spark mo_spark_night gc_match gc_jet gc_bomb gc_prism gc_made pd_ring",
     "place": """lm_owl lm_wings lm_plink lm_chain lm_groan lm_slab lm_scurry lm_paper lm_toll lm_frog lm_gurgle lm_sigh lm_ring lm_gleam
         lm_burn lm_gutter mt_owl mt_chime mt_creak mt_swish mt_clouds mt_breaker mt_buoy mt_crow mt_cuckoo mt_frogs mt_geese mt_gull
-        mt_hum mt_ice mt_lights mt_sheep mt_stream mt_swift sh_owl sh_drip sh_creak sh_flap sh_wail sh_bell sh_toll sh_paper
+        mt_hum mt_ice mt_lights mt_sheep mt_stream mt_swift sh_owl sh_drip sh_creak sh_flap sh_wail sh_rumble sh_paper
         sk_beep sk_clock sk_cooling sk_copter sk_gust sk_horn sk_jet sk_liner sk_pigeons sk_radio sk_siren sk_steel sk_swifts
         sk_crash sk_thunder sk_tram sk_lights tb_fish tb_swallow tb_dragonfly tb_frog tb_bell tb_sing tb_groan tb_gust tb_drop tb_hum tb_shoal
         ne_drip ne_buzz ne_train ne_steam ne_can ne_cat ne_ball ne_coin ne_cards wr_chime wr_creak wr_cuckoo wr_fizz wr_gull wr_hoopoe wr_horn wr_pecker wr_purr

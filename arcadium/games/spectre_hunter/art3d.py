@@ -3,7 +3,7 @@
 The game stays a side view on the line z = 0: x runs along the stage, y is up and the camera looks from +z. One
 tile is one metre (40 of the classic window's pixels), so the hunter stands 1.85 m tall to the top of the hat, runs
 7.3 m/s and jumps 3.5 m. Solid tiles become blocks 3.2 m deep round the play line, with their tops lit by the moon
-behind them; each stage's town, crypt or hall stands further back (``backdrops3d``), and the figures are in
+behind them; each stage's town, cellar or hall stands further back (``backdrops3d``), and the figures are in
 ``cast3d``.
 
 A moon behind the scene is the point of the lighting: every edge you can stand on catches it, the fronts stay dark,
@@ -476,7 +476,8 @@ def materials(surf, look: Look) -> dict:
                           rim_strength=0.55, rim_power=2.2),
         "brass": Material("brass", base_color=(214, 160, 74), metallic=0.85, roughness=0.3),
         "gold": Material("gold", base_color=(226, 176, 90), metallic=0.8, roughness=0.34),
-        "wax": Material("wax", base_color=(238, 226, 200), roughness=0.5, emissive=lamp, emissive_strength=0.12),
+        "steel": Material("steel", base_color=(150, 158, 178), metallic=0.85, roughness=0.3),
+        "pages": Material("pages", base_color=(244, 228, 194), roughness=0.8),
         "flame": Material("flame", base_color=(0, 0, 0), emissive=lamp, emissive_strength=7.0),
         "lamp": Material("lamp_glass", base_color=(40, 30, 20), emissive=lamp, emissive_strength=4.5, roughness=0.3),
         "lit": Material("lit_window", base_color=(30, 22, 16), emissive=lamp, emissive_strength=1.5, roughness=0.3),

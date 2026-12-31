@@ -79,7 +79,7 @@ Today all ten floors look alike but for their colour. Now they lie in four realm
 
 | Realm | Floors | Built of | Who left what |
 |---|---|---|---|
-| The Undercroft | 1 to 3 | Pale stone in large, worn blocks | Urns, candle ends and cobwebs |
+| The Undercroft | 1 to 3 | Pale stone in large, worn blocks | Urns, empty bottles and cobwebs |
 | The Hollow | 4 and 5 | Red-brown brick under soot, laid in a basket pattern | Iron chains, red banners and bones; the Warden's hall |
 | The Sunken Halls | 6 to 8 | Green stone under a hand of black water, with a few dry slabs | Reeds, shells and spouts; moss on the walls |
 | The Ember Deep | 9 and 10 | Black rock in columns, split, with fire in the cracks | Cinders and needles of glass; the Lantern Eater |
@@ -587,7 +587,7 @@ pictures above.
 
 ## Phase 5: Playtest
 
-![How many of a hundred runs get out alive before and after, by how good the player is: before, 12, 35, 45, 44 and 44 from beginner to expert, now 8, 30, 58, 63 and 72. What one blow of a Moss Brute takes from an average player on floors 3 to 10: before, it fell from 4.1 to 2.4, now it stays near 5. Below, a Glim Mage at the edge of the light, a priest with three imps, and the panel at the end with 1,000 points for a boss](media/ember-depths-playtest.jpg)
+![How many of a hundred runs get out alive before and after, by how good the player is: before, 12, 35, 45, 44 and 44 from beginner to expert, now 8, 30, 58, 63 and 72. What one blow of a Moss Brute takes from an average player on floors 3 to 10: before, it fell from 4.1 to 2.4, now it stays near 5. Below, a Glim Mage at the edge of the light, a caller with three imps, and the panel at the end with 1,000 points for a boss](media/ember-depths-playtest.jpg)
 
 ### How it was measured
 
@@ -617,7 +617,7 @@ Everything here changed in both windows.
    Glim Mage's bolts ended 27 to 44 of 100 lost runs, armour does not stop them, and three of ten
    came from somebody out in the dark whom you could not see.
    - **Change:** whoever aims from afar has to stand in your light, and needs a turn after coming
-     into it, or after waking. That goes for mages, priests and both bosses. Mages and priests come to you
+     into it, or after waking. That goes for mages, callers and both bosses. Mages and callers come to you
      now instead of waiting in the dark, and do not back away further than your light reaches.
    - **Result:** 58 of 100 get out half way up the scale, and 72 for the expert. No bolt comes out
      of the dark, and mages end 4 to 17 of 100 lost runs. Of the health that creatures take, 3 to 4% goes to
@@ -627,11 +627,11 @@ Everything here changed in both windows.
    still hurt.
    - **Change:** blows that armour can stop now grow by one every two floors instead of four.
    - **Result:** a brute takes about 5 all the way down, and a mimic deep down about 3 instead of 1.3.
-3. **The best way to score was not to go on.** A priest calls imps without end, and each was worth
-   50 points. An expert who let the priest live scored 26,400 instead of 24,500, and more than 40%
+3. **The best way to score was not to go on.** A caller brings imps without end, and each was worth
+   50 points. An expert who let the caller live scored 26,400 instead of 24,500, and more than 40%
    of it came from imps.
    - **Change:** imps are worth nothing. The game says so when you first meet one.
-   - **Result:** letting the priest live brings 18,600 instead of 19,300.
+   - **Result:** letting the caller live brings 18,600 instead of 19,300.
 4. **Felling a boss was not worth it.** Whoever walked past both got out more often, 59 instead of
    44 of 100 for the expert, with about the same score.
    - **Change:** a boss is worth 1,000 points, as much as a floor. The panel at the end and the
@@ -682,7 +682,7 @@ The run in the middle, before and after:
 
 An independent review of the code found these, all fixed:
 
-- mages, priests and bosses that were already awake could still aim the moment you saw them;
+- mages, callers and bosses that were already awake could still aim the moment you saw them;
 - the turns were missing from the results after felling a boss. That is on purpose now: there is
   room for four lines, and the boss's points matter more;
 - in the measurements, the players knew who stood on tiles they could not see, and missed what

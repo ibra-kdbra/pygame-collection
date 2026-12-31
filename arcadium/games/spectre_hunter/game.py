@@ -68,20 +68,19 @@ def fmt_time(sec: float) -> str:
     return f"{sec // 60}:{sec % 60:02d}"
 
 
-_CRESCENT = None
+_FULL_MOON = None
 
 
-def _crescent():
-    # cut the bite out with alpha so the sky shows through instead of a painted disc
-    global _CRESCENT
-    if _CRESCENT is None:
-        c = pygame.Surface((80, 80), pygame.SRCALPHA)
-        pygame.draw.circle(c, (230, 232, 255, 255), (40, 40), 34)
-        cut = pygame.Surface((80, 80), pygame.SRCALPHA)
-        pygame.draw.circle(cut, (255, 255, 255, 255), (54, 33), 29)
-        c.blit(cut, (0, 0), special_flags=pygame.BLEND_RGBA_SUB)
-        _CRESCENT = c
-    return _CRESCENT
+def _full_moon():
+    # the same round moon that hangs over every stage, drawn large and scaled down so its edge is smooth
+    global _FULL_MOON
+    if _FULL_MOON is None:
+        c = pygame.Surface((240, 240), pygame.SRCALPHA)
+        pygame.draw.circle(c, (230, 232, 255), (120, 120), 102)
+        for x, y, r in ((92, 96, 24), (152, 146, 17), (138, 72, 11), (86, 160, 13), (172, 98, 8)):
+            pygame.draw.circle(c, (206, 208, 236), (x, y), r)
+        _FULL_MOON = pygame.transform.smoothscale(c, (80, 80))
+    return _FULL_MOON
 
 
 class SpectreHunter(GameScene):
@@ -448,7 +447,7 @@ class SpectreHunter(GameScene):
         th = art.THEMES[self.theme]
         m = self.m
         for _spr, x, y, n in self.decor:
-            if n == "candelabra":
+            if n == "oil_lamp":
                 self.lights.append((x, y - 48, 120, (255, 190, 110), 0.75))
         if th["interior"] and not self.endless:
             for c in range(8, m.cols, 11):
@@ -553,7 +552,7 @@ class SpectreHunter(GameScene):
             self._spawn(kind, c, r)
         self.decor += art.make_decor(m, self.theme, seed=col0 * 7 + self.shifted, c0=col0, c1=col0 + w)
         for _spr, x, y, n in self.decor[-12:]:
-            if n == "candelabra":
+            if n == "oil_lamp":
                 self.lights.append((x, y - 48, 120, (255, 190, 110), 0.75))
 
     @property
@@ -736,7 +735,7 @@ class SpectreHunter(GameScene):
             s.dead = True
             self.fx("broken", s.x, s.y, thing=None)
         self.fx("awaken", boss.x, boss.y, col=boss.spec["col"])
-        self.audio.play("sh_toll", 0.5, pitch=0.9)
+        self.audio.play("sh_portcullis", 0.5, pitch=0.9)
         self.hitstop(0.18)
         self.audio.play("sh_roar", 0.7, pitch=0.7)
         self.flash.trigger((255, 255, 255), 0.35)
@@ -867,7 +866,7 @@ class SpectreHunter(GameScene):
         self.arena_sealed = True
         self.boss.engaged = True
         self.audio.play("sh_roar", 0.7, pitch=0.8)
-        self.audio.play("sh_toll", 0.6)
+        self.audio.play("sh_portcullis", 0.6)
         self.fx("seal", self.boss.x, self.boss.y, col=self.boss.spec["col"])
         self.shake.add(0.4)
         self.flash.trigger(self.boss.spec["col"], 0.2)
@@ -1342,7 +1341,7 @@ class SpectreHunter(GameScene):
         for k in range(3):
             gx = (k * 480 + t * 12 * (1 + k % 2)) % (WIDTH + 200) - 100
             draw.glow(surf, (gx, 110 + 40 * math.sin(t * 0.6 + k)), 170, (255, 190, 100), 0.12)
-        surf.blit(_crescent(), (1080, 44))
+        surf.blit(_full_moon(), (1080, 44))
         draw_vtext(surf, "Choose a stage", (WIDTH // 2, 62), 28, theme.TEXT, anchor="center", weight=1.2)
         draw_text(surf, "Clear a stage to light the way to the next one.", (WIDTH // 2, 100), 16, theme.TEXT_DIM, anchor="center")
         pointer = self.input.last_device in ("mouse", "touch")
@@ -1460,7 +1459,7 @@ class SpectreHunter(GameScene):
                 pygame.draw.circle(surf, (255, 250, 220), (x + ox, y + oy - 4), 3 * fl)
             else:
                 surf.blit(spr, (x + ox - spr.get_width() // 2, y + oy - spr.get_height()))
-                if n == "candelabra":
+                if n == "oil_lamp":
                     fl = 0.7 + 0.3 * math.sin(t * 11 + x)
                     self.glow(x, y - 48, 110, (255, 190, 110), 0.5 * fl)
         for x, y in self.lamps:

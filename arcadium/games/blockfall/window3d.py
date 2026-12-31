@@ -1,7 +1,7 @@
 """The window: how its openings are shaped, the wall they are cut into, the glass in them, and the light that comes through.
 
-Five openings stand side by side. The middle one holds the field, ten settings by twenty, and a rose above it that only tall
-screens see. In the narrow one to its left waits the stone that is held, in the one to its right the next five. The two outermost
+Five openings stand side by side. The middle one holds the field, ten settings by twenty, and above it a dial
+of coloured glass that only tall screens see whole. In the narrow one to its left waits the stone that is held, in the one to its right the next five. The two outermost
 have no glass at all: that is where the hour outside is seen.
 
 The shapes here know nothing of OpenGL; ``Glass`` and ``Light`` put them on the graphics card.
@@ -38,60 +38,43 @@ class Opening:
     spring: float                                    # where its head begins
     rise: float                                      # and how high that is
     head: str
-    foils: int = 0                                   # cusps along the inside of its head
 
 
 def _head(kind: str, high: float) -> np.ndarray:
     """The right half of an arch, from (1, 0) up to (0, 1): ``high`` is how high it is for a width of 1 to either side."""
     t = np.linspace(0, 1, HEAD)
-    if kind == "pointed" or kind == "foiled":
-        a = max(high * high - 1.0, 0.0) / 2
-        turn = t * (math.acos(a / (1 + a)) if a > 0 else math.pi / 2)
-        return np.stack([np.cos(turn) * (1 + a) - a, np.sin(turn) * (1 + a) / math.sqrt((1 + a) ** 2 - a * a)], axis=1)
+    if kind == "flat":                               # hardly an arch: its corners are round, and the rest is nearly level
+        turn = t * math.pi / 2
+        return np.stack([np.cos(turn) ** 0.36, np.sin(turn) ** 0.50], axis=1)
+    if kind == "wide":                               # a basket's handle
+        turn = t * math.pi / 2
+        return np.stack([np.cos(turn) ** 0.72, np.sin(turn) ** 0.80], axis=1)
     if kind == "round":
         return np.stack([np.cos(t * math.pi / 2), np.sin(t * math.pi / 2)], axis=1)
     if kind == "broken":                             # ice doesn't break in curves
-        knots = np.array([(1.0, 0.0), (0.97, 0.14), (0.84, 0.30), (0.80, 0.46), (0.60, 0.60), (0.52, 0.76), (0.27, 0.86), (0.16, 0.97), (0.0, 1.0)])
+        knots = np.array([(1.0, 0.0), (1.0, 0.50), (0.94, 0.58), (0.96, 0.76), (0.83, 0.80), (0.74, 0.98), (0.50, 0.87), (0.33, 1.0), (0.14, 0.90), (0.0, 0.94)])
         k = np.linspace(0, len(knots) - 1, HEAD)
         return np.stack([np.interp(k, range(len(knots)), knots[:, i]) for i in (0, 1)], axis=1)
-    if kind == "stepped":
-        steps = 4
-        knots = [(1.0, 0.0)]
-        for i in range(steps):
-            y = (i + 1) / steps
-            knots += [(1 - i / steps * 0.92, y), (1 - (i + 1) / steps * 0.92 if i < steps - 1 else 0.0, y)]
-        knots = np.array(knots)
-        run = np.concatenate([[0], np.cumsum(np.abs(np.diff(knots, axis=0)).sum(1))])
-        near = np.unique(np.concatenate([np.linspace(0, run[-1], HEAD - len(run) + 2), run]))
-        near = np.sort(np.concatenate([near, np.linspace(0.01, 0.02, HEAD - len(near))])) if len(near) < HEAD else near[:HEAD]
+    if kind in ("canted", "square"):                 # straight lines: with its corners cut off, or without
+        knots = np.array([(1.0, 0.0), (1.0, 0.36), (0.52, 1.0), (0.0, 1.0)] if kind == "canted" else [(1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
+        run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(knots, axis=0), axis=1))])
+        near = np.linspace(0, run[-1], HEAD)
+        for corner in run[1:-1]:                     # (a point at every corner, and no two at one place)
+            near[np.argmin(np.abs(near - corner))] = corner
         return np.stack([np.interp(near, run, knots[:, i]) for i in (0, 1)], axis=1)
-    if kind == "battered":                           # a lintel, on sides that lean in
-        return np.stack([1 - t * t, np.minimum(t * 8, 1.0)], axis=1)
     raise ValueError(kind)
 
 
-def right_side(o: Opening, inside: bool = False) -> np.ndarray:
-    """Its right half from the sill to the top (N x 2). ``inside``: with its cusps."""
+def right_side(o: Opening) -> np.ndarray:
+    """Its right half from the sill to the top (N x 2)."""
     head = _head(o.head, o.rise / o.half) * (o.half, o.rise)
-    if inside and o.foils:
-        s = np.linspace(0, 1, HEAD)
-        d = np.gradient(head, axis=0)
-        n = np.stack([-d[:, 1], d[:, 0]], axis=1) / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)       # (inwards)
-        lobes = np.abs(np.sin((s * (o.foils / 2) + (0.5 if o.foils % 2 else 0.0)) * math.pi)) ** 0.7
-        head = head + n * ((1 - lobes) * o.half * 0.17 * step(0.0, 0.05, s))[:, None]
-        head[:, 0] = np.maximum(head[:, 0], 0.0)
-        head[-1, 0] = 0.0
     side = np.stack([np.full(2, o.half), (o.base, o.spring)], axis=1)[:1]
-    line = np.concatenate([side, head + (0.0, o.spring)])
-    if o.head == "battered":
-        y = line[:, 1]
-        line[:, 0] *= 1.10 - 0.22 * (y - o.base) / (o.spring + o.rise - o.base)
-    return line
+    return np.concatenate([side, head + (0.0, o.spring)])
 
 
-def loop(o: Opening, grow: float = 0.0, inside: bool = False) -> np.ndarray:
+def loop(o: Opening, grow: float = 0.0) -> np.ndarray:
     """All round it, counter-clockwise seen from the hall, ``grow`` metres further out than the opening itself."""
-    right = right_side(o, inside)
+    right = right_side(o)
     left = right[-2::-1] * (-1, 1)
     p = np.concatenate([right, left])
     if grow:
@@ -163,26 +146,30 @@ def _flat(quads, z: float) -> mesh.MeshData:
     return mesh.MeshData(p, np.repeat(np.float32([[0, 0, 1]]), n * 4, 0), p[:, :2] * (1, -1), i.reshape(-1), tangent)
 
 
+def head_at(o: Opening, x: float) -> float:
+    """How high it is, so far from its middle."""
+    side = right_side(o)[2:][::-1]
+    return float(np.interp(x, side[:, 0], side[:, 1]))
+
+
 def reveal(o: Opening, profile, crisp: float = 0.80) -> mesh.MeshData:
-    """What lines an opening from the wall's face to its outside: ``profile`` is (how far out, z) from the face inwards. The last
-    points of it follow the cusps."""
+    """What lines an opening from the wall's face to its outside: ``profile`` is (how far out, z) from the face inwards."""
     lines = []
     for grow, z in profile:
-        xy = loop(o, max(grow, 0.0), inside=grow <= 0.0)
+        xy = loop(o, max(grow, 0.0))
         lines.append(np.concatenate([xy, np.full((len(xy), 1), z)], axis=1))
     return bands(lines, crisp)
 
 
 def openings(look: art3d.Look) -> dict:
     """The five openings of a hall's window."""
-    foils = {"pointed": 6, "foiled": 10}.get(look.head, 0)
-    main = "round" if look.head in ("battered", "stepped") else look.head
+    main = look.head if look.head == "broken" else "round"                # (the dial above the field wants a round one)
     return {
         "field": Opening(0.0, SIDE + RIM, SILL - RIM, TOP + 0.30, 1.40, main),
-        "held": Opening(-art3d.LANCET, art3d.LANCET_HALF, SILL - RIM, 4.95, 0.72, look.head, foils),
-        "next": Opening(art3d.LANCET, art3d.LANCET_HALF, SILL - RIM, 4.95, 0.72, look.head, foils),
-        "left": Opening(-art3d.CLEAR, art3d.CLEAR_HALF, SILL - RIM, 3.95, 1.30, look.head, foils),
-        "right": Opening(art3d.CLEAR, art3d.CLEAR_HALF, SILL - RIM, 3.95, 1.30, look.head, foils),
+        "held": Opening(-art3d.LANCET, art3d.LANCET_HALF, SILL - RIM, 4.95, 0.72, look.head),
+        "next": Opening(art3d.LANCET, art3d.LANCET_HALF, SILL - RIM, 4.95, 0.72, look.head),
+        "left": Opening(-art3d.CLEAR, art3d.CLEAR_HALF, SILL - RIM, 3.95, 1.30, look.head),
+        "right": Opening(art3d.CLEAR, art3d.CLEAR_HALF, SILL - RIM, 3.95, 1.30, look.head),
     }
 
 
@@ -234,15 +221,15 @@ def lattice_picture(look: art3d.Look, px: int = 512, span: float = 1.0) -> dict:
     a = (np.arange(px, dtype=F32) + 0.5) / px
     x, y = a[None, :], a[:, None]
     u, v = x * 5, y * 5
-    if look.head == "foiled":                        # stars and crosses
-        fx, fy = np.abs(u % 1.0 - 0.5), np.abs(v % 1.0 - 0.5)
-        far = np.abs(np.minimum(np.maximum(fx, fy), (fx + fy) * 0.7071) - 0.345)
+    if look.head == "wide":                          # waves
+        far = np.abs((v * 1.2 + 0.20 * np.sin(u * math.tau * 0.6)) % 1.0 - 0.5) / 1.2
     elif look.head == "round":                       # rows of upright panes
         fx, fy = np.abs((u + 0.5 * (np.floor(v / 1.25) % 2)) % 1.0 - 0.5), np.abs((v / 1.25) % 1.0 - 0.5)
         far = np.minimum(0.5 - fx, (0.5 - fy) * 1.25)
-    elif look.head == "stepped":                     # circles that overlap
-        far = np.minimum(np.abs(np.hypot(u % 1.0 - 0.5, v % 1.0 - 0.5) - 0.5),
-                         np.abs(np.hypot((u + 0.5) % 1.0 - 0.5, (v + 0.5) % 1.0 - 0.5) - 0.5))
+    elif look.head == "canted":                      # roundels
+        far = np.abs(np.hypot(u % 1.0 - 0.5, v % 1.0 - 0.5) - 0.44)
+    elif look.head == "square":                      # tall panes side by side
+        far = np.minimum(0.5 - np.abs(u % 1.0 - 0.5), (0.5 - np.abs((v / 2.5) % 1.0 - 0.5)) * 2.5)
     elif look.head == "broken":                      # cracks
         n = fbm(px, px, 5, 3, 0.5, 9)
         far = np.minimum(np.abs(n - 0.5), np.abs(fbm(px, px, 4, 3, 0.5, 12) - 0.5)) * 2.4
@@ -259,42 +246,46 @@ def lattice_picture(look: art3d.Look, px: int = 512, span: float = 1.0) -> dict:
     return {"colour": rgba(rgb, 0.94 + 0.06 * lead), "surface": rgba(mr), "normal": normal_map_from_height(up, 2.2)[1:-1, 1:-1], "span": span}
 
 
-def rose_picture(look: art3d.Look, px: int = 512) -> np.ndarray:
-    """The window above the field, 2.7 m wide and as high: a wheel of twelve petals in all the stones' colours, the hall's own hour
-    in the middle of it. Linear colours of the light that comes through; the lead is black."""
-    a = ((np.arange(px, dtype=F32) + 0.5) / px * 2 - 1) * 1.35
+DIAL = TOP + 0.90                                    # the middle of the dial above the field, and how wide its picture is
+WIDE = 2.7
+HOURS = "JIOLZTSJIOLZ"                               # the stones that its twelve hours have their colours from, beginning at twelve
+
+
+def dial_picture(look: art3d.Look, px: int = 512) -> np.ndarray:
+    """The window above the field: a clock of coloured glass, 1.56 m across, whose hands stand at the hour that this hall looks out
+    on. Linear colours of the light that comes through; the lead and the hands are black."""
+    a = ((np.arange(px, dtype=F32) + 0.5) / px - 0.5) * WIDE
     x, y = a[None, :], -a[:, None]
-    r, t = np.hypot(x, y), np.arctan2(y, x)
-    kinds = tuple(STONES)
-    light = np.stack([colour(STONES[k].light) ** 2.2 for k in kinds])
-    sky = [np.float32(art3d.lin(c)) for c in look.sky]
+    r, t = np.hypot(x, y), np.arctan2(x, y) / math.tau % 1.0              # (once round, clockwise from twelve)
+    glow = np.stack([colour(STONES[k].light) ** 2.2 for k in HOURS])
+    over, half, low = (np.float32(art3d.lin(c)) for c in look.sky[:3])
+    hour = np.floor(t * 12 + 0.5).astype(int) % 12
+    to_hour, to_minute = np.abs((t * 12 + 0.5) % 1.0 - 0.5) / 12, np.abs((t * 60 + 0.5) % 1.0 - 0.5) / 60
+    along = r * math.tau                                                   # (metres to a whole turn, this far out)
+
+    def bar(turn: float, back: float, long: float, wide: float):
+        """How far a point is outside of a hand, in metres."""
+        dx, dy = math.sin(turn * math.tau), math.cos(turn * math.tau)
+        on, off = x * dx + y * dy, np.abs(x * dy - y * dx)
+        return np.maximum(off - wide * (1.0 - 0.55 * np.clip(on / long, 0, 1)), np.maximum(on - long, -back - on))
+
     out = np.empty((px, px, 3), F32)
-    out[:] = sky[0] * 1.1
-    lead = np.zeros((px, px), F32)
-
-    def pane(inside, tint):
-        """``inside``: how far a point is inside of it, in metres."""
-        out[:] = np.where((inside > 0)[..., None], tint, out)
-        np.maximum(lead, step(0.020, 0.011, np.abs(inside)), out=lead)
-
-    n = 12
-    turn = (t / math.tau * n) % 1.0 - 0.5
-    which = np.floor(t / math.tau * n).astype(int) % n
-    order = np.array([0, 5, 2, 4, 6, 1, 3, 5, 0, 2, 4, 6])
-    pane(0.80 - r, sky[1][None, None] * 1.1)
-    wide = np.abs(turn) * math.tau / n
-    petal = np.minimum(np.minimum((r - 0.27), (0.74 - r)), 0.105 * np.maximum(np.sin(np.clip((r - 0.25) / 0.51, 0, 1) * math.pi), 0) ** 0.7 + 0.012 - wide * r)
-    pane(petal, light[order[which]] * (0.75 + 0.7 * np.clip(r / 0.74, 0, 1))[..., None])
-    mid = 0.90
-    ring = np.hypot(r * np.cos(turn * math.tau / n) - mid, r * np.sin(turn * math.tau / n))
-    pane(1.02 - r + 0 * t, np.where((r > 0.80)[..., None], sky[0] * 1.5, out))
-    pane(0.085 - ring, light[order[(which + 5) % n]] * 1.3)
-    pane(0.235 - r, sky[2][None, None] * 1.5)
-    pane(0.12 - np.abs(np.hypot(x, y)) + 0.035 * np.cos(t * 8), np.float32((1.0, 0.72, 0.30)) * 1.6)
-    np.maximum(lead, step(0.018, 0.010, np.abs(r - 0.80)), out=lead)
-    # outside of the wheel: small diamonds
-    far = np.minimum(np.abs((x * 3 + y * 3) % 1.0 - 0.5), np.abs((x * 3 - y * 3) % 1.0 - 0.5)) * 0.7071 / 3
-    np.maximum(lead, step(0.012, 0.007, far) * (r > 1.02), out=lead)
+    out[:] = half * 0.9                                                    # small upright panes all round it
+    out[r < 0.78] = over * 1.2
+    ring = (r > 0.30) & (r < 0.66)
+    out = np.where(ring[..., None], glow[hour] * (0.70 + 0.55 * np.clip(r / 0.66, 0, 1))[..., None], out)
+    out = np.where((r < 0.30)[..., None], low * 1.25, out)
+    white = np.float32((1.0, 0.95, 0.84)) * 1.5
+    mark = np.maximum(step(0.012, 0.007, to_minute * along) * (np.abs(r - 0.72) < 0.026), step(0.026, 0.020, to_hour * along) * (np.abs(r - 0.72) < 0.042))
+    out = mix(out, white, mark)
+    lead = step(0.017, 0.009, np.minimum(np.minimum(np.abs(r - 0.30), np.abs(r - 0.66)), np.abs(r - 0.78)))
+    lead = np.maximum(lead, step(0.014, 0.007, (1 / 24 - to_hour) * along) * ring)
+    panes = np.minimum(0.5 - np.abs((x / 0.22) % 1.0 - 0.5), (0.5 - np.abs((y / 0.36) % 1.0 - 0.5)) * 0.36 / 0.22) * 0.22
+    lead = np.maximum(lead, step(0.011, 0.006, panes) * (r > 0.78))
+    hours, minutes = look.clock
+    for turn, back, long, wide in (((hours % 12 + minutes / 60) / 12, 0.10, 0.50, 0.034), (minutes / 60, 0.14, 0.69, 0.024)):
+        lead = np.maximum(lead, step(0.004, -0.004, bar(turn, back, long, wide)))
+    lead = np.maximum(lead, step(0.052, 0.044, r))
     streak = fbm(px, px, 10, 4, 0.5, 5)
     return out * ((1 - lead) * (0.55 + 0.75 * streak))[..., None]
 
@@ -329,13 +320,13 @@ class Light:
         out[:, np.abs(x) < SIDE + 0.12] = smoke * 1.5
         side = np.abs(np.abs(x) - art3d.LANCET) < art3d.LANCET_HALF + 0.08
         out[:, side] = smoke * 3 + 0.02
-        rose = rose_picture(look, int(2.7 * PER))
-        top = int(round(h - (TOP + 0.80 + 1.35 - LOW) * PER))
-        left = int(round((ACROSS - 1.35) * PER))
-        for j in range(rose.shape[0]):
+        dial = dial_picture(look, int(WIDE * PER))
+        top = int(round(h - (DIAL + WIDE / 2 - LOW) * PER))
+        left = int(round((ACROSS - WIDE / 2) * PER))
+        for j in range(dial.shape[0]):
             row = top + j
             if 0 <= row < h and y[row] > TOP + 0.10:
-                out[row, left:left + rose.shape[1]] = rose[j] * 0.8
+                out[row, left:left + dial.shape[1]] = dial[j] * 0.8
         return out
 
     @staticmethod
@@ -388,10 +379,10 @@ class Glass:
         self.side_mat = Material("the side lights' glass", alpha_mode="blend", metallic=1.0, roughness=1.0, base_color_tex=tex(g["colour"], repeat=True),
                                  metal_rough_tex=tex(g["surface"], srgb=False, repeat=True), normal_tex=tex(g["normal"], srgb=False, repeat=True),
                                  normal_scale=0.6, casts_shadow=False)
-        rose = np.clip(rose_picture(look), 0, None)
-        top = float(max(rose.max(), 1e-3))
-        self.rose_mat = Material("the rose", base_color=(8, 8, 10), roughness=0.22, emissive=(255, 255, 255), emissive_strength=top * look.bright * 0.42,
-                                 emissive_tex=tex(rgba((rose / top) ** (1 / 2.2))), casts_shadow=False)
+        dial = np.clip(dial_picture(look, 768), 0, None)
+        top = float(max(dial.max(), 1e-3))
+        self.dial_mat = Material("the dial", base_color=(8, 8, 10), roughness=0.22, emissive=(255, 255, 255), emissive_strength=top * look.bright * 0.42,
+                                 emissive_tex=tex(rgba((dial / top) ** (1 / 2.2))), casts_shadow=False)
         self.lit = lit
         quad = mesh.MeshData([(-SIDE, SILL, GLASS), (SIDE, SILL, GLASS), (SIDE, TOP, GLASS), (-SIDE, TOP, GLASS)], np.repeat(np.float32([[0, 0, 1]]), 4, 0),
                              [(0, 1), (1, 1), (1, 0), (0, 0)], [0, 1, 2, 0, 2, 3])
@@ -400,16 +391,16 @@ class Glass:
         head = o["field"]
         above = filled(_above(loop(head), TOP + RIM), GLASS)
         p = above.positions
-        uv = np.stack([p[:, 0] / 2.7 + 0.5, 0.5 - (p[:, 1] - (TOP + 0.80)) / 2.7], axis=1)
-        self.rose = mesh.Mesh(ctx, mesh.MeshData(p, above.normals, uv, above.indices))
+        uv = np.stack([p[:, 0] / WIDE + 0.5, 0.5 - (p[:, 1] - DIAL) / WIDE], axis=1)
+        self.dial = mesh.Mesh(ctx, mesh.MeshData(p, above.normals, uv, above.indices))
 
     def draw(self, r) -> None:
         r.draw(self.field, self.field_mat)
         r.draw(self.side, self.side_mat)
-        r.draw(self.rose, self.rose_mat)
+        r.draw(self.dial, self.dial_mat)
 
     def release(self) -> None:
-        for m in (self.field, self.side, self.rose):
+        for m in (self.field, self.side, self.dial):
             m.release()
         for t in self.pictures:
             if t.uploaded:

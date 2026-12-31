@@ -520,14 +520,14 @@ def _cut_home(c: Cutter):
         c.put(smooth([(x + dx + q[0] * (h2 / 0.78), 0.1 + q[1] * h2, *q[2:]) for q in f]), ik, 0.064 + up, 0.012)
     for a, dx in ((0.18, -0.02), (-0.2, 0.04)):
         c.put(move(rrect(-0.32, -0.05, 0.64, 0.1, 0.05), x + dx, 0.16, 1.0, a), "log", 0.105, 0.03)
-    # on the mantel: a clock and candles
+    # on the mantel: a clock and three jars
     c.put(ellipse(x, 2.02, 0.2), "frame2", 0.06, 0.05)
     c.put(ellipse(x, 2.02, 0.15), "card", 0.11, 0.01)
     c.put(stroke([(x, 2.02), (x, 2.13)], 0.018, 0.014, curve=False), "ink", 0.12, 0.008)
     c.put(stroke([(x, 2.02), (x + 0.075, 1.99)], 0.018, 0.014, curve=False), "ink", 0.12, 0.008)
     for dx, h2 in ((-0.55, 0.3), (0.52, 0.24), (0.68, 0.34)):
-        c.put(rrect(x + dx - 0.035, 1.82, 0.07, h2, 0.01), "card", 0.07, 0.03)
-        c.put(smooth([(x + dx, 1.99 + h2, 1), (x + dx + 0.03, 1.89 + h2), (x + dx, 1.84 + h2), (x + dx - 0.03, 1.89 + h2)]), "fire2", 0.08, 0.012)
+        c.put(rrect(x + dx - 0.07, 1.82, 0.14, h2 * 0.72, 0.045), "velvet2", 0.07, 0.03)
+        c.put(rrect(x + dx - 0.05, 1.81 + h2 * 0.72, 0.10, 0.035, 0.012), "brass", 0.075, 0.03)
     c.layer("chair", -1.0)
     # an armchair and a standard lamp
     x = -1.28

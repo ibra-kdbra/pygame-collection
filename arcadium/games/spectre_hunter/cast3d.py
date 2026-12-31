@@ -425,13 +425,14 @@ class Poltergeist(Figure):
         for k in range(3):
             self.hold[k] = {name: self.mk(d) for name, d in thrown(k).meshes().items()}
         self.things = {"cloth": Material("book", base_color=(170, 44, 56), roughness=0.6),
-                       "wax": Material("pages", base_color=(244, 228, 194), roughness=0.8),
+                       "pages": Material("pages", base_color=(244, 228, 194), roughness=0.8),
                        "bottle": Material("bottle", base_color=(60, 190, 140), roughness=0.12, emissive=(40, 160, 110),
                                           emissive_strength=0.3),
-                       "brass": Material("candlestick", base_color=(226, 176, 90), metallic=0.8, roughness=0.3)}
+                       "brass": Material("kettle", base_color=(226, 176, 90), metallic=0.8, roughness=0.3),
+                       "dark": Material("kettle_handle", base_color=(44, 34, 38), roughness=0.6)}
 
     def item(self, kind: int, matrix) -> list:
-        """A thrown thing at ``matrix``: 0 a book, 1 a bottle, 2 a candlestick."""
+        """A thrown thing at ``matrix``: 0 a book, 1 a bottle, 2 a kettle."""
         return [(part, self.things[name], matrix, None) for name, part in self.hold[kind % 3].items()]
 
     def pose(self, kind: str = "float", t: float = 0.0, face: int = 1, flash: float = 0.0, thing: int = 0) -> list:
@@ -509,8 +510,8 @@ class Bat(Figure):
 class Boss(Figure):
     """The two rulers of the night, 5.4 m tall and floating: a porcelain face over a great robe that ends in smoke.
 
-    The Mourning Duchess wears a widow's horned headdress set with burning candles; the Pale Regent a crown of ice
-    that hangs in the air, a white mantle and a sceptre with the moon on it.
+    The Mourning Duchess wears a widow's hat as wide as her skirts, with plumes on it and a fan of pins whose heads
+    glow; the Pale Regent a crown of ice that hangs in the air, a white mantle and a sceptre with a shard of ice on it.
     """
 
     SPEC = {"duchess": dict(robe=(120, 34, 104), dark=(58, 20, 62), rim=(255, 120, 214), eye=(255, 90, 200)),
@@ -534,7 +535,7 @@ class Boss(Figure):
             "rim": spec["rim"], "rim_strength": 0.7, "casts_shadow": False})
         self.veil = Material("veil", base_color=spec["dark"], base_color_tex=hem, alpha=0.55, alpha_mode="blend", single_layer=True,
                              double_sided=True, rim=spec["rim"], rim_strength=0.8, rim_power=1.8, casts_shadow=False)
-        self.flame = Material("boss_flame", base_color=(0, 0, 0), emissive=spec["eye"], emissive_strength=9.0)
+        self.jewel = Material("boss_jewel", base_color=(0, 0, 0), emissive=spec["eye"], emissive_strength=9.0)
         self.ice = Material("ice", base_color=(150, 196, 240), roughness=0.08, emissive=(120, 190, 255), emissive_strength=0.7,
                             rim=(200, 236, 255), rim_strength=1.6, rim_power=1.6)
         wide = kind == "duchess"
@@ -554,22 +555,18 @@ class Boss(Figure):
             m3.rotate_z(a) @ m3.rotate_x(b)) for a, b in ((-0.62, 0.1), (-0.3, -0.12), (0.0, 0.08), (0.3, -0.1), (0.75, 0.2))]
         self.fingers = self.mk(mesh.merge([*fingers, mesh.sphere(0.075, 10, 8)]))
         if wide:
-            # a stiff lace ruff, and a heart-shaped headdress with a horn either side
+            # a stiff lace ruff, and a great hat: a brim that dips at one side, a tall crown, its band, plumes and pins
             self.ruff = self.mk(drape((0.16, 0.16), (0.66, 0.62), 0.16, (0, math.tau), 18, 0.12, 5, 108, 0.7, 0.06))
-            horns = []
-            for s in (-1, 1):
-                rings = []
-                for k in range(9):
-                    u = k / 8
-                    r = 0.27 * (1 - u) ** 0.8 + 0.015
-                    rings.append([(x * 0.8, y, z + s * (0.12 + 0.62 * u ** 1.25)) for x, y, z in
-                                  mesh.ring(r, r, 0.12 + 0.95 * u, 12)])
-                horns.append(mesh.loft(rings))
-            self.crown = self.mk(mesh.merge(horns))
-            self.net = self.mk(mesh.torus(0.36, 0.05, 30, 8).transformed(m3.scale(0.95, 1.0, 1.0)))
+            rings = []
+            for r, y in ((0.3, -0.03), (0.6, 0.0), (0.96, 0.03), (1.0, 0.055), (0.95, 0.075), (0.6, 0.05), (0.33, 0.04), (0.31, 0.3), (0.34, 0.56),
+                         (0.3, 0.62), (0.02, 0.64)):
+                curl = max(0.0, r - 0.4) * 0.42 if y < 0.1 else 0.0                # the brim turns up at the sides and dips before and behind
+                rings.append([(x, y + curl * (z * z - 0.6 * x * x) / (r * r), z) for x, _y, z in mesh.ring(r, r * 0.96, 0.0, 28)])
+            self.crown = self.mk(mesh.loft(rings))
+            self.net = self.mk(mesh.torus(0.335, 0.045, 30, 8))
+            self.plume = self.mk(self._plume())
+            self.pin = self.tube([(0, 0.012, 0.012), (1.0, 0.008, 0.008)], 6)
             self.hair = self.mk(drape((0.3, 0.42), (0.75, 0.9), 2.5, (1.35, math.tau - 1.35), 9, 0.1, 10, 40, 0.8))
-            self.wax = self.tube([(0, 0.035, 0.035), (0.2, 0.03, 0.03)], 8)
-            self.fire = self.tube([(0, 0.01, 0.01), (0.05, 0.035, 0.035), (0.17, 0.003, 0.003)], 7)
         else:
             self.ruff = self.mk(drape((0.2, 0.24), (0.66, 0.92), 1.25, (0.5, math.tau - 0.5), 10, 0.1, 12, 72, 0.42, 0.05))
             self.beard = self.tube([(0.0, 0.2, 0.22), (0.16, 0.18, 0.2), (0.5, 0.12, 0.13), (0.9, 0.05, 0.05),
@@ -579,7 +576,7 @@ class Boss(Figure):
             self.net = self.mk(mesh.torus(0.33, 0.03, 30, 6))
             self.hair = self.mk(drape((0.3, 0.32), (0.4, 0.46), 0.95, (1.3, math.tau - 1.3), 8, 0.1, 7, 40, 0.8))
             self.staff = self.tube([(-1.5, 0.03, 0.03), (1.2, 0.035, 0.035), (1.24, 0.08, 0.08), (1.3, 0.03, 0.03)], 8)
-            self.moon = self.mk(self._crescent())
+            self.shard = self.mk(self._shard())
 
     @staticmethod
     def _mask() -> mesh.MeshData:
@@ -595,15 +592,31 @@ class Boss(Figure):
         return mesh.MeshData(np.stack([x * 0.3, y * 0.4, z * 0.3 * narrow], 1), None, s.uvs, s.indices)
 
     @staticmethod
-    def _crescent() -> mesh.MeshData:
+    def _plume() -> mesh.MeshData:
+        """An ostrich feather 1.6 m long: up from its root, leaning back, and only at the tip curling over."""
         rings = []
-        for k in range(17):
-            a = math.radians(-140 + 280 * k / 16) + math.pi / 2
-            r = 0.02 + 0.1 * math.sin(math.pi * k / 16)
-            c = np.array([math.cos(a), math.sin(a), 0]) * 0.36
-            rings.append([tuple(c + np.array([math.cos(a) * r * math.cos(b), math.sin(a) * r * math.cos(b), 0.6 * r * math.sin(b)]))
-                          for b in np.linspace(0, math.tau, 9)[:-1]])
+        for k in range(19):
+            u = k / 18
+            bend = 0.12 + 0.75 * u + 1.7 * u ** 5                                   # how far it has leaned back by here
+            if k == 0:
+                c = np.zeros(3)
+            else:
+                c = c + np.array([-math.sin(bend), math.cos(bend), 0.0]) * (1.6 / 18)
+            wide = 0.03 + 0.24 * math.sin(math.pi * min(1.0, 0.92 * u ** 0.8 + 0.05)) ** 0.7 * (1.0 + 0.1 * math.sin(k * 2.4))
+            out = np.array([-math.cos(bend), -math.sin(bend), 0.0])
+            rings.append([tuple(c + out * wide * 0.32 * math.cos(q) + np.array([0, 0, 1.0]) * wide * math.sin(q))
+                          for q in np.linspace(0, math.tau, 11)[:-1]])
         return mesh.loft(rings)
+
+    @staticmethod
+    def _shard() -> mesh.MeshData:
+        """What crowns the Regent's sceptre: a long splinter of ice, and smaller ones leaning out round its foot."""
+        parts = [mesh.tube([(-0.4, 0.01, 0.01), (-0.1, 0.13, 0.13), (0.12, 0.12, 0.12), (0.52, 0.004, 0.004)], 6)]
+        for k in range(5):
+            h = 0.3 + 0.07 * (k % 2)
+            parts.append(mesh.tube([(0, 0.012, 0.012), (h * 0.4, 0.05, 0.05), (h, 0.003, 0.003)], 5).transformed(
+                m3.translate(0, -0.3, 0) @ m3.rotate_y(k * math.tau / 5) @ m3.rotate_z(-0.75)))
+        return mesh.merge(parts)
 
     def pose(self, kind: str = "idle", t: float = 0.0, face: int = 1, wind: float = 0.0, flash: float = 0.0,
              lean: float = 1.0) -> list:
@@ -634,16 +647,19 @@ class Boss(Figure):
         out.append((self.ball_, self.void, head @ m3.translate(0.243, -0.2, 0) @ m3.scale(0.03, gape, 0.045), None))
         if self.kind == "duchess":
             out.append((self.ruff, self.white, neck @ m3.translate(0, 0.17, 0) @ m3.rotate_z(-0.1), None))
-            top = head @ m3.translate(-0.06, 0.14, 0)
-            out.append((self.net, self.gold, top @ m3.rotate_z(0.32), None))
-            out.append((self.crown, self.dark, top @ m3.rotate_z(0.12), None))
-            out.append((self.hair, self.veil, top @ m3.translate(-0.05, 0.3, 0) @ m3.rotate_z(-0.1 + 0.05 * math.sin(t * 1.2)), None))
-            for z in (-0.74, -0.46, -0.2, 0.2, 0.46, 0.74):
-                y = 0.36 + 0.92 * (abs(z) / 0.74) ** 0.8 * 0.78 + 0.02
-                at = top @ m3.rotate_z(0.12) @ m3.translate(0.03, y, z)
-                out.append((self.wax, self.porcelain, at, None))
-                out.append((self.fire, self.flame, at @ m3.translate(0, 0.2, 0)
-                            @ m3.scale(1.0, 1.0 + 0.2 * math.sin(t * 13 + z * 20), 1.0), None))
+            hat = head @ m3.translate(-0.07, 0.27, 0) @ m3.rotate_z(0.16) @ m3.rotate_x(0.14)
+            out.append((self.crown, self.dark, hat, None))
+            out.append((self.net, self.gold, hat @ m3.translate(0, 0.12, 0), None))
+            out.append((self.hair, self.veil, head @ m3.translate(-0.11, 0.3, 0) @ m3.rotate_z(-0.1 + 0.05 * math.sin(t * 1.2)), None))
+            for k, (z, spread, size, mat) in enumerate(((0.0, 0.0, 1.0, self.velvet), (0.16, 0.42, 0.86, self.dark), (-0.16, -0.42, 0.86, self.dark),
+                                                        (0.26, 0.86, 0.62, self.velvet), (-0.26, -0.86, 0.62, self.velvet))):
+                nod = 0.05 * math.sin(t * 1.5 + k * 1.7) + 0.35 * lean
+                out.append((self.plume, mat, hat @ m3.translate(-0.24, 0.2, z) @ m3.rotate_x(spread) @ m3.rotate_z(nod) @ m3.scale(size), None))
+            for k, (spread, long) in enumerate(((-0.95, 0.62), (-0.42, 0.8), (0.42, 0.8), (0.95, 0.62))):          # pins, right through the crown
+                pin = hat @ m3.translate(0.24, 0.16, 0) @ m3.rotate_x(spread) @ m3.rotate_z(-0.3)
+                out.append((self.pin, self.gold, pin @ m3.scale(1.0, long, 1.0), None))
+                out.append((self.ball_, self.jewel, pin @ m3.translate(0, long, 0) @ m3.scale(0.05 + 0.006 * math.sin(t * 3.0 + k)), None))
+            out.append((self.ball_, self.jewel, hat @ m3.translate(0.35, 0.15, 0) @ m3.scale(0.035, 0.085, 0.085), None))     # and a brooch
         else:
             out.append((self.ruff, self.white, neck @ m3.translate(0, 0.1, 0), None))
             out.append((self.beard, self.white, head @ m3.translate(0.1, -0.24, 0) @ m3.rotate_z(math.pi + 0.12
@@ -679,7 +695,7 @@ class Boss(Figure):
             if self.kind == "regent" and s == held:
                 pole = m3.translate(*hand) @ m3.rotate_z(0.08 + 0.16 * wind + face * 1.45 * lean) @ m3.translate(0, 0.6 * lean, 0)
                 out.append((self.staff, self.gold, pole, None))
-                out.append((self.moon, self.ice, pole @ m3.translate(0, 1.66, 0), None))
+                out.append((self.shard, self.ice, pole @ m3.translate(0, 1.62, 0) @ m3.rotate_y(0.6 * t), None))
         return out
 
 

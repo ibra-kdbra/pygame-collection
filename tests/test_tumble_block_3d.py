@@ -15,7 +15,7 @@ from arcadium.engine.canvas import Canvas
 from arcadium.games.base import by_id
 from arcadium.games.block_roll import art3d, hud3d, menu3d, rules, view3d
 from arcadium.games.block_roll import game as tb
-from arcadium.games.block_roll import temple3d as tp
+from arcadium.games.block_roll import pillars3d as tp
 from arcadium.games.block_roll.levels import LEVELS, ORDER, PARS
 
 from .conftest import close_engine
@@ -862,5 +862,5 @@ def test_the_haze_a_level_comes_out_of(engine, monkeypatch):
     boxes.clear()
     g.view.draw(engine.engine.gfx)
     w, color = boxes[0]
-    assert w == g.view_size[0] and color[3] > 200 and tuple(color[:3]) == tuple(view3d.TempleView.haze(13))
+    assert w == g.view_size[0] and color[3] > 200 and tuple(color[:3]) == tuple(view3d.LakeView.haze(13))
     assert hud3d.VEIL < 0.8, "and it is clear again before the block is down"

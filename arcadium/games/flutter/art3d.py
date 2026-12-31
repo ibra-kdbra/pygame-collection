@@ -19,7 +19,7 @@ from ...engine.painting import rgba, step
 from ...engine.renderer3d import Camera, Fog
 from ..block_roll import lake3d as lk
 from ..block_roll import surfaces3d as sf
-from ..block_roll.temple3d import hewn
+from ..block_roll.pillars3d import hewn
 
 F32 = np.float32
 PX = 0.01                                            # metres to a pixel of the game
@@ -429,7 +429,7 @@ class Garden:
         self.wings = {(f, s): mk(wing(f, s)) for f in (True, False) for s in (-1, 1)}
         self.water, self.card = mk(mesh.plane(900.0, 420.0)), mk(mesh.MeshData([(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)], [(0, 0, 1)] * 4, [(0, 1), (1, 1), (1, 0), (0, 0)], [0, 1, 2, 0, 2, 3], [(1, 0, 0, 1)] * 4))
         self.orb = mk(mesh.sphere(1.0, 16, 10))
-        self.plants = {"pad": mk(lk.card()), "lotus": mk(lk.lotus(11, 0.8)), "rock": mk(lk.boulder(41)), "reed0": mk(lk.tuft(20, 22, 1.5, 0.22, 0.20, 0.034)), "reed1": mk(lk.tuft(21, 16, 1.1, 0.18, 0.28, 0.034)),
+        self.plants = {"pad": mk(lk.card()), "bloom": mk(lk.bloom()), "rock": mk(lk.boulder(41)), "reed0": mk(lk.tuft(20, 22, 1.5, 0.22, 0.20, 0.034)), "reed1": mk(lk.tuft(21, 16, 1.1, 0.18, 0.28, 0.034)),
                        "ivy0": mk(lk.ivy(60, 110, 0.55)), "ivy1": mk(lk.ivy(61, 150, 1.5)), "ivy2": mk(lk.ivy(62, 170, 2.2))}
         paint, bumps = sf.stone(1024)
         paint = (paint * 0.5 + np.uint8(226) * 0.5).astype(np.uint8)              # marble, not granite
@@ -451,7 +451,7 @@ class Garden:
             "needle": Material("needle", casts_shadow=False, roughness=0.8, translucency=0.25, double_sided=True, base_color_tex=pic(sf.shades((((34, 62, 50), 3), ((48, 78, 56), 2)), 6), repeat=False, mipmaps=False)),
             "reed": Material("reed", casts_shadow=False, roughness=0.7, translucency=0.5, double_sided=True, sway=0.10, base_color_tex=pic(sf.shades((((96, 122, 66), 3), ((138, 146, 82), 2), ((164, 142, 88), 1)), 7, tip=1.25), repeat=False, mipmaps=False)),
             "pad": Material("pad", base_color=(82, 132, 80), roughness=0.5, alpha_mode="mask", base_color_tex=pic(sf.pad(), repeat=False, bleed=True), double_sided=True),
-            "lotus": Material("lotus", base_color=(255, 226, 232), roughness=0.5, translucency=0.6, double_sided=True, emissive=(255, 200, 210), emissive_strength=0.05),
+            "bloom": Material("bloom", base_color=(255, 226, 232), roughness=0.5, translucency=0.6, double_sided=True, emissive=(255, 200, 210), emissive_strength=0.05),
             "bark": Material("bark", casts_shadow=False, base_color=(92, 72, 58), roughness=0.9, **old), "hill": Material("hill", base_color=(54, 72, 70), roughness=1.0, casts_shadow=False),
             "water": Material("water", roughness=0.25, normal_tex=pic(sf.ripples(), srgb=False), normal_scale=0.5, planar_reflection=0.94, uv_scale=(260.0, 120.0), sunlit=0.03, casts_shadow=False),
             "fur": Material("fur", base_color=(255, 240, 214), roughness=0.85, translucency=0.5, double_sided=True, emissive=(255, 176, 104), emissive_strength=0.16),
@@ -514,7 +514,7 @@ class Garden:
         q = q[keep]
         put("pad", "pad", np.stack([q[:, 0], 0.012 + 0.006 * rng.random(len(q)), q[:, 1]], axis=1), rng.uniform(0.34, 0.72, len(q)))
         q = q[rng.random(len(q)) < 0.14]
-        put("lotus", "lotus", np.stack([q[:, 0], np.full(len(q), 0.03), q[:, 1]], axis=1), rng.uniform(0.32, 0.5, len(q)))
+        put("bloom", "bloom", np.stack([q[:, 0], np.full(len(q), 0.03), q[:, 1]], axis=1), rng.uniform(0.32, 0.5, len(q)))
         for k in range(2):
             c = np.stack([rng.uniform(-AROUND, AROUND, 26), np.full(26, -0.3), rng.uniform(-52, -19, 26)], axis=1)
             size = rng.uniform(0.6, 1.25, 26)

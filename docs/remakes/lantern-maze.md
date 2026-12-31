@@ -80,7 +80,7 @@ to the fifth.
 
 | Floors | Place | Ceiling | What was left there |
 |---|---|---|---|
-| 1, 5, 9 ... | The Crypt | Ribbed vaults on round columns | Urns and burnt-out candles, some in niches; rubble; cobwebs |
+| 1, 5, 9 ... | The Crypt | Ribbed vaults on round columns | Urns and empty bottles, some in niches; rubble; cobwebs |
 | 2, 6, 10 ... | The Cellars | Oak beams on oak posts | Barrels, crates, sacks, coils of rope |
 | 3, 7, 11 ... | The Roots | Vaults with roots hanging through | Roots down the walls, ferns, toadstools, earth over the flagstones |
 | 4, 8, 12 ... | The Cisterns | Plain vaults on heavy piers | Chains and drain pipes, over still water with stepping stones |
@@ -310,7 +310,7 @@ to the key of the game's music.
 
   | Place | All the time | Now and then, far off | Underfoot |
   |---|---|---|---|
-  | The Crypt | A draught that nearly whistles | A sigh, a slab shifting, a bell | Stone |
+  | The Crypt | A draught that nearly whistles | A sigh, a slab shifting, a chain | Stone |
   | The Cellars | Timbers settling, a slow drip | A beam, a cask | Brick |
   | The Roots | Leaves, a trickle, crickets | An owl, frogs, a rustle | Earth |
   | The Cisterns | Water lapping, drops that ring | A gurgle, a chain | Water, and wet stone on the dry slabs |

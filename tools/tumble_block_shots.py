@@ -105,7 +105,7 @@ def main(argv=None) -> int:
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
     done = [out / f"{n}.png" for n in names]
     if sheet and all(f.exists() for f in done):
-        path = out / ("feel.png" if args.feel else "interface.png" if args.interface else "temples.png")
+        path = out / ("feel.png" if args.feel else "interface.png" if args.interface else "places.png")
         _sheet(pygame, [pygame.image.load(str(f)) for f in done], path)
         print(f"sheet: {path}")
     return 0

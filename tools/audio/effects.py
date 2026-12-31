@@ -37,6 +37,7 @@ FIELD = Path(os.environ.get("ARCADIUM_FIELD_SRC", kit.SRC / "field"))        # f
 MADE: dict = {}
 LOUD = {"bf_move": -31.0, "bf_no": -31.0, "bf_turn": -28.0, "bf_hold": -26.0, "bf_land": -24.0, "bf_drop": -22.0, "bf_clear": -22.0, "bf_quad": -20.5,
         "bf_level": -23.0, "bf_win": -20.5, "bf_over": -19.0, "bf_count": -24.0,
+        "lm_toll": -28.0,          # only the stuff of a ferry's and a buoy's bell
         "sk_crash": -27.0, "hx_end": -17.0, "hx_land": -19.0, "hx_near": -24.0, "hx_break": -20.0, "hx_fall": -22.0, "hx_start": -22.0, "hx_best": -21.0,
         "mo_flap": -31.0, "mo_gate": -23.0, "mo_gate_blue": -23.0, "mo_close": -21.0, "mo_spark": -24.0, "mo_spark_night": -24.0, "mo_reeds": -24.0, "mo_lift": -23.0,
         "gc_lift": -30.0, "gc_land": -26.0, "gc_swap": -25.0, "gc_bad": -25.0, "gc_match": -22.0, "gc_jet": -21.0, "gc_bomb": -20.0, "gc_prism": -22.0, "gc_made": -25.0,

@@ -18,7 +18,7 @@ def main() -> None:
     shapes = {f"shaft{k}": art3d.shaft(seed=k) for k in range(3)} | art3d.end() | art3d.moth()
     shapes |= {f"{'front' if f else 'back'}{'L' if s < 0 else 'R'}": art3d.wing(f, s) for f in (True, False) for s in (-1, 1)}
     shapes |= {f"bay{k}": art3d.bay(k) for k in range(4)} | {f"{part}{i}": d for i, s in enumerate((1, 2)) for part, d in art3d.cypress(s).items()}
-    shapes |= {"hills": art3d.hills(3, 15.0, 260.0), "lotus": lk.lotus(11, 0.8), "rock": lk.boulder(41), "ivy1": lk.ivy(61, 150, 1.5), "ivy2": lk.ivy(62, 170, 2.2),
+    shapes |= {"hills": art3d.hills(3, 15.0, 260.0), "bloom": lk.bloom(), "rock": lk.boulder(41), "ivy1": lk.ivy(61, 150, 1.5), "ivy2": lk.ivy(62, 170, 2.2),
                "reed0": lk.tuft(20, 22, 1.5, 0.22, 0.20, 0.034), "reed1": lk.tuft(21, 16, 1.1, 0.18, 0.28, 0.034)}
     out = {f"{name}.{k}": v for name, d in shapes.items() for k, v in (("p", d.positions), ("u", d.uvs), ("i", d.indices))}
     for name, (colour, light) in {"front": art3d.wing_picture(True, 1024), "back": art3d.wing_picture(False, 1024), "belly": art3d.belly_picture()}.items():

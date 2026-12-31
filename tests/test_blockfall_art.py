@@ -201,7 +201,7 @@ def test_no_two_halls_are_alike():
     for field in ("name", "hour", "vista", "head"):
         assert len({getattr(k, field) for k in a.LOOKS.values()}) == len(ALL), field
     walls = {key: np.asarray(sf.skin(f"{key}.wall").colour, float)[..., :3].reshape(-1, 3).mean(axis=0) for key in ALL}
-    lines = {key: wd.loop(wd.openings(look)["left"], inside=True) for key, look in a.LOOKS.items()}
+    lines = {key: wd.loop(wd.openings(look)["left"]) for key, look in a.LOOKS.items()}
     for one, two in itertools.combinations(ALL, 2):
         far = np.linalg.norm(walls[one] - walls[two])
         n = min(len(lines[one]), len(lines[two]))
@@ -257,11 +257,9 @@ def test_no_screen_sees_the_end_of_a_hall():
 def test_the_hall_has_lamps_and_only_wide_screens_pay_for_the_far_ones(built, key):
     hall = hl.Hall.__new__(hl.Hall)
     hall.look, hall.lamps = a.LOOKS[key], built[key][0]
-    usual, wide = hall.lights(0.4), hall.lights(0.4, 32 / 9)
+    usual, wide = hall.lights(), hall.lights(32 / 9)
     assert 2 <= len(usual) < len(wide) <= 24
-    assert sum(p.power for p in hall.lamps if not p.far) * 3.4 * hall.look.lamp[1] * 0.5 < sum(i.intensity for i in usual) < 60
-    for t in np.linspace(0, 7, 50):
-        assert all(0.4 < hl.flicker(t, i) < 1.1 for i in range(6))
+    assert sum(p.power for p in hall.lamps if not p.far) * 3.45 * hall.look.lamp[1] * 0.5 < sum(i.intensity for i in usual) < 60
 
 
 @pytest.mark.parametrize("name", sorted(sf.SKINS))
@@ -279,12 +277,51 @@ def test_every_surface_can_be_laid_side_by_side(name):
     assert np.abs(np.linalg.norm(n, axis=-1) - 1).max() < 0.05 and n[..., 2].min() > 0.0
 
 
-def test_the_smoked_glass_and_the_rose_are_painted_the_same_every_time():
+def test_the_smoked_glass_and_the_dial_are_painted_the_same_every_time():
     for look in a.LOOKS.values():
         one, two = wd.field_picture(look), wd.field_picture(look)
         assert all(np.array_equal(one[k], two[k]) for k in one)
-        rose = wd.rose_picture(look)
-        assert np.isfinite(rose).all() and rose.min() >= 0 and rose.max() > 0.3                # (a number below nothing once flooded a whole hall with white)
+        dial = wd.dial_picture(look)
+        assert np.isfinite(dial).all() and dial.min() >= 0 and dial.max() > 0.3                # (a number below nothing once flooded a whole hall with white)
+
+
+@pytest.mark.parametrize("key", ALL)
+def test_the_dial_shows_the_hour_of_its_hall(key):
+    """Its hands are the only dark there is half-way from the middle to a mark: they are where the clock says."""
+    look = a.LOOKS[key]
+    hours, minutes = look.clock
+    assert 1 <= hours <= 12 and 0 <= minutes < 60
+    px = 512
+    dial = wd.dial_picture(look, px).sum(axis=2)
+    turn = np.arange(720) / 720
+    for far, hands in ((0.26, {(hours % 12 + minutes / 60) / 12, minutes / 60}), (0.55, {minutes / 60})):
+        x, y = np.sin(turn * math.tau) * far, np.cos(turn * math.tau) * far
+        ring = dial[((0.5 - y / wd.WIDE) * px).astype(int), ((0.5 + x / wd.WIDE) * px).astype(int)]
+        for hand in hands:
+            assert ring[int(round(hand * 720)) % 720] < 0.05 * np.median(ring), (key, far, hand)
+    # and every hour has the colour of a stone, all seven of them
+    assert len(wd.HOURS) == 12 and set(wd.HOURS) == set(L.KINDS)
+
+
+def test_an_hourglass_and_a_shelf_of_books_are_sound():
+    """The sand stays in its glass however much of it has run, and no book sticks out of its shelf."""
+    kit = hl.Kit(None, "eclipse")
+    for left in (0.02, 0.3, 0.55, 0.98):
+        parts = hl.hourglass(kit, 0.0, 0.0, [], left)
+        glass = next(np.asarray(d.positions, float) for d, m in parts if m.name == "an hourglass")
+        order = np.argsort(glass[:, 1])
+        wide = np.hypot(glass[order, 0], glass[order, 2])
+        for d, m in parts:
+            _sound(d, f"{m.name} at {left}")
+            if m.name == "glowing sand":
+                p = np.asarray(d.positions, float)
+                assert (np.hypot(p[:, 0], p[:, 2]) < np.interp(p[:, 1], glass[order, 1], wide) + 1e-3).all(), left
+                assert glass[:, 1].min() < p[:, 1].min() and p[:, 1].max() < glass[:, 1].max()
+    row = hl.books(np.random.default_rng(3), -0.8, 0.8, 1.0, 0.3, 0.1)
+    p = np.asarray(row.positions, float)
+    assert np.abs(p[:, 0]).max() < 0.8 + 1e-6 and p[:, 1].min() == pytest.approx(1.0) and p[:, 1].max() < 1.3 and p[:, 2].max() <= 0.1 + 1e-6
+    assert len(p) > 16 * 15
+    _sound(row, "books")
 
 
 # ---------------------------------------------------------------------------- the scenes of the target picture
@@ -364,7 +401,7 @@ def stage():
             r.reflection_plane, r.dust, r.beams, r.backdrop = 0.0, look.haze, look.beams, None
             r.begin(a.camera(SIZE[0] / SIZE[1]), env, lights=hall.lights(1.0), time=1.0)
             r.backdrop, r.stain = outside, light.stain
-            hall.draw(r, 1.0)
+            hall.draw(r)
             glass.draw(r)
             if filled:
                 stones.draw(r, {k: [(*a.at_cell(c, y + L.HIDDEN), 0.0) for y in ROWS] for c, k in enumerate(L.KINDS)})

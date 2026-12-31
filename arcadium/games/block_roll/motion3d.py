@@ -1,7 +1,7 @@
 """How heavy Tumble Block's block is, for the eye alone.
 
 The game says where the block is and what it lies on; nothing here changes that, or makes anyone wait. ``Weight`` is how the
-temple takes it: a floor gives by a hand's breadth at most, its neighbours a little less, all of them swing back, and whatever
+ruin takes it: a floor gives by a hand's breadth at most, its neighbours a little less, all of them swing back, and whatever
 stands on them goes along. ``Swing`` is what the block does with the speed it had: it rocks once on its leading edge, and the
 two hearts in the amber are thrown about. ``Rewind`` shows a move that is taken back as the same roll the other way.
 """
@@ -14,7 +14,7 @@ import numpy as np
 
 from ...core.tween import Wobble
 from ...engine import math3d as m3
-from . import temple3d as tp
+from . import pillars3d as tp
 
 FALL = {"drop": 1.7, "whole": 0.95, "cube": 0.5}         # metres a second that a landing hits a floor with
 MOST = 0.06                                              # metres a floor may give, and never more

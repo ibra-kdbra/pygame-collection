@@ -30,7 +30,7 @@ MONSTERS = {
                   blurb="Slow and heavy. Rears back before every blow, so step aside."),
     "wraith": dict(name="Pale Wraith", hp=9, dmg=(2, 4), sight=10, color=(190, 215, 255), first=4, weight=5,
                    blurb="Drifts through walls and drinks your lamp oil."),
-    "summoner": dict(name="Hollow Priest", hp=11, dmg=(1, 3), sight=9, color=(220, 110, 200), first=5, weight=4,
+    "summoner": dict(name="Hollow Caller", hp=11, dmg=(1, 3), sight=9, color=(220, 110, 200), first=5, weight=4,
                      blurb="Calls imps to its side. Reach it fast."),
     "imp": dict(name="Imp", hp=3, dmg=(1, 3), sight=10, color=(255, 100, 130), first=99, weight=0,
                 blurb="A summoned pest."),

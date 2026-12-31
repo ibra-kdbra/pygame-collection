@@ -1190,7 +1190,7 @@ elif which == 'flutter':
         x, z = random.uniform(-10, 9), random.uniform(-8, 2.6)
         lathe('pad', [(0.0, 0.012), (0.93, 0.012), (1.0, 0.03)], pad, 28, (x, -z, random.uniform(0.0, 0.006))).scale = (random.uniform(0.16, 0.36),) * 2 + (0.3,)
         if i % 6 == 0:
-            shape('lotus', petal, (x + 0.1, 0.03, z), i, random.uniform(0.35, 0.5))
+            shape('bloom', petal, (x + 0.1, 0.03, z), i, random.uniform(0.35, 0.5))
     for i in range(14):
         shape('rock', old, (random.uniform(-10, 9), -0.05, random.uniform(-9, -3)), i, random.uniform(0.35, 0.8), False)
     # the moth

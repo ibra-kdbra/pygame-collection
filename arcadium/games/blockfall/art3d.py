@@ -99,7 +99,8 @@ class Look:
     name: str
     hour: str                                        # what it is outside
     vista: int                                       # which of vista3d's
-    head: str                                        # how its openings end: pointed, foiled, round, broken, stepped or battered
+    head: str                                        # how its openings end: flat, wide, round, broken, canted or square
+    clock: tuple                                     # the hour and the minute that the dial above its window shows
     metal: tuple                                     # what the stones are set in, and its other fittings
     sun: tuple                                       # the light from outside: (towards it, its colour, how strong)
     sky: tuple                                       # what the stones see out there: (overhead, half-way up, at the horizon, the ground)
@@ -115,32 +116,32 @@ class Look:
 
 LOOKS = {
     "dawn": Look(
-        "The Chapel", "Dawn", 0, "pointed", (226, 178, 104),
+        "The Library", "Dawn", 0, "flat", (6, 10), (226, 178, 104),
         sun=((-0.66, 0.44, -0.61), (255, 196, 142), 13.0), sky=((86, 120, 190), (214, 168, 190), (255, 206, 164), (58, 56, 78)), bright=1.9,
-        hall=((46, 40, 44), (88, 84, 104), 0.62), lamp=((255, 170, 92), 1.0), glow=0.10,
+        hall=((74, 58, 50), (118, 104, 104), 1.25), lamp=((255, 190, 116), 1.6), glow=0.10, haze=0.004,
         post=dict(exposure=1.0, saturation=1.06)),
     "noon": Look(
-        "The Bath", "Noon", 1, "foiled", (232, 186, 96),
+        "The Bath", "Noon", 1, "wide", (12, 0), (232, 186, 96),
         sun=((-0.42, 0.78, -0.46), (255, 244, 220), 12.0), sky=((44, 118, 214), (110, 180, 236), (206, 232, 244), (70, 104, 92)), bright=1.7,
         hall=((70, 78, 76), (112, 126, 132), 0.75), lamp=((255, 206, 140), 0.6), glow=0.10,
         post=dict(exposure=0.92, saturation=1.06)),
     "dusk": Look(
-        "The Station", "Dusk", 2, "round", (214, 160, 92),
+        "The Station", "Dusk", 2, "round", (8, 20), (214, 160, 92),
         sun=((0.70, 0.34, -0.63), (255, 128, 60), 15.0), sky=((70, 60, 120), (212, 100, 92), (255, 164, 80), (44, 30, 40)), bright=1.9,
         hall=((62, 48, 46), (98, 82, 92), 0.95), lamp=((255, 196, 120), 1.1), glow=0.16, beams=0.045,
         post=dict(exposure=1.0, saturation=1.05)),
     "aurora": Look(
-        "The Ice Hall", "Northern lights", 3, "broken", (196, 216, 232),
+        "The Ice Hall", "Northern lights", 3, "broken", (11, 5), (196, 216, 232),
         sun=((-0.62, 0.52, -0.58), (124, 240, 204), 7.0), sky=((26, 40, 92), (56, 190, 150), (92, 150, 190), (60, 84, 118)), bright=1.5,
         hall=((34, 52, 78), (58, 84, 122), 0.8), lamp=((150, 214, 255), 0.8), glow=0.20,
         post=dict(exposure=1.05, saturation=1.06)),
     "stars": Look(
-        "The Observatory", "Beyond the hours", 4, "stepped", (238, 196, 118),
+        "The Observatory", "Beyond the hours", 4, "canted", (3, 40), (238, 196, 118),
         sun=((0.60, 0.50, -0.62), (178, 196, 255), 7.0), sky=((30, 26, 74), (92, 80, 168), (126, 140, 214), (42, 46, 88)), bright=1.6,
         hall=((40, 40, 66), (72, 72, 116), 1.15), lamp=((255, 190, 116), 1.0), glow=0.22,
         post=dict(exposure=1.05, saturation=1.05)),
     "eclipse": Look(
-        "The Eclipse", "Two minutes of totality", 5, "battered", (244, 190, 96),
+        "The Eclipse", "Two minutes of totality", 5, "square", (1, 25), (244, 190, 96),
         sun=((0.62, 0.50, -0.60), (226, 214, 255), 6.0), sky=((18, 22, 52), (52, 56, 104), (238, 128, 72), (26, 20, 30)), bright=1.5,
         hall=((58, 40, 38), (70, 62, 86), 1.0), lamp=((255, 142, 60), 1.2), glow=0.22,
         post=dict(exposure=1.05, saturation=1.05)),

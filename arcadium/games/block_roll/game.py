@@ -224,11 +224,11 @@ class TumbleBlock(GameScene):
         self._make_sounds()
         self._carry_over()
         if host is not None:
-            from .view3d import TempleView
+            from .view3d import LakeView
 
             self.native = True
             self.view_size = host.gfx.ui_size
-            self.view = TempleView(host, self)
+            self.view = LakeView(host, self)
             self.particles.limit = 0        # dust, sparks and water are in the 3D scene instead
         self.sel = min(NLEVELS - 1, int(self.data.get("last", 0)))
         if self.sel > 0 and not self._unlocked(self.sel):

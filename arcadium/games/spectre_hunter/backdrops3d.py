@@ -20,14 +20,13 @@ PERIOD = 64.0
 
 
 # ---------------------------------------------------------------------------- shared pieces
-def arch_points(w: float, h: float, spring: float, n: int = 10, pointed: float = 0.0) -> list:
-    """The outline of an arched opening ``w`` wide and ``h`` high whose sides turn in at ``spring``, from the bottom
-    left up and over to the bottom right. ``pointed`` 0 is a round arch, 1 a gothic one."""
+def arch_points(w: float, h: float, spring: float, n: int = 10) -> list:
+    """The outline of a round-headed opening ``w`` wide and ``h`` high whose sides turn in at ``spring``, from the
+    bottom left up and over to the bottom right."""
     pts = [(-w / 2, 0.0)]
     for i in range(n + 1):
-        u = -1 + 2 * i / n
-        lift = math.sqrt(max(0.0, 1 - u * u)) * (1 - pointed) + (1 - abs(u) ** 1.7) * pointed
-        pts.append((u * w / 2, spring + (h - spring) * lift))
+        u = math.cos(math.pi * (1 - i / n))                       # even steps round the curve, so its shoulders are smooth
+        pts.append((u * w / 2, spring + (h - spring) * math.sqrt(max(0.0, 1 - u * u))))
     pts.append((w / 2, 0.0))
     return pts
 
@@ -84,16 +83,17 @@ def window(b: Build, x: float, y: float, z: float, w: float, h: float, glass: st
         b.box(frame, x - w / 2, x + w / 2, yy - 0.025, yy + 0.025, z, z + 0.05)
 
 
-def gothic_window(b: Build, x: float, y: float, z: float, w: float, h: float, glass: str, frame: str,
-                  pointed: float = 0.8, bars: int = 3) -> None:
-    """A tall arched window with a stone surround, a mullion and transoms."""
-    out = arch_points(w, h, h * 0.68, 12, pointed)
+def tall_window(b: Build, x: float, y: float, z: float, w: float, h: float, glass: str, frame: str, bars: int = 3) -> None:
+    """A tall round-headed window with a stone surround, a keystone, a mullion and transoms."""
+    spring = h - w / 2
+    out = arch_points(w, h, spring, 14)
     b.add(glass, fan(out, 0.0), m3.translate(x, y, z))
     b.add(frame, band(out, 0.2, -0.02, 0.18), m3.translate(x, y, z))
     b.box(frame, x - w / 2 - 0.3, x + w / 2 + 0.3, y - 0.18, y, z - 0.05, z + 0.3)
-    b.box(frame, x - 0.04, x + 0.04, y, y + h * 0.97, z, z + 0.08)
+    b.box(frame, x - 0.13, x + 0.13, y + h - 0.06, y + h + 0.34, z, z + 0.24)
+    b.box(frame, x - 0.04, x + 0.04, y, y + h * 0.99, z, z + 0.08)
     for k in range(1, bars + 1):
-        yy = y + h * 0.68 * k / bars
+        yy = y + spring * k / bars
         b.box(frame, x - w / 2, x + w / 2, yy - 0.03, yy + 0.03, z, z + 0.07)
 
 
@@ -195,20 +195,37 @@ def house(b: Build, x: float, w: float, z: float, rng, storeys: int = 2, base: f
     return y + h
 
 
-def spire(b: Build, x: float, z: float, w: float, h: float, top: float, mat: str = "far", lit: bool = False) -> None:
-    """A square tower with a tall pointed roof, for skylines."""
-    b.box(mat, x - w / 2, x + w / 2, -8, h, z - w / 2, z + w / 2)
-    b.box(mat, x - w * 0.58, x + w * 0.58, h - 0.4, h, z - w * 0.58, z + w * 0.58)
-    cone(b, mat, x, h, z, w * 0.72, top, 4, 0.03)
+def turret(b: Build, x: float, z: float, w: float, h: float, top: float, mat: str = "far", lit: bool = False) -> None:
+    """A round tower under a witch's hat of a roof, for skylines: a flared head, a pennant on its tip, and a window
+    where somebody is still up."""
+    r = w / 2
+    b.tube(mat, [(0, r, r), (h + 6.8, r * 0.95, r * 0.95), (h + 7.5, r * 1.17, r * 1.17), (h + 8, r * 1.17, r * 1.17)], x, -8, z, 16)
+    b.tube(mat, [(0, r * 1.42, r * 1.42), (top * 0.1, r * 1.16, r * 1.16), (top * 0.36, r * 0.68, r * 0.68),
+                 (top * 0.7, r * 0.27, r * 0.27), (top, 0.05, 0.05)], x, h, z, 16)
+    b.rod(mat, (x, h + top - 0.2, z), (x, h + top + w * 0.36, z), 0.05)
+    tip = h + top + w * 0.34
+    for flip in (1, -1):                                          # two sides of the same rag
+        pts = [(x, tip, z), (x, tip - w * 0.17, z), (x + w * 0.42, tip - w * 0.11, z)]
+        b.add(mat, mesh.MeshData(pts[::flip], None, [(0, 0), (0, 1), (1, 0)], [0, 1, 2]))
     if lit:
-        gothic_window(b, x, h * 0.62, z + w / 2 + 0.02, w * 0.3, h * 0.2, "lit", mat)
+        window(b, x, h * 0.66, z + r + 0.03, w * 0.17, w * 0.32, "lit", mat)
 
 
-def rooftops(b: Build, z: float, base: float, rng, width=(6.0, 11.0), height=(3.0, 7.0), lit: float = 0.12) -> None:
-    """A far row of plain houses: walls, pitched roofs, chimneys and a few lit windows, in the haze's colour."""
-    x = -PERIOD / 2
-    while x < PERIOD / 2 - 2:
-        w = min(rng.uniform(*width), PERIOD / 2 - x)
+def battlements(b: Build, x0: float, x1: float, y: float, z0: float, z1: float, mat: str = "far", step: float = 1.5) -> None:
+    """The teeth along the top of a wall, seen from the front."""
+    n = max(2, round((x1 - x0) / step))
+    w = (x1 - x0) / (2 * n - 1)
+    for k in range(n):
+        b.box(mat, x0 + 2 * k * w, x0 + (2 * k + 1) * w, y, y + w * 1.1, z0, z1)
+
+
+def rooftops(b: Build, z: float, base: float, rng, width=(6.0, 11.0), height=(3.0, 7.0), lit: float = 0.12, row=None, gap=None) -> None:
+    """A far row of plain houses: walls, pitched roofs, chimneys and a few lit windows, in the haze's colour. ``row`` is
+    how far it goes (from x, to x; all of it if not said) and ``gap`` where it stops for what stands behind it."""
+    town, b = b, Build()
+    x, end = row or (-PERIOD / 2, PERIOD / 2)
+    while x < end - 2:
+        w = min(rng.uniform(*width), end - x)
         h = rng.uniform(*height)
         b.box("far", x, x + w, base - 6, base + h, z - 6, z)
         b.roof("far", "far", x, x + w, base + h, z - 6, z, rng.uniform(2.0, 4.0), rng.random() < 0.5)
@@ -218,11 +235,15 @@ def rooftops(b: Build, z: float, base: float, rng, width=(6.0, 11.0), height=(3.
             for wx in np.arange(x + 1.0, x + w - 0.8, 1.7):
                 if rng.random() < lit:
                     b.box("lit", wx, wx + 0.6, wy, wy + 0.9, z - 0.02, z + 0.03)
+        if gap is None or x + w <= gap[0] or x >= gap[1]:
+            for name, parts in b.parts.items():
+                town.parts.setdefault(name, []).extend(parts)
+        b = Build()
         x += w
 
 
 def town() -> Build:
-    """A street of leaning houses, rooftops behind them and a church over all."""
+    """A street of leaning houses, and rooftops behind them (the town hall is a landmark, below)."""
     rng = np.random.default_rng(5)
     b = Build()
     b.box("street", -PERIOD / 2, PERIOD / 2, -0.5, -0.004, -10.5, BACK)
@@ -241,14 +262,7 @@ def town() -> Build:
                        0.12, -10.2 - 0.5 * k, 10)
             x += gaps[i]
     rooftops(b, -26, 0.5, rng, height=(6.0, 10.0), lit=0.16)
-    rooftops(b, -48, 2.0, rng, height=(8.0, 14.0), lit=0.08)
-    # the church, its clock lit
-    b.box("far", -15, -1, 0, 13, -66, -54)
-    b.roof("far", "far", -15, -1, 13, -66, -54, 6, True)
-    spire(b, 2.5, -58, 6.5, 22, 15)
-    b.add("lit", mesh.cylinder(1.7, 0.2, 28), m3.translate(2.5, 17.5, -54.7) @ m3.rotate_x(math.pi / 2))
-    b.beam("far", (2.5, 17.5, -54.5), (2.5, 18.8, -54.5), 0.16, 0.1)
-    b.beam("far", (2.5, 17.5, -54.5), (3.3, 17.0, -54.5), 0.2, 0.1)
+    rooftops(b, -48, 2.0, rng, height=(8.0, 14.0), lit=0.08, gap=(-5.0, 10.0))
     return b
 
 
@@ -262,11 +276,14 @@ def tomb(b: Build, x: float, z: float, kind: int, rng, y: float = 0.0) -> None:
         p.add("carved", band(pts, 0.0001, -0.1, 0.1))
         p.add("carved", band(arch_points(0.52, 0.92, 0.6, 8), 0.05, 0.09, 0.125), m3.translate(0, 0.1, 0))
         p.box("carved", -0.5, 0.5, 0, 0.16, -0.24, 0.24)
-    elif kind == 1:                                           # a cross
-        p.box("carved", -0.1, 0.1, 0, 1.5, -0.08, 0.08)
-        p.box("carved", -0.42, 0.42, 0.92, 1.12, -0.08, 0.08)
-        p.add("carved", mesh.torus(0.27, 0.05, 20, 6).transformed(m3.rotate_x(math.pi / 2)), m3.translate(0, 1.02, 0))
-        p.box("carved", -0.34, 0.34, 0, 0.24, -0.26, 0.26)
+    elif kind == 1:                                           # a tall slab with square shoulders, and its lines of writing
+        pts = [(-0.4, 0.0), (-0.4, 1.05), (-0.29, 1.05), (-0.29, 1.2), (-0.16, 1.34), (0.0, 1.39), (0.16, 1.34), (0.29, 1.2),
+               (0.29, 1.05), (0.4, 1.05), (0.4, 0.0)]
+        p.add("carved", fan(pts, 0.09))
+        p.add("carved", band(pts, 0.0001, -0.09, 0.09))
+        for k, half in enumerate((0.2, 0.26, 0.24, 0.15)):
+            p.box("carved", -half, half, 0.94 - 0.13 * k, 0.975 - 0.13 * k, 0.08, 0.105)
+        p.box("carved", -0.52, 0.52, 0, 0.18, -0.24, 0.24)
     elif kind == 2:                                           # a chest tomb
         p.box("carved", -0.9, 0.9, 0, 0.7, -0.42, 0.42)
         p.box("carved", -1.02, 1.02, 0.7, 0.86, -0.54, 0.54)
@@ -277,8 +294,31 @@ def tomb(b: Build, x: float, z: float, kind: int, rng, y: float = 0.0) -> None:
         b.add(k, d, lean, shade=lambda q: 0.45 + 0.55 * np.clip((q[:, 1] - y) / 0.8, 0, 1))
 
 
+def barrow(b: Build, x: float, y: float, z: float, turn: float = 0.0) -> None:
+    """The gravedigger's wheelbarrow, left where it stood, with the spade still in it."""
+    p = Build()
+    for s in (-1, 1):                                          # shafts and legs
+        p.rod("beam", (-0.95, 0.52, s * 0.2), (0.62, 0.24, s * 0.09), 0.026)
+        p.rod("beam", (-0.38, 0.42, s * 0.2), (-0.46, 0.0, s * 0.24), 0.024)
+        p.quad("wood", *((q if s > 0 else p1) for q, p1 in zip(
+            ((-0.5, 0.42, 0.2), (0.3, 0.32, 0.17), (0.5, 0.72, 0.27), (-0.62, 0.72, 0.3)),
+            ((0.3, 0.32, -0.17), (-0.5, 0.42, -0.2), (-0.62, 0.72, -0.3), (0.5, 0.72, -0.27)), strict=True)))
+    p.box("wood", -0.55, 0.36, 0.36, 0.42, -0.2, 0.2)
+    p.box("wood", -0.6, -0.54, 0.4, 0.72, -0.26, 0.26, turn=0.2)
+    p.box("wood", 0.36, 0.42, 0.34, 0.72, -0.24, 0.24, turn=-0.4)
+    p.add("iron", mesh.torus(0.22, 0.03, 20, 6), m3.translate(0.68, 0.25, 0) @ m3.rotate_x(math.pi / 2))
+    p.tube("wood", [(-0.05, 0.05, 0.05), (0.05, 0.05, 0.05)], 0.68, 0.25, 0, 8)
+    p.tube("earth", [(0, 0.4, 0.2), (0.14, 0.3, 0.17), (0.26, 0.1, 0.08), (0.3, 0.02, 0.02)], -0.08, 0.6, 0, 9)   # a load of earth
+    p.rod("wood", (-0.1, 0.75, 0.05), (-0.42, 1.52, 0.02), 0.022)                                                    # the spade
+    p.rod("wood", (-0.5, 1.5, 0.02), (-0.35, 1.565, 0.02), 0.024)
+    p.box("iron", -0.12, 0.06, 0.5, 0.82, 0.03, 0.055, turn=0.4)
+    at = m3.translate(x, y, z) @ m3.rotate_y(turn)
+    for k, d in p.meshes().items():
+        b.add(k, d, at)
+
+
 def graveyard() -> Build:
-    """Rows of leaning stones under bare trees, a mausoleum, and a ruined chapel on the rise."""
+    """Rows of leaning stones under bare trees, and the gravedigger's cottage (the manor on its hill is a landmark, below)."""
     rng = np.random.default_rng(8)
     b = Build()
     xs, zs = np.linspace(-PERIOD / 2, PERIOD / 2, 65), np.concatenate([np.linspace(-60, -10, 18),
@@ -304,27 +344,24 @@ def graveyard() -> Build:
     fence(b, -PERIOD / 2, PERIOD / 2, -5.9)
     for i, (x, z, h) in enumerate(((-26, -7, 7.5), (-17, -13, 9), (3, -8.5, 8.5), (14, -14, 10), (25, -7.5, 7))):
         b.add("bark", tree_data(20 + i, h), m3.translate(x, float(height(x, z)), z))
-    # the mausoleum
+    # the gravedigger's cottage: a low door, a window where a light is on, and a chimney that leans
     y = float(height(-9, -12)) - 0.2
-    b.box("stone", -12.2, -5.8, y, y + 0.5, -16, -10.6)
-    b.box("stone", -11.6, -6.4, y + 0.5, y + 4.3, -15.6, -11.4)
-    b.roof("slates", "carved", -11.9, -6.1, y + 4.6, -15.8, -10.8, 1.9, False)
-    b.box("carved", -12.0, -6.0, y + 4.2, y + 4.65, -15.8, -10.8)
-    for x in (-11.4, -9.95, -8.05, -6.6):
-        b.tube("carved", [(0, 0.3, 0.3), (0.2, 0.22, 0.22), (3.4, 0.19, 0.19), (3.7, 0.3, 0.3)], x, y + 0.5, -11.1, 10)
-    b.add("dim", fan(arch_points(1.2, 2.6, 1.9, 8), 0), m3.translate(-9, y + 0.5, -11.36))
-    b.add("carved", band(arch_points(1.2, 2.6, 1.9, 8), 0.16, -0.02, 0.1), m3.translate(-9, y + 0.5, -11.36))
-    for x in (-9.4, -9.2, -9.0, -8.8, -8.6):
-        b.box("iron", x - 0.02, x + 0.02, y + 0.5, y + 2.9, -11.33, -11.29)
-    # the chapel, half fallen, its great window empty to the sky
-    y = 3.2
-    b.box("far", 6, 9.2, y - 3, y + 13, -46, -40)
-    b.box("far", 14.8, 18, y - 3, y + 9, -46, -40)
-    b.box("far", 9.2, 14.8, y - 3, y + 3.5, -46, -40)
-    b.add("far", band([(-2.8, 0.0), *arch_points(5.6, 9.0, 4.5, 12, 0.9)[1:-1], (2.8, 0.0)], 1.3, -2, 0),
-          m3.translate(12, y + 3.5, -40.5))
-    b.box("far", 11.8, 12.2, y + 3, y + 11.8, -41.2, -40.8)
-    spire(b, 21, -44, 5, y + 13, 11)
+    x0, x1, z = -12.0, -6.0, -11.2
+    b.box("stone", x0 - 0.2, x1 + 0.2, y - 0.4, y + 0.25, -15.8, z + 0.2)
+    b.box("stone", x0, x1, y + 0.2, y + 2.9, -15.6, z)
+    b.roof("slates", "stone", x0, x1, y + 2.9, -15.6, z, 2.3, True, 0.45)
+    b.box("beam", x0, x1, y + 2.72, y + 2.9, z - 0.05, z + 0.07)
+    b.box("stone", -7.6, -6.8, y + 3.2, y + 6.1, -14.0, -13.2, turn=-0.04)
+    b.box("carved", -7.62, -6.6, y + 6.0, y + 6.2, -14.1, -13.1, turn=-0.04)
+    b.box("beam", -10.95, -9.65, y + 0.2, y + 2.4, z - 0.05, z + 0.08)                  # the door, on its two steps
+    b.box("panel", -10.83, -9.77, y + 0.2, y + 2.28, z, z + 0.11)
+    b.ball("brass", 0.05, -9.95, y + 1.2, z + 0.14, 8)
+    b.box("carved", -11.1, -9.5, y - 0.2, y + 0.22, z, z + 0.7)
+    window(b, -7.75, y + 1.05, z, 1.15, 1.15, "lit")
+    b.rod("iron", (-9.25, y + 2.3, z), (-9.25, y + 2.38, z + 0.36), 0.02)                # and a lamp beside it
+    b.tube("lamp", [(0, 0.07, 0.07), (0.22, 0.1, 0.1)], -9.25, y + 2.0, z + 0.36, 6)
+    b.tube("iron", [(0, 0.13, 0.13), (0.1, 0.03, 0.03)], -9.25, y + 2.22, z + 0.36, 6)
+    barrow(b, -4.6, float(height(-4.6, -10.6)), -10.6, 0.35)
     # pines on the hills
     for _ in range(46):
         x, z, h = rng.uniform(-PERIOD / 2, PERIOD / 2), rng.uniform(-58, -48), rng.uniform(7, 13)
@@ -334,29 +371,31 @@ def graveyard() -> Build:
 
 
 # ---------------------------------------------------------------------------- the manor
-def candle(b: Build, x, y, z, h: float = 0.22, r: float = 0.035) -> None:
-    b.tube("wax", [(0, r, r), (h, r * 0.9, r * 0.9)], x, y, z, 8)
-    b.tube("flame", [(0, 0.008, 0.008), (0.035, 0.024, 0.024), (0.11, 0.002, 0.002)], x, y + h + 0.015, z, 6)
+def gas_globe(b: Build, x, y, z, r: float = 0.17) -> None:
+    """A gaslight: a big round globe of milk glass between a brass cup and a brass cap."""
+    b.tube("brass", [(-0.1, 0.02, 0.02), (-0.02, 0.045, 0.045), (0.03, r * 0.8, r * 0.8), (0.05, r * 0.8, r * 0.8)], x, y, z, 8)
+    b.ball("lamp", r, x, y + r * 0.85, z, 12)
+    b.tube("brass", [(0, r * 0.5, r * 0.5), (0.03, r * 0.42, r * 0.42), (0.07, 0.02, 0.02)], x, y + r * 1.72, z, 8)
 
 
 def chandelier(b: Build, x: float, y: float, z: float, top: float) -> None:
-    """Two rings of candles on a chain (``y`` is the lower ring)."""
-    b.rod("brass", (x, y, z), (x, top, z), 0.03)
-    for r, dy, n in ((1.15, 0.0, 10), (0.62, 0.7, 6)):
-        b.add("brass", mesh.torus(r, 0.045, 32, 6), m3.translate(x, y + dy, z))
+    """Gas globes on curling brass arms, eight below and five above, on a long pipe (``y`` is the lower ring)."""
+    b.rod("brass", (x, y - 0.1, z), (x, top, z), 0.035)
+    b.tube("brass", [(-0.3, 0.02, 0.02), (-0.2, 0.1, 0.1), (-0.05, 0.17, 0.17), (0.12, 0.08, 0.08), (0.62, 0.05, 0.05), (0.74, 0.13, 0.13),
+                     (0.86, 0.05, 0.05)], x, y, z, 12)
+    for r, dy, n in ((1.15, 0.0, 8), (0.62, 0.72, 5)):
         for k in range(n):
-            a = k * math.tau / n
-            px, pz = x + r * math.cos(a), z + r * math.sin(a)
-            b.tube("brass", [(0, 0.02, 0.02), (0.07, 0.075, 0.075), (0.09, 0.075, 0.075)], px, y + dy, pz, 8)
-            candle(b, px, y + dy + 0.09, pz)
-            if k % 2 == 0:
-                b.rod("brass", (px, y + dy, pz), (x, y + dy + 0.75, z), 0.015)
-    b.ball("brass", 0.16, x, y - 0.12, z, 12)
+            a = (k + 0.5) * math.tau / n
+            c, s = math.cos(a), math.sin(a)
+            way = [(0.06, 0.0), (0.34 * r, -0.13), (0.7 * r, -0.12), (0.95 * r, 0.02), (r, 0.12)]          # out, down and up again
+            for (r0, h0), (r1, h1) in zip(way, way[1:], strict=False):
+                b.rod("brass", (x + r0 * c, y + dy + h0, z + r0 * s), (x + r1 * c, y + dy + h1, z + r1 * s), 0.02, sides=5)
+            gas_globe(b, x + r * c, y + dy + 0.2, z + r * s)
 
 
 def painting(b: Build, x: float, y: float, w: float, h: float, z: float, seed: int) -> None:
-    """A gilt-framed portrait, its sitter a pale smear in the dark."""
-    b.box("dark", x - w / 2, x + w / 2, y, y + h, z, z + 0.04)
+    """A gilt-framed portrait of somebody who owned the place: hair, a collar, sometimes a tall hat, and no face to speak of."""
+    b.box("paper", x - w / 2, x + w / 2, y, y + h, z, z + 0.04, shade=lambda p: 0.42 - 0.24 * np.abs(p[:, 0] - x) / w)
     pts = [(-w / 2, 0), (-w / 2, h), (w / 2, h), (w / 2, 0), (-w / 2, 0)]
     for (ax, ay), (bx, by) in zip(pts, pts[1:], strict=False):
         lo, hi = (min(ax, bx) - 0.12, min(ay, by) - 0.12), (max(ax, bx) + 0.12, max(ay, by) + 0.12)
@@ -364,17 +403,28 @@ def painting(b: Build, x: float, y: float, w: float, h: float, z: float, seed: i
     rng = np.random.default_rng(seed)
     s = h * 0.13
     cy = y + h * 0.66
-    b.add("bone", mesh.sphere(1.0, 14, 8), m3.translate(x + rng.uniform(-0.05, 0.05), cy, z + 0.03)
-          @ m3.scale(s * 0.8, s, 0.03))
-    robe = [(-w * 0.36, 0), (w * 0.36, 0)] + [(w * 0.36 * math.cos(a), h * (0.24 + 0.24 * math.sin(a)))
-                                              for a in np.linspace(0, math.pi, 11)]
-    n = len(robe)
-    b.add("cloth", mesh.MeshData([(x + px, y + py, z + 0.05) for px, py in robe], None, [(px, -py) for px, py in robe],
-                                 [k for i in range(1, n - 1) for k in (0, i, i + 1)]), shade=0.45)
+    at = x + rng.uniform(-0.05, 0.05) * w
+
+    def flat(mat, dx, dy, rx, ry, dz, shade=None) -> None:
+        b.add(mat, mesh.sphere(1.0, 14, 8), m3.translate(at + dx, cy + dy, z + dz) @ m3.scale(rx, ry, 0.012), shade)
+
+    coat = [(-w * 0.4, 0), (w * 0.4, 0)] + [(w * 0.4 * math.cos(a), h * (0.24 + 0.24 * math.sin(a))) for a in np.linspace(0, math.pi, 11)]
+    n = len(coat)
+    b.add(("cloth", "earth")[seed % 3 == 1], mesh.MeshData([(x + px, y + py, z + 0.045) for px, py in coat], None, [(px, -py) for px, py in coat],
+                                                          [k for i in range(1, n - 1) for k in (0, i, i + 1)]), shade=(0.45, 0.5, 0.2)[seed % 3])
+    b.add("bone", mesh.MeshData([(at - s * 0.5, y + h * 0.5, z + 0.05), (at, y + h * 0.34, z + 0.05), (at + s * 0.5, y + h * 0.5, z + 0.05)],
+                                None, [(0, 0), (0, 1), (1, 0)], [0, 1, 2]), shade=0.7)                             # the collar
+    flat("bark", 0.0, s * 0.18, s * 0.98, s * 1.08, 0.05)                                                            # hair
+    flat("bone", 0.0, 0.0, s * 0.74, s * 0.95, 0.062, 0.8)
+    if seed % 2:
+        b.box("iron", at - s * 1.3, at + s * 1.3, cy + s * 0.72, cy + s * 0.92, z + 0.06, z + 0.08)                  # the hat
+        b.box("iron", at - s * 0.8, at + s * 0.8, cy + s * 0.9, cy + s * 2.0, z + 0.06, z + 0.08)
+    else:
+        flat("bark", 0.0, s * 1.2, s * 0.5, s * 0.42, 0.055)                                                         # or a bun
 
 
 def manor() -> Build:
-    """The great hall: panelled walls, tall moonlit windows between columns, portraits and chandeliers."""
+    """The great hall: panelled walls, tall moonlit windows between columns, portraits and gaslight."""
     b = Build()
     z = WALL
     half = PERIOD / 2
@@ -393,7 +443,7 @@ def manor() -> Build:
         for dx in np.arange(-bay / 2 + 0.55, bay / 2, 1.38):                              # panelling
             b.box("wood", x + dx - 0.5, x + dx + 0.5, 0.42, 1.42, z + 0.05, z + 0.1)
         if k % 2 == 0:
-            gothic_window(b, x, 2.3, z + 0.02, 2.5, 6.2, "glass", "carved", 0.75, 4)
+            tall_window(b, x, 2.3, z + 0.02, 2.5, 5.7, "glass", "carved", 4)
             for d in (-1, 1):                                                               # drawn curtains
                 for f in range(4):
                     b.tube("cloth", [(0, 0.15, 0.13), (3.2, 0.1, 0.09), (6.3, 0.14, 0.13)], x + d * (1.62 + 0.2 * f), 1.9,
@@ -404,8 +454,9 @@ def manor() -> Build:
             painting(b, x + (1.75 if k % 4 == 1 else -1.75), 3.4, 0.9, 1.2, z + 0.02, 20 + k)
             for dx in (-2.55, 2.55):
                 b.box("brass", x + dx - 0.05, x + dx + 0.05, 3.1, 3.6, z, z + 0.12)
-                b.rod("brass", (x + dx, 3.2, z + 0.1), (x + dx, 3.3, z + 0.35), 0.025)
-                candle(b, x + dx, 3.32, z + 0.35)
+                b.rod("brass", (x + dx, 3.28, z + 0.1), (x + dx, 3.2, z + 0.26), 0.022)
+                b.rod("brass", (x + dx, 3.2, z + 0.26), (x + dx, 3.32, z + 0.35), 0.022)
+                gas_globe(b, x + dx, 3.42, z + 0.35)
         cx = -half + k * bay                                                              # columns
         b.box("carved", cx - 0.46, cx + 0.46, 0, 0.5, z, z + 0.92)
         b.tube("carved", [(0, 0.4, 0.4), (0.12, 0.33, 0.33), (4.4, 0.29, 0.29), (8.3, 0.26, 0.26), (8.6, 0.42, 0.42)],
@@ -462,7 +513,7 @@ def roofs() -> Build:
     rooftops(b, -34, -6.0, rng, height=(5.0, 11.0), lit=0.2)
     rooftops(b, -60, -5.0, rng, height=(8.0, 16.0), lit=0.12)
     for x, z, sw, h, t in ((-24, -30, 5, 9, 10), (-11, -44, 5, 13, 12), (20, -34, 4.5, 8, 11), (28, -50, 6, 14, 13)):
-        spire(b, x, z, sw, h, t, lit=True)
+        turret(b, x, z, sw, h, t, lit=True)
     return b
 
 
@@ -478,8 +529,24 @@ def clock_hands(t: float) -> list:
 
 
 # ---------------------------------------------------------------------------- the vaults
+def strongbox(b: Build, x: float, z: float) -> None:
+    """A great iron-bound chest that nobody has come back for, its lid not quite shut on what is in it."""
+    b.box("wood", x - 1.15, x + 1.15, 0.08, 0.86, z - 0.6, z + 0.6)
+    lid = [(math.cos(a) * 0.62, math.sin(a) * 0.42) for a in np.linspace(0, math.pi, 9)]
+    at = m3.translate(x, 0.93, z - 0.6) @ m3.rotate_x(-0.16) @ m3.translate(0, 0, 0.6)
+    rings = [[(e * 1.17, py, pz) for pz, py in lid] for e in (-1, 1)]
+    b.add("wood", mesh.loft(rings), at)
+    for e in (-0.95, 0.0, 0.95):
+        b.box("iron", x + e - 0.08, x + e + 0.08, 0.05, 0.87, z - 0.63, z + 0.63)
+        b.add("iron", mesh.loft([[(e + d, py * 1.06, pz * 1.04) for pz, py in lid] for d in (-0.08, 0.08)]), at)
+    b.box("iron", x - 1.18, x + 1.18, 0.0, 0.12, z - 0.64, z + 0.64)
+    b.box("gold", x - 1.05, x + 1.05, 0.84, 0.95, z - 0.5, z + 0.56)
+    b.box("brass", x - 0.14, x + 0.14, 0.56, 0.84, z + 0.6, z + 0.68)
+    b.ball("dark", 0.035, x, 0.72, z + 0.68, 6)
+
+
 def vaults() -> Build:
-    """Catacombs: a blind arcade with skulls in its niches, tombs in the dark, crystals and roots."""
+    """The deep cellars: a blind arcade with skulls on its shelves, strongboxes in the dark, crystals and roots."""
     rng = np.random.default_rng(14)
     b = Build()
     z, half = WALL, PERIOD / 2
@@ -488,7 +555,7 @@ def vaults() -> Build:
     bay = PERIOD / 10
     for k in range(10):
         x = -half + (k + 0.5) * bay
-        pts = arch_points(bay - 1.7, 4.9, 2.9, 12, 0.35)
+        pts = arch_points(bay - 1.7, 4.9, 2.6, 14)
         b.add("carved", band(pts, 0.42, -0.5, 0.12), m3.translate(x, 0, z))
         # the wall round the arch: two piers and the spandrel above it
         pier = np.array(pts)
@@ -503,8 +570,7 @@ def vaults() -> Build:
             b.box("carved", lo - 0.08 * (s > 0), hi + 0.08 * (s < 0), 2.8, 3.05, z - 0.4, z + 0.18)
         # what waits in the bay
         if k % 3 == 0:
-            b.box("carved", x - 1.5, x + 1.5, 0, 0.95, z - 2.0, z - 0.7)
-            b.box("carved", x - 1.65, x + 1.65, 0.95, 1.15, z - 2.15, z - 0.55)
+            strongbox(b, x, z - 1.35)
         elif k % 3 == 1:
             for r, y in enumerate((0.5, 1.4, 2.3)):
                 b.box("wood", x - 1.9, x + 1.9, y - 0.1, y, z - 1.9, z - 1.2)
@@ -540,15 +606,45 @@ def skull(b: Build, x: float, y: float, z: float, s: float = 0.36, turn: float =
 
 
 # ---------------------------------------------------------------------------- the finale
+def knight(b: Build, x: float, y: float, z: float, h: float, mat: str, trim: str, plume: str) -> None:
+    """A suit of armour ``h`` metres tall, standing easy: a halberd in one hand, the other on its shield."""
+    p = Build()
+    for s in (-1, 1):
+        p.tube(mat, [(0, 0.1, 0.17), (0.07, 0.09, 0.14), (0.12, 0.075, 0.085)], s * 0.15, 0, 0.05, 9)            # feet and legs
+        p.tube(mat, [(0, 0.075, 0.075), (0.2, 0.1, 0.1), (0.36, 0.075, 0.075), (0.42, 0.1, 0.105), (0.48, 0.085, 0.085),
+                     (0.76, 0.125, 0.125)], s * 0.14, 0.1, 0, 9)
+        p.tube(mat, [(0, 0.06, 0.06), (0.05, 0.15, 0.14), (0.14, 0.13, 0.13), (0.2, 0.03, 0.03)], s * 0.31, 1.32, 0, 10)   # shoulders
+    p.tube(mat, [(0, 0.29, 0.2), (0.16, 0.2, 0.15), (0.22, 0.18, 0.14), (0.42, 0.26, 0.19), (0.6, 0.24, 0.17), (0.7, 0.1, 0.1)],
+           0, 0.78, 0, 14)
+    p.tube(trim, [(0, 0.2, 0.155), (0.05, 0.2, 0.155)], 0, 0.96, 0, 14)
+    p.tube(mat, [(0, 0.1, 0.1), (0.06, 0.135, 0.145), (0.2, 0.14, 0.15), (0.3, 0.1, 0.11), (0.36, 0.02, 0.02)], 0, 1.46, 0, 12)
+    p.box("dark", -0.095, 0.095, 1.6, 1.625, 0.1, 0.15)
+    p.box(mat, -0.012, 0.012, 1.48, 1.82, 0.1, 0.165)
+    p.tube(plume, [(0, 0.02, 0.03), (0.1, 0.035, 0.1), (0.22, 0.03, 0.12), (0.32, 0.01, 0.03)], 0, 1.8, -0.06, 8)
+    for a, elbow, hand in (((-0.34, 1.38, 0), (-0.47, 1.12, 0.06), (-0.5, 1.02, 0.26)), ((0.34, 1.38, 0), (0.44, 1.1, 0.04), (0.33, 0.9, 0.27))):
+        p.rod(mat, a, elbow, 0.07, 0.06, 8)
+        p.rod(mat, elbow, hand, 0.062, 0.05, 8)
+        p.ball(mat, 0.075, *elbow, 8)
+        p.ball(mat, 0.07, *hand, 8)
+    p.rod(trim, (-0.5, 0, 0.27), (-0.5, 2.0, 0.27), 0.022)                                                     # the halberd
+    cone(p, mat, -0.5, 2.0, 0.27, 0.04, 0.34, 4, 0.004)
+    axe = [(0.02, 0.1), (-0.1, 0.16), (-0.27, 0.24), (-0.3, 0.08), (-0.28, -0.08), (-0.1, 0.0), (0.02, 0.02)]
+    p.add(mat, mesh.merge([fan(axe[::-1], 0.012), band(axe, 0.0001, -0.012, 0.012)]), m3.translate(-0.5, 1.8, 0.27))
+    p.add(mat, mesh.tube([(0, 0.035, 0.012), (0.17, 0.003, 0.003)], 4), m3.translate(-0.48, 1.87, 0.27) @ m3.rotate_z(-math.pi / 2 - 0.3))
+    shield = [(-0.25, 0.86), (0.0, 0.9), (0.25, 0.86), (0.25, 0.5), (0.18, 0.24), (0.0, 0.0), (-0.18, 0.24), (-0.25, 0.5), (-0.25, 0.86)]
+    at = m3.translate(0.33, 0.02, 0.27) @ m3.rotate_x(-0.05)
+    p.add(mat, fan(shield[:-1], 0.03), at)
+    p.add(trim, band(shield, 0.03, -0.02, 0.05), at)
+    place = m3.translate(x, y, z) @ m3.scale(h / 2.34)
+    for k, d in p.meshes().items():
+        b.add(k, d, place)
+
+
 def statue(b: Build, x: float, y: float, z: float, h: float = 2.6, mat: str = "carved") -> None:
-    """A veiled mourner on a plinth."""
+    """A stone knight on a plinth, still at its post."""
     b.box(mat, x - 0.5, x + 0.5, y, y + 0.7, z - 0.5, z + 0.5)
     b.box(mat, x - 0.58, x + 0.58, y + 0.7, y + 0.8, z - 0.58, z + 0.58)
-    s = h - 0.8
-    b.tube(mat, [(0, 0.42, 0.36), (s * 0.3, 0.32, 0.28), (s * 0.55, 0.24, 0.2), (s * 0.72, 0.29, 0.2),
-                 (s * 0.8, 0.14, 0.13), (s * 0.84, 0.15, 0.16), (s * 0.94, 0.17, 0.18), (s, 0.05, 0.05)], x, y + 0.8, z, 12)
-    b.rod(mat, (x - 0.25, y + 0.8 + s * 0.68, z), (x + 0.02, y + 0.8 + s * 0.5, z + 0.28), 0.08, 0.06)
-    b.rod(mat, (x + 0.25, y + 0.8 + s * 0.68, z), (x + 0.02, y + 0.8 + s * 0.5, z + 0.28), 0.08, 0.06)
+    knight(b, x, y + 0.8, z, h - 0.8, mat, mat, mat)
 
 
 def column(b: Build, x, y, z, h, r=0.42, mat="marble", broken=False) -> None:
@@ -562,8 +658,44 @@ def column(b: Build, x, y, z, h, r=0.42, mat="marble", broken=False) -> None:
         b.box(mat, x - r * 1.5, x + r * 1.5, y + h + 0.42, y + h + 0.6, z - r * 1.5, z + r * 1.5)
 
 
+def castle(b: Build) -> None:
+    """The Regent's castle across the gulf, awake: round towers, a wall with teeth, a hall with every window lit, and the
+    long bridge that leads to it from both sides."""
+    b.box("far", 6.5, 27.0, -20, 6.5, -44, -39.5)                                  # the wall between the towers
+    b.box("far", 6.5, 27.0, 5.9, 6.5, -39.7, -39.1)
+    battlements(b, 6.5, 27.0, 6.5, -39.9, -39.2)
+    b.box("far", 10.5, 23.0, -20, 12.0, -50, -44)                                  # the hall behind it
+    b.roof("far", "far", 10.5, 23.0, 12.0, -50, -44, 4.4, True)
+    for k in range(5):
+        x = 12.2 + 2.3 * k
+        b.add("lit", fan(arch_points(1.0, 2.9, 2.4, 10), 0.0), m3.translate(x, 8.2, -43.96))
+        b.box("far", x - 0.04, x + 0.04, 8.2, 11.1, -43.97, -43.9)
+        b.box("far", x - 0.5, x + 0.5, 9.7, 9.78, -43.97, -43.9)
+    b.tube("far", [(0, 3.3, 3.3), (37.0, 3.1, 3.1), (38.2, 3.9, 3.9), (39.0, 3.9, 3.9)], 14.0, -20, -52, 18)       # the great tower, flat on top
+    for k in range(9):
+        a = k * math.tau / 9
+        b.box("far", 14.0 + 3.6 * math.sin(a) - 0.6, 14.0 + 3.6 * math.sin(a) + 0.6, 19.0, 20.3, -52 + 3.6 * math.cos(a) - 0.4,
+              -52 + 3.6 * math.cos(a) + 0.4)
+    window(b, 14.0, 15.2, -48.7, 0.8, 1.5, "lit", "far")
+    turret(b, 6.6, -40.5, 5.2, 10.5, 9.5, lit=True)
+    turret(b, 27.0, -40.5, 5.8, 13.0, 11.0, lit=True)
+    turret(b, 21.5, -49, 4.0, 18.0, 9.0, lit=True)
+    # the bridge: round arches on tall piers, right round to the next stretch of it
+    span = (PERIOD - (24.4 - 9.2)) / 8
+    for k in range(8):
+        x = 24.4 + (k + 0.5) * span
+        x -= PERIOD if x > PERIOD / 2 else 0.0
+        pts = arch_points(span - 1.5, 1.0, -2.4, 12)[1:-1]
+        lead = [(-span / 2, pts[0][1]), *pts, (span / 2, pts[-1][1])]
+        for (ax, ay), (bx, by) in zip(lead, lead[1:], strict=False):
+            b.quad("far", (x + ax, ay, -40), (x + bx, by, -40), (x + bx, 2.6, -40), (x + ax, 2.6, -40))
+        b.box("far", x - span / 2 - 0.76, x - span / 2 + 0.76, -20, -2.3, -42.5, -39.6)
+        b.box("far", x - span / 2, x + span / 2, 2.0, 2.6, -42.6, -39.7)
+        battlements(b, x - span / 2 + 0.3, x + span / 2 - 0.3, 2.6, -40.2, -39.8)
+
+
 def finale() -> Build:
-    """A marble terrace above the clouds: a broken colonnade, veiled statues, and spires under a huge moon."""
+    """A marble terrace above the clouds: a broken colonnade, stone knights, and the Regent's castle under a huge moon."""
     rng = np.random.default_rng(17)
     b = Build()
     half = PERIOD / 2
@@ -585,20 +717,9 @@ def finale() -> Build:
         b.box("marble", x0 - 0.2, x1 + 0.2, 8.4, 8.75, -7.25, -5.55)
     for k in range(4):
         statue(b, -half + 12 + k * 16, 0, -5.2, 3.0)
-    # a ruined cathedral across the gulf, its rose window full of moonlight
-    b.box("far", 4, 10, -20, 19, -44, -36)
-    b.box("far", 22, 28, -20, 14, -44, -36)
-    b.box("far", 10, 22, -20, 4, -44, -36)
-    b.add("far", band(arch_points(12, 15, 7, 16, 0.9), 2.0, -3, 0), m3.translate(16, 4, -37))
-    ring = mesh.torus(3.6, 0.4, 40, 6).transformed(m3.rotate_x(math.pi / 2))
-    b.add("far", ring, m3.translate(16, 10.5, -37.5))
-    for k in range(6):
-        a = k * math.pi / 6
-        d = np.array([math.cos(a), math.sin(a), 0]) * 3.6
-        b.beam("far", np.array([16, 10.5, -37.5]) - d, np.array([16, 10.5, -37.5]) + d, 0.22, 0.2)
-    cone(b, "far", 7, 19, -40, 4.4, 13, 4)
-    for x, z, sw, h, t in ((-27, -34, 5, 9, 12), (-17, -52, 6, 15, 16), (-6, -60, 5, 11, 13), (31, -56, 5, 13, 14)):
-        spire(b, x, z, sw, h, t, lit=True)
+    castle(b)
+    for x, z, sw, h, t in ((-26, -52, 5, 9, 11), (-14, -60, 6, 15, 13), (-4, -56, 4.4, 9, 10)):               # and what it keeps watch with
+        turret(b, x, z, sw, h, t, lit=True)
     for _ in range(7):                                                      # rocks adrift in the clouds
         x, y, z, s = rng.uniform(-half, half), rng.uniform(-3, 7), rng.uniform(-30, -16), rng.uniform(0.6, 1.7)
         b.tube("far", [(-s * 2.2, 0.05, 0.05), (-s, s * 0.7, s * 0.6), (0, s * 1.3, s), (0.2 * s, s * 1.2, s * 0.9)],
@@ -606,4 +727,80 @@ def finale() -> Build:
     return b
 
 
+# ---------------------------------------------------------------------------- landmarks
+def town_hall() -> Build:
+    """The town hall and its clock tower, over the roofs."""
+    b = Build()
+    # the town hall: a long slate roof with chimneys, and in its middle the tower with the clock, which is always lit
+    b.box("far", -10, 15, 0, 12.5, -66, -56)
+    b.roof("far", "far", -10, 15, 12.5, -66, -56, 4.5, True)
+    for x in (-7.5, -4.0, 9.0, 12.5):
+        b.box("far", x - 0.7, x + 0.7, 13, 19.5, -62, -60.6)
+        b.box("far", x - 0.9, x + 0.9, 19.5, 20.0, -62.2, -60.4)
+    x, y, z, face = 2.5, 20.6, -58, -54.7
+    b.box("far", x - 3.3, x + 3.3, 0, 23.4, z - 3.3, z + 3.3)
+    b.box("far", x - 3.9, x + 3.9, 23.4, 24.1, z - 3.9, z + 3.9)
+    b.tube("far", [(0, 5.1, 5.1), (0.9, 4.3, 4.3), (3.3, 3.2, 3.2), (3.5, 3.5, 3.5), (3.7, 3.5, 3.5), (4.4, 1.6, 1.6), (5.0, 0.2, 0.2)], x,
+           24.1, z, 4, turn=math.pi / 4)
+    b.box("far", x - 0.8, x + 0.8, 24.5, 26.2, z, z + 3.3)                                # the watchman's dormer, a lamp in it
+    b.roof("far", "far", x - 0.8, x + 0.8, 26.2, z, z + 3.3, 0.8, False, 0.12)
+    b.box("lit", x - 0.45, x + 0.45, 24.8, 25.9, z + 3.3, z + 3.33)
+    b.rod("far", (x, 29.0, z), (x, 31.0, z), 0.08)
+    b.add("lit", mesh.cylinder(1.95, 0.2, 36), m3.translate(x, y, face) @ m3.rotate_x(math.pi / 2))
+    b.add("far", mesh.torus(2.1, 0.22, 36, 6), m3.translate(x, y, face + 0.1) @ m3.rotate_x(math.pi / 2))
+    for k in range(12):
+        d = np.array([math.sin(k * math.tau / 12), math.cos(k * math.tau / 12), 0.0])
+        b.beam("far", np.array([x, y, face + 0.14]) + d * 1.45, np.array([x, y, face + 0.14]) + d * 1.75, 0.2 if k % 3 == 0 else 0.1, 0.06)
+    b.beam("far", (x - 0.1, y - 0.3, face + 0.2), (x + 0.48, y + 1.35, face + 0.2), 0.14, 0.1)
+    b.beam("far", (x + 0.25, y - 0.1, face + 0.2), (x - 0.8, y + 0.5, face + 0.2), 0.2, 0.1)
+    return b
+
+
+def far_manor() -> Build:
+    """The manor waiting on its hill behind the graves."""
+    b = Build()
+    # the manor on its hill, the next stage but nobody knows it yet: gables, crooked chimneys, a turret, three windows lit
+    y = 3.4
+    b.box("far", 7.5, 19.5, y - 4, y + 7.5, -47, -41)
+    b.roof("far", "far", 7.5, 19.5, y + 7.5, -47, -41, 2.6, True)
+    for x0, x1, h, rise in ((8.0, 12.4, 9.2, 5.0), (14.8, 17.8, 7.9, 4.2)):               # the gables that face you
+        b.box("far", x0, x1, y - 4, y + h, -42, -40)
+        b.roof("far", "far", x0, x1, y + h, -44, -40, rise, False)
+    for x, h, lean in ((13.5, 5.6, 0.05), (18.9, 4.6, -0.09)):
+        b.box("far", x - 0.45, x + 0.45, y + 8.5, y + 8.5 + h, -44.5, -43.6, turn=lean)
+        b.box("far", x - 0.62 - lean * 2, x + 0.62 - lean * 2, y + 8.3 + h, y + 8.7 + h, -44.7, -43.4, turn=lean)
+    turret(b, 21.0, -43, 4.6, y + 10.5, 9.0, lit=True)
+    turret(b, 6.2, -44, 3.0, y + 8.0, 6.0)
+    for x, wy, z in ((10.2, y + 9.0, -40), (16.3, y + 4.6, -40), (9.2, y + 3.4, -40)):
+        window(b, x, wy, z + 0.03, 0.95, 1.7, "lit", "far")
+    for x, wy, z in ((11.2, y + 3.4, -40), (13.6, y + 3.6, -41), (18.7, y + 3.6, -41), (16.3, y + 0.8, -40)):
+        window(b, x, wy, z + 0.03, 0.95, 1.7, "dark", "far")
+    return b
+
+
+def town_gate() -> Build:
+    """The old town gate, where the town hall is not: two round towers with witches' hats, a guardroom between them."""
+    b = Build()
+    rooftops(b, -48.2, 2.0, np.random.default_rng(3), width=(5.0, 7.0), height=(7.0, 10.0), lit=0.08, row=(-10.0, 14.0))
+    b.box("far", -2.5, 7.5, 0, 17.0, -58, -54)
+    battlements(b, -2.5, 7.5, 17.0, -58, -54)
+    turret(b, -3.6, -56, 5.0, 19.5, 8.5, lit=True)
+    turret(b, 8.6, -56, 5.0, 18.0, 8.0)
+    for x in (0.4, 2.5, 4.6):
+        b.box("lit", x - 0.4, x + 0.4, 13.6, 15.2, -54.0, -53.96)
+    return b
+
+
+def more_pines() -> Build:
+    """The wood that stands where the manor does not."""
+    b, rng = Build(), np.random.default_rng(4)
+    for x in np.arange(4.0, 24.0, 1.7):
+        x, z, h = x + rng.uniform(-0.8, 0.8), rng.uniform(-48, -41), rng.uniform(7, 12)
+        for k in range(3):
+            cone(b, "far", x, 2.6 + h * 0.2 * k, z, h * (0.24 - 0.05 * k), h * 0.5, 6)
+    return b
+
+
+# what there is only one of in sight at a time: one stands in the even stretches of a place, another (or a wood) in the odd ones
+LANDMARKS = {"town": (town_gate, town_hall), "graveyard": (far_manor, more_pines)}
 BACKDROPS = {"town": town, "graveyard": graveyard, "manor": manor, "roofs": roofs, "vaults": vaults, "finale": finale}

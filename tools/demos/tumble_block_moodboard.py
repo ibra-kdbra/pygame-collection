@@ -28,7 +28,7 @@ PINK, GOLD = (255, 134, 196), (255, 200, 104)
 LOOKS = [
     ("meadow", "Meadow", "Levels 1 to 6: a clear lagoon on a summer morning, water lilies, ivy on old stone",
      [(240, 232, 206), (150, 176, 128), (92, 200, 206), (10, 138, 150), (84, 150, 56)]),
-    ("dusk", "Dusk", "Levels 7 to 12: paper lanterns adrift in the evening mist, and moths round them",
+    ("dusk", "Dusk", "Levels 7 to 12: lamps in glass floats adrift in the evening mist, and moths round them",
      [(255, 190, 112), (238, 146, 84), (206, 158, 206), (134, 98, 156), (58, 30, 92)]),
     ("frost", "Frost", "Levels 13 to 18: snow and icicles over a frozen lake, the northern lights in the ice",
      [(236, 244, 254), (166, 196, 232), (70, 220, 190), (28, 110, 200), (14, 34, 88)]),

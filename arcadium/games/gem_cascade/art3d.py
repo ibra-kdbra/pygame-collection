@@ -22,7 +22,7 @@ from ...engine.painting import rgba, step
 from ...engine.renderer3d import Camera, Fog, PointLight
 from ..block_roll import lake3d as lk
 from ..block_roll import surfaces3d as sf
-from ..block_roll.temple3d import hewn
+from ..block_roll.pillars3d import hewn
 from ..paddle_duel.surfaces3d import marble
 from . import board as B
 

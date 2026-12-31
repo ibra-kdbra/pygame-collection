@@ -132,7 +132,7 @@ def _far(a, b) -> int:
 class Player:
     """Takes one turn a call. ``way``: "finds" looks at every floor as far as the light allows, "dives" goes down as soon as it can.
     ``boss``: "fights", "sneaks" past, or "able" (fights when well and carrying something that heals). ``farms``: leaves the Hollow
-    Priest alone and strikes down its imps for as long as the light allows."""
+    Caller alone and strikes down its imps for as long as the light allows."""
 
     farms = False
     dice = 0                                # another person in the same dungeon
@@ -193,7 +193,7 @@ class Player:
             self._calm(foes)
 
     def _listen(self, foes, here) -> None:
-        """A bolt shows where it was shot, and imps come from where their priest stands."""
+        """A bolt shows where it was shot, and imps come from where their caller stands."""
         w = self.w
         for e in w.events:
             if e[0] == "bolt" and (e[1], e[2]) not in w.visible:
@@ -679,10 +679,10 @@ def empty(seed: int, depth: int, oil: float) -> dict:
 # ---------------------------------------------------------------- the report
 SKILLS = (0.0, 0.25, 0.5, 0.75, 1.0)
 WAYS = {"as they do": {}, "dives": dict(way="dives"), "never rests": dict(rest=0.0), "rests until well": dict(rest=0.95, light=60),
-        "tries no potion": dict(tries=0.0), "tries every potion": dict(tries=1.0), "leaves the priest to its imps": dict(farms=True)}
+        "tries no potion": dict(tries=0.0), "tries every potion": dict(tries=1.0), "leaves the caller to its imps": dict(farms=True)}
 BOSS = {"when able": {}, "always": dict(boss="fights"), "never": dict(boss="sneaks")}
 NAMES = {"the dark": "The dark", "a Glim Mage": "Glim Mage", "an Imp": "Imp", "an exploding Powder Keg": "Powder Keg", "a Mimic": "Mimic", "a Pale Wraith": "Pale Wraith",
-         "a Moss Brute": "Moss Brute", "a Gloomling": "Gloomling", "a Scuttler": "Scuttler", "a Hollow Priest": "Hollow Priest", "the Warden of the Hollow": "Warden",
+         "a Moss Brute": "Moss Brute", "a Gloomling": "Gloomling", "a Scuttler": "Scuttler", "a Hollow Caller": "Hollow Caller", "the Warden of the Hollow": "Warden",
          "the Lantern Eater": "Lantern Eater", "poison": "Poison"}
 TROPHIES = {"going_down": "Going down", "halfway": "Deeper still", "warden_felled": "Warden felled", "out_of_the_dark": "Out of the dark", "too_good": "Too good to be true"}
 

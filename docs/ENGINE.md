@@ -467,7 +467,7 @@ Progress is recorded below as each phase lands.
   **Skyline Stack is the eighth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 - **Tumble Block, phase 1 (Direction)**: [remakes/tumble-block.md](remakes/tumble-block.md).
   - A target frame you can play with the game's own rules, any of the 24 levels in any of the four places, a line-up of the block and every floor that does something, and a mood board, rendered by the engine (`tools/demos/tumble_block_target.py`, `tools/demos/tumble_block_moodboard.py`).
-  - Art made in code, in `games/block_roll/`: pillars, floors, plates, bridges, the goal and the block (`temple3d.py`), the lakes and what grows and drifts there (`lake3d.py`), the pictures on all of it (`surfaces3d.py`), and the four places, their light and the camera (`art3d.py`).
+  - Art made in code, in `games/block_roll/`: pillars, floors, plates, bridges, the goal and the block (`pillars3d.py`), the lakes and what grows and drifts there (`lake3d.py`), the pictures on all of it (`surfaces3d.py`), and the four places, their light and the camera (`art3d.py`).
   - New in the engine: see-through water can mirror the scene (`Material.planar_reflection` with `alpha_mode="blend"`). With a `soft` of a few metres it is clear at the shore and thickens with its depth.
 
   Tests: `tests/test_tumble_block_art.py`, `tests/test_engine_3d.py`.
@@ -486,7 +486,7 @@ Progress is recorded below as each phase lands.
 
   Tests: `tests/test_tumble_block_feel.py`, `tests/test_tumble_block_3d.py`, `tests/test_engine_3d.py`. Screenshots of the moments: `python tools/tumble_block_shots.py --feel`.
 - **Tumble Block, phase 4 (Interface)** ([remakes/tumble-block.md](remakes/tumble-block.md#phase-4-interface)):
-  - `hud3d.py` is the finished HUD: temple tablets with the moves as a way of stones, the level's name, a dial, what is new in a level pointed out where it is, hints, and the panel at the end. `menu3d.py` is the finished level select, where new stars and an opened lock arrive when you come back.
+  - `hud3d.py` is the finished HUD: stone tablets with the moves as a way of stones, the level's name, a dial, what is new in a level pointed out where it is, hints, and the panel at the end. `menu3d.py` is the finished level select, where new stars and an opened lock arrive when you come back.
   - `rules.ways_home` knows the fewest moves home from every state of a level, so the end can tell which moves brought the block closer.
   - In the engine window the game's own panel stands in for the shared results: `game_over(delay=math.inf)` counts the run and its trophies, and `TumbleBlock._choose` goes on from there.
   - The launcher cover is the game's own picture (`python tools/tumble_block_shots.py --cover`).

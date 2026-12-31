@@ -143,7 +143,7 @@ class Pickup:
         self.pull = False
 
 
-class Totem:
+class LampPost:
     def __init__(self, x, y):
         self.x, self.y = x, y      # midbottom
         self.lit = False
@@ -852,7 +852,7 @@ class World:
         self.movers: list[Mover] = []
         self.crumbles: list[Crumble] = []
         self.pickups: list[Pickup] = []
-        self.totems: list[Totem] = []
+        self.posts: list[LampPost] = []
         self.enemies: list = []
         self.goal = None
         self.start = (T * 2, T * 2)
@@ -902,7 +902,7 @@ class World:
             elif kind == "heart":
                 self.pickups.append(Pickup("heart", x, y - T / 2))
             elif kind == "checkpoint":
-                self.totems.append(Totem(x, y))
+                self.posts.append(LampPost(x, y))
             elif kind == "beetle":
                 self.enemies.append(Beetle(self, x, y))
             elif kind == "frog":
@@ -1030,7 +1030,7 @@ class World:
                     break
         self._pickups(dt)
         self._enemies(dt)
-        self._totems(dt)
+        self._posts(dt)
         if self.goal and not p.exiting and not p.dead:
             gx, gy = self.goal
             if abs(p.cx - gx) < 30 and abs((b.y + b.h) - gy) < 52:
@@ -1147,13 +1147,13 @@ class World:
                 p.hurt(e.b.x + e.b.w / 2)
         self.enemies = alive
 
-    def _totems(self, dt):
+    def _posts(self, dt):
         p = self.player
         s = self.scene
-        for t in self.totems:
+        for t in self.posts:
             t.flash = max(0.0, t.flash - dt)
             if not t.lit and p.b.rect.colliderect(t.rect.inflate(30, 0)):
-                for o in self.totems:
+                for o in self.posts:
                     o.lit = o is t if o.lit or o is t else False
                 t.lit = True
                 t.flash = 1.0
@@ -1176,9 +1176,9 @@ class World:
         self.m.draw(surf, (ox, oy))
         view = pygame.Rect(-ox - 80, -oy - 80, WIDTH + 160, HEIGHT + 160)
         self._draw_goal(surf, ox, oy, t, back=True)
-        for tt in self.totems:
+        for tt in self.posts:
             if view.colliderect(tt.rect):
-                self._draw_totem(surf, tt, ox, oy, t)
+                self._draw_post(surf, tt, ox, oy, t)
         for cr in self.crumbles:
             if cr.state != "gone" and view.colliderect(cr.rect):
                 self._draw_crumble(surf, cr, ox, oy)
@@ -1225,13 +1225,13 @@ class World:
             img = pygame.transform.scale(img, (int(30 * sc), int(30 * sc)))
             surf.blit(img, (x - img.get_width() // 2, y - img.get_height() // 2))
 
-    def _draw_totem(self, surf, tt, ox, oy, t):
-        img = art.totem_sprite(self.theme, tt.lit)
+    def _draw_post(self, surf, tt, ox, oy, t):
+        img = art.lamp_post_sprite(self.theme, tt.lit)
         x, y = int(tt.x) + ox, int(tt.y) + oy
         surf.blit(img, (x - img.get_width() // 2, y - img.get_height() + 4))
         if tt.lit:
             g = draw.glow_surface(30 + int(6 * math.sin(t * 5)) + int(30 * tt.flash) // 2 * 2, (255, 190, 80), 0.8)
-            surf.blit(g, (x - g.get_width() // 2, y - 70 - g.get_height() // 2), special_flags=pygame.BLEND_ADD)
+            surf.blit(g, (x + 13 - g.get_width() // 2, y - 59 - g.get_height() // 2), special_flags=pygame.BLEND_ADD)
 
     def _draw_crumble(self, surf, cr, ox, oy):
         img = art.crumble_sprite(self.theme, cr.state != "solid")
@@ -1266,11 +1266,11 @@ class World:
         else:
             arch = art.goal_frame(th)
             surf.blit(arch, (x - arch.get_width() // 2, y - arch.get_height() + 2))
-            idol = art.idol_sprite()
+            compass = art.compass_sprite()
             bob = math.sin(t * 2.2) * 4
             gl = draw.glow_surface(30, (255, 220, 120), 0.5)
             surf.blit(gl, (x - gl.get_width() // 2, y - 150 + bob - gl.get_height() // 2), special_flags=pygame.BLEND_ADD)
-            surf.blit(idol, (x - idol.get_width() // 2, y - 170 + bob))
+            surf.blit(compass, (x - compass.get_width() // 2, y - 170 + bob))
 
     def _draw_water(self, surf, ox, oy, t, view):
         if not self._water:

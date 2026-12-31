@@ -53,7 +53,7 @@ SCENES = {
         ("summoner", 3, -2, {"cd": 1}), ("imp", 1, -1, {}), ("imp", 2, 1, {}), ("caster", -4, -1, {"cd": 3}), ("scuttler", -2, 2, {})],
         loot=[("oil", 4, 1, {}), ("scroll", -3, -3, {"id": "teleport"}), ("gold", 1, 3, {"n": 30}), ("weapon", -4, 1, {"tier": 4})],
         inv=[("potion", {"id": "heal"}), ("potion", {"id": "clarity"}), ("scroll", {"id": "fire"}), ("scroll", {"id": "map"}), ("potion", {"id": "might"})],
-        log=[("The Hollow Priest chants. Imps appear!", (255, 140, 140)), ("You hit the Imp for 9.", (238, 238, 242))]),
+        log=[("The Hollow Caller sings out. Imps appear!", (255, 140, 140)), ("You hit the Imp for 9.", (238, 238, 242))]),
     "ember": dict(depth=9, seed=3, walked=70, room="large", stand=(0, 1), oil=84, hp=33, weapon=5, armour=5, gold=718, kills=41, t=0.8, face=(-1, 0), foes=[
         ("bloat", -1, 1, {"fuse": 1}), ("brute", 3, -1, {}), ("wraith", 2, 2, {}), ("caster", -3, 3, {"cd": 1}), ("scuttler", 1, 3, {})],
         loot=[("oil", 4, 2, {}), ("potion", 1, -3, {"id": "heal", "label": True}), ("chest", -2, -3, {})],

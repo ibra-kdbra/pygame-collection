@@ -320,7 +320,7 @@ def _pigeons(sr, rng, p):
 
 
 def _clock(sr, rng, p):
-    """A church on the other side of the river, counting."""
+    """A clock tower on the other side of the river, counting."""
     s = Shot(sr, rng, 4.2)
     for at in (0.0, 1.25):
         s.knock(D3 * p, at, 1.0, dsp.BELL, 1.3, 2.8).knock(D4 * 1.189 * p, at, 0.35, dsp.BELL, 0.9, 2.0)

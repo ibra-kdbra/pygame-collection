@@ -137,7 +137,7 @@ class Kit:
             "icy": lambda: plain((150, 226, 246), 0.06, emissive=(90, 210, 255), emissive_strength=0.55, rim=(190, 246, 255), rim_strength=0.9, rim_power=2.0),
             "black": lambda: plain((66, 60, 72), 0.3, metallic=0.8, rim=(255, 120, 110), rim_strength=0.22, rim_power=2.2), "blood": lambda: plain((120, 16, 20), 0.25, emissive=(255, 40, 36), emissive_strength=1.1),
             "leather": lambda: plain((112, 70, 46), 0.62), "soot": lambda: plain((20, 17, 18), 1.0, casts_shadow=False),
-            "wax": lambda: plain((230, 216, 186), 0.5), "reed": lambda: plain((186, 190, 150), 0.8), "obsidian": lambda: plain((48, 44, 56), 0.12, rim=(255, 130, 60), rim_strength=0.12, rim_power=2.5),
+            "bottle": lambda: plain((52, 84, 58), 0.14), "reed": lambda: plain((186, 190, 150), 0.8), "obsidian": lambda: plain((48, 44, 56), 0.12, rim=(255, 130, 60), rim_strength=0.12, rim_power=2.5),
             "hot": lambda: plain((40, 14, 8), 0.9, emissive=(255, 96, 24), emissive_strength=1.6, casts_shadow=False),
             "oil": lambda: plain((255, 160, 50), 0.08, emissive=(255, 142, 34), emissive_strength=0.75, rim=(255, 226, 160), rim_strength=0.7, rim_power=2.0),
             "potion": lambda: Material(name, base_color=(255, 255, 255), roughness=0.07, emissive=(255, 255, 255), emissive_strength=0.42, rim=(255, 255, 255), rim_strength=0.75, rim_power=2.1, ground_light=1.0),
