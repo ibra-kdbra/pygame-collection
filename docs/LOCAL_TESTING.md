@@ -902,6 +902,14 @@ the monitor's refresh rate. Report any game that does not.
   - **At high speed:** did a key ever drop a piece that you didn't mean to let go? And did the game ever not take a drop that you did mean?
   - **How far do you get?** Tell us the lines and minutes of your first three runs, and of three later ones, and how often you have played such games before. The table under "How far players get" in `docs/remakes/blockfall.md` is a guess that only real players can put right.
   - **The later halls:** did you get to see them? Would you want an easier way there?
+- **D73** `python tools/demos/serpent_target.py`: the Serpent target scene, with the real game in it. Compare with `docs/remakes/media/serpent-target.jpg`, play a little in each of the three houses (1 to 3), and note the frame rate at 1080p. Also try `--look long`, `--look close`, `--look swim` and `--look coats`:
+  - **Speed:** in which house is the frame rate lowest? Does it drop with a long serpent (H lets it find its own way for a while)?
+  - **Clear at a glance:** can you always see at once where the serpent's head is, and where the fruit is? In the Palm House, do the shadows on the floor ever get in the way?
+  - **The slant:** the floor is seen from an angle now. Do you ever misjudge which row you are in, near the back or near the front?
+  - **The serpent:** does it move like something alive? Does anything jump when it turns, or when it goes under the rope in the Lily House?
+  - **Snakes:** some people can't stand the sight of them. If you know somebody like that: is this one too real?
+  - **The houses:** which one do you like least, and is any of them too dark or too busy?
+  - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole floor always there?
 
 ### 4.6 Automated tests (U)
 

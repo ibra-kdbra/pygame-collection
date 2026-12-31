@@ -1,0 +1,245 @@
+"""The serpent: one body along the way it has come, a head that looks about, and a tongue.
+
+The rules know a row of cells. What is seen is a curve through them: it cuts every corner a little, winds from side to side as it goes,
+and lies where the head has been, so that the body follows the head and never slides over the floor. Every scale has one colour, and
+the pattern on its back is made of whole ones, as it is on a real one.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from ...engine import mesh
+from ...engine import math3d as m3
+from ...engine.material import Material
+from . import art3d
+from .art3d import CELL
+from .layouts import COLS, ROWS
+
+F32 = np.float32
+SIDES = 18                                           # points round the body, and rings to a cell along it
+RINGS = 8
+THICK = 0.098                                        # half as thick as it is, in metres
+SPAN = 0.50                                          # metres of it to a repeat of its pattern
+WIND, WAVE = 0.075, 3.4                              # how far it winds to either side, and how long one bend is, in cells
+NECK, TAIL = 1.5, 3.4                                # cells that it gets thicker over, and thinner
+BEHIND = 0.34                                        # cells from the middle of the head to where the body begins
+TIP = 0.30                                           # and from the middle of its last cell to the tip of its tail
+ROUND = 0.95                                         # how round its corners are: over how many cells before and after them
+_OFF = np.linspace(-1.0, 1.0, 17)
+_MUCH = (1.0 + np.cos(math.pi * _OFF * 0.9)) / (1.0 + np.cos(math.pi * _OFF * 0.9)).sum()
+
+
+# ---------------------------------------------------------------------------- the way it lies
+def spine(cells, u, begin: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+    """A smooth curve along the middles of ``cells`` (N x 2, one step apart) at ``u`` cells from the first of them: the points, and which way
+    it runs there (towards the tail).
+
+    Its head is ``begin`` cells along, exactly on the straight way from cell to cell, where the rules have it. Behind it the corners get
+    rounder with the distance, up to ``ROUND``. So a turn never makes anything jump, and nothing has to know what comes next."""
+    p = np.asarray(cells, np.float64)
+    p = np.concatenate([[2 * p[0] - p[1]], p, [2 * p[-1] - p[-2], 3 * p[-1] - 2 * p[-2]]])          # (straight on beyond both ends)
+    u = np.asarray(u, np.float64)
+    s = np.clip(u[:, None] + np.clip(u - begin, 0.0, ROUND)[:, None] * _OFF + 1.0, 0.0, len(p) - 1.001)
+    i = s.astype(int)
+    leg = np.diff(p, axis=0)[i]
+    at = ((p[i] + leg * (s - i)[..., None]) * _MUCH[:, None]).sum(axis=1)
+    way = (leg * _MUCH[:, None]).sum(axis=1)
+    return at, way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+
+
+def lying(row, left, k: float, goes: bool = True) -> tuple[np.ndarray, float, float]:
+    """How the rules' serpent lies, between two of its steps: (the cells of its way, where along that its head is, and the tip of its tail).
+    ``row``: its cells from the head on, and ``left``: those that its tail has left, the last one first. Three of them are enough, and if they are
+    missing its tail is only a little straighter. ``k``: how much of the step is done, and ``goes``: whether its tail moves in it (not while it grows).
+    Where the floor has no edge the way goes on beyond it, instead of coming in again on the other side."""
+    way = np.array([*row, *left][:len(row) + 3], np.float64)
+    size = np.array((COLS, ROWS), np.float64)
+    step = np.diff(way, axis=0)
+    way[1:] = way[0] + np.cumsum(step - size * np.round(step / size), axis=0)
+    return way, 1.0 - k, len(row) - 1 + (1.0 - k if goes else 0.0) + TIP
+
+
+def girth(d, long: float) -> np.ndarray:
+    """How thick it is ``d`` cells behind the head, as a share of its thickest, when it is ``long`` cells long."""
+    k = min(1.0, long / 7.0)
+    neck = np.clip(d / (NECK * k + 0.4), 0, 1)
+    tail = np.clip((long - d) / (TAIL * k + 0.6), 0, 1)
+    return (0.66 + 0.34 * neck * neck * (3 - 2 * neck)) * (0.04 + 0.96 * tail ** 0.72)
+
+
+def body(cells, begin: float, end: float, head: float = 0.0, steps: float = 0.0, lift=None, lumps=(), wind: float = WIND) -> mesh.MeshData:
+    """Its skin, from ``begin`` to ``end`` cells along the way it lies, when its head is ``head`` cells along. ``steps``: how far it has come in all, so that its bends stay where
+    they are on the floor. ``lift``: metres that it is raised by, a function of how far along that is. ``lumps``: (how far behind the head,
+    how big) for what it has just swallowed."""
+    n = max(4, int(math.ceil((end - begin) * RINGS)) + 1)
+    u = np.unique(np.concatenate([[begin, end], np.arange(math.ceil(begin * RINGS), math.floor(end * RINGS) + 1) / RINGS]))
+    if len(u) < 4:
+        u = np.linspace(begin, end, n)
+    at, way = spine(cells, u, head)
+    d = u - begin
+    side = np.stack([-way[:, 1], way[:, 0]], axis=1)
+    calm = np.clip(d / 1.6, 0, 1) * np.clip((end - u) / 0.5, 0, 1)
+    phase = math.tau * (steps - u) / WAVE
+    at = at + side * (wind * calm * np.sin(phase))[:, None]
+    # (its bends turn it a little as well)
+    way = way - side * (wind * calm * np.cos(phase) * math.tau / WAVE)[:, None]
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    side = np.stack([-way[:, 1], way[:, 0]], axis=1)
+    r = THICK * girth(d, end - begin)
+    for where, big in lumps:
+        r = r * (1.0 + big * np.exp(-((d - where) / 0.42) ** 2))
+    y = r * 0.84 + (0.0 if lift is None else np.asarray(lift(u), np.float64))
+    slope = np.gradient(r, u * CELL)
+    a = np.linspace(-math.pi / 2, 1.5 * math.pi, SIDES + 1)                  # (from the middle of its belly, once round)
+    ca, sa = np.cos(a), np.sin(a)
+    flat = np.maximum(sa, -0.84)                                             # it lies on the floor
+    m = len(u)
+    pos = np.empty((m, SIDES + 1, 3))
+    pos[..., 0] = at[:, :1] * 0 + (at[:, 0:1] + 0.5) * CELL - art3d.WIDE + side[:, 0:1] * r[:, None] * ca * 1.04
+    pos[..., 2] = (at[:, 1:2] + 0.5) * CELL - art3d.DEEP + side[:, 1:2] * r[:, None] * ca * 1.04
+    pos[..., 1] = y[:, None] + r[:, None] * flat
+    nor = np.empty_like(pos)
+    nor[..., 0] = side[:, 0:1] * ca - way[:, 0:1] * slope[:, None]
+    nor[..., 2] = side[:, 1:2] * ca - way[:, 1:2] * slope[:, None]
+    nor[..., 1] = sa
+    nor /= np.linalg.norm(nor, axis=2, keepdims=True)
+    tan = np.empty((m, SIDES + 1, 4))
+    tan[..., 0], tan[..., 1], tan[..., 2], tan[..., 3] = -side[:, 0:1] * sa, ca, -side[:, 1:2] * sa, 1.0
+    uv = np.empty((m, SIDES + 1, 2))
+    uv[..., 0] = np.linspace(0, 1, SIDES + 1)
+    uv[..., 1] = (d * CELL / SPAN)[:, None]
+    idx = mesh._grid_indices(m - 1, SIDES)[:, [0, 2, 1, 3, 5, 4]]
+    return mesh.MeshData(pos.reshape(-1, 3), nor.reshape(-1, 3), uv.reshape(-1, 2), idx.reshape(-1), tan.reshape(-1, 4))
+
+
+# ---------------------------------------------------------------------------- its head
+# from the neck to the nose: (how far ahead of the middle, half as wide, its top, its bottom), in cells
+BIG = 1.16                                           # it is a little bigger than it would be: this is where one looks
+SKULL = ((-0.48, 0.236, 0.440, 0.010), (-0.32, 0.262, 0.455, 0.010), (-0.16, 0.335, 0.485, 0.012), (0.00, 0.392, 0.500, 0.020), (0.14, 0.392, 0.492, 0.030), (0.28, 0.350, 0.452, 0.045),
+         (0.40, 0.296, 0.400, 0.060), (0.51, 0.236, 0.345, 0.075), (0.60, 0.170, 0.290, 0.092), (0.655, 0.096, 0.245, 0.120), (0.672, 0.020, 0.205, 0.165))
+EYE = (0.285, 0.420, 0.170, 0.108)                   # beside, above and ahead of the middle, and how big, in cells
+MOUTH = 0.185                                        # how high its mouth is
+
+
+def skull(sides: int = 32) -> mesh.MeshData:
+    """Its head, looking along z, in metres. The picture on it goes once round from under the chin, and from the neck to the nose."""
+    z, w, top, low = (np.interp(np.linspace(0, 1, 34), np.linspace(0, 1, len(SKULL)), c) for c in np.array(SKULL).T)
+    soft = np.array((1, 2, 3, 2, 1)) / 9.0
+    w, top, low = (np.convolve(np.pad(v, 2, mode="edge"), soft, mode="valid") for v in (w, top, low))
+    a = np.linspace(-math.pi / 2, 1.5 * math.pi, sides + 1)
+    c, s = np.cos(a), np.sin(a)
+    mid = np.minimum(np.full_like(z, MOUTH + 0.02), (top + low) / 2)
+    pos = np.empty((len(z), sides + 1, 3))
+    pos[..., 0] = w[:, None] * np.sign(c) * np.abs(c) ** 0.86
+    pos[..., 1] = mid[:, None] + np.where(s > 0, (top - mid)[:, None] * np.abs(s) ** 0.92, -(mid - low)[:, None] * np.abs(s) ** 0.80)
+    pos[..., 2] = z[:, None]
+    # brows: a ridge over each eye
+    for side in (-1, 1):
+        far = ((pos[..., 0] - side * EYE[0] * 0.80) / 0.075) ** 2 + ((pos[..., 1] - 0.485) / 0.075) ** 2 + ((pos[..., 2] - EYE[2]) / 0.17) ** 2
+        lump = np.exp(-far)
+        pos[..., 0] += side * 0.030 * lump
+        pos[..., 1] += 0.040 * lump
+    uv = np.empty((len(z), sides + 1, 2))
+    uv[..., 0], uv[..., 1] = np.linspace(0, 1, sides + 1), ((z - z[0]) / (z[-1] - z[0]))[:, None]
+    idx = mesh._grid_indices(len(z) - 1, sides).reshape(-1)
+    out = mesh.MeshData(pos.reshape(-1, 3) * CELL, None, uv.reshape(-1, 2), idx)
+    n = out.normals.reshape(len(z), sides + 1, 3)
+    n[:, 0] = n[:, -1] = (n[:, 0] + n[:, -1]) / 2                            # (no seam under its chin)
+    return mesh.MeshData(out.positions, n / np.linalg.norm(n, axis=2, keepdims=True), out.uvs, idx)
+
+
+def tongue() -> mesh.MeshData:
+    """A forked tongue, one cell long, along z from where it leaves the mouth."""
+    root = [(0.0, 0.0, 0.0), (0.0, 0.010, 0.25), (0.0, 0.0, 0.58)]
+    parts = [mesh.sweep(np.array(root) * CELL, np.array((0.030, 0.034, 0.026)) * CELL, 6)]
+    for side in (-1, 1):
+        fork = [(0.0, 0.0, 0.56), (side * 0.05, 0.01, 0.74), (side * 0.13, 0.045, 0.92), (side * 0.17, 0.08, 1.0)]
+        parts.append(mesh.sweep(np.array(fork) * CELL, np.array((0.024, 0.020, 0.013, 0.005)) * CELL, 6))
+    return mesh.merge(parts)
+
+
+def look_along(way, up=(0.0, 1.0, 0.0)) -> np.ndarray:
+    """Turns an eyeball so that its pupil (at -x) looks that way, and its slit stands up."""
+    f = -np.asarray(way, np.float64) / np.linalg.norm(way)
+    s = np.cross(f, up)
+    s /= np.linalg.norm(s)
+    m = np.eye(4)
+    m[:3, 0], m[:3, 1], m[:3, 2] = f, np.cross(s, f), s
+    return m.astype(F32)
+
+
+def boards(at) -> list:
+    """By how many cells its way has to be moved, so that every part of it is on the floor in one of the copies. ``at``: points along it (N x 2)."""
+    size = np.array((COLS, ROWS))
+    return [tuple(-size * b) for b in np.unique(np.floor((np.asarray(at) + 0.5) / size).astype(int), axis=0)]
+
+
+# ---------------------------------------------------------------------------- all of it
+class Serpent:
+    """The serpent on the graphics card. ``pose`` says how it lies, ``draw`` queues it."""
+
+    def __init__(self, ctx, coat: art3d.Coat):
+        from ...engine.textures import Later
+        from . import surfaces3d as sf
+
+        self.coat, self.pictures = coat, []
+
+        def tex(picture, **kw):
+            self.pictures.append(Later(ctx, picture, **{"repeat": True, "bleed": False, **kw}))
+            return self.pictures[-1]
+
+        def skin(name, s):
+            glow = {} if s.glow is None else dict(emissive_tex=tex(s.glow), emissive=(255, 255, 255), emissive_strength=coat.power)
+            return Material(name, metallic=1.0, roughness=1.0, normal_scale=0.9, coat=0.30, coat_roughness=0.16, shimmer=coat.shimmer, film=coat.film,
+                            base_color_tex=tex(s.colour), metal_rough_tex=tex(s.surface, srgb=False), normal_tex=tex(s.normal, srgb=False), **glow)
+
+        self.skin, self.face = skin("scales", sf.scales(coat)), skin("a serpent's head", sf.head_skin(coat))
+        self.iris = Material("a serpent's eye", base_color_tex=tex(sf.eye(coat)), roughness=0.12, coat=1.0, coat_roughness=0.045, emissive=coat.eye, emissive_strength=0.06)
+        self.red = Material("a tongue", base_color=(226, 34, 70), roughness=0.35)
+        self.ctx, self.trunks, self.shown = ctx, [], 0
+        self.head, self.ball, self.fork = mesh.Mesh(ctx, skull()), mesh.Mesh(ctx, mesh.sphere(EYE[3] * CELL, 24, 16)), mesh.Mesh(ctx, tongue())
+        self.heads, self.out, self.gaze = [], 0.0, (0.0, 0.0)
+
+    def pose(self, cells, begin: float, end: float, steps: float = 0.0, turn: float | None = None, lumps=(), out: float = 0.0, gaze=(0.0, 0.0), dive=None) -> None:
+        """``cells``: the way it lies from the head on, one step apart. ``begin`` and ``end``: where along that its head and the tip of its tail are. ``turn``: where the
+        head looks (radians, from z towards x), else along the way. ``out``: how far its tongue is out, 0 to 1. ``gaze``: where its eyes look, to the side and up.
+        ``dive``: where the floor has no edge, its way goes on beyond it. How high it lies at a place out there (metres, for N x 2 cells): it is seen on both
+        sides at once, going down on the one and coming up on the other."""
+        at, way = spine(cells, [begin], begin)
+        turn = math.atan2(-way[0, 0], -way[0, 1]) if turn is None else turn
+        self.out, self.gaze, self.heads, self.shown = out, gaze, [], 0
+        lumps, end = [(d - BEHIND, big) for d, big in lumps], max(end, begin + BEHIND + 0.6)
+        for shift in [(0, 0)] if dive is None else boards(spine(cells, np.linspace(begin, end, 3 * len(cells)), begin)[0]):
+            here = np.asarray(cells, np.float64) + shift
+            lift = None if dive is None else (lambda u, here=here: dive(spine(here, u, begin)[0]))
+            x, z = art3d.at_cell(*(at[0] + shift))
+            y = 0.0 if lift is None else float(lift(np.array([begin]))[0])
+            self.heads.append(m3.translate(x, y, z) @ m3.rotate_y(turn) @ m3.scale(BIG))
+            shape = body(here, begin + BEHIND, end, begin, steps, lift, lumps)
+            if self.shown == len(self.trunks):
+                self.trunks.append(mesh.Moving(self.ctx, shape, room=2600))
+            else:
+                self.trunks[self.shown].rewrite(shape)
+            self.shown += 1
+
+    def draw(self, r) -> None:
+        for trunk in self.trunks[:self.shown]:
+            r.draw(trunk, self.skin)
+        for at in self.heads:
+            r.draw(self.head, self.face, at)
+            for side in (-1, 1):
+                where = m3.translate(side * EYE[0] * CELL, EYE[1] * CELL, EYE[2] * CELL)
+                r.draw(self.ball, self.iris, at @ where @ look_along((side * 0.80 + 0.4 * self.gaze[0], 0.62, 0.34 + 0.4 * self.gaze[1])))
+            if self.out > 0.02:
+                r.draw(self.fork, self.red, at @ m3.translate(0.0, MOUTH * CELL, 0.63 * CELL) @ m3.scale(1.0, 1.0, 0.72 * self.out))
+
+    @property
+    def kept(self) -> list:
+        return [*self.pictures, self.head, self.ball, self.fork]
+
+    def release(self) -> None:
+        for thing in (*self.kept, *self.trunks):
+            thing.release()

@@ -1,0 +1,202 @@
+# Serpent remake
+
+**Phase 1, Direction, is ready for review.** This is the fifteenth remake on the Arcadium engine.
+Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
+[Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
+[Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
+[Marble Garden](marble-garden.md), [Skyline Stack](skyline-stack.md),
+[Tumble Block](tumble-block.md), [Neon Arena](neon-arena.md),
+[Ember Depths](ember-depths.md), [Astro Drift](astro-drift.md),
+[Paddle Duel](paddle-duel.md) and [Blockfall](blockfall.md). See [ENGINE.md](../ENGINE.md) for how
+every remake runs.
+
+![Target frame: a green serpent with golden diamonds on its way to a mandarin, on the tiled floor of the Palm House, rendered by the engine](media/serpent-target.jpg)
+
+The target frame is rendered by the engine from code. The real game runs in it, with its own
+rules, and `python tools/demos/serpent_target.py` lets you play it:
+
+- The arrows steer.
+- 1 to 3 change the house, and with it the mode: Classic, Wrap and Maze.
+- H lets the serpent find its own way, and takes it back.
+- R starts again, and F1 hides the interface.
+- `--look lily`, `night`, `shift` or `long` opens on another scene: the other two houses, new pots
+  that come up out of the floor, and an old serpent.
+- `--look close`, `closenight` and `swim` show the serpent from nearby. `--look fruit` lines up all
+  that it eats, and `--look coats` all three serpents.
+
+The mood board below collects the three houses and their palettes, the serpents, the fruit and
+today's version for comparison (`tools/demos/serpent_moodboard.py` builds it).
+
+![Mood board](media/serpent-moodboard.jpg)
+
+## The pitch
+
+A botanical garden has a great house of glass, and somebody lives in it whom no visitor has ever
+seen. When the doors are shut and it is quiet, the serpent comes out from under the leaves and looks
+for what has fallen down.
+
+Today's Serpent is a green tube on a dark field. It plays well: the tube glides, turns are kept for
+the next cell, and the maze gives you fair warning. All of that stays. The remake gives it a body
+that is alive, and three places that are worth looking at.
+
+## Pillars
+
+| Pillar | What it means in the game |
+|---|---|
+| A serpent that is alive | It winds as it goes, flicks its tongue, looks about, and is thicker where it has just swallowed something. |
+| A house for every mode | Each mode has its own light, its own floor and its own serpent. What ends a run there, or doesn't, is part of the place. |
+| Clear at a glance | A tile is a cell. The floor is calm and the edge is plain, and nothing that grows there hides a cell. |
+| Same rules, same scores | Steps, speeds, points and streaks are unchanged. Only the picture moves to 3D. |
+
+## What carries over unchanged
+
+- **Rules:** the field of 28 by 18 cells, the speed that rises with every fruit, and two turns kept
+  ahead.
+- **Modes:** Classic, where the edge is deadly; Wrap, where there is none; and Maze, whose walls
+  change every five fruits.
+- **Points:** ten for a fruit times the streak, more for a golden one the sooner you get it, and 25
+  for the one that slows everything down.
+- **Progress:** saves, high scores, the daily run and the trophies.
+- **Controls:** arrows and WASD, gamepad, tapping and swiping.
+
+Nothing in the rules (`game.py`, `layouts.py`) changed for this phase. The target scene plays by them.
+
+## Scale and camera
+
+- **Scale:** a tile is 25 cm wide, and the floor 7 by 4.5 m. A young serpent is 70 cm long, and an
+  old one can be 18 m.
+- **Camera:** it looks down at 58 degrees from the horizontal, through a long lens. So the rows stay
+  level, and the near ones are only a little bigger than the far ones.
+- **It may sway a little,** and then what stands on the floor moves against it. The floor itself stays
+  where it is, to less than half a percent of the picture. Tests measure that.
+- **The whole floor is always in the picture,** with its edge, on every shape of screen from 32:9 to
+  an upright 9:16. Other shapes see more of what grows around it.
+- **What it costs:** a cell is 50 to 57 pixels wide at 1080p, from the back to the front. Today it is
+  48 everywhere.
+
+## The three houses
+
+Today all three modes have the same dark board. Now each has a place of its own.
+
+| House | Mode | Light | Floor | Edge | Around it |
+|---|---|---|---|---|---|
+| The Palm House | Classic | Late afternoon, with the shadow of the roof and of palms | Cement tiles with a leaf in each | A kerb of mossy stone: whoever touches it is dead | Monstera, bananas, ferns and red flowers |
+| The Lily House | Wrap | Dusk, and lamps under the water | Glass mosaic under a hand's breadth of water | A rope with red and white floats: the serpent dives under it | Giant floating leaves, papyrus and blue flower spikes |
+| The Night House | Maze | Moonlight, and the light of the plants | Slate | A kerb, as deadly as the first | Leaves, toadstools and flowers that shine |
+
+- **In the Lily House you see how Wrap works.** What goes under the rope on one side is on its way up
+  on the other. No line has to explain that.
+- **In the Night House a pot is a wall.** Each stands on one cell, with a brass rim, and its plant
+  throws light on the floor around it. New ones come up out of the floor during the two seconds of
+  warning, so you see where they will be.
+
+## What things are made of
+
+- **The serpent's skin** is made of scales that lie over each other like roof tiles. Every one has a
+  single colour, and the diamonds on its back are made of whole ones. They shimmer: which colour they
+  throw back changes with the angle, as on a beetle.
+- **Its body** is one smooth shape, made anew in every frame. It follows the head and never slides
+  sideways over the floor. The head is always exactly where the rules have it, and the corners get
+  rounder with the distance behind it.
+- **Four fruits** that are worth the same: a mandarin, a strawberry, a plum and a dragon fruit.
+- **The golden one** is a star fruit. Seen from the end it is the star that it is in today's game,
+  and a ring around it shows how long it will stay.
+- **The slow-motion pickup** is a snail.
+- **The plants** are leaves with their pictures cut out. Light comes through them, and they move a
+  little in the air.
+
+## Can you see it at a glance?
+
+Measured in all three houses, for the serpent on 48 cells and for each thing it eats in six places, in
+sun and in shadow. The number is how different it looks from the bare floor, on a scale (OKLab) where an
+eye just notices 2:
+
+| | Least, all colours | Least, colour-blind eyes | On average |
+|---|---|---|---|
+| The serpent | 10 | 8 | 26 to 35 |
+| Fruit | 14 | 13 | 18 to 50 |
+
+- The serpent's least is near the tip of its tail.
+- **No two things it eats have the same outline,** also as black shapes. Tests keep it that way.
+- Whether that holds at full speed is for the Playtest to measure.
+
+## Interface
+
+The target frame shows a first interface, made like the enamel labels that stand beside the plants in a
+botanical garden:
+
+- **on the left:** the house, the mode and the hour;
+- **in the middle:** the score, and below it the streak with the time that is left for it;
+- **on the right:** length, fruit and speed.
+
+This is a sketch. The final interface is phase 4.
+
+## Found in today's game
+
+To be put right in the engine window by Rebuild:
+
+- All three modes look alike. Only the colour of a thin line tells you whether the edge kills you.
+- In their last 2.5 seconds the golden fruit and the slow-motion pickup blink, and half of the time
+  you can't see them at all.
+
+For the Interface phase:
+
+- "Speed up" is announced after every fourth fruit for as long as a run lasts, and the number goes up
+  with it. But from the 28th fruit on nothing gets faster any more.
+
+For the Playtest to measure:
+
+- how long runs last in each mode, and what ends them;
+- how often a run ends because a turn came a moment too late, and whether the game should forgive that;
+- whether the golden fruit can always be reached in time;
+- who gets which trophy.
+
+## Assets
+
+Everything is made in code:
+
+- three serpents, four fruits, a star fruit and a snail;
+- nine kinds of plants, among them bananas, papyrus, giant floating leaves and toadstools;
+- cement tiles, glass mosaic, slate, mossy stone, soil, water and glazed pots.
+
+No asset needs a licence.
+
+## Engine work
+
+Done for this phase:
+
+- **Shimmer** (`Material.shimmer`, `film`): thin layers one over the other, whose colour changes with the
+  angle. For scales, beetles, a pigeon's neck, oil on water.
+- **Meshes that move** (`mesh.Moving`): a shape that is another one in every frame, with as many points as
+  it needs. For snakes, ropes and flags.
+
+Needed in Rebuild:
+
+- the game's own state driving the scene in the engine window, in all three modes;
+- fruit that is seen to be snapped up, a serpent that is seen to hit something, and pots that sink into
+  the floor when the maze changes;
+- fingers and the mouse read on the floor, which is now seen at a slant;
+- fewer shadows from plants that are far away: most of what the sun's shadow map draws is never seen.
+
+## Performance target
+
+60 frames per second at 1080p on a mid-range GPU from the last five years, as for the first fourteen
+remakes. The most that any of the scenes of the target took in one frame at 16:9:
+
+- 53 draws, and 58 into the sun's shadow map;
+- about 300,000 triangles that are seen, and 650,000 for shadows;
+- 20 lamps at once, none of them with shadows. In the Night House up to 170 more light the floor, all
+  drawn in one go.
+
+Working out the serpent's body takes 0.6 ms for ten cells, 1.2 ms for forty and 2.9 ms for a hundred and
+twenty on the development machine. No real GPU has run any of it yet.
+
+## What the Rebuild phase must deliver
+
+- **Playable:** all three modes end to end on the engine, with scores, trophies, saves and the daily run,
+  by keyboard, gamepad, mouse and touch.
+- **Matches the target:** the three houses look like their mood-board frames.
+- **Same game:** steps, speeds and points are unchanged, and the tests that play the game still pass.
+- **Clear at a glance:** the serpent, the fruit and every wall stand out in every house.
+- **No jumps:** the body moves smoothly at every speed, around every corner and under the rope.
+- **Fast enough:** 60 fps in the local tests, with a serpent of a hundred cells as well.

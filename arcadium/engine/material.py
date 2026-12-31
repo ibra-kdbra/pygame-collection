@@ -52,6 +52,10 @@ it, while the varnish itself mirrors (``planar_reflection`` too).
 ``sheen`` (sRGB) times ``sheen_strength`` is the light that standing fibres catch where a surface turns away: velvet, felt and
 wool. ``sheen_roughness``: how ruffled they are.
 
+``shimmer`` (0-1) is how much of a surface is thin layers one over the other: the wing case of a beetle, a snake's scales, a pigeon's neck,
+oil on water. They throw back one colour and swallow the others, and which one it is changes with the angle. ``film`` says where they begin:
+from about 0.3 to 1.2 the colours come nearer together and change more quickly.
+
 ``brushed`` (-1 to 1) is metal with fine lines along its picture's width (1) or across it (-1), and with highlights drawn out
 the other way: turned knobs, rods, records.
 
@@ -113,6 +117,8 @@ class Material:
     sheen: tuple = (255, 255, 255)
     sheen_strength: float = 0.0          # 0: no cloth
     sheen_roughness: float = 0.35
+    shimmer: float = 0.0                 # 0: its colour is the same from every side
+    film: float = 0.55
     brushed: float = 0.0
     fur: float = 0.0                     # 0: none; or how long it is, in metres
     layers: int = 16
