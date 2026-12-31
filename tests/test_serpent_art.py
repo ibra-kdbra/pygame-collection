@@ -164,6 +164,13 @@ def test_it_is_thickest_in_the_middle_and_ends_in_a_point():
     assert g[0] < 0.7 and g[20:36].min() > 0.99 and g[-1] < 0.06 and (np.diff(g[40:]) <= 0).all()
 
 
+def test_it_is_closed_in_front_when_its_head_is_gone():
+    whole = np.asarray(serpent3d.body(CORNER, serpent3d.BEHIND, 6.0).positions).reshape(-1, serpent3d.SIDES + 1, 3)
+    rest = np.asarray(serpent3d.body(CORNER, 2.0, 6.0).positions).reshape(-1, serpent3d.SIDES + 1, 3)
+    assert np.ptp(whole[0], axis=0).max() > 0.05 and np.ptp(rest[0], axis=0).max() < 1e-6
+    _sound(serpent3d.body(CORNER, 2.0, 6.0))
+
+
 def test_what_it_has_swallowed_shows():
     line = [(20 - i, 5) for i in range(14)]
     plain, full = (np.asarray(serpent3d.body(line, 0, 12, 0, 3, None, lumps).positions) for lumps in ((), [(5.0, 0.34)]))

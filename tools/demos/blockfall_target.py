@@ -52,6 +52,7 @@ class Hands:
     touches_started: dict = {}
     touches_ended: set = set()
     pressed_pad: set = set()
+    mouse_pressed: set = set()
     mouse_pos = (0.0, 0.0)
     last_device = "keyboard"
     names = {"left": (pygame.K_LEFT, pygame.K_a), "right": (pygame.K_RIGHT, pygame.K_d), "up": (pygame.K_UP, pygame.K_w), "down": (pygame.K_DOWN, pygame.K_s)}

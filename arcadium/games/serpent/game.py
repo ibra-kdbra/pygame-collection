@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import random
+from collections import deque
 
 import pygame
 
@@ -26,6 +27,7 @@ SLOW_TTL = 10.0
 STREAK_WINDOW = 4.0
 MAZE_EVERY = 5               # fruit between layout changes
 WARN_TIME = 2.0
+SWIPE = 36                   # how far a finger goes, in the classic window's pixels, until that is a direction
 
 DIRS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 HEAD_COL = (176, 246, 92)
@@ -53,6 +55,9 @@ class Item:
 class Serpent(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
+        self.view = None             # the engine's picture of the game, where there is an engine window
+        self.dice = random.getrandbits(32)                   # where fruit falls: every fruit has dice of its own,
+        self.fallen = 0                                      # so that the tenth one of a daily run is the tenth for everybody
         self.mode_name = mode or "Classic"
         self.wrap = self.mode_name == "Wrap"
         self.maze = self.mode_name == "Maze"
@@ -66,10 +71,14 @@ class Serpent(GameScene):
         self.body = [(mid[0] - i, mid[1]) for i in range(3)]
         self.h_old = self.body[0]
         self.t_old = self.body[-1]
+        self.steps = 0               # how many cells it has come,
+        self.left: deque = deque(maxlen=3)                   # the last ones that its tail has left,
+        self.goes = False            # and whether its tail moved in the last step (not while it grows)
         self.queue: list[tuple[int, int]] = []
         self.acc = 0.0
         self.grow = 0
         self.started = False
+        self.run_time = 0.0
         self.dying = False
         self.death_t = 0.0
         self.death_pts: list[tuple[float, float]] = []
@@ -90,14 +99,22 @@ class Serpent(GameScene):
         self.turn_pop = 0.0
         self.eat_pop = 0.0
         self.score_pop = 0.0
-        self.ptr_start: tuple[int, int] | None = None
-        self.ptr_swiped = False
+        self.ptr = None              # the mouse while its button is down, and fingers: [where it was, whether it has steered already]
+        self.fingers: dict = {}
         self.blink_t = random.uniform(1.5, 3.5)
         self.tongue_t = random.uniform(0.5, 2.0)
 
-        self._field_surf = self._make_field()
-        self._vignette = None
         self.audio.warm("coin", "powerup", "boom", "lose", "tick", "charge", "pickup")
+        self._spawn_apple()
+        host = getattr(app, "engine", None)
+        if host is not None:
+            from .view3d import GlassView
+
+            self.native = True
+            self.particles.limit = 0         # the houses have effects of their own
+            self.view = GlassView(host, self)
+            return
+        self._field_surf = self._make_field()
         if self.maze:
             # warm the obstacle sprites so the first warning never stutters
             tmp = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
@@ -106,7 +123,31 @@ class Serpent(GameScene):
                 self.time = step * 0.13
                 self._draw_obstacles(tmp, [(0, 0)], -FIELD.x, -FIELD.y, warn=1.0)
             self.time = 0.0
-        self._spawn_apple()
+
+    # ------------------------------------------------------------------ the engine window
+    @property
+    def toast_row(self):
+        """Trophies are told over the floor, never on it: strips, each (from, to, how far down)."""
+        return None if self.view is None else self.view.hud.notices()
+
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the house with everybody in it, and the interface (``view3d``)."""
+        self.view.draw(gfx)
+
+    def exit(self) -> None:
+        super().exit()
+        if self.view is not None:
+            self.view.release()
+
+    def resume(self) -> None:
+        super().resume()
+        self.ptr = None                      # (a finger that was down before the pause means nothing any more)
+        self.fingers.clear()
+
+    def _tell(self, kind: str, **kw) -> None:
+        """Let the engine window's picture react to a moment."""
+        if self.view is not None:
+            self.view.event(kind, **kw)
 
     # ------------------------------------------------------------------ setup
     def _make_field(self) -> pygame.Surface:
@@ -137,11 +178,12 @@ class Serpent(GameScene):
         occ |= {i.pos for i in self.items}
         return occ
 
-    def _free_cell(self, min_head_dist: int = 3):
+    def _free_cell(self, min_head_dist: int = 3, dice=None):
         occ = self._occupied()
         hx, hy = self.body[0]
+        dice = dice or self._next_dice()
         for _ in range(200):
-            c = (random.randrange(COLS), random.randrange(ROWS))
+            c = (dice.randrange(COLS), dice.randrange(ROWS))
             if c in occ:
                 continue
             if abs(c[0] - hx) + abs(c[1] - hy) < min_head_dist:
@@ -153,6 +195,10 @@ class Serpent(GameScene):
                     return (x, y)
         return None
 
+    def _next_dice(self) -> random.Random:
+        self.fallen += 1
+        return random.Random(self.dice * 4096 + self.fallen)
+
     def _spawn_apple(self):
         c = self._free_cell()
         if c:
@@ -160,14 +206,15 @@ class Serpent(GameScene):
 
     def _maybe_spawn_bonus(self):
         kinds = {i.kind for i in self.items}
-        if GOLD not in kinds and self.apples_since_gold >= 5 and random.random() < 0.6:
-            c = self._free_cell(4)
+        dice = random.Random(f"bonus {self.dice} {self.eaten}")
+        if GOLD not in kinds and self.apples_since_gold >= 5 and dice.random() < 0.6:
+            c = self._free_cell(4, dice)
             if c:
                 self.items.append(Item(GOLD, c, GOLD_TTL))
                 self.apples_since_gold = 0
                 self.audio.play("pickup", 0.4, pitch=1.5)
-        elif SLOW not in kinds and self.slow_t <= 0 and self.eaten >= 6 and random.random() < 0.09:
-            c = self._free_cell(4)
+        elif SLOW not in kinds and self.slow_t <= 0 and self.eaten >= 6 and dice.random() < 0.09:
+            c = self._free_cell(4, dice)
             if c:
                 self.items.append(Item(SLOW, c, SLOW_TTL))
                 self.audio.play("charge", 0.3, pitch=1.4)
@@ -185,20 +232,24 @@ class Serpent(GameScene):
     def _begin(self, d):
         """First input: any direction is allowed, the serpent simply faces it."""
         self.started = True
-        self.dir = d
+        was, self.dir = self.dir, d
         mid = (COLS // 2, ROWS // 2)
         self.body = [(mid[0] - d[0] * i, mid[1] - d[1] * i) for i in range(3)]
         self.h_old = self.body[0]
         self.t_old = self.body[-1]
+        self.left.clear()
         self.audio.play("whoosh", 0.4, pitch=1.2)
+        self._tell("start", was=was)
 
-    def _head_screen(self):
-        hx, hy = self._head_cell_float()
-        return center(hx, hy)
+    def _cell_at(self, pos) -> tuple[float, float]:
+        """Which place on the floor, in cells, a point of the screen shows."""
+        if self.view is not None:
+            return self.view.floor(pos)
+        return (pos[0] - FIELD.x) / CELL - 0.5, (pos[1] - FIELD.y) / CELL - 0.5
 
     def _tap_direction(self, pos):
-        hx, hy = self._head_screen()
-        dx, dy = pos[0] - hx, pos[1] - hy
+        (hx, hy), (px, py) = self._head_cell_float(), self._cell_at(pos)
+        dx, dy = px - hx, py - hy
         ref = (0, 0) if not self.started else (self.queue[-1] if self.queue else self.dir)
         if abs(dx) >= abs(dy):
             major, minor = (1 if dx > 0 else -1, 0), (0, 1 if dy > 0 else -1)
@@ -208,40 +259,61 @@ class Serpent(GameScene):
             minor_amount = abs(dx)
         # a tap ahead or behind turns toward the side it is leaning to
         if major[0] * ref[0] + major[1] * ref[1] != 0:
-            return minor if minor_amount > CELL * 0.4 else None
+            return minor if minor_amount > 0.4 else None
         return major
 
     def _read_input(self):
         inp = self.input
-        want = None
         for name, d in DIRS.items():
             if inp.pressed(name):
-                want = d
-                if self.started:
-                    self._queue_dir(d)
-        # mouse / touch: tap relative to the head, or swipe
+                self._steer(d)
+        # the mouse: a click beside the head, or a swipe (fingers have come to ``handle`` already)
         pos = inp.mouse_pos
-        if inp.clicked(1):
-            self.ptr_start = pos
-            self.ptr_swiped = False
-        if self.ptr_start is not None and not self.ptr_swiped and inp.mouse_down(1):
-            dx, dy = pos[0] - self.ptr_start[0], pos[1] - self.ptr_start[1]
-            if math.hypot(dx, dy) >= 36:
-                d = (1 if dx > 0 else -1, 0) if abs(dx) >= abs(dy) else (0, 1 if dy > 0 else -1)
-                self.ptr_swiped = True
-                want = d
-                if self.started:
-                    self._queue_dir(d)
-        if self.ptr_start is not None and inp.mouse_up(1):
-            if not self.ptr_swiped:
-                d = self._tap_direction(pos)
-                if d:
-                    want = d
-                    if self.started:
-                        self._queue_dir(d)
-            self.ptr_start = None
-        if not self.started and (want or inp.any_pressed()):
-            self._begin(want or self.dir)
+        if inp.last_device == "touch":
+            self.ptr = None
+        elif inp.clicked(1):
+            self.ptr = [pos, False]
+        elif self.ptr is not None and inp.mouse_down(1):
+            self._drag(self.ptr, pos)
+        if self.ptr is not None and inp.mouse_up(1):
+            self._let_go(self.ptr, pos)
+            self.ptr = None
+        if not self.started and inp.any_pressed() and not inp.mouse_pressed:
+            self._begin(self.dir)
+
+    def handle(self, event):
+        """Fingers, each for itself: the next one may come down before the last one is up."""
+        super().handle(event)
+        if event.type not in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP) or self.dying or self.view is not None and not self.view.loaded:
+            return
+        pos = self.input.finger_pos(event) if self.view is None else (event.x * self.view.ui_size[0], event.y * self.view.ui_size[1])
+        if event.type == pygame.FINGERDOWN:
+            self.fingers[event.finger_id] = [pos, False]
+        elif event.finger_id in self.fingers:
+            if event.type == pygame.FINGERMOTION:
+                self._drag(self.fingers[event.finger_id], pos)
+            else:
+                self._let_go(self.fingers.pop(event.finger_id), pos)
+
+    def _steer(self, d):
+        if self.started:
+            self._queue_dir(d)
+        else:
+            self._begin(d)
+
+    def _drag(self, ptr, pos):
+        """A finger (or the mouse) that is down: [where it was, whether it has steered already]. It may stay down, and turn one corner after another."""
+        dx, dy = pos[0] - ptr[0][0], pos[1] - ptr[0][1]
+        if math.hypot(dx, dy) >= (SWIPE if self.view is None else self.view.swipe):
+            ptr[:] = pos, True
+            self._steer((1 if dx > 0 else -1, 0) if abs(dx) >= abs(dy) else (0, 1 if dy > 0 else -1))
+
+    def _let_go(self, ptr, pos):
+        self._drag(ptr, pos)
+        if not ptr[1]:                       # a tap
+            d = self._tap_direction(pos)
+            if d or not self.started:
+                self._steer(d or self.dir)
 
     # ------------------------------------------------------------------ simulation
     def _head_cell_float(self):
@@ -255,35 +327,40 @@ class Serpent(GameScene):
             oy += -ROWS if hy < oy else ROWS
         return ox + (hx - ox) * p, oy + (hy - oy) * p
 
+    def ahead(self) -> tuple[tuple[int, int], str]:
+        """Which cell comes next, and what is in its way there: "wall", "pot", "body", or nothing."""
+        x, y = self.body[0][0] + self.dir[0], self.body[0][1] + self.dir[1]
+        if self.wrap:
+            x, y = x % COLS, y % ROWS
+        elif not (0 <= x < COLS and 0 <= y < ROWS):
+            return (x, y), "wall"
+        growing = self.grow > 0 or any(i.pos == (x, y) and i.kind in (APPLE, GOLD) for i in self.items)
+        if (x, y) in (self.body if growing else self.body[:-1]):         # (its tail moves out of the way, unless it grows)
+            return (x, y), "body"
+        return (x, y), "pot" if (x, y) in self.obstacles else ""
+
     def _step(self):
         if self.queue:
             nd = self.queue.pop(0)
             if nd != self.dir:
                 self.dir = nd
                 self.turn_pop = 1.0
+                self._tell("turn")
                 self.audio.play("tick", 0.35, pitch=1.3, cooldown=0.04)
-        hx, hy = self.body[0]
-        nx, ny = hx + self.dir[0], hy + self.dir[1]
-        if self.wrap:
-            nx %= COLS
-            ny %= ROWS
-        elif not (0 <= nx < COLS and 0 <= ny < ROWS):
-            self._die((nx, ny))
+        new, hit = self.ahead()
+        if hit:
+            self._die(new, hit)
             return
-        new = (nx, ny)
         eating = next((i for i in self.items if i.pos == new), None)
-        growing = self.grow > 0 or eating is not None and eating.kind in (APPLE, GOLD)
-        blocked = self.body if growing else self.body[:-1]
-        if new in blocked or new in self.obstacles:
-            self._die(new)
-            return
         self.h_old = self.body[0]
         self.t_old = self.body[-1]
         self.body.insert(0, new)
+        self.steps += 1
+        self.goes = self.grow <= 0
         if self.grow > 0:
             self.grow -= 1
         else:
-            self.body.pop()
+            self.left.appendleft(self.body.pop())
         if eating:
             self._eat(eating)
 
@@ -326,6 +403,7 @@ class Serpent(GameScene):
             self.floaters.add(x, y - 36, "Slow-mo", theme.CYAN, 20, 1.2, 30)
         self.score += pts
         self.score_pop = 1.0
+        self._tell("eat", item=item, points=pts, streak=self.streak if item.kind != SLOW else 0)
         if item.kind != SLOW:
             self.unlock("first_fruit")
             if item.kind == GOLD:
@@ -344,6 +422,7 @@ class Serpent(GameScene):
             self.speed_level = level
             self.floaters.add(FIELD.centerx, FIELD.y + 40, "Speed up", theme.GREEN, 20, 1.1, 24)
             self.audio.play("blip", 0.5, pitch=1.3)
+            self._tell("faster")
         if self.maze and item.kind != SLOW and self.eaten % MAZE_EVERY == 0 and self.incoming is None:
             self._begin_layout_change()
 
@@ -359,6 +438,7 @@ class Serpent(GameScene):
         # never drop a wall directly in front of the head: keep the next few cells open
         hx, hy = self.body[0]
         safe = {(hx + self.dir[0] * k, hy + self.dir[1] * k) for k in range(1, 5)}
+        self._tell("shift", old=self.obstacles, new=self.incoming or frozenset())
         self.obstacles = frozenset(c for c in (self.incoming or ()) if c not in safe and c not in self.body)
         for x, y in self.obstacles:
             px, py = center(x, y)
@@ -369,29 +449,32 @@ class Serpent(GameScene):
         # fruit that ended up inside a wall moves to a free tile
         for it in self.items:
             if it.pos in self.obstacles:
-                c = self._free_cell()
+                c = self._free_cell(dice=random.Random(f"moved {self.dice} {self.stage} {it.kind}"))
                 if c:
                     it.pos = c
 
-    def _die(self, bump_cell):
+    def _die(self, bump_cell, hit: str = "wall"):
         self.dying = True
         self.death_t = 0.0
         self.queue.clear()
         self.audio.play("boom", 0.9)
         self.audio.play("lose", 0.7)
         self.shake.add(0.8)
+        self._tell("bump", cell=bump_cell, hit=hit)
         self.hitstop(0.09)
         self.flash.trigger(theme.RED, 0.3)
         # frozen snapshot of the body for the break-apart animation
         self.death_pts = [center(*c) for c in self.body]
         dur = 0.6 + 0.035 * len(self.body)
-        mins, secs = divmod(int(self.play_time), 60)
+        mins, secs = divmod(int(self.run_time), 60)
         self.game_over(stats=[("Length", len(self.body)), ("Fruit", self.eaten), ("Best streak", f"x{self.best_streak}"),
                               ("Time", f"{mins}:{secs:02d}")], delay=min(2.2, dur))
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
+        if self.view is not None and not self.view.loaded:
+            return                           # the house is still being built: nothing begins before you can see it
         self.turn_pop = max(0.0, self.turn_pop - dt * 6)
         self.eat_pop = max(0.0, self.eat_pop - dt * 5)
         self.score_pop = max(0.0, self.score_pop - dt * 3)
@@ -424,17 +507,21 @@ class Serpent(GameScene):
         for it in list(self.items):
             if it.ttl is not None and it.age >= it.ttl:
                 self.items.remove(it)
+                self._tell("gone", item=it)
                 x, y = center(*it.pos)
                 self.particles.burst(x, y, theme.TEXT_DIM, 8, 0.4)
         if not self.started:
             return
+        self.run_time += dt
         if self.streak_t > 0:
             self.streak_t -= dt
             if self.streak_t <= 0:
                 self.streak = 0
         if self.slow_t > 0:
+            was = self.interval()
             self.slow_t -= dt
             if self.slow_t <= 0:
+                self.acc *= self.interval() / was        # (it is as far on its way as it was, and goes on faster from there)
                 self.audio.play("swap", 0.5, pitch=0.8)
         if self.incoming is not None:
             self.incoming_t -= dt

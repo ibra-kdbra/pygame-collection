@@ -9,6 +9,7 @@ The roof is never in the picture, but its shadow is: iron ribs and glazing bars,
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 
@@ -151,7 +152,7 @@ class House:
 
     def plant(self, made: dict, skins: dict, spots) -> None:
         """The same plant in many places: (x, y, z, turn, size) each."""
-        where = [at(*s) for s in spots]
+        where = [at(*s) for s in aside(made, spots)]
         if where:
             for part, data in made.items():
                 self.many.append((self.kit.shape(data), skins[part], np.array(where, F32), {}))
@@ -199,9 +200,35 @@ def outwards(x: float, z: float) -> float:
     return math.atan2(dx, dz)
 
 
+def aside(made: dict, spots, reach: float = 1.6) -> list:
+    """The same spots, but further away wherever a leaf would hang between somebody's eyes and the floor: every cell of it is always seen."""
+    eye = np.asarray(art3d.camera().position, np.float64)
+    p = np.concatenate([np.asarray(d.positions, np.float64) for d in made.values()])
+    out = []
+    for x, y, z, turn, size in spots:
+        for _ in range(4):
+            beside, before = abs(x) - WIDE, z - DEEP
+            if max(beside, before) > reach or z < -DEEP:
+                break
+            q = (at(x, y, z, turn, size) @ np.concatenate([p, np.ones((len(p), 1))], axis=1).T).T[:, :3]
+            q = q[q[:, 1] > SEEN]
+            q = eye + (q - eye) * ((eye[1] - SEEN) / (eye[1] - q[:, 1]))[:, None]        # what of the floor (or of a fruit on it) is behind it
+            over = np.minimum(WIDE - np.abs(q[:, 0]), DEEP - q[:, 2])
+            over = over[q[:, 2] > -DEEP].max(initial=-1.0)
+            if over <= 0.03:
+                break
+            if before > beside:
+                z += over
+            else:
+                x += math.copysign(over, x)
+        out.append((x, y, z, turn, size))
+    return out
+
+
 def wild(h: House, skins: dict, taken: list) -> None:
     """Far from the floor everything is bigger, and nobody has counted it: only tall and wide screens see so far."""
     rng = h.rng
+    skins = {k: replace(v, casts_shadow=False) for k, v in skins.items()}       # (so far away nobody misses their shadows, and there are thousands of leaves)
     for k, (n, make, size) in enumerate(((54, plants3d.banana(71, 8, 1.0), (1.1, 1.6)), (70, plants3d.monstera(72), (1.1, 1.6)), (90, plants3d.fern(73), (1.0, 1.7)))):
         h.plant(make, skins, [(x, 0.03, z, rng.uniform(0, math.tau), rng.uniform(*size)) for x, z, _o in scattered(rng, n, 2.8, 7.0, 0.85 - 0.2 * k, taken=taken)])
 
@@ -341,7 +368,7 @@ def lily(h: House) -> None:
     h.plant({"a": cork}, {"a": kit.plain("a red float", (232, 74, 52), 0.34, coat=0.6)}, red)
     h.plant({"a": cork}, {"a": kit.plain("a white float", (246, 236, 214), 0.34, coat=0.6)}, white)
     taken: list = []
-    leaf = kit.leaf("a giant leaf", sf.pad(), sway=0.0, translucency=0.75, coat=0.25, coat_roughness=0.2)
+    leaf = kit.leaf("a giant leaf", sf.pad(), sway=0.0, translucency=0.75, coat=0.25, coat_roughness=0.2, casts_shadow=False)       # (it lies on the water)
     for i, (n, near, far, apart, size) in enumerate(((70, 0.56, 7.2, 0.96, (0.80, 1.00)), (190, 0.34, 6.8, 0.47, (0.38, 0.52)), (420, 0.20, 5.6, 0.24, (0.16, 0.27)))):
         h.plant({"a": pads(i)}, {"a": leaf}, [(x, LEVEL + 0.010 + 0.002 * i, z, rng.uniform(0, math.tau), rng.uniform(*size)) for x, z, _o in scattered(rng, n, near, far, apart, taken=taken)])
     wet: list = [(a, b, 0.12) for a, b, _c in taken]
@@ -352,6 +379,7 @@ def lily(h: House) -> None:
 
 
 # ---------------------------------------------------------------------------- the Night House
+SEEN = 0.05                                          # how high over the floor things on it are seen
 POT = 0.150                                          # how high the pots are
 TEAL, VIOLET, AMBER = (70, 236, 220), (190, 110, 255), (255, 196, 96)
 

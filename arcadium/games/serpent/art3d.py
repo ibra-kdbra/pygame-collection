@@ -45,8 +45,9 @@ def at_cell(col: float, row: float) -> tuple[float, float]:
     return (col + 0.5) * CELL - WIDE, (row + 0.5) * CELL - DEEP
 
 
-def camera(aspect: float = 16 / 9, sway=(0.0, 0.0)) -> Camera:
-    """Down onto the floor at a slant, from as far as it takes to see all of it with the beds around it."""
+def camera(aspect: float = 16 / 9, sway=(0.0, 0.0), jolt=(0.0, 0.0)) -> Camera:
+    """Down onto the floor at a slant, from as far as it takes to see all of it with the beds around it. ``sway``: metres that the camera moves,
+    to the side and towards the front. ``jolt``: how far the picture is pushed aside, as a share of half its size."""
     up = np.array((0.0, math.sin(PITCH), math.cos(PITCH)))
     half = math.tan(math.radians(FOV) / 2)
     tall, wide = half * (1.0 - 2 * LIFT), half * aspect
@@ -60,7 +61,7 @@ def camera(aspect: float = 16 / 9, sway=(0.0, 0.0)) -> Camera:
     x, z = sway
     aside = np.array((x, 0.0, z))
     return Camera(position=tuple(up * far + aside), target=tuple(aside), fov=FOV, near=1.0, far=120.0,
-                  shift=(-x / (far * wide), 2 * LIFT + z * math.sin(PITCH) / (far * half)))
+                  shift=(-x / (far * wide) + jolt[0], 2 * LIFT + z * math.sin(PITCH) / (far * half) - jolt[1]))
 
 
 def dive(at) -> np.ndarray:
@@ -75,6 +76,20 @@ def on_screen(cam: Camera, aspect: float, x: float, y: float, z: float) -> tuple
     """Where a point is in the picture: 0-1 across and 0-1 down."""
     v = cam.projection(aspect) @ cam.view() @ np.array((x, y, z, 1.0))
     return float(v[0] / v[3]) * 0.5 + 0.5, 0.5 - float(v[1] / v[3]) * 0.5
+
+
+def nearness(cam: Camera) -> float:
+    """1 where the camera is as near as in a window of 16:9, and less from further away: there is more air in between, and it isn't to be seen."""
+    return min(1.0, math.dist(camera().position, (0, 0, 0)) / math.dist(cam.position, (0, 0, 0)))
+
+
+def on_floor(cam: Camera, aspect: float, u: float, v: float) -> tuple[float, float]:
+    """And the other way round: which place on the floor (in cells) is seen at this point of the picture."""
+    back = np.linalg.inv(cam.projection(aspect) @ cam.view())
+    near, far = (back @ np.array((u * 2 - 1, 1 - v * 2, d, 1.0)) for d in (-1.0, 1.0))
+    near, far = near[:3] / near[3], far[:3] / far[3]
+    x, _y, z = near + (far - near) * (near[1] / max(near[1] - far[1], 1e-9))
+    return float((x + WIDE) / CELL - 0.5), float((z + DEEP) / CELL - 0.5)
 
 
 # ---------------------------------------------------------------------------- the serpent's coats

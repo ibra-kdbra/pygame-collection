@@ -91,6 +91,8 @@ def body(cells, begin: float, end: float, head: float = 0.0, steps: float = 0.0,
     r = THICK * girth(d, end - begin)
     for where, big in lumps:
         r = r * (1.0 + big * np.exp(-((d - where) / 0.42) ** 2))
+    if begin > head + BEHIND + 0.01:                 # its head is gone: it ends in a round stump there, for as long as there is any of it
+        r = r * np.sqrt(np.clip(d / 0.5, 0.0, 1.0) * (2.0 - np.clip(d / 0.5, 0.0, 1.0)))
     y = r * 0.84 + (0.0 if lift is None else np.asarray(lift(u), np.float64))
     slope = np.gradient(r, u * CELL)
     a = np.linspace(-math.pi / 2, 1.5 * math.pi, SIDES + 1)                  # (from the middle of its belly, once round)
@@ -203,11 +205,11 @@ class Serpent:
         self.head, self.ball, self.fork = mesh.Mesh(ctx, skull()), mesh.Mesh(ctx, mesh.sphere(EYE[3] * CELL, 24, 16)), mesh.Mesh(ctx, tongue())
         self.heads, self.out, self.gaze = [], 0.0, (0.0, 0.0)
 
-    def pose(self, cells, begin: float, end: float, steps: float = 0.0, turn: float | None = None, lumps=(), out: float = 0.0, gaze=(0.0, 0.0), dive=None) -> None:
+    def pose(self, cells, begin: float, end: float, steps: float = 0.0, turn: float | None = None, lumps=(), out: float = 0.0, gaze=(0.0, 0.0), dive=None, gone: float = 0.0) -> None:
         """``cells``: the way it lies from the head on, one step apart. ``begin`` and ``end``: where along that its head and the tip of its tail are. ``turn``: where the
         head looks (radians, from z towards x), else along the way. ``out``: how far its tongue is out, 0 to 1. ``gaze``: where its eyes look, to the side and up.
         ``dive``: where the floor has no edge, its way goes on beyond it. How high it lies at a place out there (metres, for N x 2 cells): it is seen on both
-        sides at once, going down on the one and coming up on the other."""
+        sides at once, going down on the one and coming up on the other. ``gone``: how many cells of it aren't there any more, from its head on."""
         at, way = spine(cells, [begin], begin)
         turn = math.atan2(-way[0, 0], -way[0, 1]) if turn is None else turn
         self.out, self.gaze, self.heads, self.shown = out, gaze, [], 0
@@ -217,8 +219,9 @@ class Serpent:
             lift = None if dive is None else (lambda u, here=here: dive(spine(here, u, begin)[0]))
             x, z = art3d.at_cell(*(at[0] + shift))
             y = 0.0 if lift is None else float(lift(np.array([begin]))[0])
-            self.heads.append(m3.translate(x, y, z) @ m3.rotate_y(turn) @ m3.scale(BIG))
-            shape = body(here, begin + BEHIND, end, begin, steps, lift, lumps)
+            if gone <= 0.0:
+                self.heads.append(m3.translate(x, y, z) @ m3.rotate_y(turn) @ m3.scale(BIG))
+            shape = body(here, begin + max(BEHIND, gone), end, begin, steps, lift, lumps if gone <= 0.0 else ())
             if self.shown == len(self.trunks):
                 self.trunks.append(mesh.Moving(self.ctx, shape, room=2600))
             else:

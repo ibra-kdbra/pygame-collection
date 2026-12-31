@@ -98,19 +98,29 @@ class IntroScene(EngineScene):
         c.end()
 
 
-def draw_toasts(gfx, toasts, corner: bool = False, low: float = 40.0) -> None:
+def draw_toasts(gfx, toasts, corner: bool = False, low: float = 40.0, row=None) -> None:
     """The app's notifications (``hub.overlays.Toast``) as engine pills. ``low``: how far over the lower edge the trophy
-    notices begin."""
+    notices begin. ``row``: strips that they stand in side by side instead, each (from, to, how far down), for games
+    whose lower edge matters."""
     if not toasts.items:
         return
     W, H = gfx.ui_size
     c = gfx.begin_ui()
     y_top, y_low = 34.0, H - low
+    strips, line = [list(s) for s in row or ()], 0
     for txt, color, icon, _left, _total, a, label in toasts.items:
         h = 86.0 if label else 62.0
         tw = max(c.measure(txt, 24), c.measure(label.upper(), 16, "semibold", tracking=0.08)) if label else c.measure(txt, 23)
         w = tw + (96 if icon else 56)
-        if label:
+        if label and row:
+            spot = next((s for s in strips if s[0] + w <= s[1]), None)
+            if spot is None:                         # all are full: once more from the left, below them
+                line += 1
+                strips = [[s[0], s[1], s[2] + line * (h + 12)] for s in row]
+                spot = strips[0]
+            x, y = spot[0], spot[2] - (1 - a) * 36
+            spot[0] += w + 12
+        elif label:
             x = 40.0 if corner else W / 2 - w / 2
             y = y_low - h + (1 - a) * 36
             y_low -= h + 12

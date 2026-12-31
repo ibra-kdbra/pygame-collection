@@ -1,6 +1,8 @@
 # Serpent remake
 
-**Phase 1, Direction, is ready for review.** This is the fifteenth remake on the Arcadium engine.
+**Phase 1, Direction, is approved. [Phase 2, Rebuild](#phase-2-rebuild), is ready for review:** the
+game runs on the engine in the engine window, in all three modes. This is the fifteenth remake on the
+Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -200,3 +202,107 @@ twenty on the development machine. No real GPU has run any of it yet.
 - **Clear at a glance:** the serpent, the fruit and every wall stand out in every house.
 - **No jumps:** the body moves smoothly at every speed, around every corner and under the rope.
 - **Fast enough:** 60 fps in the local tests, with a serpent of a hundred cells as well.
+
+## Phase 2: Rebuild
+
+![Before the first step; on the way to a fruit; a bite; a golden fruit; an old serpent; a blow against the edge; the leaves it turns into; the results; swimming in the Lily House; across the open edge; a snail has been eaten; a long one in the water; the Night House; new pots on their way up; the new maze; a blow against a pot, played in the engine window](media/serpent-rebuild.jpg)
+
+The game now runs on the engine in the engine window, from the first step to the results:
+
+- all three modes, each in its own house: Classic in the Palm House, Wrap in the Lily House, Maze in
+  the Night House;
+- the serpent exactly where the rules have it, or on its way there;
+- keyboard, gamepad, mouse and fingers;
+- a first version of the interface.
+
+The classic window (`arcadium --classic`) keeps its old look. Both windows run the same game logic,
+so scores, trophies, saves and the daily run are shared.
+
+### What you see
+
+| Moment | What you see |
+|---|---|
+| Before the first step | The serpent lies there and looks at the fruit. It turns round where it stands if you send it the other way |
+| A fruit | It falls down, bounces once and lies still. In the Lily House it floats |
+| A bite | The fruit is pulled into its mouth, juice splashes, and a lump travels through the body to the tail |
+| Something ahead | Its head waits before a wall, a pot or its own body, for as long as the rules still let it turn |
+| Golden fruit and snail | A ring runs down around them. In their last seconds they get restless, but they never vanish |
+| Everything is slow | The picture turns cooler and paler, and the plants sway more slowly |
+| The open edge | It goes under the rope on one side and comes up on the other |
+| The maze changes | Frames show where pots will stand, and their plants come up. When the time is over the pots rise, and the old ones sink |
+| A blow | It hits what is in its way, recoils, and turns into leaves from its head to its tail |
+
+- **Reduced motion:** the camera, the plants and the water stand still, and nothing falls, bounces or
+  shakes.
+
+### Clear at a glance
+
+- **Every cell can be seen.** Two big leaves at the front used to hide a few cells of the last row. A
+  plant that would hang in front of the floor now steps aside, and a test looks at every cell of the
+  edge in every house. A fruit right behind a pot is seen as well, in all four mazes.
+- **Every fruit stands out.** Measured in the running game against the floor right around it (2 is just
+  noticeable): at least 8 in the Palm House, 17 in the Lily House and 12 in the Night House. For three
+  kinds of colour blindness it is at least 5.
+- **Trophies are told beside the score.** They used to stand over the lower edge of the floor.
+
+### Steering
+
+- **A tap or a click** beside the head turns it that way. Because the floor is seen at a slant, the game
+  works out which place on the floor you touched, instead of comparing points on the screen.
+- **A swipe** works anywhere, and counts as soon as it is long enough. A finger that stays down can turn
+  one corner after another.
+- **Two thumbs** don't get in each other's way: the next one may come down before the last one is up.
+- **The first tap or swipe** says where the serpent goes first. Before, a tap always sent it to the
+  right.
+
+### Loading
+
+- **The first run in a house** could begin about 3 seconds after it was chosen, on the development
+  machine. Until then you read the house's name, and no time runs.
+- **Playing again begins at once.** The last two houses stay ready.
+
+### What changed in the game logic
+
+No speed, point or rule changed. Four things are better in both windows:
+
+- **No leap when slowness ends.** The serpent used to skip up to a third of a cell at that moment. Now it
+  goes on from where it is, only faster.
+- **The daily run is the same for everybody.** Which cell a fruit falls on used to depend on how long you
+  took for the ones before. Now the tenth fruit has dice of its own. If your serpent lies on that cell,
+  it falls somewhere else.
+- **The time in the results** begins with your first step, not while you still look around.
+- **Fingers and mouse**, as described above.
+
+### Speed
+
+The most that one frame took, with a serpent of a hundred cells, a full maze and the next one coming up:
+
+- about 360,000 triangles seen in 58 draws, and 490,000 in 57 for shadows. In the Direction phase it was
+  650,000: plants far away and leaves on the water don't throw shadows any more;
+- about 7 ms on the development machine to lay everything out, serpent included. In the other two houses
+  it was 4 to 6 ms.
+
+No real GPU has run it yet, so 60 frames per second still have to be confirmed.
+
+### Tests
+
+`tests/test_serpent_3d.py` plays it:
+
+- both windows play the same run with the same keys, frame by frame, in all three modes;
+- whole runs with frames of different lengths, in which neither head nor tail ever moves further than its
+  speed allows, also when it starts, turns, goes under the rope or runs into something;
+- what can be eaten is never out of sight, and no leaf hangs before the floor;
+- pots never stand higher than a warning before they are walls;
+- keys, taps, swipes, two thumbs, and a finger that was down before a pause;
+- a serpent of two hundred cells.
+
+`python tools/serpent_shots.py` stages the sixteen moments in the picture above.
+
+### Left for later
+
+- **Feel:** the houses, the serpent and the fruit have no sounds of their own yet, a gamepad doesn't
+  shake, and nobody else lives in the glasshouse.
+- **Interface:** the final HUD, how a run opens and ends, and the "Speed up" that goes on being counted
+  when nothing gets faster any more.
+- **Playtest:** how long runs last, what ends them, and whether the game should forgive a turn that comes
+  a moment too late.
