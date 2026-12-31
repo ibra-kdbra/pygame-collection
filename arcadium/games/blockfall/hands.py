@@ -17,9 +17,9 @@ from dataclasses import dataclass, field
 TAP = 0.30                      # seconds that a tap takes at most
 FAR = 0.60                      # of a column that a finger moves before the piece does (after that it is a whole one each time)
 RECENT = 0.09                   # seconds by which one can tell which way a finger is going, and how fast
-FLICK = 1450.0                  # pixels a second (of 1080) from which on letting go is a flick,
-THROW = 1.1                     # and how many columns' width it has to have gone that way
-SLOW = 260.0                    # a finger slower than this isn't pulling any more
+FLICK = 25.0                    # columns' widths a second from which on letting go is a flick,
+THROW = 1.1                     # and how many of them it has to have gone that way
+SLOW = 6.5                      # a finger slower than this isn't pulling any more
 
 
 @dataclass
@@ -30,6 +30,7 @@ class Moves:
     rows: int = 0                                       # and down
     turns: list = field(default_factory=list)           # 1: clockwise, -1: against it
     drop: bool = False
+    began: float = 0.0                                  # how many seconds ago the flick for that began
     hold: bool = False
     at: tuple | None = None                             # where a finger has just said something
 
@@ -58,10 +59,10 @@ class Finger:
             self.path.pop(0)
         return dx, dy
 
-    def speed(self, later: float = 0.0) -> tuple[float, float]:
-        """Pixels a second over the last moments. ``later``: it was let go so many seconds after it was seen last."""
+    def speed(self) -> tuple[float, float]:
+        """Pixels a second over the last moments that it was seen. (Whoever stops before letting go is seen to stand still.)"""
         t, x, y = self.path[0]
-        span = max(self.age + later - t, 1 / 240)
+        span = max(self.age - t, 1 / 240)
         return (self.x - x) / span, (self.y - y) / span
 
 
@@ -86,7 +87,7 @@ class Hands:
         for who, (x, y) in started.items():
             self.on[who] = Finger(x, y)
         for who in [w for w in self.on if w not in down]:
-            self._let_go(who, self.on.pop(who), out, dt, step, middle)
+            self._let_go(who, self.on.pop(who), out, step, middle)
             if who == self.lead:
                 self.lead = None
         for who, f in self.on.items():
@@ -105,7 +106,7 @@ class Hands:
         vx, vy = f.speed()
         if abs(vy) > 1.2 * abs(vx):                     # up or down: what it drifts to the side meanwhile is an accident
             if f.tired:
-                f.tired = vy > SLOW
+                f.tired = vy > SLOW * step
             else:
                 f.down = max((FAR - 1.0) * step, f.down + dy)       # (up again takes nothing back, and saves nothing up)
         else:
@@ -120,19 +121,19 @@ class Hands:
             f.down -= step
 
     @staticmethod
-    def _let_go(who, f: Finger, out: Moves, dt: float, step: float, middle: float) -> None:
+    def _let_go(who, f: Finger, out: Moves, step: float, middle: float) -> None:
         if f.far < FAR * step:
             if f.age <= TAP:
                 out.turns.append(-1 if who != "mouse" and f.x < middle else 1)
                 out.at = f.x, f.y
             return
-        vx, vy = f.speed(dt)
-        if abs(vy) < FLICK or abs(vy) < 1.2 * abs(vx) or abs(f.y - f.path[0][2]) < THROW * step:
+        vx, vy = f.speed()
+        if abs(vy) < FLICK * step or abs(vy) < 1.2 * abs(vx) or abs(f.y - f.path[0][2]) < THROW * step:
             return
         if vy < 0:
             out.hold = True
         elif not f.tired:
-            out.drop = True
+            out.drop, out.began = True, f.age
         else:
             return
         out.at = f.x, f.y

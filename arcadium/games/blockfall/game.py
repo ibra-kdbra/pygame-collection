@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 import random
+from collections import deque
+from statistics import median
 
 import pygame
 
@@ -24,10 +26,14 @@ BX, BY = 490, 60             # board top-left (visible area)
 BW, BH = L.COLS * C, L.VISIBLE * C
 BOARD = pygame.Rect(BX, BY, BW, BH)
 
-DAS = 0.16                   # delay before auto-shift starts
+DAS = 0.16                   # delay before auto-shift starts, for quick hands,
+DAS_SLOW, DAS_NEW = 0.22, 0.20       # for slow ones, and for those that nobody knows yet
+TAP_LONG = 0.28              # a direction held for longer than this was no tap,
+TAPS, TAP_ROOM = (8, 24), 1.9        # and of these many it takes how long this player's last: the delay is so many times as long
 ARR = 0.026                  # seconds between auto-shift steps
 SOFT_FACTOR = 18.0           # soft drop is this many times faster than gravity
 MAX_RESETS = 15              # lock-delay resets allowed per piece
+LATE = 0.15                  # seconds after a piece has locked by itself in which a drop is not taken: it was meant for that one
 CLEAR_TIME = 0.32
 ULTRA_TIME = 120.0
 MARATHON_GOAL = story.GOAL
@@ -112,10 +118,15 @@ class Blockfall(GameScene):
         self.resets = 0
         self.lowest_y = 0
         self.last_rot = False
+        self.since = 9.0             # seconds since a piece locked by itself, and not because it was dropped
         self.ghost_y = 0
         self.das_dir = 0
         self.das_t = 0.0
         self.arr_t = 0.0
+        self.taps: deque = deque(maxlen=TAPS[1])             # how long the last ones were
+        self.tap_t: float | None = None                      # how long a direction has been down that may become one
+        tap = self._known("taps", "ms") / 1000.0
+        self.das = clamp(TAP_ROOM * tap, DAS, DAS_SLOW) if tap else DAS_NEW
         self._kept: list[str] = []   # what was pressed while full rows burned: it is for the next piece
         self.px_off = 0.0            # horizontal slide offset (px) that decays after a shift
         self.hold_pop = 0.0
@@ -191,6 +202,7 @@ class Blockfall(GameScene):
     def resume(self) -> None:
         super().resume()
         self.hands.clear()                   # (whatever was held before the pause means nothing any more)
+        self.tap_t = None
 
     def handle(self, event) -> None:
         if self.view is not None and event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
@@ -512,6 +524,7 @@ class Blockfall(GameScene):
             for cx in {c for c, _ in p.cells()}:
                 self.trails.append([BX + cx * C, top_px, BY + (self.ghost_y - L.HIDDEN) * C, PALETTE[p.kind], 0.0])
         p.y = self.ghost_y
+        self.last_rot = self.last_rot and not dist               # (turned first and dropped then: that is no spin)
         self.score += 2 * dist
         if dist > 0:
             self.score_pop = 0.6
@@ -669,6 +682,8 @@ class Blockfall(GameScene):
         mode = self.mode or "Marathon"
         if self.lines > self.far:
             self._note_down("lines", mode, self.lines)
+        if len(self.taps) >= TAPS[0]:
+            self._note_down("taps", "ms", max(1, round(1000 * median(self.taps))))
         if won and not self.ultra and not 0 < self.fast <= self.run_time:
             self._note_down("fast", "seconds", max(1, int(self.run_time)))
         self.save()
@@ -764,6 +779,7 @@ class Blockfall(GameScene):
             self._keep(dt)
             return
         self.run_time += dt
+        self.since += dt
         if self.before is not None and not self.passed and self.score > self.before:
             self._past_the_best()
         self._teach(dt)
@@ -789,10 +805,26 @@ class Blockfall(GameScene):
             return
         self._control(dt)
 
-    def _direct(self) -> int:
+    def _tapped(self, seconds: float) -> None:
+        """A direction has been let go of. Whoever presses for longer gets a longer delay: else a tap that was meant for one column
+        becomes two. Quick hands lose nothing by it."""
+        if seconds > TAP_LONG:
+            return
+        self.taps.append(seconds)
+        if len(self.taps) >= TAPS[0]:
+            self.das = clamp(TAP_ROOM * median(self.taps), DAS, DAS_SLOW)
+
+    def _direct(self, dt: float) -> int:
         """Which way a piece is to slide: the most recent press wins. -1 or 1 if that was just now, else 0."""
         left_h, right_h = self._held("left"), self._held("right")
         pressed = -1 if self._act("left") else 1 if self._act("right") else 0
+        if pressed:
+            self.tap_t = 0.0
+        elif self.tap_t is not None:
+            self.tap_t += dt
+            if not (left_h or right_h):
+                self._tapped(self.tap_t)
+                self.tap_t = None
         if pressed:
             self.das_dir, self.das_t, self.arr_t = pressed, 0.0, 0.0
         if self.das_dir == -1 and not left_h:
@@ -806,7 +838,7 @@ class Blockfall(GameScene):
     def _keep(self, dt: float) -> None:
         """Rows are burning, and there is no piece in hand for a third of a second. What is pressed meanwhile is for the next one: a
         direction, a turn, the hold. (But not a drop: that would be over before anybody has seen the piece.)"""
-        pressed = self._direct()
+        pressed = self._direct(dt)
         if self.das_dir:
             self.das_t += dt                         # whoever holds a direction has waited long enough by then
         if pressed:
@@ -817,7 +849,7 @@ class Blockfall(GameScene):
 
     def _control(self, dt: float):
         kept, self._kept = self._kept, []
-        pressed = self._direct()
+        pressed = self._direct(dt)
         if "hold" in kept or self._act("hold"):
             self._hold()
             if self.piece is None:      # the held piece could not spawn: the run just ended
@@ -832,7 +864,7 @@ class Blockfall(GameScene):
             self._shift(pressed, True)
         if self.das_dir and self.piece:
             self.das_t += dt
-            if self.das_t >= DAS:
+            if self.das_t >= self.das:
                 self.arr_t += dt
                 while self.arr_t >= ARR and self.piece:
                     self.arr_t -= ARR
@@ -845,7 +877,7 @@ class Blockfall(GameScene):
             self._rotate(1)
         elif self._act("ccw"):
             self._rotate(-1)
-        if self._act("hard"):
+        if self._act("hard") and self.since > LATE:
             self._hard_drop()
             return
         if self.moves and self._by_hand():
@@ -863,7 +895,7 @@ class Blockfall(GameScene):
         for i in range(abs(m.steps)):
             if not self._shift(1 if m.steps > 0 else -1, i == 0):
                 break
-        if m.drop:
+        if m.drop and self.since - m.began > LATE:
             self._hard_drop()
             return True
         for _ in range(m.rows):
@@ -882,6 +914,7 @@ class Blockfall(GameScene):
             self.fall_acc = 0.0
             self.lock_t += dt
             if self.lock_t >= L.lock_delay(self.level):
+                self.since = 0.0
                 self._lock()
             return
         self.fall_acc += dt

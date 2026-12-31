@@ -102,22 +102,28 @@ def _sides(line: np.ndarray):
     return out
 
 
+def _across(chain, ys) -> list:
+    """Where a chain is at each of these heights. (All of them in one go: a wall has more than two thousand.)"""
+    return np.interp(ys, *chain).tolist()
+
+
 def pierced(lines, x0: float, x1: float, y0: float, y1: float, z: float = 0.0) -> mesh.MeshData:
     """A flat wall with holes in it: ``lines`` are the holes' outlines, from left to right, none wider at one height than one stretch."""
     chains = [_sides(np.asarray(p, np.float64)) for p in lines]
     ys = np.concatenate([[y0, y1], *(c[0] for pair in chains for c in pair)])
     ys = np.unique(np.round(np.clip(ys, y0, y1), 5))
-    quads = []
-    for a, b in zip(ys[:-1], ys[1:], strict=True):
+    los, his, quads = ys[:-1] + 4e-6, ys[1:] - 4e-6, []
+    holes = [(float(left[0][0]), float(left[0][-1]), *(list(zip(_across(side, los), _across(side, his), strict=True)) for side in (left, right))) for left, right in chains]
+    for i, (a, b) in enumerate(zip(ys[:-1].tolist(), ys[1:].tolist(), strict=True)):
         if b - a < 2e-5:
             continue
         spans, at = [], (x0, x0)
         lo, hi = a + 4e-6, b - 4e-6
-        for (ly, lx), (ry, rx) in chains:
-            if hi <= ly[0] or lo >= ly[-1] or (a + b) / 2 < ly[0] or (a + b) / 2 > ly[-1]:
+        for low, high, left, right in holes:
+            if hi <= low or lo >= high or (a + b) / 2 < low or (a + b) / 2 > high:
                 continue
-            spans.append((at, (float(np.interp(lo, ly, lx)), float(np.interp(hi, ly, lx)))))
-            at = (float(np.interp(lo, ry, rx)), float(np.interp(hi, ry, rx)))
+            spans.append((at, left[i]))
+            at = right[i]
         spans.append((at, (x1, x1)))
         for p, q in spans:                           # (where two holes meet there is no wall between them)
             q = max(p[0], q[0]), max(p[1], q[1])
@@ -130,11 +136,9 @@ def filled(line, z: float = 0.0) -> mesh.MeshData:
     """The pane that closes an opening."""
     (ly, lx), (ry, rx) = _sides(np.asarray(line, np.float64))
     ys = np.unique(np.round(np.concatenate([ly, ry]), 5))
-    quads = []
-    for a, b in zip(ys[:-1], ys[1:], strict=True):
-        lo, hi = a + 4e-6, b - 4e-6
-        quads.append(((np.interp(lo, ly, lx), a), (np.interp(lo, ry, rx), a), (np.interp(hi, ry, rx), b), (np.interp(hi, ly, lx), b)))
-    return _flat(quads, z)
+    lo, hi = ys[:-1] + 4e-6, ys[1:] - 4e-6
+    corners = [np.stack([np.interp(at, *side), y], axis=1) for at, side, y in ((lo, (ly, lx), ys[:-1]), (lo, (ry, rx), ys[:-1]), (hi, (ry, rx), ys[1:]), (hi, (ly, lx), ys[1:]))]
+    return _flat(np.stack(corners, axis=1), z)
 
 
 def _flat(quads, z: float) -> mesh.MeshData:
