@@ -128,10 +128,11 @@ is worth it: how hard your opponents are was measured with made-up players. Two 
 gamepad each. Try it with `arcadium --game paddle_duel`. How it was made:
 [docs/remakes/paddle-duel.md](docs/remakes/paddle-duel.md).
 
-**Gem Cascade** is being remade too: real cut stones on a *salsabil*, the leaning fountain wall of an
+**Gem Cascade** has been remade too: real cut stones on a *salsabil*, the leaning fountain wall of an
 old Damascus courtyard. Water carries the stones down, and two glass columns fill and empty with your
-level and your time. All three modes already run on the engine, with sounds of water and stone. The
-final interface is still to come. Try it with `arcadium --game gem_cascade`. The plan:
+level and your time. You hear water and stone, no song, and at the end every swap of your run is told
+as a bar. The daily challenge gives everybody the same stones. Try it with
+`arcadium --game gem_cascade`. How it was made:
 [docs/remakes/gem-cascade.md](docs/remakes/gem-cascade.md).
 
 **Blockfall** is being remade now: cut gems that you set into a tall dark

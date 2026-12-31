@@ -1,7 +1,7 @@
 # Gem Cascade remake
 
-**Phase 4, Interface, is ready for review**: the game says what is about to be played, explains its gold stones and tells each run
-at its end. [Phase 4](#phase-4-interface) says what was made, [phase 3](#phase-3-feel) how it sounds, [phase 2](#phase-2-rebuild)
+**Phase 5, Playtest, is ready for review**, the last one. [Phase 5](#phase-5-playtest) says what it found and changed,
+[phase 4](#phase-4-interface) what the interface says, [phase 3](#phase-3-feel) how it sounds, [phase 2](#phase-2-rebuild)
 how it came to run on the wall, and what comes before them is phase 1, Direction, as it was approved. See [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: two powers going off on the fountain wall, rendered by the engine](media/gem-cascade-target.jpg)
@@ -235,3 +235,48 @@ shapes: run `python tools/gem_cascade_shapes.py OUT` first, then `tools/launcher
 **The game's own rules** did not change. The save now remembers which gold stones were explained (`taught`).
 
 `python tools/gem_cascade_shots.py` takes these pictures.
+
+## Phase 5: Playtest
+
+![What a run is worth, one dot a run. Timed: a beginner's is worth about 1,600 points and the best player's 6,600. Moves: about 3,300 and 8,700](media/gem-cascade-playtest.jpg)
+
+`tools/gem_cascade_playtest.py` plays the game's own rules ([report](gem-cascade-playtest.md)). Four made-up players look over the
+wall, notice one possible swap after another, and take the best they have seen by what they know of the game. How fast they are and
+what they know is an assumption; nobody real has been measured yet.
+
+### What it found, and what changed
+
+1. **The daily challenge was not the same for everybody.** The hint, the sparks of a prism and the celebration of a new level threw
+   the same dice as the stones. One hint, and every stone after it was another one.
+   - **Change:** the stones have dice of their own, and every column has its own store. Whoever swaps differently still gets the same
+     stones in the same order in each column.
+2. **The wall did not listen while stones moved**, which is a third of the time for an average player in Timed and half of it for the
+   best. A press that came a moment early was lost, on the pause button too.
+   - **Change:** a swap can be begun on any stone that lies still. It happens as soon as the others have landed, and never if
+     another stone lies there by then. The cursor moves and the buttons answer at any time.
+3. **"+6 sec" was a promise not kept** when the new level came with the last stones, after the time had run out: the run ended.
+   - **Change:** those seconds are played.
+
+Points, levels and trophies did not change, so scores can still be compared with older ones.
+
+### Tried and left out
+
+- **Gold stones that are left at the end go off by themselves.** It gives everybody 5 to 15% more points and changes nothing about
+  who is better.
+- **More points for gold stones.** Two to three times as much changes who wins by 1 run in 100.
+
+### As it should be
+
+- **Playing well pays.** The better of two neighbouring players has more points in 79 to 84 runs of 100 in Timed, and in 64 to 85 in
+  Moves, where luck counts for more.
+- **Cascades are the heart of it:** more than half of all points come from what falls into place after the swap.
+- **Nobody is stuck.** There are 10 swaps to choose from on average, and 1 to 6 runs in 100 need a shuffle. A beginner is shown a hint
+  about 4 times in Timed and 8 times in Moves.
+- **Trophies:** a six-step cascade comes in 4 to 31 runs of 100. 10,000 points in Timed is for the best: 11 of their 100 runs.
+- **Speed:** 60 frames per second in a real window at 1920x1080, though other programs kept the laptop busy. 1 frame in 100 takes longer
+  than 26 ms and the slowest took 32. No single part of the game is behind those: the whole frame is slower then.
+
+### Still open
+
+- Whether it is fun, whether the water tires the ear, and how the four players compare with real ones: only people can tell.
+- A real gamepad, a real touch screen, other graphics cards.

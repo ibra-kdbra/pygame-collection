@@ -391,12 +391,15 @@ def apply_clear(grid, plan: ClearPlan, factory=Gem):
         grid[r][c] = factory(kind, special)
 
 
-def collapse(grid, rng: random.Random, factory=Gem):
+def collapse(grid, rng, factory=Gem):
     """Let gems fall and refill from the top.
 
+    ``rng`` is one set of dice, or a list with one for each column: then a column
+    gets the same gems in the same order whatever happens in the others.
     Returns a list of ``(gem, from_row, to_row, col)``; refills start above the
     board (negative rows) so they can be animated falling in.
     """
+    dice = rng if isinstance(rng, list) else [rng] * N
     moves = []
     for c in range(N):
         write = N - 1
@@ -412,7 +415,7 @@ def collapse(grid, rng: random.Random, factory=Gem):
         missing = write + 1
         for k in range(missing):
             row = missing - 1 - k          # fill from the lowest empty cell upwards
-            g = factory(rng.randrange(KINDS), PLAIN)
+            g = factory(dice[c].randrange(KINDS), PLAIN)
             grid[row][c] = g
             moves.append((g, -1 - k, row, c))
     return moves

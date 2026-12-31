@@ -103,6 +103,142 @@ def test_both_windows_play_the_same_game(app, played, mode):
     assert flat.points == deep.points > 0 and flat.level == deep.level
 
 
+# ---------------------------------------------------------------- what the playtest found
+def _daily(app, hint=False, first=0):
+    random.seed(77)
+    g = rules.GemCascade(app, INFO, "Moves")
+    _still(g)
+    boards = []
+    for i in range(8):
+        if hint and i == 2:
+            g.show_hint()
+        assert g._try_swap(*g.moves_cache[-1 if i == 0 and first else 0])
+        g.update(1 / 60)
+        _still(g)
+        boards.append(_kinds(g))
+    return boards, g
+
+
+def test_a_hint_does_not_change_the_stones_of_the_day(app):
+    assert _daily(app)[0] == _daily(app, hint=True)[0]
+
+
+def test_every_column_has_its_own_stones_in_store(app):
+    """Whoever swaps differently still gets the same stones in the same order in each column."""
+    from arcadium.games.gem_cascade import board as B
+
+    def column(empty, c=5):
+        grid = [[B.Gem((r + 2 * k) % 6) for k in range(8)] for r in range(8)]
+        for k in empty:
+            grid[0][k] = grid[1][k] = None
+        B.collapse(grid, [random.Random(k) for k in range(8)])
+        return [grid[r][c].kind for r in range(2)]
+    assert column((5,)) == column((0, 1, 2, 5)) == column(range(8))
+
+
+def test_time_won_with_the_last_stones_is_played(app):
+    random.seed(4)
+    g = rules.GemCascade(app, INFO, "Timed")
+    _still(g)
+    g.points, g.time_left = rules.goal(1) - 10, 0.05
+    assert g._try_swap(*g.moves_cache[0])
+    _still(g)
+    assert g.level == 2 and g.phase == "idle" and not g.timeup and 0 < g.time_left < 6
+    g.time_left = 0.01
+    for _ in range(5):
+        g.update(1 / 60)
+    assert g.over
+
+
+def _dealt(a, mode, seed):
+    """A game with a board and stones to come that are the same each time (a launch throws new dice)."""
+    from arcadium.games.gem_cascade import board as B
+
+    g, dice = _fresh(a, mode), random.Random(seed)
+    for row, kinds in zip(g.grid, B.random_board(dice), strict=True):
+        for p, q in zip(row, kinds, strict=True):
+            p.kind = q.kind
+    g.columns = [random.Random(dice.getrandbits(32)) for _ in range(B.N)]
+    g.moves_cache = B.find_moves(g.grid)
+    return g
+
+
+def _ahead(a, mode="Moves"):
+    """A game whose stones still move, and a swap that will be there when they rest, with a stone that lies still already."""
+    for seed in range(4, 30):
+        g = _dealt(a, mode, seed)
+        g._try_swap(*g.moves_cache[0])
+        while g.phase != "fall":
+            g.update(1 / 60)
+        still = {(r, c): p for r, row in enumerate(g.grid) for c, p in enumerate(row) if p.mv is None}
+        _still(g)
+        moves = [m for m in g.moves_cache if still.get(m[0]) is g.grid[m[0][0]][m[0][1]]]
+        if g.turns[0][2] == 1 and moves:
+            g = _dealt(a, mode, seed)                         # the same dice: it comes out the same
+            g._try_swap(*g.moves_cache[0])
+            while g.phase != "fall":
+                g.update(1 / 60)
+            return g, moves[0]
+    raise AssertionError("no such board")
+
+
+@pytest.mark.parametrize("held", [True, False, "until they rest"])
+def test_a_hand_ahead_of_the_stones_is_not_lost(played, held):
+    a, _ = played
+    g, move = _ahead(a)
+    _send(pygame.MOUSEBUTTONDOWN, pos=_spot(a, g, move[0]), button=1, touch=False)
+    a.step(1)
+    _send(pygame.MOUSEMOTION, pos=_spot(a, g, move[1]), rel=(9, 9), buttons=(1, 0, 0), touch=False)
+    a.step(1)
+    assert g.early is not None and len(g.turns) == 1
+    if not held:
+        _send(pygame.MOUSEBUTTONUP, pos=_spot(a, g, move[1]), button=1, touch=False)
+        a.step(1)
+    _still(g)
+    if held == "until they rest":
+        _send(pygame.MOUSEBUTTONUP, pos=_spot(a, g, move[1]), button=1, touch=False)
+    a.step(2)
+    assert _swapped(g, move) and g.early is None
+    _send(pygame.MOUSEBUTTONUP, pos=_spot(a, g, move[1]), button=1, touch=False)
+    a.step(1)
+
+
+@pytest.mark.parametrize("why", ["another stone", "long ago"])
+def test_an_early_hand_never_swaps_what_it_did_not_touch(played, why):
+    a, _ = played
+    g, move = _ahead(a)
+    g.early = [move[0], object() if why == "another stone" else g.grid[move[0][0]][move[0][1]], (move[0][1] + .5, move[0][0] + .5), (move[1][1] + .5, move[1][0] + .5), 0.0 if why == "another stone" else 1.0]
+    _still(g)
+    a.step(2)
+    assert g.phase == "idle" and g.early is None and g.selected is None and g.moves_left == rules.MOVES_START - 1
+
+
+def test_the_cursor_and_the_buttons_answer_while_stones_move(played, monkeypatch):
+    a, _ = played
+    g, _move = _ahead(a, "Zen")
+    g.cursor = (3, 3)
+    _key(pygame.K_RIGHT)
+    a.step(1)
+    assert g.cursor == (3, 4) and g.phase == "fall"
+    _click(a, g, "finish")
+    _still(g)
+    a.step(1)
+    assert g.phase == "end"
+    g = _fresh(a, "Timed", device="touch")
+    g._try_swap(*g.moves_cache[0])
+    paused = []
+    monkeypatch.setattr(a, "auto_pause", lambda *q: paused.append(1))
+    _click(a, g, "pause", touch=True)
+    assert paused and g.phase != "idle"
+
+
+def test_the_made_up_players_play_the_same_run_twice(app):
+    from tools import gem_cascade_playtest as made_up
+
+    runs = [made_up.play(app, "Moves", made_up.PLAYERS["average"], 3, 900) for _ in range(2)]
+    assert runs[0] == runs[1] and runs[0].swaps >= rules.MOVES_START and runs[0].points > 0
+
+
 # ---------------------------------------------------------------- pointing at it
 @pytest.mark.parametrize("size", [(1280, 360), (640, 360), (480, 360), (360, 360), (202, 360)])
 def test_the_pointer_finds_every_cell_in_every_window(size):
@@ -161,13 +297,13 @@ def test_the_keyboard_swaps(played):
     assert _swapped(g, move)
 
 
-def _click(a, g, name) -> None:
+def _click(a, g, name, touch=False) -> None:
     x, y, w, h = g.view.hud.buttons()[name]
     k = a.engine.window_size[1] / 1080
     at = round((x + w / 2) * k), round((y + h / 2) * k)
-    _send(pygame.MOUSEBUTTONDOWN, pos=at, button=1, touch=False)
+    _send(pygame.MOUSEBUTTONDOWN, pos=at, button=1, touch=touch)
     a.step(1)
-    _send(pygame.MOUSEBUTTONUP, pos=at, button=1, touch=False)
+    _send(pygame.MOUSEBUTTONUP, pos=at, button=1, touch=touch)
     a.step(1)
 
 

@@ -874,6 +874,7 @@ the monitor's refresh rate. Report any game that does not.
   - **Night:** in Zen, do you ever take a red stone for an orange one?
   - **The end:** did you notice in time that the time or the swaps were running out?
   - **Sound:** do the stones sound heavy, and is the water pleasant after ten minutes? Which sound is too loud, too quiet, or too often?
+  - **Being early:** begin a swap on a stone that lies still while others still fall. Does it happen as soon as they rest, and is it always the one you meant?
   - **Weight:** does a dragged stone stay under the pointer? With a gamepad, is the shaking right for a match, a refused swap and a bomb?
   - **Smoothness:** does it ever stutter? Say in which mode, and what was happening.
 

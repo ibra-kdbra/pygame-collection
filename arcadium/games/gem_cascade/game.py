@@ -38,6 +38,7 @@ SWAP_TIME = 0.14
 POP_TIME = 0.24
 CHAIN_STEP = 0.09           # delay between chain-reaction generations
 HINT_AFTER = 6.0
+EARLY = 0.7                 # seconds a hand may be ahead of the stones
 LESSON, LESSONS = 7.0, 2     # seconds a gold stone is explained for, and how many times each sort is
 TIMED_START = 90.0
 MOVES_START = 30
@@ -86,7 +87,8 @@ class GemCascade(GameScene):
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.mode = mode if mode in MODES else "Timed"
-        self.rng = random.Random(random.getrandbits(32))
+        self.rng = random.Random(random.getrandbits(32))              # for the stones and nothing else: a daily is the same for everybody
+        self.columns = [random.Random(self.rng.getrandbits(32)) for _ in range(B.N)]     # what comes down each column, whoever plays
         self.backdrop = Backdrop(colors=(theme.VIOLET, theme.CYAN, theme.PINK), blob_strength=0.2, seed=5)
         self.grid = B.random_board(self.rng, Piece)
         self.phase = "intro"          # intro | idle | swap | back | clear | fall | shuffle | end
@@ -106,6 +108,8 @@ class GemCascade(GameScene):
         self.cursor = (3, 3)
         self.cursor_pos = [float(BX + 3.5 * CELL), float(BY + 3.5 * CELL)]
         self.drag = None
+        self.early = None             # a swap begun while stones still move: [cell, its stone, where it was pressed, where it was let go, how long ago]
+        self.leaving = False          # a Zen session is ended as soon as the stones lie still
         self.swap_info = None
         self.plan = None
         self.clear_len = 0.0
@@ -137,7 +141,7 @@ class GemCascade(GameScene):
             for c in range(B.N):
                 p = self.grid[r][c]
                 p.x = float(c)
-                p.y = r - B.N - 1 - self.rng.random() * 1.2     # start above the board and drop in
+                p.y = r - B.N - 1 - random.random() * 1.2     # start above the board and drop in
                 self._fall(p, r, 0.045 * c + 0.015 * (B.N - r))
         host = getattr(app, "engine", None)
         if host is not None:
@@ -421,8 +425,8 @@ class GemCascade(GameScene):
                         jag = [(x, y)]
                         for k in range(1, 4):
                             f = k / 4
-                            jag.append((x + (tx - x) * f + self.rng.uniform(-12, 12),
-                                        y + (ty - y) * f + self.rng.uniform(-12, 12)))
+                            jag.append((x + (tx - x) * f + random.uniform(-12, 12),
+                                        y + (ty - y) * f + random.uniform(-12, 12)))
                         jag.append((tx, ty))
                         g = self.grid[rr][cc]
                         col = art.COLORS[g.kind] if g is not None and g.kind >= 0 else theme.WHITE
@@ -444,7 +448,7 @@ class GemCascade(GameScene):
             self._teach(special, p)
             self.audio.play("gc_made", 0.9, pan=sound.side(c), cooldown=0.05)
             self.feel("made")
-        moves = B.collapse(self.grid, self.rng, Piece)
+        moves = B.collapse(self.grid, self.columns, Piece)
         for g, fr, to, c in moves:
             g.x = float(c)
             if fr < 0:
@@ -497,6 +501,8 @@ class GemCascade(GameScene):
             bonus_text = ""
             if self.mode == "Timed":
                 self.time_left += 6
+                if self.timeup:
+                    self.timeup, self.banner = False, None      # time won with the last stones counts
                 bonus_text = "+6 sec"
             elif self.mode == "Moves":
                 self.moves_left += 4
@@ -509,7 +515,7 @@ class GemCascade(GameScene):
             self.flash.trigger(theme.CYAN, 0.08)
             self._banner(f"Level {self.level}", theme.TEXT, 30, 1.8, sub=bonus_text, priority=3)
             for _ in range(2):
-                self.particles.burst(BOARD.centerx + self.rng.randint(-160, 160), BOARD.y + 40, theme.CYAN, 10, 1.0,
+                self.particles.burst(BOARD.centerx + random.randint(-160, 160), BOARD.y + 40, theme.CYAN, 10, 1.0,
                                      colors=[theme.CYAN, theme.VIOLET, theme.WHITE])
 
     def _finish(self, title: str):
@@ -558,11 +564,44 @@ class GemCascade(GameScene):
             return
         moves = self.moves_cache or B.find_moves(self.grid)
         if moves:
-            self.hint = self.rng.choice(moves)
+            self.hint = random.choice(moves)
+
+    def _early_input(self, dt):
+        """While stones still move: the cursor travels, buttons answer, and a swap can be begun on a stone that lies still already."""
+        inp = self.input
+        if self.selected is None:
+            for name, dr, dc in (("left", 0, -1), ("right", 0, 1), ("up", -1, 0), ("down", 1, 0)):
+                if inp.nav(name) and B.in_board(self.cursor[0] + dr, self.cursor[1] + dc):
+                    self.cursor = (self.cursor[0] + dr, self.cursor[1] + dc)
+        if self.mode == "Zen" and inp.pressed("action3"):
+            self.leaving = True
+        if self.early is not None:
+            self.early[4] += dt
+            if self.early[3] is None:
+                if inp.mouse_down(1):
+                    self.early[4] = 0.0
+                else:
+                    self.early[3] = self.on_board(inp.mouse_pos)
+        if inp.clicked(1):
+            pos, self.early = inp.mouse_pos, None
+            chip, cell = self._chip_hit(pos), self.cell_at(pos)
+            if chip == "pause":
+                self.app.auto_pause()
+            elif chip == "finish":
+                self.leaving = True
+            elif chip is None and cell is not None:
+                p = self.grid[cell[0]][cell[1]]
+                if p is not None and p.mv is None and p.pop_delay < 0 and p.pop < 0:
+                    self.early = [cell, p, self.on_board(pos), None if inp.mouse_down(1) else self.on_board(pos), 0.0]
 
     def _board_input(self):
         inp = self.input
         acted = False
+        early, self.early = self.early, None
+        if early is not None and (self.grid[early[0][0]][early[0][1]] is not early[1] or early[4] > EARLY):
+            early = None                                        # another stone lies there now, or it was long ago
+        elif early is not None and early[3] is None and not inp.mouse_down(1):
+            early[3] = self.on_board(inp.mouse_pos)             # let go in the very moment they came to rest
         # keyboard: arrows move the cursor, or swap once a gem is picked up
         for name, dr, dc in (("left", 0, -1), ("right", 0, 1), ("up", -1, 0), ("down", 1, 0)):
             if inp.nav(name):
@@ -616,11 +655,15 @@ class GemCascade(GameScene):
                     self.drag = {"cell": cell, "at": self.on_board(pos), "was": self.selected == cell, "done": False}
                     self.selected = cell
                     self.cursor = cell
+        elif early is not None:
+            self.drag = {"cell": early[0], "at": early[2], "was": False, "done": False}
+            self.selected = self.cursor = early[0]
         d = self.drag
         if d is not None:
             acted = True
-            if inp.mouse_down(1) and not d["done"]:
-                dx, dy = (now - then for now, then in zip(self.on_board(inp.mouse_pos), d["at"], strict=True))
+            gone = early[3] if early is not None else None       # it was let go before the stones lay still
+            if (gone is not None or inp.mouse_down(1)) and not d["done"]:
+                dx, dy = (now - then for now, then in zip(gone or self.on_board(inp.mouse_pos), d["at"], strict=True))
                 if max(abs(dx), abs(dy)) > 0.38:
                     if abs(dx) > abs(dy):
                         dr, dc = 0, (1 if dx > 0 else -1)
@@ -758,8 +801,13 @@ class GemCascade(GameScene):
             self.idle_t += dt
             if self.idle_t > HINT_AFTER and self.hint is None and self.moves_cache:
                 self.show_hint()
+            if self.leaving:
+                self._finish("Session complete")
+                return
             self._board_input()
-        elif ph == "swap":
+        if ph not in ("intro", "idle"):
+            self._early_input(dt)
+        if ph == "swap":
             if not busy:
                 self._after_swap()
         elif ph == "back":
