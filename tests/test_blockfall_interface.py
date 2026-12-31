@@ -17,7 +17,7 @@ from arcadium.games.blockfall import hands as H
 from arcadium.games.blockfall import logic as L
 
 from . import test_blockfall_3d as kit3d
-from .test_blockfall_3d import FOUR, LONG, MARATHON, ULTRA, _finger, _key, _open
+from .test_blockfall_3d import FOUR, LONG, MARATHON, ULTRA, _deal, _finger, _key, _open
 
 hall = kit3d.engine                                     # the same window
 tools = kit3d.tools
@@ -69,6 +69,7 @@ def _play(app, mode=MARATHON, piece=("T", 0, 3, 4)):
     """A run in the classic window, with a piece in hand."""
     app.launch(INFO, mode)
     g = app.current_game
+    _deal(g)
     g.started, g.piece = True, L.Piece(*piece)
     g._refresh_ghost()
     return g
