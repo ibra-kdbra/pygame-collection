@@ -72,6 +72,8 @@ class Hands:
     def clicked(self, _b=1) -> bool:
         return False
 
+    wheel = 0
+
     def mouse_down(self, _b=1) -> bool:
         return False
 

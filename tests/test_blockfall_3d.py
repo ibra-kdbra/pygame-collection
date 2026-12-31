@@ -15,7 +15,7 @@ import pytest
 from arcadium.config import HEIGHT, WIDTH
 from arcadium.engine.ahead import Ahead
 from arcadium.games.base import by_id
-from arcadium.games.blockfall import art3d, effects3d, hud3d, stones3d, view3d
+from arcadium.games.blockfall import art3d, effects3d, hud3d, stones3d, story, view3d
 from arcadium.games.blockfall import game as bf
 from arcadium.games.blockfall import logic as L
 
@@ -315,7 +315,7 @@ def _open(app, mode=MARATHON, lines=0, grid=None, piece=None, started=True, draw
         g._refresh_ghost()
     g.fall_acc = 0.0
     if started:
-        v.hud.ready_a, v.hud.news, v.hud.then = 0.0, None, None
+        v.hud.ready_a, v.hud.news, v.hud.then = 0.0, None, []
     app.toasts.items.clear()
     if draw:
         del v.shoot
@@ -433,7 +433,7 @@ def test_four_rows_let_their_light_go(engine):
     assert g.state == "clear" and g.clear_rows == [18, 19, 20, 21] and not v.sight.fx.streaks[0][2] < 18
     assert not g.trails and len(v.sight.fx.pool.alive) > 200
     _run(engine, g, 30, 99, until=lambda: view3d.burning(g)[0] > 0.9)
-    assert view3d.burning(g)[0] > 0.9 and v.hud.news[:2] == ["Quad", "+1,600"] and v.hud.score < g.score
+    assert view3d.burning(g)[0] > 0.9 and (v.hud.news.words, v.hud.news.below) == ("Quad", "+1,600") and v.hud.score < g.score
     _run(engine, g, 60, 4)
     assert g.state == "play" and g.lines == 16 and g.quads == 1 and v.hud.news is not None and v.sight.hand.piece is g.piece
     assert [bool(c) for c in g.grid[21]] == [c != "." for c in "II....OO.."]
@@ -450,7 +450,7 @@ def test_the_last_line_of_a_marathon(engine):
     _key(pygame.K_SPACE)
     engine.step(1)
     _key(pygame.K_SPACE, False)
-    _run(engine, g, 300)
+    _run(engine, g, 900)
     assert engine.top is not g and g.over and how["won"] and g.lines == 151
     assert engine.engine.ctx.error == "GL_NO_ERROR"
 
@@ -464,7 +464,7 @@ def test_two_minutes_are_over(engine):
     v.shoot(engine.engine.gfx)
     assert v.kit.air("eclipse")[1].share == pytest.approx(0.75, abs=1e-6)
     g.time_left = 0.2
-    _run(engine, g, 200)
+    _run(engine, g, 900)
     assert engine.top is not g and g.over and engine.engine.ctx.error == "GL_NO_ERROR"
 
 
@@ -482,8 +482,8 @@ def test_a_full_window_goes_dark_from_below(engine):
     now = _picture(engine)
     assert dark == sorted(dark) and now[low - 6:low + 6, x - 6:x + 6].mean() < 0.35 * lit[low - 6:low + 6, x - 6:x + 6].mean()
     assert now[high - 6:high + 6, x - 6:x + 6].mean() > 0.8 * lit[high - 6:high + 6, x - 6:x + 6].mean()
-    _run(engine, g, 300)
-    assert engine.top is not g and g.over and how["title"] == "Stacked out" and not how.get("won")
+    _run(engine, g, 900)
+    assert engine.top is not g and g.over and how["title"] == story.title(g) and not how.get("won")
 
 
 # ---------------------------------------------------------------- from one hour to the next
@@ -517,7 +517,7 @@ def test_the_light_of_another_hour_runs_over_the_window_first(engine):
     assert np.abs(new[60:-60, :24] - old[60:-60, :24]).mean() > 15
     _run(engine, g, 110, 40)
     assert not v.kit.change.on and engine.engine.ctx.error == "GL_NO_ERROR"
-    assert v.hud.then or v.hud.news[:2] == [art3d.LOOKS["noon"].name, art3d.LOOKS["noon"].hour]
+    assert v.hud.then or (v.hud.news.words, v.hud.news.below) == (art3d.LOOKS["noon"].name, art3d.LOOKS["noon"].hour)
 
 
 def test_with_less_motion_one_hour_fades_into_the_next(engine):
@@ -660,9 +660,9 @@ def test_buttons_keep_off_the_field_and_off_each_other(engine, size):
         assert hud.at(spot.center) == name
     assert whole.contains(hud.held) and not hud.held.colliderect(field)
     # what is told stands under the window, and trophies over the buttons
-    assert y1 < hud.told - 44 * min(1.0, size[0] / 900) and hud.told + 46 * min(1.0, size[0] / 900) < size[1]
+    assert y1 < hud.line - 44 * min(1.0, size[0] / 900) and hud.line + 46 * min(1.0, size[0] / 900) < size[1]
     if not hud.beside:
-        assert hud.told + 46 * min(1.0, size[0] / 900) <= min(r.top for n, r in spots if n != "pause")
+        assert hud.line + 46 * min(1.0, size[0] / 900) <= min(r.top for n, r in spots if n != "pause")
     hud.touch_a = 1.0
     assert size[1] - g.toast_low <= min(r.top for n, r in spots if n in ("left", "right", "down"))
     hud.touch_a = 0.0
@@ -693,7 +693,7 @@ def _words(g, dt=1 / 60):
 
 
 @pytest.mark.parametrize(("device", "start", "keys"), [("keyboard", "Press any key to start", ("Space", "Drop")), ("mouse", "Click to start", ("Drop",)),
-                                                       ("touch", "Touch to start", ("Turn", "Faster")), ("gamepad", "Press any button", ("D-pad", "Hold"))])
+                                                       ("touch", "Touch to start", ("Turn", "Faster")), ("gamepad", "Press any button", ("X", "Hold"))])
 def test_it_says_how_to_begin(engine, device, start, keys):
     g = _open(engine, started=False, device=device)
     engine.step(20)

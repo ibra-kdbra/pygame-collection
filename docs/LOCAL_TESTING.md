@@ -882,6 +882,20 @@ the monitor's refresh rate. Report any game that does not.
   - **Gamepad:** does it shake with drops and rows, and is any of it too much?
   - **Did the picture ever stop** for a moment, above all shortly before or after a new hall?
   - **Reduced motion:** nobody should come by, and nothing but the pieces and the splinters should move.
+- **D71** `python tools/blockfall_shots.py --interface`: stages twelve moments of Blockfall's interface and saves a picture of each and a sheet (`interface.png`) in `blockfall-shots/`. Attach the sheet. Then play `arcadium --game blockfall` with the mouse alone, and on a touch screen if you have one, a few runs each. Made-up fingers have tried this, but no real ones:
+  - **Dragging:** does the piece go where you want it, to the column? Is it ever one too far, or late?
+  - **Flicking down:** does it always drop when you mean it, and never when you only pull? Did it land in the column you saw it over?
+  - **Tapping:** does it turn the way you expect on both halves of the screen? Did a tap ever move the piece as well?
+  - **The next piece:** after a pull or a drop, did the next one ever do something you didn't ask for?
+  - **Wheel and right click:** do they turn and hold? Does one click of your wheel turn once?
+  - **The buttons:** do they go quiet when you lead a piece, and come back when you want them?
+  - **The panel before a run:** did you read it? Can somebody who has never played this begin with it alone? Look at it in the first run and in the fourth.
+  - **Hints:** did one come at a bad moment, or tell you something you already knew?
+  - **The panel at the end:** is the title right, and is the tip true? Is it over too soon, or in your way? Try R, and a key.
+  - **Your best:** play until you pass it. Did you notice, and did it take your eyes off the piece?
+  - **Shape of the window:** make it narrow and upright, then as wide as you can. Is every text easy to read, also on the panel at the end?
+  - **The launcher:** does the new picture say what the game is, also when it is small?
+  - **Reduced motion:** nothing in the panels should slide, swell or count.
 
 ### 4.6 Automated tests (U)
 
