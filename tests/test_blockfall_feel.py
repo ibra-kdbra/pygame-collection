@@ -17,7 +17,7 @@ from arcadium.games.blockfall import art3d, effects3d, halls3d, life3d, sound, v
 from arcadium.games.blockfall import game as bf
 from arcadium.games.blockfall import logic as L
 
-from .test_blockfall_3d import FOUR, INFO, LONG, MARATHON, ULTRA, _open, _picture, _pixel, _state, engine, tools  # noqa: F401 - the engine window, once for these tests too
+from .test_blockfall_3d import FOUR, INFO, LONG, MARATHON, ULTRA, _deal, _open, _picture, _pixel, _state, engine, tools  # noqa: F401 - the engine window, once for these tests too
 
 ASSETS = Path(bf.__file__).parents[2] / "assets" / "audio"
 HUMS = {"bf_strain", "bf_sand"}
@@ -125,9 +125,9 @@ def _classic(app, mode=MARATHON, lines=0, grid=None, piece=None):
     """A run in the classic window that has begun, with nothing far off."""
     app.settings["reduced_motion"] = False
     app.input.release_all()
-    random.seed(7)
     app.launch(INFO, mode)
     g = app.current_game
+    _deal(g)
     app.step(16, 1 / 30)
     g.started, g.lines, g.level, g._far_t = True, lines, 1 + lines // 10, 1e9
     g.hall = sound.hall(g.ultra, lines)

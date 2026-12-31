@@ -290,6 +290,13 @@ def engine():
     mp.undo()
 
 
+def _deal(g, seed=7):
+    """The same pieces every time. A launch rolls dice of its own, whatever was seeded before it."""
+    g.rng = random.Random(seed)
+    g.bag = L.Bag(g.rng)
+    g._spawn()
+
+
 def _open(app, mode=MARATHON, lines=0, grid=None, piece=None, started=True, draw=False, calm=False, device="keyboard", seed=7):
     """A run with so many ``lines``, what lies as rows of text from below, and a ``piece`` (kind, turn, x, y) in hand. Unless ``draw``,
     everything but the 3D rendering itself takes place."""
@@ -297,9 +304,9 @@ def _open(app, mode=MARATHON, lines=0, grid=None, piece=None, started=True, draw
     if app.current_game is not None:
         app.back_to_hub()
     app.input.release_all()
-    random.seed(seed)
     app.launch(INFO, mode)
     g = app.current_game
+    _deal(g, seed)
     g.view.shoot = lambda *_a: None
     g.input.last_device = device
     app.step(16, 1 / 30)                                          # until the window has faded in
@@ -354,11 +361,9 @@ def test_both_windows_play_the_same_run(app, engine, monkeypatch, tools, mode):
         if a.current_game is not None:
             a.back_to_hub()
         a.input.release_all()
-        random.seed(11)
         a.launch(INFO, mode)
         g, rng, seen, down = a.current_game, random.Random(3), [], set()
-        g.bag = L.Bag(random.Random(5))
-        g._spawn()
+        _deal(g, 5)
         if a is engine:
             g.view.shoot = lambda *_a: None
         else:
