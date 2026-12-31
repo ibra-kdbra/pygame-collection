@@ -8,13 +8,14 @@ import random
 import pygame
 
 from ...config import HEIGHT
-from ...core.tween import clamp, damp, out_cubic
+from ...core.tween import approach, clamp, damp, out_cubic
 from ...gfx import draw, theme
 from ...gfx.fx import Backdrop
 from ...gfx.text import draw_text, draw_vtext
 from ...ui import hud
 from ..base import GameScene
 from . import logic as L
+from . import sound
 from .sprites import PALETTE, gem, gem_index
 
 C = 30                       # board cell size in px
@@ -30,6 +31,13 @@ CLEAR_TIME = 0.32
 ULTRA_TIME = 120.0
 MARATHON_GOAL = 150
 STARS = 64
+LAST = 10                    # Ultra's last seconds: every one of them is heard
+TALL = 12, 19                # from so many rows on the window begins to groan, and with so many it can't take much more
+FAR_DOWN = 9                 # a piece dropped from so many rows up is felt in the frame
+RUMBLE = {                   # what each moment does to a gamepad: (low, high, ms), and how much it matters: a small thing never cuts a big one short
+    "set": (0.0, 0.12, 30, 1), "stuck": (0.0, 0.16, 40, 1), "slip": (0.12, 0.30, 60, 2), "drop": (0.42, 0.26, 70, 2), "tick": (0.0, 0.24, 40, 2),
+    "row1": (0.16, 0.30, 110, 3), "row2": (0.28, 0.40, 160, 3), "row3": (0.46, 0.52, 240, 4), "row4": (0.78, 0.70, 400, 5), "level": (0.12, 0.40, 160, 3),
+    "hour": (0.45, 0.22, 620, 6), "empty": (0.50, 0.70, 480, 6), "won": (0.60, 0.70, 640, 7), "lost": (0.90, 0.30, 640, 7)}
 
 HOLD_RECT = pygame.Rect(250, 60, 220, 124)
 STATS_RECT = pygame.Rect(250, 196, 220, 464)
@@ -83,6 +91,7 @@ class Blockfall(GameScene):
         self.das_dir = 0
         self.das_t = 0.0
         self.arr_t = 0.0
+        self._kept: list[str] = []   # what was pressed while full rows burned: it is for the next piece
         self.px_off = 0.0            # horizontal slide offset (px) that decays after a shift
         self.hold_pop = 0.0
         self.spawn_pop = 0.0
@@ -110,7 +119,7 @@ class Blockfall(GameScene):
         self.holding: dict = {}              # finger (or "mouse") -> the button it holds down
         self.fingers: dict = {}              # where fingers are in the engine window, which has no bars at its sides
 
-        self.audio.warm("rotate", "drop", "land", "clear", "match", "swap", "powerup", "lose", "tick")
+        self._make_sounds()
         self._spawn()
         host = getattr(app, "engine", None)
         if host is None:
@@ -150,6 +159,97 @@ class Blockfall(GameScene):
             return False
         self.view.event(kind, **kw)
         return True
+
+    # ------------------------------------------------------------------ what is heard, and felt
+    def _make_sounds(self) -> None:
+        a = self.audio
+        for name, recipe in sound.SHOTS.items():
+            a.define(name, recipe)
+        a.warm(*sound.SOON)
+        self.hall = sound.hall(self.ultra, 0)           # the one whose air is heard
+        self._loops = sound.loops()
+        first = sound.air(self.hall)
+        a.prepare_loops({k: self._loops[k] for k in (first, "bf_strain", *(("bf_sand",) if self.ultra else ()))})
+        self._ear = random.Random(random.random())      # what is heard has a chance of its own
+        self._level = {first: 0.0, "bf_strain": 0.0, "bf_sand": 0.0}            # how loud what goes on and on is just now
+        self._far_t = self._ear.uniform(7.0, 12.0)
+        self._last_far = ""
+        self._soon: list = []                           # sounds on their way: [seconds, name, volume, pitch, pan]
+        self._felt = [0, 0.0]                           # how much the rumble matters that is still going, and its seconds left
+        self._heat = 0.2                                # how much of the band plays
+
+    def feel(self, kind: str, k: float = 1.0) -> None:
+        """Shake the gamepad for a moment, ``k`` as hard as it can be, unless something that matters more is still doing so."""
+        low, high, ms, weight = RUMBLE[kind]
+        if self._felt[1] > 0.0 and weight < self._felt[0]:
+            return
+        self._felt[:] = weight, ms / 1000.0
+        self.input.rumble(low * k, high * k, ms)
+
+    def hear(self, name: str, volume: float, pitch: float = 1.0, pan: float = 0.0, after: float = 0.0, cooldown: float = 0.0) -> None:
+        """Play a sound, now or ``after`` some seconds."""
+        if after > 0.0:
+            self._soon.append([after, name, volume, pitch, pan])
+        else:
+            self.audio.play(name, volume, pitch=pitch, pan=pan, cooldown=cooldown)
+
+    def _pan(self) -> float:
+        """From where the piece in hand is heard (-1: left, 1: right)."""
+        p = self.piece
+        return 0.0 if p is None else clamp((p.x + (L.BOX[p.kind] - L.COLS) / 2) / (L.COLS / 2), -1.0, 1.0) * 0.55
+
+    def danger(self) -> float:
+        """How close the window is to being full (0-1)."""
+        tall = next((L.ROWS - y for y, row in enumerate(self.grid) if any(row)), 0)
+        return clamp((tall - TALL[0]) / (TALL[1] - TALL[0]))
+
+    def _hums(self, danger: float) -> dict:
+        """How loud what goes on and on ought to be: the hall, a window that is nearly full, and the sand in Ultra's hourglasses."""
+        out = dict.fromkeys(self._level, 0.0)           # (the hall that was left dies away)
+        out[sound.air(self.hall)] = sound.BED_LEVEL[self.hall] * (1.0 - 0.45 * danger)
+        going = self.started and not self.over
+        out["bf_strain"] = 0.17 * danger if going else 0.0
+        out["bf_sand"] = (0.045 + 0.09 * clamp((LAST - self.time_left) / 3.0)) if self.ultra and going else 0.0
+        return out
+
+    def _sounds(self, dt: float) -> None:
+        """What goes on and on, something in the hall now and then, and whatever was on its way."""
+        a = self.audio
+        here = sound.hall(self.ultra, self.lines) if self.view is None else self.view.here
+        if here != self.hall:                           # another hour: in the engine window, when its light is seen to come
+            self.hall = here
+            self._level.setdefault(sound.air(here), 0.0)
+            self.hear("bf_hour", 0.8)
+            self.feel("hour")
+            self._far_t = max(self._far_t, 6.0)
+        danger = self.danger()
+        for name, want in self._hums(danger).items():
+            level = self._level[name] = approach(self._level[name], want, dt * (0.11 if want > 0.0 else 0.16))
+            if level > 0.004:
+                a.loop(name, self._loops[name], level)
+        close = self.ultra and self.time_left <= LAST
+        heat = 0.2 if not self.started or self.over else min(1.0, 0.34 + 0.32 * clamp((self.level - 1) / 12) + 0.34 * danger + 0.08 * clamp(self.combo, 0, 4) + 0.5 * close)
+        self._heat += (heat - self._heat) * min(1.0, dt * 1.5)
+        a.intensity = self._heat                        # the faster it gets, the more of the band plays
+        self._far_t -= dt
+        if danger > 0.5 or close:
+            self._far_t = max(self._far_t, 3.0)         # (nobody disturbs you now)
+        if self._far_t <= 0.0 and not self.over:
+            what, least, most = sound.FAR[self.hall]
+            self._far_t = self._ear.uniform(least, most)
+            name, volume = self._ear.choice([w for w in what if w[0] != self._last_far])          # (never the same one twice in a row)
+            self._last_far = name
+            pan = sound.WHERE.get(name)
+            if pan is None:
+                pan = self._ear.choice((-1.0, 1.0)) * self._ear.uniform(0.45, 0.8)
+            self._tell("heard", what=name, pan=pan)
+            self.hear(name, volume, 1.0 if name in sound.TUNED else self._ear.choice((0.97, 1.0, 1.03)), pan, after=sound.LEAD.get(name, 0.0))
+        self._felt[1] -= dt
+        for it in self._soon:
+            it[0] -= dt
+        for _t, name, volume, pitch, pan in [it for it in self._soon if it[0] <= 0.0]:
+            a.play(name, volume, pitch=pitch, pan=pan)
+        self._soon = [it for it in self._soon if it[0] > 0.0]
 
     # ------------------------------------------------------------------ prerender
     def _prerender(self) -> None:
@@ -281,44 +381,51 @@ class Blockfall(GameScene):
         return name in self.vheld or self.input.held(name)
 
     # ------------------------------------------------------------------ actions
-    def _shift(self, dx: int) -> bool:
+    def _shift(self, dx: int, pressed: bool = False) -> bool:
+        """One column on. ``pressed``: by a key that has just been pressed, not by one that is held."""
         p = self.piece
         if L.try_move(self.grid, p, dx, 0):
             self.last_rot = False
             self.px_off = clamp(self.px_off - dx * C * 0.55, -C, C)
             self._on_adjust()
-            self.audio.play("tick", 0.55, pitch=1.0 + 0.03 * (p.x % 5), cooldown=0.02)
+            self.hear("bf_slide", 0.62 if pressed else 0.42, 0.96 + 0.04 * (p.x % 3), self._pan(), cooldown=0.02)
             return True
         self.px_off = clamp(self.px_off + dx * 4, -C, C)   # tiny nudge: the wall pushed back
+        if pressed:
+            self.hear("bf_stuck", 0.30, 1.0, self._pan(), cooldown=0.08)
         return False
 
     def _rotate(self, direction: int):
         p = self.piece
         if p.kind == "O":
-            self.audio.play("tick", 0.4, pitch=0.8, cooldown=0.05)
+            self.hear("bf_turn", 0.28, 0.96, self._pan(), cooldown=0.05)
             return
         x, y = p.x, p.y
         kick = L.try_rotate(self.grid, p, direction)
         if kick is None:
-            self.audio.play("error", 0.25, pitch=1.4, cooldown=0.08)
+            self._tell("stuck", way=direction)
+            self.hear("bf_stuck", 0.55, 1.0, self._pan(), cooldown=0.08)
+            self.feel("stuck")
             return
         self.last_rot = True
         self._tell("turn", way=direction, dx=p.x - x, dy=p.y - y)
         self._on_adjust()
-        self.audio.play("rotate", 0.8, pitch=1.0 + (0.08 if direction > 0 else -0.06))
+        self.hear("bf_turn", 0.62, 1.04 if direction > 0 else 0.96, self._pan())
         if kick and p.kind == "T":
-            self.audio.play("swap", 0.3, pitch=1.4)
+            self.hear("bf_slip", 0.55, 1.0, self._pan())
+            self.feel("slip")
 
     def _hold(self):
         if not self.can_hold:
-            self.audio.play("error", 0.35, cooldown=0.1)
+            self.hear("bf_stuck", 0.5, 0.96, -0.5, cooldown=0.1)
+            self.feel("stuck")
             return
         p = self.piece
         old = self.hold_kind
         self.hold_kind = p.kind
         self.can_hold = False
         self.hold_pop = 1.0
-        self.audio.play("swap", 0.7)
+        self.hear("bf_hold" if old is None else "bf_swap", 0.7, 1.0, -0.4)
         cx, cy = BX + (p.x + 2) * C, BY + (p.y - L.HIDDEN + 1) * C
         self.particles.burst(cx, max(BY, cy), PALETTE[p.kind], 10, 0.5)
         if old is None:
@@ -338,7 +445,11 @@ class Blockfall(GameScene):
         if dist > 0:
             self.score_pop = 0.6
         self.shake.add(0.1 + min(0.2, dist * 0.012))
-        self.audio.play("drop", 0.9)
+        deep, pan = clamp(dist / 16.0), self._pan()
+        self.hear("bf_drop", 0.42 + 0.44 * deep, 1.06 if dist < 4 else 1.0 if dist < 11 else 0.94, pan)
+        if dist >= FAR_DOWN:
+            self.hear("bf_thud", 0.30 + 0.45 * deep, 1.0, pan * 0.5)
+        self.feel("drop", 0.35 + 0.65 * deep)
         cells = set(p.cells())
         for gx, gy in cells:
             if (gx, gy + 1) not in cells and gy >= L.HIDDEN:
@@ -347,7 +458,7 @@ class Blockfall(GameScene):
         self._lock()
 
     def _lock(self):
-        p = self.piece
+        p, pan = self.piece, self._pan()
         tspin = L.tspin_kind(self.grid, p, self.last_rot)
         above = L.lock_piece(self.grid, p)
         for gx, gy in p.cells():
@@ -356,18 +467,23 @@ class Blockfall(GameScene):
         self.can_hold = True
         self.pieces += 1
         rows = L.full_rows(self.grid)
-        self.audio.play("land", 0.7, pitch=1.1, cooldown=0.03)
+        self.hear("bf_set", 0.62, 1.0, pan)
+        self.feel("set")
         if above and not rows:
             self._die()
             return
         if rows:
+            if tspin:
+                self._tell("twist", cells=p.cells())
             self._start_clear(rows, tspin)
             return
+        self.hear("bf_note", 0.34, sound.note(p.kind), pan)
         self.combo = -1
         if tspin:
             pts, label, _ = L.clear_score(0, tspin, self.b2b, 0, self.level)
             self._award(pts, label, theme.VIOLET)
-            self.audio.play("match", 0.8, pitch=0.9)
+            self._tell("twist", cells=p.cells())
+            self.hear("bf_twist", 0.6, 1.0, pan)
         self._tell("next")
         self._spawn()
 
@@ -413,11 +529,14 @@ class Blockfall(GameScene):
         self.frame_glow = 1.0
         if n == 4 or tspin:
             self.hitstop(0.07)
-        self.audio.play("clear", 0.9, pitch=1.0 + 0.1 * (n - 1))
-        if n >= 3 or tspin:
-            self.audio.play("powerup", 0.6, pitch=1.0 + 0.05 * n)
+        self.hear(f"bf_row{n}", 0.85)
+        self.feel(f"row{n}")
+        if tspin:
+            self.hear("bf_twist", 0.6)
+        if had_b2b:
+            self.hear("bf_again", 0.5, after=0.14)
         if self.combo >= 1:
-            self.audio.play("match", 0.7, pitch=1.0 + 0.07 * min(self.combo, 10))
+            self.hear("bf_combo", 0.55, sound.climb(self.combo), after=0.07)
         # burst of squares from every cleared cell
         for y in rows:
             for x in range(L.COLS):
@@ -431,12 +550,17 @@ class Blockfall(GameScene):
             self.level = new_level
             self.level_pop = 1.0
             self.floaters.add(BX + BW / 2, BY + 90, f"Level {self.level}", theme.TEXT, 24, 1.4, 30)
-            self.audio.play("powerup", 0.8)
+            self._tell("level")
+            if sound.hall(self.ultra, self.lines) == sound.hall(self.ultra, self.lines - n):       # (another hour says it louder)
+                self.hear("bf_level", 0.6, after=0.36)
+                self.feel("level")
             self.flash.trigger(theme.WHITE, 0.1)
 
     def _finish_clear(self):
         self.row_shift = L.remove_rows(self.grid, self.clear_rows)
         self.row_anim = 0.0
+        if any(shift and any(row) for shift, row in zip(self.row_shift, self.grid, strict=True)):
+            self.hear("bf_fall", 0.38 + 0.08 * len(self.clear_rows), after=0.17)                  # when it is seen to have come down
         self.clear_rows = []
         self.state = "play"
         if not any(any(r) for r in self.grid):
@@ -444,19 +568,23 @@ class Blockfall(GameScene):
             bonus = 1500 * self.level
             self._award(bonus, "All clear", theme.AMBER)
             self.flash.trigger(theme.AMBER, 0.25)
-            self.audio.play("win", 0.8)
+            self._tell("empty")
+            self.hear("bf_empty", 0.8)
+            self.feel("empty")
             self.particles.burst(BX + BW / 2, BY + BH * 0.6, theme.AMBER, 24, 1.4)
         if not self.ultra and self.lines >= MARATHON_GOAL:
             self.unlock("marathon_done")
-            self._finish(True, "Marathon complete")
+            self._finish("Marathon complete")
             return
         self._tell("next")
         self._spawn()
 
-    def _finish(self, won: bool, title: str):
-        self.state = "dead" if not won else self.state
-        self.audio.play("win" if won else "lose")
-        self.game_over(won=won, title=title, stats=self._stats(), delay=1.2 if won else 1.5)
+    def _finish(self, title: str):
+        """The end that everybody hopes for: the last line of Marathon, or the last second of Ultra."""
+        self._tell("won")
+        self.hear("bf_time" if self.ultra else "bf_won", 0.85)
+        self.feel("won")
+        self.game_over(won=True, title=title, stats=self._stats(), delay=1.2)
 
     def _stats(self):
         mins, secs = divmod(int(self.run_time), 60)
@@ -472,8 +600,10 @@ class Blockfall(GameScene):
         self.piece = None
         self.shake.add(0.7)
         self.flash.trigger(theme.RED, 0.3)
-        self.audio.play("boom", 0.8)
-        self.audio.play("lose", 0.8)
+        self._tell("dead")
+        self.hear("bf_out", 0.85)
+        self.hear("bf_lost", 0.7, after=0.6)
+        self.feel("lost")
         self.particles.burst(BX + BW / 2, BY + 40, theme.RED, 20, 1.2)
         self.game_over(title="Stacked out", stats=self._stats(), delay=1.6)
 
@@ -483,11 +613,10 @@ class Blockfall(GameScene):
         if self.view is not None and not self.view.loaded:
             return                    # the hall is still being built: nothing begins before you can see it
         self._tick_visuals(dt)
+        self._sounds(dt)
         if self.over:
             if self.state == "dead":
                 self.dead_t += dt
-            return
-        if self.frozen:
             return
         self._read_buttons()
         inp = self.input
@@ -497,19 +626,27 @@ class Blockfall(GameScene):
         if not self.started:
             if inp.any_pressed() or self.vpressed or inp.touches_started:
                 self.started = True   # the key that starts the run is not also a move (Space would hard drop)
+                self._tell("start")
+                self.hear("bf_start", 0.6)
+            return
+        if self.frozen:                  # (only ever for a blink, as rows begin to burn)
+            self._keep(dt)
             return
         self.run_time += dt
         if self.ultra:
             self.time_left -= dt
             sec = int(math.ceil(self.time_left))
-            if sec != self._last_sec and 0 < sec <= 5:
-                self.audio.play("blip", 0.4, pitch=0.8 + (5 - sec) * 0.08)
+            if sec != self._last_sec and 0 < sec <= LAST:
+                self.hear("bf_tick", 0.36 + 0.034 * (LAST - sec), sound.last(sec))
+                if sec <= LAST // 2:
+                    self.feel("tick")
             self._last_sec = sec
             if self.time_left <= 0:
                 self.time_left = 0.0
-                self._finish(True, "Time Up")
+                self._finish("Time Up")
                 return
         if self.state == "clear":
+            self._keep(dt)
             self.clear_t += dt
             if self.clear_t >= CLEAR_TIME:
                 self._finish_clear()
@@ -518,26 +655,45 @@ class Blockfall(GameScene):
             return
         self._control(dt)
 
-    def _control(self, dt: float):
-        left_p, right_p = self._act("left"), self._act("right")
+    def _direct(self) -> int:
+        """Which way a piece is to slide: the most recent press wins. -1 or 1 if that was just now, else 0."""
         left_h, right_h = self._held("left"), self._held("right")
-        if self._act("hold"):
-            self._hold()
-            if self.piece is None:      # the held piece could not spawn: the run just ended
-                return
-        # horizontal movement with DAS / ARR; the most recent press wins
-        if left_p:
-            self.das_dir, self.das_t, self.arr_t = -1, 0.0, 0.0
-            self._shift(-1)
-        elif right_p:
-            self.das_dir, self.das_t, self.arr_t = 1, 0.0, 0.0
-            self._shift(1)
+        pressed = -1 if self._act("left") else 1 if self._act("right") else 0
+        if pressed:
+            self.das_dir, self.das_t, self.arr_t = pressed, 0.0, 0.0
         if self.das_dir == -1 and not left_h:
             self.das_dir = 1 if right_h else 0
             self.das_t = self.arr_t = 0.0
         elif self.das_dir == 1 and not right_h:
             self.das_dir = -1 if left_h else 0
             self.das_t = self.arr_t = 0.0
+        return pressed
+
+    def _keep(self, dt: float) -> None:
+        """Rows are burning, and there is no piece in hand for a third of a second. What is pressed meanwhile is for the next one: a
+        direction, a turn, the hold. (But not a drop: that would be over before anybody has seen the piece.)"""
+        pressed = self._direct()
+        if self.das_dir:
+            self.das_t += dt                         # whoever holds a direction has waited long enough by then
+        if pressed:
+            self._kept.append("left" if pressed < 0 else "right")
+        self._kept += [name for name in ("hold", "cw", "ccw") if self._act(name)]
+
+    def _control(self, dt: float):
+        kept, self._kept = self._kept, []
+        pressed = self._direct()
+        if "hold" in kept or self._act("hold"):
+            self._hold()
+            if self.piece is None:      # the held piece could not spawn: the run just ended
+                return
+        for name in kept:               # in the order they were pressed
+            if name in ("left", "right"):
+                self._shift(-1 if name == "left" else 1, True)
+            elif name != "hold":
+                self._rotate(1 if name == "cw" else -1)
+        # horizontal movement with DAS / ARR
+        if pressed:
+            self._shift(pressed, True)
         if self.das_dir and self.piece:
             self.das_t += dt
             if self.das_t >= DAS:
@@ -582,11 +738,11 @@ class Blockfall(GameScene):
                 self.lowest_y = p.y
                 self.resets = 0
         if steps and soft:
-            self.audio.play("tick", 0.3, pitch=0.7, cooldown=0.05)
+            self.hear("bf_sink", 0.42, 1.0, self._pan(), cooldown=0.05)
         if self._grounded():
             self.fall_acc = 0.0
             self.lock_t = 0.0
-            self.audio.play("land", 0.25, pitch=1.4, cooldown=0.05)
+            self.hear("bf_touch", 0.42, 1.0, self._pan(), cooldown=0.05)
 
     def _tick_visuals(self, dt: float):
         if self.view is None:

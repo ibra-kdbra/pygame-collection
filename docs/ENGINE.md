@@ -700,6 +700,14 @@ Progress is recorded below as each phase lands.
   - **Between the rules' own steps** (`Hand`): a game on a grid can look smooth without changing the rules. Show the piece on its way to the next row, which the rules know to be free, and start a turn from where the piece was seen last.
 
   Tests: `tests/test_blockfall_3d.py`.
+- **Blockfall, phase 3 (Feel)** ([remakes/blockfall.md](remakes/blockfall.md#phase-3-feel)): sound, rumble, weight and halls that are alive, in both windows as far as they can show it. Nothing new in the engine, but patterns worth copying:
+  - **A place that can move** (`games/blockfall/halls3d.py`, `Kit.loose`): a thing is given its shapes once and any number of places. The hall draws it where it belongs, unless `Hall.draw` is told otherwise, and what has no place of its own is a visitor that is only drawn while it is there.
+  - **Seen through an opening** (`games/blockfall/life3d.py`, `through`): give a visitor's way in the opening's own measures, from one edge to the other, and push it back along the line of sight. It crosses the opening however far away it is, and never comes near anything else.
+  - **A wave through a grid** (`games/blockfall/effects3d.py`, `Wave`): a function of a cell and the time since it began. Nothing is stored for the cells, and any number of waves add up.
+  - **A picture that is kept has to be a calm one:** if the old place is frozen while the new one grows over it, it must not be frozen in the middle of a flash or a jolt. `Sight.leaving` keeps both for the new place.
+  - **A stiff spring** needs small steps of its own, or it is softer at 30 frames a second than at 144.
+
+  Tests: `tests/test_blockfall_feel.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

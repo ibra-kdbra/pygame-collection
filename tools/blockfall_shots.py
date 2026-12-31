@@ -4,11 +4,12 @@
     python tools/blockfall_shots.py --size 2560x1440 --out shots
     python tools/blockfall_shots.py --headless           # offscreen (for checking the tool)
     python tools/blockfall_shots.py --only burn,change   # just these; the sheet uses what is already in OUT
+    python tools/blockfall_shots.py --feel               # the Feel phase's moments instead (feel.png)
 
 The game is the real one, played by somebody who knows how: before the first piece, a run in each of the six halls, a piece that is
 turned, one that is dropped, four rows that let their light go, the light of noon running over the Library, a window that is nearly
-full, one that goes dark, the buttons for a touch screen, and the results. In a window it draws two seconds of each and prints the
-frame rate. Uses a fresh save folder inside OUT, so your own progress is never touched.
+full, one that goes dark, the buttons for a touch screen, and the results. ``--feel`` stages what weight and light do at the window,
+and who comes by in the halls, seen from closer by on the sheet. In a window it draws two seconds of each and prints the frame rate. Uses a fresh save folder inside OUT, so your own progress is never touched.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("ready", "dawn", "turn", "drop", "burn", "change", "noon", "dusk", "aurora", "stars", "eclipse", "last", "full", "dark", "touch", "results")
+FEEL = ("blow", "twist", "four", "combo", "level", "back", "robin", "orange", "train", "sled", "comet", "hawk")
 STEP = 1 / 60
 
 
@@ -67,12 +69,14 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="blockfall-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     args = p.parse_args(argv)
+    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "blockfall.png")
     size = tuple(int(v) for v in args.size.lower().split("x"))
-    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else NAMES
-    unknown = set(only) - set(NAMES)
+    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
+    unknown = set(only) - set(names)
     if unknown:
-        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(NAMES)})")
+        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(names)})")
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     os.environ["ARCADIUM_SAVE_DIR"] = str(out / "save")
@@ -98,12 +102,19 @@ def main(argv=None) -> int:
         getattr(stage, name)()
         img = app.engine.read()
         path = out / f"{name}.png"
-        pygame.image.save(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), str(path))
+        whole = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
+        pygame.image.save(whole, str(path))
+        if args.feel:
+            (x, y), k = stage.at, stage.close
+            w, h = whole.get_size()
+            near = pygame.Rect(0, 0, round(w * k), round(h * k))
+            near.center = round(x * w), round(y * h)
+            pygame.image.save(whole.subsurface(near.clamp(whole.get_rect())), str(out / f"{name}-near.png"))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
-    done = [out / f"{n}.png" for n in NAMES]
+    done = [out / (f"{n}-near.png" if args.feel else f"{n}.png") for n in names]
     if all(f.exists() for f in done):
-        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "blockfall.png")
-        print(f"sheet: {out / 'blockfall.png'}")
+        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
+        print(f"sheet: {out / sheet}")
     return 0
 
 
@@ -114,6 +125,7 @@ class Stager:
         self.app, self.info, self.headless = app, info, headless
         self.g = None
         self.fps = None
+        self.at, self.close = (0.5, 0.5), 0.62                       # what the feel sheet looks closer at, and at how much of the picture
 
     def rate(self) -> str:
         return "" if self.fps is None else f"{self.fps:.0f} fps, "
@@ -166,6 +178,9 @@ class Stager:
             v.hud.ready_a, v.hud.t = 0.0, 1.0
         v.hud.touch_a = 0.0
         v.clock, v.sight.queue = 9.0, 0.0
+        v.sight.life.enter(v.here)
+        v.sight.life.time = 9.0
+        g._far_t = math.inf                                          # (nobody comes by who isn't asked to)
         self.app.engine._fade = 0.0
         if g.started and g.piece is not None:
             rot, x = best_place(g.grid, g.piece.kind, not tall)
@@ -319,6 +334,112 @@ class Stager:
         self.run(0.4)
         self.shown()
         g.input.touches.clear()
+
+    # ------------------------------------------------------------------ the feel of it
+    def blow(self) -> None:
+        """A piece from high up has just landed, and the stones around it know."""
+        import pygame
+
+        self.at, self.close = (0.5, 0.55), 0.62
+        self.begin(lines=23, pieces=30, score=24600, seconds=260, seed=9)
+        self.down_to(2)
+        self.run(0.1)
+        self.press(pygame.K_SPACE)
+        self.run(0.034)
+        self.shown()
+
+    def twist(self) -> None:
+        """An amethyst is turned into a place that nothing could have dropped into, and two rows let go."""
+        import pygame
+
+        from arcadium.games.blockfall import logic as L
+
+        self.at, self.close = (0.5, 0.66), 0.50
+        self.begin(lines=134, pieces=18, score=305400, seconds=1100, seed=12)
+        g, low = self.g, L.ROWS - 1
+        rng = random.Random(4)
+        for y in range(L.ROWS):
+            g.grid[y] = [rng.randint(1, 7) if y >= low - 1 and not (c == 4 or y == low - 1 and c in (3, 5)) or (c, y) in ((3, low - 2), (2, low - 2), (8, low - 2), (9, low - 2)) else 0 for c in range(L.COLS)]
+        g.piece = L.Piece("T", 1, 3, low - 2)
+        g._refresh_ghost()
+        self.run(0.1)
+        self.press(pygame.K_UP)
+        self.run(0.12)
+        self.press(pygame.K_SPACE)
+        self.run(0.12)
+        self.shown()
+
+    def four(self) -> None:
+        """Four rows at once: more light than the hall is used to."""
+        self.at, self.close = (0.5, 0.5), 1.0
+        self._burn(76, 0.26, 34)
+
+    def combo(self) -> None:
+        """One full row after the other: the frame gets hot."""
+        import pygame
+
+        self.at, self.close = (0.5, 0.60), 0.62
+        self.begin(lines=112, pieces=12, score=231900, seconds=905, seed=7, quads=True)
+        g = self.g
+        g.combo = 5
+        self.run(0.6)
+        self.press(pygame.K_SPACE)
+        while g.state != "clear":
+            self.run(STEP)
+        self.run(0.40)
+        self.shown()
+
+    def level(self) -> None:
+        """Another level: light goes up the frame."""
+        self.at, self.close = (0.5, 0.5), 0.80
+        self.begin(lines=50, pieces=26, score=88200, seconds=520, seed=8)
+        self.down_to(5)
+        self.run(0.1)
+        self.g._tell("level")
+        self.run(0.36)
+        self.shown()
+
+    def back(self) -> None:
+        """Ultra is over, and the sun is back."""
+        self.at, self.close = (0.5, 0.5), 1.0
+        self.begin("Ultra", lines=51, pieces=33, score=88400, seed=14)
+        self.down_to(8)
+        self.g.time_left = 0.02
+        self.run(0.75)
+        self.shown()
+
+    def _guest(self, what: str, pan: float, after: float, at: tuple, close: float, **how) -> None:
+        """Somebody comes by, so many seconds ago."""
+        self.at, self.close = at, close
+        ultra = how.pop("ultra", False)
+        self.begin("Ultra" if ultra else "Marathon", **how)
+        if ultra:
+            self.g.time_left = 64.0
+        life = self.g.view.sight.life
+        self.g._tell("heard", what=what, pan=pan)
+        for _ in range(round((after - 0.2) / STEP)):
+            life.update(STEP)
+        self.down_to(7)
+        self.run(0.2)
+        self.shown()
+
+    def robin(self) -> None:
+        self._guest("bf_robin", 0.6, 2.1, (0.80, 0.70), 0.40, lines=17, pieces=16, score=18450, seconds=201)
+
+    def orange(self) -> None:
+        self._guest("bf_orange", -0.6, 1.44, (0.27, 0.80), 0.40, lines=44, pieces=36, score=61200, seconds=468, seed=8)
+
+    def train(self) -> None:
+        self._guest("bf_train", -0.6, 2.2, (0.20, 0.50), 0.40, lines=71, pieces=20, score=128940, seconds=702, seed=6)
+
+    def sled(self) -> None:
+        self._guest("bf_sled", 0.6, 3.0, (0.80, 0.60), 0.40, lines=103, pieces=25, score=214300, seconds=930, seed=40)
+
+    def comet(self) -> None:
+        self._guest("bf_comet", 0.6, 0.7, (0.80, 0.50), 0.40, lines=137, pieces=34, score=342780, seconds=1144, seed=16)
+
+    def hawk(self) -> None:
+        self._guest("bf_hawk", -0.6, 3.6, (0.20, 0.45), 0.40, ultra=True, lines=22, pieces=24, score=27600, seed=33)
 
     def results(self) -> None:
         self.begin("Ultra", lines=51, pieces=33, score=88400, seed=14)

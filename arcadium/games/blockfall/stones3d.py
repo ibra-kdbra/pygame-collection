@@ -160,9 +160,9 @@ class Stones:
         self.light = {k: art3d.lin(s.light) for k, s in STONES.items()}
 
     def draw(self, r, places, metal=None, size: float = art3d.CELL, turn=None, shade: float = 1.0) -> None:
-        """Stones in their settings. ``places``: kind -> [(x, y, z), ...] or [(x, y, z, size), ...]; ``metal``: what holds them,
-        as a linear tint (lead, unless told otherwise). ``turn``: moves all of them together. ``shade``: how much light is still in
-        them: one that has gone out is as dark as the glass."""
+        """Stones in their settings. ``places``: kind -> [(x, y, z), ...] or [(x, y, z, size), ...], or with a linear tint for each
+        after that: how much brighter it is than usual. ``metal``: what holds them, as a linear tint (lead, unless told otherwise).
+        ``turn``: moves all of them together. ``shade``: how much light is still in them: one that has gone out is as dark as the glass."""
         metal = LEAD if metal is None else metal
         for kind, at in places.items():
             if not at:
@@ -170,8 +170,12 @@ class Stones:
             m = np.stack([moved(p[0], p[1], p[2], p[3] if len(p) > 3 else size) for p in at])
             if turn is not None:
                 m = turn @ m
-            r.draw_instanced(self.gem[kind], self.body[kind], m @ moved(0, 0, DEEP), None if shade >= 1.0 else np.repeat(np.float32([(shade, shade, shade, 1.0)]), len(m), 0))
-            r.draw_instanced(self.collar[kind], self.metal, m, np.repeat(np.float32([metal]), len(m), 0))
+            tints, lead = None if shade >= 1.0 else np.repeat(np.float32([(shade, shade, shade, 1.0)]), len(m), 0), np.repeat(np.float32([metal]), len(m), 0)
+            if len(at[0]) > 4:                       # something runs through them
+                tints = np.float32([(*p[4], 1.0) for p in at])
+                lead[:, :3] *= tints[:, :3] ** 2
+            r.draw_instanced(self.gem[kind], self.body[kind], m @ moved(0, 0, DEEP), tints)
+            r.draw_instanced(self.collar[kind], self.metal, m, lead)
 
     def draw_burning(self, r, places, heat: float, left: float, size: float = art3d.CELL) -> None:
         """The stones of a full row, that let their light go (``heat``) and are used up (``left`` of them, 1-0)."""
