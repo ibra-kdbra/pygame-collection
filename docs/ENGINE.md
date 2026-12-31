@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths, Astro Drift, Paddle Duel and Blockfall, then the rest. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack, Tumble Block, Neon Arena, Ember Depths, Astro Drift, Paddle Duel, Blockfall and Serpent, then the rest. |
 
 ## Why a new engine
 
@@ -728,6 +728,14 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_blockfall_playtest.py`. After changing a speed, a delay or a rule in `game.py`, `hands.py` or `logic.py`, run the tool again.
 
   **Blockfall is the fourteenth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Serpent, phase 1 (Direction)** ([remakes/serpent.md](remakes/serpent.md)): the glasshouse of a botanical garden after the last visitor has gone, with a house and a serpent for every mode, and the real game running in the target scene (`tools/demos/serpent_target.py`). New in the engine:
+  - **Shimmer** (`Material.shimmer`, `film`): how much of a surface is thin layers one over the other, and how thick they are. What they throw back changes its colour with the angle. A little goes a long way: 0.5 suits scales whose own colour should still be seen, and the more colourful the light, the less of it a coat bears.
+  - **Meshes that move** (`mesh.Moving`): `rewrite(data)` gives one its new shape in every frame. It has room for more points than it needs, grows when it has to, and never shrinks. Give it its normals and tangents ready made: working them out from the triangles costs more than everything else.
+  - **For a body that follows a path of cells** (`games/serpent/serpent3d.py`, `spine`): round every corner over a stretch that grows with the distance behind the head, from nothing to one cell. Then the head is exactly where the rules have it, a turn never makes anything jump, and nothing needs to know what comes next. Bends that wind to the side belong to the floor, not to the body: count the steps, or it slides.
+  - **For a floor under water:** move what lies on the bottom towards the camera by the depth over the tangent of the camera's pitch (`houses3d.basin`). Then its lines are seen where the rules have them.
+  - **Leaves are strips with a picture cut out** (`plants3d.strip`), with light coming through (`translucency`) and the stalk's end of the picture at the root (`sway`). A dozen kinds of plants, each once or twice as a mesh and then instanced, fill a garden with thirty draws.
+
+  Tests: `tests/test_serpent_art.py`, `tests/test_engine_3d.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

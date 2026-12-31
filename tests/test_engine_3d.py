@@ -1679,3 +1679,53 @@ def test_a_stain_wants_a_picture_of_its_own_size(gpu):
         assert np.allclose(np.frombuffer(pane.texture.read(), np.float16), 0.5)
     finally:
         pane.release()
+
+
+# ---------------------------------------------------------------------------- what changes its colour, and what changes its shape
+def test_thin_layers_change_their_colour_with_the_angle(gpu):
+    """The same plate from three sides: its colour goes round, and without thin layers it is the same grey."""
+    plate = _mesh(gpu, "shimmering", mesh.plane(6, 6))
+
+    def tint(angle, **kw):
+        a = math.radians(angle)
+        cam = _cam(position=(0, 6 * math.cos(a), 6 * math.sin(a) + 0.01), target=(0, 0, 0), fov=20)
+        img = _render(gpu, cam, [lambda r: r.draw(plate, Material(base_color=(120, 120, 120), roughness=0.35, **kw))], ssao=False)
+        c = img[SIZE[1] // 2 - 6:SIZE[1] // 2 + 6, SIZE[0] // 2 - 6:SIZE[0] // 2 + 6].reshape(-1, 3).mean(axis=0)
+        return c / c.sum()
+
+    dull, bright = ([tint(a, shimmer=s, film=0.62) for a in (5, 45, 75)] for s in (0.0, 1.0))
+    spread = lambda some: max(np.abs(x - y).max() for x in some for y in some)  # noqa: E731
+    assert spread(bright) > 0.05 and spread(bright) > 3 * spread(dull)
+    assert np.abs(tint(45) - dull[1]).max() < 1e-3, "what is drawn next has none"
+
+
+def test_a_moving_mesh_takes_any_shape(gpu):
+    """Bigger than it was, smaller, and the same again: what is seen is always the last one."""
+    ctx, cam = gpu["win"].ctx, _cam(position=(0, 0, 8), target=(0, 0, 0), fov=40)
+    skin = Material(base_color=(250, 60, 20), roughness=0.9)
+    shapes = [mesh.box(1, 1, 1), mesh.sphere(1.6, 60, 40), mesh.box(0.5, 0.5, 0.5), mesh.sphere(1.6, 90, 60), mesh.box(1, 1, 1)]
+    moving = mesh.Moving(ctx, shapes[0], room=40)
+    while ctx.error != "GL_NO_ERROR":
+        pass
+    for n, shape in enumerate(shapes):
+        if n:
+            moving.rewrite(shape)
+        still = mesh.Mesh(ctx, shape)
+        one, two = (_render(gpu, cam, [lambda r, m=m: r.draw(m, skin)], ssao=False) for m in (moving, still))
+        assert np.abs(one - two).max() <= 1, n
+        assert np.allclose(moving.center, still.center) and moving.radius == pytest.approx(still.radius)
+        still.release()
+    room = list(moving.room)
+    moving.rewrite(shapes[0])
+    assert moving.room == room and moving.uploaded and ctx.error == "GL_NO_ERROR", "it never shrinks"
+    moving.release()
+    assert moving.vbo is None and moving.ibo is None
+
+
+def test_a_moving_mesh_can_be_made_anew_before_it_was_ever_drawn(gpu):
+    moving = mesh.Moving(gpu["win"].ctx, mesh.box(1, 1, 1))
+    moving.rewrite(mesh.sphere(1.0, 30, 20))
+    assert not moving.uploaded
+    moving.upload()
+    assert moving.uploaded and moving.index_count >= len(mesh.sphere(1.0, 30, 20).indices)
+    moving.release()

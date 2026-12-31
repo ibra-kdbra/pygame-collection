@@ -131,6 +131,12 @@ it with a flick, and at the end you see your run row by row. Made-up players mea
 learns how long you hold a key. Try it with `arcadium --game blockfall`. How it was made:
 [docs/remakes/blockfall.md](docs/remakes/blockfall.md).
 
+**Serpent** is the fifteenth, and is being remade now: the glasshouse of a botanical garden after the
+last visitor has gone, and a serpent with shimmering scales that comes out from under the leaves to look
+for fruit. Every mode has a house and a serpent of its own. The game itself still looks as before. Try the
+new picture, with the real game in it, with `python tools/demos/serpent_target.py`. The plan:
+[docs/remakes/serpent.md](docs/remakes/serpent.md).
+
 Jump straight into a game with `arcadium --game blockfall`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and
 F12 saves a screenshot at full resolution.
