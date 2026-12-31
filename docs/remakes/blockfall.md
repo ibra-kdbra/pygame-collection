@@ -1,7 +1,8 @@
 # Blockfall remake
 
-**Phase 1, Direction, is approved. [Phase 2, Rebuild](#phase-2-rebuild), is ready for review:** the
-game runs on the engine in the engine window. This is the fourteenth remake on the Arcadium engine.
+**Phases 1 and 2, Direction and [Rebuild](#phase-2-rebuild), are approved.
+[Phase 3, Feel](#phase-3-feel), is ready for review:** the halls have sounds and visitors, and what
+lands in the window has weight. This is the fourteenth remake on the Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -162,9 +163,9 @@ Put right in the engine window by Rebuild:
   pair. Whoever can't tell these colours apart has only the shape of the falling piece to go by, and
   once it has locked, nothing.
 
-For the Feel phase:
+Put right in both windows by [Feel](#nothing-you-press-is-lost):
 
-- While full rows burn, for a third of a second, whatever you press is lost: a turn, a hold, and
+- While full rows burn, for a third of a second, whatever you pressed was lost: a turn, a hold, and
   also the direction you want the next piece to slide in. At high levels that is when you need it.
 
 For the Interface phase:
@@ -317,9 +318,133 @@ No piece, turn, speed, delay or point changed. One thing is better in both windo
 
 ### Left for later
 
-- **Feel:** keys that are pressed while rows burn are still lost, as before. The halls have no sounds
-  of their own yet, and a gamepad doesn't shake with the stones.
+- **Feel:** keys that were pressed while rows burned were still lost, the halls had no sounds of their
+  own, and a gamepad didn't shake with the stones. [Phase 3](#phase-3-feel) did all three.
 - **Interface:** the final HUD, how a run opens and ends, and dragging and flicking a piece with a
   mouse or a finger.
 - **Playtest:** how far players of different strength get, which hall they reach, and whether all
   kinds are told apart at the highest speed.
+
+## Phase 3: Feel
+
+![Twelve moments: a dropped piece whose blow runs on through the stones, an amethyst turned into a gap, four rows at once, a frame that is hot from one full row after the other, light that goes up the frame with a new level, the sun coming back at the end of Ultra; a robin on the sill, an orange in the pool, a train across the harbour, a dog sled on the ice, a comet, a hawk](media/blockfall-feel.jpg)
+
+### Sound
+
+You set cut stones into lead, in a big house where every hall has its own hour. Both windows get the
+new sound. Its recipes are in `games/blockfall/sound.py`, tuned to G minor, the key of the game's
+music. Most of them are played as recordings, put together by `tools/audio` from the recordings the
+other games already use.
+
+- **Six halls, six airs.** Whatever you hear now and then, you can also see:
+
+  | Hall | All the time | Now and then |
+  |---|---|---|
+  | The Library | A quiet room at dawn, birds far below | A robin on the sill, the globe, a loose page |
+  | The Bath | Water, a breeze from the sea | An orange that falls into the pool, a gull, the boat |
+  | The Station | A high roof, a great clock, steam | A train on the far shore, a pigeon, steam |
+  | The Ice Hall | Wind over the ice | A dog sled, an icicle that breaks, the ice groans |
+  | The Observatory | Clockwork, and a chord that nobody plays | The small worlds are wound up, a comet, the telescope turns |
+  | The Eclipse | A warm wind, crickets that take it for evening | The camera takes a picture, a hawk, sand on the move |
+
+- **Every kind of stone has a note.** You hear it as the piece locks, so you know by ear what you have
+  just set.
+- **The further a piece is dropped,** the harder it lands. From nine rows up you hear it in the frame
+  as well.
+- **One, two, three and four rows** sound different, and one full row after the other climbs a scale.
+- **A turn that isn't possible** says so.
+- **A window that is nearly full** groans, and nobody comes by any more.
+- **Ultra's last ten seconds** are counted, a little higher every time.
+- **More of the band plays** the faster it gets and the fuller the window is.
+
+### The weight of stones
+
+`games/blockfall/effects3d.py` and `view3d.py`. The rules still decide where everything is. What is
+added is only for the eye:
+
+- **A blow runs on.** When a piece is dropped, the stones around it light up one after the other, as
+  far as the blow reaches, and give by up to 3 cm, an eighth of a stone. It is over in half a second.
+- **The hall feels it, the window doesn't.** The camera is pushed down for a moment, so the view
+  outside jumps by a few pixels. The field never moves in the picture. A test checks that.
+- **The settings close** with a last flash in the stone's colour.
+- **One row burns less than four.** Splinters and light grow with the number, and four rows light up
+  the whole hall. The light of three or four also runs outwards through the dust.
+- **One full row after the other** makes the frame hot. It cools down as soon as a piece fills none.
+- **A new level** sends light up both sides of the frame.
+- **A piece that can't turn** shudders in the direction you wanted.
+- **A window that is nearly full** takes a third of the lamps' light away.
+- **Two minutes are over:** the sun comes back, and light goes up through every stone.
+
+### The halls are alive
+
+`games/blockfall/life3d.py`. Lamps on ropes swing when something heavy lands, the station's clock
+keeps time, the small worlds turn, and the pool drifts. There is dust in the light of the Library,
+and snow falls in the Ice Hall.
+
+Whoever comes by is seen on the side you hear them from, and at that moment: the orange lands twice
+before the splash, and the robin sits down before it sings. Pages and oranges stay where they fell.
+When there are three, the oldest is tidied up.
+
+**None of it is ever in front of the window.** It keeps to the outermost openings and to the floor. A
+test compares the field with and without everybody who can come by, in all six halls.
+
+### Nothing you press is lost
+
+While full rows burn, there is no piece in your hand for a third of a second. What you press then is
+now kept for the next piece, in both windows: directions, turns and the hold, in the order you
+pressed them. If you hold a direction, the next piece slides at once.
+
+A drop is not kept. It would be over before you had seen the piece.
+
+### Reduced motion
+
+The blow doesn't run, the camera stays still, nothing goes up the frame, nobody comes by and the dust
+hangs where it is. All the sounds stay, and rows still throw their splinters.
+
+### Gamepad rumble
+
+- **Small:** a piece that locks, a turn that isn't possible, a turn that slips into a gap.
+- **Middle:** a drop, harder from higher up, one to three rows, a new level, and each of Ultra's last
+  five seconds.
+- **Big:** four rows, another hour, an empty window, and the end of a run.
+
+A small one never cuts a bigger one short.
+
+### Fairness
+
+No piece, turn, speed, delay or point changed. The same made-up hands, which press nothing while rows
+burn, played two runs in each mode on the version approved last time and on this one: 21,600 steps
+and 410 rows. Both gave the same window, piece and score at every step. What sounds and comes by
+draws from a chance of its own.
+
+The keys that are now kept do make the game a little kinder at high speed. How much is for the
+Playtest to measure.
+
+### Performance
+
+- **CPU work:** a frame takes 4.1 to 5.4 ms of our own work on the development machine, up to 0.6 ms
+  more than before.
+- **Drawing:** at most 73 draws while rows burn, or 70 with everybody who can come by in the hall at
+  once. In play it is one at a time.
+- **Memory on disk:** the 67 new recordings take 2.5 MB.
+- **Single long frames:** while the next hall is built in the background, one frame now and then takes
+  20 to 70 ms on the development machine. The version before did that as well. It is on the list for
+  the Playtest phase.
+
+### Not verified here
+
+- **Sound:** the development machine has no audio device. The sounds are tested for seams, level and
+  clean ends, but nobody has listened to them yet.
+- **Rumble:** not tried on a real gamepad.
+- **Frame rate:** not yet measured on a real GPU.
+
+LOCAL_TESTING.md lists what to check. `python tools/blockfall_shots.py --feel` stages the moments
+above and saves the sheet at the top of this section. The tests are in
+`tests/test_blockfall_feel.py`.
+
+### Still to come
+
+- **Interface:** the final HUD, how a run opens and ends, and dragging and flicking a piece with a
+  mouse or a finger.
+- **Playtest:** how far players of different strength get, which hall they reach, whether all kinds
+  are told apart at the highest speed, and the single long frames.

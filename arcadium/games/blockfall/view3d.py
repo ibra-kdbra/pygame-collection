@@ -8,6 +8,9 @@ Between the places that the rules know, a piece in hand is seen to slide, to tur
 its light into the hall and is used up. Every thirty lines of Marathon that light brings another hour with it: it runs over the
 window while there is no piece in hand, and then over the walls and the floor, while you play on.
 
+What has weight shows it: a piece that is dropped gives a blow, which runs on through the stones that lie there (``effects3d``), and
+the hall behind the window feels it. ``life3d`` is what goes on in the hall by itself.
+
 Nothing big is made while you play. ``Kit`` belongs to the window: a background thread builds a hall in about two seconds, the first
 one while the game waits for it, the next one long before its first line.
 """
@@ -23,9 +26,10 @@ from ...engine import math3d as m3
 from ...engine.ahead import Ahead
 from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import PointLight, Renderer3D
-from . import art3d, halls3d, stones3d, vista3d, window3d
+from . import art3d, halls3d, life3d, stones3d, vista3d, window3d
 from . import logic as L
-from .effects3d import Bits, Change, Effects, ease
+from .effects3d import TIERS, Bits, Change, Effects, ease
+from .life3d import Life
 from .game import CLEAR_TIME, ULTRA_TIME, C
 from .hud3d import Hud
 
@@ -36,6 +40,9 @@ FOLLOW = 45.0                   # how fast a piece is seen to follow the rules, 
 TURN = 24.0                     # and how fast it is seen to turn
 SET = 0.22                      # seconds until gold has become lead
 PALE = 0.03                     # how much light is left in a stone that has gone out
+KICK = 1.35                                     # how fast the hardest drop pushes the hall down behind the window, in metres a second
+SHUDDER = 7.0                                   # degrees that a piece tries to turn when it can't
+DIM = 0.34                                      # how much of the lamps' light is gone when the window is full
 ROW_OUT = 0.035                 # seconds between one row going out and the next, when a run is over
 WAITING = tuple(4.55 - i * 0.70 - 0.05 * (i > 0) for i in range(5))      # how high the next five wait beside the window
 HELD_SIZE, NEXT_SIZE = 0.185, 0.163
@@ -48,7 +55,7 @@ class Place:
     def __init__(self, ctx, key: str):
         look = art3d.LOOKS[key]
         art3d.surroundings(key)                      # (what polished things show of it: painted here, and kept for ``environment``)
-        self.hall, self.glass = halls3d.Hall(ctx, key), window3d.Glass(ctx, look)
+        self.hall, self.glass = halls3d.Hall(ctx, key, life3d.furnish), window3d.Glass(ctx, look)
         self.stones, self.light = stones3d.Stones(ctx, look), window3d.Light(ctx, look)
         self.kept = [*self.stones.shapes, self.stones.glow_tex, self.glass.field, self.glass.side, self.glass.dial, *self.glass.pictures,
                      *self.hall.shapes, *self.hall.kit.pictures]
@@ -156,6 +163,10 @@ class Hand:
         self.turn += 90.0 * way
         self.push -= dx
 
+    def refused(self, way: int) -> None:
+        """It should have turned, and there is no room."""
+        self.turn += SHUDDER * way
+
     def step(self, g, dt: float, calm: bool = False) -> bool:
         """On by ``dt`` seconds, after the rules. True when there is a new piece."""
         p = g.piece
@@ -199,22 +210,88 @@ class Sight:
     def __init__(self, amount: float = 1.0, seed: int = 4):
         self.hand = Hand()
         self.fx = Effects(seed, amount)
+        self.life = Life(amount=amount)
         self.queue = 0.0                             # how far the next pieces still have to move up (1-0)
+        self.dip, self._fast = 0.0, 0.0              # how far a blow has pushed the hall down behind the window, and how fast it moves
+        self.dark = 0.0                              # how full the window is (0-1): the lamps know it
+        self._fell = 1.0
+        self._gone: list = []
+        self.leaving = False                         # the light and the blow that have just come are another hour's: this hall isn't to have any of it
 
     def event(self, kind: str, **kw) -> None:
+        fx, life = self.fx, self.life
         if kind == "turn":
             self.hand.turned(kw["way"], kw["dx"], kw["dy"])
+        elif kind == "stuck":
+            self.hand.refused(kw["way"])
         elif kind == "drop":
-            self.fx.drop(kw["stone"], kw["cells"], kw["rows"])
+            fx.drop(kw["stone"], kw["cells"], kw["rows"])
+            fx.strike(kw["stone"], kw["cells"], kw["rows"])
+            self.blow(0.25 + min(1.0, kw["rows"] / 16.0))
+        elif kind == "twist":
+            fx.twist(kw["cells"])
         elif kind == "clear":
-            self.fx.burst(kw["rows"])
+            n = len(kw["rows"])
+            self._gone = list(kw["rows"])
+            fx.burst(kw["rows"])
+            fx.pulse = max(fx.pulse, (0.10, 0.20, 0.45, 1.0)[n - 1])
+            if n > 2:
+                life.shine((0.6, 1.0)[n - 3])
+                self.blow(0.8 * (n - 2))
+        elif kind in ("start", "level"):
+            fx.run(1.0)
+        elif kind == "empty":
+            fx.run(1.0)
+            fx.pulse = 1.0
+            life.shine(1.0)
+        elif kind == "won":
+            fx.run(1.0)
+            fx.rise(1.6)
+            fx.pulse = 1.6
+            life.shine(1.0)
+        elif kind == "dead":
+            self.blow(2.0)
+        elif kind == "heard":
+            life.heard(kw["what"], kw["pan"])
         elif kind == "next":
             self.queue = 1.0
 
-    def step(self, g, dt: float, calm: bool = False) -> None:
+    def blow(self, power: float) -> None:
+        """Something heavy has hit the window."""
+        self._fast -= KICK * power
+        self.life.shake(power)
+
+    def step(self, g, dt: float, calm: bool = False, hall: str | None = None) -> None:
         self.hand.step(g, dt, calm)
         self.queue = 0.0 if calm else max(0.0, self.queue - dt / 0.16)
-        self.fx.update(dt)
+        fx = self.fx
+        fx.update(dt, g.combo if g.started and not g.over else -1)
+        if hall is not None:
+            self.life.enter(hall)
+        self.life.update(dt, calm)
+        if self._fell < 1.0 <= g.row_anim and self._gone and any(g.row_shift):
+            fx.settle(self._gone)                    # what was left has come down
+            self.blow(0.3 * len(self._gone))
+            self._gone = []
+        self._fell = g.row_anim
+        self.dark += (g.danger() - self.dark) * min(1.0, dt * 1.6)
+        n = max(1, math.ceil(dt * 480))              # (a stiff spring: in small steps, so that it is as hard at any frame rate)
+        for _ in range(n):
+            self._fast += (-620.0 * self.dip - 26.0 * self._fast) * dt / n
+            self.dip += self._fast * dt / n
+        if calm:
+            fx.still()
+            self.dip = self._fast = 0.0
+
+    @property
+    def pulse(self) -> float:
+        """How much more light there is in the hall just now, because a lot of it came through the window."""
+        return 0.0 if self.leaving else self.fx.pulse
+
+    @property
+    def power(self) -> float:
+        """How bright the hall's lamps are, against what they usually are."""
+        return (1.0 - DIM * ease(self.dark)) * (1.0 + 0.45 * self.pulse)
 
 
 # ---------------------------------------------------------------------------- the picture
@@ -261,6 +338,8 @@ def compose(r, place: Place, air: tuple, bits: Bits, g, sight: Sight, cam, aspec
     burns = set(g.clear_rows) if g.state == "clear" else set()
     fresh = {(c, y): age for c, y, age in g.lock_flash}
     fall = 0.0 if g.row_anim >= 1.0 else 1.0 - g.row_anim * g.row_anim
+    fx, life = sight.fx, sight.life
+    waves = bool(fx.waves)
     lying, setting, hot, out, shown = {}, {}, {}, {}, {}
     for y in range(L.HIDDEN, L.ROWS):
         for c, v in enumerate(g.grid[y]):
@@ -271,35 +350,47 @@ def compose(r, place: Place, air: tuple, bits: Bits, g, sight: Sight, cam, aspec
             if y >= dark:
                 out.setdefault(kind, []).append((x, high, LYING))
                 continue
+            more, seat = (), (art3d.CELL,)
+            if waves:
+                tint, sag = fx.lift(c, y)
+                high, more = high - sag, (*seat, tint)
             shown[c, y - L.HIDDEN] = kind
             if y in burns:
                 hot.setdefault(kind, []).append((x, high, LYING))
             elif (c, y) in fresh:
-                setting.setdefault((kind, fresh[c, y]), []).append((x, high, IN_HAND * (1.0 - ease(fresh[c, y] / SET))))
+                setting.setdefault((kind, fresh[c, y]), []).append((x, high, IN_HAND * (1.0 - ease(fresh[c, y] / SET)), *more))
             else:
-                lying.setdefault(kind, []).append((x, high, LYING))
+                lying.setdefault(kind, []).append((x, high, LYING, *more))
     p = g.piece
     if p is not None:
         shown.update({(c, y - L.HIDDEN): p.kind for c, y in p.cells() if y >= L.HIDDEN})
     place.light.show(shown, {y - L.HIDDEN: 3.0 * full for y in burns})
 
-    lamps = hall.lights(aspect)
+    lamps = hall.lights(aspect, sight.power) + life.lamps()
     if shown:                                        # what the stones throw onto the steps and the floor before them
         c = stones3d.average(list(shown.values()))
         lamps.append(PointLight((0.0, 0.35, 1.7), tuple(255 * float(v) ** (1 / 2.2) for v in c / max(c.max(), 1e-3)), 0.03 * min(len(shown), 90) * look.bright, 5.0, soft=0.8, haze=0.0, seen=True))
-    lamps += [sight.fx.lamp(y, full) for y in sorted(burns)]
+    tier = TIERS[len(burns) - 1] if burns else 1.0
+    lamps += [fx.lamp(y, full * min(1.0, tier)) for y in sorted(burns)]
 
     r.reflection_plane = 0.0
     r.dust, r.beams = look.haze, look.beams
     r.begin(cam, env, lights=lamps, time=clock)
     r.backdrop, r.stain = outside, place.light.stain
-    hall.draw(r, left)
+    tick = 0.0
+    if g.ultra and g.started and 0.0 < g.time_left < 10.0:                      # the last seconds: the sand glows with every one of them
+        tick = math.exp(-6.0 * (math.ceil(g.time_left) - g.time_left))
+    outside.light = 1.0 + 0.35 * sight.pulse
+    hall.draw(r, left, life.places(hall.rest), sight.power, tick, 0.012 * life.time % 1.0)
+    life.draw(r, bits, sight.power)
     place.glass.draw(r)
     stones.draw(r, lying)
     for (kind, age), at in setting.items():
         stones.draw(r, {kind: at}, gold_to_lead(stones.gold, age / SET))
+        if age < SET:                                # its settings close, with a last flash of its light
+            stones.draw_ghost(r, kind, [(p[0], p[1], p[2] + 0.012) for p in at], 1.5 * (1.0 - age / SET) ** 2)
     if hot:
-        stones.draw_burning(r, hot, 1.1 * full, rest)
+        stones.draw_burning(r, hot, 1.1 * full * tier, rest)
     if out:
         stones.draw(r, out, shade=PALE)
     if p is not None and g.state == "play" and sight.hand.piece is p:
@@ -318,8 +409,8 @@ def compose(r, place: Place, air: tuple, bits: Bits, g, sight: Sight, cam, aspec
         stones.draw(r, {kind: at}, metal)
         stones.draw_pins(r, [q[:3] for q in at], metal, size)
     for y in burns:
-        sight.fx.flare(r, bits, y, full)
-    sight.fx.draw(r, bits)
+        fx.flare(r, bits, y, full * tier)
+    fx.draw(r, bits)
 
 
 class FallView:
@@ -400,7 +491,8 @@ class FallView:
                 self.hud.loading(gfx, dt)
                 return
         self.clock += 0.0 if self.calm else dt
-        self.sight.step(g, dt, self.calm)
+        self.sight.step(g, dt, self.calm, self.here)
+        self.sight.leaving = self.where() != self.here  # (what is on the screen now is what the next hour runs over)
         self.kit.change.step(dt)
         self.cam = art3d.camera(self.aspect, self.sway())
         self.shoot(gfx)
@@ -418,7 +510,7 @@ class FallView:
         if self.calm:
             return 0.0, 0.0
         t, (sx, sy) = self.clock, self.game.shake.offset
-        return 0.10 * math.sin(t * 0.21) + sx * 0.012, 0.04 * math.sin(t * 0.17) + sy * 0.012
+        return 0.10 * math.sin(t * 0.21) + sx * 0.012, 0.04 * math.sin(t * 0.17) + sy * 0.012 + (0.0 if self.sight.leaving else self.sight.dip)
 
     def travel(self, gfx) -> None:
         """Into the next hall, in the frame after the one that is on the screen now; and the hall after that, made in good time."""

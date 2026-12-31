@@ -126,8 +126,8 @@ gamepad each. Try it with `arcadium --game paddle_duel`. How it was made:
 **Blockfall** is the fourteenth, and is being remade now: cut gems that you set into a tall dark
 window, and the light of dawn, noon, dusk and the stars that shines through them into the hall. A
 full row lets its light go, and every thirty lines that light brings the next hour with it. Both modes
-already run on the engine. Its own sounds and the final interface are still to come. Try it with
-`arcadium --game blockfall`. The plan:
+already run on the engine, and every hall has its own sounds and somebody who comes by now and then.
+The final interface is still to come. Try it with `arcadium --game blockfall`. The plan:
 [docs/remakes/blockfall.md](docs/remakes/blockfall.md).
 
 Jump straight into a game with `arcadium --game blockfall`, list all games with

@@ -204,14 +204,14 @@ class Target(Demo):
         if g.state == "clear":
             g.clear_t = 0.11
             self._tell("clear", rows={y: [L.KINDS[v - 1] for v in g.grid[y]] for y in g.clear_rows}, spin=False)
-            self.sight.step(g, g.clear_t)
+            self.sight.step(g, g.clear_t, hall=self.hall)
             return
         if g.piece is not None:
             rot, x = best_place(g.grid, g.piece.kind)
             g.piece.rot, g.piece.x = rot, x
             g.piece.y = min(s["fall"], L.drop_y(g.grid, g.piece) - 2) if s["fall"] else g.piece.y
             g._refresh_ghost()
-        self.sight.step(g, 1 / 60)
+        self.sight.step(g, 1 / 60, hall=self.hall)
         self.clock = s["frames"] / 60
 
     def _place(self, rng) -> None:
@@ -275,7 +275,7 @@ class Target(Demo):
         if self.auto:
             self._play(dt)
         self.game.update(dt)
-        self.sight.step(self.game, dt)
+        self.sight.step(self.game, dt, hall=self.hall)
         self.hands.now.clear()
         self.clock += dt
         if self.game.mode != "Ultra" and self.game.state == "play" and art3d.hall_of(self.game.mode, self.game.lines) != self.hall:

@@ -30,7 +30,7 @@ The branch `main` (same content as `arcadium`) contains:
 | Engine screens | Intro, pause, results, how to play, confirm, settings, daily challenge, profile and trophies, notifications | `arcadium/shell/screens.py`, `menus.py`, `intro.py`, `sheet.py`, `widgets.py`, `arcadium/hub/routes.py` |
 | Neon Highway remake | The first game remade on the engine: a 3D road from the track generator, a city per stage, real lights, the new HUD | `arcadium/games/neon_highway/` |
 | Hyperdrive remake | The second game remade on the engine: five sector worlds over a glowing grid, hazards at their exact sizes, the new ship, sound, effects and HUD | `arcadium/games/hyperdrive/` |
-| Recorded audio | A theme for the launcher and for every game but Key Rush and Pulse Runner (which play their own), and 271 effects built from CC0 recordings | `arcadium/core/recorded.py`, `arcadium/assets/audio/`, `tools/audio/` |
+| Recorded audio | A theme for the launcher and for every game but Key Rush and Pulse Runner (which play their own), and 485 effects built from CC0 recordings | `arcadium/core/recorded.py`, `arcadium/assets/audio/`, `tools/audio/` |
 | Graphics quality | "3D graphics" in the settings, copies out of view left out, and the NVIDIA card chosen by itself on Linux laptops | `arcadium/engine/frame.py`, `host.py`, `renderer3d.py`, `window.py` |
 | Demos and tools | Windowed engine demos, an automatic tour of every game, Neon Highway and Hyperdrive screenshots and playtest bots | `tools/demos/`, `tools/engine_tour.py`, `tools/neon_highway_shots.py`, `tools/hyperdrive_shots.py`, `tools/*_playtest.py` |
 
@@ -870,6 +870,18 @@ the monitor's refresh rate. Report any game that does not.
   - **Ultra:** did you look at the moon or the sand to see how much time was left, or only at the clock?
   - **Stacked out:** the stones go dark from below. Is it clear that the run is over?
   - **Reduced motion:** the view should stay still, and one hall should fade into the next.
+- **D70** `python tools/blockfall_shots.py --feel`: stages twelve moments of Blockfall's Feel phase and saves a picture of each and a sheet (`feel.png`) in `blockfall-shots/`. Attach the sheet, and the frame rates it prints. Then play `arcadium --game blockfall` with sound, through at least two halls, and Ultra once. Nobody has listened to any of this yet:
+  - **The stones:** does a dropped piece sound and look heavy, and is a long drop heavier than a short one? Is any sound tiring after ten minutes?
+  - **The notes:** each kind of stone has one. Do they go with the music, or do you want them quieter?
+  - **The halls:** is any of them too loud, or can't you hear it at all? Does it change too suddenly when the hour changes?
+  - **Whoever comes by:** who did you see, and did any of them take your eyes off the piece? Did you hear them from the side you saw them on?
+  - **The jolt after a drop:** too much, too little, or did you not notice it? Is it still fine after ten minutes?
+  - **Keys while rows burn:** press a direction or a turn while a row burns. Does the next piece do it, and is that what you wanted? Did a piece ever do something you didn't expect?
+  - **The hot frame:** fill a row with several pieces one after the other. Did you see it without looking for it?
+  - **A nearly full window:** does it groan and get darker in time to warn you, and can you still tell the stones apart?
+  - **Gamepad:** does it shake with drops and rows, and is any of it too much?
+  - **Did the picture ever stop** for a moment, above all shortly before or after a new hall?
+  - **Reduced motion:** nobody should come by, and nothing but the pieces and the splinters should move.
 
 ### 4.6 Automated tests (U)
 

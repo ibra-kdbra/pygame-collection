@@ -1,7 +1,8 @@
 """The six halls of the House of Hours: the wall with the window, the walls to either side, the floor, and what stands in them.
 
 Metres, with the field's middle at x = 0, the floor at y = 0 and the window at z = 0; the hall runs towards the camera. Everything
-here is built once and keeps still, but for the sand in the hourglasses.
+here is built once. What can move (``Kit.loose``: a globe, lamps on ropes, a clock's hands) is a thing of its own; ``life3d`` moves
+it, and without that it is where it belongs. In the hourglasses the sand runs.
 """
 
 from __future__ import annotations
@@ -101,6 +102,8 @@ class Kit:
         self.pictures, self.made = [], {}
         self.crystals: list = []                     # (a cut stone, where it stands): never merged with anything
         self.glasses: list = []                      # where hourglasses stand: their sand runs
+        self.moving: dict = {}                       # what can move: name -> its parts, as they are when it stands at the origin
+        self.rest: dict = {}                         # and where it belongs, once for each of them (nowhere: it only comes by)
 
     def _tex(self, picture, **kw):
         from ...engine.textures import Later
@@ -125,6 +128,11 @@ class Kit:
         if key not in self.made:
             self.made[key] = Material(name, base_color=colour, roughness=rough, metallic=metal, **kw)
         return self.made[key]
+
+    def loose(self, name: str, parts, *places) -> None:
+        """Something that can move, and where. Asked for again by the same name, it is another one of them."""
+        self.moving.setdefault(name, parts)
+        self.rest.setdefault(name, []).extend(places)
 
     @property
     def metal(self) -> Material:
@@ -316,7 +324,8 @@ def reading_lamp(kit: Kit, x: float, z: float, lamps: list) -> list:
     out = [(lathe((0.0, 0.15), (0.015, 0.155), (0.03, 0.12), (0.045, 0.03), (0.07, 0.022), (0.60, 0.012), (0.62, 0.022), (0.64, 0.012), (1.44, 0.010), (1.46, 0.020), (1.49, 0.018)).transformed(at(x, 0, z)), brass),
            (lathe((0.0, 0.172), (0.004, 0.175), (0.05, 0.158), (0.10, 0.108), (0.13, 0.05), (0.14, 0.022), sides=32, caps=False).transformed(at(x, 1.36, z)), shade),
            (lathe((0.0, 0.168), (0.05, 0.150), (0.10, 0.100), sides=32).transformed(m3.translate(x, 1.366, z)), kit.plain("under the shade", (255, 232, 196), 0.6, emissive=kit.look.lamp[0], emissive_strength=2.6)),
-           (rod([(x + 0.05, 1.37, z + 0.14), (x + 0.05, 1.22, z + 0.14)], 0.0025, 5), brass), (mesh.sphere(0.009, 8, 6).transformed(at(x + 0.05, 1.215, z + 0.14)), brass)]
+           ]
+    kit.loose("a lamp's chain", [(mesh.merge([rod([(0, 0, 0), (0, -0.15, 0)], 0.0025, 5), mesh.sphere(0.009, 8, 6).transformed(at(0, -0.155, 0))]), brass)], at(x + 0.05, 1.37, z + 0.14))
     lamps.append(Lamp((x, 1.28, z), 1.15))
     return out
 
@@ -326,7 +335,8 @@ def earth(kit: Kit, x: float, z: float) -> list:
     wood, brass = kit.skin("trim"), kit.metal
     paper = kit.plain("a globe", (255, 255, 255), 0.36, coat=0.5, base_color_tex=kit._tex(surfaces3d.globe()))
     r, y = 0.29, 0.78
-    out = [(mesh.sphere(r, 40, 26).transformed(m3.translate(x, y, z) @ m3.rotate_z(math.radians(-23)) @ m3.rotate_y(1.1)), paper)]
+    kit.loose("a globe", [(mesh.sphere(r, 40, 26), paper)], m3.translate(x, y, z) @ m3.rotate_z(math.radians(-23)) @ m3.rotate_y(1.1))
+    out = []
     ring = lathe((-0.018, r + 0.02), (-0.018, r + 0.10), (0.018, r + 0.10), (0.018, r + 0.02), (-0.018, r + 0.02), sides=48, caps=False)
     out.append((boxed(ring.transformed(at(x, y, z))), wood))
     out.append((mesh.torus(r + 0.018, 0.006, 64, 8).transformed(m3.translate(x, y, z) @ m3.rotate_y(0.5) @ m3.rotate_x(math.pi / 2)), brass))
@@ -410,8 +420,9 @@ def _leaf(p, d, rng) -> mesh.MeshData:
 
 
 def float_lamp(kit: Kit, x: float, y: float, z: float, size: float, lamps: list) -> list:
-    """A glass float as fishermen use them, with a light in it, on a rope from the ceiling."""
-    s, brass = size, kit.metal
+    """A glass float as fishermen use them, with a light in it, on a rope from the ceiling. It swings from there."""
+    s, brass, where = size, kit.metal, at(x, HIGH, z)
+    x, y, z = 0.0, y - HIGH, 0.0
     rope = kit.plain("rope", (176, 146, 104), 0.9)
     out = [(mesh.sphere(0.150 * s, 32, 20).transformed(at(x, y + 0.15 * s, z)), kit.plain("a float's glass", (190, 236, 224), 0.12, coat=0.8, emissive=(255, 198, 128), emissive_strength=0.95)),
            (lathe((0.0, 0.066), (0.02, 0.070), (0.05, 0.046), (0.07, 0.020), (0.10, 0.012)).transformed(at(x, y + 0.268 * s, z, 0, s)), brass)]
@@ -421,9 +432,10 @@ def float_lamp(kit: Kit, x: float, y: float, z: float, size: float, lamps: list)
         out.append((rod(line, 0.0045 * s, 5), rope))
         line = [(x + math.cos(a - 0.5 * k) * 0.153 * s * math.cos(e), y + (0.15 + 0.153 * math.sin(e)) * s, z + math.sin(a - 0.5 * k) * 0.153 * s * math.cos(e)) for k, e in enumerate(np.linspace(1.15, -1.45, 9))]
         out.append((rod(line, 0.0045 * s, 5), rope))
-    out.append((rod([(x, y + 0.36 * s, z), (x, HIGH, z)], 0.008, 6), rope))
-    lamps.append(Lamp((x, y + 0.15 * s, z), 0.5 * size))
-    return out
+    out.append((rod([(x, y + 0.36 * s, z), (x, 0.0, z)], 0.008, 6), rope))
+    kit.loose(f"a lamp on a rope, {size}", together(out), where)
+    lamps.append(Lamp((float(where[0, 3]), HIGH + y + 0.15 * s, float(where[2, 3])), 0.5 * size))
+    return []
 
 
 def station(kit: Kit, lamps: list) -> list:
@@ -483,8 +495,10 @@ def clock(kit: Kit, x: float, y: float, z: float, r: float = 0.34) -> list:
         b = block(w * r / 0.34, long * r / 0.34 * 0.6, 0.004, 0, r * 0.93 - long * r / 0.34 * 0.6, 0.047, 0.001, 1)
         out.append((b.transformed(m3.translate(x, y, z) @ m3.rotate_z(-a)), black))
     hours, minutes = kit.look.clock
-    for turn_, long, w in ((math.tau * (hours + minutes / 60) / 12, 0.55, 0.05), (math.tau * minutes / 60, 0.82, 0.034)):
-        out.append((block(w * r * 1.4, r * long * 1.12, 0.006, 0, -r * 0.14, 0.055, 0.002, 1).transformed(m3.translate(x, y, z) @ m3.rotate_z(-turn_)), black))
+    red = kit.plain("a clock's third hand", (168, 40, 30), 0.4)
+    for name, turn_, long, w, near, paint in (("hours", math.tau * (hours + minutes / 60) / 12, 0.55, 0.05, 0.055, black), ("minutes", math.tau * minutes / 60, 0.82, 0.034, 0.058, black),
+                                              ("seconds", 0.0, 0.88, 0.012, 0.064, red)):
+        kit.loose(f"a clock's {name}", [(block(w * r * 1.4, r * long * 1.12, 0.004, 0, -r * 0.14, near, 0.001, 1), paint)], m3.translate(x, y, z) @ m3.rotate_z(-turn_))
     out.append((lathe((0, 0.02), (0.02, 0.012), sides=14).transformed(m3.translate(x, y, z + 0.055) @ m3.rotate_x(math.pi / 2)), kit.metal))
     out.append((rod([(x, y + r * 1.1, z), (x, HIGH, z)], 0.016, 8), kit.dark))
     return out
@@ -561,10 +575,10 @@ def observatory(kit: Kit, lamps: list) -> list:
     out = []
     # a telescope on three legs
     x, z = -4.0, 1.25
-    aim = m3.translate(x, 1.22, z) @ m3.rotate_z(math.radians(38)) @ m3.rotate_x(math.radians(-62)) @ m3.translate(0, -0.55, 0)
+    aim = m3.rotate_z(math.radians(38)) @ m3.rotate_x(math.radians(-62)) @ m3.translate(0, -0.55, 0)
     tube = lathe((0.0, 0.030), (0.03, 0.045), (0.05, 0.034), (0.20, 0.034), (0.21, 0.052), (0.23, 0.052), (0.24, 0.046), (0.55, 0.050), (0.56, 0.070), (0.60, 0.070), (0.61, 0.062),
                  (1.12, 0.074), (1.13, 0.092), (1.20, 0.092), (1.21, 0.080), (1.17, 0.078))
-    out.append((tube.transformed(aim), brass))
+    kit.loose("a telescope", [(tube.transformed(aim), brass)], at(x, 1.22, z))
     for i in range(3):
         a = math.tau * i / 3 + 0.5
         out.append((rod([(x, 1.13, z), (x + math.cos(a) * 0.36, 0.0, z + math.sin(a) * 0.36)], 0.020), dark))
@@ -582,7 +596,8 @@ def observatory(kit: Kit, lamps: list) -> list:
     out.append((mesh.sphere(0.072, 24, 16).transformed(mid), kit.plain("a small sun", (255, 200, 110), 0.3, emissive=(255, 184, 92), emissive_strength=3.2)))
     lamps.append(Lamp((x, 1.24, z), 0.8))
     for r, a, size, c in ((0.27, 40, 0.026, (110, 170, 255)), (0.27, 230, 0.020, (255, 130, 90)), (0.19, 150, 0.016, (220, 220, 235))):
-        out.append((mesh.sphere(size, 14, 10).transformed(mid @ at(math.cos(math.radians(a)) * r, 0.05, math.sin(math.radians(a)) * r)), kit.plain(f"a small world {size}", c, 0.3, coat=0.7)))
+        ball = mesh.sphere(size, 14, 10).transformed(at(math.cos(math.radians(a)) * r, 0.05, math.sin(math.radians(a)) * r))
+        kit.loose(f"a small world, {size}", [(ball, kit.plain(f"a small world {size}", c, 0.3, coat=0.7))], mid)
     # the great orrery that hangs before the outermost openings: only its lowest rings reach into the picture
     for s in (-1, 1):
         x, y, z = s * 3.80, 5.00, 1.0
@@ -592,7 +607,8 @@ def observatory(kit: Kit, lamps: list) -> list:
         lamps.append(Lamp((x, y, z), 1.0))
         for r, a, size, c in ((0.78, 200, 0.062, (92, 140, 236)), (0.56, 330, 0.048, (236, 150, 96)), (0.34, 90, 0.030, (206, 206, 224))):
             m = m3.translate(x, y, z) @ m3.rotate_z(math.radians((14 if r > 0.7 else -10 if r > 0.5 else 20) * s)) @ m3.rotate_x(math.radians(12))
-            out.append((mesh.sphere(size, 20, 14).transformed(m @ at(math.cos(math.radians(a)) * r, 0, math.sin(math.radians(a)) * r)), kit.plain(f"a hanging world {size}", c, 0.35, coat=0.8)))
+            ball = mesh.sphere(size, 20, 14).transformed(at(math.cos(math.radians(a)) * r, 0, math.sin(math.radians(a)) * r))
+            kit.loose(f"a hanging world, {r}", [(ball, kit.plain(f"a hanging world {size}", c, 0.35, coat=0.8))], m)
         out.append((rod([(x, y + 0.12, z), (x, HIGH, z)], 0.010, 6), brass))
         for px in (2.80, 4.84):
             out.append((boxed(shaft(4.10, 0.055, 20, 1.5, 8).transformed(at(s * px, 0, FACE + 0.06))), kit.skin("trim")))
@@ -710,13 +726,15 @@ def canvas_chair(kit: Kit, x: float, z: float, turn: float) -> list:
     return out
 
 
+SHINE = ("milk glass", "under the shade", "green glass", "a float's glass", "a clock's face", "a small sun", "a hanging sun")       # what a hall's lamps are made of
 ROOMS = {"dawn": (library, 1.62), "noon": (bath, 1.62), "dusk": (station, 1.62), "aurora": (ice_hall, 0.0), "stars": (observatory, 0.0), "eclipse": (lookout, 0.0)}
 
 
 class Hall:
-    """One hall, on the graphics card: ``draw`` puts it into a frame, and ``lights`` says what shines in it. Made on any thread."""
+    """One hall, on the graphics card: ``draw`` puts it into a frame, and ``lights`` says what shines in it. Made on any thread.
+    ``more``: called with its kit, for whatever else belongs to it."""
 
-    def __init__(self, ctx, hall: str):
+    def __init__(self, ctx, hall: str, more=None):
         self.ctx, self.name, self.look = ctx, hall, art3d.LOOKS[hall]
         self.kit = Kit(ctx, hall)
         self.lamps: list[Lamp] = []
@@ -724,21 +742,40 @@ class Hall:
         parts = shell(self.kit, dado) + build(self.kit, self.lamps) + sconces(self.kit, self.lamps)
         # the frame of the field belongs to every hall
         parts.append((window3d.frame(), self.kit.metal))
+        if more is not None:
+            more(self.kit)
         self.items = [(mesh.Mesh(ctx, data), material) for data, material in together(parts)]
+        self.moving = {name: [(mesh.Mesh(ctx, data), material) for data, material in own] for name, own in self.kit.moving.items()}
+        self.rest = {name: np.stack(places).astype(F32) for name, places in self.kit.rest.items() if places}
+        self.shining = [(m, m.emissive_strength) for key, m in self.kit.made.items() if key[0] in SHINE]
         self.crystals = [(mesh.Mesh(ctx, cut.mesh()), np.stack(places), Material("a crystal of ice", base_color=(150, 222, 246), alpha_mode="blend", refraction=1.31,
                                                                                  thickness=0.30, roughness=0.05, rim=(190, 240, 255), rim_strength=0.35, rim_power=2.0)) for cut, places in self.kit.crystals]
+        self.water = self.kit.made.get(("water",))
         self.glasses = [at(x, 0, z) for x, z in self.kit.glasses]
         self.sand = [mesh.Mesh(ctx, sand(i / RUNS)) for i in range(RUNS + 1)] if self.glasses else []
         self.glow = Material("glowing sand", base_color=(255, 178, 92), roughness=0.8, emissive=(255, 142, 52), emissive_strength=2.6)
 
     @property
     def shapes(self) -> list:
-        return [*(i[0] for i in self.items), *(c[0] for c in self.crystals), *self.sand]
+        return [*(i[0] for i in self.items), *(p[0] for own in self.moving.values() for p in own), *(c[0] for c in self.crystals), *self.sand]
 
-    def draw(self, r, left: float = 0.55) -> None:
-        """``left``: how much sand is still above, where there are hourglasses."""
+    def draw(self, r, left: float = 0.55, places=None, power: float = 1.0, tick: float = 0.0, flow: float = 0.0) -> None:
+        """``left``: how much sand is still above, where there are hourglasses, and ``tick`` (0-1) how much brighter it is for a moment.
+        ``places``: where whatever can move is just now (name -> N x 4 x 4), if it isn't where it belongs. ``power``: the lamps'. ``flow``:
+        how far the water has drifted, where there is any (in pictures of it)."""
+        for material, strength in self.shining:
+            material.emissive_strength = strength * power
+        self.glow.emissive_strength = 2.6 * (1.0 + 0.8 * tick)
+        if self.water is not None:
+            self.water.uv_shift = (flow, 0.4 * flow)
         for shape, material in self.items:
             r.draw(shape, material)
+        for name, own in self.moving.items():
+            at_ = self.rest.get(name) if places is None or name not in places else places[name]
+            if at_ is None or len(at_) == 0:
+                continue
+            for shape, material in own:
+                r.draw_instanced(shape, material, at_)
         for shape, places, material in self.crystals:
             r.draw_instanced(shape, material, places)
         if self.sand:
@@ -746,14 +783,15 @@ class Hall:
             for m in self.glasses:
                 r.draw(shape, self.glow, m)
 
-    def lights(self, aspect: float = 16 / 9) -> list:
-        """The hall's lamps, those that stand together as one. The far ones are left out where the picture is too narrow for them."""
+    def lights(self, aspect: float = 16 / 9, k: float = 1.0) -> list:
+        """The hall's lamps, those that stand together as one, ``k`` as bright as usual. The far ones are left out where the picture is
+        too narrow for them."""
         colour, power = self.look.lamp
         out = []
         for group in _near([p for p in self.lamps if not p.far or aspect > 2.0]):
             total = sum(p.power for p in group)
             where = np.average([p.at for p in group], axis=0, weights=[p.power for p in group])
-            out.append(PointLight(tuple(where + (0.0, 0.10, 0.06)), colour, 3.45 * power * total, 6.0, soft=0.30, haze=1.0, seen=True))
+            out.append(PointLight(tuple(where + (0.0, 0.10, 0.06)), colour, 3.45 * power * total * k, 6.0, soft=0.30, haze=1.0, seen=True))
         return out
 
     def release(self) -> None:

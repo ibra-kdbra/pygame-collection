@@ -579,3 +579,61 @@ each("pd_log", lambda k: lay((0, ours("ed_wood", k, 0.55, 0.4), 1), (0.09, ours(
 each("pd_mouse", lambda k: lay((0, ours("ed_scurry", k, 1.25, 0.60), 0.7), (0.95, ours("ed_scurry", 1 - k, 1.4, 0.60), 0.8), *ticks([(at, 1.7, 0.6) for at in (*np.arange(0, 0.62, 0.062), *np.arange(0.95, 1.55, 0.05))], k), (0.70, glide(0.05, 5200, 6100), 0.10), (0.80, glide(0.05, 5200, 6100), 0.10)), (0, 1), wet=0.08)
 add("pd_chime", lambda: band(lay(*tones_g((16, 14, 12, 7), 0.42, 1.7, 0.0, 0.0), *[(0.42 * i, ours("mt_rim", i % 3, 0.7, 0.1), 0.25) for i in range(4)]), 0, 4200), wet=0.26, size=1.1)
 add("pd_buoy", lambda: band(lay(*[(at, ours("lm_toll", 0, 1.0, 2.1), g) for at, g in ((0.0, 0.8), (0.75, 1.0), (2.05, 0.6))]), 0, 2400), wet=0.45, size=2.4)
+
+
+# Blockfall (in G minor): stones of glass in settings of lead, and what goes on in six halls. Birds, dogs, boats and trains are far
+# away and stay synthesized; so do the ice and the dunes, that sing
+def splinters(count: int, sec: float, seed: int, at: float = 0.0, loud: float = 1.0) -> list:
+    """Light in small pieces, all over the floor."""
+    rng = np.random.default_rng(seed)
+    return [(float(at + sec * t), ours("ne_tink", i % 3, float(rng.uniform(1.2, 2.3)), 0.12), float(rng.uniform(0.12, 0.45)) * loud * float(1 - 0.6 * t), float(rng.uniform(-0.8, 0.8))) for i, t in enumerate(np.sort(rng.uniform(0, 1, count)))]
+
+
+def chord(steps, sec: float, at: float = 0.0, loud: float = 0.2) -> list:
+    """Held notes over the G below the middle, from left to right."""
+    return [(at, glide(sec, 196 * 2 ** (k / 12), 196 * 2 ** (k / 12)), loud, 0.7 * (-1) ** i * i / max(1, len(steps) - 1)) for i, k in enumerate(steps)]
+
+
+each("bf_slide", lambda k: lay((0, ours("mt_tick", k % 2, 0.95 + 0.06 * k, 0.05), 0.7), (0, ours("ne_tink", k, 1.3, 0.07), 0.35), (0, ours("tb_tick", k, 1.5, 0.05), 0.5)), (0, 1, 2), wet=0.03)
+each("bf_turn", lambda k: lay((0, air(0.16, 1500, 4200, 0.35, k), 0.6), (0, ours("ne_tink", k, 1.1, 0.16), 0.5, -0.2), (0.022, ours("ne_tink", (k + 1) % 3, 1.38, 0.14), 0.4, 0.2), (0.055, ours("mt_tick", k % 2, 0.8, 0.06), 0.6), (0.055, ours("tb_tick", k, 1.2, 0.07), 0.5)), (0, 1, 2), wet=0.06)
+each("bf_slip", lambda k: lay((0, air(0.2, 700, 2600, 0.6, k), 0.7), (0, ours("wr_creak", k, 2.3, 0.15), 0.4), (0.04, glide(0.16, 784, 1175, 0.7), 0.10), (0.17, ours("wr_clunk", k, 1.5, 0.12), 0.9), (0.17, ours("ne_tink", k, 1.0, 0.14), 0.35)), (0, 1), wet=0.06)
+each("bf_stuck", lambda k: lay((0, ours("mt_tock", k, 0.72, 0.1), 1), (0, ours("tb_tick", k, 0.7, 0.1), 0.6), (0.055, ours("mt_tock", (k + 1) % 3, 0.64, 0.1), 0.6)), (0, 1, 2), wet=0.03)
+each("bf_sink", lambda k: lay((0, ours("mt_tick", k % 2, 0.72, 0.05), 0.7), (0, ours("tb_tick", k, 1.25, 0.05), 0.6)), (0, 1, 2), wet=0.02)
+each("bf_touch", lambda k: lay((0, ours("tb_tick", k, 0.9, 0.1), 1), (0, ours("mt_tock", k, 0.95, 0.08), 0.5), (0, ours("ne_tink", k, 0.9, 0.12), 0.18)), (0, 1, 2), wet=0.05)
+each("bf_set", lambda k: lay(*[(at, lay((0, ours("mt_tick", (i + k) % 2, 0.9 + 0.09 * i, 0.06), 0.8), (0, ours("tb_tick", (i + k) % 3, 0.85 + 0.05 * i, 0.09), 0.7)), g, 0.25 * (-1) ** i) for i, (at, g) in enumerate(((0.0, 1.0), (0.013, 0.7), (0.024, 0.55), (0.038, 0.75)))],
+                             (0, ours("wr_clunk", k, 1.25, 0.15), 0.6), (0, low(0.13, 150, 88, 0.05), 0.8)), (0, 1, 2), wet=0.06)
+each("bf_note", lambda k: lay((0, tone_g(0, 1.1), 1), (0, tone_g(12, 0.7), 0.22 + 0.06 * k, 0.3)), (0, 1), wet=0.2, size=1.1)
+each("bf_drop", lambda k: lay((0, air(0.13, 2800, 420, 0.2, k), 1), (0.022, ours("drop", k, 0.8, 0.25), 1), (0.022, ours("mt_land", k, 0.85, 0.16), 0.8), (0.022, low(0.24, 180, 62, 0.08), 1.2), (0.022, ours("sh_clang", k, 1.7, 0.12), 0.16)), (0, 1, 2), wet=0.07)
+each("bf_thud", lambda k: lay((0, ours("sh_thud", k, 0.8, 0.5), 1), (0, low(0.45, 100, 40, 0.16), 1.3), (0.02, ours("ed_chain", k % 2, 1.7, 0.3), 0.16), *debris("mt_tick", 2, 7, 0.24, 60 + k, 0.8, 1.5, 0.05)), (0, 1, 2), wet=0.12, size=1.1)
+each("bf_hold", lambda k: lay((0, ours("ed_cloth", k, 1.25, 0.2), 0.7), (0, air(0.15, 900, 2400, 0.5, k), 0.5), (0.13, ours("tb_tick", k, 0.8, 0.12), 0.9), (0.13, ours("ne_tink", k, 0.85, 0.2), 0.35)), (0, 1), wet=0.07)
+each("bf_swap", lambda k: lay((0, ours("ed_cloth", k, 1.3, 0.2), 0.7), (0.09, air(0.15, 2400, 1100, 0.4, k), 0.5), *[(at, lay((0, ours("tb_tick", (i + k) % 3, 0.8 + 0.15 * i, 0.1), 0.8), (0, ours("ne_tink", (i + k) % 3, 0.85 + 0.25 * i, 0.2), 0.4)), 1, 0.4 * (-1) ** i) for i, at in enumerate((0.10, 0.20))]), (0, 1), wet=0.07)
+for rows, notes in ((1, (0, 7, 12)), (2, (0, 3, 7, 12)), (3, (0, 3, 7, 10, 12, 15)), (4, (0, 3, 7, 10, 12, 15, 19, 24))):
+    add(f"bf_row{rows}", lambda rows=rows, notes=notes: lay(
+        *[(0.19 * (i / len(notes)) ** 0.9, lay((0, tone_g(k, 0.8 + 0.22 * rows), 1), (0, tone_g(k + 12, 0.7 + 0.15 * rows), 0.4)), 0.75 + 0.04 * i, 0.5 * (2 * i / (len(notes) - 1) - 1)) for i, k in enumerate(notes)],
+        (0.05, air(0.30 + 0.10 * rows, 1200, 3600 + 700 * rows, 0.42, rows), 0.35 + 0.12 * rows), (0.15, ours("lm_shimmer", 0, 1.2, 0.5 + 0.3 * rows), 0.05 + 0.05 * rows),
+        *([(0.19, low(0.4, 130, 49, 0.14), 0.45 * (rows - 1)), (0.19, ours("sh_thud", rows - 3, 0.7, 0.4), 0.3 * (rows - 2))] if rows > 2 else []),
+        *splinters(5 * rows, 0.14 * (1 + rows), rows, 0.23, 0.6)), wet=0.16 + 0.03 * rows, size=0.8 + 0.25 * rows)
+add("bf_combo", lambda: lay((0, tone_g(0, 0.8), 1, -0.2), (0.055, tone_g(12, 0.7), 0.65, 0.2), (0, ours("mt_tock", 0, 1.1, 0.06), 0.2)), wet=0.14)
+add("bf_twist", lambda: lay((0, air(0.24, 600, 3800, 0.7), 0.9), (0, glide(0.22, 392, 784, 0.6, 0.02), 0.10), (0, ours("wr_creak", 1, 1.8, 0.2), 0.35), (0.19, ours("wr_clunk", 1, 1.2, 0.18), 0.9), *tones_g((12, 17, 24), 0.012, 0.8, 0.19)), wet=0.15)
+add("bf_again", lambda: lay(*tones_g((12, 15, 19, 24), 0.05, 0.9), (0.05, air(0.6, 3200, 7000, 0.3), 0.35), (0.05, ours("lm_shimmer", 0, 1.4, 0.8), 0.15)), wet=0.22, size=1.2)
+each("bf_fall", lambda k: lay((0, ours("drop", k, 0.72, 0.25), 0.8), (0, low(0.24, 140, 58, 0.08), 1.1), *[(0.008 * i, ours("tb_tick", (i + k) % 3, 0.8 + 0.07 * ((i * 5) % 6), 0.1), 0.5, 0.7 * np.sin(2.1 * i)) for i in range(9)]), (0, 1, 2), wet=0.07)
+add("bf_level", lambda: lay(*tones_g((7, 12), 0.12, 1.1), *tones_g((19, 24), 0.12, 0.8, 0.0, 0.3, 0.3), (0, air(0.45, 500, 2600, 0.6), 0.4)), wet=0.2, size=1.1)
+add("bf_empty", lambda: lay(*tones_g((0, 3, 7, 10, 12, 15, 19, 22, 24), 0.065, 1.5, 0.0, 0.7), *chord((0, 7, 12, 15), 1.7, 0.35, 0.16), (0.2, ours("lm_shimmer", 0, 0.94), 0.22), (0.2, air(1.4, 1800, 6500, 0.4), 0.3)), wet=0.28, size=1.7)
+add("bf_hour", lambda: lay(*ticks([(0.060 * (1 - 0.93 ** k) / 0.07, 0.8 + 0.035 * k, 0.6 + 0.02 * k) for k in range(17)]), *chord((0, 7, 14, 15, 22), 2.2, 0.30, 0.15), (0.05, air(1.5, 260, 3400, 0.45), 0.8), (0.4, ours("lm_shimmer", 0, 0.84), 0.2),
+                           *[(0.45 + 0.11 * k, tone_g(12 + (0, 5, 10, 3, 7)[k % 5] + 12 * (k % 2), 0.9), 0.28, 0.7 * (-1) ** k) for k in range(9)]), wet=0.3, size=2.0)
+add("bf_start", lambda: lay((0, ours("wr_clunk", 0, 0.9, 0.2), 0.6), (0, air(0.7, 300, 2200, 0.6), 0.6), *tones_g((0, 7, 12, 19), 0.10, 1.1)), wet=0.24, size=1.3)
+each("bf_tick", lambda k: lay((0, tone_g(0, 0.3), 0.7), (0, ours("mt_tock", k, 0.8, 0.12), 0.9), (0, ours("mt_tick", k, 1.0, 0.06), 0.6)), (0, 1), wet=0.08)
+add("bf_time", lambda: lay((0, air(1.3, 300, 5200, 0.35), 0.8), *tones_g((0, 7, 12, 15, 19, 24), 0.06, 1.6, 0.0, 0.7), *chord((0, 7, 12, 15, 22), 2.4, 0.30, 0.15), (0.1, ours("lm_shimmer", 0, 0.84), 0.25), (0, low(0.6, 130, 49, 0.2), 0.8)), wet=0.28, size=1.9)
+add("bf_won", lambda: lay(*tones_g((0, 3, 7, 12, 15, 19, 24), 0.10, 1.5, 0.0, 0.7), *chord((0, 4, 7, 12, 16, 19), 2.6, 0.85, 0.15), *[(0.95 + 0.10 * i, tone_g(24 + (0, 7, 4, 12)[i % 4], 0.8), 0.24, 0.7 * (-1) ** i) for i in range(14)], (0.85, ours("lm_shimmer", 0, 0.94), 0.2), (0.85, low(0.5, 130, 49, 0.18), 1.0)), wet=0.28, size=1.9)
+add("bf_out", lambda: lay((0, ours("sh_thud", 0, 0.6, 0.9), 0.8), (0, low(0.8, 120, 34, 0.28), 1.3), (0, air(1.0, 1800, 120, 0.08), 0.8), *[(0.035 * k, lay((0, ours("mt_tick", k % 2, 1.1 - 0.03 * k, 0.05), 0.7), (0, ours("ne_tink", k % 3, 1.2 - 0.035 * k, 0.14), 0.5)), 1.0 - 0.03 * k, 0.5 * (-1) ** k) for k in range(20)]), wet=0.18, size=1.4)
+add("bf_lost", lambda: lay(*tones_g((10, 7, 3, 0), 0.23, 1.2, 0.0, -0.3), *[(0.23 * i, ours("tb_tick", i % 3, 0.55, 0.16), 0.3) for i in range(4)], *chord((-12, -5, 3), 1.4, 0.95, 0.2)), wet=0.24, size=1.5)
+add("bf_globe", lambda: lay(*ticks([(at, 0.75 - 0.10 * at, 1.0 - 0.35 * at) for at in slower(2.0, 0.055, 1.10)]), (0, ours("wr_creak", 0, 0.75, 0.7), 0.45), (1.2, ours("wr_creak", 2, 0.6, 0.7), 0.25), (0, air(1.9, 260, 180, 0.15), 0.5)), wet=0.12)
+add("bf_page", lambda: lay(*[(at, ours("lm_paper", i % 3, 0.9 + 0.12 * i, 0.4), g, 0.3 * (-1) ** i) for i, (at, g) in enumerate(((0.0, 1.0), (0.45, 0.6), (0.9, 0.75), (1.45, 0.5)))], (0, air(1.9, 900, 1500, 0.4), 0.3), (1.9, ours("pt_flip", 1, 0.8, 0.2), 0.4)), wet=0.14, size=1.0)
+add("bf_orange", lambda: lay((0, ours("mt_tock", 0, 0.42, 0.18), 1), (0, low(0.16, 190, 95, 0.06), 0.9), (0.42, ours("mt_tock", 1, 0.46, 0.16), 0.7), (0.42, low(0.14, 190, 100, 0.05), 0.6), (0.86, ours("tb_drop", 1, 1.0), 1.2), *[(t + 1.0, x, g, p) for t, x, g, p in drips(9, 0.9, 71)]), wet=0.35, size=1.5)
+add("bf_pigeon", lambda: lay(*[(0.080 * k + 0.0012 * k * k, ours("flap", k % 4, 0.95 - 0.03 * k, 0.14), 0.9 - 0.06 * k, -0.5 + 0.08 * k) for k in range(9)], (1.1, ours("sk_pigeons", 0, 1.0, 1.2), 0.35)), wet=0.3, size=1.9)
+add("bf_steam", lambda: lay((0, ours("ed_hiss", 0, 0.7), 1), (0.02, air(2.6, 2200, 3600, 0.12), 0.7), (0, ours("wr_clunk", 2, 0.6, 0.3), 0.6), (0.02, ours("sh_clang", 1, 0.8, 0.5), 0.10)), wet=0.35, size=2.0)
+add("bf_icicle", lambda: lay((0, ours("tb_crack", 1, 1.9, 0.1), 0.6), (0.78, ours("sh_glass", 1, 1.35), 0.9), (0.78, ours("tb_ice", 1, 1.5, 0.6), 0.5), *splinters(14, 0.6, 72, 0.8, 0.9)), wet=0.4, size=2.0)
+add("bf_orrery", lambda: lay(*ticks([(0.085 * k, 1.1 if k % 3 else 0.8, 0.4 + 0.3 * np.sin(np.pi * k / 26)) for k in range(26)]), *[(0.20 + 0.36 * i, tone_g(12 + k, 1.2), 0.4, 0.6 * (-1) ** i) for i, k in enumerate((0, 10, 7, 15, 12, 19))]), wet=0.3, size=1.8)
+add("bf_comet", lambda: lay((0, air(1.8, 7000, 1800, 0.25), 0.5), (0, ours("lm_shimmer", 0, 1.26), 0.3), *[(0.075 * k, tone_g(12 + (0, 3, 5, 7, 10)[(15 - k) % 5] + 12 * ((15 - k) // 5) - 12, 0.9), 0.45 - 0.022 * k, 0.8 - 0.1 * k) for k in range(16)]), wet=0.36, size=2)
+add("bf_scope", lambda: lay(*ticks([(0.066 * k + 0.008 * np.sin(k), 0.95 + 0.012 * k, 0.9) for k in range(22)]), (0, ours("wr_creak", 1, 0.9, 0.6), 0.25), (1.52, ours("wr_clunk", 1, 0.8, 0.25), 0.9)), wet=0.24, size=1.4)
+add("bf_shutter", lambda: lay(*ticks([(0.045 * k, 0.85 + 0.05 * k, 0.5) for k in range(7)]), *[(at, lay((0, ours("wr_clunk", i, 1.7, 0.1), 0.9), (0, ours("mt_tick", i, 1.2, 0.06), 0.9), (0, ours("sh_clang", i, 2.3, 0.08), 0.15)), g) for i, (at, g) in enumerate(((0.62, 1.0), (0.80, 0.8)))], (0.64, air(0.6, 1500, 500, 0.05), 0.4)), wet=0.12)
