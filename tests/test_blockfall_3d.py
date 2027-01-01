@@ -63,6 +63,7 @@ def test_the_classic_window_still_draws_itself(app, mode, tools):
     app.launch(INFO, mode)
     g = app.current_game
     assert g.view is None and not getattr(g, "native", False) and g.particles.limit > 0 and g.backdrop is not None
+    _deal(g)
     g.started, drops, cleared = True, 0, 0
     surf = pygame.Surface((WIDTH, HEIGHT))
     for i in range(700):
