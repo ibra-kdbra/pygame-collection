@@ -203,6 +203,14 @@ class Later:
         self.upload()
         return self._texture.gl
 
+    @property
+    def linear(self) -> bool:
+        self.upload()
+        return self._texture.linear
+
+    def use(self, location: int = 0) -> None:
+        self.gl.use(location)
+
     def release(self) -> None:
         if self._begun is not None:
             self._begun[0].release()

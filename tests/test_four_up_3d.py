@@ -8,7 +8,7 @@ import pygame
 import pytest
 
 from arcadium.games.base import by_id
-from arcadium.games.four_up import art3d, view3d
+from arcadium.games.four_up import _SCRIPT, art3d, hud3d, view3d
 from arcadium.games.four_up import game as rules
 from arcadium.games.four_up import logic as L
 
@@ -210,7 +210,7 @@ def test_a_finger_can_pause(engine, monkeypatch):
     g = _fresh(engine, device="touch")
     paused = []
     monkeypatch.setattr(engine, "auto_pause", lambda *q: paused.append(1))
-    x, y, w, h = g.view.button()
+    x, y, w, h = g.view.hud.buttons()["pause"]
     k = engine.engine.window_size[1] / 1080
     _click(engine, (round((x + w / 2) * k), round((y + h / 2) * k)), touch=True)
     assert paused and not g.discs
@@ -295,8 +295,11 @@ def test_the_board_of_the_last_round_stays_up_behind_the_results(engine):
         if g.over:
             break
     assert g.over and g.state == "match_end" and len(view3d.pieces(g)) == len(FOUR)
-    engine.step(90)
-    assert engine.stack[-1] is not g and g in engine.stack          # the results, over the bench
+    engine.step(60)
+    assert engine.stack[-1] is g                                    # the match is told on the table first
+    for _ in range(round(rules.SHOWN * 60)):
+        g.update(1 / 60)
+    assert engine.stack[-1] is not g and g in engine.stack          # and the results come by themselves
 
 
 def test_the_classic_window_has_no_slat_to_wait_for(app):
@@ -378,6 +381,7 @@ def test_the_end_of_a_match_is_heard_once_even_in_a_hurry(engine, monkeypatch, w
     g.wins = [2, 2]
     g.line = [(0, 0), (1, 0), (2, 0), (3, 0)]
     monkeypatch.setattr(g.board, "winning_line", lambda: g.line)
+    monkeypatch.setattr(hud3d, "lesson", lambda _g: ("", None, None))           # (no disc was dropped: there is nothing to learn)
     g._end_round(winner)
     if hurry:
         g._advance()
@@ -462,6 +466,169 @@ def test_nothing_begins_before_the_place_is_made(engine):
     g.update(0.5)
     assert (g.state, g.state_t) == before[:2] and g.play_time == 0.0
     g.view.loaded = True
+
+
+# ---------------------------------------------------------------------------- what is written over it
+def _ended(a, mode="2 Players", device="keyboard"):
+    """A match that has just ended 3-0, with the panel up."""
+    g = _fresh(a, mode, device)
+    g._turn_update = lambda dt: None
+    g.wins, g.round = [2, 0], 3
+    _play(g, FOUR)
+    _until(g, "match_end")
+    a.step(3)
+    a.input.last_device = device
+    g.view.hud.end_age = 2.0
+    return g
+
+
+@pytest.mark.parametrize(("first", "columns", "said"), [
+    (0, [6, 0, 6, 0, 6, 0, 5, 0], ("win", (6, 3))),                 # three of their own stood ready
+    (0, [6, 0, 5, 0, 6, 0, 5, 0], ("block", (0, 3))),               # one disc would have stopped it
+    (1, [1, 6, 2, 6, 3, 5, 4], ("double", None)),                   # open at both ends
+])
+def test_why_a_round_was_lost(first, columns, said):
+    b = L.Board(first)
+    for c in columns:
+        assert not b.won()
+        b.play(c)
+    assert b.won()
+    assert L.turning(first, columns) == said
+
+
+def test_the_reason_is_true_of_every_round_that_was_played():
+    """Of many rounds that were really played: every reason is true of the board it is about."""
+    dice, seen = random.Random(5), {}
+    for _ in range(3000):
+        b, columns = L.Board(dice.randrange(2)), []
+        while not b.won() and not b.full:
+            columns.append(dice.choice(b.legal()))
+            b.play(columns[-1])
+        if not b.won():
+            continue
+        kind, hole = L.turning(b.first, columns)
+        seen[kind] = seen.get(kind, 0) + 1
+        before = L.Board(b.first)
+        for c in columns[:-2]:
+            before.play(c)
+        me = before.to_move
+        if kind in ("win", "block"):                                # a disc there, by that player, makes a four
+            assert before.height(hole[0]) == hole[1]
+            before.cells[hole[0]][hole[1]] = me if kind == "win" else 1 - me
+            assert any(all(before.cells[c][r] == (me if kind == "win" else 1 - me) for c, r in line) and hole in line for line in L._LINES)
+        elif kind == "opened":
+            assert columns[-1] == columns[-2]
+        else:
+            assert all(_loses(before, c) for c in before.legal())
+    assert set(seen) == {"win", "block", "opened", "double"} and min(seen.values()) > 20, seen
+
+
+def _loses(b, c) -> bool:
+    """Whether the other side can win right after a disc in column ``c``."""
+    after = L.Board(b.first)
+    after.pos, after.mask, after.moves = b.pos, b.mask, b.moves
+    after.cells = [list(col) for col in b.cells]
+    after.play(c)
+    return bool(L.winning_cells(after.pos, after.mask) & L.playable(after.mask))
+
+
+def test_the_match_is_remembered_round_by_round(engine):
+    g = _fresh(engine)
+    _play(g, _SCRIPT)
+    told = g.told_rounds[0]
+    assert told.winner == 0 and told.columns == _SCRIPT and told.discs == 10 and hud3d.shape(told.lines) == "on a diagonal"
+    _until(g, "turn")
+    assert sum(v is not None for col in told.cells for v in col) == len(_SCRIPT)         # (and not wiped with the frame)
+
+
+def test_a_bead_is_in_its_seat_when_it_has_come_down(engine):
+    g = _fresh(engine)
+    _play(g, FOUR)
+    hud = g.view.hud
+    assert g.wins == [1, 0] and hud._won(0) == 0
+    while g.line_t < rules.BEAD:
+        g.update(1 / 60)
+    assert hud._won(0) == 1 and hud._won(1) == 0
+
+
+@pytest.mark.parametrize("size", SHAPES)
+def test_the_players_are_clear_of_the_waiting_disc_and_of_each_other(engine, size):
+    g = _fresh(engine)
+    view = g.view
+    view.ui_size = w, _h = size[0] * 3, size[1] * 3
+    left, right, k = view.hud.cards()
+    end = left + hud3d.CARD * k
+    assert left >= 30 and end <= w / 2 - 8 and right == pytest.approx(w - left) and k > 0.6
+    x, y = view.project((art3d.spot(0, 0)[0] - art3d.DISC, view.waiting, 0.0))
+    r = x - view.project((art3d.spot(0, 0)[0], view.waiting, 0.0))[0]
+    assert end <= x or y + r > 36 + 110 * k, "a disc over the first column would hide a name"
+
+
+def test_the_match_at_the_end_can_be_played_again_or_left_for_the_results(engine):
+    g = _ended(engine)
+    _key(engine, pygame.K_RETURN)
+    engine.step(2)
+    assert engine.stack[-1] is not g                                # Enter: the results
+    engine.back_to_hub()
+    g = _ended(engine)
+    g.view.hud.end_age = 0.2
+    _key(engine, pygame.K_SPACE)
+    assert engine.stack[-1] is g and engine.current_game is g       # too soon: whoever was in a hurry hasn't let go yet
+    g.view.hud.end_age = 2.0
+    _key(engine, pygame.K_SPACE)
+    engine.step(40)
+    assert engine.current_game is not g and engine.current_game.mode == g.mode and engine.current_game.wins == [0, 0]
+    for name in ("results", "again"):
+        g = _ended(engine, device="mouse")
+        x, y, w, h = g.view.hud.buttons()[name]
+        k = engine.engine.window_size[1] / 1080
+        _click(engine, (round((x + w / 2) * k), round((y + h / 2) * k)))
+        engine.step(40)
+        assert (engine.stack[-1] is not g and g in engine.stack) if name == "results" else engine.current_game is not g
+
+
+# ---------------------------------------------------------------------------- windows of their own: these come last
+def test_what_is_written_fits_in_every_window():
+    """Every word of every moment, as the canvas is asked to draw it, is inside the window."""
+    from arcadium.engine.canvas import Canvas
+
+    real = Canvas.text
+    for size in ((202, 360), (360, 360), (640, 360)):
+        a = _app(size)
+        words = []
+
+        def text(c, said, x, y, size=24.0, *v, _words=words, **kw):
+            long = c.measure(said, size, kw.get("weight", "regular"))
+            x0 = x - {"left": 0, "center": long / 2, "right": long}[kw.get("align", "left")]
+            _words.append((said, x0, x0 + long, y))
+            return real(c, said, x, y, size, *v, **kw)
+        Canvas.text = text
+        try:
+            for mode in INFO.modes:
+                for device in ("mouse", "touch", "keyboard", "gamepad"):
+                    g = _fresh(a, mode, device)
+                    a.step(1)
+                    g._turn_update = lambda dt: None
+                    g.wins, g.round = [0, 2], 3
+                    _play(g, FOUR)
+                    a.step(1)
+                    while g.state_t < 1.0:
+                        g.update(1 / 60)
+                    a.step(2)
+                    _until(g, "serve")
+                    a.step(1)
+                    g.wins = [2, 2]
+                    _play(g, [0, 1, 0, 1, 0, 1, 0])
+                    _until(g, "match_end")
+                    g.view.hud.end_age = 2.0
+                    a.step(2)
+        finally:
+            Canvas.text = real
+        w, h = a.current_game.view.ui_size
+        close_engine(a)
+        said = {t for t, *_ in words}
+        assert {"Your turn", "Results", "So close", "You win the round", "Player 2 wins the match", "CPU needs one more round"} <= said
+        assert not [q for q in words if q[1] < 4 or q[2] > w - 4 or not 0 < q[3] < h]
 
 
 def test_closing_lets_go_of_everything():

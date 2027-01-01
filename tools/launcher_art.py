@@ -5,14 +5,15 @@
 
 ``key`` is the light that belongs to the game (a flame, the sun, neon), ``fill`` everything else; ``96`` is the samples and
 ``100`` the size in percent of 2560x1440. Everything in the scenes is made here, from nothing;
-Flutter's and Gem Cascade's shapes come from the games themselves: run ``python tools/flutter_shapes.py OUT`` first, or
-``tools/gem_cascade_shapes.py``.
+The shapes of Flutter, Gem Cascade and Four Up come from the games themselves: run ``python tools/flutter_shapes.py OUT`` first,
+``tools/gem_cascade_shapes.py`` or ``tools/four_up_shapes.py``.
 """
 
 import math
 import random
 import sys
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
@@ -1347,6 +1348,104 @@ elif which == 'gem_cascade':
     a.visible_camera = False
     x, y = (LIFT[0] + 0.5) * CELL - 1, (LIFT[1] + 0.5) * CELL
     camera((0.98, -1.06, 0.90), (-0.20, 0, 1.00), 28, (x, -0.22, y), 3.2)
+
+elif which == 'four_up':
+    # morning on the potter's bench: the sun comes through the frame and lays the board on the table in circles of light
+    shapes = np.load(f'{out}/four_up.npz')
+    world((0.62, 0.70, 0.80), 0.11)
+
+    def skin(name, coat=0.0, bumps=1.0):
+        """A material with the game's own pictures."""
+        m = mat(name, coat=coat)
+        nt = m.node_tree
+        b = nt.nodes['Principled BSDF']
+        for part, space in (('colour', 'sRGB'), ('surface', 'Non-Color'), ('bumps', 'Non-Color')):
+            a = shapes[f'{name}.{part}'].astype(np.float32) / 255
+            a = a if a.shape[2] == 4 else np.dstack([a, np.ones(a.shape[:2], np.float32)])
+            im = bpy.data.images.new(name + part, a.shape[1], a.shape[0])
+            im.colorspace_settings.name = space
+            im.pixels.foreach_set(a.reshape(-1))
+            im.pack()
+            t = nt.nodes.new('ShaderNodeTexImage')
+            t.image = im
+            if part == 'colour':
+                nt.links.new(t.outputs[0], b.inputs['Base Color'])
+            elif part == 'surface':
+                s = nt.nodes.new('ShaderNodeSeparateColor')
+                nt.links.new(t.outputs[0], s.inputs[0])
+                nt.links.new(s.outputs['Green'], b.inputs['Roughness'])
+            else:
+                n = nt.nodes.new('ShaderNodeNormalMap')
+                n.inputs['Strength'].default_value = bumps
+                nt.links.new(t.outputs[0], n.inputs['Color'])
+                nt.links.new(n.outputs[0], b.inputs['Normal'])
+        b.inputs['Coat Roughness'].default_value = 0.05
+        return m
+
+    def shape(name, m, place=None):
+        """A shape of the game, in its own metres: x across, y up, z towards the player."""
+        key = name + m.name
+        me = bpy.data.meshes.get(key)
+        if me is None:
+            p = shapes[name + '.p']
+            me = bpy.data.meshes.new(key)
+            me.from_pydata(np.stack([p[:, 0], -p[:, 2], p[:, 1]], axis=1).tolist(), [], shapes[name + '.i'].reshape(-1, 3).tolist())
+            uv = me.uv_layers.new()
+            uv.data.foreach_set('uv', shapes[name + '.u'][shapes[name + '.i'].reshape(-1)].reshape(-1))
+            me.materials.append(m)
+            me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
+            b = bmesh.new()                                # one normal where the parts meet, or the middle of a disc shines like a ring
+            b.from_mesh(me)
+            bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-6)
+            b.to_mesh(me)
+            b.free()
+            me.set_sharp_from_angle(angle=math.radians(40))
+        o = bpy.data.objects.new(name, me)
+        sc.collection.objects.link(o)
+        if place is not None:
+            o.matrix_world = place
+        return o
+
+    glazes = [skin('glaze0', 1.0), skin('glaze1', 1.0)]
+    clay = mat('clay', (0.52, 0.27, 0.155), 0.82, bump=(90, 0.25, 0.002))
+
+    def disc(player, x, y, z, turn=0.0, tip=0.0, yaw=0.0):
+        """``tip``: how far it leans back (a quarter turn: it lies)."""
+        at = Matrix.Translation((x, -z, y)) @ Matrix.Rotation(yaw, 4, 'Z') @ Matrix.Rotation(-tip, 4, 'X') @ Matrix.Rotation(turn, 4, 'Y')
+        shape('glaze', glazes[player], at)
+        shape('clay', clay, at)
+
+    for name, m in (('ash', skin('ash', 0.15)), ('oak', skin('oak')), ('table', skin('beech', 0.12))):
+        shape(name, m)
+    shape('slat', bpy.data.materials['oak'])
+    CELL, FLOOR, THICK = 0.1, 0.2, 0.028
+    board = ((), (1,), (0, 1, 0), (0, 0, 1, 1), (1, 0, 1), (1, 0), (0,))       # from the left, each from the lowest
+    for c, column in enumerate(board):
+        for r, player in enumerate(column):
+            disc(player, (c - 3) * CELL, FLOOR + r * CELL, 0.0, random.uniform(-0.5, 0.5))
+    disc(0, 1 * CELL, FLOOR + 6.0 * CELL, 0.0, 0.16)                  # on its way down
+    for i, (p, x, z) in enumerate(((1, 0.30, 0.36), (1, 0.30, 0.36), (1, 0.303, 0.357), (0, 0.13, 0.50))):      # and some that wait
+        disc(p, x, THICK * ((i if i < 3 else 0) + 0.5), z, 0.4 * i + 0.3, math.pi / 2)
+    wall = mat('wall', rough=0.9, bump=(4, 0.3, 0.02), vary=(1.2, (0.40, 0.31, 0.23), (0.54, 0.44, 0.33)))
+    wood = mat('wood', (0.17, 0.085, 0.040), 0.6)
+    box((16, 0.1, 5.4), wall, (0, 3.3, -0.1), bev=0.001)           # (the sun comes in over it)
+    box((7.0, 0.62, 0.06), wood, (1.0, 2.95, -0.03))
+    for y in (0.62, 1.12):
+        box((7.0, 0.30, 0.04), wood, (1.0, 3.10, y))
+    pots = [mat('celadon', (0.20, 0.34, 0.25), 0.25, coat=0.8), mat('white', (0.72, 0.68, 0.60), 0.35, coat=0.6), mat('slate', (0.045, 0.075, 0.12), 0.3, coat=0.8), mat('bisque', (0.55, 0.27, 0.15), 0.85)]
+    for y in (0.0, 0.64, 1.14):
+        x = -2.4
+        while x < 4.2:
+            shape(random.choice(('jar', 'bottle', 'bowl', 'pitcher')), random.choice(pots), Matrix.Translation((x, 3.05, y)) @ Matrix.Scale(random.uniform(0.9, 1.35), 4))
+            x += random.uniform(0.30, 0.52)
+    rays = bpy.data.lights.new('sun', 'SUN')
+    rays.energy, rays.color, rays.angle = 11.0, (1, 0.77, 0.50), math.radians(0.9)
+    sun = own(bpy.data.objects.new('sun', rays))
+    sc.collection.objects.link(sun)
+    sun.rotation_euler = (Vector((0, 0, 0)) - Vector((0.40, 1.0, 1.30))).to_track_quat('-Z', 'Y').to_euler()
+    for a in (area((-1.6, -2.2, 2.2), (0, 0, 0.45), 1.6, (0.84, 0.90, 1), 50), area((2.4, -1.4, 1.2), (0.1, 0, 0.4), 0.9, (1, 0.86, 0.70), 14), area((1.6, 1.5, 2.3), (0.9, 3.2, 0.7), 1.0, (1, 0.74, 0.48), 62)):
+        a.visible_camera = False
+    camera((-0.58, -1.66, 0.74), (-0.30, 0, 0.385), 25.5, (0.0, -0.02, 0.40), 1.1)
 
 KEYS = {'lantern_maze': lambda o: o.data.energy == 330, 'marble_tilt': lambda o: o.data.energy == 5200, 'hex_pulse': lambda o: o.data.type == 'POINT'}.get(which, lambda o: 'own' in o)
 sc.view_settings.view_transform = 'Raw'

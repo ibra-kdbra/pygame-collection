@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import random
+from typing import NamedTuple
 
 import pygame
 
@@ -36,6 +37,7 @@ RUMBLE = {"land": (0.22, 0.30, 55), "ring": (0.0, 0.35, 45), "box": (0.50, 0.30,
 IN_BOX = 0.43                   # seconds from pulling the slat until the first disc is in the box
 RINGS, BEAD, END = 0.22, 0.95, 1.25         # seconds after a round is won: the first brass ring is laid, the bead drops, the match is over
 REBOUND = 0.12                  # in the engine window: fired clay settles once, it doesn't bounce
+SHOWN = 14.0                    # how long the match is told at the end before the results come by themselves
 CLEAR_TIME, CLEAR_CALM = 1.2, 0.75          # how long the discs take to fall into the box there; and with reduced motion
 
 # depth: search depth cap; blunder / miss: how often the CPU slips; think: (min, max) seconds of "thinking" on screen
@@ -53,6 +55,17 @@ def col_x(c: float) -> float:
 def row_y(r: float) -> float:
     """Screen y of a cell centre; row 0 is the bottom row."""
     return BY + (L.H - 1 - r + 0.5) * CELL
+
+
+class Told(NamedTuple):
+    """A round that is over, as the end of the match tells it."""
+
+    winner: int | None
+    first: int
+    columns: list                   # every drop, in order
+    lines: list                     # every four of the winner
+    cells: list
+    discs: int                      # how many the winner used; all of them in a draw
 
 
 class Disc:
@@ -91,6 +104,7 @@ class FourUp(GameScene):
         self.round = 0
         self.wins = [0, 0]
         self.results: list = []         # winner of each finished round: 0, 1 or None for a draw
+        self.told_rounds: list[Told] = []
         self.total_discs = 0
         self.fastest = None
         self.told = False               # whether the end of the match has been heard
@@ -133,8 +147,10 @@ class FourUp(GameScene):
     # ------------------------------------------------------------------ the engine window
     @property
     def toast_low(self) -> float:
-        """How far up trophy notices are: in an upright window, above the line that says whose turn it is."""
-        return 140.0 if self.view is not None and self.view.narrow else 40.0
+        """How far up trophy notices are: in an upright window above what is said at the foot, and at the end clear of the panel."""
+        if self.view is None:
+            return 40.0
+        return self.view.hud.above if self.state == "match_end" else 190.0 if self.view.narrow else 40.0
 
     def draw_gpu(self, gfx) -> None:
         """The engine window: the potter's bench (``view3d``)."""
@@ -224,7 +240,11 @@ class FourUp(GameScene):
             self._begin_turn()
 
     def _end_round(self, winner):
+        b = self.board
+        # discs the winner used: the first player places the extra disc on odd totals
+        discs = b.moves if winner is None else (b.moves + 1) // 2 if b.first == winner else b.moves // 2
         self.results.append(winner)
+        self.told_rounds.append(Told(winner, b.first, [d.c for d in self.discs], b.winning_lines() if winner is not None else [], b.cells, discs))
         self.state = "round_end"
         self.state_t = 0.0
         if winner is None:
@@ -244,8 +264,6 @@ class FourUp(GameScene):
             self.shake.add(0.2)
             for c, r in self.line:
                 self.particles.burst(col_x(c), row_y(r), col, 7, 0.8, colors=[col, theme.WHITE])
-            # discs the winner used: the first player places the extra disc on odd totals
-            discs = (self.board.moves + 1) // 2 if self.board.first == winner else self.board.moves // 2
             if (winner == 0 or self.two_player) and (self.fastest is None or discs < self.fastest):
                 self.fastest = discs
             if winner == 0 and not self.two_player:   # two players could be one person on both sides
@@ -311,13 +329,17 @@ class FourUp(GameScene):
             self._tell_match()
         self.later = []
         won = self.wins[0] > self.wins[1]
-        stats = [("Match", f"{self.wins[0]} - {self.wins[1]}"), ("Rounds", len(self.results)),
-                 ("Discs dropped", self.total_discs), ("Fastest win", f"{self.fastest} discs" if self.fastest else "-")]
+        stats = [("Match", f"{self.wins[0]} - {self.wins[1]}"), ("Discs dropped", self.total_discs)]
+        if self.fastest:
+            stats.append(("Quickest win", f"{self.fastest} discs"))
+        title, said, delay = "Match won!" if won else "Match lost", f"{self.mode}: {self.wins[0]} - {self.wins[1]}", 0.4
+        if self.view is not None:               # the panel over the table tells the match first
+            (title, said), delay = self.view.hud.finish(), SHOWN
         if self.two_player:
             winner = 0 if won else 1
             self.game_over(self.wins[0], won=True, title=f"{self._name(winner)} wins the match",
                            subtitle=f"Final score {self.wins[0]} - {self.wins[1]}", stats=stats, submit=False,
-                           delay=0.4)
+                           delay=delay)
         else:
             if won:
                 self.unlock("beat_cpu")
@@ -325,8 +347,18 @@ class FourUp(GameScene):
                     self.unlock("sweep")
                 if self.mode == "Vs CPU Hard":
                     self.unlock("hard_match")
-            self.game_over(self.wins[0], won=won, title="Match won!" if won else "Match lost",
-                           subtitle=f"{self.mode}: {self.wins[0]} - {self.wins[1]}", stats=stats, delay=0.4)
+            self.game_over(self.wins[0], won=won, title=title, subtitle=said, stats=stats, delay=delay)
+
+    def _after(self) -> None:
+        """The end in the engine window: play again, or go on to the results, which come by themselves after a while."""
+        if self._results is None or self.view.hud.end_age < 0.9:      # (whoever was in a hurry has let go by then)
+            return
+        inp = self.input
+        on = self.view.hud.at(inp.mouse_pos) if inp.clicked(1) else None
+        if on == "results" or inp.key_pressed(pygame.K_RETURN) or inp.key_pressed(pygame.K_KP_ENTER) or inp.pressed("pause"):
+            self._results_delay = 0.0
+        elif on == "again" or inp.pressed("restart") or inp.pressed("confirm"):
+            self.restart()
 
     # ------------------------------------------------------------------ input
     def _col_at(self, pos):
@@ -351,7 +383,7 @@ class FourUp(GameScene):
 
     def _handle_input(self):
         inp = self.input
-        if self.view is not None and inp.clicked(1) and self.view.at(inp.mouse_pos) == "pause":
+        if self.view is not None and inp.clicked(1) and self.view.hud.at(inp.mouse_pos) == "pause":
             self.app.auto_pause()
             return
         if inp.nav("left"):
@@ -415,6 +447,8 @@ class FourUp(GameScene):
         self._update_discs(dt)
         self.pv_x = damp(self.pv_x, col_x(self.sel), 20, dt)
         if self.over:
+            if self.view is not None:
+                self._after()
             return
         if self.state == "serve":
             if self.state_t > 0.9:

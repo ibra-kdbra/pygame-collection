@@ -175,6 +175,26 @@ def _build_lines():
 _LINES = _build_lines()
 
 
+def turning(first: int, columns: list[int]) -> tuple[str, tuple[int, int] | None]:
+    """Why a round was lost, seen from the loser's last turn: ``columns`` are all its drops, the last one the winner's.
+
+    ``win``: a four of their own was there to take; ``block``: one disc would have stopped it; ``opened``: their last disc is what
+    the winning one came to lie on; ``double``: nothing would have helped any more. With the first two comes the hole it was."""
+    b = Board(first)
+    for c in columns[:-2]:
+        b.play(c)
+    free, mine = playable(b.mask), columns[-2]
+
+    def hole(cells: int) -> tuple[int, int]:
+        return divmod((cells & -cells).bit_length() - 1, H1)
+    if own := winning_cells(b.pos, b.mask) & free:
+        return "win", hole(own)
+    theirs = winning_cells(b.pos ^ b.mask, b.mask) & free
+    if not non_losing(b.pos, b.mask, free):
+        return "double", None
+    return ("block", hole(theirs)) if theirs and hole(theirs)[0] != mine else ("opened", None)
+
+
 # --------------------------------------------------------------------------- CPU search
 
 

@@ -1,4 +1,4 @@
-"""Four Up drawn by the engine: the potter's bench, the discs on it and a plain line of who is where.
+"""Four Up drawn by the engine: the potter's bench and the discs on it. What is written over it is in ``hud3d.py``.
 
 The view only reads the game's state; the rules stay in ``game.py`` and are the same in both windows. The place is made on a
 background thread the first time, and the game waits for it (``loaded``).
@@ -14,16 +14,15 @@ import numpy as np
 from ...engine.ahead import Ahead
 from ...engine.frame import DEFAULT_POST
 from ...engine.renderer3d import Renderer3D
-from ...shell import kit
-from ...shell.brand import FONT
+from ...shell.kit import Icons
 from . import art3d
 from . import game as rules
 from . import logic as L
+from .hud3d import Hud
 
 HOUR = {"Vs CPU": "morning", "Vs CPU Hard": "night", "2 Players": "evening"}
 PULL = 0.2                          # seconds the slat takes to come out, before anything falls
 FALL = 7.0                          # metres a second, every second
-WHITE = (255, 252, 246)
 
 
 class Kit:
@@ -34,6 +33,7 @@ class Kit:
         self.ahead = Ahead(threaded=not host.headless)
         self.r = Renderer3D(ctx, (1280, 720), shadow_size=4096, cascades=1)
         self.r.ssao_radius = 0.05
+        self.icons = Icons(ctx)
         self.skies: dict = {}
         self._sent = False
         self.ahead.ask("workshop", lambda: art3d.Workshop(ctx))
@@ -75,6 +75,7 @@ class Kit:
         for env in self.skies.values():
             env.release()
         self.skies.clear()
+        self.icons.release()
         self.r.release()
 
 
@@ -134,7 +135,7 @@ class BenchView:
         self.hour = art3d.HOURS[HOUR[game.mode]]
         self.kit.want(self.hour.key)
         self.ui_size = host.gfx.ui_size
-        self.waited = 0.0
+        self.hud = Hud(self)
         self.last_t = None
         self.loaded = self.kit.ready(self.hour.key, 0.0)       # False while the place is still being made: the game waits
 
@@ -161,16 +162,14 @@ class BenchView:
         c = math.floor(p[0] / art3d.CELL + L.W / 2)
         return c if 0 <= c < L.W and art3d.FLOOR - art3d.CELL < p[1] < height(rules.PREVIEW_Y) + 0.08 else None
 
-    def button(self) -> tuple | None:
-        """The pause button, for fingers: x, y, width and height."""
-        if self.game.input.last_device != "touch":
-            return None
-        w, h = self.ui_size
-        return (w - 92, h - 92, 64.0, 64.0)
+    waiting = height(rules.PREVIEW_Y)                # where a disc waits over the frame
 
-    def at(self, pos) -> str | None:
-        b = self.button()
-        return "pause" if b and b[0] <= pos[0] <= b[0] + b[2] and b[1] <= pos[1] <= b[1] + b[3] else None
+    def project(self, p) -> tuple[float, float]:
+        """Where a place on the bench is seen, in UI pixels. The camera's sway is left out, so that words stand still."""
+        w, h = self.ui_size
+        cam = art3d.camera(w / h)
+        q = cam.projection(w / h) @ cam.view() @ np.append(p, 1.0)
+        return (q[0] / q[3] * 0.5 + 0.5) * w, (0.5 - q[1] / q[3] * 0.5) * h
 
     # ------------------------------------------------------------------ the picture
     def draw(self, gfx) -> None:
@@ -181,7 +180,7 @@ class BenchView:
         if not self.loaded:
             self.loaded = kit_.ready(hour.key, 0.012)
             if not self.loaded:
-                self._loading(gfx, dt)
+                self.hud.loading(gfx, dt)
                 return
         r, place, t = kit_.r, kit_.place, 0.0 if g.reduced_motion else g.time
         frame = gfx.frame(4)
@@ -201,47 +200,4 @@ class BenchView:
         frame.begin()
         r.render(frame)
         frame.end(gfx.screen)
-        self._hud(gfx)
-
-    def _loading(self, gfx, dt: float) -> None:
-        self.waited += dt
-        a = min(1.0, max(0.0, (self.waited - 0.25) / 0.4))
-        w, h = self.ui_size
-        c = gfx.begin_ui(FONT)
-        c.rect(0, 0, w, h, (14, 11, 9))
-        c.text(self.game.info.title, w / 2, h * 0.46, 60, kit.alpha(WHITE, a), weight="bold", align="center")
-        c.text("Setting out the bench", w / 2, h * 0.46 + 50, 26, kit.alpha((232, 176, 128), 0.85 * a), weight="semibold", align="center")
-        c.end()
-
-    def _hud(self, gfx) -> None:
-        """Who is who, whose turn it is and what has just happened. Plain, until the Interface phase."""
-        g = self.game
-        w, h = self.ui_size
-        c = gfx.begin_ui(FONT)
-        soft = dict(shadow=(0, 2, 12, (20, 14, 10, 220)))
-        c.gradient(0, 0, w, 170, (20, 14, 10, 125), (20, 14, 10, 0))
-        c.gradient(0, h - 170, w, 170, (20, 14, 10, 0), (20, 14, 10, 140))
-        for p, at, align in ((0, 40, "left"), (1, w - 40, "right")):
-            on = g.state == "turn" and g.board.to_move == p
-            c.text(g.names[p], at, 70, 46, (*WHITE, 255 if on else 185), weight="bold", align=align, **soft)
-            n = g.wins[p]
-            c.text(f"{n} round{'s' if n != 1 else ''} won", at, 108, 24, (*WHITE, 240 if on else 190), weight="semibold", align=align, **soft)
-        text = g._status()[0]
-        if g.state == "turn" and not g.human_turn:
-            text = "CPU is thinking"
-        if text:
-            c.text(text, w / 2, h - 66, kit.fit_text(c, text, w - 220, 38, "bold"), WHITE, weight="bold", align="center", **soft)
-        device = g.input.last_device
-        if g.state == "round_end" and g.state_t > 0.9:
-            what = {"gamepad": "A", "keyboard": "Space", "touch": "Tap"}.get(device, "Click")
-            line = f"{what} to {'see the results' if g._match_over() else 'continue'}"
-        elif not g.started and g.human_turn:
-            line = {"gamepad": "D-pad chooses, A drops", "keyboard": "Arrows choose, Space drops", "touch": "Touch a column and let go"}.get(device, "Click a column")
-        else:
-            line = f"Round {g.round} of {rules.ROUNDS}, first to {rules.TO_WIN}" if g.round <= rules.ROUNDS else "Decider round"
-        c.text(line, w / 2, h - 28, 22, (*WHITE, 220), weight="semibold", align="center", **soft)
-        if b := self.button():
-            c.rect(*b, (20, 14, 10, 150), radius=18)
-            for i in (0, 1):
-                c.rect(b[0] + 21 + 15 * i, b[1] + 19, 7, 26, WHITE, radius=2)
-        c.end()
+        self.hud.draw(gfx, dt)

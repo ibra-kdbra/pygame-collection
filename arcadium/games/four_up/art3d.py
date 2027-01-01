@@ -107,6 +107,16 @@ def glaze(player: int, px: int = 512) -> tuple:
     return rgba(np.clip(c / 255, 0, 1)), rgba(surface), bumps
 
 
+def token(face: np.ndarray, px: int = 128) -> np.ndarray:
+    """A small picture of a disc, lit from above, for what is written over the bench."""
+    n = face.shape[0] // px
+    small = face[..., :3].reshape(px, n, px, n, 3).mean(axis=(1, 3)) / 255
+    v, u = (np.mgrid[0:px, 0:px].astype(F32) + 0.5) / px * 2 - 1
+    r = np.hypot(u, v)
+    light = 0.90 - 0.18 * v + 0.30 * step(0.10, 0.0, np.abs(r - 0.90)) * np.clip(-v, 0, 1)
+    return rgba(np.clip(small * light[..., None], 0, 1), step(0.985, 0.955, r))
+
+
 def timber(dark, light, seed: int, boards: int = 0, contrast: float = 1.0, px: int = 1024) -> sf.Skin:
     """Planed wood, with its grain running up the picture: fine straight lines, slow bands of growth, and here and there a board's
     edge (``boards`` of them side by side). It repeats in both directions."""
@@ -353,7 +363,7 @@ class Workshop:
     """The shapes and materials. ``scene`` queues the place, ``discs`` what is played with."""
 
     def __init__(self, ctx):
-        self.ctx, self.made = ctx, []
+        self.ctx, self.made, self.token = ctx, [], []          # ``token``: a small picture of each player's disc
         mk = self._mk
         self.stand = {k: mk(d) for k, d in stand().items()}
         self.disc = {k: mk(d) for k, d in disc().items()}
@@ -390,6 +400,7 @@ class Workshop:
         }
         for k in (0, 1):
             col, surf, bump = glaze(k)
+            self.token.append(self._pic(token(col), repeat=False))
             self.mat["glaze", k] = Material(f"glaze {k}", roughness=1.0, base_color_tex=self._pic(col, repeat=False), metal_rough_tex=self._pic(surf, srgb=False, repeat=False),
                                             normal_tex=self._pic(bump, srgb=False, repeat=False), **gloss)
             self.mat["ghost", k] = Material(f"ghost {k}", base_color=GHOSTS[k], roughness=0.5, emissive=GHOSTS[k], emissive_strength=0.25, casts_shadow=False)

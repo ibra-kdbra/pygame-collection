@@ -1,7 +1,7 @@
 # Four Up remake
 
-**Phase 3, [Feel](#phase-3-feel), is ready for review:** the bench can be heard and felt now (`main.py --game four_up`). See
-[ENGINE.md](../ENGINE.md) for how every remake runs.
+**Phase 4, [Interface](#phase-4-interface), is ready for review:** who is playing, how a round was won and what a match came to (`main.py --game four_up`).
+[Phase 3](#phase-3-feel) says how it sounds and [phase 2](#phase-2-rebuild) how it came to run on the bench. See [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: the CPU is about to drop, rendered by the engine](media/four-up-target.jpg)
 
@@ -53,7 +53,7 @@ be told apart without their colours.
 ## Clear at a glance
 
 - **Discs and holes** are told apart in all three lights, by their colour and by how bright they are. A test measures it in all six rows.
-- **Whose turn it is:** the name that is brighter, and the disc that waits over the frame.
+- **Whose turn it is:** the player beside the frame whose disc has a brass ring, and the disc that waits over the frame.
 - **The whole frame** is in the picture in every window, from 32:9 to an upright 9:16. In an upright one the piles beside it are not.
 
 ## Sound
@@ -101,8 +101,7 @@ Tests: `tests/test_four_up_3d.py`.
 ### Not done yet
 
 - The discs go out of sight behind the foot of the frame. You don't see them lying in the box, and the piles are full again at once.
-- The words on the screen are plain. The Interface phase comes later.
-- The classic window and the launcher's thumbnail are still the old flat drawing, now in the new colours.
+- The classic window still has the old flat drawing, in the new colours.
 - Nobody has tried it with a real finger, a real gamepad or a real monitor: input was tested with made-up events.
 
 ## Phase 3: Feel
@@ -141,6 +140,38 @@ digitally silent; the turned-down samples never fell below about -45 dB. Nobody 
 measurements and by the choice of samples.
 
 Tests: `tests/test_four_up_3d.py`.
+
+## Phase 4: Interface
+
+![Six moments: before the first disc, the CPU's turn, a round won, the next round, a match told and two players](media/four-up-interface.jpg)
+
+**The two players stand beside the frame**, each with their own disc, its sign, and three seats: one for every round that has to be won.
+A seat is filled when the bead comes down on the rail. Whoever's turn it is has a brass ring round their disc and a word under their
+name. They keep close to the frame in a wide window, and out of the way of the waiting disc in a square one.
+
+**The foot is empty while you play**, so nothing lies on the circles of light. It speaks only:
+
+- **before the first disc:** how to drop it on the device in your hands, what sort of player the CPU is, and how many rounds win;
+- **after a round:** who won it, how the four lies and how many discs it took;
+- **before the next one:** who begins, or what is at stake when somebody needs one more round.
+
+**After the last round** a panel over the table tells the match:
+
+- **every round as a small board**, as it stood at the end, with its four drawn in brass;
+- **one thing to learn** from a round the CPU won. The board is played back to your last turn and looked at: you had a four of your own,
+  one disc would have stopped it, your own disc let the CPU in on top of it, or nothing would have helped any more. A white ring on the
+  small board shows the hole. A test checks these reasons on thousands of rounds.
+
+Space (A on a gamepad) plays again, Enter (Start) opens the results, which come by themselves after 14 seconds. Mouse and touch get two
+buttons. Nothing is taken for the first 0.9 seconds.
+
+**In the launcher** the sun comes through the frame and lays the board on the bench. The picture is made of the game's own shapes and
+glazes: run `python tools/four_up_shapes.py OUT` first, then `tools/launcher_art.py`.
+
+**Speed:** at 1920x1080 the interface takes 0.4 ms of processor time while playing and under 1 ms at the end of a match, of a frame of 7 ms in all
+(RTX 2060 laptop).
+
+**The rules** did not change. `python tools/four_up_shots.py` takes these pictures. Tests: `tests/test_four_up_3d.py`.
 
 ## Assets
 
