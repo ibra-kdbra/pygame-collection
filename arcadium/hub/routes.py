@@ -76,10 +76,11 @@ def daily_screen(app):
 
 
 def profile_screen(app, tab: int = 0):
+    """``tab`` 0 is the trophies, 1 is how the time was spent."""
     if _engine(app):
-        from ..shell.menus import ProfileSheet
+        from ..shell.record import profile
 
-        return ProfileSheet(app, tab)
+        return profile(app, tab)
     from .profile import ProfileOverlay
 
     return ProfileOverlay(app, tab)

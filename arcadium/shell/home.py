@@ -160,6 +160,11 @@ class ShellHome(EngineScene):
 
         self.app.push(profile_screen(self.app))
 
+    def open_play(self) -> None:
+        from ..hub.routes import profile_screen
+
+        self.app.push(profile_screen(self.app, 1))
+
     def ask_quit(self) -> None:
         from ..hub.routes import confirm_screen
 

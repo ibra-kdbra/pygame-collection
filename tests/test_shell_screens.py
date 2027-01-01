@@ -86,7 +86,7 @@ def test_an_open_menu_stops_drawing_the_game_beneath(app):
     assert app.top.covers_below
     before = len(calls)
     app.step(5)
-    assert len(calls) == before                       # the blurred picture is kept instead
+    assert len(calls) == before                       # the copy of it is kept instead
 
 
 def test_pause_menu_buttons(app):
@@ -181,7 +181,7 @@ def test_the_panel_about_a_game_leaves_as_the_results_come(app, game_id):
 def test_results_escape_goes_to_the_launcher(app):
     game = play(app)
     game.game_over(10, delay=0.0)
-    settle(app)
+    settle(app, 40)
     key(pygame.K_ESCAPE)
     settle(app, 20)
     assert app.current_game is None
@@ -230,8 +230,9 @@ def test_settings_sliders_and_switches_change_settings(app):
     app.step(1)
     assert app.settings["master"] == pytest.approx(before - 0.05)
     shake = app.settings["screen_shake"]
-    key(pygame.K_RIGHT)                                # left/right adjust a slider, so move by geometry
+    key(pygame.K_RIGHT)                                # left and right only ever change what is chosen
     app.step(1)
+    assert app.settings["master"] == pytest.approx(before)
     sheet = app.top
     switch = next(w for w in sheet.form.widgets if getattr(w, "label", "") == "Screen shake")
     sheet.form.set_focus(switch)
@@ -271,20 +272,146 @@ def test_daily_challenge_plays_todays_game(app):
     assert app.current_game.daily is not None
 
 
-def test_profile_tabs_and_trophy_scrolling(app):
+def test_trophies_open_at_the_chosen_game_and_walk_along_the_row(app):
     from arcadium.hub.routes import profile_screen
 
+    home = app.stack[0]
+    home.select("four_up")
     sheet = profile_screen(app)
     app.push(sheet)
     settle(app)
-    for _ in range(4):
+    assert sheet.games[sheet.at].id == "four_up" and None in sheet.games     # None: the launcher's own trophies
+    key(pygame.K_RIGHT)
+    app.step(1)
+    assert sheet.games[sheet.at].id != "four_up" and home.current is sheet.games[sheet.at]
+    for _ in range(len(sheet.games) + 2):              # it ends, it does not go round
+        key(pygame.K_LEFT)
+        app.step(1)
+    assert sheet.at == 0
+
+
+def test_over_a_game_the_trophies_are_that_games(app):
+    game = play(app)
+    app.auto_pause()
+    settle(app)
+    pause = app.top
+    pause.show_trophies()
+    settle(app)
+    assert app.top.games == [game.info]
+    key(pygame.K_ESCAPE)
+    settle(app)
+    assert app.top is pause
+
+
+def test_sound_is_set_in_the_pause_menu_itself(app):
+    play(app)
+    app.auto_pause()
+    settle(app)
+    sheet, before = app.top, app.settings["master"]
+    sound = next(w for w in sheet.form.widgets if w.label == "Sound")
+    while sheet.form.focused is not sound:
         key(pygame.K_DOWN)
-        app.step(2)
+        app.step(1)
+    key(pygame.K_LEFT)
+    app.step(1)
+    assert app.settings["master"] == pytest.approx(before - 0.05)
+
+
+@pytest.mark.parametrize(("played", "asks"), [(3.0, False), (200.0, True)])
+def test_a_long_run_is_not_thrown_away_by_one_slip(app, played, asks):
+    game = play(app)
+    game.play_time = played
+    app.auto_pause()
+    settle(app)
+    app.top.restart()
+    settle(app)
+    assert (role(app.top) == "confirm") is asks
+    if asks:
+        key(pygame.K_RETURN)                           # Cancel has the focus
+        settle(app)
+        assert role(app.top) == "pause" and app.current_game is game
+        app.top.restart()
+        settle(app)
+        app.top.form.focus = 1
+        key(pygame.K_RETURN)
+        app.step(40)
+    assert app.current_game is not game and role(app.top) == ""
+
+
+def test_results_do_not_listen_while_the_last_key_was_meant_for_the_game(app):
+    game = play(app)
+    game.game_over(10, delay=0.0)
+    app.step(3)
+    for k in (pygame.K_SPACE, pygame.K_r, pygame.K_RETURN, pygame.K_ESCAPE):
+        key(k)
+        app.step(3)
+    settle(app)
+    assert role(app.top) == "results" and app.current_game is game
+    key(pygame.K_r)
     settle(app, 20)
-    assert sheet.tab == 0 and sheet.scroll > 100       # the trophies come first
-    key(pygame.K_e)
-    app.step(2)
-    assert sheet.tab == 1 and sheet.scroll_target == 0
+    assert app.current_game is not game
+
+
+def test_settings_over_a_game_do_not_offer_to_erase_everything(app):
+    from arcadium.hub.routes import settings_screen
+
+    label = "Start all progress again"
+    assert label in [getattr(w, "label", "") for w in settings_screen(app).form.widgets]
+    play(app)
+    assert label not in [getattr(w, "label", "") for w in settings_screen(app).form.widgets]
+
+
+@pytest.mark.parametrize("size", [(1280, 720), (800, 1000), (608, 1080), (2560, 1080)])
+def test_nothing_hangs_over_the_edge_in_any_window(size):
+    """Every word and button of every screen stands inside the window, whatever its shape."""
+    from arcadium.app import App
+    from arcadium.core.storage import Storage
+    from arcadium.games.base import by_id
+    from arcadium.hub import routes
+    from arcadium.shell.home import ShellHome
+
+    try:
+        a = App(headless=True, audio=False, engine=True, storage=Storage(memory=True), window_size=size)
+    except Exception as exc:  # noqa: BLE001
+        pytest.skip(f"no headless OpenGL 4.3: {exc}")
+    try:
+        home = ShellHome(a)
+        a.push(home, fade=False)
+        W = size[0] * 1080 / size[1]
+        canvas, out = a.engine.canvas, []
+        write = canvas.text
+
+        def text(*args, **kw):
+            x, top, wide, high = said = write(*args, **kw)
+            if a.top is not home and not (-1 <= x and x + wide <= W + 1 and 0 <= top and top + high <= 1080):
+                out.append((a.top.role, args[0]))
+            return said
+
+        depths = by_id("depths")                       # it has the most keys
+        game = by_id("noughts")
+        a.launch(game, game.modes[game.default_mode])
+        a.pop(a.top) if a.top.overlay else None
+        a.step(3)
+        canvas.text = text
+        for sheet in (routes.pause_screen(a, a.current_game), routes.help_screen(a, depths), routes.confirm_screen(a, "Start all progress again?", LONG, lambda: None),
+                      routes.results_screen(a, a.current_game, score=1234567, won=True, title="Level complete", subtitle=LONG, stats=[("Longest chain", 12)] * 4,
+                                            new_best=True, best=1234567, next_action=lambda: None, next_label="Next level")):
+            a.push(sheet)
+            a.step(25)
+            a.pop(sheet)
+        a.back_to_hub()
+        for _ in range(200):                           # until it has its pictures it shows its own name
+            if home.open:
+                break
+            a.step(1)
+        for make in (home.open_menu, home.open_settings, home.open_daily, home.open_play):
+            make()
+            a.step(25)
+            a.pop(a.top)
+        assert not out
+    finally:
+        canvas.__dict__.pop("text", None)
+        close_engine(a)
 
 
 def test_intro_hands_over_to_the_launcher(app):

@@ -218,8 +218,8 @@ The full catalogue with modes and controls is in [docs/GAMES.md](docs/GAMES.md).
 - **A daily challenge.** One game, one mode and one seed a day, the same for every
   player, with today's best, a streak and a 14-day history. Press F5 in the launcher.
 - **Trophies and a profile.** Every game has its own trophies, plus collection-wide ones
-  for exploring, streaks and personal bests. Press P for play time, most-played games,
-  recent bests and the trophy case.
+  for exploring, streaks and personal bests. Press F4 for the trophies, and open the menu
+  (Esc) for play time, most-played games and recent bests.
 - **Every input works everywhere.** Keyboard, mouse, touch and gamepads (Xbox,
   PlayStation, Switch layouts) are mapped to the same actions; the on-screen hints follow
   the device you are using.

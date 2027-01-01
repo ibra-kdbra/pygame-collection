@@ -115,7 +115,7 @@ def test_the_menu_opens_what_is_not_a_game(shell):
     from arcadium.hub.routes import role
 
     app, home = shell
-    for line, what in enumerate(("daily", "profile", "settings", "confirm")):
+    for line, what in enumerate(("daily", "profile", "profile", "settings", "confirm")):
         key(pygame.K_ESCAPE)
         app.step(25)
         assert role(app.top) == "menu"
@@ -125,8 +125,12 @@ def test_the_menu_opens_what_is_not_a_game(shell):
         key(pygame.K_RETURN)
         app.step(20)
         assert role(app.top) == what
-        app.pop()
-        app.step(2)
+        key(pygame.K_ESCAPE)                         # back is one step: to the menu it was opened from
+        app.step(25)
+        assert role(app.top) == "menu"
+        key(pygame.K_ESCAPE)
+        app.step(25)
+        assert app.top is home
     pad(pads.PAD_START)
     app.step(25)
     pad(pads.PAD_START)

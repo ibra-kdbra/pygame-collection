@@ -108,11 +108,13 @@ Progress is recorded below as each phase lands.
   Tests: `tests/test_engine_host.py`, `tests/test_shell.py`, `tests/test_kept.py`.
 - **Testing on real hardware**: [LOCAL_TESTING.md](LOCAL_TESTING.md) is the test plan for Windows and Linux desktops. `tools/demos/lit_room.py` and `tools/demos/pbr_scene.py` show the 2D and 3D kits in a window, and `tools/engine_tour.py` plays every game for a few seconds and writes a report with frame rates, screenshots and any crashes. Reference pictures are in `docs/media/engine/`.
 - **E5, second part: every shared screen in the engine** (`arcadium/shell/`):
-  - **The sheet base** (`sheet.py`): dark, quiet panels. In the launcher the picture stays alive behind them, and today's game and How to play stand to the right. Over a game the picture beneath is blurred and dimmed. Once open they keep the blurred picture, so a paused game is no longer redrawn.
-  - **Widgets** (`widgets.py`): buttons, switches and sliders in a form. Focus moves by geometry, so arrows and the d-pad go where you expect, and the mouse can hover, click and drag.
+  - **The sheet base** (`sheet.py`): words on the picture, no boxes. In the launcher the picture stays alive behind them. Over a game they stand on the game as it stopped, out of focus only where the words are. Once open they keep a copy of it, so a paused game is no longer redrawn. A screen opened from another one goes back to it.
+  - **One sign everywhere**: a small lamp, the light in the mark (`brand.lamp`). It stands beside what has the focus, and it is lit for a trophy that was earned and a day that was played.
+  - **Widgets** (`widgets.py`): words, buttons, switches and sliders in a form. Focus moves by geometry, so arrows and the d-pad go where you expect, and the mouse can hover, click and drag.
   - **The screens:**
-    - pause, results (score count-up, new-best confetti, trophies of the run), how to play and confirm (`screens.py`);
-    - settings, today's game (days in a row, the last 14 days) and the profile with the trophy cabinet (`menus.py`);
+    - pause (with the sound and this game's trophies), results (they do not listen for the first half second), how to play and confirm (`screens.py`);
+    - the menu, settings as one list with what each line does, and today's game with the games of the last 14 days (`menus.py`);
+    - trophies, a game at a time on its own picture, and where the playing time went (`record.py`);
     - the intro, notifications and the FPS counter (`intro.py`).
   - **Routing** (`hub/routes.py`): every screen opens through one function that picks the engine version in the engine window and the classic version otherwise. Both versions carry the same `role` for code that checks what is on top.
   - **Retro scanlines** now also work over classic games in the engine window.

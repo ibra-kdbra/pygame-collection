@@ -1,9 +1,7 @@
-"""Interface widgets for engine screens: buttons, switches and sliders in a focusable form.
+"""Interface widgets for engine screens: words, buttons, switches and sliders in a focusable form.
 
-Widgets are laid out relative to their panel's top-left corner in UI pixels, so a
-panel can slide or scale while it opens and everything moves with it. A ``Form``
-moves focus by geometry (the arrow keys and d-pad go where you would expect) and lets
-the mouse hover, click and drag.
+They are laid out in UI pixels of the whole window. A ``Form`` moves focus by geometry (the arrow keys and d-pad go where you would
+expect) and lets the mouse hover, click and drag. One lamp burns beside the word or line that has the focus, and walks with it.
 """
 
 from __future__ import annotations
@@ -11,11 +9,11 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from . import kit
-from .brand import DIM, INK, LAMP, TEXT
+from .brand import DIM, INK, LAMP, TEXT, lamp
 from .kit import damp
 
-ROW_H = 68.0
-VALUE = 104.0                                        # room at the end of a line for what it is set to
+ROW_H = 66.0
+VALUE = 118.0                                        # room at the end of a line for what it is set to
 
 
 def knob(c, x: float, y: float, r: float, a: float) -> None:
@@ -26,6 +24,7 @@ def knob(c, x: float, y: float, r: float, a: float) -> None:
 
 class Widget:
     focusable = True
+    lit = False                                      # whether the lamp stands beside it while it has the focus
 
     def __init__(self, x: float, y: float, w: float, h: float):
         self.x, self.y, self.w, self.h = x, y, w, h
@@ -34,6 +33,7 @@ class Widget:
         self.focus_k = 0.0
         self.hover_k = 0.0
         self.abs = (x, y, w, h)
+        self.device = "keyboard"
 
     def center(self) -> tuple[float, float]:
         return (self.x + self.w / 2, self.y + self.h / 2)
@@ -56,20 +56,29 @@ class Widget:
     def draw(self, c, icons, ox: float, oy: float, a: float, show_focus: bool) -> None:
         pass
 
-    def _row(self, c, x, y, a, show_focus) -> None:
-        f = self.focus_k if show_focus else 0.0
-        k = max(self.hover_k, f)
-        if k > 0.01:
-            c.rect(x, y + 3, self.w, self.h - 6, (255, 255, 255, int(20 * k * a)), radius=16, border=2.5, border_color=(255, 255, 255, int(255 * f * a)))
+    def _ink(self, k: float, a: float) -> tuple:
+        """Words are quiet until they are meant."""
+        return kit.alpha(kit.mix((206, 208, 217), (255, 255, 255), k), a)
 
 
 class Button(Widget):
-    """A pill button. ``style`` is primary (solid), secondary (outlined), danger (red) or ghost (text only)."""
+    """A pill button. ``style`` is primary (solid), secondary (outlined), danger (red) or ghost (text only).
 
-    def __init__(self, x, y, w, h, label: str, action: Callable | None, style: str = "secondary",
-                 icon: str | None = None, size: float = 26):
+    ``keys``: what does the same on a keyboard and on a gamepad; the one in use is written beside the label.
+    """
+
+    def __init__(self, x, y, w, h, label: str, action: Callable | None, style: str = "secondary", size: float = 28,
+                 keys: tuple = ("", "")):
         super().__init__(x, y, w, h)
-        self.label, self.action, self.style, self.icon, self.size = label, action, style, icon, size
+        self.label, self.action, self.style, self.size, self.keys = label, action, style, size, keys
+
+    def cap(self, device: str) -> str:
+        return self.keys[1] if device == "gamepad" else "" if device == "touch" else self.keys[0]
+
+    def width(self, c, device: str) -> float:
+        """How much room its words take."""
+        cap = self.cap(device)
+        return c.measure(self.label, self.size, "semibold") + (18 + c.measure(cap, 24, "medium") if cap else 0)
 
     def activate(self, form):
         if self.action is not None and self.enabled:
@@ -82,7 +91,7 @@ class Button(Widget):
 
     def draw(self, c, icons, ox, oy, a, show_focus):
         x, y = ox + self.x, oy + self.y
-        f = self.focus_k if show_focus else 0.0
+        f = self.focus_k if show_focus and self.focusable else 0.0
         if not self.enabled:
             a *= 0.45
         k = max(f, self.hover_k)
@@ -93,44 +102,47 @@ class Button(Widget):
         c.rect(x - grow, y - grow, self.w + 2 * grow, self.h + 2 * grow, kit.alpha(kit.mix(both[0], both[1], k), a), radius=r + grow)
         if f > 0.01:
             kit.focus_ring(c, x - grow, y - grow, self.w + 2 * grow, self.h + 2 * grow, r + grow, f * a, (255, 255, 255))
-        ink = kit.alpha(ink, a)
-        size = self.size
-        tw = c.measure(self.label, size, "semibold") if self.label else 0
-        iw = size * 1.0 if self.icon else 0
-        gap = size * 0.45 if (self.icon and self.label) else 0
-        sx = x + self.w / 2 - (tw + iw + gap) / 2
-        cy = y + self.h / 2
-        if self.icon:
-            icons.draw(c, self.icon, sx + iw / 2, cy, iw, ink)
-        if self.label:
-            c.text(self.label, sx + iw + gap, cy, size, ink, weight="semibold", anchor="middle")
+        cap = self.cap(self.device)
+        sx, cy = x + (self.w - self.width(c, self.device)) / 2, y + self.h / 2
+        c.text(self.label, sx, cy, self.size, kit.alpha(ink, a), weight="semibold", anchor="middle")
+        if cap:
+            c.text(cap, sx + c.measure(self.label, self.size, "semibold") + 18, cy, 24,
+                   kit.alpha((92, 95, 106) if ink == INK else DIM, a), weight="medium", anchor="middle")
 
 
-class Line(Button):
-    """A line of a menu: what it opens, and on the right what there is to say about it."""
+class Word(Widget):
+    """A choice that is nothing but its word, and quieter beside it what there is to say about it."""
 
-    def __init__(self, x, y, w, label: str, action: Callable, note: str = "", h: float = 84.0):
-        super().__init__(x, y, w, h, label, action)
-        self.note = note
+    lit = True
+
+    def __init__(self, label: str, action: Callable, note: str = "", size: float = 44.0, h: float = 72.0):
+        super().__init__(0, 0, 0, h)
+        self.label, self.action, self.note, self.size = label, action, note, size
+
+    def activate(self, form):
+        self.action()
 
     def draw(self, c, icons, ox, oy, a, show_focus):
-        x, y = ox + self.x, oy + self.y
-        f = float(show_focus and self.focus_k > 0.5)             # words can not be read half way
-        c.rect(x, y + 3, self.w, self.h - 6, (255, 255, 255, int((26 * self.hover_k * (1 - f) + 255 * f) * a)), radius=20)
-        ink, soft = kit.mix(TEXT, INK, f), kit.mix(DIM, (84, 87, 98), f)
-        c.text(self.label, x + 28, y + self.h / 2, 32, kit.alpha(ink, a), weight="medium", anchor="middle")
-        room = self.w - 90 - c.measure(self.label, 32, "medium")
-        c.text(self.note, x + self.w - 28, y + self.h / 2, kit.fit_text(c, self.note, room, 23, "regular", 16),
-               kit.alpha(soft, a), align="right", anchor="middle")
+        x, y = ox + self.x, oy + self.y + self.h / 2
+        k = max(self.focus_k, self.hover_k)
+        size = min(self.size, self.w * 0.1)
+        wide = c.measure(self.label, size, "semibold")
+        c.text(self.label, x, y, size, self._ink(k, a * (0.82 + 0.18 * k)), weight="semibold", anchor="middle")
+        if self.note:
+            room = self.w - wide - 26
+            fit = kit.fit_text(c, self.note, room, 27, "regular", 22)
+            c.text(kit.wrap(c, self.note, room, fit, lines=1)[0], x + wide + 26, y + size * 0.06, fit,
+                   kit.alpha(DIM, a), anchor="middle")
 
 
 class Switch(Widget):
-    """An on/off row with a label, an optional note and a sliding switch."""
+    """An on/off row: a label and a sliding switch. ``about`` says what it does, where there is room for that."""
 
-    def __init__(self, x, y, w, label: str, value: bool, on_change: Callable[[bool], None], note: str = "",
-                 h: float = ROW_H):
-        super().__init__(x, y, w, h)
-        self.label, self.value, self.on_change, self.note = label, bool(value), on_change, note
+    lit = True
+
+    def __init__(self, label: str, value: bool, on_change: Callable[[bool], None], about: str = "", h: float = ROW_H):
+        super().__init__(0, 0, 0, h)
+        self.label, self.value, self.on_change, self.about = label, bool(value), on_change, about
         self.knob = 1.0 if value else 0.0
 
     def activate(self, form):
@@ -144,27 +156,24 @@ class Switch(Widget):
 
     def draw(self, c, icons, ox, oy, a, show_focus):
         x, y = ox + self.x, oy + self.y
-        self._row(c, x, y, a, show_focus)
         cy = y + self.h / 2
-        if self.note:
-            c.text(self.label, x + 24, cy - 11, 27, kit.alpha(TEXT, a), weight="medium", anchor="middle")
-            c.text(self.note, x + 24, cy + 19, 18, kit.alpha(DIM, a), anchor="middle")
-        else:
-            c.text(self.label, x + 24, cy, 27, kit.alpha(TEXT, a), weight="medium", anchor="middle")
+        c.text(self.label, x, cy, 31, self._ink(max(self.focus_k, self.hover_k), a), weight="medium", anchor="middle")
         sw, sh = 76.0, 42.0
         sx = x + self.w - VALUE - sw
         c.rect(sx, cy - sh / 2, sw, sh, kit.alpha(kit.mix((82, 85, 98, 255), (*LAMP, 255), self.knob), a), radius=sh / 2)
         knob(c, sx + sh / 2 + (sw - sh) * self.knob, cy, 16, a)
-        c.text("On" if self.value else "Off", x + self.w - VALUE + 22, cy, 24, kit.alpha(DIM, a), weight="medium", anchor="middle")
+        c.text("On" if self.value else "Off", x + self.w - VALUE + 24, cy, 28, kit.alpha(DIM, a), weight="medium", anchor="middle")
 
 
 class Slider(Widget):
-    """A labelled 0..1 slider with its value shown on the right."""
+    """A labelled 0..1 slider with its value shown on the right. ``size`` is that of its label: a word of a menu, or a row."""
 
-    def __init__(self, x, y, w, label: str, value: float, on_change: Callable[[float], None], step: float = 0.05,
-                 fmt: Callable[[float], str] | None = None, h: float = ROW_H):
-        super().__init__(x, y, w, h)
-        self.label, self.on_change, self.step = label, on_change, step
+    lit = True
+
+    def __init__(self, label: str, value: float, on_change: Callable[[float], None], step: float = 0.05,
+                 fmt: Callable[[float], str] | None = None, about: str = "", size: float = 31.0, h: float = ROW_H):
+        super().__init__(0, 0, 0, h)
+        self.label, self.on_change, self.step, self.about, self.size = label, on_change, step, about, size
         self.value = max(0.0, min(1.0, float(value)))
         self.fmt = fmt or (lambda v: f"{round(v * 100)}%")
         self.dragging = False
@@ -172,7 +181,7 @@ class Slider(Widget):
     def _track(self) -> tuple[float, float]:
         x, _y, w, _h = self.abs
         end = x + w - VALUE - 14
-        return end - 190, end
+        return end - min(300.0, w * 0.36), end
 
     def set(self, form, v: float) -> None:
         v = max(0.0, min(1.0, round(v / self.step) * self.step))
@@ -190,9 +199,10 @@ class Slider(Widget):
 
     def draw(self, c, icons, ox, oy, a, show_focus):
         x, y = ox + self.x, oy + self.y
-        self._row(c, x, y, a, show_focus)
         cy = y + self.h / 2
-        c.text(self.label, x + 24, cy, 27, kit.alpha(TEXT, a), weight="medium", anchor="middle")
+        k = max(self.hover_k, self.focus_k)
+        menu = self.size > 40                        # among the words of a menu it looks like one
+        c.text(self.label, x, cy, self.size, self._ink(k, a * (0.82 + 0.18 * k if menu else 1.0)), weight="semibold" if menu else "medium", anchor="middle")
         self.abs = (x, y, self.w, self.h)
         t0, t1 = self._track()
         c.rect(t0, cy - 4, t1 - t0, 8, (255, 255, 255, int(52 * a)), radius=4)
@@ -201,9 +211,9 @@ class Slider(Widget):
         if self.step >= 0.2:
             for i in range(round(1 / self.step) + 1):
                 c.circle(t0 + (t1 - t0) * i * self.step, cy + 20, 2.5, (255, 255, 255, int(110 * a)))
-        k = max(self.hover_k, self.focus_k if show_focus else 0.0, 1.0 if self.dragging else 0.0)
+        k = max(k, float(self.dragging))
         knob(c, kx, cy, 13 + 3 * k, a)
-        c.text(self.fmt(self.value), x + self.w - VALUE + 22, cy, 24, kit.alpha(DIM, a), weight="medium", anchor="middle")
+        c.text(self.fmt(self.value), x + self.w - VALUE + 24, cy, 28, kit.alpha(DIM, a), weight="medium", anchor="middle")
 
 
 class Form:
@@ -214,6 +224,11 @@ class Form:
         self.widgets = widgets
         self.focus = focus if widgets else -1
         self._drag: Slider | None = None
+        self.lamp = None                             # where the lamp is: x, y and how bright
+
+    @property
+    def device(self) -> str:
+        return self.app.input.last_device
 
     @property
     def focused(self) -> Widget | None:
@@ -294,11 +309,19 @@ class Form:
             w.hover_k = damp(w.hover_k, want_h, 18, dt)
             if isinstance(w, Switch):
                 w.knob = damp(w.knob, 1.0 if w.value else 0.0, 18, dt)
+        now = self.focused
+        if now is not None and now.w:                # (it has been laid out)
+            to = (now.x - 30, now.y + now.h / 2, float(now.lit))
+            fast = 22 if self.lamp and not self.app.settings["reduced_motion"] else 1e4
+            self.lamp = [damp(v, t, fast, dt) for v, t in zip(self.lamp or to, to, strict=True)]
 
     def draw(self, c, icons, ox: float, oy: float, a: float = 1.0) -> None:
+        if self.lamp and self.lamp[2] > 0.02:
+            lamp(c, ox + self.lamp[0], oy + self.lamp[1], 8, 1.0, a * self.lamp[2])
         show_focus = self.app.input.last_device not in ("mouse", "touch")
         for w in self.widgets:
             if not w.visible:
                 continue
             w.abs = (ox + w.x, oy + w.y, w.w, w.h)
+            w.device = self.device
             w.draw(c, icons, ox, oy, a, show_focus)

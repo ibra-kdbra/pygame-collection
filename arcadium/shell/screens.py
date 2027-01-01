@@ -2,37 +2,75 @@
 
 from __future__ import annotations
 
-import math
-import random
+import re
 
 from ..core.tween import clamp, out_cubic
-from ..gfx import theme
 from . import kit
-from .brand import DIM, FAINT, INK, LAMP, TEXT
-from .sheet import Sheet, eyebrow, paragraph
-from .widgets import Button, Form
+from .brand import DIM, LAMP, TEXT, lamp
+from .sheet import WIDE, Sheet, lines, title
+from .widgets import Button, Form, Slider, Word
+
+
+ASK_AFTER = 30.0                                     # seconds of a run
+AWAKE = 0.45                                         # before this the results do not listen: it was still meant for the game
+
+
+def set_volume(app, key: str):
+    def f(v: float) -> None:
+        app.settings[key] = v
+        app.audio.apply_volumes()
+    return f
+
+
+def hundred(v: float) -> str:
+    return f"{round(v * 100)}"
+
+
+def record(info, app, mode) -> str:
+    """A game's mode and the best that was done in it, in a few words."""
+    best = app.storage.best(info.id, mode)
+    return ". ".join(filter(None, (mode, f"Best {info.fmt(best, mode)}" if best is not None else "")))
+
+
+def trophy_count(app, info) -> str:
+    return f"{len(app.progress.earned(info.id))} of {len(info.achievements)}" if info.achievements else ""
 
 
 class PauseSheet(Sheet):
+    """The game stands still and stays in view; what most people stop for, the sound, is set right here."""
+
     role = "pause"
-    W = 560.0
+    way_back = ""
 
     def __init__(self, app, game):
         super().__init__(app)
         self.game = game
         extras = [tuple(a) for a in (game.pause_actions() or [])][:2]
-        rows = [("Restart", "restart", self._closer(game.restart))]
-        rows += [(label, icon, self._closer(fn)) for label, icon, fn in extras]
-        rows += [("How to play", "help", self.show_help), ("Settings", "settings", self.show_settings),
-                 ("Quit to menu", "home", self._closer(game.quit_to_menu))]
-        bw = self.W - 96
-        widgets = [Button(48, 168, bw, 76, "Resume", self.close, "primary", "play", 28)]
-        y = 168 + 76 + 22
-        for label, icon, fn in rows:
-            widgets.append(Button(48, y, bw, 64, label, fn, "secondary", icon, 24))
-            y += 64 + 12
-        self.height = y + 36
-        self.form = Form(app, widgets)
+        words = [Word("Resume", self.close), Word("Restart", self.restart)]
+        words += [Word(label, self._closer(fn)) for label, _icon, fn in extras]
+        words.append(Word("How to play", self.show_help))
+        if game.info.achievements:
+            words.append(Word("Trophies", self.show_trophies, trophy_count(app, game.info)))
+        words.append(Slider("Sound", app.settings["master"], set_volume(app, "master"), fmt=hundred, size=44, h=72))
+        words += [Word("Settings", self.show_settings), Word("Quit to menu", self._closer(game.quit_to_menu))]
+        self.form = Form(app, words)
+        self.about = record(game.info, app, getattr(game, "mode", None))
+
+    def resume(self) -> None:
+        super().resume()
+        for w in self.form.widgets:                  # it may have been changed in the settings
+            if isinstance(w, Slider):
+                w.value = self.app.settings["master"]
+
+    def restart(self) -> None:
+        """A run that has only begun is started again at once; a longer one is not thrown away by one slip."""
+        again = self._closer(self.game.restart)
+        if self.game.play_time < ASK_AFTER:
+            again()
+            return
+        from ..hub.routes import confirm_screen
+
+        self.app.push(confirm_screen(self.app, "Start this run again?", "What you have in it so far is lost.", again, "Restart"))
 
     def _closer(self, fn):
         return lambda: self.close(fn)
@@ -41,6 +79,11 @@ class PauseSheet(Sheet):
         from ..hub.routes import help_screen
 
         self.app.push(help_screen(self.app, self.game.info))
+
+    def show_trophies(self):
+        from ..hub.routes import profile_screen
+
+        self.app.push(profile_screen(self.app))
 
     def show_settings(self):
         from ..hub.routes import settings_screen
@@ -54,17 +97,35 @@ class PauseSheet(Sheet):
             return
         super().update(dt)
 
-    def panel_size(self, W, H):
-        return (self.W, self.height)
+    def layout(self, c, W, H):
+        x, n = self.edge(W), len(self.form.widgets)
+        for i, w in enumerate(self.form.widgets):
+            w.x, w.y, w.w = x, H - 96 - 74 * (n - i), min(680.0, W - 2 * x)
 
-    def draw_content(self, c, gfx, x, y, w, h, a):
-        c.text("Paused", x + w / 2, y + 84, 46, kit.alpha(TEXT, a), weight="semibold", align="center")
-        c.text(self.game.info.title, x + w / 2, y + 124, 22, kit.alpha(FAINT, a), align="center")
-        super().draw_content(c, gfx, x, y, w, h, a)
+    def draw_words(self, c, gfx, W, H, dx, a):
+        x = self.edge(W)
+        y = self.form.widgets[0].y - 86
+        title(c, self.game.info.title, x + dx, y, W - 2 * x, a)
+        c.text(". ".join(filter(None, ("Paused", self.about))), x + dx, y + 54, 29, kit.alpha(LAMP, a), weight="medium")
+
+
+def flow(buttons: list, x: float, y: float, room: float, gap: float = 16.0) -> float:
+    """Buttons side by side, and in the next line where there is no room; returns where the last line ends."""
+    at, h = x, buttons[0].h
+    for b in buttons:
+        if at > x and at + b.w > x + room:
+            at, y = x, y + h + gap
+        b.x, b.y = at, y
+        at += b.w + gap
+    return y + h
 
 
 class ResultsSheet(Sheet):
+    """How it ended, in the picture it ended in. A new best is told by the light: the number takes on the colour of the lamp."""
+
     role = "results"
+    way_back = ""
+    shade = (236, 70)
 
     def __init__(self, app, game, score, won=False, title="Game over", subtitle="", stats=None, new_best=False,
                  best=None, next_action=None, next_label="Next"):
@@ -82,34 +143,19 @@ class ResultsSheet(Sheet):
         self.shown_score = 0.0
         self.count_t = 0.0
         self.celebrated = False
-        self.confetti: list[list[float]] = []
+        self.light = 0.0
         self.daily = getattr(game, "daily", None)
         self.trophies = list(app.progress.this_run)
         self.daily_best = None
         if self.daily is not None:
             entry = app.progress.day_entry(self.daily.key)
             self.daily_best = entry.get("best") if entry else None
-        buttons = []
-        if next_action:
-            buttons.append(Button(0, 0, 260, 76, next_label, lambda: self.close(next_action), "primary", "forward", 26))
-            buttons.append(Button(0, 0, 200, 76, "Play again", lambda: self.close(game.restart), "secondary", "restart",
-                                  24))
-        else:
-            buttons.append(Button(0, 0, 300, 76, "Play again", lambda: self.close(game.restart), "primary",
-                                  "restart", 26))
-        buttons.append(Button(0, 0, 200, 76, "Menu", lambda: self.close(game.quit_to_menu), "secondary", "home", 24))
-        self.form = Form(app, buttons)
-        self.W = 860.0
-        self.lines = kit.wrap(app.engine.gfx.canvas, self.subtitle, self.W - 140, 22, lines=2)
-        # top to bottom: heading, title, subtitle, score box, trophies, stats, buttons, key hints
-        self.box_y = 172.0 + (40 if self.lines else 0) + 30 * max(0, len(self.lines) - 1)
-        content = self.box_y + 190 + 30 + (52 if self.trophies else 0) + (120 if self.stats else 0)
-        self.height = content + 76 + 96
-        total = sum(b.w for b in buttons) + 16 * (len(buttons) - 1)
-        bx = (self.W - total) / 2
-        for b in buttons:
-            b.x, b.y = bx, content
-            bx += b.w + 16
+        again = Button(0, 0, 0, 76, "Play again", lambda: self.close(game.restart), "secondary" if next_action else "primary", 30, ("R", ""))
+        menu = Button(0, 0, 0, 76, "Menu", lambda: self.close(game.quit_to_menu), "secondary", 30, ("Esc", "B"))
+        first = [Button(0, 0, 0, 76, next_label, lambda: self.close(next_action), "primary", 30)] if next_action else []
+        self.form = Form(app, [*first, again, menu])
+        self.lines: list[str] = []
+        self.box_y = self.height = 0.0               # where the number begins, and where everything ends
 
     def enter(self):
         super().enter()
@@ -124,131 +170,96 @@ class ResultsSheet(Sheet):
         target = self.score if isinstance(self.score, int | float) else 0
         k = clamp((self.count_t - 0.25) / 0.9)
         self.shown_score = target * out_cubic(k)
-        if k >= 1 and self.new_best and not self.celebrated:
-            self.celebrated = True
-            self.app.audio.play("powerup")
-            self._burst()
-        for p in self.confetti:
-            p[2] *= math.exp(-1.2 * dt)
-            p[3] = p[3] * math.exp(-1.2 * dt) + 900 * dt
-            p[0] += p[2] * dt
-            p[1] += p[3] * dt
-            p[4] += p[5] * dt
-            p[6] -= dt
-        self.confetti = [p for p in self.confetti if p[6] > 0]
-        if not self.closing and self.input.pressed("restart"):
+        if k >= 1 and self.new_best:
+            if not self.celebrated:
+                self.celebrated = True
+                self.app.audio.play("powerup")
+            self.light = kit.damp(self.light, 1.0, 1000 if self.app.settings["reduced_motion"] else 5, dt)
+        if not self.closing and self.count_t >= AWAKE and self.input.pressed("restart"):
             self.input.consume()
             self.close(self.game.restart)
             return
+        if self.count_t < AWAKE:                     # keys wait, the pictures go on
+            self.input.consume()
         super().update(dt)
 
-    def _burst(self):
-        if self.app.settings["reduced_motion"]:
-            return
-        colors = [LAMP, theme.AMBER, TEXT, theme.PINK, theme.CYAN]
-        n = int(70 * max(0.25, float(self.app.settings["particles"])))
-        for side in (-1, 1):
-            for _ in range(n // 2):
-                ang = -math.pi / 2 + side * random.uniform(0.15, 0.9)
-                sp = random.uniform(500, 1300)
-                self.confetti.append([side * 220.0, -120.0, math.cos(ang) * sp, math.sin(ang) * sp,
-                                      random.uniform(0, math.tau), random.uniform(-9, 9), random.uniform(1.2, 2.2),
-                                      random.uniform(9, 16), float(random.randrange(len(colors)))])
-        self._colors = colors
+    def _said(self) -> str:
+        """The number, on its way up at first."""
+        if not isinstance(self.score, int | float):
+            return str(self.score)
+        shown = self.shown_score if isinstance(self.score, float) else int(round(self.shown_score))
+        return self.info.fmt(shown if self.count_t < 1.2 and self.info.counts_up else self.score, self.mode)
 
-    def panel_size(self, W, H):
-        return (self.W, self.height)
+    def _compared(self) -> str:
+        if self.new_best:
+            return "New best" if self.celebrated else ""
+        if self.daily is not None and self.daily_best is not None:
+            return f"Today's best {self.info.fmt(self.daily_best, self.mode)}"
+        return f"Best {self.info.fmt(self.best_value, self.mode)}" if self.best_value is not None else ""
 
-    def draw_content(self, c, gfx, x, y, w, h, a):
-        cx = x + w / 2
-        yy = y + 66
-        if self.daily is not None:
-            eyebrow(c, f"Today's game, {self.info.title}", cx, yy, a, LAMP, align="center")
-        else:
-            eyebrow(c, self.info.title, cx, yy, a, align="center")
-        yy += 66
-        size = kit.fit_text(c, self.title, w - 120, 52, "semibold", 30)
-        c.text(self.title, cx, yy, size, kit.alpha(TEXT, a), weight="semibold", align="center")
-        yy += 22
-        for i, line in enumerate(self.lines):
-            c.text(line, cx, yy + 26 + 30 * i, 22, kit.alpha(DIM, a), align="center")
-        # the score
-        bx, by, bw, bh = x + 56, y + self.box_y, w - 112, 190
-        c.rect(bx, by, bw, bh, (*TEXT, int(16 * a)), radius=24)
-        c.text(getattr(self.game, "result_label", "") or self.info.score_label, cx, by + 44, 21, kit.alpha(DIM, a), align="center")
-        if isinstance(self.score, int | float):
-            shown = self.shown_score if isinstance(self.score, float) else int(round(self.shown_score))
-            label = self.info.fmt(shown if self.count_t < 1.2 and self.info.counts_up else self.score, self.mode)
-        else:
-            label = str(self.score)
-        ssize = kit.fit_text(c, label, bw - 60, 78, "semibold", 30)
-        c.text(label, cx, by + 120, ssize, kit.alpha(TEXT, a), weight="semibold", align="center")
-        foot = by + bh - 32
-        if self.new_best and self.celebrated:
-            tw = c.measure("New best", 20, "semibold") + 36
-            c.rect(cx - tw / 2, foot - 17, tw, 34, kit.alpha(LAMP, a), radius=17)
-            c.text("New best", cx, foot, 20, kit.alpha(INK, a), weight="semibold", align="center", anchor="middle")
-        elif self.daily is not None and self.daily_best is not None:
-            c.text(f"Today's best  {self.info.fmt(self.daily_best, self.mode)}", cx, foot, 21, kit.alpha(FAINT, a),
-                   align="center", anchor="middle")
-        elif self.best_value is not None:
-            c.text(f"Best  {self.info.fmt(self.best_value, self.mode)}", cx, foot, 21, kit.alpha(FAINT, a),
-                   align="center", anchor="middle")
-        yy = by + bh + 30
-        if self.trophies:
-            if len(self.trophies) == 1:
-                line = f"Trophy unlocked: {self.trophies[0][0]}"
-            else:
-                line = f"{len(self.trophies)} trophies unlocked: " + ", ".join(t for t, _ in self.trophies[:3])
-            line = kit.wrap(c, line, w - 180, 22, lines=1)[0]
-            tw = c.measure(line, 22) + 40
-            gfx.icons.draw(c, "trophy", cx - tw / 2 + 12, yy + 12, 26, kit.alpha(LAMP, a))
-            c.text(line, cx - tw / 2 + 40, yy + 12, 22, kit.alpha(DIM, a), anchor="middle")
-            yy += 52
+    def layout(self, c, W, H):
+        x = self.edge(W)
+        self.room = min(W - 2 * x, 1180.0)
+        self.lines = kit.wrap(c, self.subtitle, min(self.room, 980.0), 30, lines=3)
+        rows = len(self.trophies[:3])
+        high = 92 + 44 * len(self.lines) + 250 + 128 * bool(self.stats) + 56 * rows + 40 + 76
+        self.top = max(150.0, (H - high) * 0.62)     # a little below the middle, where the launcher has its words
+        self.box_y = self.top + 24 + 44 * len(self.lines)
+        for b in self.form.widgets:
+            b.w = b.width(c, self.form.device) + 88
+        self.height = flow(self.form.widgets, x, self.box_y + 250 + 128 * bool(self.stats) + 56 * rows + 24, self.room)
+
+    def draw_words(self, c, gfx, W, H, dx, a):
+        x = self.edge(W) + dx
+        title(c, self.title, x, self.top, self.room, a, 76)
+        lines(c, self.lines, x, self.top + 54, 30, a, leading=1.46)
+        y = self.box_y + 166
+        label = self._said()
+        final = self.info.fmt(self.score, self.mode) if isinstance(self.score, int | float) else label
+        size = kit.fit_text(c, final, self.room, 190, "display", 60)
+        c.text(label, x - size * 0.05, y, size, kit.alpha(kit.mix(TEXT, (255, 214, 150), self.light), a), weight="display", tracking=-0.02 * size)
+        name = getattr(self.game, "result_label", "") or self.info.score_label
+        name = f"{name}, today's game" if self.daily is not None else name
+        c.text(name, x, y + 62, 30, kit.alpha(DIM, a), weight="medium")
+        told = self._compared()
+        if told:
+            at = x + c.measure(name, 30, "medium") + 30
+            lit = self.light if self.new_best else 0.0
+            if self.new_best:
+                lamp(c, at + 8, y + 52, 9, lit, a)
+            c.text(told, at + (30 if self.new_best else 0), y + 62, 30, kit.alpha(LAMP if self.new_best else DIM, a), weight="semibold")
+        y = self.box_y + 250
         if self.stats:
-            n = len(self.stats)
-            cell = (w - 112) / n
+            cell = min(250.0, self.room / len(self.stats))
             for i, (lab, val) in enumerate(self.stats):
-                ccx = x + 56 + cell * i + cell / 2
-                if i:
-                    c.rect(x + 56 + cell * i, yy + 8, 1.5, 76, (*TEXT, int(26 * a)))
-                vs = kit.fit_text(c, str(val), cell - 24, 32, "semibold", 18)
-                c.text(str(val), ccx, yy + 40, vs, kit.alpha(TEXT, a), weight="semibold", align="center")
-                c.text(str(lab), ccx, yy + 76, 19, kit.alpha(FAINT, a), align="center")
-            yy += 120
-        super().draw_content(c, gfx, x, y, w, h, a)
-        dev = self.input.last_device
-        hints = [("R", "Play again"), ("Esc", "Menu")] if dev == "keyboard" else (
-            [("A", "Select"), ("B", "Menu")] if dev == "gamepad" else [])
-        if hints:
-            total = sum(c.measure(k, 16, "semibold") + c.measure(lab, 18) + 64 for k, lab in hints)
-            hx = cx - total / 2
-            for k, lab in hints:
-                hx += kit.keycap(c, hx, y + h - 50, k, lab, 18, TEXT, DIM)
-        # confetti, from the middle of the panel
-        for px, py, _vx, _vy, rot, _spin, life, size, ci in self.confetti:
-            col = self._colors[int(ci)]
-            fade = min(1.0, life / 0.4)
-            c.rect(cx + px - size / 2, y + h * 0.42 + py - size * 0.3, size, size * 0.6,
-                   kit.alpha(col, a * fade), radius=2, rotation=rot)
+                c.text(str(val), x + cell * i, y + 46, kit.fit_text(c, str(val), cell - 24, 42, "semibold", 20), kit.alpha(TEXT, a), weight="semibold")
+                c.text(str(lab), x + cell * i, y + 82, kit.fit_text(c, str(lab), cell - 20, 26, "regular", 18), kit.alpha(DIM, a))
+            y += 128
+        for i, (name, about) in enumerate(self.trophies[:3]):
+            lamp(c, x + 10, y + 20 + 56 * i, 10, clamp((self.count_t - 1.0 - 0.25 * i) / 0.3), a)
+            c.text(name, x + 40, y + 20 + 56 * i, 30, kit.alpha(TEXT, a), weight="semibold", anchor="middle")
+            at = x + 40 + c.measure(name, 30, "semibold") + 20
+            more = f"and {len(self.trophies) - 3} more" if i == 2 and len(self.trophies) > 3 else about
+            said = kit.wrap(c, more, max(40.0, x + self.room - at), 26, lines=1)
+            c.text(said[0] if said else "", at, y + 21 + 56 * i, 26, kit.alpha(DIM, a), anchor="middle")
 
 
 class HelpSheet(Sheet):
-    """How to play. Shown automatically the first time a game is opened."""
+    """How to play: the rules a sentence at a time, and every key. Shown by itself the first time a game is opened."""
 
     role = "help"
-    beside = True
+    shade = (232, 200)
+    sharp = (1.0, 1.0)
 
     def __init__(self, app, info, blur=True, start_prompt=False):
         super().__init__(app)
         self.info = info
         self.start_prompt = start_prompt
-        self.controls = list(info.controls[:8])
-        self.W = 1000.0
-        label = "Let's play" if start_prompt else "Got it"
-        self.button = Button(0, 0, 280, 76, label, self.close, "primary", "play" if start_prompt else "check", 26)
-        self.form = Form(app, [self.button])
-        self._lines = None
+        self.controls = list(info.controls)
+        self.rules = re.split(r"(?<=[.!?])\s+(?=[A-Z])", info.description.strip())
+        self.button = Button(0, 0, 0, 76, "Play" if start_prompt else "Got it", self.close, "primary", 30, ("Enter", "A"))
+        self.back.visible = not start_prompt
+        self.form = Form(app, [self.button, self.back])
 
     def update(self, dt):
         if not self.closing and self.start_prompt and self.time > 0.3 and self.input.pressed("action"):
@@ -257,78 +268,70 @@ class HelpSheet(Sheet):
             return
         super().update(dt)
 
-    def prepare(self, c):
-        self._measure(c)
+    def layout(self, c, W, H):
+        x = self.edge(W)
+        room = W - 2 * x
+        side = W >= WIDE
+        self.col = (x, min(640.0, room * 0.4) if side else room)
+        self.keys = (x + self.col[1] + 110, room - self.col[1] - 110) if side else (x, room)
+        self.size = 30 if side else 27
+        while True:                                  # as large as there is room for
+            self.said = [kit.wrap(c, r, self.col[1], self.size, lines=8) for r in self.rules]
+            tall = sum(len(r) * self.size * 1.4 + 20 for r in self.said)
+            if self.size <= 20 or tall <= (560 if side else 400):
+                break
+            self.size -= 1
+        self.tall = tall
+        self.button.w = self.button.width(c, self.form.device) + 88
+        self.button.x, self.button.y = x, H - 76 - 84
 
-    def _measure(self, c):
-        if self._lines is None:
-            self._lines = kit.wrap(c, self.info.description, self.W - 160, 23, lines=9)
-        return self._lines
-
-    def panel_size(self, W, H):
-        n = len(self._lines) if self._lines is not None else 5
-        h = 196 + n * 23 * 1.45 + 36 + len(self.controls) * 66 + 150
-        return (self.W, min(H - 60, h))
-
-    def draw_content(self, c, gfx, x, y, w, h, a):
-        lines = self._measure(c)
-        cx = x + w / 2
-        eyebrow(c, "How to play", x + 80, y + 62, a)
-        size = kit.fit_text(c, self.info.title, w - 160, 46, "semibold", 28)
-        c.text(self.info.title, x + 80, y + 128, size, kit.alpha(TEXT, a), weight="semibold")
-        yy = y + 160
-        step = 23 * 1.45
-        for i, line in enumerate(lines):
-            c.text(line, x + 80, yy + 23 + i * step, 23, kit.alpha(DIM, a))
-        yy += len(lines) * step + 36
+    def draw_words(self, c, gfx, W, H, dx, a):
+        x, room = self.col
+        side = W >= WIDE
+        name = f"How to play {self.info.title}" if side else self.info.title
+        title(c, name, x + dx, 230 if side else 180, W - 2 * x, a, 84)
+        y = 316.0 if side else 240.0
+        for row in self.said:
+            y = lines(c, row, x + dx, y, self.size, a, (222, 224, 231), 1.4) + 20
+        kx, kw = self.keys
+        top = 290.0 if side else y + 4
+        step = min(66.0, (H - 190 - top) / max(1, len(self.controls)))
+        widest = min(kw * 0.46, max((c.measure(k, 25, "semibold") for k, _a in self.controls), default=0.0) + 36)
         for i, (key, action) in enumerate(self.controls):
-            rx, rw = x + 80, w - 160
-            cy = yy + 30
-            if i:
-                c.rect(rx, yy - 3, rw, 1.2, (*TEXT, int(22 * a)))
-            ks = kit.fit_text(c, key, rw * 0.5, 20, "semibold", 14)
-            kw = c.measure(key, ks, "semibold") + 32
-            c.rect(rx + rw - kw, cy - 20, kw, 40, (*TEXT, int(30 * a)), radius=10, border=1,
-                   border_color=(*TEXT, int(40 * a)))
-            c.text(key, rx + rw - kw / 2, cy, ks, kit.alpha(TEXT, a), weight="semibold", align="center",
-                   anchor="middle")
-            line = kit.wrap(c, action, rw - kw - 32, 23, lines=1)
-            c.text(line[0] if line else "", rx, cy, 23, kit.alpha(TEXT, a), anchor="middle")
-            yy += 66
-        self.button.x = 80
-        self.button.y = h - 76 - 40
-        super().draw_content(c, gfx, x, y, w, h, a)
+            cy = top + step * (i + 0.5)
+            size = kit.fit_text(c, key, widest - 36, 25, "semibold", 15)
+            w = c.measure(key, size, "semibold") + 36
+            c.rect(kx + dx, cy - 22, w, 44, (*TEXT, round(36 * a)), radius=11, border=1.2, border_color=(*TEXT, round(70 * a)))
+            c.text(key, kx + dx + w / 2, cy, size, kit.alpha(TEXT, a), weight="semibold", align="center", anchor="middle")
+            left = kx + widest + 32
+            fit = kit.fit_text(c, action, kx + kw - left, 29, "regular", 22)
+            rows = kit.wrap(c, action, kx + kw - left, fit, lines=2)
+            for n, row in enumerate(rows):
+                c.text(row, left + dx, cy + (n - (len(rows) - 1) / 2) * fit * 1.1, fit, kit.alpha(TEXT, a), anchor="middle")
 
 
 class ConfirmSheet(Sheet):
     role = "confirm"
+    way_back = ""
+    shade = (236, 150)
+    sharp = (1.0, 1.0)
 
     def __init__(self, app, title, message, on_yes, yes_label="Confirm", danger=True):
         super().__init__(app)
         self.title = title
         self.message = message
-        self.W, self.H = 720.0, 360.0
-        cancel = Button(0, 0, 220, 72, "Cancel", self.close, "secondary", None, 24)
-        yes = Button(0, 0, 220, 72, yes_label, lambda: self.close(on_yes), "danger" if danger else "primary", None,
-                     24)
-        cancel.x, yes.x = self.W / 2 - 220 - 8, self.W / 2 + 8
-        self.buttons = (cancel, yes)
+        cancel = Button(0, 0, 0, 76, "Cancel", self.close, "secondary", 30, ("Esc", "B"))
+        yes = Button(0, 0, 0, 76, yes_label, lambda: self.close(on_yes), "danger" if danger else "primary", 30)
         self.form = Form(app, [cancel, yes], focus=0)
-        self._lines = None
 
-    def prepare(self, c):
-        if self._lines is None:
-            self._lines = len(kit.wrap(c, self.message, self.W - 128, 22, lines=3))
-            self.H = 140 + self._lines * 32 + 48 + 72 + 44
-            for b in self.buttons:
-                b.y = self.H - 72 - 44
+    def layout(self, c, W, H):
+        x = self.edge(W)
+        self.said = kit.wrap(c, self.message, min(820.0, W - 2 * x), 32, lines=4)
+        for b in self.form.widgets:
+            b.w = b.width(c, self.form.device) + 88
+        flow(self.form.widgets, x, 560 + 46 * len(self.said), W - 2 * x)
 
-    def panel_size(self, W, H):
-        return (self.W, self.H)
-
-    def draw_content(self, c, gfx, x, y, w, h, a):
-        cx = x + w / 2
-        size = kit.fit_text(c, self.title, w - 100, 36, "semibold", 24)
-        c.text(self.title, cx, y + 84, size, kit.alpha(TEXT, a), weight="semibold", align="center")
-        paragraph(c, self.message, x + 64, y + 108, w - 128, 22, DIM, a, lines=3, align="center")
-        super().draw_content(c, gfx, x, y, w, h, a)
+    def draw_words(self, c, gfx, W, H, dx, a):
+        x = self.edge(W)
+        title(c, self.title, x + dx, 470, W - 2 * x, a, 84)
+        lines(c, self.said, x + dx, 540, 32, a)
