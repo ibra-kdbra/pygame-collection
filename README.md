@@ -148,6 +148,11 @@ sun coming through its holes. At the end every round of the match is shown again
 from it. Try it with `arcadium --game four_up`. How it was made:
 [docs/remakes/four-up.md](docs/remakes/four-up.md).
 
+**Bubble Pop** is being remade now: soap bubbles with flowers in them, hanging in the hot room of an old
+bathhouse while the sun comes through the coloured glass in its dome. The game itself still looks as before.
+Try the new picture, with the real game in it, with `python tools/demos/bubble_pop_target.py`. The plan:
+[docs/remakes/bubble-pop.md](docs/remakes/bubble-pop.md).
+
 **Serpent** is being remade now: the glasshouse of a botanical garden after the
 last visitor has gone, and a serpent with shimmering scales that comes out from under the leaves to look
 for fruit. Every mode has a house and a serpent of its own, and all three already run on the engine. Its

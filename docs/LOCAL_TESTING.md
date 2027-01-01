@@ -943,6 +943,12 @@ the monitor's refresh rate. Report any game that does not.
   - **Clear at a glance:** is there any hour in which you have to look twice at an empty hole?
   - **The workshop:** is it soft enough to leave you alone, and real enough to be a place?
   - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole frame always there?
+- **D78** `python tools/demos/bubble_pop_target.py`: the Bubble Pop target scene, with the real game in it. Compare with `docs/remakes/media/bubble-pop-target.jpg`, blow some bubbles in each hour (1 to 3), and note the frame rate at 1080p. Also try `--look close`:
+  - **The bubbles:** do they look like soap, or like glass? Do you like what they carry?
+  - **Clear at a glance:** is there any hour in which you mix two of them up?
+  - **The light in the steam:** is it beautiful, or does it take your eyes off the bubbles?
+  - **The bathhouse:** is it a place you would like to stay in for a while?
+  - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole field always there?
 
 ### 4.6 Automated tests (U)
 

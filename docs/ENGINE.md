@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games: Neon Arena, Ember Depths, Hex Pulse, Astro Drift, Flutter, Paddle Duel, Gem Cascade, Four Up, Blockfall and Serpent first. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games: Neon Arena, Ember Depths, Hex Pulse, Astro Drift, Flutter, Paddle Duel, Gem Cascade, Four Up, Bubble Pop, Blockfall and Serpent first. |
 
 ## Why a new engine
 
@@ -786,6 +786,12 @@ Progress is recorded below as each phase lands.
 - **Four Up, phase 3 (Feel)** ([remakes/four-up.md](remakes/four-up.md#phase-3-feel)): `sound.py`, clay and wood in a quiet room, rumble, and a disc that waits where you point. Learned on the way: measure the quiet moments of a recording before it runs under a game. Birds in a forest had a steady rush beneath them that was heard as a stream.
 - **Four Up, phase 4 (Interface)** ([remakes/four-up.md](remakes/four-up.md#phase-4-interface)): the players beside the frame (`hud3d.py`), and a match told as small boards with one true thing to learn from it (`logic.turning`). In the engine, a texture made ahead of time (`textures.Later`) can be drawn on the canvas like any other.
 - **Four Up, phase 5 (Playtest), ready for review** ([remakes/four-up.md](remakes/four-up.md#phase-5-playtest)): `tools/four_up_playtest.py`. Learned on the way: limit a CPU by how far it looks, not by how long it thinks, or it plays worse on a slow computer; and try the same winning moves twice, because a CPU without dice gives the same answers.
+- **Bubble Pop, phase 1 (Direction), ready for review** ([remakes/bubble-pop.md](remakes/bubble-pop.md)): an old bathhouse, with the real game running in the target scene (`tools/demos/bubble_pop_target.py`). New in the engine:
+  - **Soap film** (`engine/bubbles.py`): `Bubbles.put(places, radii, colours, burst=…)` and `Renderer3D.draw_extra`. It mirrors the environment's background, so paint few and large windows there, behind the bubbles and high over the player's shoulder: many small ones look like polka dots.
+  - **Sunbeams from round windows without cutting holes:** a level `Stain` above the whole scene that is black but for a round of colour where the sun's way to each window goes through it. Its right edge times its upper edge has to point into the room, or it lets everything through.
+  - **For things that are told apart by what they look like:** compare their outlines and their colours in a test, in every light. It found three that a colour-blind player would have mixed up.
+
+  Tests: `tests/test_bubble_pop_art.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.
