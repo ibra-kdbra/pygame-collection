@@ -249,11 +249,16 @@ class DailySheet(Sheet):
             out.append(f"Today's best {self.info.fmt(entry['best'], self.ch.mode)} in {runs} run{'s' * (runs != 1)}")
         if current:
             out.append(f"{days(current)} in a row" + (f", {longest} at most" if longest > current else ""))
-        return ". ".join(out)
+        return "".join(f"{v}. " for v in out).strip()
 
     def layout(self, c, W, H):
         self.play_btn.w = self.play_btn.width(c, self.form.device) + 88
-        flow([self.play_btn], self.edge(W), 690, W)
+        self.rows: list[str] = []
+        if self.info is not None:
+            told = f"Everyone gets the same deal today. The next game comes in {time_to_midnight()}."
+            said = [v for v in (self.standing(), (f"{self.ch.mode}. " if self.ch.mode else "") + told) if v]
+            self.rows = [r for v in said for r in kit.wrap(c, v, W - 2 * self.edge(W), 28, lines=2)][:3]
+        flow([self.play_btn], self.edge(W), 690 + 30 * max(0, len(self.rows) - 1), W)
 
     def draw_gpu(self, gfx):
         home = launcher(self.app)
@@ -272,10 +277,7 @@ class DailySheet(Sheet):
         c.gradient(0, H - 330, W, 330, (*SHADE, 0), (*SHADE, round(215 * self.dark)))           # under the days
         c.text(f"Today's game. {describe_day(day)}", x + dx, 582 - 112 - 4, 27, kit.alpha(LAMP, a), weight="medium")
         title(c, self.info.title, x + dx, 582, W - 2 * x, a, 112)
-        told = f"Everyone gets the same deal today. The next game comes in {time_to_midnight()}."
-        said = [v for v in (self.standing(), (f"{self.ch.mode}. " if self.ch.mode else "") + told) if v]
-        rows = [r for v in said for r in kit.wrap(c, v, W - 2 * x, 28, lines=2 if W < WIDE and len(said) == 1 else 1)]
-        lines(c, rows, x + dx, 634, 28, a, TEXT, 1.35)
+        lines(c, self.rows, x + dx, 634, 28, a, TEXT, 1.35)
         self._days(c, launcher(self.app), W, dx, a)
 
     def _days(self, c, home, W, dx, a):
