@@ -127,8 +127,8 @@ INFO = GameInfo(
     title="Four Up",
     tagline="Drop discs, line up four, win the match.",
     description="Take turns dropping discs into a seven-column grid. The first to line up four in a row, column "
-                "or diagonal wins the round, and the first to take three rounds wins the match. Red discs carry a "
-                "cross and gold discs carry a ring, so you never have to rely on colour. Play a friend on the "
+                "or diagonal wins the round, and the first to take three rounds wins the match. The oxblood red discs "
+                "carry a cross and the pale green ones a ring, so you never have to rely on colour. Play a friend on the "
                 "same screen, or face the CPU: the standard CPU makes human mistakes, while the hard CPU looks "
                 "many moves ahead and punishes every slip.",
     category="classic",

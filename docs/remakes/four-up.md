@@ -1,7 +1,7 @@
 # Four Up remake
 
-**Phase 1, Direction, is ready for review.** The game itself still looks as it did. See [ENGINE.md](../ENGINE.md) for how every
-remake runs.
+**Phase 2, Rebuild, is ready for review:** the game itself is now on the bench (`main.py --game four_up`). See
+[ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: the CPU is about to drop, rendered by the engine](media/four-up-target.jpg)
 
@@ -77,12 +77,35 @@ Measured on 1 January on an RTX 2060 laptop with other programs running:
 
 60 frames per second leave 16.7 ms.
 
-## Not solved yet
+## Phase 2: Rebuild
 
-- After a round the discs should fall into the box when the slat is pulled. In the target scene they are simply gone.
-- Four in a row is not shown yet.
-- Setting up takes several seconds. Rebuild has to do that in the background.
-- In an upright window the piles and the rounds won need another place.
+![The game in the engine window: two players in the evening, the second about to drop](media/four-up-rebuild.jpg)
+
+The real game now runs on the bench, with the same rules, CPU players, scores, trophies and saves. The view is in `view3d.py`. The
+classic window (no OpenGL 4.3) still draws the flat game.
+
+- **Hours:** Vs CPU plays in the morning, Vs CPU Hard at firing night, 2 Players in the evening.
+- **A drop:** the disc waits over the frame, falls with its weight and settles once. In the hole it would come to stands its sign, a
+  cross or a ring.
+- **Four in a row:** a brass ring is laid round each of the four, each joined to the next, and every other disc darkens. It reads
+  without colour, in all three hours.
+- **Round end:** the slat is pulled, the discs drop into the box and the next round starts. A click or Space skips it. With reduced
+  motion they all go together and sooner, without turning.
+- **Upright and square windows:** the piles and the rounds won move to the table in front of the frame.
+- **Loading:** the place is made on a background thread.
+- **Speed**, three runs at 1920x1080 on an RTX 2060 laptop with other programs running: ready after 3 to 7 seconds, the longest
+  frame meanwhile 40 to 77 ms, and in play the card takes 4.3 to 6.1 ms a frame. One frame in a hundred took up to 25 ms in all.
+
+Tests: `tests/test_four_up_3d.py`.
+
+### Not done yet
+
+- The discs go out of sight behind the foot of the frame. You don't see them lying in the box, and the piles are full again at once.
+- The slat's handle moves only a little, and is easy to miss.
+- The words on the screen are plain. The Interface phase comes later.
+- No new sounds.
+- The classic window and the launcher's thumbnail are still the old flat drawing, now in the new colours.
+- Nobody has tried it with a real finger, a real gamepad or a real monitor: input was tested with made-up events.
 
 ## Assets
 

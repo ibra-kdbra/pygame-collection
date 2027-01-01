@@ -31,6 +31,8 @@ BOUNCE = 0.30
 ROUNDS = 5
 TO_WIN = 3
 TT_LIMIT = 200_000
+REBOUND = 0.12                  # in the engine window: fired clay settles once, it doesn't bounce
+CLEAR_TIME, CLEAR_CALM = 1.2, 0.75          # how long the discs take to fall into the box there; and with reduced motion
 
 # depth: search depth cap; blunder / miss: how often the CPU slips; think: (min, max) seconds of "thinking" on screen
 MODES = {
@@ -104,6 +106,7 @@ class FourUp(GameScene):
         self.banner = ("", theme.TEXT)
         self.land_wait = -1.0
         self.started = False
+        self.view = None                # the engine window's workshop (view3d)
         self._new_round()
 
         a = self.audio
@@ -114,6 +117,25 @@ class FourUp(GameScene):
         a.define("fu_start", wave="triangle", freq=520, duration=0.22, volume=0.25,
                  arp=((0.07, 1.25), (0.14, 1.5)))
         a.warm("fu_land", "fu_tap", "fu_start", "bounce", "hover", "win", "lose", "error", "bell")
+
+        host = getattr(app, "engine", None)
+        if host is not None:
+            from .view3d import BenchView
+
+            self.native = True
+            self.toast_corner = True                        # trophy notices stay clear of the frame
+            self.particles.limit = 0                        # no sparks in a workshop
+            self.view = BenchView(host, self)
+
+    # ------------------------------------------------------------------ the engine window
+    @property
+    def toast_low(self) -> float:
+        """How far up trophy notices are: in an upright window, above the line that says whose turn it is."""
+        return 140.0 if self.view is not None and self.view.narrow else 40.0
+
+    def draw_gpu(self, gfx) -> None:
+        """The engine window: the potter's bench (``view3d``)."""
+        self.view.draw(gfx)
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -255,8 +277,9 @@ class FourUp(GameScene):
                            subtitle=f"{self.mode}: {self.wins[0]} - {self.wins[1]}", stats=stats, delay=0.4)
 
     # ------------------------------------------------------------------ input
-    @staticmethod
-    def _col_at(pos):
+    def _col_at(self, pos):
+        if self.view is not None:
+            return self.view.column_at(pos)
         if not PICK.collidepoint(pos):
             return None
         return int(clamp((pos[0] - BX) // CELL, 0, L.W - 1))
@@ -276,6 +299,9 @@ class FourUp(GameScene):
 
     def _handle_input(self):
         inp = self.input
+        if self.view is not None and inp.clicked(1) and self.view.at(inp.mouse_pos) == "pause":
+            self.app.auto_pause()
+            return
         if inp.nav("left"):
             self._move_sel(-1)
         if inp.nav("right"):
@@ -318,13 +344,17 @@ class FourUp(GameScene):
                 elif speed > 500:
                     self.audio.play("bounce", clamp(speed / 3000, 0.1, 0.35), cooldown=0.05)
                 d.bounces += 1
-                d.vy = -speed * BOUNCE
+                rebound = BOUNCE if self.view is None else 0.0 if self.reduced_motion else REBOUND
+                d.vy = -speed * rebound
                 if abs(d.vy) < 140:
                     d.vy = 0.0
                     d.settled = True
 
     def update(self, dt):
         super().update(dt)
+        if self.view is not None and not self.view.loaded:
+            self.play_time = 0.0          # the workshop is still being made: nothing begins before you can see it
+            return
         self.backdrop.update(dt)
         self.state_t += dt
         self.pv_t += dt
@@ -345,9 +375,17 @@ class FourUp(GameScene):
                     self.land_wait = -2.0
                     self._after_drop()
         elif self.state == "round_end":
-            skip = self.state_t > 0.9 and (self.input.pressed("confirm") or self.input.clicked(1))
-            if skip or self.state_t > 3.6:
+            if (self.state_t > 0.9 and self._skip()) or self.state_t > 3.6:
+                if self.view is None or self._match_over():       # (the board of the last round stays up behind the results)
+                    self._advance()
+                else:
+                    self.state, self.state_t = "clear", 0.0         # the slat is pulled and the discs fall into the box
+        elif self.state == "clear":
+            if self._skip() or self.state_t > (CLEAR_CALM if self.reduced_motion else CLEAR_TIME):
                 self._advance()
+
+    def _skip(self) -> bool:
+        return self.input.pressed("confirm") or self.input.clicked(1)
 
     def _turn_update(self, dt: float):
         slice_ms = self.cfg["budget"] if self.cfg else 0.0
@@ -505,7 +543,7 @@ class FourUp(GameScene):
             hud.keycaps(surf, hints, (mid - hud.keycaps_width(hints) // 2, PLATE.bottom + 24))
 
     def _status(self):
-        if self.state in ("round_end", "match_end", "serve"):
+        if self.state in ("round_end", "clear", "match_end", "serve"):
             return self.banner
         p = self.board.to_move
         col = art.COLORS[p]

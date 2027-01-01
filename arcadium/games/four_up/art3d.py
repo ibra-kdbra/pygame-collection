@@ -30,9 +30,14 @@ GAP, BOARD, RAIL = 0.0155, 0.010, 0.014              # half the room a disc has,
 HALF_W = L.W * CELL / 2
 TOP = FLOOR + (L.H - 0.5) * CELL + 0.022             # where the boards end and a disc goes in
 PILES = 0.545                                        # how far out the discs wait that have not been played
+NARROW = 1.15                                        # a window of less than this shape has no room beside the frame: they wait before it
+FRONT, ASIDE = 0.42, 0.19                            # where then: how far towards the player, and how far to either side
 
 POST = {"bloom": 0.05, "threshold": 1.1, "contrast": 1.03, "saturation": 1.04, "vignette": 0.22}
 RED, GREEN = (206, 30, 30), (172, 214, 190)          # oxblood and celadon, the two oldest glazes there are
+
+
+GHOSTS = ((176, 22, 24), (62, 128, 104))             # the sign alone, where the waiting disc would come to lie
 
 
 def lin(c, k: float = 1.0) -> tuple:
@@ -327,7 +332,7 @@ PITCH = math.radians(15.0)
 def camera(aspect: float, sway=(0.0, 0.0)) -> Camera:
     """From the chair: a little above the frame, so that the table in front of it can be seen. A narrow screen steps back."""
     fov = 26.0
-    high = max(1.33, (2 * HALF_W + 0.22) / aspect)                # metres the picture shows from top to bottom, at the frame
+    high = max(1.33, (2 * HALF_W + 0.30) / aspect)                # metres the picture shows from top to bottom, at the frame (the slat's handle counts)
     back = high / 2 / math.tan(math.radians(fov / 2))
     aim = np.array((0.0, 0.325, 0.02))
     eye = aim + np.array((sway[0], back * math.sin(PITCH) + sway[1], back * math.cos(PITCH)))
@@ -353,11 +358,15 @@ class Workshop:
         self.stand = {k: mk(d) for k, d in stand().items()}
         self.disc = {k: mk(d) for k, d in disc().items()}
         self.room = {k: mk(d) for k, d in workshop().items()}
-        self.table = mk(block(3.6, 0.05, 1.35, 0, -0.05, 0.30, 0.008, 1.1, True))
+        self.table = mk(block(6.4, 0.05, 1.9, 0, -0.05, 0.575, 0.008, 1.1, True))                  # (wider and nearer than any window sees)
         self.tray = mk(mesh.merge([block(0.120, 0.012, 0.44, 0, 0, 0, 0.004, turn=False), block(0.008, 0.026, 0.44, 0.058, 0.0, 0, 0.003), block(0.008, 0.026, 0.44, -0.058, 0.0, 0, 0.003)]))
         self.rail = mk(block(0.150, 0.016, 0.050, 0, 0, 0, 0.005, 0.3, True))
         self.seat = mk(mesh.cylinder(0.0135, 0.0015, 28))
         self.bead = mk(mesh.sphere(0.0125, 28, 16))
+        self.eye = mk(mesh.torus(HOLE + 0.0045, 0.0042, 56, 12).transformed(m3.rotate_x(math.pi / 2)))      # what is laid round a winning four
+        bar = mesh.cylinder(0.0052, 0.043, 14).transformed(m3.rotate_z(math.pi / 4))
+        self.sign = (mk(mesh.merge([bar, bar.transformed(m3.rotate_z(math.pi / 2))])), mk(mesh.torus(0.43 * DISC, 0.0052, 48, 12).transformed(m3.rotate_x(math.pi / 2))))
+        self.link = mk(mesh.cylinder(0.0042, 1.0, 12).transformed(m3.rotate_z(-math.pi / 2)))
         self.pane = mk(mesh.MeshData([(-0.5, -0.5, 0), (0.5, -0.5, 0), (0.5, 0.5, 0), (-0.5, 0.5, 0)], [(0, 0, 1)] * 4, [(0, 1), (1, 1), (1, 0), (0, 0)], [0, 1, 2, 0, 2, 3]))
         black, oak, dark = timber((20, 19, 20), (62, 57, 54), 61, 0, 1.1), timber((158, 108, 66), (210, 160, 108), 62), timber((96, 66, 44), (150, 110, 74), 63)
         beech = timber((186, 136, 90), (236, 198, 150), 64, 5, 0.9)
@@ -367,7 +376,7 @@ class Workshop:
             "ash": self._skin("ash", black, normal_scale=1.6), "oak": self._skin("oak", oak), "dark oak": self._skin("dark oak", dark),
             "table": self._skin("table", beech),
             "plaster": self._skin("plaster", wall, casts_shadow=False), "brick": self._skin("brick", brick, casts_shadow=False),
-            "steel": Material("steel", base_color=(120, 122, 126), metallic=0.9, roughness=0.34, brushed=0.5),
+            "steel": Material("steel", base_color=(120, 122, 126), metallic=0.9, roughness=0.34, brushed=0.5, casts_shadow=False),
             "celadon": Material("celadon", base_color=(124, 158, 138), roughness=0.3, casts_shadow=False, **gloss),
             "white": Material("white", base_color=(232, 228, 216), roughness=0.4, casts_shadow=False, **gloss),
             "slate": Material("slate", base_color=(58, 76, 98), roughness=0.35, casts_shadow=False, **gloss),
@@ -375,6 +384,7 @@ class Workshop:
             "grey clay": Material("grey clay", base_color=(150, 142, 132), roughness=0.85, casts_shadow=False),
             "clay": Material("clay", base_color=(196, 146, 112), roughness=0.8),
             "seat": Material("seat", base_color=(16, 20, 34), roughness=0.9),
+            "brass": Material("brass", base_color=(255, 206, 110), metallic=1.0, roughness=0.28, emissive=(255, 190, 90), emissive_strength=0.22, casts_shadow=False),
             "glow": Material("glow", base_color=(40, 20, 12), roughness=0.9, emissive=(255, 108, 30), emissive_strength=0.0, casts_shadow=False),
             "red bead": Material("red bead", base_color=RED, roughness=0.3, **gloss), "green bead": Material("green bead", base_color=GREEN, roughness=0.3, **gloss),
         }
@@ -382,6 +392,7 @@ class Workshop:
             col, surf, bump = glaze(k)
             self.mat["glaze", k] = Material(f"glaze {k}", roughness=1.0, base_color_tex=self._pic(col, repeat=False), metal_rough_tex=self._pic(surf, srgb=False, repeat=False),
                                             normal_tex=self._pic(bump, srgb=False, repeat=False), **gloss)
+            self.mat["ghost", k] = Material(f"ghost {k}", base_color=GHOSTS[k], roughness=0.5, emissive=GHOSTS[k], emissive_strength=0.25, casts_shadow=False)
         for h in HOURS.values():
             self.mat["view", h.key] = Material(f"view {h.key}", base_color=(0, 0, 0), roughness=1.0, emissive=(255, 255, 255), emissive_strength=h.window, casts_shadow=False,
                                                emissive_tex=self._pic(outside(h), repeat=False))
@@ -412,8 +423,8 @@ class Workshop:
             out.append(PointLight((KILN[0] + 0.3, 0.5, KILN[1] + 1.1), (255, 128, 48), 4.0 * fire, 2.6, soft=0.4, seen=False))
         return out
 
-    def scene(self, r, hour: Hour, t: float, wins=(0, 0), pulled: float = 0.0) -> None:
-        """``wins``: the rounds each has; ``pulled``: how far the bar is out (1: everything falls)."""
+    def scene(self, r, hour: Hour, t: float, wins=(0, 0), pulled: float = 0.0, narrow: bool = False) -> None:
+        """``wins``: the rounds each has; ``pulled``: how far the bar is out (1: everything falls); ``narrow``: an upright window."""
         m = self.mat
         m["glow"].emissive_strength = 0.0 + 14.0 * hour.kiln * (1 + 0.06 * math.sin(t * 5.1))
         for k, shape in self.room.items():
@@ -426,8 +437,12 @@ class Workshop:
         r.draw(self.stand["oak"], m["oak"])
         r.draw(self.stand["slat"], m["oak"], out)
         for p, s in ((0, -1), (1, 1)):
-            r.draw(self.tray, m["oak"], m3.translate(s * PILES, 0, 0.02))
-            at = m3.translate(s * PILES, 0, 0.300)
+            if narrow:                                # before the frame, lying across
+                r.draw(self.tray, m["oak"], m3.translate(s * ASIDE, 0, FRONT) @ m3.rotate_y(math.pi / 2) @ m3.scale(1, 1, 0.72))
+                at = m3.translate(s * ASIDE, 0, FRONT + 0.12)
+            else:
+                r.draw(self.tray, m["oak"], m3.translate(s * PILES, 0, 0.02))
+                at = m3.translate(s * PILES, 0, 0.300)
             r.draw(self.rail, m["ash"], at)
             for i in range(3):
                 q = at @ m3.translate((i - 1) * 0.042, 0.0160, 0)
@@ -435,17 +450,39 @@ class Workshop:
                 if i < wins[p]:
                     r.draw(self.bead, m["red bead" if p == 0 else "green bead"], q @ m3.translate(0, 0.006, 0))
 
-    def discs(self, r, pieces, left=(21, 21)) -> None:
-        """``pieces``: (player, across, up, towards us, turn round its own middle). ``left``: how many each still has beside the frame."""
+    def discs(self, r, pieces, left=(21, 21), narrow: bool = False) -> None:
+        """``pieces``: (player, across, up, towards us, turn round its own middle[, how brightly]). ``left``: how many each still has beside the frame."""
         by: tuple = ([], [])
-        for p, x, y, z, turn in pieces:
+        lit: tuple = ([], [])
+        for p, x, y, z, turn, *shade in pieces:
             by[p].append(m3.translate(x, y, z) @ m3.rotate_z(turn))
+            lit[p].append(shade[0] if shade else 1.0)
         for p, s in ((0, -1), (1, 1)):
             for i in range(left[p]):                          # three piles of seven, the front one first to go
                 pile, high = divmod(i, 7)
                 wob = math.sin(i * 12.9 + p) * 0.0016
-                by[p].append(m3.translate(s * PILES + wob, 0.012 + THICK * (high + 0.5), -0.125 + 0.128 * pile + wob) @ m3.rotate_y(i * 2.4) @ m3.rotate_x(-math.pi / 2))
+                x, z = (s * ASIDE + (pile - 1) * 0.1, FRONT) if narrow else (s * PILES, -0.125 + 0.128 * pile)
+                by[p].append(m3.translate(x + wob, 0.012 + THICK * (high + 0.5), z + wob) @ m3.rotate_y(i * 2.4) @ m3.rotate_x(-math.pi / 2))
+                lit[p].append(1.0)
             if by[p]:
                 ms = np.array(by[p], F32)
-                r.draw_instanced(self.disc["glaze"], self.mat["glaze", p], ms)
-                r.draw_instanced(self.disc["clay"], self.mat["clay"], ms)
+                tints = np.array([(k, k, k, 1.0) for k in lit[p]], F32)
+                r.draw_instanced(self.disc["glaze"], self.mat["glaze", p], ms, tints)
+                r.draw_instanced(self.disc["clay"], self.mat["clay"], ms, tints)
+
+    def ghost(self, r, player: int, c: int, row: int) -> None:
+        """Where the waiting disc would come to lie: its sign, standing in the empty hole."""
+        r.draw(self.sign[player], self.mat["ghost", player], m3.translate(*spot(c, row), 0.0))
+
+    def four(self, r, line, shown) -> None:
+        """A brass ring round every disc of a winning line, each joined to the next. ``shown``: 0 to 1 for each, as it is laid on."""
+        z = GAP + BOARD + 0.004
+        for (c, row), k in zip(line, shown, strict=True):
+            if k > 0:
+                size = 1.0 + 0.3 * (1 - k) ** 2
+                r.draw(self.eye, self.mat["brass"], m3.translate(*spot(c, row), z) @ m3.scale(size, size, 1))
+        for (a, b), k in zip(zip(line, line[1:], strict=False), shown[1:], strict=True):
+            (x0, y0), (x1, y1) = spot(*a), spot(*b)
+            far = math.hypot(x1 - x0, y1 - y0) - 2 * (HOLE + 0.0045)
+            if k > 0:
+                r.draw(self.link, self.mat["brass"], m3.translate((x0 + x1) / 2, (y0 + y1) / 2, z) @ m3.rotate_z(math.atan2(y1 - y0, x1 - x0)) @ m3.scale(far * k + 0.002, 1, 1))

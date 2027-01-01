@@ -782,6 +782,7 @@ Progress is recorded below as each phase lands.
   - **For light that should tell something:** test what each thing does to it. Two boards with holes, one behind the other, let the sun in by one row and out by the next.
 
   Tests: `tests/test_four_up_art.py`.
+- **Four Up, phase 2 (Rebuild), ready for review** ([remakes/four-up.md](remakes/four-up.md#phase-2-rebuild)): the game itself on the bench (`view3d.py`); the slat empties the frame after a round. Tests: `tests/test_four_up_3d.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.

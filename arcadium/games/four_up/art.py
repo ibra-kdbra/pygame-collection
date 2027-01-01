@@ -8,8 +8,8 @@ import pygame
 
 from ...gfx import draw, theme
 
-# colour AND symbol identify a player: a red disc with a cross, a gold disc with a ring
-COLORS = [(255, 84, 108), (255, 204, 72)]
+# colour AND symbol identify a player: an oxblood disc with a cross, a pale green disc with a ring
+COLORS = [(214, 48, 48), (172, 214, 190)]
 SYMBOLS = ["cross", "ring"]
 SS = 4
 

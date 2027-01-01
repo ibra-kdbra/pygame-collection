@@ -144,8 +144,8 @@ learns how long you hold a key. Try it with `arcadium --game blockfall`. How it 
 [docs/remakes/blockfall.md](docs/remakes/blockfall.md).
 
 **Four Up** is being remade now: glazed discs dropped into a wooden frame on a potter's bench, with the
-sun coming through its holes. The game itself still looks as before. Try the new picture, with the real
-game in it, with `python tools/demos/four_up_target.py`. The plan:
+sun coming through its holes. The game itself now plays on that bench: try it with
+`arcadium --game four_up`. The plan:
 [docs/remakes/four-up.md](docs/remakes/four-up.md).
 
 **Serpent** is being remade now: the glasshouse of a botanical garden after the
