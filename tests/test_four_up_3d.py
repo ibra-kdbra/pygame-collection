@@ -587,6 +587,131 @@ def test_the_match_at_the_end_can_be_played_again_or_left_for_the_results(engine
         assert (engine.stack[-1] is not g and g in engine.stack) if name == "results" else engine.current_game is not g
 
 
+# ---------------------------------------------------------------------------- what the playtest changed
+def _replies(seed: int) -> tuple:
+    """What the hard CPU answers to somebody who always drops the same discs, as far as they go."""
+    dice, cfg, plan = random.Random(seed), rules.MODES["Vs CPU Hard"], iter([3, 2, 4, 3, 1, 5])
+    b, tt, taste, out = L.Board(0), {}, dice.getrandbits(32) | 1, []
+    for c in plan:
+        if b.won() or not b.can_play(c):
+            break
+        b.play(c)
+        s = L.Search(b, cfg["depth"], tt, dice, taste)
+        s.step(10_000)
+        out.append(L.pick_move(s, dice))
+        b.play(out[-1])
+    return tuple(out)
+
+
+def test_the_hard_cpu_doesnt_play_the_same_round_twice():
+    assert len({_replies(seed) for seed in range(8)}) >= 5
+
+
+def test_a_cpu_with_any_taste_takes_its_four_and_stops_yours():
+    for columns, answer in (([0, 6, 0, 6, 0], 0), ([0, 6, 0, 6, 1, 6, 2], 6)):
+        b = L.Board(0)
+        for c in columns:
+            b.play(c)
+        for taste in (1, 0x9E3779B1, 0xFFFFFFFF):
+            s = L.Search(b, 7, {}, random.Random(1), taste)
+            s.step(10_000)
+            assert L.pick_move(s, random.Random(2)) == answer
+
+
+def test_the_cpu_is_careless_when_it_leads_and_the_hard_one_never_is(app):
+    g = rules.FourUp(app, INFO, "Vs CPU")
+    slips = []
+    for g.wins in ([2, 0], [1, 0], [0, 0], [0, 1], [0, 2]):
+        slips.append(g._slips())
+    assert slips == sorted(slips) and slips[0][1] >= 0.03 and slips[-1][0] <= 0.8 and slips[0] < slips[2] < slips[-1]
+    g = rules.FourUp(app, INFO, "Vs CPU Hard")
+    g.wins = [0, 2]
+    assert g._slips() == (0.0, 0.0)
+
+
+@pytest.mark.parametrize("fps", [20, 60, 240])
+def test_the_hard_cpu_thinks_to_the_end_at_any_frame_rate(app, fps):
+    random.seed(6)
+    g = rules.FourUp(app, INFO, "Vs CPU Hard")
+    thought = []
+    drop = g._drop
+    g._drop = lambda c: (g.human_turn or thought.append(g.search.done), drop(c))[1]
+    for c in (3, 2, 4):
+        while not (g.state == "turn" and g.human_turn):
+            g.update(1 / fps)
+        g._drop(c if g.board.can_play(c) else g.board.legal()[0])
+    while len(thought) < 3:
+        g.update(1 / fps)
+    assert all(thought)
+
+
+@pytest.mark.parametrize("touch", [False, True])
+def test_a_press_while_the_cpus_disc_falls_is_not_lost(engine, touch):
+    g = _fresh(engine, "Vs CPU", "touch" if touch else "mouse")
+    g._drop(3)
+    _until(g, "turn")
+    g._drop(3)                                                      # the CPU's
+    assert g.state == "drop"
+    _click(engine, _window(engine, g, 5), touch=touch)
+    assert len(g.discs) == 2
+    for _ in range(90):
+        engine.step(1)
+        if len(g.discs) == 3:
+            break
+    assert (g.discs[-1].p, g.discs[-1].c) == (0, 5)
+
+
+def test_a_number_while_the_cpus_disc_falls_is_not_lost(engine):
+    g = _fresh(engine, "Vs CPU", "keyboard")
+    g._drop(3)
+    _until(g, "turn")
+    g._drop(3)
+    _key(engine, pygame.K_2)
+    for _ in range(90):
+        engine.step(1)
+        if len(g.discs) == 3:
+            break
+    assert (g.discs[-1].p, g.discs[-1].c) == (0, 1)
+
+
+def test_the_second_click_of_a_double_one_is_not_the_next_players(engine):
+    g = _fresh(engine)
+    at = _window(engine, g, 5)
+    _click(engine, at)
+    engine.step(8)
+    _click(engine, at)
+    for _ in range(70):
+        engine.step(1)
+    assert len(g.discs) == 1 and g.state == "turn"
+
+
+def test_a_finger_can_pause_while_the_cpu_thinks(engine, monkeypatch):
+    g = _fresh(engine, "Vs CPU", "touch")
+    g._drop(3)
+    _until(g, "turn")
+    paused = []
+    monkeypatch.setattr(engine, "auto_pause", lambda *q: paused.append(1))
+    x, y, w, h = g.view.hud.buttons()["pause"]
+    k = engine.engine.window_size[1] / 1080
+    _click(engine, (round((x + w / 2) * k), round((y + h / 2) * k)), touch=True)
+    assert paused and not g.human_turn
+
+
+def test_the_disc_that_was_dropped_last_is_marked_on_your_turn_only(engine, monkeypatch):
+    g = _fresh(engine, "Vs CPU")
+    marked = []
+    monkeypatch.setattr(g.view.kit.place, "last", lambda _r, c, row: marked.append((c, row)))
+    engine.step(2)
+    g._drop(3)
+    _until(g, "turn")
+    engine.step(2)
+    assert not marked                                               # the CPU needs no help
+    while not (g.human_turn and g.state == "turn"):
+        engine.step(1)
+    engine.step(2)
+    assert set(marked) == {(g.discs[-1].c, g.discs[-1].r)} and g.discs[-1].p == 1
+
+
 # ---------------------------------------------------------------------------- windows of their own: these come last
 def test_what_is_written_fits_in_every_window():
     """Every word of every moment, as the canvas is asked to draw it, is inside the window."""

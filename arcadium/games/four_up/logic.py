@@ -206,11 +206,14 @@ class Search:
     """Resumable iterative-deepening negamax. Call ``step(ms)`` until it returns True."""
 
     def __init__(self, board: Board, max_depth: int, tt: dict | None = None, rng: random.Random | None = None,
-                 ponder: bool = False):
+                 taste: int = 0):
+        """``taste``: an odd number of 32 bits that makes some positions look a little better than they are, so that not every
+        round goes the same way. What is in ``tt`` has been judged with it: another taste needs another one."""
         self.pos, self.mask, self.moves = board.pos, board.mask, board.moves
         self.max_depth = max_depth
         self.tt = tt if tt is not None else {}
         self.rng = rng or random.Random(random.getrandbits(32))
+        self.taste = taste
         self.nodes = 0
         self.depth = 1
         self.reached = 0
@@ -221,13 +224,6 @@ class Search:
         self._tick = 0
         self._deadline = 0.0
         possible = playable(self.mask)
-        if ponder:
-            # warming the table while the human thinks: no shortcuts, just search every sensible reply
-            safe = non_losing(self.pos, self.mask, possible)
-            self.safe_cols = [c for c in CENTER_ORDER if safe & _COL[c]] or [c for c in CENTER_ORDER if possible & _COL[c]]
-            self.best = self.safe_cols[0]
-            self.block_col = None
-            return
         win = winning_cells(self.pos, self.mask) & possible
         if win:
             self.best = self._col_of(win)
@@ -313,7 +309,7 @@ class Search:
         if moves >= CELLS - 2:
             return 0
         if depth <= 0:
-            return evaluate(pos, mask, moves)
+            return evaluate(pos, mask, moves) + ((pos + mask) * self.taste >> 29 & 7)
         key = pos + mask
         hit = self.tt.get(key)
         tt_move = -1
@@ -356,23 +352,21 @@ class Search:
         return best_val
 
 
-def pick_move(search: Search, rng: random.Random, blunder: float = 0.0, miss_block: float = 0.0) -> int:
-    """Final choice once the search is finished. Weaker levels deliberately slip now and then.
+def pick_move(search: Search, rng: random.Random, blunder: float = 0.0, miss: float = 0.0) -> int:
+    """Final choice once the search is finished. A weaker CPU slips now and then, as people do.
 
-    A slip never throws away an immediate win and never plays a move that loses on the spot
-    unless every move does; ``miss_block`` is the chance an easy CPU overlooks a threat to block.
+    ``miss`` is the chance that it overlooks a four, its own or yours; ``blunder`` that it takes another column than the best
+    when neither is there. Otherwise it never plays one that loses on the spot, unless all of them do.
     """
-    if search.forced == "win":
+    if search.forced:
+        if miss and rng.random() < miss:
+            others = [c for c in CENTER_ORDER if c != search.best and search_can_play(search, c)]
+            if others:
+                return rng.choice(others)
         return search.best
     safe = getattr(search, "safe_cols", [])
-    if search.forced == "block" and miss_block and rng.random() < miss_block:
-        others = [c for c in CENTER_ORDER if c != search.best and search_can_play(search, c)]
-        if others:
-            return rng.choice(others)
-    if search.forced is None and blunder and len(safe) > 1 and rng.random() < blunder:
-        others = [c for c in safe if c != search.best]
-        if others:
-            return rng.choice(others)
+    if blunder and len(safe) > 1 and rng.random() < blunder:
+        return rng.choice([c for c in safe if c != search.best])
     return search.best
 
 

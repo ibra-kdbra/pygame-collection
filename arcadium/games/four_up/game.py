@@ -31,7 +31,6 @@ GRAVITY = 5200.0
 BOUNCE = 0.30
 ROUNDS = 5
 TO_WIN = 3
-TT_LIMIT = 200_000
 # how the hands feel it: the low and the high motor, for how many milliseconds
 RUMBLE = {"land": (0.22, 0.30, 55), "ring": (0.0, 0.35, 45), "box": (0.50, 0.30, 420), "full": (0.25, 0.0, 70), "won": (0.35, 0.45, 260), "lost": (0.55, 0.10, 260)}
 IN_BOX = 0.43                   # seconds from pulling the slat until the first disc is in the box
@@ -40,10 +39,13 @@ REBOUND = 0.12                  # in the engine window: fired clay settles once,
 SHOWN = 14.0                    # how long the match is told at the end before the results come by themselves
 CLEAR_TIME, CLEAR_CALM = 1.2, 0.75          # how long the discs take to fall into the box there; and with reduced motion
 
-# depth: search depth cap; blunder / miss: how often the CPU slips; think: (min, max) seconds of "thinking" on screen
+THINKS = 0.24                   # of every second the CPU has its turn, as much is spent on thinking, however many frames there are in it
+# depth: how many discs the CPU looks ahead, which makes it as strong on a slow computer as on a fast one
+# blunder / miss: how often it slips (``logic.pick_move``); careless: how much oftener for every round it is ahead, and less for every one it is
+# behind; think: (min, max) seconds of "thinking" on screen
 MODES = {
-    "Vs CPU": dict(depth=3, blunder=0.20, miss=0.10, think=(0.55, 1.0), budget=2.0, ponder=False),
-    "Vs CPU Hard": dict(depth=14, blunder=0.0, miss=0.0, think=(0.9, 2.4), budget=4.0, ponder=True),
+    "Vs CPU": dict(depth=3, blunder=0.30, miss=0.20, careless=0.15, think=(0.55, 1.0)),
+    "Vs CPU Hard": dict(depth=7, blunder=0.0, miss=0.0, careless=0.0, think=(0.9, 2.4)),
     "2 Players": None,
 }
 
@@ -95,6 +97,7 @@ class FourUp(GameScene):
         self.backdrop = Backdrop(colors=(theme.BLUE, theme.PINK, theme.AMBER), blob_strength=0.2, seed=13)
         self.rng = random.Random(random.getrandbits(32))
         self.tt: dict = {}
+        self.taste = 0
         self.plate = art.build_plate(L.W, L.H, CELL, RADIUS, PAD)
         for p in (0, 1):
             art.disc_sprite(p, RADIUS)
@@ -116,8 +119,8 @@ class FourUp(GameScene):
         self.pv_x = col_x(3)
         self.pv_t = 0.0
         self.pressing = False
+        self.early = None               # what was pressed before the turn began: "press", or the number of a column
         self.search = None
-        self.ponder = None
         self.cpu_move = None
         self.think_t = 0.0
         self.think_min = 0.0
@@ -170,7 +173,8 @@ class FourUp(GameScene):
         self.board = L.Board((self.round - 1) % 2)
         self.discs = []
         self.line = []
-        self.search = self.ponder = self.cpu_move = None
+        self.search = self.cpu_move = None
+        self.tt, self.taste = {}, self.rng.getrandbits(32) | 1           # every round the CPU likes other things a little better
         self.state = "serve"
         self.state_t = 0.0
         self.sel = 3
@@ -181,18 +185,20 @@ class FourUp(GameScene):
     def _begin_turn(self):
         self.state = "turn"
         self.state_t = 0.0
-        self.pressing = False
-        self.search = self.ponder = self.cpu_move = None
+        early, self.early = self.early, None
+        self.pressing = early == "press"
+        self.search = self.cpu_move = None
         if self.human_turn:
             at = self._col_at(self.input.mouse_pos) if self.input.last_device == "mouse" else None
             self.sel = self.mine[self.board.to_move] if at is None else at       # not where the other one has just been
             if not self.board.can_play(self.sel):
                 self.sel = next((c for c in L.CENTER_ORDER if self.board.can_play(c)), 3)
-            if self.cfg and self.cfg["ponder"] and not self.board.full:
-                self.ponder = L.Search(self.board, 14, self.tt, self.rng, ponder=True)
+            if isinstance(early, int):
+                self.sel = early
+                self._try_drop(early)
         else:
             cfg = self.cfg
-            self.search = L.Search(self.board, cfg["depth"], self.tt, self.rng)
+            self.search = L.Search(self.board, cfg["depth"], self.tt, self.rng, self.taste)
             self.think_t = 0.0
             self.think_min = self.rng.uniform(*cfg["think"])
             if self.search.forced:
@@ -211,7 +217,8 @@ class FourUp(GameScene):
         self.state = "drop"
         self.state_t = 0.0
         self.land_wait = -1.0
-        self.search = self.ponder = self.cpu_move = None
+        self.early = None
+        self.search = self.cpu_move = None
         if self.two_player or player == 0:
             self.mine[player] = c
         sound.let(self, c)
@@ -383,9 +390,6 @@ class FourUp(GameScene):
 
     def _handle_input(self):
         inp = self.input
-        if self.view is not None and inp.clicked(1) and self.view.hud.at(inp.mouse_pos) == "pause":
-            self.app.auto_pause()
-            return
         if inp.nav("left"):
             self._move_sel(-1)
         if inp.nav("right"):
@@ -450,12 +454,15 @@ class FourUp(GameScene):
             if self.view is not None:
                 self._after()
             return
+        if self._pause_button():
+            return
         if self.state == "serve":
             if self.state_t > 0.9:
                 self._begin_turn()
         elif self.state == "turn":
             self._turn_update(dt)
         elif self.state == "drop":
+            self._early()
             if self.land_wait >= 0:
                 self.land_wait -= dt
                 if self.land_wait < 0:
@@ -470,17 +477,37 @@ class FourUp(GameScene):
         elif self.state == "clear" and (self._skip() or self.state_t > (CLEAR_CALM if self.reduced_motion else CLEAR_TIME)):
             self._advance()
 
+    def _slips(self) -> tuple[float, float]:
+        """How often the CPU takes a worse column, and overlooks a four: a little careless when it leads, and careful when it doesn't."""
+        cfg = self.cfg
+        if not cfg["careless"]:
+            return cfg["blunder"], cfg["miss"]
+        more = cfg["careless"] * (self.wins[1] - self.wins[0])
+        return clamp(cfg["blunder"] + more, 0.05, 0.8), clamp(cfg["miss"] + more, 0.03, 0.8)
+
+    def _pause_button(self) -> bool:
+        if self.view is not None and self.input.clicked(1) and self.view.hud.at(self.input.mouse_pos) == "pause":
+            self.app.auto_pause()
+            return True
+        return False
+
+    def _early(self) -> None:
+        """A press that comes while the other side's disc still falls counts: it is yours to drop when the turn begins."""
+        inp = self.input
+        if not self.human_turn or (self.two_player and not (self.discs[-1].landed and self.state_t > 0.45)):      # (the second click of a double one is not the next player's)
+            return
+        if inp.clicked(1) and self._col_at(inp.mouse_pos) is not None:
+            self.early = "press"
+        for i in range(L.W):
+            if inp.key_pressed(pygame.K_1 + i):
+                self.early = i
+
     def _skip(self) -> bool:
         return self.input.pressed("confirm") or self.input.clicked(1)
 
     def _turn_update(self, dt: float):
-        slice_ms = self.cfg["budget"] if self.cfg else 0.0
-        if dt > 0.025:
-            slice_ms = min(slice_ms, 1.0)           # a slow frame: think less so the game stays responsive
         if self.human_turn:
             self._handle_input()
-            if self.ponder is not None and not self.ponder.done and self.state == "turn":
-                self.ponder.step(min(2.0, slice_ms))
             return
         if self.cpu_move is not None:
             # the preview disc glides over the chosen column, then drops
@@ -490,16 +517,14 @@ class FourUp(GameScene):
         s = self.search
         self.think_t += dt
         if not s.done:
-            s.step(slice_ms)
+            s.step(THINKS * 1000 * min(dt, 0.05))
         # the preview disc drifts toward the move being considered, like a person hovering over options
         self.think_look -= dt
         if self.think_look <= 0 and s.best is not None and self.think_t > 0.2:
             self.sel = s.best
             self.think_look = 0.35
         if (s.done or self.think_t >= self.cfg["think"][1]) and self.think_t >= self.think_min:
-            if len(self.tt) > TT_LIMIT:
-                self.tt.clear()
-            move = L.pick_move(s, self.rng, self.cfg["blunder"], self.cfg["miss"])
+            move = L.pick_move(s, self.rng, *self._slips())
             if not self.board.can_play(move):
                 move = self.board.legal()[0]
             self.sel = self.cpu_move = move

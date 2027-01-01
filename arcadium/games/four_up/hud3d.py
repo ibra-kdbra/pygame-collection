@@ -17,7 +17,7 @@ BRASS = (255, 206, 110)
 CARD = 264.0                                        # how wide a player's name, disc and seats are
 UNDER = 108.0                                       # below the panel at the end: its buttons or keys
 ROUNDS_SHOWN = 7                                    # as many rounds fit side by side; a match with more draws shows its last ones
-RULES = {"Vs CPU": "This CPU makes mistakes, like a person", "Vs CPU Hard": "This CPU looks many moves ahead", "2 Players": "Take turns on this screen"}
+RULES = {"Vs CPU": "This CPU gets careless when it leads", "Vs CPU Hard": "This CPU looks seven discs ahead", "2 Players": "Take turns on this screen"}
 SHAPES = {(1, 0): "in a row", (0, 1): "in a column", (1, 1): "on a diagonal", (1, -1): "on a diagonal"}
 
 

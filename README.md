@@ -143,9 +143,9 @@ it with a flick, and at the end you see your run row by row. Made-up players mea
 learns how long you hold a key. Try it with `arcadium --game blockfall`. How it was made:
 [docs/remakes/blockfall.md](docs/remakes/blockfall.md).
 
-**Four Up** is being remade now: glazed discs dropped into a wooden frame on a potter's bench, with the
-sun coming through its holes. The game itself now plays on that bench: try it with
-`arcadium --game four_up`. The plan:
+**Four Up** has been remade too: glazed discs dropped into a wooden frame on a potter's bench, with the
+sun coming through its holes. At the end every round of the match is shown again, with one thing to learn
+from it. Try it with `arcadium --game four_up`. How it was made:
 [docs/remakes/four-up.md](docs/remakes/four-up.md).
 
 **Serpent** is being remade now: the glasshouse of a botanical garden after the

@@ -1,7 +1,7 @@
 # Four Up remake
 
-**Phase 4, [Interface](#phase-4-interface), is ready for review:** who is playing, how a round was won and what a match came to (`main.py --game four_up`).
-[Phase 3](#phase-3-feel) says how it sounds and [phase 2](#phase-2-rebuild) how it came to run on the bench. See [ENGINE.md](../ENGINE.md) for how every remake runs.
+**Phase 5, [Playtest](#phase-5-playtest), is ready for review**, the last one: a CPU worth playing against, and no press that gets lost (`main.py --game four_up`).
+[Phase 4](#phase-4-interface) says what the interface tells, [phase 3](#phase-3-feel) says how it sounds and [phase 2](#phase-2-rebuild) how it came to run on the bench. See [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: the CPU is about to drop, rendered by the engine](media/four-up-target.jpg)
 
@@ -34,7 +34,7 @@ Today's Four Up is a flat blue plate with pink and yellow discs on a dark ground
 ## What carries over unchanged
 
 - **Rules:** seven by six, four in a row, five rounds and first to three, and who begins.
-- **Modes:** Vs CPU, Vs CPU Hard and 2 Players.
+- **Modes:** Vs CPU, Vs CPU Hard and 2 Players. How well the two CPUs play changed in [Playtest](#phase-5-playtest).
 - **Progress:** saves and the five trophies.
 - **Controls:** mouse, touch, keys, number keys and gamepad. The target scene has mouse and keys; the rest comes with Rebuild.
 
@@ -172,6 +172,49 @@ glazes: run `python tools/four_up_shapes.py OUT` first, then `tools/launcher_art
 (RTX 2060 laptop).
 
 **The rules** did not change. `python tools/four_up_shots.py` takes these pictures. Tests: `tests/test_four_up_3d.py`.
+
+## Phase 5: Playtest
+
+![Your turn, in the morning and at night: the disc the CPU dropped last has a thin pale hoop round it](media/four-up-playtest.jpg)
+
+Three things were done: rounds played one picture at a time, by looking at the board and choosing; whole matches by the events of one
+device, mouse, finger, keys or gamepad; and 800 matches by five made-up players ([report](four-up-playtest.md),
+`tools/four_up_playtest.py`). How well those see and plan is an assumption; nobody real has been measured yet.
+
+### What it found, and what changed
+
+1. **The hard CPU played the same round every time.** Whoever had beaten it once could win again by the same discs.
+   - **Change:** every round it likes some positions a little better than others. It still takes every four and stops every one it can.
+2. **Nobody could beat it otherwise.** Of 20 matches against made-up players, the best of whom looks nine discs ahead, it lost none. And how
+   strong it was depended on the computer: with a fifteenth of the time it lost 8 rounds of 10 against itself.
+   - **Change:** it looks seven discs ahead, no matter how long that takes. The best made-up player wins 88 matches of 100, the next one 8.
+     A disc takes it a fiftieth of a second to think about instead of up to half a second, and it no longer thinks during your turn.
+3. **The other CPU was said to make mistakes, but a beginner lost all of 40 matches** and an average player won one in four.
+   - **Change:** it overlooks a four now and then, its own as well as yours. It is careless when it leads and careful when it is behind,
+     and the game says so. An average player wins 72 matches of 100, and a beginner wins a round in 70 of them.
+4. **You could not see what the CPU had just dropped** if you looked away for a moment.
+   - **Change:** a thin pale hoop lies round that disc while it is your turn.
+5. **A press that came a moment early was lost**, while the other disc was still falling.
+   - **Change:** it counts as soon as the turn begins. The second click of a double one is never the next player's.
+6. **The pause button for fingers did nothing** while the CPU had its turn. Now it does.
+
+Nine whole matches by events: 1,139 drops, none of them lost, and every one could be played again at the end.
+
+### As it should be
+
+- **Playing better pays** at every step, against both CPUs. To begin is an advantage, as it has to be in this game: an average player
+  wins 62 rounds of 100 then and 44 otherwise. So the two take turns at it, round by round.
+- **No two rounds are alike:** at most 3 in 100 were played the same way twice, by the same player.
+- **Little waiting:** the CPU has its turn for 9 to 15% of a match, the hard one for 18 to 26%.
+- **Trophies:** everybody but a beginner finds Four in a line in every match; Outthought it is for the best.
+- **Speed:** 60 frames per second in a real window at 1920x1080 (RTX 2060 laptop). 1 frame in 100 takes longer than 27 ms, and it makes no
+  difference whether the CPU is thinking.
+
+### Still open
+
+- A beginner wins 3 matches of 100 against the easier CPU. If real beginners do no better, a third and easier one would be the answer.
+- Whether the workshop's sounds tire the ear, and how the made-up players compare with real ones: only people can tell.
+- A real gamepad, a real touch screen, other graphics cards.
 
 ## Assets
 

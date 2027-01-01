@@ -374,6 +374,7 @@ class Workshop:
         self.seat = mk(mesh.cylinder(0.0135, 0.0015, 28))
         self.bead = mk(mesh.sphere(0.0125, 28, 16))
         self.eye = mk(mesh.torus(HOLE + 0.0045, 0.0042, 56, 12).transformed(m3.rotate_x(math.pi / 2)))      # what is laid round a winning four
+        self.hoop = mk(mesh.torus(HOLE + 0.0036, 0.0024, 56, 10).transformed(m3.rotate_x(math.pi / 2)))     # round the disc that was dropped last
         bar = mesh.cylinder(0.0052, 0.043, 14).transformed(m3.rotate_z(math.pi / 4))
         self.sign = (mk(mesh.merge([bar, bar.transformed(m3.rotate_z(math.pi / 2))])), mk(mesh.torus(0.43 * DISC, 0.0052, 48, 12).transformed(m3.rotate_x(math.pi / 2))))
         self.link = mk(mesh.cylinder(0.0042, 1.0, 12).transformed(m3.rotate_z(-math.pi / 2)))
@@ -395,6 +396,7 @@ class Workshop:
             "clay": Material("clay", base_color=(196, 146, 112), roughness=0.8),
             "seat": Material("seat", base_color=(16, 20, 34), roughness=0.9),
             "brass": Material("brass", base_color=(255, 206, 110), metallic=1.0, roughness=0.28, emissive=(255, 190, 90), emissive_strength=0.22, casts_shadow=False),
+            "bone": Material("bone", base_color=(246, 238, 220), roughness=0.5, emissive=(246, 238, 220), emissive_strength=0.45, casts_shadow=False),
             "glow": Material("glow", base_color=(40, 20, 12), roughness=0.9, emissive=(255, 108, 30), emissive_strength=0.0, casts_shadow=False),
             "red bead": Material("red bead", base_color=RED, roughness=0.3, **gloss), "green bead": Material("green bead", base_color=GREEN, roughness=0.3, **gloss),
         }
@@ -484,6 +486,10 @@ class Workshop:
     def ghost(self, r, player: int, c: int, row: int) -> None:
         """Where the waiting disc would come to lie: its sign, standing in the empty hole."""
         r.draw(self.sign[player], self.mat["ghost", player], m3.translate(*spot(c, row), 0.0))
+
+    def last(self, r, c: int, row: int) -> None:
+        """A thin pale hoop round the disc the other side has just dropped."""
+        r.draw(self.hoop, self.mat["bone"], m3.translate(*spot(c, row), GAP + BOARD + 0.002))
 
     def four(self, r, line, shown) -> None:
         """A brass ring round every disc of a winning line, each joined to the next. ``shown``: 0 to 1 for each, as it is laid on."""

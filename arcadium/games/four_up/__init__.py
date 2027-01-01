@@ -129,8 +129,8 @@ INFO = GameInfo(
     description="Take turns dropping discs into a seven-column grid. The first to line up four in a row, column "
                 "or diagonal wins the round, and the first to take three rounds wins the match. The oxblood red discs "
                 "carry a cross and the pale green ones a ring, so you never have to rely on colour. Play a friend on the "
-                "same screen, or face the CPU: the standard CPU makes human mistakes, while the hard CPU looks "
-                "many moves ahead and punishes every slip.",
+                "same screen, or face the CPU: the standard CPU makes human mistakes, more of them "
+                "when it leads, while the hard CPU looks seven discs ahead and punishes every slip.",
     category="classic",
     entry="game:FourUp",
     controls=[("Mouse / Touch", "Hover or press a column, release to drop"), ("Left / Right", "Choose a column"),

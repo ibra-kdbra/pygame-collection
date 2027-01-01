@@ -193,6 +193,8 @@ class BenchView:
         place.discs(r, shown, [L.CELLS // 2 - n for n in used], self.narrow)
         if g.state == "turn" and not g.over and g.human_turn and g.board.can_play(g.sel):
             place.ghost(r, g.board.to_move, g.sel, g.board.height(g.sel))
+        if g.state == "turn" and g.human_turn and g.discs:
+            place.last(r, g.discs[-1].c, g.discs[-1].r)
         if g.line and g.state in ("round_end", "match_end"):
             for line in g.board.winning_lines():
                 place.four(r, line, [1.0 if g.reduced_motion else min(1.0, max(0.0, (g.line_t - 0.1 - 0.11 * i) / 0.18)) for i in range(len(line))])
