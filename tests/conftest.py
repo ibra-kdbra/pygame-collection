@@ -1,5 +1,6 @@
 import os
 import random
+from functools import lru_cache
 
 import pygame
 import pytest
@@ -17,6 +18,24 @@ def app():
     a = App(headless=True, storage=Storage(memory=True))
     yield a
     a.running = False
+
+
+@lru_cache(maxsize=1)
+def _no_graphics() -> str:
+    """Why no engine window can be opened here, "" when one can."""
+    try:
+        from arcadium.engine import Window
+
+        Window((64, 64), headless=True).ctx.release()
+    except Exception as e:  # noqa: BLE001 - no moderngl, no driver, no OpenGL 4.3
+        return str(e) or type(e).__name__
+    return ""
+
+
+def needs_graphics() -> None:
+    """Skip the test on a machine without OpenGL 4.3, and only there: anything else that goes wrong is still an error."""
+    if why := _no_graphics():
+        pytest.skip(f"no OpenGL 4.3 here: {why}")
 
 
 def close_engine(app) -> None:

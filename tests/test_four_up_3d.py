@@ -12,7 +12,7 @@ from arcadium.games.four_up import art3d, view3d
 from arcadium.games.four_up import game as rules
 from arcadium.games.four_up import logic as L
 
-from .conftest import close_engine
+from .conftest import close_engine, needs_graphics
 
 INFO = by_id("four_up")
 SHAPES = [(1280, 360), (640, 360), (480, 360), (360, 360), (202, 360)]          # 32:9, 16:9, 4:3, square, upright
@@ -22,11 +22,10 @@ def _app(size=(640, 360)):
     from arcadium.app import App
     from arcadium.core.storage import Storage
 
+    needs_graphics()
     st = Storage(memory=True)
     st.game("four_up")["seen_help"] = True
     a = App(headless=True, audio=False, engine=True, storage=st, window_size=size)
-    if a.engine is None:
-        pytest.skip("no OpenGL 4.3")
     return a
 
 

@@ -13,7 +13,7 @@ from arcadium.games.hex_pulse import track
 from arcadium.games.hex_pulse.places import FLOOR, UNIT
 from arcadium.games.hex_pulse.render import C30, HEX_A, ORBIT, SECTOR
 
-from .conftest import close_engine
+from .conftest import close_engine, needs_graphics
 
 
 def _classic(app, mode="Normal", seed=3):
@@ -34,12 +34,11 @@ def _engine(size=(1280, 720), mode="Normal"):
     from arcadium.app import App
     from arcadium.core.storage import Storage
 
+    needs_graphics()
     st = Storage(memory=True)
     st.game("hex_pulse")["seen_help"] = True
     st.game_data("hex_pulse")["reached"] = 4
     a = App(headless=True, audio=False, engine=True, storage=st, window_size=size)
-    if a.engine is None:
-        pytest.skip("no OpenGL 4.3")
     a.input.last_device = "keyboard"
     a.launch(by_id("hex_pulse"), mode)
     a.step(3)

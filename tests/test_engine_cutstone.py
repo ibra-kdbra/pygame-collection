@@ -93,6 +93,9 @@ def test_light_gathers_below_a_stone():
 
 
 def test_stones_are_seen_in_their_colours():
+    from .conftest import needs_graphics
+
+    needs_graphics()
     from arcadium.engine import Frame, Window
     from arcadium.engine import math3d as m3
     from arcadium.engine.environment import Environment

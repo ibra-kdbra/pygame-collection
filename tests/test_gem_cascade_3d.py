@@ -12,7 +12,7 @@ from arcadium.games.gem_cascade import board as B
 from arcadium.games.gem_cascade import game as rules
 from arcadium.shell import kit
 
-from .conftest import close_engine
+from .conftest import close_engine, needs_graphics
 
 INFO = by_id("gem_cascade")
 
@@ -21,11 +21,10 @@ def _engine(size=(640, 360), mode="Timed", seed=4, device="mouse", **settings):
     from arcadium.app import App
     from arcadium.core.storage import Storage
 
+    needs_graphics()
     st = Storage(memory=True)
     st.game("gem_cascade")["seen_help"] = True
     a = App(headless=True, audio=False, engine=True, storage=st, window_size=size)
-    if a.engine is None:
-        pytest.skip("no OpenGL 4.3")
     for k, v in settings.items():
         a.settings[k] = v
     a.input.last_device = device

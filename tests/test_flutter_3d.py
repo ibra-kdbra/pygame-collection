@@ -10,18 +10,17 @@ from arcadium.games.base import by_id
 from arcadium.games.flutter import art3d
 from arcadium.games.flutter import game as rules
 
-from .conftest import close_engine
+from .conftest import close_engine, needs_graphics
 
 
 def _engine(size=(960, 540), mode="Normal", daily=None, seed=4):
     from arcadium.app import App
     from arcadium.core.storage import Storage
 
+    needs_graphics()
     st = Storage(memory=True)
     st.game("flutter")["seen_help"] = True
     a = App(headless=True, audio=False, engine=True, storage=st, window_size=size)
-    if a.engine is None:
-        pytest.skip("no OpenGL 4.3")
     a.input.last_device = "keyboard"
     random.seed(seed)
     a.launch(by_id("flutter"), mode, daily=daily)
