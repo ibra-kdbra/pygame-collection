@@ -413,9 +413,6 @@ theme("bubble_pop", 112, "samba", "C|Am|Dm|G7 / C|Am|F G|C", "g2 e2 r2 g2 c4 a2 
 theme("paddle_duel", 140, "disco", "G|G|C|D / G|Em|C D|G", "g2 b2 d2 r2 g2 r2 d2 r2 | b2 d2 g2 r2 b,4 r4 | c2 e2 g2 r2 c2 r2 g2 r2 | f#2 a2 d2 a2 f#4 r4 / g,2 b2 d2 r2 g2 r2 d2 r2 | e2 g2 b2 r2 g2 r2 e2 r2 | c2 e2 g2 c2 d2 a2 f#2 a2 | g4 r4 g4 r4",
       "Em|C|G|D / Em|C|A7|D7", "e4 g2 b2 e4 b4 | c4 e2 g2 c,4 g'4 | b4 d2 g2 b,4 d4 | a8 f#8 / e4 g2 b2 e4 g4 | e4 c2 g2 e4 c'4 | c#2 e2 g2 e2 c#2 a2 c#2 e2 | d4 f#4 a4 r4",
       "chip", "chip", ("bass", "R.O.R.O.R.O.5.O."), ("pluck", "x.....x...x....."), ("chip", "0.1.2.1.3.1.2.1."), "xylo", at=67, mix=dict(arp=-14), echo=-18)
-theme("four_up", 120, "chacha", "Am|Dm|E7|Am / Am|F|Dm E7|Am", "a2 r2 c2 e2 r2 e2 d2 c2 | d2 r2 f2 a2 r2 a2 f4 | g#2 r2 b2 d2 r2 d2 b2 g#2 | a4 e4 c4 r4 / a,2 r2 c2 e2 r2 a2 g2 e2 | f2 r2 a2 c2 r2 c2 a4 | d2 a2 f2 d2 e2 g#2 b2 d2 | c4 a4 a4 r4",
-      "F|G|C|Am / F|G|E7|E7", "c'4 a2 f2 a4 c4 | b4 g2 d2 g4 b4 | c4 g2 e2 g4 c4 | e8 c8 / a4 f2 c2 f4 a4 | b4 d2 g2 d4 b4 | g#2 b2 e2 b2 g#2 e2 g#2 b2 | e4 r4 e4 r4",
-      "piano", "flute", ("upright", "R..5..O...R.5.3."), ("piano", "x..x..x.x..x..x."), ("piano", "3.432.1.3.432.1."), "violins_pizz", at=69, low=33)
 theme("noughts", 112, "swing", "C|A7|Dm7|G7 / C|A7|D7 G7|C", "e2 g1 c2 g1 e3 r3 | c#2 e1 g2 e1 a3 r3 | f2 a1 d2 a1 f3 r2 e1 | d2 f1 b2 a1 g3 r3 / e2 g1 c2 g1 e3 g3 | a2 g1 e2 c#1 a3 r3 | f#2 a1 c2 a1 b2 g1 d2 b1 | c3 g3 c3 r3",
       "F|Fm|C|A7 / F|Fm|D7|G7", "a3 c3 f3 c3 | ab3 c3 f6 | e3 g3 c3 g3 | c#6 e6 / a3 c3 f3 a3 | ab3 f3 c6 | f#2 a1 c3 a3 f#3 | g3 b3 d3 r3",
       "piano", "musicbox", ("upright", "R..3..5..6.."), ("guitar", "x..x..x..x.."), ("glock", "...0.....1.."), "violins_pizz", low=36, mix=dict(arp=-14))

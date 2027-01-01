@@ -14,7 +14,7 @@ from ...gfx.fx import Backdrop
 from ...gfx.text import draw_text, draw_vtext, measure
 from ...ui import hud
 from ..base import GameScene
-from . import art
+from . import art, sound
 from . import logic as L
 
 CELL = 76
@@ -31,6 +31,10 @@ BOUNCE = 0.30
 ROUNDS = 5
 TO_WIN = 3
 TT_LIMIT = 200_000
+# how the hands feel it: the low and the high motor, for how many milliseconds
+RUMBLE = {"land": (0.22, 0.30, 55), "ring": (0.0, 0.35, 45), "box": (0.50, 0.30, 420), "full": (0.25, 0.0, 70), "won": (0.35, 0.45, 260), "lost": (0.55, 0.10, 260)}
+IN_BOX = 0.43                   # seconds from pulling the slat until the first disc is in the box
+RINGS, BEAD, END = 0.22, 0.95, 1.25         # seconds after a round is won: the first brass ring is laid, the bead drops, the match is over
 REBOUND = 0.12                  # in the engine window: fired clay settles once, it doesn't bounce
 CLEAR_TIME, CLEAR_CALM = 1.2, 0.75          # how long the discs take to fall into the box there; and with reduced motion
 
@@ -67,6 +71,8 @@ class Disc:
 
 
 class FourUp(GameScene):
+    instead = sound.INSTEAD
+
     def __init__(self, app, info, mode=None):
         mode = mode if mode in MODES else "Vs CPU"
         super().__init__(app, info, mode)
@@ -87,6 +93,7 @@ class FourUp(GameScene):
         self.results: list = []         # winner of each finished round: 0, 1 or None for a draw
         self.total_discs = 0
         self.fastest = None
+        self.told = False               # whether the end of the match has been heard
         self.state = "serve"            # serve | turn | drop | round_end | match_end
         self.state_t = 0.0
         self.board = L.Board(0)
@@ -105,18 +112,14 @@ class FourUp(GameScene):
         self.line_t = 0.0
         self.banner = ("", theme.TEXT)
         self.land_wait = -1.0
+        self.later: list = []           # what is still to be heard and felt: [seconds from now, what to call]
+        self.mine = [3, 3]              # the column each player dropped into last
         self.started = False
         self.view = None                # the engine window's workshop (view3d)
         self._new_round()
 
-        a = self.audio
-        a.define("fu_land", wave="triangle", freq=240, freq_end=110, duration=0.11, attack=0.001, decay=0.08,
-                 sustain=0.1, volume=0.5)
-        a.define("fu_tap", wave="sine", freq=520, freq_end=300, duration=0.06, attack=0.001, decay=0.04,
-                 sustain=0.1, volume=0.3)
-        a.define("fu_start", wave="triangle", freq=520, duration=0.22, volume=0.25,
-                 arp=((0.07, 1.25), (0.14, 1.5)))
-        a.warm("fu_land", "fu_tap", "fu_start", "bounce", "hover", "win", "lose", "error", "bell")
+        sound.begin(self.audio)
+        self.place = sound.Place(mode)
 
         host = getattr(app, "engine", None)
         if host is not None:
@@ -157,7 +160,7 @@ class FourUp(GameScene):
         self.sel = 3
         self.banner = (f"Round {self.round}", theme.TEXT)
         if self.round > 1:
-            self.audio.play("fu_start", 0.8)
+            self.later = [[0.1, lambda: self.audio.play("fu_shut", 1.0, pan=0.45)]]
 
     def _begin_turn(self):
         self.state = "turn"
@@ -165,6 +168,8 @@ class FourUp(GameScene):
         self.pressing = False
         self.search = self.ponder = self.cpu_move = None
         if self.human_turn:
+            at = self._col_at(self.input.mouse_pos) if self.input.last_device == "mouse" else None
+            self.sel = self.mine[self.board.to_move] if at is None else at       # not where the other one has just been
             if not self.board.can_play(self.sel):
                 self.sel = next((c for c in L.CENTER_ORDER if self.board.can_play(c)), 3)
             if self.cfg and self.cfg["ponder"] and not self.board.full:
@@ -191,13 +196,17 @@ class FourUp(GameScene):
         self.state_t = 0.0
         self.land_wait = -1.0
         self.search = self.ponder = self.cpu_move = None
-        self.audio.play("fu_tap", 0.7)
+        if self.two_player or player == 0:
+            self.mine[player] = c
+        sound.let(self, c)
         return True
 
     def _on_land(self, d: Disc, speed: float):
         d.landed = True
         d.squash = 1.0
-        self.audio.play("fu_land", clamp(speed / 1800, 0.35, 1.0))
+        hard = clamp(speed / 2200)
+        sound.land(self, d, hard)
+        self.feel("land", 0.5 + 0.5 * hard)
         color = art.COLORS[d.p]
         self.particles.emit(d.x, d.ty + RADIUS * 0.9, 7, theme.mix(color, theme.WHITE, 0.5), speed=(40, 150),
                             angle=(200, 340), life=(0.2, 0.45), size=(1.5, 3.2), gravity=380, drag=2.5)
@@ -220,7 +229,7 @@ class FourUp(GameScene):
         self.state_t = 0.0
         if winner is None:
             self.banner = ("Draw", theme.TEXT_DIM)
-            self.audio.play("bell", 0.7)
+            self.audio.play("fu_even", 0.9)
         else:
             self.wins[winner] += 1
             self.line = self.board.winning_line()
@@ -230,7 +239,7 @@ class FourUp(GameScene):
                 self.banner = (f"{self._name(winner)} wins the round", col)
             else:
                 self.banner = ("You win the round" if winner == 0 else "CPU wins the round", col)
-            self.audio.play("win" if (winner == 0 or self.two_player) else "lose", 0.7)
+            self._tell(winner)
             self.flash.trigger(col, 0.1)
             self.shake.add(0.2)
             for c, r in self.line:
@@ -240,10 +249,47 @@ class FourUp(GameScene):
             if (winner == 0 or self.two_player) and (self.fastest is None or discs < self.fastest):
                 self.fastest = discs
             if winner == 0 and not self.two_player:   # two players could be one person on both sides
-                self.unlock("first_round")
-                if discs <= 6:
-                    self.unlock("quick_four")
+                if self.unlock("first_round") | (discs <= 6 and self.unlock("quick_four")) and not self._match_over():
+                    self.later.append([1.5, lambda: self.audio.play("fu_best", 0.8)])
         self.score = self.wins[0]
+
+    def _tell(self, winner: int) -> None:
+        """A round that was won: a brass ring is heard for each of the four, then the bead that is put on the rail."""
+        ring = lambda c, r, i: (self.audio.play("fu_ring", 1.0, pitch=1.03 ** r * 1.06 ** i, pan=sound.side(c)), self.feel("ring"))  # noqa: E731
+        self.later = [[RINGS + 0.11 * i, lambda c=c, r=r, i=i: ring(c, r, i)] for i, (c, r) in enumerate(self.line)]
+        self.later.append([BEAD, lambda: self.audio.play("fu_bead", 1.0, pan=-0.45 if winner == 0 else 0.45)])
+        if self._match_over():
+            self.later.append([END, self._tell_match])
+
+    def _tell_match(self) -> None:
+        self.told = True
+        won = self.two_player or self.wins[0] > self.wins[1]
+        self.audio.play("fu_won" if won else "fu_lost", 1.0)
+        self.feel("won" if won else "lost")
+
+    def feel(self, kind: str, k: float = 1.0) -> None:
+        low, high, ms = RUMBLE[kind]
+        self.input.rumble(low * k, high * k, ms)
+
+    def _hear_later(self, dt: float) -> None:
+        for what in self.later:
+            what[0] -= dt
+        due = [what for what in self.later if what[0] <= 0]
+        self.later = [what for what in self.later if what[0] > 0]
+        for _t, call in due:
+            call()
+
+    def _empty(self) -> None:
+        """The slat is pulled and the discs fall into the box."""
+        self.state, self.state_t = "clear", 0.0
+        self.audio.play("fu_slat", 1.0, pan=0.45)
+
+        def fall() -> None:
+            self.audio.play("fu_box" if len(self.discs) > 11 else "fu_box_few", 1.0)
+            self.feel("box")
+            self.shake.add(0.16)
+
+        self.later = [[IN_BOX, fall]]
 
     def _match_over(self) -> bool:
         if max(self.wins) >= TO_WIN:
@@ -258,6 +304,9 @@ class FourUp(GameScene):
 
     def _finish(self):
         self.state = "match_end"
+        if not self.told:                       # somebody was in a hurry
+            self._tell_match()
+        self.later = []
         won = self.wins[0] > self.wins[1]
         stats = [("Match", f"{self.wins[0]} - {self.wins[1]}"), ("Rounds", len(self.results)),
                  ("Discs dropped", self.total_discs), ("Fastest win", f"{self.fastest} discs" if self.fastest else "-")]
@@ -290,12 +339,12 @@ class FourUp(GameScene):
             c += d
             if self.board.can_play(c):
                 self.sel = c
-                self.audio.play("hover", 0.5, cooldown=0.03)
                 return
 
     def _try_drop(self, c: int):
         if not self._drop(c):
-            self.audio.play("error", 0.5, cooldown=0.1)
+            self.audio.play("fu_full", 0.9, pan=sound.side(c), cooldown=0.1)
+            self.feel("full")
 
     def _handle_input(self):
         inp = self.input
@@ -341,8 +390,6 @@ class FourUp(GameScene):
                 d.y = d.ty
                 if not d.landed:
                     self._on_land(d, speed)
-                elif speed > 500:
-                    self.audio.play("bounce", clamp(speed / 3000, 0.1, 0.35), cooldown=0.05)
                 d.bounces += 1
                 rebound = BOUNCE if self.view is None else 0.0 if self.reduced_motion else REBOUND
                 d.vy = -speed * rebound
@@ -359,6 +406,9 @@ class FourUp(GameScene):
         self.state_t += dt
         self.pv_t += dt
         self.line_t += dt
+        self._hear_later(dt)
+        if not self.over:
+            self.place.update(self, dt)
         self._update_discs(dt)
         self.pv_x = damp(self.pv_x, col_x(self.sel), 20, dt)
         if self.over:
@@ -379,7 +429,7 @@ class FourUp(GameScene):
                 if self.view is None or self._match_over():       # (the board of the last round stays up behind the results)
                     self._advance()
                 else:
-                    self.state, self.state_t = "clear", 0.0         # the slat is pulled and the discs fall into the box
+                    self._empty()
         elif self.state == "clear" and (self._skip() or self.state_t > (CLEAR_CALM if self.reduced_motion else CLEAR_TIME)):
             self._advance()
 

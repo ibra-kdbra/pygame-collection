@@ -103,7 +103,8 @@ def pieces(g) -> list:
     if g.state == "turn" and not g.over:
         across = art3d.spot((g.pv_x - rules.BX) / rules.CELL - 0.5, 0)[0]
         bob = 0.0 if calm else 0.006 * math.sin(g.pv_t * 2.6)
-        out.append((g.board.to_move, across, height(rules.PREVIEW_Y) + bob, 0.0, 0.0))
+        lean = 0.0 if calm else max(-0.4, min(0.4, (g.pv_x - rules.col_x(g.sel)) / rules.CELL * 0.35))       # it hangs back a little as it is carried
+        out.append((g.board.to_move, across, height(rules.PREVIEW_Y) + bob, 0.0, lean))
     return out
 
 
@@ -114,6 +115,14 @@ def pulled(g) -> float:
     if g.state == "serve" and g.round > 1:           # and it is pushed back
         return max(0.0, 1.0 - g.state_t / 0.3)
     return 0.0
+
+
+def bead(g) -> tuple:
+    """Whose bead is on its way down to the rail, and how high it still is: it touches when it is heard."""
+    if g.state != "round_end" or not g.line:
+        return -1, 0.0
+    left = max(0.0, rules.BEAD - g.line_t)
+    return g.results[-1], 0.0 if g.reduced_motion and left <= 0 else min(2.0, 0.5 * FALL * left * left)
 
 
 class BenchView:
@@ -179,7 +188,7 @@ class BenchView:
         cam = self.camera()
         r.shadow_distance = max(4.6, math.dist(cam.position, cam.target) + 1.2)          # (a narrow window stands further back)
         r.begin(cam, kit_.skies[hour.key], place.lights(hour, t), art3d.fog(hour), t)
-        place.scene(r, hour, t, g.wins, pulled(g), self.narrow)
+        place.scene(r, hour, t, g.wins, pulled(g), self.narrow, bead(g))
         shown = pieces(g)
         used = [sum(d.p == p for d in g.discs) + (g.state == "turn" and not g.over and g.board.to_move == p) for p in (0, 1)]
         place.discs(r, shown, [L.CELLS // 2 - n for n in used], self.narrow)

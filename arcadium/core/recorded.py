@@ -35,7 +35,7 @@ SONGS.update({p.name: {"base": ALWAYS, "lift": ((0.0, 0.35), (0.4, 1.0))} for p 
 INSTEAD = {"arcadium": "menu", "hyperdrive": "space",
            **dict.fromkeys(("neon_highway", "blockfall", "dune_runner", "rush_hour", "serpent"), "retro"),
            **dict.fromkeys(("astro_drift", "neon_arena", "sky_ace", "spectre_hunter"), "action"),
-           **dict.fromkeys(("lantern_maze", "block_roll", "bubble_pop", "depths", "dots_boxes", "four_up",
+           **dict.fromkeys(("lantern_maze", "block_roll", "bubble_pop", "depths", "dots_boxes",
                             "grove_quest", "marble_tilt", "noughts", "pair_up", "patience",
                             "rps_duel", "skyline_stack", "tile_slide", "word_rescue"), "calm")}
 

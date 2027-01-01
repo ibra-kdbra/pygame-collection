@@ -311,6 +311,150 @@ def test_the_classic_window_has_no_slat_to_wait_for(app):
 
 
 # ---------------------------------------------------------------- the place
+# ---------------------------------------------------------------------------- what is heard and felt
+def _listen(g, monkeypatch) -> tuple[list, list]:
+    """Everything the game asks to be heard (when, what, how), and felt. The workshop keeps quiet meanwhile."""
+    heard, felt, at = [], [], [0.0]
+    update = g.update
+    monkeypatch.setattr(g, "update", lambda dt: (at.__setitem__(0, at[0] + dt), update(dt))[1])
+    monkeypatch.setattr(g.place, "update", lambda *_: None)
+    monkeypatch.setattr(g, "unlock", lambda *_: False)
+    monkeypatch.setattr(g.audio, "play", lambda name, *v, **k: heard.append((at[0], name, k)))
+    monkeypatch.setattr(g.input, "rumble", lambda *v: felt.append(v))
+    return heard, felt
+
+
+def test_a_round_is_heard_from_the_hand_to_the_box(engine, monkeypatch):
+    g = _fresh(engine)
+    heard, felt = _listen(g, monkeypatch)
+    _play(g, FOUR)
+    _until(g, "clear")
+    _until(g, "turn")
+    names = [n for _t, n, _k in heard]
+    assert names == ["fu_let", "fu_wood", "fu_let", "fu_land"] * 3 + ["fu_let", "fu_wood"] + ["fu_ring"] * 4 + ["fu_bead", "fu_slat", "fu_box_few", "fu_shut"]
+    assert len(felt) == 7 + 4 + 1                                # every landing, every ring and the box
+    lands = [k for _t, n, k in heard if n == "fu_land"]
+    assert lands[0]["pan"] < lands[-1]["pan"]                    # from where it happens
+
+
+def test_a_disc_sounds_higher_the_higher_it_lies(engine, monkeypatch):
+    g = _fresh(engine)
+    heard, _felt = _listen(g, monkeypatch)
+    _play(g, [3] * 6)
+    mine = [k["pitch"] for _t, n, k in heard if n in ("fu_land", "fu_wood")][::2]
+    assert mine == sorted(mine) and mine[0] < mine[-1]
+
+
+def test_the_box_is_heard_when_the_discs_reach_it(engine, monkeypatch):
+    g = _fresh(engine)
+    heard, _felt = _listen(g, monkeypatch)
+    _play(g, FOUR)
+    _until(g, "clear")
+    before, box = len(view3d.pieces(g)), None
+    while g.state == "clear":
+        g.update(1 / 60)
+        if len(view3d.pieces(g)) < before and box is None:
+            box = g.state_t
+    slat = next(t for t, n, _k in heard if n == "fu_slat")
+    assert abs(next(t for t, n, _k in heard if n.startswith("fu_box")) - slat - box) < 0.12
+
+
+def test_the_bead_touches_the_rail_when_it_is_heard(engine):
+    g = _fresh(engine)
+    _play(g, FOUR)
+    high = []
+    while g.line_t < rules.BEAD + 0.1:
+        high.append(view3d.bead(g))
+        g.update(1 / 60)
+    assert high[0][0] == 0 and high[0][1] > 1.0 and high[-1][1] == 0.0          # out of sight at first
+    assert [h for _p, h in high] == sorted((h for _p, h in high), reverse=True)
+
+
+@pytest.mark.parametrize(("winner", "sound"), [(0, "fu_won"), (1, "fu_lost")])
+@pytest.mark.parametrize("hurry", [False, True])
+def test_the_end_of_a_match_is_heard_once_even_in_a_hurry(engine, monkeypatch, winner, sound, hurry):
+    g = _fresh(engine, "Vs CPU")
+    heard, _felt = _listen(g, monkeypatch)
+    g.wins = [2, 2]
+    g.line = [(0, 0), (1, 0), (2, 0), (3, 0)]
+    monkeypatch.setattr(g.board, "winning_line", lambda: g.line)
+    g._end_round(winner)
+    if hurry:
+        g._advance()
+    for _ in range(300):
+        g.update(1 / 60)
+        if g.state == "match_end":
+            break
+    assert [n for _t, n, _k in heard if n in ("fu_won", "fu_lost")] == [sound]
+    engine.back_to_hub()
+
+
+def test_a_full_column_says_no_and_looking_along_the_columns_is_silent(engine, monkeypatch):
+    g = _fresh(engine, device="keyboard")
+    _play(g, [3] * 6)
+    _until(g, "turn")
+    heard, felt = _listen(g, monkeypatch)
+    g._move_sel(1)
+    g._move_sel(-1)
+    assert not heard
+    g._try_drop(3)
+    assert [n for _t, n, _k in heard] == ["fu_full"] and len(felt) == 1
+
+
+@pytest.mark.parametrize("mode", INFO.modes)
+def test_nothing_in_the_workshop_runs_on(engine, monkeypatch, mode):
+    """A steady noise is heard as running water: single things only, with silence between, and no song."""
+    g = _fresh(engine, mode)
+    heard, at = [], 0.0
+    monkeypatch.setattr(g.audio, "play", lambda name, *_v, **_k: heard.append((at, name)) or True)
+    monkeypatch.setattr(g.audio, "loop", lambda *_v, **_k: pytest.fail("a loop"))
+    while at < 120:
+        g.place.update(g, 1 / 60)
+        at += 1 / 60
+    names = {n for _t, n in heard}
+    assert g.music is None and names == {f"fu_{n}" for n in rules.sound.HOUR[mode].split()}
+    assert 30 < len(heard) < 90 and all(b[0] - a[0] > 0.1 for a, b in zip(heard, heard[1:], strict=False))
+
+
+def test_every_sound_is_recorded_and_silent_when_it_is_over():
+    import numpy as np
+
+    from arcadium.core import recorded
+
+    takes = recorded.effects()
+    wanted = {*rules.sound.SHOTS, *(f"fu_{n}" for v in rules.sound.HOUR.values() for n in v.split())}
+    assert wanted == {n for n in takes if n.startswith("fu_")}
+    pygame.mixer.init(44100, -16, 2, 512)
+    for n in ("fu_bird", "fu_pop", "fu_owl", "fu_land", "fu_ring"):
+        for path in takes[n]:
+            x = np.abs(recorded.read(path).astype(float)).max(axis=1)
+            assert x[-int(0.02 * 44100):].max() < 0.1 * x.max(), path.name
+
+
+# ---------------------------------------------------------------------------- whose turn it is
+def test_your_disc_waits_where_you_were_and_not_over_the_cpus_column(engine):
+    g = _fresh(engine, "Vs CPU", device="keyboard")
+    g.think_min = 99
+    g._drop(1)
+    _until(g, "turn")
+    g.cpu_move = g.sel = 5
+    g.think_t = g.state_t
+    _until(g, "drop")
+    _until(g, "turn")
+    assert g.human_turn and g.sel == 1
+
+
+def test_the_disc_is_over_the_pointer_when_your_turn_comes(engine):
+    a = engine
+    g = _fresh(a, "2 Players")
+    for c in (5, 2):
+        _send(pygame.MOUSEMOTION, pos=_window(a, g, c), rel=(1, 1), buttons=(0, 0, 0))
+        a.step(1)
+        g._drop(0)
+        _until(g, "turn")
+        assert g.sel == c
+
+
 def test_nothing_begins_before_the_place_is_made(engine):
     g = _fresh(engine)
     g.view.loaded = False

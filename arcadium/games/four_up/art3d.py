@@ -423,8 +423,8 @@ class Workshop:
             out.append(PointLight((KILN[0] + 0.3, 0.5, KILN[1] + 1.1), (255, 128, 48), 4.0 * fire, 2.6, soft=0.4, seen=False))
         return out
 
-    def scene(self, r, hour: Hour, t: float, wins=(0, 0), pulled: float = 0.0, narrow: bool = False) -> None:
-        """``wins``: the rounds each has; ``pulled``: how far the bar is out (1: everything falls); ``narrow``: an upright window."""
+    def scene(self, r, hour: Hour, t: float, wins=(0, 0), pulled: float = 0.0, narrow: bool = False, fresh: tuple = (-1, 0.0)) -> None:
+        """``fresh``: whose last bead is still in the air, and how high. ``wins``: the rounds each has; ``pulled``: how far the bar is out (1: everything falls); ``narrow``: an upright window."""
         m = self.mat
         m["glow"].emissive_strength = 0.0 + 14.0 * hour.kiln * (1 + 0.06 * math.sin(t * 5.1))
         for k, shape in self.room.items():
@@ -433,7 +433,7 @@ class Workshop:
         r.draw(self.pane, m["view", hour.key], m3.translate(x, y, WALL + 0.02) @ m3.scale(w, h, 1))
         r.draw(self.table, m["table"])
         r.draw(self.stand["ash"], m["ash"])
-        out = m3.translate(0.05 * pulled, 0, 0)
+        out = m3.translate(0.085 * pulled, 0, 0)
         r.draw(self.stand["oak"], m["oak"])
         r.draw(self.stand["slat"], m["oak"], out)
         for p, s in ((0, -1), (1, 1)):
@@ -448,7 +448,7 @@ class Workshop:
                 q = at @ m3.translate((i - 1) * 0.042, 0.0160, 0)
                 r.draw(self.seat, m["seat"], q)
                 if i < wins[p]:
-                    r.draw(self.bead, m["red bead" if p == 0 else "green bead"], q @ m3.translate(0, 0.006, 0))
+                    r.draw(self.bead, m["red bead" if p == 0 else "green bead"], q @ m3.translate(0, 0.006 + (fresh[1] if p == fresh[0] and i == wins[p] - 1 else 0.0), 0))
 
     def discs(self, r, pieces, left=(21, 21), narrow: bool = False) -> None:
         """``pieces``: (player, across, up, towards us, turn round its own middle[, how brightly]). ``left``: how many each still has beside the frame."""

@@ -261,9 +261,6 @@ each("db_p2", lambda k: lay((0, field(f"draw-{k}", 1.5, 0.16), 0.7), (0.05, play
 add("dl_crit", lambda: lay((0, field("clang-2", 1.0, 0.3), 0.8), (0, field("flesh-3", 0.8), 1), (0, hit("Anvil_Hit1_v3", 0.4), 0.4), (0, low(0.25, 160, 50, 0.1), 0.9)), wet=0.18, size=1)
 add("dl_drink", lambda: lay(*[(0.13 * i, low(0.09, 260 + 60 * i, 480 + 70 * i, 0.04), 1) for i in range(3)], (0.42, play("glock", "Eb6", 0.5, 0.5), 0.5)), wet=0.12)
 each("dl_miss", lambda k: field(f"swing-{k}", 0.8), (1, 2, 3, 4), wet=0.1)
-each("fu_land", lambda k: lay((0, field(f"knock-{k}", 1.1, 0.12), 1), (0.07, field(f"knock-{k + 1}", 1.3, 0.08), 0.35), (0, play("marimba", "A3", 0.2), 0.6)), (1, 2, 3), wet=0.05)
-add("fu_start", lambda: lay(*run("marimba", "A4 C5 E5", 0.08, 0.3)))
-each("fu_tap", lambda k: field(f"knock-{k}", 1.7, 0.07), (1, 2, 3), wet=0.03)
 # Hex Pulse: the places themselves and no instruments. A wall lands in what its place is made of, with weight under it
 
 
@@ -329,6 +326,100 @@ each("mo_hit", lambda k: lay((0, field(f"thud-{k}", 0.9, 0.4), 0.8), (0, low(0.4
                               *[(0.12 + 0.085 * i, band(field(f"cloth-{i % 4 + 1}", 1.7 + 0.1 * i, 0.09), 250), 0.4 - 0.05 * i) for i in range(5)]), (2, 3), wet=0.14, size=1.0)
 add("mo_splash", lambda: lay((0, field("splash-1", 0.85, 1.1), 1), (0, low(0.5, 120, 40, 0.17), 1), (0.05, field("step-water-2", 0.7, 0.6), 0.4), (0.16, band(air(1.3, 8000, 3000, 0.06, 8), 2400), 0.9), *drips(7, 2.0, 5, 1.0)), wet=0.16, size=1.2)
 add("mo_best", lambda: lay((0, ember(3, 1.2, 1.2), 0.8), (0, air(1.1, 260, 3400, 0.6), 1.6), *[(0.16 * i, drip(560 * 1.16 ** i), 0.55, 0.3 * i - 0.45) for i in range(4)]), wet=0.24, size=1.6)
+# Four Up: fired clay and wood in a quiet room, and no instruments. Nothing in it runs on: a steady noise is heard as water
+def clay(hz, fall=0.03, sec=0.22, hard=1.0):
+    """A thick fired disc that is struck: the uneven partials of a plate, soon still."""
+    t = np.arange(int(sec * SR)) / SR
+    parts = ((1, 1.0), (1.73, 0.75 * hard), (2.33, 0.55 * hard), (3.91, 0.35 * hard), (5.2, 0.2 * hard))
+    x = sum(k * np.sin(TAU * hz * r * t + 1.7 * i) * np.exp(-t * (1 + 0.45 * i) / fall) for i, (r, k) in enumerate(parts) if hz * r < 17000)
+    return fade(stereo(x), 0.0006, 0.04) * 0.3
+
+
+def near(name, speed, sec, lo=0, hi=0):
+    """The first moment of a recording, as loud as every other one."""
+    x = field(name, speed)[: int(sec * SR)]
+    x = fade(band(x, lo, hi) if lo or hi else x, 0.001, sec * 0.5)
+    return x * (0.2 / max(1e-4, np.sqrt((x[: int(0.12 * SR)] ** 2).mean())))
+
+
+def knock(sec, a, b, fall):
+    """The weight of something that is set down."""
+    t = np.arange(int(sec * SR)) / SR
+    return fade(stereo(np.sin(TAU * np.cumsum(b + (a - b) * np.exp(-t / 0.04)) / SR) * np.exp(-t / fall)), 0.001, 0.05) * 0.5
+
+
+def alone(name, lo, hi, over, pad, least, longest=1.6):
+    """The moments of a recording that stand out from what runs on under it, each by itself and without that, the clearest first."""
+    x = field(name).mean(1)
+    n, h = 1024, 256
+    w, count = np.hanning(n), (len(x) - n) // h
+    spec = np.array([np.fft.rfft(x[i * h:i * h + n] * w) for i in range(count)])
+    size, f = np.abs(spec), np.fft.rfftfreq(n, 1 / SR)
+    keep = np.clip((size - over * np.median(size, 0)) / (size + 1e-9), 0, 1) * ((f > lo) & (f < hi))
+    keep = (keep + np.roll(keep, 1, 0) + np.roll(keep, -1, 0)) / 3
+    y, norm = np.zeros(len(x)), np.zeros(len(x))
+    for i in range(count):
+        y[i * h:i * h + n] += np.fft.irfft(spec[i] * keep[i], n) * w
+        norm[i * h:i * h + n] += w * w
+    y /= np.maximum(norm, 0.5)
+    loud = np.sqrt(np.convolve(y ** 2, np.ones(441) / 441, "same"))
+    at = np.flatnonzero(loud > 0.16 * np.percentile(loud, 99.8))
+    out = []
+    for g in np.split(at, np.flatnonzero(np.diff(at) > pad * SR) + 1):
+        if least * SR < g[-1] - g[0] < longest * SR:
+            z = fade(stereo(y[max(0, g[0] - 400):g[-1] + 1600].copy()), 0.004, 0.03)
+            out.append((np.abs(z).max(), z / np.abs(z).max() * 0.3))
+    return [z for _loud, z in sorted(out, key=lambda v: -v[0])]
+
+
+def strike(k, wood):
+    """A disc that comes to rest, on the wood or on another disc, and touches once more."""
+    j = 0.975 + 0.01 * (k * 3 % 6)
+    return lay((0, clay(1040 * j, 0.024, 0.16, 0.8), 1.15), (0, near(f"knock-{k % 5 + 1}", 0.95 * j, 0.11, 120, 5200), 1.0 if wood else 0.45), (0, knock(0.13, 205, 105, 0.036), 1.25 if wood else 0.7),
+               (0.055, clay(1240 * j, 0.012, 0.08, 0.6), 0.2))
+
+
+def boxed(count, sec, seed):
+    """Discs that fall into a wooden box, one upon the other."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for i, at in enumerate(np.sort(sec * rng.uniform(0, 1, count) ** 0.9)):
+        j, g, p = rng.uniform(0.82, 1.12), rng.uniform(0.5, 0.85), rng.uniform(-0.4, 0.4)
+        out += [(at, clay(980 * j, 0.02, 0.2, 0.9), g, p), (at, near(f"knock-{i % 5 + 1}", 0.7 * j, 0.16, 70, 3800), 0.8 * g, p), (at, knock(0.16, 150, 82, 0.05), 0.9 * g, p),
+                (at + rng.uniform(0.06, 0.16), clay(1200 * j, 0.014, 0.08, 0.8), 0.28, p)]
+    return lay(*out)
+
+
+def pots(count, sec, hz=880):
+    """What stands on the shelves answers, from left to right."""
+    steps = (1, 1.19, 1.34, 1.5, 1.78, 2.0, 2.25)[:count]
+    return [(sec * i / count * (1.1 - 0.1 * i / count), lay((0, clay(hz * r, 0.085, 0.45, 0.7), 1), (0, near(f"knock-{i % 5 + 1}", 1.3 + 0.08 * i, 0.05, 300), 0.25)), 0.95 - 0.04 * i, 0.8 * (2 * i / (count - 1) - 1)) for i, r in enumerate(steps)]
+
+
+def lid(at):
+    return [(at, near("thud-2", 0.9, 0.22, 60, 2600), 1.25), (at, near("knock-1", 0.62, 0.18, 70, 3600), 1.0), (at, knock(0.22, 135, 66, 0.07), 1.9), (at + 0.11, near("knock-3", 0.8, 0.1, 100, 3000), 0.45)]
+
+
+each("fu_wood", lambda k: strike(k, True), range(5), wet=0.05, size=0.35)
+each("fu_land", lambda k: strike(k, False), range(6), wet=0.05, size=0.35)
+each("fu_let", lambda k: lay((0, clay(1500 + 40 * k, 0.010, 0.06, 0.6), 0.55), (0.03, near(f"knock-{k}", 2.1, 0.03, 900, 7000), 0.3)), (1, 2, 3, 4), wet=0.05, size=0.35)
+each("fu_ring", lambda k: lay((0, near(f"clang-{k}", 2.5, 0.14, 1200, 9000), 0.3), (0, clay(1150, 0.045, 0.34), 1.15), (0, knock(0.1, 200, 110, 0.03), 0.5)), (1, 2, 3, 4), wet=0.05, size=0.35)
+each("fu_bead", lambda k: lay((0, clay(2350 * k, 0.016, 0.08, 0.7), 1), (0, near("knock-5", 1.5 * k, 0.06, 250, 6000), 0.7), (0.07, clay(2420 * k, 0.010, 0.06, 0.5), 0.35)), (1, 1.02), wet=0.05, size=0.35)
+each("fu_slat", lambda k: lay((0, near("draw-2", 0.75 * k, 0.24, 160, 5000), 1.2), (0.17, near("knock-3", 0.8 * k, 0.14, 90, 4500), 1), (0.17, knock(0.14, 170, 95, 0.05), 1)), (1, 1.05), wet=0.05, size=0.35)
+each("fu_shut", lambda k: lay((0, near("draw-1", 0.9 * k, 0.2, 200, 5000), 0.8), (0.18, near("knock-1", k, 0.12, 100, 4500), 1.1), (0.18, knock(0.1, 200, 110, 0.035), 0.9)), (1, 1.05), wet=0.05, size=0.35)
+each("fu_box", lambda k: boxed(20, 0.62, k), (1, 2, 3), wet=0.06, size=0.4)
+each("fu_box_few", lambda k: boxed(9, 0.42, k), (4, 5), wet=0.06, size=0.4)
+each("fu_full", lambda k: lay((0, clay(820 * k, 0.016, 0.1, 0.6), 1), (0, near("knock-2", 1.1 * k, 0.06, 150, 4000), 0.5), (0.09, clay(780 * k, 0.014, 0.1, 0.6), 0.8)), (1, 1.03), wet=0.05, size=0.35)
+add("fu_even", lambda: lay((0, clay(1040, 0.05, 0.3), 1), (0.13, clay(1130, 0.05, 0.3), 1), (0.13, near("knock-4", 1.2, 0.08, 200, 4000), 0.3)), wet=0.05, size=0.35)
+add("fu_won", lambda: lay(*pots(7, 0.68), *lid(1.0)), wet=0.1, size=0.5)
+add("fu_lost", lambda: lay(*lid(0), (0.42, clay(760, 0.05, 0.3, 0.7), 0.6), (0.66, clay(680, 0.06, 0.35, 0.7), 0.5)), wet=0.1, size=0.5)
+add("fu_best", lambda: lay(*pots(4, 0.44, 1000)), wet=0.1, size=0.5)
+sound("fu_bird", 0.1, 0.6)(lambda: [band(x, 120, 7000) for x in alone("birds-1", 2200, 9500, 4.0, 0.16, 0.06)[:5]])
+sound("fu_pop", 0.06, 0.5)(lambda: alone("fire-1", 300, 9000, 6.0, 0.03, 0.004)[:8])
+each("fu_owl", lambda k: band(field(f"owl-{k}", 0.95), 250, 1500, 4), (1, 2, 3), wet=0.12, size=0.8)
+each("fu_creak", lambda k: near(f"creak-{k}", 0.85, 0.5, 120, 2600), (1, 2), wet=0.1, size=0.6)
+each("fu_tool", lambda k: band(lay((0, near(f"knock-{k}", 0.8, 0.1), 1), (0.13, near(f"knock-{k % 5 + 1}", 0.9, 0.08), 0.5)), 120, 2200), (2, 4, 5), wet=0.18, size=0.7)
+each("fu_cloth", lambda k: band(near(f"cloth-{k}", 0.9, 0.3), 120, 3000), (2, 3), wet=0.08, size=0.6)
 # Gem Cascade: heavy stones on marble and the water that carries them, and no instruments
 def rock(k, speed=1.0, sec=0.2, lo=90, hi=0):
     return band(field(f"step-rock-{k}", speed, sec), lo, hi)

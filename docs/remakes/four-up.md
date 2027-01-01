@@ -1,6 +1,6 @@
 # Four Up remake
 
-**Phase 2, Rebuild, is ready for review:** the game itself is now on the bench (`main.py --game four_up`). See
+**Phase 3, [Feel](#phase-3-feel), is ready for review:** the bench can be heard and felt now (`main.py --game four_up`). See
 [ENGINE.md](../ENGINE.md) for how every remake runs.
 
 ![Target frame: the CPU is about to drop, rendered by the engine](media/four-up-target.jpg)
@@ -58,7 +58,7 @@ be told apart without their colours.
 
 ## Sound
 
-No sound was made for this phase. The plan is no instruments, as in Hex Pulse, Flutter and Gem Cascade: clay on wood, clay on clay,
+No sound was made for this phase; see [Feel](#phase-3-feel). The plan was no instruments, as in Hex Pulse, Flutter and Gem Cascade: clay on wood, clay on clay,
 the slat that is pulled and twenty discs that fall into the box, and a quiet workshop round it. Samples to choose from come with Feel.
 
 ## What is new in the engine
@@ -101,12 +101,47 @@ Tests: `tests/test_four_up_3d.py`.
 ### Not done yet
 
 - The discs go out of sight behind the foot of the frame. You don't see them lying in the box, and the piles are full again at once.
-- The slat's handle moves only a little, and is easy to miss.
 - The words on the screen are plain. The Interface phase comes later.
-- No new sounds.
 - The classic window and the launcher's thumbnail are still the old flat drawing, now in the new colours.
 - Nobody has tried it with a real finger, a real gamepad or a real monitor: input was tested with made-up events.
 
+## Phase 3: Feel
+
+Five sets of samples were made for the same 35 seconds of a match. The first three were turned down, because they seemed to have a
+stream in them. They had no water, but the recording of birds under them has a rush that never stops, nearly as loud as the birds. The
+choice was the fifth, **morning**: nothing runs underneath, and the workshop is told by single things with silence between them. There
+are no instruments and no song.
+
+### What you hear
+
+- **A disc** leaves the hand with a tick, and lands on wood or on another disc. It is a little higher with every row, and the two
+  players' discs are a little apart.
+- **Four in a row:** the four brass rings, one after the other, and then the bead that drops into its seat on the rail.
+- **The end of a round:** the slat is drawn, the discs fall into the box, and the slat goes back.
+- **The end of a match:** the pots on the shelves answer and the lid goes on the box. When the CPU wins there is only the lid.
+- **The workshop:** a bird outside, a pop of the fire, a creak, a tool put down. At night there is an owl and more of the fire, in
+  the evening more tools than birds.
+- Looking along the columns is silent.
+
+`tools/audio/more_effects.py` makes all of it from recordings that were already in the credits. `alone` takes single moments out of a
+recording and leaves what runs on under them behind. `sound.py` says when each is heard.
+
+### What you see and feel
+
+- On your turn the disc waits where you point, or over the column you used last. It used to wait over the CPU's column.
+- It hangs back a little as it is carried. With reduced motion it does not.
+- The bead of a round you win drops from above, and touches the rail when you hear it.
+- The slat comes out further.
+- A gamepad shakes for landings, rings, a full column, the box and the end.
+
+### Measured
+
+The real game was played for 36 seconds in each of two hours and its sound mixed as the game asks for it. Between the sounds it is
+digitally silent; the turned-down samples never fell below about -45 dB. Nobody who made it could hear it: it was judged by
+measurements and by the choice of samples.
+
+Tests: `tests/test_four_up_3d.py`.
+
 ## Assets
 
-Everything is made in code. Plaster and brick come from [Blockfall](blockfall.md). No asset needs a licence.
+The picture is made in code; the sounds are made from CC0 recordings. Plaster and brick come from [Blockfall](blockfall.md). No asset needs a licence.

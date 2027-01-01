@@ -40,6 +40,8 @@ LOUD = {"lm_toll": -28.0,          # only the stuff of a ferry's and a buoy's be
         "mo_flap": -31.0, "mo_gate": -23.0, "mo_gate_blue": -23.0, "mo_close": -21.0, "mo_spark": -24.0, "mo_spark_night": -24.0, "mo_reeds": -24.0, "mo_lift": -23.0,
         "gc_lift": -30.0, "gc_land": -26.0, "gc_swap": -25.0, "gc_bad": -25.0, "gc_match": -22.0, "gc_jet": -21.0, "gc_bomb": -20.0, "gc_prism": -22.0, "gc_made": -25.0,
         "gc_level": -22.0, "gc_tick": -28.0, "gc_shuffle": -26.0, "gc_end": -23.0, "gc_best": -23.0,
+        "fu_wood": -22.0, "fu_land": -23.0, "fu_let": -35.0, "fu_ring": -24.0, "fu_bead": -24.0, "fu_slat": -24.0, "fu_shut": -27.0, "fu_box": -21.5, "fu_box_few": -23.0, "fu_full": -28.0,
+        "fu_even": -25.0, "fu_won": -23.0, "fu_lost": -25.0, "fu_best": -26.0, "fu_bird": -33.5, "fu_pop": -33.0, "fu_owl": -35.0, "fu_creak": -35.0, "fu_tool": -33.0, "fu_cloth": -36.0,
         "mo_press": -23.0, "mo_hour": -29.0, "mo_hit": -23.5, "mo_splash": -20.0, "mo_best": -23.0,
         **{f"hx_wall_{p}": -20.0 for p in ("lacquer", "clockwork", "ice", "foundry", "above")},
         **{f"hx_{k}_{p}": -26.0 for p in ("lacquer", "clockwork", "ice", "foundry", "above") for k in ("beat", "off")}}      # sounds with nothing older to match
