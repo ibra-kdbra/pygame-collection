@@ -143,6 +143,11 @@ it with a flick, and at the end you see your run row by row. Made-up players mea
 learns how long you hold a key. Try it with `arcadium --game blockfall`. How it was made:
 [docs/remakes/blockfall.md](docs/remakes/blockfall.md).
 
+**Four Up** is being remade now: glazed discs dropped into a wooden frame on a potter's bench, with the
+sun coming through its holes. The game itself still looks as before. Try the new picture, with the real
+game in it, with `python tools/demos/four_up_target.py`. The plan:
+[docs/remakes/four-up.md](docs/remakes/four-up.md).
+
 **Serpent** is being remade now: the glasshouse of a botanical garden after the
 last visitor has gone, and a serpent with shimmering scales that comes out from under the leaves to look
 for fruit. Every mode has a house and a serpent of its own, and all three already run on the engine. Its

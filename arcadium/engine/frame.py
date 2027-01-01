@@ -14,13 +14,15 @@ A game can ask for what a lens does as well, by keys in ``post`` that are not
 there otherwise (``LENS``): a ``Glare`` round a light that can be seen, with
 shafts that whatever is in front of it cuts out of the light; ``Wave``s that
 bend the picture as they run through it; and a ``fringe`` of colour towards the
-edges. Without any of them nothing is computed and no picture changes.
+edges. Without any of them nothing is computed and no picture changes. The same
+goes for ``focus`` (a ``Focus``): what lies behind it is out of focus.
 """
 
 from __future__ import annotations
 
 import struct
 from dataclasses import dataclass
+from typing import NamedTuple
 
 VERSION = "#version 430\n"
 
@@ -169,6 +171,46 @@ void main() {
 }
 """
 
+# Depth of field: what lies behind the place the lens is set to goes soft. First the background alone, in half the size and with its share
+# beside it, so that nothing sharp is ever smeared into it. Then every soft pixel gathers from that, over a circle as wide as it is out of focus.
+SOFT_HEAD = """
+uniform sampler2D scene, depth_tex;
+uniform vec2 planes;         // near and far
+uniform vec3 focus;          // metres from the eye: sharp up to here, as soft as it gets from there; and how soft, in picture heights
+float softness(vec2 at) {
+    float z = textureLod(depth_tex, at, 0.0).r * 2.0 - 1.0;
+    float far = 2.0 * planes.x * planes.y / (planes.y + planes.x - z * (planes.y - planes.x));
+    return smoothstep(0.0, 1.0, (far - focus.x) / max(focus.y - focus.x, 1e-3));
+}
+in vec2 v_uv;
+out vec4 out_color;
+"""
+APART_FS = VERSION + SOFT_HEAD + """
+void main() {
+    float k = softness(v_uv);
+    vec3 c = min(textureLod(scene, v_uv, 0.0).rgb, vec3(5.0));              // (a glint stays a soft spot instead of a ring of dots)
+    k = (any(isnan(c)) || any(isinf(c))) ? 0.0 : step(0.02, k) * k;
+    out_color = vec4((k > 0.0 ? c : vec3(0.0)) * k, k);
+}
+"""
+SOFT_FS = VERSION + SOFT_HEAD + """
+uniform sampler2D apart;
+void main() {
+    vec4 own = textureLod(scene, v_uv, 0.0);
+    float k = softness(v_uv);
+    if (k < 0.02) { out_color = own; return; }
+    vec2 size = vec2(textureSize(scene, 0));
+    float wide = focus.z * k;
+    float lod = max(0.0, log2(wide * size.y * 0.5 * 0.5));              // each of the 28 stands for its own part of the circle
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < 28; i++) {
+        float far = sqrt((float(i) + 0.5) / 28.0), a = float(i) * 2.39996;
+        sum += textureLod(apart, v_uv + vec2(cos(a) * size.y / size.x, sin(a)) * far * wide, lod);
+    }
+    out_color = vec4(mix(own.rgb, sum.rgb / max(sum.a, 1e-4), smoothstep(0.02, 0.12, k) * step(1e-3, sum.a)), own.a);
+}
+"""
+
 # What a light in the picture does in the lens: shafts between whatever stands before it, a streak, a burst and ghosts.
 GLARE_VS = VERSION + """
 uniform sampler2D depth_tex;
@@ -275,6 +317,18 @@ uniform vec4 wave[{WAVES}];         // middle (uv), how far it has come, how wid
 uniform float force[{WAVES}];       // how far it bends the picture
 uniform float fringe;
 in vec2 v_uv;""", 1)
+
+class Focus(NamedTuple):
+    """What the lens is set to, in metres from the eye: everything is sharp up to ``sharp``, and from ``soft`` on as soft as it gets,
+    which is a circle of ``size`` picture heights. ``near`` and ``far`` are the camera's own. Whatever stands in front stays sharp."""
+
+    sharp: float
+    soft: float
+    size: float = 0.008
+    near: float = 0.1
+    far: float = 100.0
+
+
 LENS = ("glare", "waves", "fringe")    # the keys that put the lens in front
 
 
@@ -310,6 +364,7 @@ DEFAULT_POST = {
     "saturation": 1.0,
     "tint": (1.0, 1.0, 1.0),
     "vignette": 0.25,
+    "focus": None,        # a ``Focus``: what lies behind it goes soft
     "tonemap": "aces",    # "aces" for lit scenes, "none" for pictures that are already final
 }
 LEVELS = 5            # bloom levels: 1/2 .. 1/32
@@ -350,6 +405,7 @@ class Frame:
         self.composite = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=COMPOSITE_FS)
         self.lens = self.glare = None    # programs and target of the lens, made when a game first asks for one
         self._glare_target = None
+        self._apart = self._soften = self._soft_targets = None       # the same for depth of field
         self.size = (0, 0)
         self.resize(size)
 
@@ -403,9 +459,9 @@ class Frame:
         for group in ("down_fbos", "up_fbos", "downs", "ups"):
             for obj in getattr(self, group, []):
                 obj.release()
-        for obj in self._glare_target or ():
+        for obj in (*(self._glare_target or ()), *(self._soft_targets or ())):
             obj.release()
-        self._glare_target = None
+        self._glare_target = self._soft_targets = None
 
     # ------------------------------------------------------------------ frame
     def begin(self, clear=(0.0, 0.0, 0.0)) -> None:
@@ -428,10 +484,11 @@ class Frame:
             ctx.copy_framebuffer(self.resolved_fbo, self.scene_fbo)
         ctx.disable(ctx.DEPTH_TEST | ctx.BLEND | ctx.CULL_FACE)
         p = self.post
+        color = self._soft(p["focus"]) if p.get("focus") else self.color
         # bright pass
         self.down_fbos[0].use()
         ctx.viewport = (0, 0, *self.downs[0].size)
-        self.color.use(0)
+        color.use(0)
         self.prefilter["src"].value = 0
         self.prefilter["texel"].value = (1.0 / self.size[0], 1.0 / self.size[1])
         self.prefilter["threshold"].value = float(p["threshold"])
@@ -462,7 +519,7 @@ class Frame:
         c = self._put_lens_on(p) if any(p.get(k) for k in LENS) else self.composite
         target.use()
         ctx.viewport = (0, 0, *(self.out_size or target.size))
-        self.color.use(0)
+        color.use(0)
         self.ups[0].use(1)
         c["scene"].value = 0
         c["bloom"].value = 1
@@ -477,6 +534,34 @@ class Frame:
         c["tonemap"].value = 0 if p.get("tonemap", "aces") == "none" else 1
         self._quad(c)
         self.frame_no += 1
+
+    def _soft(self, focus: Focus):
+        """The scene with its background out of focus: a texture to go on with."""
+        ctx = self.ctx
+        if self._soften is None:
+            self._apart = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=APART_FS)
+            self._soften = ctx.program(vertex_shader=FULLSCREEN_VS, fragment_shader=SOFT_FS)
+        if self._soft_targets is None:
+            half = ctx.texture((max(1, self.size[0] // 2), max(1, self.size[1] // 2)), 4, dtype="f2")
+            full = ctx.texture(self.size, 4, dtype="f2")
+            for t in (half, full):
+                t.repeat_x = t.repeat_y = False
+            self._soft_targets = (half, full, ctx.framebuffer([half]), ctx.framebuffer([full]))
+        half, full, to_half, to_full = self._soft_targets
+        self.color.use(0)
+        self.depth.use(1)
+        for prog, fbo, t in ((self._apart, to_half, half), (self._soften, to_full, full)):
+            fbo.use()
+            ctx.viewport = (0, 0, *t.size)
+            prog["scene"].value, prog["depth_tex"].value = 0, 1
+            prog["planes"].value, prog["focus"].value = (focus.near, focus.far), (focus.sharp, focus.soft, focus.size)
+            if prog is self._soften:
+                half.build_mipmaps()
+                half.filter = (ctx.LINEAR_MIPMAP_LINEAR, ctx.LINEAR)
+                half.use(2)
+                prog["apart"].value = 2
+            self._quad(prog)
+        return full
 
     def _put_lens_on(self, p: dict):
         """The composite with a lens, ready to use: its light in the glare target, its waves and its fringe set."""
@@ -521,7 +606,7 @@ class Frame:
         self._release_targets()
         for vao in self._vao_cache.values():
             vao.release()
-        for prog in (self.prefilter, self.down, self.up, self.composite, self.lens, self.glare):
+        for prog in (self.prefilter, self.down, self.up, self.composite, self.lens, self.glare, self._apart, self._soften):
             if prog is not None:
                 prog.release()
 

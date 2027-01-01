@@ -919,14 +919,14 @@ the monitor's refresh rate. Report any game that does not.
   - **Every way in:** play with the keys, a gamepad if you have one, clicks and swipes with the mouse. If you have a touch screen, tap beside its head near the back and near the front, swipe, keep a finger down for several corners, and use two thumbs.
   - **Reduced motion:** nothing should sway, fall or shake.
 
-- **D64** `python tools/demos/gem_cascade_target.py`: the Gem Cascade target scene, with the real game in it. Compare with `docs/remakes/media/gem-cascade-target.jpg`, make some swaps in each hour (1 to 3), and note the frame rate at 1080p. Also try `--look powers`, `--look stones`, `--look morning` and `--look night`:
+- **D75** `python tools/demos/gem_cascade_target.py`: the Gem Cascade target scene, with the real game in it. Compare with `docs/remakes/media/gem-cascade-target.jpg`, make some swaps in each hour (1 to 3), and note the frame rate at 1080p. Also try `--look powers`, `--look stones`, `--look morning` and `--look night`:
   - **The stones:** do they look like real gems? Do you ever take one kind for another, at night above all?
   - **The wall:** can you find a move as fast as in the game today, or does the stone behind get in the way?
   - **Powers:** can you tell without being told what each one will do?
   - **Water:** does it look as if it carries the gems? Is there too little of it, or too much?
   - **The glass columns:** did you notice what they show?
   - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole wall always there?
-- **D65** `python tools/gem_cascade_shots.py`: stages eleven moments of Gem Cascade in the engine window and saves a picture of each and a sheet in `gem-cascade-shots/`. Attach the sheet. Then play `arcadium --game gem_cascade`, a run in each of the three modes:
+- **D76** `python tools/gem_cascade_shots.py`: stages eleven moments of Gem Cascade in the engine window and saves a picture of each and a sheet in `gem-cascade-shots/`. Attach the sheet. Then play `arcadium --game gem_cascade`, a run in each of the three modes:
   - **Loading:** how long until the first run could be played?
   - **Dragging:** does the stone you mean always move, also at the edges of the wall, in fullscreen and after resizing?
   - **Every way in:** play with the mouse, the keys, a gamepad and a touch screen if you have them.
@@ -937,6 +937,12 @@ the monitor's refresh rate. Report any game that does not.
   - **Being early:** begin a swap on a stone that lies still while others still fall. Does it happen as soon as they rest, and is it always the one you meant?
   - **Weight:** does a dragged stone stay under the pointer? With a gamepad, is the shaking right for a match, a refused swap and a bomb?
   - **Smoothness:** does it ever stutter? Say in which mode, and what was happening.
+- **D77** `python tools/demos/four_up_target.py`: the Four Up target scene, with the real game in it. Compare with `docs/remakes/media/four-up-target.jpg`, play a round in each hour (1 to 3), and note the frame rate at 1080p. Also try `--look discs`:
+  - **The discs:** do they look like fired clay that you could pick up? Do you like the two glazes together?
+  - **The circles of light:** did you notice by yourself what they show? Do they help, or do they take your eyes off the board?
+  - **Clear at a glance:** is there any hour in which you have to look twice at an empty hole?
+  - **The workshop:** is it soft enough to leave you alone, and real enough to be a place?
+  - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole frame always there?
 
 ### 4.6 Automated tests (U)
 

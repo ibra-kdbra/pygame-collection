@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games: Neon Arena, Ember Depths, Hex Pulse, Astro Drift, Flutter, Paddle Duel, Gem Cascade, Blockfall and Serpent first. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games: Neon Arena, Ember Depths, Hex Pulse, Astro Drift, Flutter, Paddle Duel, Gem Cascade, Four Up, Blockfall and Serpent first. |
 
 ## Why a new engine
 
@@ -774,6 +774,12 @@ Progress is recorded below as each phase lands.
   - **In tests**, an app that opens a window of its own and closes it takes the OpenGL context with it: put such tests after those that share a window.
 - **Gem Cascade, phase 5 (Playtest), ready for review** ([remakes/gem-cascade.md](remakes/gem-cascade.md#phase-5-playtest)): `tools/gem_cascade_playtest.py`; stones with dice of their own, and swaps that may begin while others still fall.
   - **For every daily challenge:** what only looks nice (sparks, hints) must not throw the same dice as the rules, or one hint changes everything after it.
+- **Four Up, phase 1 (Direction), ready for review** ([remakes/four-up.md](remakes/four-up.md)): a frame on a potter's bench, with the real game running in the target scene (`tools/demos/four_up_target.py`). New in the engine:
+  - **Depth of field** (`engine/frame.py`): `Frame.post["focus"] = Focus(sharp, soft, size, near, far)`. What lies further away than `sharp` metres goes soft. The background is gathered on its own, so that what stands in front never smears into it. Without it the frame is put together as before.
+  - **For boards you can see through:** project what stands behind onto the board and test that nothing but plain wall shows in an empty place (`test_nothing_behind_the_holes_looks_like_a_disc`).
+  - **For light that should tell something:** test what each thing does to it. Two boards with holes, one behind the other, let the sun in by one row and out by the next.
+
+  Tests: `tests/test_four_up_art.py`.
 - **Speed**. `python tools/graphics_bench.py` times a frame of every 3D game (`--size`, `--quality`, `--games`).
   - Every group of `CULL_FROM` copies or more (`Renderer3D.draw_instanced`) is looked through copy by copy: only those the camera, or a shadow cascade, can see are drawn. The picture is the same.
   - Graphics quality (`QUALITIES` in `engine/frame.py`, "3D graphics" in the settings) caps the height of the 3D picture, the samples along edges, and the shadows and reflections; Low has no shading in corners. Text and flat pictures keep the window's full resolution. A scene gets it by drawing into `gfx.frame(4)`. Take sizes in the 3D picture from the frame, not from `gfx.size`.
