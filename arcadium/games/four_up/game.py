@@ -249,7 +249,10 @@ class FourUp(GameScene):
             if (winner == 0 or self.two_player) and (self.fastest is None or discs < self.fastest):
                 self.fastest = discs
             if winner == 0 and not self.two_player:   # two players could be one person on both sides
-                if self.unlock("first_round") | (discs <= 6 and self.unlock("quick_four")) and not self._match_over():
+                new = self.unlock("first_round")
+                if discs <= 6:
+                    new = self.unlock("quick_four") or new
+                if new and not self._match_over():
                     self.later.append([1.5, lambda: self.audio.play("fu_best", 0.8)])
         self.score = self.wins[0]
 
