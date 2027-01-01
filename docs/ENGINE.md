@@ -12,7 +12,7 @@ at a time, in phases, and reviewed before the next begins.
 | Platforms | Windows and Linux desktops with OpenGL 4.3 or newer. macOS is not a target. |
 | Web | The browser version stays online as it is (commit bcb1a42) and is no longer updated. |
 | Assets | The best free assets available: public-domain (CC0) textures, HDR skies, models and sounds, credited in `assets/CREDITS.md`, plus our own procedural art. Anything that would need a paid licence is made by us. |
-| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games: Neon Arena, Ember Depths, Hex Pulse, Astro Drift, Flutter, Paddle Duel, Gem Cascade and Blockfall first. |
+| Order | Engine foundation and launcher first, then Neon Highway, Hyperdrive, Dune Runner, Spectre Hunter, Word Rescue, Lantern Maze, Marble Garden, Skyline Stack and Tumble Block, then the flat games: Neon Arena, Ember Depths, Hex Pulse, Astro Drift, Flutter, Paddle Duel, Gem Cascade, Blockfall and Serpent first. |
 
 ## Why a new engine
 
@@ -705,6 +705,56 @@ Progress is recorded below as each phase lands.
   - **For a flat board in a 3D scene:** look at it straight on and slide the lens (`Camera.shift`) by as much as the camera sways. The board stays where it is to a fraction of a pixel, its cells stay square, and everything before and behind it moves.
 
   Tests: `tests/test_blockfall_art.py`, `tests/test_engine_3d.py`.
+- **Blockfall, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/blockfall.md](remakes/blockfall.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic. Nothing new in the engine, but patterns worth copying:
+  - **From one place into the next while the game goes on** (`games/blockfall/effects3d.py`, `Change`): keep the last picture of the old place (`ctx.copy_framebuffer`) and let the new one grow over it from a point, first over what matters and then over the rest. That costs one full-screen triangle, and only one place is ever drawn.
+  - **Places made ahead** (`games/blockfall/view3d.py`, `Kit`): `want("this", "next", "first")` says what will be needed, and what has not been used for longest is given up. A place that is being made at that moment is left alone until the next time.
+  - **Between the rules' own steps** (`Hand`): a game on a grid can look smooth without changing the rules. Show the piece on its way to the next row, which the rules know to be free, and start a turn from where the piece was seen last.
+
+  Tests: `tests/test_blockfall_3d.py`.
+- **Blockfall, phase 3 (Feel)** ([remakes/blockfall.md](remakes/blockfall.md#phase-3-feel)): sound, rumble, weight and halls that are alive, in both windows as far as they can show it. Nothing new in the engine, but patterns worth copying:
+  - **A place that can move** (`games/blockfall/halls3d.py`, `Kit.loose`): a thing is given its shapes once and any number of places. The hall draws it where it belongs, unless `Hall.draw` is told otherwise, and what has no place of its own is a visitor that is only drawn while it is there.
+  - **Seen through an opening** (`games/blockfall/life3d.py`, `through`): give a visitor's way in the opening's own measures, from one edge to the other, and push it back along the line of sight. It crosses the opening however far away it is, and never comes near anything else.
+  - **A wave through a grid** (`games/blockfall/effects3d.py`, `Wave`): a function of a cell and the time since it began. Nothing is stored for the cells, and any number of waves add up.
+  - **A picture that is kept has to be a calm one:** if the old place is frozen while the new one grows over it, it must not be frozen in the middle of a flash or a jolt. `Sight.leaving` keeps both for the new place.
+  - **A stiff spring** needs small steps of its own, or it is softer at 30 frames a second than at 144.
+
+  Tests: `tests/test_blockfall_feel.py`.
+- **Blockfall, phase 4 (Interface)** ([remakes/blockfall.md](remakes/blockfall.md#phase-4-interface)): fingers and the mouse can lead a piece, in both windows. Nothing new in the engine, but patterns worth copying:
+  - **Gestures as a part of their own** (`games/blockfall/hands.py`): it is told once a frame where the fingers are, how wide a column is and where the middle is, and answers with steps, turns, a drop or a hold. It knows neither the rules nor the screen, so tests can lead it along any path at any frame rate.
+  - **Two directions, kept apart:** what a finger goes to the side while it is on its way down is an accident, and the other way round. Tell them apart by where it has been going in the last 0.09 seconds, not by where it began.
+  - **Pay in advance:** the piece moves after 0.6 of a column, and the rest is owed. Whoever limits what is owed must not forget what has been paid, or a slow pull goes further than the finger.
+  - **Something new in the hand** (`Hands.fresh`): a pull was meant for the piece before. Ignore it until the finger has stopped or gone elsewhere.
+  - **News one after the other** (`hud3d.py`, `News`): what is worth telling waits in a list, and its size and colour come from what it is worth.
+  - **A chart from what happened** (`panels3d.sections`, `chart`): one mark for each thing a player did says more than an average, and needs no axis.
+
+  Tests: `tests/test_blockfall_interface.py`. Screenshots of the moments: `python tools/blockfall_shots.py --interface`.
+- **Blockfall, phase 5 (Playtest)** ([remakes/blockfall.md](remakes/blockfall.md#phase-5-playtest)):
+  - **Measured:** `tools/blockfall_playtest.py` (report in `remakes/blockfall-playtest.md`) lets made-up players play the game itself, with keys, buttons, a finger and a mouse: how far they get, what ends a run, what two minutes are worth, whether the pieces can be told apart, and how long frames take while the next hall is built.
+  - **Shorter turns while something is made ahead** (`core/turns.py`, `TURN`): 0.2 ms instead of 0.5. A thread that does many small array operations lets go of Python's lock again and again, but only for an instant, and whoever waits for it begins to wait anew each time. The turn has to be shorter than those operations. That holds for every game that builds something in the background.
+  - **How fast was a hand when it let go?** (`games/blockfall/hands.py`): go by what was seen. The picture in which the finger is gone says nothing about how it moved, and counting it as a stop loses flicks, the more of them the slower the computer.
+  - **A delay that fits the hand** (`Blockfall._tapped`): where a tap and a hold mean different things, learn from the last taps where the line between them is, within limits that don't slow down anybody who is quick.
+  - **Changes in both windows** besides these: a turn counts as a spin only where the piece lies (`_hard_drop`), and a drop isn't taken for 0.15 s after a piece has locked by itself (`LATE`).
+  - **A tool that uses SDL ignores a polite request to stop,** because SDL catches it. Set `SDL_NO_SIGNAL_HANDLERS=1`, and let worker processes end when whoever started them is gone.
+
+  Tests: `tests/test_blockfall_playtest.py`. After changing a speed, a delay or a rule in `game.py`, `hands.py` or `logic.py`, run the tool again.
+
+  **Blockfall is the fourteenth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
+- **Serpent, phase 1 (Direction)** ([remakes/serpent.md](remakes/serpent.md)): the glasshouse of a botanical garden after the last visitor has gone, with a house and a serpent for every mode, and the real game running in the target scene (`tools/demos/serpent_target.py`). New in the engine:
+  - **Shimmer** (`Material.shimmer`, `film`): how much of a surface is thin layers one over the other, and how thick they are. What they throw back changes its colour with the angle. A little goes a long way: 0.5 suits scales whose own colour should still be seen, and the more colourful the light, the less of it a coat bears.
+  - **Meshes that move** (`mesh.Moving`): `rewrite(data)` gives one its new shape in every frame. It has room for more points than it needs, grows when it has to, and never shrinks. Give it its normals and tangents ready made: working them out from the triangles costs more than everything else.
+  - **For a body that follows a path of cells** (`games/serpent/serpent3d.py`, `spine`): round every corner over a stretch that grows with the distance behind the head, from nothing to one cell. Then the head is exactly where the rules have it, a turn never makes anything jump, and nothing needs to know what comes next. Bends that wind to the side belong to the floor, not to the body: count the steps, or it slides.
+  - **For a floor under water:** move what lies on the bottom towards the camera by the depth over the tangent of the camera's pitch (`houses3d.basin`). Then its lines are seen where the rules have them.
+  - **Leaves are strips with a picture cut out** (`plants3d.strip`), with light coming through (`translucency`) and the stalk's end of the picture at the root (`sway`). A dozen kinds of plants, each once or twice as a mesh and then instanced, fill a garden with thirty draws.
+
+  Tests: `tests/test_serpent_art.py`, `tests/test_engine_3d.py`.
+- **Serpent, phase 2 (Rebuild)**: the game runs on the engine in the engine window ([remakes/serpent.md](remakes/serpent.md#phase-2-rebuild)). The classic window keeps its old look, and both share the game logic. Nothing new in the engine, but patterns worth copying:
+  - **Something that moves has to stop before what is in its way** (`games/serpent/view3d.py`, `Sight.hold`): the rules only know cells, but a head is longer than half of one. The view lets it wait right before a wall, for as long as the rules would still let it turn, and catch up afterwards.
+  - **A point of the screen on a floor seen at a slant** (`games/serpent/art3d.py`, `on_floor`): take the ray through it back to the floor, and compare places on the floor, never points on the screen.
+  - **Nothing in front of the floor** (`games/serpent/houses3d.py`, `aside`): follow the line from the camera through every point of a plant down to the floor, and move the plant away by as much as it covers.
+  - **Dice for a daily run** (`games/serpent/game.py`, `_next_dice`): give every fruit dice of its own, made from the day's number and the fruit's. Then it doesn't matter what else was rolled meanwhile.
+  - **Trophies over a game whose lower edge matters:** a scene's `toast_row` names strips, each (from, to, how far down), and the notices stand side by side in them.
+
+  Tests: `tests/test_serpent_3d.py`.
 - **Gem Cascade, phase 1 (Direction)** ([remakes/gem-cascade.md](remakes/gem-cascade.md)): a fountain wall that carries cut stones, with the real game running in the target scene (`tools/demos/gem_cascade_target.py`). New in the engine:
   - **Cut stones** (`engine/cutstone.py`): `cut` makes a body out of flat faces, and `Gems` follows light through it from face to face. The body must be convex. `rays` is what it costs: two for each pixel are hard to tell from three, and three from sixteen.
   - `Renderer3D.draw_solid(thing)`: something solid that draws itself, and again in the mirror. It casts no shadow; give it a `shadow_only` stand-in.

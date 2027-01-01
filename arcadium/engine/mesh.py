@@ -594,3 +594,43 @@ class Mesh:
             if buffer is not None:
                 buffer.release()
         self.vbo = self.ibo = None
+
+
+class Moving(Mesh):
+    """A mesh that is another one in every frame: a snake, a rope, a flag. ``rewrite`` gives it its new shape, which may have more points
+    than the last one, or fewer. It grows when it has to, and never shrinks."""
+
+    def __init__(self, ctx, data: MeshData, name: str = "", room: int = 0):
+        super().__init__(ctx, data, name)
+        self.room = [max(len(data.positions), int(room)), max(len(data.indices), int(room) * 6)]
+        self.index_count = self.room[1]
+        self._waiting = self._padded(data)
+
+    def _padded(self, data: MeshData) -> tuple:
+        """What is not needed just now are triangles without any size."""
+        idx = np.zeros(self.room[1], np.uint32)
+        idx[:len(data.indices)] = data.indices
+        return data.interleaved(), idx
+
+    def rewrite(self, data: MeshData) -> None:
+        self.center, self.radius = data.bounding_sphere()
+        self.bounds = data.bounds()
+        if len(data.positions) > self.room[0] or len(data.indices) > self.room[1]:
+            self.release()
+            self.room = [max(self.room[0], len(data.positions) * 3 // 2), max(self.room[1], len(data.indices) * 3 // 2)]
+            self.index_count = self.room[1]
+        vertices, indices = self._padded(data)
+        if self.vbo is None:
+            self._waiting = vertices, indices
+            return
+        self.vbo.orphan()                                       # (the last frame may still be drawing from it)
+        self.vbo.write(vertices.tobytes())
+        self.ibo.orphan()
+        self.ibo.write(indices.tobytes())
+
+    def upload(self) -> None:
+        if self._waiting is not None:
+            vertices, indices = self._waiting
+            self.vbo, self.ibo = self.ctx.buffer(reserve=self.room[0] * STRIDE * 4, dynamic=True), self.ctx.buffer(indices.tobytes(), dynamic=True)
+            self.vbo.write(vertices.tobytes())
+            self._waiting = None

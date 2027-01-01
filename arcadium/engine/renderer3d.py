@@ -315,6 +315,7 @@ uniform vec3 emissive_factor;
 uniform vec4 mparams;      // metallic, roughness, normal scale, occlusion strength
 uniform vec4 mflags;         // alpha cutoff, alpha mode (2 blend, 3 add), double sided, single layer
 uniform vec2 coat;           // a layer of clear varnish: how much of it, and how rough it is
+uniform vec2 shimmer;        // thin layers one over the other: how much of the surface they are, and how thick
 uniform vec4 sheen;          // light caught by the fibres of cloth: linear colour, how rough they stand
 uniform float brushed;       // metal with fine lines along its picture (1) or across it (-1)
 uniform vec4 fur;            // see the vertex shader
@@ -622,6 +623,13 @@ void main() {
     if (facets > 0) {
         diffuse = vec3(0.0);
         f0 = vec3(pow((stone.x - 1.0) / (stone.x + 1.0), 2.0));
+    }
+
+    if (shimmer.x > 0.0) {                                   // what each layer throws back is in step for one colour only, and the angle says which
+        float slant = sqrt(1.0 - (1.0 - ndv * ndv) * 0.42);
+        vec3 film = 0.5 + 0.5 * cos(2.0 * PI * shimmer.y * slant / vec3(0.63, 0.53, 0.45));
+        f0 = mix(f0, film * film * 0.72, shimmer.x);
+        diffuse *= 1.0 - 0.45 * shimmer.x;
     }
 
     vec3 color = shade(n, v, sun_dir.xyz, diffuse, f0, a);
@@ -1799,6 +1807,7 @@ class Renderer3D:
                 ("mparams", (float(mat.metallic), float(mat.roughness), float(mat.normal_scale), float(mat.occlusion_strength))),
                 ("coat", (float(mat.coat), max(float(mat.coat_roughness), 0.045))),
                 ("sheen", (*mat.sheen_linear, float(mat.sheen_roughness) if mat.sheen_strength > 0.0 else 0.0)),
+                ("shimmer", (float(mat.shimmer), float(mat.film))),
                 ("brushed", max(-0.95, min(0.95, float(mat.brushed)))),
                 ("pulse", float(mat.pulse)),
                 ("fog_amount", float(mat.fog)),

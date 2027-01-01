@@ -286,7 +286,7 @@ class Audio:
     def _source(self, name: str):
         from . import sfx
 
-        return self._custom.get(name) or sfx.RECIPES.get(mix.STAND_IN.get(name, name))
+        return self._custom.get(name) or sfx.RECIPES.get(name)
 
     def _takes(self, name: str) -> list:
         """The recordings of ``name``, unless a game has made one of the shared sounds its own."""

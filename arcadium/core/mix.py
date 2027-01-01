@@ -41,14 +41,14 @@ ROLES = {
 
 _NAMES = {
     "alarm": """explode boom hurt lose lm_out lm_dark lm_through nh_crash ne_bomb ne_lost ne_off ne_burst pr_die kr_fail jl_crumble sa_alarm sh_slam
-        hx_end sh_shade_out sh_snuff sh_full sh_roar sk_end mt_fall mt_over tb_fall tb_crack tb_splash tb_ice wr_lost ad_lost mo_hit gc_end pd_lost bf_over
+        hx_end sh_shade_out sh_snuff sh_full sh_roar sk_end mt_fall mt_over tb_fall tb_crack tb_splash tb_ice wr_lost ad_lost mo_hit gc_end pd_lost bf_lost bf_out
         ed_blast ed_out ed_dead ed_v_boss1 ed_v_boss2 ed_v_mimic""",
     "reward": """win powerup coin score bell clear hx_land hx_best lm_cluster lm_crystal lm_light lm_arrive hd_sector hd_warp mt_home
         mt_gem mt_star mt_all mt_cup pr_cp pr_perfect rb_flag rb_gate rb_ring sh_orb sh_dissolve sh_kindle sh_gather sk_true
         sk_ten sk_height sk_best tb_home tb_rising ne_sign ne_letter ne_step ne_gift ne_back sk_top sk_grow wr_solved wr_life wr_star gq_chime
         ne_best ed_warden_down ed_eater_down ed_won ed_best ed_chest ed_heal ed_clarity
         ad_clear ad_flawless ad_gift ad_best ad_step ad_back mo_best gc_level gc_best
-        pd_point pd_last pd_best pd_won bf_clear bf_quad bf_level bf_win""",
+        pd_point pd_last pd_best pd_won bf_row4 bf_hour bf_empty bf_time bf_won bf_level""",
     "routine": """tick step hover flap engine heartbeat hx_beat_lacquer hx_beat_clockwork hx_beat_ice hx_beat_foundry
         hx_beat_above hx_off_lacquer hx_off_clockwork hx_off_ice hx_off_foundry hx_off_above ad_beat1 ad_beat2 ad_fire ad_wait dr_step lm_grit lm_hum lm_pebble lm_step_brick
         lm_step_earth lm_step_rock lm_step_stone lm_step_water lm_step_wet lm_rustle lm_swish lm_shimmer lm_low mt_tick mt_rail
@@ -56,8 +56,8 @@ _NAMES = {
         sh_step_slate sh_step_stone sh_rung sh_warn tb_tick tb_crumbs tb_bump wr_pat wr_clink wr_lift
         wr_heart sk_go kr_tick
         ed_step_stone ed_step_clay ed_step_water ed_step_rock ed_leather ed_mail ed_plate ed_patter ed_slap ed_stave ed_tread ed_robe
-        ed_creak ed_bump gc_lift pd_count pd_ratchet pd_wall bf_move bf_no""",
-    "note": "tb_ring ne_gem ad_heart mo_flap mo_spark mo_spark_night gc_match gc_jet gc_bomb gc_prism gc_made pd_ring",
+        ed_creak ed_bump gc_lift pd_count pd_ratchet pd_wall bf_slide bf_stuck bf_sink bf_touch bf_tick""",
+    "note": "tb_ring ne_gem ad_heart mo_flap mo_spark mo_spark_night gc_match gc_jet gc_bomb gc_prism gc_made pd_ring bf_note bf_combo bf_row1 bf_row2 bf_row3",
     "place": """lm_owl lm_wings lm_plink lm_chain lm_groan lm_slab lm_scurry lm_paper lm_toll lm_frog lm_gurgle lm_sigh lm_ring lm_gleam
         lm_burn lm_gutter mt_owl mt_chime mt_creak mt_swish mt_clouds mt_breaker mt_buoy mt_crow mt_cuckoo mt_frogs mt_geese mt_gull
         mt_hum mt_ice mt_lights mt_sheep mt_stream mt_swift sh_owl sh_drip sh_creak sh_flap sh_wail sh_rumble sh_paper
@@ -69,14 +69,10 @@ _NAMES = {
         ed_flare ed_snore
         ad_grains ad_train ad_whistler ad_crack ad_geyser ad_comet ad_erupt ad_bolt ad_slag ad_song ad_storm ad_spores ad_beep
         ad_rocket ad_voice mo_hour
-        pd_bell pd_chips pd_baton pd_sigh pd_meow pd_mrr pd_purr pd_bird pd_bee pd_sprinkler pd_log pd_mouse pd_chime pd_airship pd_piano pd_train pd_gull pd_buoy pd_steamer""",
+        pd_bell pd_chips pd_baton pd_sigh pd_meow pd_mrr pd_purr pd_bird pd_bee pd_sprinkler pd_log pd_mouse pd_chime pd_airship pd_piano pd_train pd_gull pd_buoy pd_steamer
+        bf_robin bf_globe bf_page bf_orange bf_gull bf_boat bf_train bf_pigeon bf_steam bf_sled bf_icicle bf_groan bf_orrery bf_comet bf_scope bf_shutter bf_hawk bf_dune""",
 }
 ROLE_OF = {name: role for role, names in _NAMES.items() for name in names.split()}
-
-
-# what plays where there are no recordings (the web version)
-STAND_IN: dict[str, str] = {"bf_move": "tick", "bf_no": "tick", "bf_turn": "rotate", "bf_hold": "swap", "bf_land": "land", "bf_drop": "drop",
-            "bf_clear": "clear", "bf_quad": "powerup", "bf_level": "match", "bf_win": "win", "bf_over": "lose", "bf_count": "blip"}
 
 
 def role_of(name: str) -> str:

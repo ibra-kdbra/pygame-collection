@@ -35,9 +35,7 @@ from arcadium.core import dsp, sfx  # noqa: E402
 OUT = Path(__file__).resolve().parents[2] / "arcadium/assets/audio/sfx"
 FIELD = Path(os.environ.get("ARCADIUM_FIELD_SRC", kit.SRC / "field"))        # footsteps, fire, rain: see CREDITS.md
 MADE: dict = {}
-LOUD = {"bf_move": -31.0, "bf_no": -31.0, "bf_turn": -28.0, "bf_hold": -26.0, "bf_land": -24.0, "bf_drop": -22.0, "bf_clear": -22.0, "bf_quad": -20.5,
-        "bf_level": -23.0, "bf_win": -20.5, "bf_over": -19.0, "bf_count": -24.0,
-        "lm_toll": -28.0,          # only the stuff of a ferry's and a buoy's bell
+LOUD = {"lm_toll": -28.0,          # only the stuff of a ferry's and a buoy's bell
         "sk_crash": -27.0, "hx_end": -17.0, "hx_land": -19.0, "hx_near": -24.0, "hx_break": -20.0, "hx_fall": -22.0, "hx_start": -22.0, "hx_best": -21.0,
         "mo_flap": -31.0, "mo_gate": -23.0, "mo_gate_blue": -23.0, "mo_close": -21.0, "mo_spark": -24.0, "mo_spark_night": -24.0, "mo_reeds": -24.0, "mo_lift": -23.0,
         "gc_lift": -30.0, "gc_land": -26.0, "gc_swap": -25.0, "gc_bad": -25.0, "gc_match": -22.0, "gc_jet": -21.0, "gc_bomb": -20.0, "gc_prism": -22.0, "gc_made": -25.0,
@@ -469,7 +467,10 @@ MIXES = {           # and loops mixed from finished ones: (((loop, low cut, high
     "ad_air_thaw": ((("dr_breeze", 400, 0, 0.7), ("lm_air_cisterns", 60, 900, 0.5)), 1.2), "ad_air_forge": ((("lm_burn", 200, 6000, 0.5), ("sk_air_rooftops", 40, 700, 0.6)), 1.2),
     "ad_air_reef": ((("mt_stream", 200, 3000, 0.45), ("tb_air_dusk", 80, 2500, 0.5)), 1.2),
     "pd_air_garden": ((("mt_air_orchard", 200, 7000, 0.7), ("mt_air_meadow", 1200, 0, 0.45), ("mt_stream", 400, 4000, 0.2)), 0.9), "pd_air_salon": ((("lm_burn", 100, 7000, 0.8),), 1.1),
-    "pd_air_midnight": ((("sk_air_rooftops", 60, 2500, 0.7),), 1.2), "pd_air_terrace": ((("mt_air_dusk", 80, 3500, 0.8), ("dr_breeze", 200, 3000, 0.4)), 1.0)}
+    "pd_air_midnight": ((("sk_air_rooftops", 60, 2500, 0.7),), 1.2), "pd_air_terrace": ((("mt_air_dusk", 80, 3500, 0.8), ("dr_breeze", 200, 3000, 0.4)), 1.0),
+    "bf_air_dawn": ((("dr_breeze", 120, 1800, 0.6), ("mt_air_meadow", 1800, 0, 0.35)), 0.9), "bf_air_noon": ((("mt_air_dusk", 90, 5000, 0.8), ("lm_air_cisterns", 200, 5000, 0.5)), 0.8),
+    "bf_air_dusk": ((("sk_air_rooftops", 90, 2600, 0.6),), 1.2), "bf_air_aurora": ((("dr_breeze", 110, 0, 1.0),), 0.8),
+    "bf_air_eclipse": ((("dr_breeze", 140, 4000, 0.8), ("dr_crickets", 1500, 9000, 0.25)), 0.8)}
 
 
 def finished(name: str) -> np.ndarray:
@@ -495,7 +496,7 @@ def bed(name: str, old: np.ndarray) -> tuple:
 
 def beds(only=()) -> dict:
     made = {}
-    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner", "block_roll", "neon_arena", "depths", "hex_pulse", "astro_drift", "flutter", "gem_cascade", "paddle_duel"):
+    for g in ("lantern_maze", "marble_tilt", "skyline_stack", "spectre_hunter", "word_rescue", "dune_runner", "block_roll", "neon_arena", "depths", "hex_pulse", "astro_drift", "flutter", "gem_cascade", "paddle_duel", "blockfall"):
         made.update(importlib.import_module(f"arcadium.games.{g}.sound").loops())
     made["nh_rain"] = importlib.import_module("arcadium.games.neon_highway.sound").rain
     missing = {*BEDS, *MIXES} - set(made)

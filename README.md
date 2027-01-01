@@ -135,11 +135,19 @@ as a bar. The daily challenge gives everybody the same stones. Try it with
 `arcadium --game gem_cascade`. How it was made:
 [docs/remakes/gem-cascade.md](docs/remakes/gem-cascade.md).
 
-**Blockfall** is being remade now: cut gems that you set into a tall dark
-window, and the light of dawn, noon, dusk and the stars that shines through them into the hall. The
-game itself still looks as before. Try the new picture, with the real game in it, with
-`python tools/demos/blockfall_target.py`. The plan:
+**Blockfall** is another: cut gems that you set into a tall dark window, and the light of dawn,
+noon, dusk and the stars that shines through them into the hall. A full row lets its light go, and
+every thirty lines that light brings the next hour with it. Every hall has its own sounds and somebody
+who comes by now and then. With the mouse or a finger you can drag a piece, turn it with a tap and drop
+it with a flick, and at the end you see your run row by row. Made-up players measured it, and the game
+learns how long you hold a key. Try it with `arcadium --game blockfall`. How it was made:
 [docs/remakes/blockfall.md](docs/remakes/blockfall.md).
+
+**Serpent** is being remade now: the glasshouse of a botanical garden after the
+last visitor has gone, and a serpent with shimmering scales that comes out from under the leaves to look
+for fruit. Every mode has a house and a serpent of its own, and all three already run on the engine. Its
+own sounds and the final interface are still to come. Try it with `arcadium --game serpent`. The plan:
+[docs/remakes/serpent.md](docs/remakes/serpent.md).
 
 Jump straight into a game with `arcadium --game orbit_dash`, list all games with
 `arcadium --list`, start muted with `--no-audio`. F11 switches fullscreen and

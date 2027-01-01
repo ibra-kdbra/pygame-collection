@@ -376,7 +376,6 @@ def test_every_sound_with_a_role_exists():
 
     code = "\n".join(p.read_text(encoding="utf-8") for p in Path(arcadium.__file__).parent.rglob("*.py") if p.name != "mix.py")
     known = set(recorded.effects()) | set(sfx.RECIPES)
-    assert set(mix.STAND_IN) <= set(recorded.effects()) and set(mix.STAND_IN.values()) <= set(sfx.RECIPES)
     assert not [n for n in mix.ROLE_OF if n not in known and f'"{n}"' not in code]
 
 

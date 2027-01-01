@@ -2,8 +2,8 @@
 
     python tools/demos/blockfall_target.py
 
-The game itself, by its own rules, seen in the new way: cut stones that come down in a tall window, and the light of another hour of
-the day that shines through them into the hall. Everything is the engine and everything is made in code: no downloaded assets.
+The game itself, by its own rules and drawn by its own view: cut stones that come down in a tall window, and the light of another hour
+of the day that shines through them into the hall. Everything is the engine and everything is made in code: no downloaded assets.
 
 Keys: left and right move, up turns, down is faster, Space drops, C holds. 1 to 6 change the hall (6 is Ultra's), H lets the
 game play by itself, L lets a row go, R starts again, F1 hides the HUD. ``--look`` picks a scene: dawn (default, the target
@@ -25,7 +25,7 @@ from arcadium.engine import math3d as m3
 from arcadium.engine.material import Material
 from arcadium.engine.renderer3d import Camera, PointLight, Renderer3D
 from arcadium.games.base import by_id
-from arcadium.games.blockfall import art3d, halls3d, stones3d, vista3d, window3d
+from arcadium.games.blockfall import art3d, hud3d, view3d
 from arcadium.games.blockfall import game as rules
 from arcadium.games.blockfall import logic as L
 
@@ -49,7 +49,10 @@ class Hands:
     """What the game asks about the keyboard, the pointer and the pad."""
 
     touches: dict = {}
+    touches_started: dict = {}
+    touches_ended: set = set()
     pressed_pad: set = set()
+    mouse_pressed: set = set()
     mouse_pos = (0.0, 0.0)
     last_device = "keyboard"
     names = {"left": (pygame.K_LEFT, pygame.K_a), "right": (pygame.K_RIGHT, pygame.K_d), "up": (pygame.K_UP, pygame.K_w), "down": (pygame.K_DOWN, pygame.K_s)}
@@ -69,6 +72,8 @@ class Hands:
 
     def clicked(self, _b=1) -> bool:
         return False
+
+    wheel = 0
 
     def mouse_down(self, _b=1) -> bool:
         return False
@@ -141,6 +146,7 @@ class Target(Demo):
         r.ssao_radius, r.ssao_strength, r.shadow_softness = 0.22, 1.2, 1.2
         r.shadow_near, r.shadow_distance = 3.0, 13.6
         self.kept: dict = {}
+        self.bits = view3d.Bits(self.ctx)
         self.hands = Hands()
         self.close = look if look in ("close", "dial") else None
         self.line_up = look == "stones"
@@ -156,15 +162,21 @@ class Target(Demo):
         self.game = g = rules.Blockfall(app, by_id("blockfall"), "Ultra" if hall == "eclipse" else "Marathon")
         g.started = True
         g.lines, g.level = lines, 1 + lines // 10
-        self.clock = 0.0
+        self.clock, self.sight, self.words = 0.0, view3d.Sight(), None
+        g._tell = self._tell
+
+    def _tell(self, kind: str, **kw) -> bool:
+        """A moment of the game, for the picture."""
+        self.sight.event(kind, **kw)
+        if self.words is not None:
+            self.words.event(kind, **kw)
+        return True
 
     def _hall(self, hall: str) -> None:
         self.hall, self.look = hall, art3d.LOOKS[hall]
         if hall not in self.kept:
-            look = self.look
-            self.kept[hall] = SimpleNamespace(env=art3d.environment(self.ctx, hall), hall=halls3d.Hall(self.ctx, hall), glass=window3d.Glass(self.ctx, look),
-                                              stones=stones3d.Stones(self.ctx, look), light=window3d.Light(self.ctx, look), outside=vista3d.Vista(self.ctx, hall))
-        self.k = self.kept[hall]
+            self.kept[hall] = view3d.Place(self.ctx, hall), (art3d.environment(self.ctx, hall), view3d.vista3d.Vista(self.ctx, hall))
+        self.place, self.air = self.kept[hall]
         self.frame.post.update(**{**art3d.POST, **self.look.post})
 
     def _open(self, key: str) -> None:
@@ -186,18 +198,23 @@ class Target(Demo):
             if g.state == "clear" and len(g.clear_rows) < s["clear"]:
                 g._finish_clear()
         g.lines, g.level, g.score, g.combo = max(s["lines"], 0), 1 + s["lines"] // 10, s["score"], 1 if s.get("clear") else -1
+        g.run_time = 201.0
         g.banner = g.banner if s.get("clear") else None
         g.lock_flash, g.trails, g.row_anim = [], [], 1.0
+        self.sight = view3d.Sight()                      # (what it took to get here is not shown)
         if s.get("left"):
             g.time_left = s["left"]
         if g.state == "clear":
             g.clear_t = 0.11
+            self._tell("clear", rows={y: [L.KINDS[v - 1] for v in g.grid[y]] for y in g.clear_rows}, spin=False)
+            self.sight.step(g, g.clear_t, hall=self.hall)
             return
         if g.piece is not None:
             rot, x = best_place(g.grid, g.piece.kind)
             g.piece.rot, g.piece.x = rot, x
             g.piece.y = min(s["fall"], L.drop_y(g.grid, g.piece) - 2) if s["fall"] else g.piece.y
             g._refresh_ghost()
+        self.sight.step(g, 1 / 60, hall=self.hall)
         self.clock = s["frames"] / 60
 
     def _place(self, rng) -> None:
@@ -261,6 +278,7 @@ class Target(Demo):
         if self.auto:
             self._play(dt)
         self.game.update(dt)
+        self.sight.step(self.game, dt, hall=self.hall)
         self.hands.now.clear()
         self.clock += dt
         if self.game.mode != "Ultra" and self.game.state == "play" and art3d.hall_of(self.game.mode, self.game.lines) != self.hall:
@@ -283,85 +301,12 @@ class Target(Demo):
             return Camera(position=(0.0, 0.16, 5.0), target=(0.0, 0.02, 0.0), fov=2 * math.degrees(math.atan(1.02 / max(w / h, 0.5) / 5.0 * 1.0)), near=0.1, far=300.0)
         return art3d.camera(w / h, (0.10 * math.sin(self.clock * 0.21), 0.04 * math.sin(self.clock * 0.17)))
 
-    def _cells(self):
-        """Every stone in the window: those that lie, those in hand, and where they would land."""
-        g = self.game
-        lying = {(x, y - L.HIDDEN): L.KINDS[v - 1] for y, row in enumerate(g.grid) for x, v in enumerate(row) if v and y >= L.HIDDEN}
-        hand = [(x, y - L.HIDDEN) for x, y in g.piece.cells()] if g.piece else []
-        ghost = []
-        if g.piece and g.state == "play" and g.ghost_y > g.piece.y:
-            ghost = [(x, y + g.ghost_y - g.piece.y - L.HIDDEN) for x, y in g.piece.cells()]
-        return lying, hand, ghost
-
-    def _waiting(self):
-        """The stone that is held and the next five: (kind, x, y, size, can it be used)."""
-        g = self.game
-        size, out = 0.185, []
-        if g.hold_kind:
-            out.append((g.hold_kind, -art3d.LANCET, 4.55, size, g.can_hold))
-        for i, kind in enumerate(g.bag.peek(5)):
-            out.append((kind, art3d.LANCET, 4.55 - i * 0.70 - 0.05 * (i > 0), size if i == 0 else size * 0.88, True))
-        return out
-
-    def _compose(self, cam) -> None:
-        r, k, g, t = self.r, self.k, self.game, self.clock
-        look, hall = self.look, k.hall
-        k.outside.time = t + 3.0
-        k.outside.share = 1.0 - g.time_left / rules.ULTRA_TIME if g.mode == "Ultra" else 0.0
-        lying, hand, ghost = self._cells()
-        flash = {}
-        if g.state == "clear":
-            full = math.sin(min(1.0, g.clear_t / rules.CLEAR_TIME) * math.pi) ** 0.6
-            flash = {y - L.HIDDEN: full for y in g.clear_rows}
-        kinds = {**lying, **{c: g.piece.kind for c in hand}}
-        k.light.show(kinds, {y: 3.0 * f for y, f in flash.items()})
-        lamps = hall.lights(self.size[0] / self.size[1])
-        if kinds:                                    # what the stones throw onto the steps and the floor before them
-            c = stones3d.average(list(kinds.values()))
-            lamps.append(PointLight((0.0, 0.35, 1.7), tuple(255 * float(v) ** (1 / 2.2) for v in c / max(c.max(), 1e-3)), 0.03 * min(len(kinds), 90) * look.bright, 5.0, soft=0.8, haze=0.0, seen=True))
-        for y, f in flash.items():
-            lamps.append(PointLight((0.0, art3d.at_cell(0, y + L.HIDDEN)[1], 0.7), (255, 240, 214), 5.0 * f, 7.0, soft=0.5, haze=0.6, seen=True))
-        r.reflection_plane = 0.0
-        r.dust, r.beams = look.haze, look.beams
-        r.begin(cam, k.env, lights=lamps, time=t)
-        r.backdrop = k.outside
-        r.stain = k.light.stain
-        hall.draw(r)
-        k.glass.draw(r)
-        places: dict = {}
-        for (c, y), kind in lying.items():
-            places.setdefault(kind, []).append((*art3d.at_cell(c, y + L.HIDDEN), 0.0))
-        k.stones.draw(r, places)
-        if hand:
-            at = [(*art3d.at_cell(c, y + L.HIDDEN), 0.022) for c, y in hand if y >= 0]
-            k.stones.draw(r, {g.piece.kind: at}, k.stones.gold)
-            k.stones.draw_pins(r, at)
-            k.stones.draw_ghost(r, g.piece.kind, [(*art3d.at_cell(c, y + L.HIDDEN), -0.02) for c, y in ghost if y >= 0])
-        for kind, body in k.stones.body.items():         # (a full row's stones are lit up by what they hold)
-            body.glow = stones3d.shine(look, kind) + 0.25 * max(flash.values(), default=0.0)
-        for kind, x, y, size, ready in self._waiting():
-            shape = [(cx, cy) for cx, cy in L.Piece(kind, 0, 0, 0).cells()]
-            mx, my = (min(c[i] for c in shape) + max(c[i] for c in shape) for i in (0, 1))
-            at = [(x + (cx - mx / 2) * size, y - (cy - my / 2) * size, 0.0, size) for cx, cy in shape]
-            k.stones.draw(r, {kind: at}, k.stones.gold if ready else stones3d.LEAD)
-            k.stones.draw_pins(r, [p[:3] for p in at], k.stones.gold if ready else stones3d.LEAD, size)
-        for y, f in flash.items():
-            self._flare(y, f)
-
-    def _flare(self, row: int, f: float) -> None:
-        """A full row lets its light go."""
-        if not hasattr(self, "_card"):
-            self._card = mesh.Mesh(self.ctx, mesh.plane(1.0, 1.0, 1).transformed(m3.rotate_x(math.pi / 2)))
-            self._white = Material("a row's light", base_color=(0, 0, 0), emissive=(255, 238, 204), emissive_strength=0.85, alpha_mode="add", casts_shadow=False, double_sided=True)
-        _x, y = art3d.at_cell(0, row + L.HIDDEN)
-        self.r.draw(self._card, self._white, m3.translate(0, y, 0.06) @ m3.scale((art3d.SIDE * 2, art3d.CELL * 0.96, 1.0)), (f, f, f, 1.0))
-
     def draw(self):
         r, cam = self.r, self._camera()
         if self.line_up:
             self._stage(cam)
         else:
-            self._compose(cam)
+            view3d.compose(r, self.place, self.air, self.bits, self.game, self.sight, cam, self.size[0] / self.size[1], self.clock)
         self.frame.begin()
         r.render(self.frame)
         self.frame.end(self.window.screen)
@@ -370,48 +315,40 @@ class Target(Demo):
 
     def _stage(self, cam) -> None:
         """The seven kinds side by side, each with its empty setting, on black stone."""
-        r, k = self.r, self.k
+        r, stones = self.r, self.place.stones
         r.reflection_plane, r.dust, r.beams, r.stain = None, 0.0, 0.0, None
         lamps = [PointLight((x, 1.4, 2.2), (255, 236, 210), 5.0, 6.0, soft=0.2) for x in (-1.6, 0.4, 1.8)]
-        r.begin(cam, k.env, lights=lamps, time=1.0)
+        r.begin(cam, self.air[0], lights=lamps, time=1.0)
         if not hasattr(self, "_back"):
             self._back = mesh.Mesh(self.ctx, mesh.box(8, 8, 0.1).transformed(m3.translate(0, 0, -0.11)))
             self._stone = Material("black", base_color=(9, 9, 14), roughness=0.5)
         r.draw(self._back, self._stone)
         for i, kind in enumerate(L.KINDS):
             x, s = (i - 3) * 0.285, 0.235
-            k.stones.draw(r, {kind: [(x, 0.13, 0.0, s)]}, k.stones.gold)
-            k.stones.draw_ghost(r, kind, [(x, -0.13, 0.0)], size=s)
+            stones.draw(r, {kind: [(x, 0.13, 0.0, s)]}, stones.gold)
+            stones.draw_ghost(r, kind, [(x, -0.13, 0.0)], size=s)
 
-    # ---------------------------------------------------------------- the interface, sketched
+    # ---------------------------------------------------------------- the interface
     def _hud(self, cam):
+        """The game's own, in an interface 1080 pixels tall, as in its window."""
         from arcadium.engine.canvas import Canvas
-        from arcadium.shell import kit
 
-        if not hasattr(self, "_c"):
-            self._c = Canvas(self.ctx)
-        c, g = self._c, self.game
         w, h = self.size
-        c.begin(self.window.screen, self.size, scale=1.0)
-        per = h / (2 * math.tan(math.radians(cam.fov) / 2) * art3d.AWAY)        # pixels to a metre in the window
-        soft = (*self.look.metal, 235)
+        ui = SimpleNamespace(game=self.game, look=self.look, calm=False, ui_size=(1080 * w / h, 1080.0))
+        ui.screen = lambda x, y: tuple(a * b for a, b in zip(art3d.on_screen(cam, w / h, x, y), ui.ui_size, strict=True))
+        if self.words is None:
+            self._c = getattr(self, "_c", None) or Canvas(self.ctx)
+            self.words = hud3d.Hud(ui)
+            self.words.then, self.words.ready_a, self.words.t = None, 0.0, 1.0
+            if self.game.state == "clear" and self.game.banner:
+                self.words.news = [*self.game.banner[:2], 0.2, hud3d.NEWS]
+        self.words.view = ui
 
-        def put(text, x, y, size, tone=kit.TEXT, weight="semibold"):
-            px, py = art3d.on_screen(cam, w / h, x, y, 0.0)
-            c.text(text, px * w, py * h, size * per, tone, weight=weight, align="center")
+        def begin():
+            self._c.begin(self.window.screen, self.size, scale=h / 1080)
+            return self._c
 
-        put("Hold", -art3d.LANCET, 5.02, 0.13, soft)
-        put("Next", art3d.LANCET, 5.02, 0.13, soft)
-        mins, secs = divmod(int(math.ceil(g.time_left)) if g.mode == "Ultra" else int(g.run_time) + 184, 60)
-        rows = [("Score", f"{g.score:,}"), ("Level", str(g.level)), ("Lines", str(g.lines) if g.mode == "Ultra" else f"{g.lines} / {rules.MARATHON_GOAL}"), ("Time", f"{mins}:{secs:02d}")]
-        for i, (name, value) in enumerate(rows):
-            y = 3.62 - i * 0.72
-            put(name, -art3d.LANCET, y, 0.115, soft)
-            put(value, -art3d.LANCET, y - 0.25, 0.23 if len(value) < 9 else 0.19, kit.TEXT, "bold")
-        if g.state == "clear" and g.banner:
-            put(g.banner[0], 0.0, 4.10, 0.34, kit.TEXT, "bold")
-            put(g.banner[1], 0.0, 3.80, 0.17, soft)
-        c.end()
+        self.words.draw(SimpleNamespace(begin_ui=begin, icons=None), 0.0 if self.args.headless else 1 / 60)
 
 
 if __name__ == "__main__":

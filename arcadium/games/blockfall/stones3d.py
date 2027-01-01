@@ -153,21 +153,40 @@ class Stones:
                              alpha_mode="add", casts_shadow=False)
         self.body = {k: Material(s.name, base_color=s.colour, cut=self.cuts[k], refraction=1.72, fire=0.014, thickness=0.62, roughness=0.04,
                                  glow=shine(look, k), brilliance=2.6 * s.bright, casts_shadow=False) for k, s in STONES.items()}
+        # (the stones of a full row are lit up by what they hold, and no others)
+        self.hot = {k: Material(f"{s.name}, burning", base_color=s.colour, cut=self.cuts[k], refraction=1.72, fire=0.014, thickness=0.62, roughness=0.04,
+                                brilliance=2.6 * s.bright, casts_shadow=False) for k, s in STONES.items()}
         self.gold = (*art3d.lin(look.metal), 1.0)
         self.light = {k: art3d.lin(s.light) for k, s in STONES.items()}
 
-    def draw(self, r, places, metal=None, size: float = art3d.CELL) -> None:
-        """Stones in their settings. ``places``: kind -> [(x, y, z), ...] or [(x, y, z, size), ...]; ``metal``: what holds them,
-        as a linear tint (lead, unless told otherwise)."""
+    def draw(self, r, places, metal=None, size: float = art3d.CELL, turn=None, shade: float = 1.0) -> None:
+        """Stones in their settings. ``places``: kind -> [(x, y, z), ...] or [(x, y, z, size), ...], or with a linear tint for each
+        after that: how much brighter it is than usual. ``metal``: what holds them, as a linear tint (lead, unless told otherwise).
+        ``turn``: moves all of them together. ``shade``: how much light is still in them: one that has gone out is as dark as the glass."""
         metal = LEAD if metal is None else metal
         for kind, at in places.items():
             if not at:
                 continue
             m = np.stack([moved(p[0], p[1], p[2], p[3] if len(p) > 3 else size) for p in at])
-            r.draw_instanced(self.gem[kind], self.body[kind], m @ moved(0, 0, DEEP))
-            r.draw_instanced(self.collar[kind], self.metal, m, np.repeat(np.float32([metal]), len(m), 0))
+            if turn is not None:
+                m = turn @ m
+            tints, lead = None if shade >= 1.0 else np.repeat(np.float32([(shade, shade, shade, 1.0)]), len(m), 0), np.repeat(np.float32([metal]), len(m), 0)
+            if len(at[0]) > 4:                       # something runs through them
+                tints = np.float32([(*p[4], 1.0) for p in at])
+                lead[:, :3] *= tints[:, :3] ** 2
+            r.draw_instanced(self.gem[kind], self.body[kind], m @ moved(0, 0, DEEP), tints)
+            r.draw_instanced(self.collar[kind], self.metal, m, lead)
 
-    def draw_pins(self, r, cells, metal=None, size: float = art3d.CELL) -> None:
+    def draw_burning(self, r, places, heat: float, left: float, size: float = art3d.CELL) -> None:
+        """The stones of a full row, that let their light go (``heat``) and are used up (``left`` of them, 1-0)."""
+        for kind, at in places.items():
+            m = np.stack([moved(*p[:3], size) for p in at])
+            if left > 0.02:
+                self.hot[kind].glow = shine(self.look, kind) + heat
+                r.draw_instanced(self.gem[kind], self.hot[kind], m @ moved(0, 0, DEEP, left))
+            r.draw_instanced(self.collar[kind], self.metal, m, np.repeat(np.float32([(*LEAD[:3], min(1.0, left * 2.0))]), len(m), 0))
+
+    def draw_pins(self, r, cells, metal=None, size: float = art3d.CELL, turn=None) -> None:
         """What joins the settings of one piece: ``cells`` are the middles of its cells (x, y, z)."""
         metal = self.gold if metal is None else metal
         out = []
@@ -178,7 +197,7 @@ class Stones:
                 elif abs(z - z2) < 1e-6 and abs(a - x) < size * 0.1 and abs(b - y - size) < size * 0.1:
                     out.append(moved(x, y, z, size) @ QUARTER)
         if out:
-            r.draw_instanced(self.pin, self.metal, np.stack(out), np.repeat(np.float32([metal]), len(out), 0))
+            r.draw_instanced(self.pin, self.metal, np.stack(out) if turn is None else turn @ np.stack(out), np.repeat(np.float32([metal]), len(out), 0))
 
     def draw_ghost(self, r, kind: str, cells, power: float = 1.0, size: float = art3d.CELL) -> None:
         """Where a piece would land: its settings, still without their stones."""
@@ -189,12 +208,13 @@ class Stones:
         r.draw_instanced(self.hollow[kind], self.empty, m, light)
         r.draw_instanced(self.card, self.glow, m, light)
 
+    @property
+    def shapes(self) -> list:
+        return [*self.gem.values(), *self.collar.values(), *self.hollow.values(), self.pin, self.card]
+
     def release(self) -> None:
-        for group in (self.gem, self.collar, self.hollow):
-            for g in group.values():
-                g.release()
-        self.pin.release()
-        self.card.release()
+        for shape in self.shapes:
+            shape.release()
         if self.glow_tex.uploaded:
             self.glow_tex.release()
 

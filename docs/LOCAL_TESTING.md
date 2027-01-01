@@ -30,7 +30,7 @@ The branch `main` (same content as `arcadium`) contains:
 | Engine screens | Intro, pause, results, how to play, confirm, settings, daily challenge, profile and trophies, notifications | `arcadium/shell/screens.py`, `menus.py`, `intro.py`, `sheet.py`, `widgets.py`, `arcadium/hub/routes.py` |
 | Neon Highway remake | The first game remade on the engine: a 3D road from the track generator, a city per stage, real lights, the new HUD | `arcadium/games/neon_highway/` |
 | Hyperdrive remake | The second game remade on the engine: five sector worlds over a glowing grid, hazards at their exact sizes, the new ship, sound, effects and HUD | `arcadium/games/hyperdrive/` |
-| Recorded audio | A theme for the launcher and for every game but Key Rush and Pulse Runner (which play their own), and 271 effects built from CC0 recordings | `arcadium/core/recorded.py`, `arcadium/assets/audio/`, `tools/audio/` |
+| Recorded audio | A theme for the launcher and for every game but Key Rush and Pulse Runner (which play their own), and 485 effects built from CC0 recordings | `arcadium/core/recorded.py`, `arcadium/assets/audio/`, `tools/audio/` |
 | Graphics quality | "3D graphics" in the settings, copies out of view left out, and the NVIDIA card chosen by itself on Linux laptops | `arcadium/engine/frame.py`, `host.py`, `renderer3d.py`, `window.py` |
 | Demos and tools | Windowed engine demos, an automatic tour of every game, Neon Highway and Hyperdrive screenshots and playtest bots | `tools/demos/`, `tools/engine_tour.py`, `tools/neon_highway_shots.py`, `tools/hyperdrive_shots.py`, `tools/*_playtest.py` |
 
@@ -54,7 +54,7 @@ should look are in [docs/media/engine/](media/engine/):
 - Games still draw at 1280x720 and are upscaled. On screens that are not 16:9
   they have black bars.
 - Only the remade games are drawn by the engine: all six in the 3D row, and Dune Runner,
-  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths, Hex Pulse, Astro Drift, Flutter and Paddle Duel. The classic GPU 3D path and the classic CRT, shockwave and
+  Spectre Hunter, Word Rescue, Neon Arena, Ember Depths, Hex Pulse, Astro Drift, Flutter, Paddle Duel, Gem Cascade, Blockfall and Serpent. The classic GPU 3D path and the classic CRT, shockwave and
   colour-split effects are not used in the engine window.
 - The browser version is frozen at commit bcb1a42 and is not part of this test.
 
@@ -858,6 +858,66 @@ the monitor's refresh rate. Report any game that does not.
   - **A full row** (L lets one go): is it too bright on your screen?
   - **The halls:** which one do you like least, and is any of them too dark or too busy?
   - **Shape of the window:** make it as wide as you can, then narrow and upright. Are the field, the piece you hold and the next five always there?
+- **D69** `python tools/blockfall_shots.py`: stages sixteen moments of Blockfall in the engine window, from the first piece to the results, and saves a picture of each and a sheet (`blockfall.png`) in `blockfall-shots/`. Attach the sheet, and the frame rates it prints, above all for `full`, `burn` and `change`. Then play `arcadium --game blockfall`, Marathon as far as you get and Ultra once:
+  - **Loading:** say how long it took until the first piece could fall. Does playing again begin at once?
+  - **Does it play as before?** Compare with `arcadium --classic --game blockfall`. Do moves, turns and drops come as fast as you press, and does the piece ever seem to be somewhere else than it is?
+  - **The thirtieth line:** the hall changes while you play. Did the picture stop for a moment? Did it take your eyes off the next piece?
+  - **A full row:** is it too bright, or do four rows feel like too little?
+  - **What is told under the window:** did you read it without losing the piece? Did you miss that it isn't in the middle any more?
+  - **Every way in:** play with the keys, a gamepad if you have one, and the buttons with a mouse. If you have a touch screen, play with two thumbs: hold a direction and turn at the same time.
+  - **Ultra:** did you look at the moon or the sand to see how much time was left, or only at the clock?
+  - **Stacked out:** the stones go dark from below. Is it clear that the run is over?
+  - **Reduced motion:** the view should stay still, and one hall should fade into the next.
+- **D70** `python tools/blockfall_shots.py --feel`: stages twelve moments of Blockfall's Feel phase and saves a picture of each and a sheet (`feel.png`) in `blockfall-shots/`. Attach the sheet, and the frame rates it prints. Then play `arcadium --game blockfall` with sound, through at least two halls, and Ultra once. Nobody has listened to any of this yet:
+  - **The stones:** does a dropped piece sound and look heavy, and is a long drop heavier than a short one? Is any sound tiring after ten minutes?
+  - **The notes:** each kind of stone has one. Do they go with the music, or do you want them quieter?
+  - **The halls:** is any of them too loud, or can't you hear it at all? Does it change too suddenly when the hour changes?
+  - **Whoever comes by:** who did you see, and did any of them take your eyes off the piece? Did you hear them from the side you saw them on?
+  - **The jolt after a drop:** too much, too little, or did you not notice it? Is it still fine after ten minutes?
+  - **Keys while rows burn:** press a direction or a turn while a row burns. Does the next piece do it, and is that what you wanted? Did a piece ever do something you didn't expect?
+  - **The hot frame:** fill a row with several pieces one after the other. Did you see it without looking for it?
+  - **A nearly full window:** does it groan and get darker in time to warn you, and can you still tell the stones apart?
+  - **Gamepad:** does it shake with drops and rows, and is any of it too much?
+  - **Did the picture ever stop** for a moment, above all shortly before or after a new hall?
+  - **Reduced motion:** nobody should come by, and nothing but the pieces and the splinters should move.
+- **D71** `python tools/blockfall_shots.py --interface`: stages twelve moments of Blockfall's interface and saves a picture of each and a sheet (`interface.png`) in `blockfall-shots/`. Attach the sheet. Then play `arcadium --game blockfall` with the mouse alone, and on a touch screen if you have one, a few runs each. Made-up fingers have tried this, but no real ones:
+  - **Dragging:** does the piece go where you want it, to the column? Is it ever one too far, or late?
+  - **Flicking down:** does it always drop when you mean it, and never when you only pull? Did it land in the column you saw it over?
+  - **Tapping:** does it turn the way you expect on both halves of the screen? Did a tap ever move the piece as well?
+  - **The next piece:** after a pull or a drop, did the next one ever do something you didn't ask for?
+  - **Wheel and right click:** do they turn and hold? Does one click of your wheel turn once?
+  - **The buttons:** do they go quiet when you lead a piece, and come back when you want them?
+  - **The panel before a run:** did you read it? Can somebody who has never played this begin with it alone? Look at it in the first run and in the fourth.
+  - **Hints:** did one come at a bad moment, or tell you something you already knew?
+  - **The panel at the end:** is the title right, and is the tip true? Is it over too soon, or in your way? Try R, and a key.
+  - **Your best:** play until you pass it. Did you notice, and did it take your eyes off the piece?
+  - **Shape of the window:** make it narrow and upright, then as wide as you can. Is every text easy to read, also on the panel at the end?
+  - **The launcher:** does the new picture say what the game is, also when it is small?
+  - **Reduced motion:** nothing in the panels should slide, swell or count.
+- **D72** Blockfall's playtest: `python tools/blockfall_playtest.py --only building,gestures,check` (about a minute). Attach what it prints. "The longest five" under "A hall is being built" should stay under about 25 ms on a fast computer, and all the runs in "Against the whole program" should come out the same. Then play `arcadium --game blockfall`:
+  - **Tapping left and right:** does one tap always move the piece by one column? Try short taps and slow ones, for a whole run. After ten taps the game has adapted to you. Does holding a key still make the piece slide as soon as you want it to?
+  - **Flicking:** twenty times in a row, with the mouse and with a finger if you have a touch screen. Did every one of them drop the piece? Did a slow pull ever do so?
+  - **At high speed:** did a key ever drop a piece that you didn't mean to let go? And did the game ever not take a drop that you did mean?
+  - **How far do you get?** Tell us the lines and minutes of your first three runs, and of three later ones, and how often you have played such games before. The table under "How far players get" in `docs/remakes/blockfall.md` is a guess that only real players can put right.
+  - **The later halls:** did you get to see them? Would you want an easier way there?
+- **D73** `python tools/demos/serpent_target.py`: the Serpent target scene, with the real game in it. Compare with `docs/remakes/media/serpent-target.jpg`, play a little in each of the three houses (1 to 3), and note the frame rate at 1080p. Also try `--look long`, `--look close`, `--look swim` and `--look coats`:
+  - **Speed:** in which house is the frame rate lowest? Does it drop with a long serpent (H lets it find its own way for a while)?
+  - **Clear at a glance:** can you always see at once where the serpent's head is, and where the fruit is? In the Palm House, do the shadows on the floor ever get in the way?
+  - **The slant:** the floor is seen from an angle now. Do you ever misjudge which row you are in, near the back or near the front?
+  - **The serpent:** does it move like something alive? Does anything jump when it turns, or when it goes under the rope in the Lily House?
+  - **Snakes:** some people can't stand the sight of them. If you know somebody like that: is this one too real?
+  - **The houses:** which one do you like least, and is any of them too dark or too busy?
+  - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole floor always there?
+- **D74** `python tools/serpent_shots.py`: stages sixteen moments of Serpent in the engine window, from the first step to the results, and saves a picture of each and a sheet (`serpent.png`) in `serpent-shots/`. Attach the sheet, and the frame rates it prints, above all for `old`, `knot` and `shift`. Then play `arcadium --game serpent`, a few runs in each mode:
+  - **Loading:** say how long it took until you could begin, in each of the three houses. Does playing again begin at once?
+  - **Does it play as before?** Compare with `arcadium --classic --game serpent`. Does it turn as soon as you press, and is it ever somewhere else than you think?
+  - **Along a wall:** run along the edge, along pots and along yourself, and turn at the last moment. Does its head ever go into something? Does it feel as if it gets stuck?
+  - **The open edge:** in Wrap, do you always know where it will come out again?
+  - **New pots:** in Maze, is it clear in time where they will stand? Did one ever come up without you having seen it?
+  - **The blow:** do you see at once what you ran into?
+  - **Slowness:** do you notice when it begins, and above all when it ends?
+  - **Every way in:** play with the keys, a gamepad if you have one, clicks and swipes with the mouse. If you have a touch screen, tap beside its head near the back and near the front, swipe, keep a finger down for several corners, and use two thumbs.
+  - **Reduced motion:** nothing should sway, fall or shake.
 
 - **D64** `python tools/demos/gem_cascade_target.py`: the Gem Cascade target scene, with the real game in it. Compare with `docs/remakes/media/gem-cascade-target.jpg`, make some swaps in each hour (1 to 3), and note the frame rate at 1080p. Also try `--look powers`, `--look stones`, `--look morning` and `--look night`:
   - **The stones:** do they look like real gems? Do you ever take one kind for another, at night above all?

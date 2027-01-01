@@ -29,6 +29,7 @@ Nothing that needs a paid licence is used.
 | `covers/depths.jpg` | Rendered by Arcadium's engine from Ember Depths itself (`python tools/ember_depths_shots.py --cover`) | Arcadium | Our own work |
 | `covers/astro_drift.jpg` | Rendered by Arcadium's engine from Astro Drift itself (`python tools/astro_drift_shots.py --cover`) | Arcadium | Our own work |
 | `covers/paddle_duel.jpg` | Rendered by Arcadium's engine from Paddle Duel itself (`python tools/paddle_duel_shots.py --cover`) | Arcadium | Our own work |
+| `covers/blockfall.jpg` | Rendered by Arcadium's engine from Blockfall itself (`python tools/blockfall_shots.py --cover`) | Arcadium | Our own work |
 | `places/spectre_hunter/*.jpg` | The six stages, rendered by Arcadium's engine from Spectre Hunter itself (`python tools/spectre_hunter_shots.py --places`) | Arcadium | Our own work |
 | `places/block_roll/*.jpg` | The twenty-four levels, rendered by Arcadium's engine from Tumble Block itself (`python tools/tumble_block_shots.py --pictures`) | Arcadium | Our own work |
 | `places/marble_tilt/*.jpg` | The twelve courses, rendered by Arcadium's engine from Marble Garden itself (`python tools/marble_garden_shots.py --pictures`) | Arcadium | Our own work |
