@@ -76,7 +76,7 @@ def draw_toasts(gfx, toasts, corner: bool = False, low: float = 40.0, row=None) 
     c = gfx.begin_ui(FONT)
     y_top, y_low = 34.0, H - low
     strips, line = [list(s) for s in row or ()], 0
-    for txt, color, icon, _left, _total, a, label in toasts.items:
+    for txt, _color, icon, _left, _total, a, label in toasts.items:
         h = 86.0 if label else 62.0
         tw = max(c.measure(txt, 24), c.measure(label.upper(), 16, "semibold", tracking=0.08)) if label else c.measure(txt, 23)
         w = tw + (96 if icon else 56)

@@ -66,7 +66,8 @@ def main() -> None:
             if g.my + g.vy * 0.05 > low:
                 g._flap()
             g.update(1 / 60)
-            assert not g.dead, f"the pilot hit something after {g.gate_count} gates"
+            if g.dead:
+                raise SystemExit(f"the pilot hit something after {g.gate_count} gates")
             if g.gate_count >= gates and i > draw:
                 break
         g.view.hud.start_a = 0.0

@@ -383,7 +383,7 @@ def test_nothing_hangs_over_the_edge_in_any_window(size):
 
         def text(*args, **kw):
             x, top, wide, high = said = write(*args, **kw)
-            if a.top is not home and not (-1 <= x and x + wide <= W + 1 and 0 <= top and top + high <= 1080):
+            if a.top is not home and not (x >= -1 and x + wide <= W + 1 and top >= 0 and top + high <= 1080):
                 out.append((a.top.role, args[0]))
             return said
 

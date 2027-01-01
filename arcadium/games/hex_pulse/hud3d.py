@@ -306,9 +306,8 @@ class Hud:
                 self._tile(c, i, x - slide, y, w, h, a)
         self._card(c, W, H, accent, a, slide)
         keys, line = prompt(g.input.last_device)
-        if g.reached and g.daily is None:
-            if keys and not self._pointed:
-                keys = [keys[0], ("Up / down" if g.input.last_device == "gamepad" else "↑ ↓", "Begin in another place"), *keys[1:]]
+        if g.reached and g.daily is None and keys and not self._pointed:
+            keys = [keys[0], ("Up / down" if g.input.last_device == "gamepad" else "↑ ↓", "Begin in another place"), *keys[1:]]
         y = H - 150 + 24 * (1 - a)
         c.gradient(0, H - 330, W, 330, (0, 0, 0, 0), (0, 0, 0, int(225 * a)))
         beat = 0.0 if g.reduced_motion else g.pulse

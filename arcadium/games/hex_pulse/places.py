@@ -398,7 +398,6 @@ class Place:
 
     # ---- 5: above everything
     def above(self):
-        n = noise(512, 1.4, 31)
         sun = (0.55, 0.50, -0.67)
 
         def paint(x, y, z):

@@ -33,7 +33,7 @@ for t in ('OPTIX', 'CUDA'):
     try:
         p.compute_device_type = t
         p.get_devices()
-        if any((d.type == t for d in p.devices)):
+        if any(d.type == t for d in p.devices):
             for d in p.devices:
                 d.use = d.type == t
             cy.device = 'GPU'
@@ -135,7 +135,7 @@ def tube(pts, r, m, closed=False):
     c.bevel_resolution = 6
     s = c.splines.new('NURBS')
     s.points.add(len(pts) - 1)
-    for q, a in zip(s.points, pts):
+    for q, a in zip(s.points, pts, strict=False):
         q.co = (*a, 1)
     s.use_cyclic_u = closed
     s.use_endpoint_u = not closed
@@ -148,14 +148,14 @@ def tube(pts, r, m, closed=False):
 
 
 def area(loc, to, size, color, power, sy=None):
-    l = bpy.data.lights.new('a', 'AREA')
-    l.energy = power
-    l.color = color
-    l.size = size
+    light = bpy.data.lights.new('a', 'AREA')
+    light.energy = power
+    light.color = color
+    light.size = size
     if sy:
-        l.shape = 'RECTANGLE'
-        l.size_y = sy
-    o = bpy.data.objects.new('a', l)
+        light.shape = 'RECTANGLE'
+        light.size_y = sy
+    o = bpy.data.objects.new('a', light)
     sc.collection.objects.link(o)
     o.location = loc
     o.rotation_euler = (Vector(to) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
@@ -163,11 +163,11 @@ def area(loc, to, size, color, power, sy=None):
 
 
 def point(loc, color, power, r=0.1):
-    l = bpy.data.lights.new('p', 'POINT')
-    l.energy = power
-    l.color = color
-    l.shadow_soft_size = r
-    o = bpy.data.objects.new('p', l)
+    light = bpy.data.lights.new('p', 'POINT')
+    light.energy = power
+    light.color = color
+    light.shadow_soft_size = r
+    o = bpy.data.objects.new('p', light)
     sc.collection.objects.link(o)
     o.location = loc
     return o
@@ -239,7 +239,7 @@ def patchy(m, scale, smooth, rough):
 
 def city(spots, low, haze, lit, share=0.34, size=0.2):
     """Far towers ``(x, y, half width, bottom, top)`` with small windows, paler the farther they are."""
-    walls = [mat('always haze%d' % i, (0.01, 0.012, 0.02), 0.6, emit=haze, power=0.02 + 0.1 * i / 5) for i in range(6)]
+    walls = [mat(f'always haze{i}', (0.01, 0.012, 0.02), 0.6, emit=haze, power=0.02 + 0.1 * i / 5) for i in range(6)]
     for x, y, s, lo, hi in spots:
         box((s * 2, s * 2, hi - lo), walls[min(5, int((y - low) / 28))], (x, y, (lo + hi) / 2), bev=0.05)
         if random.random() < 0.4:
@@ -329,18 +329,18 @@ elif which == 'marble_tilt':
         vs += [(-hw, b, t * 0.2), (hw, b, t * 0.2)]
     fs = [(2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2) for k in range(4)]
     bl.from_pydata(vs, [], fs)
-    greens = [mat('g%d' % i, c, 0.42, trans=0, coat=0.15) for i, c in enumerate([(0.07, 0.23, 0.02), (0.11, 0.32, 0.03), (0.17, 0.38, 0.05)])]
+    greens = [mat(f'g{i}', c, 0.42, trans=0, coat=0.15) for i, c in enumerate([(0.07, 0.23, 0.02), (0.11, 0.32, 0.03), (0.17, 0.38, 0.05)])]
     protos = []
     for g in greens:
         vv = []
         ff = []
-        for q in range(420):
+        for _q in range(420):
             a = random.uniform(0, math.tau)
             x, y = (random.uniform(-0.25, 0.25), random.uniform(-0.25, 0.25))
             s = random.uniform(0.55, 1.15)
             n = len(vv)
             vv += [(x + (px * math.cos(a) - py * math.sin(a)) * s, y + (px * math.sin(a) + py * math.cos(a)) * s, pz * s) for px, py, pz in vs]
-            ff += [tuple((n + i for i in f)) for f in fs]
+            ff += [tuple(n + i for i in f) for f in fs]
         me = bpy.data.meshes.new('tuft')
         me.from_pydata(vv, [], ff)
         me.materials.append(g)
@@ -360,12 +360,12 @@ elif which == 'marble_tilt':
     bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8)
     BALL = bpy.context.object.data
     bpy.data.objects.remove(bpy.context.object)
-    leaf = [mat('leaf%d' % i, c, 0.45, trans=0.25) for i, c in enumerate([(0.03, 0.08, 0.015), (0.05, 0.12, 0.02), (0.1, 0.15, 0.02)])]
+    leaf = [mat(f'leaf{i}', c, 0.45, trans=0.25) for i, c in enumerate([(0.03, 0.08, 0.015), (0.05, 0.12, 0.02), (0.1, 0.15, 0.02)])]
     crowns = []
     for lm in leaf:
         vv = []
         ff = []
-        for q in range(5200):
+        for _q in range(5200):
             d = Vector((random.gauss(0, 1), random.gauss(0, 1), random.gauss(0, 1))).normalized() * random.uniform(0.55, 1.08)
             u = Vector((random.gauss(0, 1), random.gauss(0, 1), random.gauss(0, 1))).normalized() * 0.055
             v = u.cross(d).normalized() * 0.035
@@ -383,8 +383,8 @@ elif which == 'marble_tilt':
         o.scale = (q, q, q)
         o.location = (random.uniform(-13, 13), random.uniform(9, 15), random.uniform(0.1, 1.0) + (1.6 if i % 5 == 0 else 0))
         o.rotation_euler = (random.random() * 6, random.random() * 6, 0)
-    fl = [mat('f%d' % i, c, 0.5) for i, c in enumerate([(1, 0.85, 0.75), (1, 0.55, 0.08), (0.75, 0.2, 0.55)])]
-    for i in range(46):
+    fl = [mat(f'f{i}', c, 0.5) for i, c in enumerate([(1, 0.85, 0.75), (1, 0.55, 0.08), (0.75, 0.2, 0.55)])]
+    for _i in range(46):
         a, b = (random.uniform(-4, 4), random.uniform(1.8, 6))
         add(BALL.copy(), 'f', random.choice(fl), (a, b, 0.21), smooth=True).scale = (0.03, 0.03, 0.012)
     R = 0.42
@@ -406,7 +406,7 @@ elif which == 'marble_tilt':
                 vv.append((r * math.cos(a + u * 0.9) * (0.55 + 0.45 * math.cos(u * 2)), r * math.sin(a + u * 0.9) * (0.55 + 0.45 * math.cos(u * 2)), t * 0.33))
         me = bpy.data.meshes.new('rib')
         me.from_pydata(vv, [], [(i * 9 + q, i * 9 + q + 1, i * 9 + q + 10, i * 9 + q + 9) for i in range(n) for q in range(8)])
-        add(me, 'rib', mat('rib%d' % k, col, 0.25, coat=0.5), c, (0.9, 0.5, 0.3), True)
+        add(me, 'rib', mat(f'rib{k}', col, 0.25, coat=0.5), c, (0.9, 0.5, 0.3), True)
     gold = mat('gold', (0.95, 0.58, 0.16), 0.16, 1)
     lathe('cup', [(0.34, -0.2), (0.36, 0.02), (0.4, 0.1), (0.47, 0.13), (0.52, 0.1), (0.53, 0.0)], gold, 96, cup)
     lathe('in', [(0, -0.05), (0.36, -0.05)], mat('in', (0.02, 0.015, 0.01), 0.6), 64, cup)
@@ -446,10 +446,10 @@ elif which == 'neon_highway':
     wall = mat('wall', (0.05, 0.05, 0.06), 0.55, bump=(20, 0.2, 0.01))
     for s, c in ((-1, (1, 0.03, 0.3)), (1, (0.02, 0.55, 1))):
         box((0.35, 260, 0.75), wall, (s * 6.2, 110, 0.37), bev=0.05)
-        box((0.05, 260, 0.05), mat('rail%d' % s, c, 0.4, emit=c, power=9), (s * 6.0, 110, 0.62), bev=0.01)
-    lit = [mat('always%d' % i, c, 0.5, emit=c, power=q) for i, (c, q) in enumerate((((1, 0.45, 0.2), 2.6), ((0.35, 0.6, 1), 3), ((1, 0.08, 0.35), 3.4)))]
+        box((0.05, 260, 0.05), mat(f'rail{s}', c, 0.4, emit=c, power=9), (s * 6.0, 110, 0.62), bev=0.01)
+    lit = [mat(f'always{i}', c, 0.5, emit=c, power=q) for i, (c, q) in enumerate((((1, 0.45, 0.2), 2.6), ((0.35, 0.6, 1), 3), ((1, 0.08, 0.35), 3.4)))]
     spots = []
-    for i in range(90):
+    for _i in range(90):
         x = random.choice((-1, 1)) * random.uniform(16, 90)
         spots.append((x, random.uniform(60, 190), random.uniform(3, 7), 0, random.uniform(10, 34) * (1.6 if random.random() < 0.15 else 1)))
     city(spots, 50, (0.45, 0.09, 0.32), lit, 0.2)
@@ -470,7 +470,7 @@ elif which == 'skyline_stack':
     pane = mat('pane', (0.9, 0.95, 1), 0.02, trans=1, ior=1.12)
     floor = mat('floor', (0.35, 0.2, 0.1), 0.45, vary=(9, (0.25, 0.13, 0.06), (0.42, 0.25, 0.13)))
     plaster = mat('plaster', (0.75, 0.66, 0.55), 0.8)
-    stuff = [mat('stuff%d' % i, c, 0.6) for i, c in enumerate(((0.05, 0.16, 0.16), (0.5, 0.12, 0.05), (0.32, 0.22, 0.12), (0.04, 0.06, 0.12), (0.12, 0.12, 0.08)))]
+    stuff = [mat(f'stuff{i}', c, 0.6) for i, c in enumerate(((0.05, 0.16, 0.16), (0.5, 0.12, 0.05), (0.32, 0.22, 0.12), (0.04, 0.06, 0.12), (0.12, 0.12, 0.08)))]
     glow = mat('ceiling', (1, 0.8, 0.5), 0.5, emit=(1, 0.5, 0.18), power=26)
     dark = mat('off', (0.3, 0.3, 0.3), 0.6)
     HX, HY, H = 2.3, 1.7, 0.92
@@ -497,7 +497,7 @@ elif which == 'skyline_stack':
             put((0.05, 0.028, H - 0.2), mull, (-gx, -gy + i * gy / 3, H / 2 + 0.02), 0.004)
         put((gx * 2, 0.05, H - 0.2), plaster, (0, 0.25, H / 2 + 0.02), 0.002)
         rooms = [-gx, -gx + random.uniform(0.9, 1.6), random.uniform(0.0, 0.8), gx]
-        for a, b in zip(rooms, rooms[1:]):
+        for a, b in zip(rooms, rooms[1:], strict=False):
             put((0.04, gy + 0.25, H - 0.2), plaster, (b, (0.25 - gy) / 2, H / 2 + 0.02), 0.002)
             put(((b - a) * 0.55, 0.5, 0.012), glow if random.random() < on else dark, ((a + b) / 2, -0.55, H - 0.09), 0.002)
             for _ in range(random.randint(2, 4)):
@@ -505,7 +505,7 @@ elif which == 'skyline_stack':
                 put((w_, d_, h_), random.choice(stuff), (random.uniform(a + 0.25, max(a + 0.26, b - 0.25)), random.uniform(-gy + 0.25, 0.05), 0.15 + h_ / 2), 0.02)
             if b - a > 0.8:
                 put((0.35, 0.015, 0.24), random.choice(stuff), ((a + b) / 2, 0.215, 0.55), 0.003)
-        for sx in (-1, 1):
+        for _sx in (-1, 1):
             for i in range(13):
                 put((0.012, 0.012, 0.18), mull, (-HX + 0.05 + i * (HX * 2 - 0.1) / 12, -HY + 0.03, 0.24), 0.002)
         put((HX * 2 - 0.04, 0.02, 0.018), mull, (0, -HY + 0.03, 0.335), 0.004)
@@ -518,9 +518,9 @@ elif which == 'skyline_stack':
         x += random.uniform(-0.12, 0.12)
         y += random.uniform(-0.1, 0.1)
     storey(x + 0.95, y, 2 * H + 0.62, 0.0, 1.0)
-    lit = [mat('always%d' % i, c, 0.5, emit=c, power=q) for i, (c, q) in enumerate((((1, 0.42, 0.16), 1.7), ((0.7, 0.75, 1), 1.2)))]
+    lit = [mat(f'always{i}', c, 0.5, emit=c, power=q) for i, (c, q) in enumerate((((1, 0.42, 0.16), 1.7), ((0.7, 0.75, 1), 1.2)))]
     spots = []
-    for i in range(150):
+    for _i in range(150):
         b = random.uniform(48, 190)
         hi = -17 + random.uniform(4, 13) * (1.7 if random.random() < 0.12 else 1) + b * 0.03
         spots.append((random.uniform(-0.9, 0.9) * b, b, random.uniform(1.8, 4.6), -40, hi))
@@ -597,7 +597,7 @@ elif which == 'word_rescue':
     bulb = mat('bulbs', (1, 0.7, 0.4), 0.5, emit=(1, 0.5, 0.18), power=60)
     for i in range(26):
         lathe('b', [(0, -0.12), (0.1, -0.06), (0.12, 0), (0.1, 0.06), (0, 0.12)], bulb, 16, (-15 + i * 1.5, 19 + 1.5 * math.sin(i * 1.7), 9.2 - 1.6 * abs(math.sin(i * 0.52))))
-    book = [mat('book%d' % i, c, 0.7) for i, c in enumerate(((0.16, 0.03, 0.02), (0.03, 0.08, 0.08), (0.16, 0.1, 0.04), (0.03, 0.03, 0.06)))]
+    book = [mat(f'book{i}', c, 0.7) for i, c in enumerate(((0.16, 0.03, 0.02), (0.03, 0.08, 0.08), (0.16, 0.1, 0.04), (0.03, 0.03, 0.06)))]
     for z in (1.0, 5.6):
         a = -20.0
         while a < 22:
@@ -701,7 +701,7 @@ elif which == 'hyperdrive':
     disc = mat('disc', (1, 0.5, 0.2), 0.5, emit=(1, 0.4, 0.1), power=1.35)
     nt = disc.node_tree
     co, sep, rp = (nt.nodes.new(k) for k in ('ShaderNodeTexCoord', 'ShaderNodeSeparateXYZ', 'ShaderNodeValToRGB'))
-    for q, (at, c) in zip((rp.color_ramp.elements[0], rp.color_ramp.elements[1]), ((0.05, (1, 0.015, 0.22)), (0.9, (1, 0.40, 0.06)))):
+    for q, (at, c) in zip((rp.color_ramp.elements[0], rp.color_ramp.elements[1]), ((0.05, (1, 0.015, 0.22)), (0.9, (1, 0.40, 0.06))), strict=False):
         q.position, q.color = at, (*c, 1)
     nt.links.new(co.outputs['Generated'], sep.inputs[0])
     nt.links.new(sep.outputs['Y'], rp.inputs[0])
@@ -849,7 +849,7 @@ elif which == 'dune_runner':
     def limb(pts, m):
         """A soft tube through ``(x, z, radius)`` points, ``y`` to the side."""
         o = tube([(x, y, z) for x, y, z, r in pts], 1.0, m)
-        for q, p_ in zip(o.data.splines[0].points, pts):
+        for q, p_ in zip(o.data.splines[0].points, pts, strict=False):
             q.radius = p_[3]
         o.data.use_fill_caps = True
         o.parent = fox
@@ -873,11 +873,11 @@ elif which == 'dune_runner':
     q = lathe('sun', [(0, 0), (9.5, 0)], disc, 128, (39, 230, 14.5))
     q.rotation_euler = (math.pi / 2, 0, 0)
     q.visible_shadow = q.visible_diffuse = False
-    l = bpy.data.lights.new('s', 'SUN')
-    l.energy = 7
-    l.angle = 0.02
-    l.color = (1, 0.5, 0.2)
-    o = own(bpy.data.objects.new('s', l))
+    light = bpy.data.lights.new('s', 'SUN')
+    light.energy = 7
+    light.angle = 0.02
+    light.color = (1, 0.5, 0.2)
+    o = own(bpy.data.objects.new('s', light))
     sc.collection.objects.link(o)
     o.rotation_euler = Vector((-0.55, -0.78, -0.2)).to_track_quat('-Z', 'Y').to_euler()
     camera((-3.6, -4.2, 4.35), (0.9, 9.5, 3.15), 47, (1.2, 9.5, 3.2), 1.6, (-0.17, -0.02))
@@ -964,7 +964,7 @@ elif which == 'spectre_hunter':
         me = bpy.data.meshes.new('house')
         me.from_pydata(vv + [(x__, 4, z__) for x__, _, z__ in vv], [], [(0, 1, 2, 3, 4), (2, 7, 8, 3), (3, 8, 9, 4), (0, 4, 9, 5), (1, 6, 7, 2)])
         add(me, 'house', far, (x_, y_, 0))
-        for k in range(random.randint(1, 4)):
+        for _k in range(random.randint(1, 4)):
             box((0.2, 0.05, 0.4), lit, (x_ + random.uniform(-0.6, 0.6) * hw, y_ - 0.05, top - random.uniform(0.6, 4)), bev=0.01)
     moon = mat('always moon', (0.7, 0.8, 1), 0.8, emit=(0.6, 0.76, 1), power=0.75)
     uneven(moon, (0.62, 0.76, 1), 0.8, 0.3, 1.1)
@@ -978,7 +978,7 @@ elif which == 'spectre_hunter':
 
     def limb(pts, m):
         o = tube([(x, y, z) for x, y, z, r in pts], 1.0, m)
-        for a_, p_ in zip(o.data.splines[0].points, pts):
+        for a_, p_ in zip(o.data.splines[0].points, pts, strict=False):
             a_.radius = p_[3]
         o.data.use_fill_caps = True
         o.parent = man
@@ -1167,7 +1167,7 @@ elif which == 'flutter':
     def gate(x, top, low, k, z=0.0):
         for y, flip in ((low, 0), (top, 1)):
             q = Matrix.Translation((x, -z, y)) @ Matrix.Rotation(math.pi * flip, 4, 'Y') @ Matrix.Rotation(k * 1.3, 4, 'Z')
-            for name, m in (('shaft%d' % (k % 3), marble), ('stone', marble), ('bronze', bronze), ('glass', lamp)):
+            for name, m in ((f'shaft{k % 3}', marble), ('stone', marble), ('bronze', bronze), ('glass', lamp)):
                 shape(name, m, place=q, smooth=name != 'stone' and name[:5] != 'shaft')
             own(point((x, -z, y + (-0.32 if flip else 0.32)), (1, 0.46, 0.15), 62, 0.16))
     gate(0.55, 5.75, 2.42, 0)
@@ -1175,17 +1175,17 @@ elif which == 'flutter':
     gate(-3.9, 5.5, 1.35, 2, -3.4)
     gate(-9.6, 4.9, 1.7, 1, -5.0)
     for i, k in enumerate((0, 1, 0, 2, 3, 0, 1, 0, 1)):
-        shape('bay%d' % k, old, (-21.5 + 4.4 * i, 0, -11.5), smooth=False)
+        shape(f'bay{k}', old, (-21.5 + 4.4 * i, 0, -11.5), smooth=False)
         if k < 2:
-            shape('ivy%d' % (1 + i % 2), ivy, (-19.6 + 4.4 * i, 5.55, -11.43), size=1.2, smooth=False)
+            shape(f'ivy{1 + i % 2}', ivy, (-19.6 + 4.4 * i, 5.55, -11.43), size=1.2, smooth=False)
     for i, (x, z, s) in enumerate(((-13, -22, 1.2), (-9.5, -25, 1.0), (-1.4, -21, 1.15), (0.2, -24, 0.85), (8.5, -22, 1.2), (12, -26, 1.1))):
-        shape('leaf%d' % (i % 2), tree, (x, -0.3, z), i * 1.7, s, False)
-        shape('trunk%d' % (i % 2), bark, (x, -0.3, z), i * 1.7, s)
+        shape(f'leaf{i % 2}', tree, (x, -0.3, z), i * 1.7, s, False)
+        shape(f'trunk{i % 2}', bark, (x, -0.3, z), i * 1.7, s)
     for i, k in enumerate((-1, 0, 1)):
         shape('hills', hill, (k * 250, -1.5 * abs(k), -120 - 6 * i))
     for i in range(130):
         x, z = random.choice(((-6.6, -4.2), (-0.9, -6.0), (2.3, -3.0), (5.2, -4.0), (-9.5, -4.5), (7.6, -2.6)))
-        shape('reed%d' % (i % 2), reed, (x + random.gauss(0, 0.6), -0.05, z + random.gauss(0, 0.45)), random.random() * 6, random.uniform(0.7, 1.25), False)
+        shape(f'reed{i % 2}', reed, (x + random.gauss(0, 0.6), -0.05, z + random.gauss(0, 0.45)), random.random() * 6, random.uniform(0.7, 1.25), False)
     for i in range(120):
         x, z = random.uniform(-10, 9), random.uniform(-8, 2.6)
         lathe('pad', [(0.0, 0.012), (0.93, 0.012), (1.0, 0.03)], pad, 28, (x, -z, random.uniform(0.0, 0.006))).scale = (random.uniform(0.16, 0.36),) * 2 + (0.3,)
@@ -1222,7 +1222,7 @@ elif which == 'flutter':
     spark = mat('spark', (1, 0.8, 0.5), 0.4, emit=(1, 0.55, 0.18), power=26)
     for i in range(9):                                       # the sparks it is on its way to, and scales in its light
         q = lathe('s', [(0.024 * math.sin(j * math.pi / 10), -0.024 * math.cos(j * math.pi / 10)) for j in range(11)], spark, 20, (1.35 + 0.42 * i, 0.4, 3.75 + 0.35 * math.sin(i * 0.7)))
-    for i in range(46):
+    for _i in range(46):
         lathe('s', [(0.0, -0.004), (0.004, 0.0), (0.0, 0.004)], spark, 6, tuple(P + Vector((-0.3 - abs(random.gauss(0, 0.55)), random.gauss(0, 0.3), -0.25 - abs(random.gauss(0, 0.35)))))).scale = (random.uniform(0.4, 1.5),) * 3
     M = Vector((7.5, 150, 38))
     moon = mat('always moon', (0, 0, 0), 1, emit=(1, 1, 1))

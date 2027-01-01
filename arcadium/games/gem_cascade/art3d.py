@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cache
 
 import numpy as np
 
@@ -99,7 +99,7 @@ def _sides(o) -> list:
     return np.arctan2(-e[:, 0], e[:, 1]).tolist()
 
 
-@lru_cache(maxsize=None)
+@cache
 def stone(kind: int):
     """The cut of a kind of gem (6: the prism): its faces and its mesh, one unit from the middle to the rim, its table towards z."""
     o = _outline(kind)

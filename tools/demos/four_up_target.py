@@ -74,7 +74,8 @@ class Target(Demo):
         self.show(hour)
         g._begin_turn()
         for c in moves:
-            assert g._drop(c), c
+            if not g._drop(c):
+                raise ValueError(f"column {c} is full")
             for _ in range(400):
                 g._update_discs(1 / 120)
             g._after_drop()

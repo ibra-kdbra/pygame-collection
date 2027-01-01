@@ -608,9 +608,8 @@ class SkylineStack(GameScene):
 
     def _way_down(self) -> None:
         """The view steps back to show the whole tower, and light runs up it."""
-        if not self.reduced_motion:
-            if self.view is not None:
-                self.hear("sk_lights", 0.75, after=rules.LIT_FROM)
+        if not self.reduced_motion and self.view is not None:
+            self.hear("sk_lights", 0.75, after=rules.LIT_FROM)
 
     def _finish(self, won=True):
         if self.finished:

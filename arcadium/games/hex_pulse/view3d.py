@@ -295,7 +295,7 @@ class HexView:
         """Every closed side of every wall that can be seen just now, as ``places.Walls`` wants them (tests read it too)."""
         g = self.game
         out = []
-        for n, row in enumerate(g.rows):
+        for row in g.rows:
             a, th = row.a / UNIT, row.th / UNIT
             if not row.mask or a > FLOOR - 0.15 or a + th < CORE_M + 0.1:
                 continue

@@ -90,7 +90,7 @@ def step(g, s: int) -> None:
     if tr.end - s == 6:
         g.app.audio.play("hx_fall", 0.8)
         g.feel("fall")
-    if any(r.T == s for r in g.rows) or tr.end - s < 6:
+    if any(s == r.T for r in g.rows) or tr.end - s < 6:
         return
     main, more = BEATS[PLACES[tr.place]]
     q = at % BAR

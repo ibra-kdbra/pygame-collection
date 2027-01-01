@@ -327,7 +327,7 @@ def test_buttons_stay_off_the_board(played, size):
     right, foot = view.project(art3d.wall(art3d.HALF, 0.0))
     assert {"hint", "finish", "pause"} == set(view.hud.buttons())
     for x, y, w, h in view.hud.buttons().values():
-        assert 0 <= x and x + w <= size[0] and y + h <= size[1]
+        assert x >= 0 and x + w <= size[0] and y + h <= size[1]
         assert x + w < left or x > right or y > foot or y + h < top
 
 

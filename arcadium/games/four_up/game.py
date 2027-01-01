@@ -380,9 +380,8 @@ class FourUp(GameScene):
                     self._advance()
                 else:
                     self.state, self.state_t = "clear", 0.0         # the slat is pulled and the discs fall into the box
-        elif self.state == "clear":
-            if self._skip() or self.state_t > (CLEAR_CALM if self.reduced_motion else CLEAR_TIME):
-                self._advance()
+        elif self.state == "clear" and (self._skip() or self.state_t > (CLEAR_CALM if self.reduced_motion else CLEAR_TIME)):
+            self._advance()
 
     def _skip(self) -> bool:
         return self.input.pressed("confirm") or self.input.clicked(1)

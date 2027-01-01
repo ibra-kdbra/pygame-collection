@@ -143,13 +143,12 @@ class Target(Demo):
         g.update(dt)
         if self.g is not g:
             return
-        if g.phase == "idle":
-            if self.auto and not g.selected:
-                self.wait += dt
-                if self.wait > 0.55 and g.moves_cache:
-                    best = max(g.moves_cache, key=lambda m: self._worth(m))
-                    g._try_swap(*best)
-                    self.wait = 0.0
+        if g.phase == "idle" and self.auto and not g.selected:
+            self.wait += dt
+            if self.wait > 0.55 and g.moves_cache:
+                best = max(g.moves_cache, key=lambda m: self._worth(m))
+                g._try_swap(*best)
+                self.wait = 0.0
         self.water.update(dt)
 
     def _worth(self, move) -> float:

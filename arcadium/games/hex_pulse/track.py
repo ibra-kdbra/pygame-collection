@@ -137,7 +137,7 @@ class Track:
                     grid = 8 if d < 0.5 else 4                 # a phrase begins on a strong beat
                 wait = 0.0 if self.first_wall else self.need(self.last, opens, d) + THICK / self.pace
                 T = math.ceil((self.free + wait) / grid - 1e-6) * grid
-            if T + D > self.end - OUT:
+            if self.end - OUT < T + D:
                 self.full = True
                 break
             out.append(Row(T, opens, D, thin, self.way if self.place == 1 else 0))

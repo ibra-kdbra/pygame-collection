@@ -56,7 +56,8 @@ def interface(app, keep) -> None:
     def finish(g, t, visits, marks, walls, wait=110):
         g.started = True
         fly(g, 150)
-        assert not g.dead
+        if g.dead:
+            raise SystemExit("it hit a wall")
         g.t, g.visits, g.marks, g.walls = t, visits, marks, walls
         g.close_calls = sum(k == "close" for _t, k in marks)
         g.best_run = min(3, g.close_calls)
