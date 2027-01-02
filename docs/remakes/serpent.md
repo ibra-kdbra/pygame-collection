@@ -1,8 +1,9 @@
 # Serpent remake
 
-**Phases 1 and 2, Direction and [Rebuild](#phase-2-rebuild), are approved.
-[Phase 3, Feel](#phase-3-feel), is ready for review:** every moment can be heard, seen and felt, and the
-houses are alive. This is the fifteenth remake on the Arcadium engine.
+**Phases 1 to 3, Direction, [Rebuild](#phase-2-rebuild) and [Feel](#phase-3-feel), are approved.
+[Phase 4, Interface](#phase-4-interface), is ready for review:** words on the picture instead of labels, a
+ring that shows how long a streak still holds, and a panel that tells every run truthfully. This is the
+fifteenth remake on the Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -131,7 +132,7 @@ botanical garden:
 - **in the middle:** the score, and below it the streak with the time that is left for it;
 - **on the right:** length, fruit and speed.
 
-This is a sketch. The final interface is phase 4.
+This was a sketch. The labels are gone: see [phase 4](#phase-4-interface).
 
 ## Found in today's game
 
@@ -302,8 +303,8 @@ No real GPU has run it yet, so 60 frames per second still have to be confirmed.
 
 - **Feel:** the houses, the serpent and the fruit had no sounds of their own, a gamepad didn't shake, and
   nobody else lived in the glasshouse. [Phase 3](#phase-3-feel) did all three.
-- **Interface:** the final HUD, how a run opens and ends, and the "Speed up" that goes on being counted
-  when nothing gets faster any more.
+- **Interface:** the final HUD, how a run opens and ends, and the "Speed up" that went on being counted
+  when nothing got faster any more. [Phase 4](#phase-4-interface) did all of it.
 - **Playtest:** how long runs last, what ends them, and whether the game should forgive a turn that comes
   a moment too late.
 
@@ -392,6 +393,75 @@ never reaches into a wall; where the visitors are; and what the gamepad is told.
 
 ### Left for later
 
-- **Interface:** the final HUD, how a run opens and ends, and the "Speed up" that goes on being counted.
+- **Interface:** the final HUD, how a run opens and ends, and the "Speed up" that went on being counted.
+  [Phase 4](#phase-4-interface) did all of it.
 - **Playtest:** how long runs last, what ends them, and whether the game should forgive a turn that comes
   a moment too late. The hiss already knows when that was.
+
+## Phase 4: Interface
+
+![The serpent comes out from under the leaves; before the first step at night; what the ring round the next fruit is about; a golden fruit; new pots; top speed and a new best; a run that hit the edge; one that had shut itself in; a new best](media/serpent-interface.jpg)
+
+**Words lie on the picture, and none of them on the floor.** The labels from the first sketch are gone. In
+every shape of window a test measures where each word is: none covers the floor, a button or another word.
+
+**Before the first step** the serpent comes out from under the leaves, over the stone edge, or through under
+the rope in the Lily House. You never wait for it: press a key and it is there. The corner says the mode and
+your best, and the foot how to begin on the device in your hands and what ends a run in this house.
+
+**While you play**
+
+- **On the left** the points, with the multiplier beside them. They turn golden when this is your best run.
+- **On the right** how long it is, and its speed as eight scales that light up one by one.
+- **A ring round the next fruit** shows how long your streak still holds. The golden fruit and the snail had
+  one already, for how long they stay. So every ring says the same: get there before it closes.
+- **In the middle** something is said only when there is something to say: new pots, or how long everything is
+  still slow.
+- **Four things are explained when they are first there:** the ring, the golden fruit, the snail and new pots.
+  Each is explained twice, then never again. A trophy in the same place goes first, and the lesson waits.
+
+**When it is over** a panel tells the run:
+
+- **How it ended**, as a plan of the floor: the serpent as it lay, the pots, the fruit, and a ring where it
+  ran into something.
+- **Your streak, bite by bite:** a bar for each, in the colour of its fruit and as high as the multiplier
+  was. They stand on a serpent's back, and golden fruit lies on top.
+- **One thing to take with you.** The floor is looked at as it was. Was there still a way out? Then an arrow
+  shows it. Had it shut itself in? Then it says so. Otherwise it is about what cost the most: golden fruit that
+  faded, a streak that never grew, or pots that came up where you were. A test checks this advice on hundreds
+  of endings: whoever follows the arrow really lives.
+- What was eaten, as small pictures of the game's own fruit.
+
+Space (A on a gamepad) plays again, Enter (Start) opens the results, which come by themselves after 14 seconds.
+Mouse and touch get two buttons, and touch a pause button while playing. Nothing is taken for the first 0.9
+seconds, because you may still be steering.
+
+### In the launcher
+
+The serpent has come over the stone edge and found a strawberry, in the last sun. Switching the light on lets
+the sun in. The picture is made of the game's own shapes and skins: run `python tools/serpent_shapes.py OUT`
+first, then `tools/launcher_art.py` and `tools/launcher_pack.py`. The small fruit pictures come from
+`python tools/serpent_fruit.py`.
+
+### Also put right
+
+- **Speed was counted for ever.** Nothing gets faster after the 28th fruit, but "Speed up" went on being told,
+  up to speed 15 and beyond. Now there are eight speeds, and the last is called top speed, in both windows.
+- **A new best is heard once**, when the panel tells it, and not again with the results.
+
+No speed, point or rule changed. The save now remembers what was explained (`taught`).
+
+### Measured
+
+The interface takes 0.2 ms of processor time while playing, 0.4 with a lesson, and 0.8 at the end of a run of
+260 bites with a serpent of 200 cells.
+
+### Tests
+
+`tests/test_serpent_interface.py`. `python tools/serpent_shots.py --interface` stages the nine moments in the
+picture above.
+
+### Left for later
+
+- **Playtest:** how long runs last, what ends them, and whether the game should forgive a turn that comes a
+  moment too late.

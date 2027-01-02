@@ -12,7 +12,7 @@ from ...core.tween import clamp, out_back
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_vtext
 from ..base import GameScene
-from . import sound
+from . import sound, story
 from .layouts import COLS, LAYOUTS, ROWS
 
 CELL = 32
@@ -21,7 +21,8 @@ FW, FH = FIELD.w, FIELD.h
 
 BASE_STEP = 0.165            # seconds per cell at the start
 MIN_STEP = 0.072
-FASTEST = 28                 # fruits until it can't get any faster
+FASTEST = 28                 # fruits until it can't get any faster,
+TOP = 1 + FASTEST // 4       # and which speed that is
 SLOW_FACTOR = 1.75           # step time multiplier while slow-mo is active
 SLOW_TIME = 6.0
 GOLD_TTL = 8.0
@@ -29,6 +30,9 @@ SLOW_TTL = 10.0
 STREAK_WINDOW = 4.0
 MAZE_EVERY = 5               # fruit between layout changes
 WARN_TIME = 2.0
+SHOWN = 14.0                 # seconds that the engine window tells of a run, before the results come by themselves
+PATIENCE = 0.9               # and until one can do something about it: whoever was still steering has let go by then
+LESSON, LESSONS = 4.5, 2     # seconds that something new is explained, and how often, ever
 SWIPE = 36                   # how far a finger goes, in the classic window's pixels, until that is a direction
 
 DIRS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
@@ -86,6 +90,13 @@ class Serpent(GameScene):
         self.run_time = 0.0
         self.dying = False
         self.death_t = 0.0
+        self.hit = None              # what it ran into: (the cell, "wall", "pot" or "body")
+        self.before = self.best      # the best run until now
+        self.meals: list[tuple] = []                         # every bite of the run: (kind, points, streak, seconds since its first step)
+        self.told = False            # whether the panel at the end has come
+        self.wasted = 0              # golden fruit that nobody came for
+        self.set_at = -9.0           # when the last pots came up
+        self.lesson: list | None = None                      # what is being explained in the engine window: [what, seconds left, where it lies]
         self.death_pts: list[tuple[float, float]] = []
         self._dk = 0
         self._dpath: list | None = None
@@ -123,6 +134,8 @@ class Serpent(GameScene):
             self.native = True
             self.particles.limit = 0         # the houses have effects of their own
             self.view = GlassView(host, self)
+            if not self.reduced_motion:      # somebody comes out from under the leaves
+                self.hear(f"sp_turn_{self.house}", 0.8, pan=-0.6, after=0.15)
             return
         self._field_surf = self._make_field()
         if self.maze:
@@ -153,6 +166,21 @@ class Serpent(GameScene):
         super().resume()
         self.ptr = None                      # (a finger that was down before the pause means nothing any more)
         self.fingers.clear()
+
+    @property
+    def beaten(self) -> bool:
+        """This is the best run so far. (Somebody's first one is nothing to compare with.)"""
+        return self.before is not None and self.score > self.before
+
+    def _teach(self, what: str, pos=None) -> None:
+        """Explain something, the first few times that it is there."""
+        if self.view is None:
+            return
+        taught = self.data.setdefault("taught", {})
+        if taught.get(what, 0) < LESSONS and (self.lesson is None or what != "ring"):
+            taught[what] = taught.get(what, 0) + 1
+            self.save()
+            self.lesson = [what, LESSON, pos]
 
     def _tell(self, kind: str, **kw) -> None:
         """Let the engine window's picture react to a moment."""
@@ -260,13 +288,38 @@ class Serpent(GameScene):
             c = self._free_cell(4, dice)
             if c:
                 self.items.append(Item(GOLD, c, GOLD_TTL))
+                self._teach("gold", c)
                 self.apples_since_gold = 0
         elif SLOW not in kinds and self.slow_t <= 0 and self.eaten >= 6 and dice.random() < 0.09:
             c = self._free_cell(4, dice)
             if c:
                 self.items.append(Item(SLOW, c, SLOW_TTL))
+                self._teach("slow", c)
 
     # ------------------------------------------------------------------ input
+    def _after(self) -> None:
+        """The end in the engine window: play again, or go on to the results, which come by themselves after a while."""
+        inp, hud = self.input, self.view.hud
+        if self._results is None or self.death_t < PATIENCE:
+            return
+        if hud.opened > 0.0 and not self.told:
+            self.told = True
+            if self.beaten:                              # the results will tell it again, but once is enough to hear it
+                self.hear("sp_best")
+                self.audio.instead = {**self.instead, "powerup": None}
+        on = hud.at(inp.mouse_pos) if inp.clicked(1) else None
+        if on == "results" or inp.key_pressed(pygame.K_RETURN) or inp.key_pressed(pygame.K_KP_ENTER) or inp.pressed("pause"):
+            self._results_delay = 0.0
+        elif on == "again" or inp.pressed("restart") or inp.pressed("confirm"):
+            self.restart()
+
+    def _paused(self) -> bool:
+        """Somebody without a keyboard has touched the pause button."""
+        if self.view is not None and self.input.clicked(1) and self.view.hud.at(self.input.mouse_pos) == "pause":
+            self.app.auto_pause()
+            return True
+        return False
+
     def _queue_dir(self, d) -> bool:
         ref = self.queue[-1] if self.queue else self.dir
         if d == ref or (d[0] == -ref[0] and d[1] == -ref[1]):
@@ -287,6 +340,7 @@ class Serpent(GameScene):
         self.h_old = self.body[0]
         self.t_old = self.body[-1]
         self.left.clear()
+        self.soon.clear()
         self.hear(f"sp_turn_{self.house}", 1.0)
         self._tell("start", was=was)
 
@@ -337,7 +391,8 @@ class Serpent(GameScene):
             return
         pos = self.input.finger_pos(event) if self.view is None else (event.x * self.view.ui_size[0], event.y * self.view.ui_size[1])
         if event.type == pygame.FINGERDOWN:
-            self.fingers[event.finger_id] = [pos, False]
+            if self.view is None or self.view.hud.at(pos) is None:          # (a button is no place to steer from)
+                self.fingers[event.finger_id] = [pos, False]
         elif event.finger_id in self.fingers:
             if event.type == pygame.FINGERMOTION:
                 self._drag(self.fingers[event.finger_id], pos)
@@ -437,6 +492,8 @@ class Serpent(GameScene):
             self.feel("bite", 0.6 + 0.08 * self.streak)
             self._spawn_apple()
             self._maybe_spawn_bonus()
+            if self.lesson is None:
+                self._teach("ring", next((i.pos for i in self.items if i.kind == APPLE), None))
         elif item.kind == GOLD:
             self.streak = min(5, self.streak + 1) if self.streak_t > 0 else 1
             self.streak_t = STREAK_WINDOW
@@ -462,6 +519,9 @@ class Serpent(GameScene):
             self.floaters.add(x, y - 36, "Slow-mo", theme.CYAN, 20, 1.2, 30)
         self.score += pts
         self.score_pop = 1.0
+        self.meals.append((item.kind, pts, self.streak if item.kind != SLOW else 0, self.run_time))
+        if self.lesson is not None and self.lesson[2] == item.pos:
+            self.lesson[1] = min(self.lesson[1], 0.25)       # (it has been understood)
         self._tell("eat", item=item, points=pts, streak=self.streak if item.kind != SLOW else 0)
         if item.kind != SLOW:
             self.unlock("first_fruit")
@@ -476,14 +536,13 @@ class Serpent(GameScene):
         label = f"+{pts}" + (f"  x{self.streak}" if item.kind != SLOW and self.streak > 1 else "")
         self.floaters.add(x, y - 14, label, theme.AMBER if item.kind == GOLD else theme.WHITE, 22, 0.9, 50)
         # speed milestones
-        level = 1 + self.eaten // 4
+        level = min(TOP, 1 + self.eaten // 4)
         if level > self.speed_level:
             self.speed_level = level
             self.floaters.add(FIELD.centerx, FIELD.y + 40, "Speed up", theme.GREEN, 20, 1.1, 24)
-            self._tell("faster", really=self.eaten <= FASTEST)
-            if self.eaten <= FASTEST:                    # (from then on nothing gets faster any more)
-                self.hear("sp_faster", 0.8, pan=self._side(), after=0.34)
-                self.feel("faster")
+            self._tell("faster")
+            self.hear("sp_faster", 0.8, pan=self._side(), after=0.34)
+            self.feel("faster")
         if self.maze and item.kind != SLOW and self.eaten % MAZE_EVERY == 0 and self.incoming is None:
             self._begin_layout_change()
 
@@ -492,6 +551,7 @@ class Serpent(GameScene):
         nxt = LAYOUTS[self.stage % len(LAYOUTS)]
         self.incoming = nxt - set(self.body) - {i.pos for i in self.items}
         self.incoming_t = WARN_TIME
+        self._teach("pots")
         self.hear("sp_warn", 0.9, after=0.12)
         self.feel("warn")
         self.floaters.add(FIELD.centerx, FIELD.centery - 70, "Maze shift", theme.VIOLET, 24, 1.4, 20)
@@ -506,6 +566,7 @@ class Serpent(GameScene):
             px, py = center(x, y)
             self.particles.emit(px, py, 1, theme.VIOLET, speed=(20, 80), life=(0.3, 0.5), size=(3, 5))
         self.incoming = None
+        self.set_at = self.run_time
         self.shake.add(0.15)
         self.hear("sp_pots", 1.0)
         self.feel("pots")
@@ -519,6 +580,7 @@ class Serpent(GameScene):
     def _die(self, bump_cell, hit: str = "wall"):
         self.dying = True
         self.death_t = 0.0
+        self.hit, self.lesson = (bump_cell, hit), None
         self.queue.clear()
         self.soon.clear()
         self.hear(f"sp_{hit}", 1.0, pan=self._side())
@@ -531,10 +593,12 @@ class Serpent(GameScene):
         # frozen snapshot of the body for the break-apart animation
         self.death_pts = [center(*c) for c in self.body]
         dur = max(sound.LOST + 0.45, 0.6 + 0.035 * len(self.body))        # (one has seen it all, and heard the door)
-        mins, secs = divmod(int(self.run_time), 60)
-        self.game_over(stats=[("Length", len(self.body)), ("Fruit", self.eaten), ("Best streak", f"x{self.best_streak}"),
-                              ("Time", f"{mins}:{secs:02d}")], delay=min(2.2, dur))
-        if not self._results["new_best"]:                # (if it is, the results will say it aloud)
+        title, said, delay = "Game over", "", min(2.2, dur)
+        if self.view is not None:                        # the panel over the floor tells the run first
+            (title, said), delay = self.view.hud.finish(), delay + SHOWN
+        self.game_over(title=title, subtitle=said, delay=delay, stats=[
+            ("Length", len(self.body)), ("Fruit", self.eaten), ("Best streak", f"x{self.best_streak}"), ("Time", story.clock(self.run_time))])
+        if not (self._results["new_best"] if self.view is None else self.beaten):                # (if it is the best one, that is told aloud)
             self.hear("sp_lost", 0.9, after=sound.LOST)
 
     # ------------------------------------------------------------------ frame
@@ -556,6 +620,8 @@ class Serpent(GameScene):
                 self.particles.burst(x, y, c, 5, 0.7, colors=[c, theme.WHITE])
                 done += 1
             self._dk = done
+            if self.view is not None:
+                self._after()
             return
         if self.frozen:
             return
@@ -569,16 +635,23 @@ class Serpent(GameScene):
         target = math.atan2(self.dir[1], self.dir[0])
         diff = (target - self.head_angle + math.pi) % math.tau - math.pi
         self.head_angle += diff * min(1.0, dt * 22)
+        if self._paused():
+            return
         self._read_input()
         for it in self.items:
             it.age += dt
         for it in list(self.items):
             if it.ttl is not None and it.age >= it.ttl:
                 self.items.remove(it)
+                self.wasted += it.kind == GOLD
                 self._tell("gone", item=it)
                 self.hear("sp_gone", 0.8, pan=sound.side(it.pos[0]))
                 x, y = center(*it.pos)
                 self.particles.burst(x, y, theme.TEXT_DIM, 8, 0.4)
+        if self.lesson is not None and not self.view.hud.hushed:
+            self.lesson[1] -= dt
+            if self.lesson[1] <= 0.0:
+                self.lesson = None
         if not self.started:
             return
         self.run_time += dt

@@ -18,6 +18,7 @@ from .plants3d import bow, strip
 
 F32 = np.float32
 KINDS = ("mandarin", "strawberry", "plum", "dragon")
+FRUIT = (*KINDS, "gold", "slow")                     # everything that is eaten, in the order of the interface's small pictures (``tools/serpent_fruit.py``)
 LIGHT = {"mandarin": (255, 150, 60), "strawberry": (255, 80, 70), "plum": (190, 110, 255), "dragon": (255, 90, 160), "gold": (255, 200, 80), "slow": (90, 230, 255)}
 
 

@@ -13,12 +13,15 @@ import time
 
 import numpy as np
 
+from ...engine import textures
 from ...engine.ahead import Ahead
 from ...engine.frame import DEFAULT_POST
 from ...engine.groundlight import GroundLight
 from ...engine.renderer3d import PointLight, Renderer3D
+from ...shell.kit import Icons
 from . import art3d, effects3d, fruit3d, houses3d, life3d, serpent3d
 from . import game as rules
+from .hud3d import Hud, small_pictures
 from .layouts import COLS, ROWS
 
 KEPT = 2                                             # houses that are kept when another mode is chosen
@@ -31,6 +34,7 @@ RISEN, SET = 0.50, 0.12                              # how far a new one comes u
 NOSE = serpent3d.SKULL[-1][0] * serpent3d.BIG         # how far ahead of its middle its head ends, in cells,
 FREE = {"wall": 0.5, "pot": 0.4, "body": 0.61}        # and how far away from the middle of its cell the thing in its way begins
 SWING = 0.15                                         # seconds that it takes to turn round before its first step
+COME, FAR = 1.15, COLS // 2 + 5                      # and to come out from under the leaves, from so many cells away
 BUMP = 0.42                                          # seconds from the blow until the first leaf
 ROW = 0.035                                          # and from cell to cell, at most
 BIG = 1.12                                           # fruit is a little bigger than it is made
@@ -72,6 +76,8 @@ class Kit:
         self.ground = GroundLight(ctx, AREA, (512, 384))
         self.ground.wrap = 0.6
         self.bits = effects3d.Bits(ctx)
+        self.icons = Icons(ctx)
+        self.pictures = textures.from_surface(ctx, small_pictures())                          # of everything that is eaten, for the interface
         self.houses: list[str] = []                  # those asked for, the last ones first
         self._air: dict = {}                         # a house's light: small, and kept for good
         self._sent: set = set()                      # what is on the graphics card already
@@ -126,7 +132,7 @@ class Kit:
             self.maker.cancel(key)
         for key in self.houses:
             self._give_up(key, wait=True)
-        for thing in (self.maker, self.r, self.bits, self.ground, *self._air.values()):
+        for thing in (self.maker, self.r, self.bits, self.ground, self.icons, self.pictures, *self._air.values()):
             thing.release()
 
 
@@ -154,6 +160,7 @@ class Sight:
         self.shed = 0                                # how many of its cells have turned into leaves
         self.swing, self.swung = 0.0, SWING          # by how much it has to turn round before it sets off (radians), and seconds since
         self.face = 0.0                              # where its head looks, as the rules measure it
+        self.come, self.rest = COME, 0.0             # seconds since it set out from under the leaves, and how many cells it still has to go
         self.gaze = [0.0, 0.0]
         self.mouth = (0.0, 0.1, 0.0)
         self.life = life3d.Life(house, seed)         # who else is there
@@ -246,7 +253,7 @@ class Sight:
                 fx.splash(x, 0.14, z, ((150, 104, 72), (188, 140, 100), (110, 76, 56)), 4, 0.6)           # (crumbs of soil)
         elif kind == "close":
             self.hiss = 0.0
-        elif kind == "faster" and kw.get("really", True):
+        elif kind == "faster":
             self.rattle = 0.0
         elif kind == "awake":
             self.pulse = 1.0
@@ -268,6 +275,11 @@ class Sight:
         self.fx.update(dt)
         self.steps, self.dir = g.steps, g.dir
         self.swung += dt
+        self.come += dt
+        # somebody who is in a hurry doesn't have to wait: it is there at once
+        self.rest = self.rest * math.exp(-20.0 * dt) if g.started else FAR * max(0.0, 1.0 - self.come / COME) ** 2.4
+        if self.rest < 0.02:
+            self.rest = 0.0
         self.bite, self.hiss, self.rattle, self.lick = self.bite + dt, self.hiss + dt, self.rattle + dt, self.lick + dt
         self.shock, self.pulse = self.shock * math.exp(-1.9 * dt), self.pulse * math.exp(-3.5 * dt)
         for one in self.gleams:
@@ -393,6 +405,10 @@ class Sight:
             pivot = np.array((COLS // 2, ROWS // 2), np.float64)
             cells = pivot + (cells - pivot) @ np.array(((math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))))
         begin, end, steps = begin + self.hold, end + self.hold, g.steps
+        if self.rest > 0.0:                          # it isn't quite there yet: its way is longer, and it lies further back
+            back = cells[-1] - cells[-2]
+            cells = np.concatenate([cells, cells[-1] + back * np.arange(1, math.ceil(self.rest) + 3)[:, None]])
+            begin, end, wet = begin + self.rest, end + self.rest, wet or art3d.climb
         if self.reach > 0.0:                         # its head darts ahead, and the rest of it comes after
             cells, begin, end, steps = np.concatenate([[cells[0] + g.dir], cells]), begin + 1.0 - LUNGE * self.reach, end + 1.0, steps + 1
         out = flick = 0.0
@@ -412,10 +428,14 @@ class Sight:
         long = max(RUN, len(g.body) / SHINE)
         gleams = [(serpent3d.BEHIND + t * (len(g.body) + 1.0) / long, tuple(c * (1.0 - t / long) ** 0.7 for c in colour)) for t, colour in self.gleams if not calm]
         shake = (0.16 * math.sin(min(1.0, self.rattle / 0.5) * math.pi), self.rattle * 150.0) if self.rattle < 0.5 and not calm else (0.0, 0.0)
-        serpent.pose(cells, begin, end, steps, turn, self.lumps(g, k), 0.0 if self.snapped or self.reach > 0.3 else out, tuple(self.gaze), wet, gape=gape, nod=nod, shut=1.0 if g.blink_t < 0 else 0.0, flick=flick, rattle=shake, gleams=gleams)
+        serpent.pose(cells, begin, end, steps, turn, self.lumps(g, k), 0.0 if self.snapped or self.reach > 0.3 else out, tuple(self.gaze), wet, twice=not self.rest, gape=gape, nod=nod, shut=1.0 if g.blink_t < 0 else 0.0, flick=flick, rattle=shake, gleams=gleams)
         at = serpent.heads[0]
         self.mouth = tuple(float(v) for v in (at @ np.array((0.0, serpent3d.MOUTH * art3d.CELL, 0.64 * art3d.CELL, 1.0)))[:3])
         return True
+
+    def over_after(self, g) -> float:
+        """How many seconds after the blow there is nothing more to see of it."""
+        return max(1.0, BUMP + len(g.body) * self.pace(g))
 
     def lumps(self, g, k: float) -> list:
         return [(g.steps + k - n, SWALLOWED * ease((g.steps + k - n) / 1.2)) for n in self.eaten]
@@ -500,8 +520,6 @@ class GlassView:
     swipe = rules.SWIPE * 1.5                        # (the interface is 1080 pixels high here, and not 720)
 
     def __init__(self, host, game):
-        from .hud3d import Hud
-
         self.game = game
         self.kit = host.shared("serpent.kit", lambda _ctx: Kit(host))
         self.r = self.kit.r
@@ -510,9 +528,11 @@ class GlassView:
         self.kit.want(self.key)
         self.sight = Sight(self.key, game.app.settings["particles"])
         self.sight.calm = self.calm
+        if not self.calm:
+            self.sight.come, self.sight.rest = 0.0, float(FAR)
         self.last, self.clock = None, 0.0
         self.cam = art3d.camera(self.aspect)
-        self.hud, self.show_hud = Hud(self), True
+        self.hud, self.show_hud = Hud(self, self.kit.icons, self.kit.pictures), True
         self.loaded = self.kit.get_ready(self.key, 0.0)         # False while the house is still being built: the game waits
 
     # ------------------------------------------------------------------ where things are
@@ -545,8 +565,8 @@ class GlassView:
 
     def event(self, kind: str, **kw) -> None:
         self.sight.steps, self.sight.dir = self.game.steps, self.game.dir
+        self.hud.event(kind, **kw)                   # (first: which fruit it was is forgotten once it is eaten)
         self.sight.event(kind, **kw)
-        self.hud.event(kind, **kw)
 
     # ------------------------------------------------------------------ frame
     def draw(self, gfx) -> None:

@@ -45,6 +45,7 @@ LIGHTS = {
     "hyperdrive": Light("neon", 0.8, 0.9, 0.35, 0.70),
     "dune_runner": Light("sun", 0.8, 0.8, 0.25, 0.68),
     "spectre_hunter": Light("rooms", 0.8, 0.95, 0.16, 0.70),
+    "serpent": Light("sun", 0.9, 0.85, 0.2, 0.66),
 }
 PLAIN = Light(key=0.55, fill=0.25)
 
