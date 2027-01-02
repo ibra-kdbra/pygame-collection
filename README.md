@@ -150,8 +150,9 @@ from it. Try it with `arcadium --game four_up`. How it was made:
 
 **Serpent** is being remade now: the glasshouse of a botanical garden after the
 last visitor has gone, and a serpent with shimmering scales that comes out from under the leaves to look
-for fruit. Every mode has a house and a serpent of its own, and all three already run on the engine. Its
-own sounds and the final interface are still to come. Try it with `arcadium --game serpent`. The plan:
+for fruit. Every mode has a house and a serpent of its own. You hear the glasshouse and no song, and a
+gecko, fish and fireflies keep you company. The final interface is still to come. Try it with
+`arcadium --game serpent`. The plan:
 [docs/remakes/serpent.md](docs/remakes/serpent.md).
 
 Jump straight into a game with `arcadium --game orbit_dash`, list all games with
@@ -195,6 +196,7 @@ every game (`tools/engine_tour.py`).
 | **Word Rescue** | Puzzle | Guess the word before the balloons pop. |
 | **Bubble Pop** | Puzzle | Bank shots and pop the hanging clusters. |
 | **Noughts & Crosses** | Classic | Best of five on a classic grid, or go ultimate. |
+| **Serpent** | Classic | Glide, grow and never bite your tail. |
 | **Dots & Boxes** | Classic | Close boxes, keep the turn, outscore your rival. |
 | **Paddle Duel** | Classic | Rally, spin and race to seven. |
 | **Hand Duel** | Classic | First to five. The CPU learns how you play. |

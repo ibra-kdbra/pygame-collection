@@ -1,8 +1,8 @@
 # Serpent remake
 
-**Phase 1, Direction, is approved. [Phase 2, Rebuild](#phase-2-rebuild), is ready for review:** the
-game runs on the engine in the engine window, in all three modes. This is the fifteenth remake on the
-Arcadium engine.
+**Phases 1 and 2, Direction and [Rebuild](#phase-2-rebuild), are approved.
+[Phase 3, Feel](#phase-3-feel), is ready for review:** every moment can be heard, seen and felt, and the
+houses are alive. This is the fifteenth remake on the Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -300,9 +300,98 @@ No real GPU has run it yet, so 60 frames per second still have to be confirmed.
 
 ### Left for later
 
-- **Feel:** the houses, the serpent and the fruit have no sounds of their own yet, a gamepad doesn't
-  shake, and nobody else lives in the glasshouse.
+- **Feel:** the houses, the serpent and the fruit had no sounds of their own, a gamepad didn't shake, and
+  nobody else lived in the glasshouse. [Phase 3](#phase-3-feel) did all three.
 - **Interface:** the final HUD, how a run opens and ends, and the "Speed up" that goes on being counted
   when nothing gets faster any more.
 - **Playtest:** how long runs last, what ends them, and whether the game should forgive a turn that comes
   a moment too late.
+
+## Phase 3: Feel
+
+![A mouth that opens before a fruit; a golden fruit on its way down, with light running along the scales; a hiss, because that was close; juice on the tiles; the shadow of a bird; the gecko on the edge; a fruit falling into the water; a fish coming up; a dragonfly; new pots; fireflies; a blow against the edge](media/serpent-feel.jpg)
+
+The glasshouse is quiet, and somebody is in it who ought not to be there. Everything that happens is heard
+once, and in between it is silent.
+
+### What you hear
+
+There is no song any more, there are no instruments, and nothing runs on underneath, as in the other new
+remakes. What was learnt there holds here as well: a steady noise is heard as running water. The song that
+Serpent had is gone from both windows.
+
+| What | What you hear |
+|---|---|
+| A turn | Scales over cement, through water or over slate, as soft as anything gets |
+| A fruit comes down | A thud on the tiles and a smaller one, or a plop in the water, when you see it land |
+| A bite | Teeth through a skin, juice, and a gulp. Every one in a row is a little higher |
+| The golden fruit | Two bites, and its seeds on the floor |
+| The snail | Drops that fall slower and slower. While everything is slow, everything sounds deeper too |
+| Slowness ends | Drops that fall faster and faster |
+| It gets faster | The end of its tail rattles, for as long as it really gets any faster |
+| A turn at the last moment | It hisses |
+| New pots | Stone grinds under the floor for as long as the warning lasts, and then clay is set down |
+| The end | A blow against stone, clay or itself, then leaves, then a door. All of it before the results open |
+
+Now and then one thing of the house is heard by itself: a bird, drops from the roof, iron that cools, a
+leaf and the gecko in the Palm House; fish, drops, a frog and a dragonfly in the Lily House; crickets, an
+owl, a moth and a frog in the Night House. Each comes from where it is in the picture.
+
+`tools/audio/more_effects.py` makes all 33 sounds, out of recordings that are in the repository already
+and a few that are worked out. `sound.py` says when each is heard.
+
+### What you see
+
+- **Its head has jaws.** The mouth opens on the last step before a fruit, the head darts out for it and
+  snaps shut, and it chews once more and swallows. It blinks, tastes the air more often when a fruit is
+  near, and shuts its eyes when it is hurt.
+- **Light runs along its scales** after a bite, from its head to its tail, in the fruit's colour. It is
+  brighter the more you eat in a row.
+- **Juice** stays on the tiles for a few seconds and dries. In the water there are rings instead, and a
+  wake behind its head.
+- **A blow** takes the colours out of the picture for a moment.
+- **Who else is there:** a gecko that runs along the edge, butterflies, fish in the dark water, frogs, a
+  dragonfly, moths and fireflies. Something loud drives them off.
+- **Nobody is ever in front of the floor.** A test follows everybody for minutes and looks from where you
+  look. Only the shadow of a bird or an owl crosses the floor.
+
+### What you feel
+
+A gamepad shakes for turns, bites, the golden fruit, the snail, new pots, a close call and the blow, each
+as strong as it matters. Nothing small cuts short what matters more.
+
+- **Reduced motion:** the mouth stays shut, nothing runs along the scales or flies about, and visitors
+  hold still. Every sound stays.
+
+### What changed in the game logic
+
+No speed, point or rule changed. The results open up to 0.7 seconds later after a short run, so that you
+see and hear how it ended.
+
+### Also put right
+
+- **Dust was never seen.** Since the Rebuild, what should have risen from the floor was turned away from
+  the camera.
+
+### Measured
+
+- The real game was played for 40 seconds in every house, and its sound mixed as the game asks for it. It
+  is silent for 68 to 78% of the time. Bites stand at about -27 dB, a fruit that lands at -33, a turn at -38
+  and the house at -35 to -41. Nobody who made it could hear it, so please listen.
+- Working out a frame takes 2 to 9 ms on the development machine, up to 2 ms more than in the Rebuild. The
+  most was a serpent of a hundred cells in a full maze with everything happening at once: 79 draws, and 72
+  for shadows.
+
+### Tests
+
+`tests/test_serpent_feel.py`: what is heard at every moment and what is not, in which order and from which
+side; that the houses are silent most of the time; that a mouth opens for a fruit and for nothing else, and
+never reaches into a wall; where the visitors are; and what the gamepad is told.
+
+`python tools/serpent_shots.py --feel` stages the twelve moments in the picture above.
+
+### Left for later
+
+- **Interface:** the final HUD, how a run opens and ends, and the "Speed up" that goes on being counted.
+- **Playtest:** how long runs last, what ends them, and whether the game should forgive a turn that comes
+  a moment too late. The hiss already knows when that was.

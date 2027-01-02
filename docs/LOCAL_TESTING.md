@@ -943,6 +943,16 @@ the monitor's refresh rate. Report any game that does not.
   - **Clear at a glance:** is there any hour in which you have to look twice at an empty hole?
   - **The workshop:** is it soft enough to leave you alone, and real enough to be a place?
   - **Shape of the window:** make it as wide as you can, then narrow and upright. Is the whole frame always there?
+- **D79** `python tools/serpent_shots.py --feel`: stages twelve moments of how Serpent feels and saves a sheet (`feel.png`). Then play `arcadium --game serpent` with headphones, in each of the three modes:
+  - **The quiet:** there is no song any more. Is the house pleasant after ten minutes, or too empty? Do you ever hear something that runs on?
+  - **Too loud, too quiet, too often:** which sound? Above all a turn, which you hear most, and the bite.
+  - **Eating:** does a bite feel good? Do you notice that it gets higher in a row, and the light that runs along the scales?
+  - **The hiss:** does it come when it really was close, and never otherwise?
+  - **Slowness:** do you hear when it begins and when it ends, without looking?
+  - **Visitors:** did anybody ever take your eyes off the serpent at a bad moment? Did you ever take one for a fruit?
+  - **A gamepad:** is the shaking right for a turn, a bite, new pots and the blow? Is a turn too much?
+  - **The blow:** is it clear what you ran into, and are the results there at the right time?
+  - **Snakes:** it opens its mouth now. Is that too much for somebody who doesn't like them?
 
 ### 4.6 Automated tests (U)
 

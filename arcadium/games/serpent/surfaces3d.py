@@ -141,6 +141,46 @@ def head_skin(coat, px: int = 512, seed: int = 8) -> Skin:
     return skin(rgb, 0.30 + 0.3 * (1 - seam) + 0.3 * dark, 0.6 + 0.4 * seam + 0.05 * tone - 0.6 * dark, 5.0, 0.0, glow, wrap=False)
 
 
+def band(px: int = 64) -> np.ndarray:
+    """Light that is brightest half way along, and soft at both ends."""
+    v = np.exp(-(np.linspace(-2.6, 2.6, px) ** 2)) * 255
+    return np.repeat(np.repeat(v[:, None, None], 4, axis=1), 4, axis=2).astype(np.uint8)
+
+
+def carp(px: int = 64, seed: int = 4) -> np.ndarray:
+    """White, with patches of orange that have wandered over it, and a few black specks."""
+    rng = np.random.default_rng(seed)
+    x, y = grid(px)
+    lumps = sum(np.cos(math.tau * (a * x + b * y) + c) for a, b, c in zip(rng.integers(-2, 3, 7), rng.integers(1, 4, 7), rng.uniform(0, math.tau, 7), strict=True))
+    k = np.clip((lumps - 0.2) * 1.6, 0, 1)[..., None]
+    pic = np.array((250, 244, 236)) * (1 - k) + np.array((255, 92, 24)) * k
+    return np.where((rng.random((px, px)) > 0.985)[..., None], (40, 34, 40), pic).astype(np.uint8)
+
+
+def glow(px: int = 48) -> np.ndarray:
+    """A small light in the dark: a bright middle, and a little of the air round it."""
+    x, y = grid(px)
+    r = np.hypot((x - 0.5) * 2, (y - 0.5) * 2)
+    v = np.clip(np.exp(-((r / 0.16) ** 2)) + 0.22 * np.clip(1 - r, 0, 1) ** 2.2, 0, 1) * 255
+    return np.repeat(v[..., None], 4, axis=2).astype(np.uint8)
+
+
+def splat(px: int = 128, seed: int = 5) -> np.ndarray:
+    """A drop of juice that has burst on a tile, and a few crumbs of it round about."""
+    rng = np.random.default_rng(seed)
+    x, y = grid(px)
+    dx, dy = (x - 0.5) * 2, (y - 0.5) * 2
+    a, r = np.arctan2(dy, dx), np.hypot(dx, dy)
+    edge = 0.44 + sum(k * np.sin(n * a + rng.uniform(0, math.tau)) for n, k in ((3, 0.06), (5, 0.07), (8, 0.045), (13, 0.03)))
+    out = np.clip((edge - r) / 0.05, 0, 1)
+    for _ in range(9):
+        b, far, size = rng.uniform(0, math.tau), rng.uniform(0.55, 0.90), rng.uniform(0.03, 0.075)
+        out = np.maximum(out, np.clip((size - np.hypot(dx - far * np.cos(b), dy - far * np.sin(b))) / 0.03, 0, 1))
+    pic = np.full((px, px, 4), 255, np.uint8)
+    pic[..., 3] = out * 255
+    return pic
+
+
 def eye(coat, px: int = 256) -> np.ndarray:
     """An eyeball with its pupil in the middle of the picture: a slit in amber."""
     x, y = grid(px)
