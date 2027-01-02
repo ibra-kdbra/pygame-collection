@@ -604,7 +604,7 @@ class Moving(Mesh):
         super().__init__(ctx, data, name)
         self.room = [max(len(data.positions), int(room)), max(len(data.indices), int(room) * 6)]
         self.index_count = self.room[1]
-        self._waiting = self._padded(data)
+        self._waiting, self._woven = self._padded(data), data.indices
 
     def _padded(self, data: MeshData) -> tuple:
         """What is not needed just now are triangles without any size."""
@@ -620,14 +620,16 @@ class Moving(Mesh):
             self.release()
             self.room = [max(self.room[0], len(data.positions) * 3 // 2), max(self.room[1], len(data.indices) * 3 // 2)]
             self.index_count = self.room[1]
-        vertices, indices = self._padded(data)
         if self.vbo is None:
-            self._waiting = vertices, indices
+            self._waiting, self._woven = self._padded(data), data.indices
             return
         self.vbo.orphan()                                       # (the last frame may still be drawing from it)
-        self.vbo.write(vertices.tobytes())
-        self.ibo.orphan()
-        self.ibo.write(indices.tobytes())
+        self.vbo.write(data.interleaved().tobytes())
+        old, new = (i.__array_interface__["data"] for i in (self._woven, data.indices))
+        if old != new or len(self._woven) != len(data.indices):                                 # (the very same array means the same triangles)
+            self._woven = data.indices
+            self.ibo.orphan()
+            self.ibo.write(self._padded(data)[1].tobytes())
 
     def upload(self) -> None:
         if self._waiting is not None:

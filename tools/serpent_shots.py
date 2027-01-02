@@ -6,6 +6,7 @@
     python tools/serpent_shots.py --only bite,shift    # just these; the sheet uses what is already in OUT
     python tools/serpent_shots.py --feel               # the Feel phase's moments instead, seen from closer by (feel.png)
     python tools/serpent_shots.py --interface          # the Interface phase's moments (interface.png)
+    python tools/serpent_shots.py --playtest           # what the Playtest changed (playtest.png)
 
 The game is the real one, played by somebody who knows how: before the first step, on the way to a fruit, a bite, a golden fruit and a
 snail, an old serpent of more than sixty cells, the water with its open edges, the Night House before, while and after its pots change,
@@ -29,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 NAMES = ("ready", "way", "bite", "gold", "old", "wall", "leaves", "results", "swim", "through", "slow", "knot", "night", "shift", "risen", "pot")
 FEEL = ("mouth", "gulp", "hiss", "stains", "bird", "gecko", "splash", "fish", "dragonfly", "crumbs", "fireflies", "blow")
 INTERFACE = ("comes", "begin", "ring", "star", "warn", "top", "edge", "shut", "record")
+PLAYTEST = ("waits", "sinks", "last")
 STEP = 1 / 60
 WAYS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 
@@ -82,8 +84,9 @@ def main(argv=None) -> int:
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     p.add_argument("--interface", action="store_true", help="stage the Interface phase's moments (interface.png)")
+    p.add_argument("--playtest", action="store_true", help="stage what the Playtest changed (playtest.png)")
     args = p.parse_args(argv)
-    names, sheet = (FEEL, "feel.png") if args.feel else (INTERFACE, "interface.png") if args.interface else (NAMES, "serpent.png")
+    names, sheet = (PLAYTEST, "playtest.png") if args.playtest else (FEEL, "feel.png") if args.feel else (INTERFACE, "interface.png") if args.interface else (NAMES, "serpent.png")
     size = tuple(int(v) for v in args.size.lower().split("x"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
@@ -447,6 +450,32 @@ class Stager:
 
     def record(self) -> None:
         self._end("Maze", 31, 43, 1630)
+
+    # ------------------------------------------------------------------ what the playtest changed
+    def waits(self) -> None:
+        """After a pause it waits until somebody steers."""
+        self._best(2480)
+        self.begin(eaten=17, seed=3)
+        self.g.lesson = None
+        self.run(0.5)
+        self.g.resume()
+        self.run(0.6, steer=False)
+        self.shown()
+
+    def sinks(self) -> None:
+        """The old pots go down as soon as the new squares light up."""
+        self._change(1.84)
+        self.g.lesson = ["pots", 4.0, None]
+        self.shown()
+
+    def last(self) -> None:
+        """The last moment before the edge: it still waits for a turn."""
+        from arcadium.games.serpent.layouts import COLS
+
+        self.straight("Classic", (COLS - 1, 8), (1, 0), 14, ("apple", (20, 13)))
+        g = self.g
+        self.until(lambda: g.waited > 0.05, 1.0, steer=False)
+        self.shown()
 
     # ------------------------------------------------------------------ how it feels
     def mouth(self) -> None:

@@ -7,6 +7,7 @@ the pattern on its back is made of whole ones, as it is on a real one.
 
 from __future__ import annotations
 
+import functools
 import math
 
 import numpy as np
@@ -70,16 +71,17 @@ def girth(d, long: float) -> np.ndarray:
     return (0.66 + 0.34 * neck * neck * (3 - 2 * neck)) * (0.04 + 0.96 * tail ** 0.72)
 
 
-def body(cells, begin: float, end: float, head: float = 0.0, steps: float = 0.0, lift=None, lumps=(), wind: float = WIND, rattle=(0.0, 0.0)) -> mesh.MeshData:
+def body(cells, begin: float, end: float, head: float = 0.0, steps: float = 0.0, lift=None, lumps=(), wind: float = WIND, rattle=(0.0, 0.0), rings: bool = False):
     """Its skin, from ``begin`` to ``end`` cells along the way it lies, when its head is ``head`` cells along. ``steps``: how far it has come in all, so that its bends stay where
     they are on the floor. ``lift``: metres that it is raised by, a function of how far along that is. ``lumps``: (how far behind the head,
-    how big) for what it has just swallowed. ``rattle``: how far the end of its tail shakes, in cells, and where in the shake it is."""
+    how big) for what it has just swallowed. ``rattle``: how far the end of its tail shakes, in cells, and where in the shake it is. ``rings``: it comes
+    together with the places on the floor (M x 2 cells) that its rings of points are over, if it didn't wind."""
     n = max(4, int(math.ceil((end - begin) * RINGS)) + 1)
     u = np.unique(np.concatenate([[begin, end], np.arange(math.ceil(begin * RINGS), math.floor(end * RINGS) + 1) / RINGS]))
     if len(u) < 4:
         u = np.linspace(begin, end, n)
     at, way = spine(cells, u, head)
-    d = u - begin
+    line, d = at, u - begin
     side = np.stack([-way[:, 1], way[:, 0]], axis=1)
     calm = np.clip(d / 1.6, 0, 1) * np.clip((end - u) / 0.5, 0, 1)
     phase = math.tau * (steps - u) / WAVE
@@ -115,8 +117,34 @@ def body(cells, begin: float, end: float, head: float = 0.0, steps: float = 0.0,
     uv = np.empty((m, SIDES + 1, 2))
     uv[..., 0] = np.linspace(0, 1, SIDES + 1)
     uv[..., 1] = (d * CELL / SPAN)[:, None]
-    idx = mesh._grid_indices(m - 1, SIDES)[:, [0, 2, 1, 3, 5, 4]]
-    return mesh.MeshData(pos.reshape(-1, 3), nor.reshape(-1, 3), uv.reshape(-1, 2), idx.reshape(-1), tan.reshape(-1, 4))
+    out = mesh.MeshData(pos.reshape(-1, 3), nor.reshape(-1, 3), uv.reshape(-1, 2), _weave(m), tan.reshape(-1, 4))
+    return (out, line) if rings else out
+
+
+@functools.lru_cache(maxsize=32)
+def _weave(m: int) -> np.ndarray:
+    """How the points of ``m`` rings make a skin: the same for every serpent that is as long."""
+    return np.ascontiguousarray(mesh._grid_indices(m - 1, SIDES)[:, [0, 2, 1, 3, 5, 4]].reshape(-1), np.uint32)
+
+
+def moved(skin: mesh.MeshData, rings, shift, dive, some: slice = slice(None)) -> mesh.MeshData:
+    """The same skin, or ``some`` of its rings, so many cells further on, and as high as ``dive`` says for the places where its ``rings`` are then."""
+    n = len(rings)
+    pos = np.asarray(skin.positions).reshape(n, -1, 3)[some] + np.array((shift[0] * CELL, 0.0, shift[1] * CELL), np.float32)
+    pos[..., 1] += dive(rings[some] + shift)[:, None]
+    nor, uv, tan = (np.asarray(v).reshape(n, SIDES + 1, -1)[some].reshape(-1, v.shape[1]) for v in (skin.normals, skin.uvs, skin.tangents))
+    return mesh.MeshData(pos.reshape(-1, 3), nor, uv, _weave(len(pos)), tan)
+
+
+def seen(at) -> np.ndarray:
+    """Which of these places (N x 2 cells) are on the floor, or so near to it that what dives there can still be seen."""
+    return (np.abs(at[:, 0] - (COLS - 1) / 2) < COLS / 2 + UNSEEN) & (np.abs(at[:, 1] - (ROWS - 1) / 2) < ROWS / 2 + UNSEEN)
+
+
+def runs(there) -> list[slice]:
+    """Where ``there`` is true, as pieces of at least two beside each other."""
+    edge = np.flatnonzero(np.diff(np.concatenate([[False], there, [False]]).astype(np.int8)))
+    return [slice(a, b) for a, b in zip(edge[::2], edge[1::2], strict=True) if b - a > 1]
 
 
 def sleeve(skin: mesh.MeshData, middle: float, wide: float = 1.9, thick: float = 0.0025) -> mesh.MeshData | None:
@@ -135,6 +163,7 @@ def sleeve(skin: mesh.MeshData, middle: float, wide: float = 1.9, thick: float =
 
 # ---------------------------------------------------------------------------- its head
 # from the neck to the nose: (how far ahead of the middle, half as wide, its top, its bottom), in cells
+UNSEEN = 1.8                                         # cells beyond the edge where nothing can be seen of what has dived
 BIG = 1.16                                           # it is a little bigger than it would be: this is where one looks
 SKULL = ((-0.48, 0.236, 0.440, 0.010), (-0.32, 0.262, 0.455, 0.010), (-0.16, 0.335, 0.485, 0.012), (0.00, 0.392, 0.500, 0.020), (0.14, 0.392, 0.492, 0.030), (0.28, 0.350, 0.452, 0.045),
          (0.40, 0.296, 0.400, 0.060), (0.51, 0.236, 0.345, 0.075), (0.60, 0.170, 0.290, 0.092), (0.655, 0.096, 0.245, 0.120), (0.672, 0.020, 0.205, 0.165))
@@ -271,28 +300,30 @@ class Serpent:
         self.out, self.gaze, self.heads, self.shown, self.lit = out, gaze, [], 0, []
         self.gape, self.nod, self.shut, self.flick = gape, nod, shut, flick
         lumps, end = [(d - BEHIND, big) for d, big in lumps], max(end, begin + BEHIND + 0.6)
-        for shift in [(0, 0)] if dive is None or not twice else boards(spine(cells, np.linspace(begin, end, 3 * len(cells)), begin)[0]):
-            here = np.asarray(cells, np.float64) + shift
-            lift = None if dive is None else (lambda u, here=here: dive(spine(here, u, begin)[0]))
+        skin, rings = body(cells, begin + max(BEHIND, gone), end, begin, steps, None, lumps if gone <= 0.0 else (), rattle=rattle, rings=True)
+        # (it is worked out once; where the floor has no edge it is seen in several places, and only as high as it is there)
+        for shift in [(0, 0)] if dive is None or not twice else boards(np.concatenate([at, rings])):
             x, z = art3d.at_cell(*(at[0] + shift))
-            y = 0.0 if lift is None else float(lift(np.array([begin]))[0])
-            if gone <= 0.0:
+            many = dive is not None and twice        # (each part of it is in one of these places only)
+            if gone <= 0.0 and (not many or seen(at + shift)[0]):
+                y = 0.0 if dive is None else float(dive(at + shift)[0])
                 self.heads.append(m3.translate(x, y, z) @ m3.rotate_y(turn) @ m3.scale(BIG))
-            shape = body(here, begin + max(BEHIND, gone), end, begin, steps, lift, lumps if gone <= 0.0 else (), rattle=rattle)
-            if self.shown == len(self.trunks):
-                self.trunks.append(mesh.Moving(self.ctx, shape, room=2600))
-            else:
-                self.trunks[self.shown].rewrite(shape)
-            self.shown += 1
-            for d, colour in gleams if gone <= 0.0 else ():
-                ring = sleeve(shape, d - BEHIND)
-                if ring is None:
-                    continue
-                if len(self.lit) == len(self.sleeves):
-                    self.sleeves.append(mesh.Moving(self.ctx, ring, room=700))
+            for some in runs(seen(rings + shift)) if many else [slice(None)]:
+                shape = skin if dive is None else moved(skin, rings, shift, dive, some)
+                if self.shown == len(self.trunks):
+                    self.trunks.append(mesh.Moving(self.ctx, shape, room=2600))
                 else:
-                    self.sleeves[len(self.lit)].rewrite(ring)
-                self.lit.append(colour)
+                    self.trunks[self.shown].rewrite(shape)
+                self.shown += 1
+                for d, colour in gleams if gone <= 0.0 else ():
+                    ring = sleeve(shape, d - BEHIND)
+                    if ring is None:
+                        continue
+                    if len(self.lit) == len(self.sleeves):
+                        self.sleeves.append(mesh.Moving(self.ctx, ring, room=700))
+                    else:
+                        self.sleeves[len(self.lit)].rewrite(ring)
+                    self.lit.append(colour)
 
     def draw(self, r) -> None:
         for trunk in self.trunks[:self.shown]:

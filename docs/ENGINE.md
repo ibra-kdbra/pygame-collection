@@ -775,6 +775,18 @@ Progress is recorded below as each phase lands.
   - **Blender without Blender:** `pip install bpy` in a Python of its own runs `tools/launcher_art.py` too.
 
   Tests: `tests/test_serpent_interface.py`.
+- **Serpent, phase 5 (Playtest)** ([remakes/serpent.md](remakes/serpent.md#phase-5-playtest)):
+  - **Measured:** `tools/serpent_playtest.py` (report in `remakes/serpent-playtest.md`) lets made-up players play the game itself, with keys, swipes, taps and a mouse: how far they get, what ends a run, and whether there was a way out.
+  - **Wait before something deadly, and nowhere else** (`Serpent.waited`, `GRACE`): in a game of steps, a turn that comes a moment too late is saved, and the rhythm stays as it is. What was waited isn't made up for afterwards, or the next corner comes too soon. Going back after the corner instead takes good players' early key for a late one.
+  - **Keys in the order they come** (`Serpent.handle`, `asked`): `input.pressed` says which keys came in this frame, but not which was first. Where two keys in a row mean something else than the other way round, take them from the events.
+  - **A click counts at once, a finger after 0.05 s** (`Serpent._rest`, `_let_go`): don't wait for it to be lifted. If it becomes a swipe after all, take back what the tap did, as long as it hasn't been used.
+  - **Wait after a pause** (`Serpent.resume`, `resting`): in a game that never stands still, go on only when somebody does something.
+  - **One body in several places** (`serpent3d.moved`, `seen`, `runs`): work it out once, move it, and give each place only the part that can be seen there. `mesh.Moving` sends its triangles again only if they are others: hand over the very same array for the same triangles.
+  - **Time every single frame,** and leave the drawing out if there is no graphics card: the average had hidden what a long serpent in the water cost.
+
+  Tests: `tests/test_serpent_playtest.py`. After changing a speed, a time or a set of pots, run the tool again.
+
+  **Serpent is the fifteenth game fully remade on the engine.** Its 60 fps target still has to be confirmed on real GPUs.
 - **Gem Cascade, phase 1 (Direction)** ([remakes/gem-cascade.md](remakes/gem-cascade.md)): a fountain wall that carries cut stones, with the real game running in the target scene (`tools/demos/gem_cascade_target.py`). New in the engine:
   - **Cut stones** (`engine/cutstone.py`): `cut` makes a body out of flat faces, and `Gems` follows light through it from face to face. The body must be convex. `rays` is what it costs: two for each pixel are hard to tell from three, and three from sixteen.
   - `Renderer3D.draw_solid(thing)`: something solid that draws itself, and again in the mirror. It casts no shadow; give it a `shadow_only` stand-in.

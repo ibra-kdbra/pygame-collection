@@ -17,7 +17,7 @@ _RAW = [
     # 3: stairs
     dict(rects=[(2, 2, 3, 1), (5, 3, 3, 1), (8, 4, 3, 1), (11, 5, 3, 1)], mirror=True),
     # 4: rooms
-    dict(rects=[(13, 0, 2, 5), (3, 6, 6, 1), (3, 7, 1, 2), (20, 4, 5, 1)], mirror=True),
+    dict(rects=[(13, 0, 2, 4), (3, 6, 6, 1), (20, 4, 5, 1)], mirror=True),
 ]
 
 

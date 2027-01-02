@@ -8,6 +8,7 @@ from collections import deque
 
 import pygame
 
+from ...core.input import ACTIONS
 from ...core.tween import clamp, out_back
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_vtext
@@ -33,9 +34,13 @@ WARN_TIME = 2.0
 SHOWN = 14.0                 # seconds that the engine window tells of a run, before the results come by themselves
 PATIENCE = 0.9               # and until one can do something about it: whoever was still steering has let go by then
 LESSON, LESSONS = 4.5, 2     # seconds that something new is explained, and how often, ever
+GRACE = 0.08                 # seconds that it waits before something deadly, for a turn that is on its way
+EASED = SLOW_FACTOR          # how much slower a streak and whatever lies there run out while everything is slow
 SWIPE = 36                   # how far a finger goes, in the classic window's pixels, until that is a direction
+STILL, TAP = 9, 0.05         # a finger that hasn't gone further than that after so many seconds means a tap
 
 DIRS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
+PRESSES = {pygame.KEYDOWN: "key", getattr(pygame, "CONTROLLERBUTTONDOWN", -1): "button"}                 # an event -> what of it says which one it was
 HEAD_COL = (176, 246, 92)
 TAIL_COL = (36, 184, 150)
 RIM_COL = (8, 40, 40)
@@ -46,6 +51,18 @@ APPLE, GOLD, SLOW = "apple", "gold", "slow"
 
 def center(cx: float, cy: float) -> tuple[float, float]:
     return FIELD.x + (cx + 0.5) * CELL, FIELD.y + (cy + 0.5) * CELL
+
+
+class Pointer:
+    """A finger that is down, or the mouse while its button is."""
+
+    __slots__ = ("at", "now", "age", "used", "turn")
+
+    def __init__(self, pos):
+        self.at = self.now = pos     # where it came down, or turned the last corner; and where it is
+        self.age = 0.0
+        self.used = False            # whether it has steered already,
+        self.turn = None             # and where to, if that was a tap
 
 
 class Item:
@@ -84,7 +101,10 @@ class Serpent(GameScene):
         self.left: deque = deque(maxlen=3)                   # the last ones that its tail has left,
         self.goes = False            # and whether its tail moved in the last step (not while it grows)
         self.queue: list[tuple[int, int]] = []
+        self.asked: list[str] = []   # the directions of this frame's keys, in the order they came
+        self.resting = False         # after a pause it waits until somebody steers
         self.acc = 0.0
+        self.waited = 0.0            # how long it has been waiting before something deadly
         self.grow = 0
         self.started = False
         self.run_time = 0.0
@@ -115,8 +135,8 @@ class Serpent(GameScene):
         self.turn_pop = 0.0
         self.eat_pop = 0.0
         self.score_pop = 0.0
-        self.ptr = None              # the mouse while its button is down, and fingers: [where it was, whether it has steered already]
-        self.fingers: dict = {}
+        self.ptr: Pointer | None = None                      # the mouse while its button is down,
+        self.fingers: dict[int, Pointer] = {}                # and every finger that is
         self.blink_t = random.uniform(1.5, 3.5)
         self.tongue_t = random.uniform(0.5, 2.0)
 
@@ -164,6 +184,8 @@ class Serpent(GameScene):
 
     def resume(self) -> None:
         super().resume()
+        self.resting = self.started and not self.dying
+        self.asked.clear()
         self.ptr = None                      # (a finger that was down before the pause means nothing any more)
         self.fingers.clear()
 
@@ -322,8 +344,15 @@ class Serpent(GameScene):
 
     def _queue_dir(self, d) -> bool:
         ref = self.queue[-1] if self.queue else self.dir
-        if d == ref or (d[0] == -ref[0] and d[1] == -ref[1]):
+        if d == ref:
             return False
+        if d[0] == -ref[0] and d[1] == -ref[1]:
+            if not self.queue:
+                return False
+            self.queue.pop()                     # up, and down before it has turned: the first one was a mistake
+            before = self.queue[-1] if self.queue else self.dir
+            if d == before or (d[0] == -before[0] and d[1] == -before[1]):
+                return False
         if len(self.queue) >= 2:
             return False
         if self.started and not self.queue and self.ahead()[1]:
@@ -367,32 +396,39 @@ class Serpent(GameScene):
 
     def _read_input(self):
         inp = self.input
-        for name, d in DIRS.items():
+        asked, self.asked = self.asked, []
+        for name in (*asked, *(n for n in DIRS if n not in asked)):             # (two keys in one frame: the first one first)
             if inp.pressed(name):
-                self._steer(d)
-        # the mouse: a click beside the head, or a swipe (fingers have come to ``handle`` already)
+                self._steer(DIRS[name])
+        # the mouse: a click beside its head counts at once (fingers have come to ``handle`` already)
         pos = inp.mouse_pos
         if inp.last_device == "touch":
             self.ptr = None
         elif inp.clicked(1):
-            self.ptr = [pos, False]
+            self.ptr = Pointer(pos)
+            self._tap(self.ptr)
         elif self.ptr is not None and inp.mouse_down(1):
             self._drag(self.ptr, pos)
         if self.ptr is not None and inp.mouse_up(1):
             self._let_go(self.ptr, pos)
             self.ptr = None
-        if not self.started and inp.any_pressed() and not inp.mouse_pressed:
-            self._begin(self.dir)
+        if inp.any_pressed() and not inp.mouse_pressed:
+            self.resting = False
+            if not self.started:
+                self._begin(self.dir)
 
     def handle(self, event):
-        """Fingers, each for itself: the next one may come down before the last one is up."""
+        """Keys, in the order in which they come. And fingers, each for itself: the next one may come down before the last one is up."""
         super().handle(event)
+        if event.type in PRESSES:
+            self.asked += [name for name in DIRS if getattr(event, PRESSES[event.type]) in ACTIONS[name][event.type != pygame.KEYDOWN]]
+            return
         if event.type not in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP) or self.dying or self.view is not None and not self.view.loaded:
             return
         pos = self.input.finger_pos(event) if self.view is None else (event.x * self.view.ui_size[0], event.y * self.view.ui_size[1])
         if event.type == pygame.FINGERDOWN:
             if self.view is None or self.view.hud.at(pos) is None:          # (a button is no place to steer from)
-                self.fingers[event.finger_id] = [pos, False]
+                self.fingers[event.finger_id] = Pointer(pos)
         elif event.finger_id in self.fingers:
             if event.type == pygame.FINGERMOTION:
                 self._drag(self.fingers[event.finger_id], pos)
@@ -400,24 +436,43 @@ class Serpent(GameScene):
                 self._let_go(self.fingers.pop(event.finger_id), pos)
 
     def _steer(self, d):
+        self.resting = False
         if self.started:
             self._queue_dir(d)
         else:
             self._begin(d)
 
-    def _drag(self, ptr, pos):
-        """A finger (or the mouse) that is down: [where it was, whether it has steered already]. It may stay down, and turn one corner after another."""
-        dx, dy = pos[0] - ptr[0][0], pos[1] - ptr[0][1]
-        if math.hypot(dx, dy) >= (SWIPE if self.view is None else self.view.swipe):
-            ptr[:] = pos, True
-            self._steer((1 if dx > 0 else -1, 0) if abs(dx) >= abs(dy) else (0, 1 if dy > 0 else -1))
+    def _rest(self, dt: float) -> None:
+        """A finger that came down and stays where it is won't be a swipe any more."""
+        far = STILL if self.view is None else self.view.swipe * STILL / SWIPE
+        for p in self.fingers.values():
+            p.age += dt
+            if not p.used and p.age >= TAP and math.dist(p.at, p.now) < far:
+                self._tap(p)
 
-    def _let_go(self, ptr, pos):
-        self._drag(ptr, pos)
-        if not ptr[1]:                       # a tap
-            d = self._tap_direction(pos)
-            if d or not self.started:
-                self._steer(d or self.dir)
+    def _tap(self, p: Pointer) -> None:
+        """Beside its head: turn there."""
+        p.used = True
+        d = self._tap_direction(p.now)
+        if d or self.resting or not self.started:
+            self._steer(d or self.dir)
+            p.turn = d
+
+    def _drag(self, p: Pointer, pos) -> None:
+        """It is moved. It may stay down, and turn one corner after another."""
+        p.now = pos
+        dx, dy = pos[0] - p.at[0], pos[1] - p.at[1]
+        if math.hypot(dx, dy) >= (SWIPE if self.view is None else self.view.swipe):
+            way = (1 if dx > 0 else -1, 0) if abs(dx) >= abs(dy) else (0, 1 if dy > 0 else -1)
+            if p.turn and self.queue and self.queue[-1] == p.turn != way:
+                self.queue.pop()             # (so it wasn't meant as a click)
+            p.at, p.used, p.turn = pos, True, None
+            self._steer(way)
+
+    def _let_go(self, p: Pointer, pos) -> None:
+        self._drag(p, pos)
+        if not p.used:
+            self._tap(p)
 
     # ------------------------------------------------------------------ simulation
     def _head_cell_float(self):
@@ -431,9 +486,10 @@ class Serpent(GameScene):
             oy += -ROWS if hy < oy else ROWS
         return ox + (hx - ox) * p, oy + (hy - oy) * p
 
-    def ahead(self) -> tuple[tuple[int, int], str]:
-        """Which cell comes next, and what is in its way there: "wall", "pot", "body", or nothing."""
-        x, y = self.body[0][0] + self.dir[0], self.body[0][1] + self.dir[1]
+    def ahead(self, way=None) -> tuple[tuple[int, int], str]:
+        """Which cell comes next, and what is in its way there: "wall", "pot", "body", or nothing. ``way``: if it turned there."""
+        dx, dy = way or self.dir
+        x, y = self.body[0][0] + dx, self.body[0][1] + dy
         if self.wrap:
             x, y = x % COLS, y % ROWS
         elif not (0 <= x < COLS and 0 <= y < ROWS):
@@ -551,6 +607,9 @@ class Serpent(GameScene):
         nxt = LAYOUTS[self.stage % len(LAYOUTS)]
         self.incoming = nxt - set(self.body) - {i.pos for i in self.items}
         self.incoming_t = WARN_TIME
+        # the old ones go at once: until the new ones are there, only the squares that light up have to be watched
+        self._tell("sink", cells=self.obstacles)
+        self.obstacles = frozenset()
         self._teach("pots")
         self.hear("sp_warn", 0.9, after=0.12)
         self.feel("warn")
@@ -560,7 +619,7 @@ class Serpent(GameScene):
         # never drop a wall directly in front of the head: keep the next few cells open
         hx, hy = self.body[0]
         safe = {(hx + self.dir[0] * k, hy + self.dir[1] * k) for k in range(1, 5)}
-        self._tell("shift", old=self.obstacles, new=self.incoming or frozenset())
+        self._tell("shift", new=self.incoming or frozenset())
         self.obstacles = frozenset(c for c in (self.incoming or ()) if c not in safe and c not in self.body)
         for x, y in self.obstacles:
             px, py = center(x, y)
@@ -637,9 +696,13 @@ class Serpent(GameScene):
         self.head_angle += diff * min(1.0, dt * 22)
         if self._paused():
             return
+        self._rest(dt)
         self._read_input()
+        if self.resting:
+            return                           # (nothing runs out meanwhile)
+        eased = dt / EASED if self.slow_t > 0 else dt
         for it in self.items:
-            it.age += dt
+            it.age += eased if it.ttl else dt
         for it in list(self.items):
             if it.ttl is not None and it.age >= it.ttl:
                 self.items.remove(it)
@@ -656,7 +719,7 @@ class Serpent(GameScene):
             return
         self.run_time += dt
         if self.streak_t > 0:
-            self.streak_t -= dt
+            self.streak_t -= eased
             if self.streak_t <= 0:
                 self.streak = 0
         if self.slow_t > 0:
@@ -674,7 +737,12 @@ class Serpent(GameScene):
         self.acc += dt
         steps = 0
         while self.acc >= self.interval() and steps < 3 and not self.dying:
+            if self.waited < GRACE and self.ahead(self.queue[0] if self.queue else None)[1]:
+                self.waited += self.acc - self.interval()                       # there is still a moment to turn away,
+                self.acc = self.interval()       # and it isn't made up for afterwards
+                break
             self.acc -= self.interval()
+            self.waited = 0.0
             self._step()
             steps += 1
         if self.dying:
@@ -869,6 +937,8 @@ class Serpent(GameScene):
         self._draw_hud(surf)
         if not self.started:
             self.draw_prompt(surf, "Press an arrow key, or tap the board", FIELD.bottom + 34)
+        elif self.resting:
+            self.draw_prompt(surf, "Press an arrow key, or tap the board, to go on", FIELD.bottom + 34)
 
     def _draw_snake(self, surf, ox, oy):
         if self.dying:
