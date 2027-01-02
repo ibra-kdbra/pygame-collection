@@ -613,8 +613,9 @@ class Moving(Mesh):
         return data.interleaved(), idx
 
     def rewrite(self, data: MeshData) -> None:
-        self.center, self.radius = data.bounding_sphere()
-        self.bounds = data.bounds()
+        lo, hi = self.bounds = data.bounds()
+        self.center = (lo + hi) * 0.5
+        self.radius = float(np.sqrt(((data.positions - self.center) ** 2).sum(axis=1).max())) if len(data.positions) else 0.0
         if len(data.positions) > self.room[0] or len(data.indices) > self.room[1]:
             self.release()
             self.room = [max(self.room[0], len(data.positions) * 3 // 2), max(self.room[1], len(data.indices) * 3 // 2)]

@@ -757,6 +757,15 @@ Progress is recorded below as each phase lands.
   - **Trophies over a game whose lower edge matters:** a scene's `toast_row` names strips, each (from, to, how far down), and the notices stand side by side in them.
 
   Tests: `tests/test_serpent_3d.py`.
+- **Serpent, phase 3 (Feel)** ([remakes/serpent.md](remakes/serpent.md#phase-3-feel)): a quiet house instead of a song (`sound.py`), a head with jaws, and visitors. Nothing new in the engine, but patterns worth copying:
+  - **Who is heard is seen, and the other way round** (`games/serpent/sound.py`, `Place`; `life3d.py`, `Life.heard`): the sound asks the picture where somebody is, and the picture lets them do something. In the classic window the same sounds come from either side.
+  - **Keep visitors out of the way by looking from the camera:** what stands in front of the floor and is high covers its last rows. The test takes everybody's place on the screen back to the floor.
+  - **A head in two halves** (`serpent3d.py`, `jaws`): cut a closed shape along its mouth and turn both halves about a hinge. Shut, nobody sees it, and it costs no new shape in any frame.
+  - **Something that runs along a moving body** (`serpent3d.py`, `sleeve`): take the rows of points that are there already and move them out along their normals, instead of working the body out again.
+  - **The shadow of something nobody sees:** a `shadow_only` shape high up has to be moved against the sun by its height, or its shadow falls somewhere else (`Guests.slant`).
+  - **Cards that face the camera** are flat shapes that look along z (`fx3d.card_matrices`). `mesh.plane` looks up: turn it first, or it is never seen.
+
+  Tests: `tests/test_serpent_feel.py`.
 - **Gem Cascade, phase 1 (Direction)** ([remakes/gem-cascade.md](remakes/gem-cascade.md)): a fountain wall that carries cut stones, with the real game running in the target scene (`tools/demos/gem_cascade_target.py`). New in the engine:
   - **Cut stones** (`engine/cutstone.py`): `cut` makes a body out of flat faces, and `Gems` follows light through it from face to face. The body must be convex. `rays` is what it costs: two for each pixel are hard to tell from three, and three from sixteen.
   - `Renderer3D.draw_solid(thing)`: something solid that draws itself, and again in the mirror. It casts no shadow; give it a `shadow_only` stand-in.

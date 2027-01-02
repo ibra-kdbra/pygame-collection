@@ -4,10 +4,12 @@
     python tools/serpent_shots.py --size 2560x1440 --out shots
     python tools/serpent_shots.py --headless           # offscreen (for checking the tool)
     python tools/serpent_shots.py --only bite,shift    # just these; the sheet uses what is already in OUT
+    python tools/serpent_shots.py --feel               # the Feel phase's moments instead, seen from closer by (feel.png)
 
 The game is the real one, played by somebody who knows how: before the first step, on the way to a fruit, a bite, a golden fruit and a
 snail, an old serpent of more than sixty cells, the water with its open edges, the Night House before, while and after its pots change,
-a blow, the leaves that a serpent turns into, and the results. In a window it draws two seconds of each
+a blow, the leaves that a serpent turns into, and the results. ``--feel`` stages how it bites, hisses and runs into something, what that
+leaves on the floor, and who else is in the three houses. In a window it draws two seconds of each
 and prints the frame rate. Uses a fresh save folder inside OUT, so your own progress is never touched.
 """
 
@@ -24,6 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("ready", "way", "bite", "gold", "old", "wall", "leaves", "results", "swim", "through", "slow", "knot", "night", "shift", "risen", "pot")
+FEEL = ("mouth", "gulp", "hiss", "stains", "bird", "gecko", "splash", "fish", "dragonfly", "crumbs", "fireflies", "blow")
 STEP = 1 / 60
 WAYS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 
@@ -75,12 +78,14 @@ def main(argv=None) -> int:
     p.add_argument("--out", default="serpent-shots", help="folder for the screenshots")
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
+    p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
     args = p.parse_args(argv)
+    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "serpent.png")
     size = tuple(int(v) for v in args.size.lower().split("x"))
-    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else NAMES
-    unknown = set(only) - set(NAMES)
+    only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
+    unknown = set(only) - set(names)
     if unknown:
-        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(NAMES)})")
+        p.error(f"no such moment: {', '.join(sorted(unknown))} (there are {', '.join(names)})")
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     os.environ["ARCADIUM_SAVE_DIR"] = str(out / "save")
@@ -106,12 +111,19 @@ def main(argv=None) -> int:
         getattr(stage, name)()
         img = app.engine.read()
         path = out / f"{name}.png"
-        pygame.image.save(pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB"), str(path))
+        whole = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
+        pygame.image.save(whole, str(path))
+        if args.feel:
+            (x, y), k = stage.at, stage.close
+            w, h = whole.get_size()
+            near = pygame.Rect(0, 0, round(w * k), round(h * k))
+            near.center = round(x * w), round(y * h)
+            pygame.image.save(whole.subsurface(near.clamp(whole.get_rect())), str(out / f"{name}-near.png"))
         print(f"{name}: {stage.rate()}saved {path} ({time.perf_counter() - t0:.0f} s)", flush=True)
-    done = [out / f"{n}.png" for n in NAMES]
+    done = [out / (f"{n}-near.png" if args.feel else f"{n}.png") for n in names]
     if all(f.exists() for f in done):
-        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / "serpent.png")
-        print(f"sheet: {out / 'serpent.png'}")
+        _sheet(pygame, [pygame.image.load(str(f)) for f in done], out / sheet)
+        print(f"sheet: {out / sheet}")
     return 0
 
 
@@ -122,6 +134,7 @@ class Stager:
         self.app, self.info, self.headless = app, info, headless
         self.g = None
         self.fps = None
+        self.at, self.close = (0.5, 0.5), 0.3        # what the feel sheet looks closer at, and at how much of the picture
 
     def rate(self) -> str:
         return "" if self.fps is None else f"{self.fps:.0f} fps, "
@@ -154,6 +167,7 @@ class Stager:
         v.sight.fx.clear()
         v.sight.time = v.clock = 9.0
         v.hud.words.clear()
+        g.place.update = lambda *_a: None               # (nobody comes by who isn't asked to)
 
     def _eat(self, much: int) -> bool:
         g = self.g
@@ -205,6 +219,29 @@ class Stager:
         x, y = g.body[0]
         free = [(abs(abs(c - x) + abs(r - y) - ahead), c, r) for c in range(2, rules.COLS - 2) for r in range(2, rules.ROWS - 2) if (c, r) not in g._occupied()]
         g.items.append(rules.Item(kind, min(free)[1:], {rules.GOLD: 8.0, rules.SLOW: 10.0}.get(kind)))
+
+    def look(self, col: float, row: float, close: float) -> None:
+        """What the feel sheet shows from closer by: a place on the floor, and how much of the picture round it."""
+        v = self.g.view
+        x, y = v.screen(col, row, 0.1)
+        self.at, self.close = (x / v.ui_size[0], y / v.ui_size[1]), close
+
+    def straight(self, mode: str, head: tuple, way: tuple, cells: int, *items, eaten: int = 20) -> None:
+        """A serpent that lies in a straight line, and what lies before it."""
+        from arcadium.games.serpent import game as rules
+
+        self.begin(mode, eaten=2, seed=3)
+        g = self.g
+        g.body, g.dir = [(head[0] - way[0] * i, head[1] - way[1] * i) for i in range(cells)], way
+        g.h_old, g.t_old, g.head_angle, g.acc = g.body[1], g.body[-1], math.atan2(way[1], way[0]), 0.0
+        g.left.clear()
+        g.queue.clear()
+        g.eaten, g.grow, g.streak, g.streak_t, g.score = eaten, 0, 3, 4.0, 880
+        g.obstacles, g.incoming = frozenset(), None
+        g.items = [rules.Item(kind, pos, {rules.GOLD: 8.0, rules.SLOW: 10.0}.get(kind)) for kind, pos in items]
+        for it in g.items:
+            it.age, it.born = 2.0, None
+        g.view.sight.eaten.clear()
 
     def eat_next(self, after: float) -> None:
         g = self.g
@@ -323,6 +360,115 @@ class Stager:
 
     def pot(self) -> None:
         self._lose("Maze", 22, 43, 0.6)
+
+
+    # ------------------------------------------------------------------ how it feels
+    def mouth(self) -> None:
+        """One step before a fruit."""
+        self.straight("Classic", (13, 7), (0, 1), 7, ("apple", (13, 8)))
+        g = self.g
+        self.until(lambda: g.acc > 0.72 * g.interval(), 1.0, steer=False)
+        self.look(13, 7.4, 0.13)
+        self.shown()
+
+    def gulp(self) -> None:
+        """Bitten, and on its way down: a lump, and light that runs along its scales."""
+        self.straight("Maze", (13, 8), (1, 0), 14, ("gold", (14, 8)))
+        g = self.g
+        self.until(lambda: g.eaten > 20, 1.0, steer=False)
+        self.run(0.14, steer=False)
+        self.look(g.body[0][0] - 2.5, 8, 0.26)
+        self.shown()
+
+    def hiss(self) -> None:
+        """That was close."""
+        from arcadium.games.serpent.layouts import COLS
+
+        self.straight("Classic", (COLS - 1, 8), (1, 0), 9)
+        g = self.g
+        self.until(lambda: g.acc > 0.8 * g.interval(), 1.0, steer=False)
+        g._queue_dir((0, 1))
+        self.until(lambda: g.dir == (0, 1), 1.0, steer=False)
+        self.run(0.12, steer=False)
+        self.look(COLS - 2.5, 8.6, 0.16)
+        self.shown()
+
+    def stains(self) -> None:
+        self.straight("Classic", (8, 8), (1, 0), 6, ("apple", (9, 8)), ("apple", (11, 8)), ("gold", (13, 8)), ("apple", (15, 8)))
+        g = self.g
+        self.until(lambda: g.body[0][0] >= 22, 4.0, steer=False)
+        self.look(12.5, 8, 0.26)
+        self.shown()
+
+    def _visit(self, mode: str, who: str, pan: float, after: float, at, close: float) -> None:
+        self.begin(mode, eaten=9, seed=3)
+        g = self.g
+        g.view.heard(who, pan)
+        self.run(after)
+        col, row = at() if callable(at) else at
+        self.look(col, row, close)
+        self.shown()
+
+    def _cell_of(self, x: float, z: float) -> tuple[float, float]:
+        from arcadium.games.serpent.art3d import CELL, DEEP, WIDE
+
+        return (x + WIDE) / CELL - 0.5, (z + DEEP) / CELL - 0.5
+
+    def bird(self) -> None:
+        """Only its shadow crosses the floor."""
+        self._visit("Classic", "bird", -0.6, 0.60, (14.5, 7.5), 0.34)
+
+    def gecko(self) -> None:
+        from arcadium.games.serpent import life3d
+
+        self._visit("Classic", "gecko", 0.6, 0.5, lambda: self._cell_of(*life3d.round_the_floor(self.g.view.sight.life.gecko[0], 0.1)[:2]), 0.16)
+
+    def splash(self) -> None:
+        """A fruit falls into the water."""
+        self.straight("Wrap", (9, 9), (1, 0), 10)
+        g = self.g
+        self.drop("apple", 6)
+        it = g.items[-1]
+        self.until(lambda: it.age > 0.40, 1.0, steer=False)
+        self.look(it.pos[0] - 1.5, it.pos[1], 0.26)
+        self.shown()
+
+    def fish(self) -> None:
+        def where():
+            from arcadium.games.serpent import life3d
+
+            one = min(self.g.view.sight.life.kois, key=lambda k: k[3])
+            return self._cell_of(*life3d.round_the_floor(one[0], one[1])[:2])
+        self.begin("Wrap", eaten=9, seed=3)
+        self.g.view.sight.life.kois[0][:2] = 9.6, 0.5
+        self.g.view.heard("fish", 0.8)
+        self.run(0.42)
+        self.look(*where(), 0.18)
+        self.shown()
+
+    def dragonfly(self) -> None:
+        def where():
+            side, along, _t = self.g.view.sight.life.dragonfly
+            return self._cell_of(side * 3.9, along)
+        self._visit("Wrap", "wings", -0.6, 0.9, where, 0.18)
+
+    def crumbs(self) -> None:
+        """New pots, a moment after they have come up."""
+        self._change(0.1)
+        self.until(lambda: self.g.incoming is None)
+        self.run(0.07)
+        c, r = min(self.g.obstacles, key=lambda p: abs(p[0] - 14) + abs(p[1] - 6))
+        self.look(c, r, 0.26)
+        self.shown()
+
+    def fireflies(self) -> None:
+        self._visit("Maze", "owl", -0.6, 1.4, (4.0, 2.0), 0.46)
+
+    def blow(self) -> None:
+        self._lose("Classic", 17, 13, 0.06)
+        x, y = self.g.body[0]
+        self.look(x, y, 0.16)
+        self.shown()
 
 
 def _sheet(pygame, shots, path, cols: int = 4) -> None:

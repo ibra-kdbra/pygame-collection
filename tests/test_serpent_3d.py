@@ -158,10 +158,10 @@ def test_slowness_ends_without_a_jump(app):
 class _Lies:
     """Where a serpent was told to lie."""
 
-    def pose(self, cells, begin, end, steps=0.0, turn=None, lumps=(), out=0.0, gaze=(0, 0), dive=None, gone=0.0):
+    def pose(self, cells, begin, end, steps=0.0, turn=None, lumps=(), out=0.0, gaze=(0, 0), dive=None, gone=0.0, **how):
         at, _way = serpent3d.spine(cells, [begin, end], begin)
         self.head, self.tail, self.gone, self.lumps, self.out, self.gaze = at[0], at[1], gone, list(lumps), out, gaze
-        self.long, self.turn = end - begin, turn
+        self.long, self.turn, self.how = end - begin, turn, how
         m = np.eye(4)
         m[0, 3], m[2, 3] = art3d.at_cell(*at[0])
         self.heads = [m]

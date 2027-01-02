@@ -6,9 +6,11 @@ recording to build from.
 
 from __future__ import annotations
 
+import math
+
 import kit
 import numpy as np
-from effects import FIELD, field, lay, low, ours, play, rush, scale, sound
+from effects import FIELD, OUT, field, lay, low, ours, play, rush, scale, sound
 from kit import SR, TAU, band, drive, fade, midi, noise, stereo, varispeed
 from songs import hit
 from themes import accordion, kalimba, musicbox, string, whistle
@@ -790,3 +792,107 @@ add("bf_orrery", lambda: lay(*ticks([(0.085 * k, 1.1 if k % 3 else 0.8, 0.4 + 0.
 add("bf_comet", lambda: lay((0, air(1.8, 7000, 1800, 0.25), 0.5), (0, ours("lm_shimmer", 0, 1.26), 0.3), *[(0.075 * k, tone_g(12 + (0, 3, 5, 7, 10)[(15 - k) % 5] + 12 * ((15 - k) // 5) - 12, 0.9), 0.45 - 0.022 * k, 0.8 - 0.1 * k) for k in range(16)]), wet=0.36, size=2)
 add("bf_scope", lambda: lay(*ticks([(0.066 * k + 0.008 * np.sin(k), 0.95 + 0.012 * k, 0.9) for k in range(22)]), (0, ours("wr_creak", 1, 0.9, 0.6), 0.25), (1.52, ours("wr_clunk", 1, 0.8, 0.25), 0.9)), wet=0.24, size=1.4)
 add("bf_shutter", lambda: lay(*ticks([(0.045 * k, 0.85 + 0.05 * k, 0.5) for k in range(7)]), *[(at, lay((0, ours("wr_clunk", i, 1.7, 0.1), 0.9), (0, ours("mt_tick", i, 1.2, 0.06), 0.9), (0, ours("sh_clang", i, 2.3, 0.08), 0.15)), g) for i, (at, g) in enumerate(((0.62, 1.0), (0.80, 0.8)))], (0.64, air(0.6, 1500, 500, 0.05), 0.4)), wet=0.12)
+# Serpent: a glasshouse after closing time. Single things with silence between them, no instruments, and nothing that runs on. All of it
+# is made of sounds that are in the repository already, and of a few that are worked out
+def bit(name, k=0, speed=1.0, sec=0.2, lo=0, hi=0, start=0.0):
+    """A piece of a finished sound, as loud as every other one. ``k``: which take, as often round as it needs."""
+    count = len(list(OUT.glob(f"{name}.*.ogg")))
+    x = ours(name, k % count, speed, None, start)[: int(sec * SR)]
+    x = fade(band(x, lo, hi) if lo or hi else x, 0.0008, sec * 0.55)
+    return x * (0.2 / max(1e-4, np.sqrt((x[: int(0.1 * SR)] ** 2).mean())))
+
+
+def gulp(hz=300, sec=0.16):
+    """Down it goes: a small hollow sound that falls and closes."""
+    t = np.arange(int(sec * SR)) / SR
+    f = hz * (0.55 + 0.75 * np.exp(-t / 0.045))
+    return fade(stereo(np.sin(TAU * np.cumsum(f) / SR) * np.minimum(1, t / 0.012) * np.exp(-t / 0.05)), 0.001, 0.05) * 0.4
+
+
+def crunch(k, late=0.0):
+    """Teeth through a skin: two or three cracks that are never quite together, and the juice."""
+    rng = np.random.default_rng(90 + k)
+    cracks = [(late + 0.018 * i + 0.006 * rng.uniform(), bit(("mt_litter", "lm_grit")[i % 2], k + i, rng.uniform(0.62, 0.85), 0.05, 350, 7000), 1.0 - 0.28 * i) for i in range(3)]
+    return [*cracks, (late, knock(0.09, 210, 95, 0.022), 0.9), (late + 0.03, bit("lm_step_wet", k, 1.3 + 0.1 * (k % 3), 0.11, 300, 5200), 0.55)]
+
+
+def croak(hz, pulses, rate=26.0):
+    """Somebody small with a big opinion: a purse of air that opens so many times a second."""
+    sec = pulses / rate + 0.06
+    t = np.arange(int(sec * SR)) / SR
+    gate = np.clip(np.sin(TAU * rate * t - 0.6), 0, 1) ** 1.6 * (t < pulses / rate) * np.minimum(1, t / 0.03)
+    x = sum(a * np.sin(TAU * hz * m * t + m) for m, a in ((1, 1.0), (2.02, 0.55), (3.05, 0.3), (4.9, 0.12)))
+    return fade(stereo(x * gate), 0.002, 0.04) * 0.25
+
+
+def chirp(hz, pulses=4, gap=0.021):
+    """One cricket, once: it draws one wing over the other."""
+    sec = pulses * gap + 0.05
+    t = np.arange(int(sec * SR)) / SR
+    env = sum(np.exp(-(((t - 0.012 - i * gap) / 0.0052) ** 2)) * (0.6 + 0.4 * i / max(1, pulses - 1)) for i in range(pulses))
+    return fade(stereo(np.sin(TAU * hz * t * (1 - 0.01 * t / sec)) * env), 0.001, 0.02) * 0.2
+
+
+def flutter(beats, rate, lo, hi, seed, fall=0.9):
+    """Small wings: a soft beat of air, so many times a second."""
+    n = int((beats / rate + 0.05) * SR)
+    t = np.arange(n) / SR
+    env = np.abs(np.sin(np.pi * rate * t)) ** 3 * np.exp(-t * fall / (beats / rate)) * (t < beats / rate)
+    return fade(np.stack([band(noise(n, seed + c), lo, hi) for c in (0, 1)], 1) * env[:, None], 0.002, 0.03) * 0.4
+
+
+def heap(names, count, sec, seed, lo, hi, late=1.0, cut=0.16, up=(0.8, 1.3)):
+    """Many small things, one after the other and all over the place, fewer and softer towards the end."""
+    rng = np.random.default_rng(seed)
+    return [(float(sec * (i / count) ** late), bit(names[i % len(names)], i, float(rng.uniform(*up)), cut, lo, hi), float(rng.uniform(0.35, 1.0)) * (1 - 0.7 * i / count), float(rng.uniform(-0.7, 0.7))) for i in range(count)]
+
+
+def slowly(hz, gap, more, count, down):
+    """Drops that fall slower and slower, or faster and faster."""
+    at, out = 0.0, []
+    for i in range(count):
+        out.append((at, drip(hz * down ** i, 0.04, 0.2, 1.5), 0.95 - 0.06 * i, 0.35 * (-1) ** i))
+        at += gap * more ** i
+    return out
+
+
+# it turns: scales over cement, through water and over slate
+each("sp_turn_palm", lambda k: lay((0, bit("dr_step", k, 1.3 + 0.05 * k, 0.09, 900, 8500), 0.8), (0.012, bit("lm_grit", k, 0.85, 0.06, 700, 6000), 0.3)), range(5), wet=0.05, size=0.5)
+each("sp_turn_lily", lambda k: lay((0, bit("lm_step_wet", k, 1.5 + 0.08 * k, 0.12, 320, 5200), 0.6), (0.03, drip(430 + 70 * k, 0.022, 0.11, 1.5), 0.6)), range(4), wet=0.10, size=0.8)
+each("sp_turn_night", lambda k: lay((0, bit("lm_grit", k, 1.05 + 0.06 * k, 0.07, 900, 9000), 0.7), (0.008, bit("dr_step", k + 2, 1.0, 0.08, 500, 5200), 0.5)), range(4), wet=0.08, size=0.7)
+# a fruit comes down, and bounces once (a quarter of a second later, as it is seen to)
+each("sp_fall_palm", lambda k: lay((0, knock(0.14, 200 - 8 * k, 92, 0.030), 1.3), (0, bit("ed_soft", k, 1.15, 0.12, 120, 4200), 0.6), (0.235, knock(0.1, 220, 110, 0.018), 0.45), (0.235, bit("ed_soft", k + 1, 1.5, 0.06, 200, 5000), 0.2)), range(3), wet=0.06, size=0.6)
+each("sp_fall_lily", lambda k: lay((0, drip(250 + 34 * k, 0.055, 0.24, 1.9), 1.0), (0.008, bit("ed_fish", k, 1.35, 0.26, 350, 7500), 0.5), (0.20, drip(620 + 60 * k, 0.03, 0.16, 1.5), 0.35, 0.3)), range(3), wet=0.12, size=0.9)
+each("sp_fall_night", lambda k: lay((0, knock(0.15, 172 - 6 * k, 78, 0.034), 1.4), (0, bit("gc_land", k, 1.25, 0.08, 150, 3800), 0.35), (0.235, knock(0.1, 190, 92, 0.018), 0.45)), range(3), wet=0.09, size=0.8)
+# and is eaten
+each("sp_bite", lambda k: lay(*crunch(k), (0.125 + 0.01 * (k % 3), gulp(310 + 16 * (k * 5 % 6)), 0.95)), range(6), wet=0.05, size=0.5)
+each("sp_gold", lambda k: lay(*crunch(k + 7), *crunch(k + 9, 0.085), (0.20, gulp(300), 0.9), *[(0.30 + 0.058 * i, bit("lm_pebble", k + i, 1.5 * 1.13 ** i, 0.07, 900, 9500), 0.75 - 0.07 * i, 0.4 * (-1) ** i) for i in range(5)]), range(2), wet=0.10, size=0.7)
+each("sp_snail", lambda k: lay((0, bit("ed_shell", k, 1.15, 0.12, 300, 8000), 0.8), (0.03, bit("lm_step_wet", k, 1.0, 0.16, 200, 4000), 0.5), (0.11, gulp(250, 0.2), 0.9), *[(0.24 + a, x, g, p) for a, x, g, p in slowly(880, 0.11, 1.42, 6, 0.84)]), range(2), wet=0.16, size=1.2)
+add("sp_awake", lambda: lay(*slowly(400, 0.26, 0.68, 6, 1.17)), wet=0.14, size=1.0)
+add("sp_gone", lambda: lay((0, bit("lm_rustle", 0, 1.2, 0.2, 700, 7000), 0.7), (0.10, bit("wr_leaf", 0, 1.4, 0.3), 0.5)), wet=0.10, size=0.8)
+# it is pleased with itself, or it was close
+each("sp_faster", lambda k: lay(*[(i / 26.0, bit("fu_pop", i + k, 1.15 + 0.03 * i, 0.03, 900, 9000), math.sin(math.pi * (i + 0.5) / 10) ** 0.8, 0.15 * (-1) ** i) for i in range(10)]), (0, 3), wet=0.05, size=0.5)
+each("sp_close", lambda k: fade(band(ours("ed_hiss", k, 1.25, 0.42, 0.05), 1700, 9000), 0.03, 0.2), (0, 1), wet=0.06, size=0.6)
+# the pots: stone moves under the floor, and then they stand
+add("sp_warn", lambda: lay((0, band(ours("lm_slab", 0, 0.95, 1.9), 60, 2600), 0.9), *[(0.15 + 0.55 * i, bit("tb_crumbs", i, 1.1, 0.4, 900, 9000), 0.30, 0.5 * (-1) ** i) for i in range(3)]), wet=0.12, size=0.9)
+each("sp_pots", lambda k: lay(*[(0.045 * i + 0.012 * (i * k % 3), clay(430 + 58 * ((i * 3 + k) % 5), 0.05, 0.28, 0.6), 0.75 - 0.06 * i, 0.7 * (-1) ** i) for i in range(5)], (0, knock(0.24, 130, 58, 0.06), 1.5), (0.02, bit("tb_crumbs", k, 1.0, 0.4, 700, 8000), 0.35)), (1, 2), wet=0.12, size=0.9)
+# the end
+each("sp_wall", lambda k: lay((0, knock(0.3, 150, 52, 0.085), 2.0), (0, bit("gc_land", k, 0.8, 0.14, 90, 4500), 0.6), (0.01, bit("mt_slap", 0, 0.9 + 0.1 * k, 0.16, 200, 4200), 0.55), (0.06, bit("tb_crumbs", k, 1.0, 0.35, 800, 8000), 0.3)), (0, 1), wet=0.10, size=0.8)
+each("sp_pot", lambda k: lay((0, knock(0.26, 160, 60, 0.07), 1.7), (0, clay(470 - 30 * k, 0.11, 0.45, 0.9), 1.1), (0.004, bit("gc_land", k + 2, 1.0, 0.12, 200, 6000), 0.5), (0.05, bit("tb_crumbs", k, 0.9, 0.4, 600, 8000), 0.45)), (0, 1), wet=0.12, size=0.9)
+each("sp_body", lambda k: lay((0, knock(0.24, 140, 55, 0.07), 1.9), (0, bit("ed_leather", k, 0.75, 0.16, 120, 4000), 0.7), (0.02, bit("dr_step", k, 0.8, 0.14, 500, 6000), 0.4)), (0, 1), wet=0.08, size=0.6)
+each("sp_leaves", lambda k: lay(*heap(("mt_litter", "lm_rustle", "mt_litter", "mt_brush"), 17, 1.35, 40 + k, 600, 9000, 1.5, 0.085), (0.0, band(air(0.3, 500, 2000, 0.3, 3 + k), 300), 0.35)), (0, 1), wet=0.12, size=1.0)
+add("sp_lost", lambda: lay((0, bit("fu_creak", 1, 0.9, 0.5, 120, 3000), 0.6), (0.46, knock(0.2, 150, 70, 0.05), 1.3), (0.46, bit("fu_wood", 2, 0.8, 0.14), 0.5), (1.05, drip(520, 0.05, 0.25, 1.5), 0.5, 0.4)), wet=0.18, size=1.2)
+add("sp_best", lambda: lay(*[(0.13 * i * (1 - 0.03 * i), lay((0, knock(0.13, 190 * 1.09 ** i, 96 * 1.09 ** i, 0.032), 1.3), (0, bit("ed_soft", i, 1.0 + 0.09 * i, 0.1, 150, 4500), 0.5)), 0.95, 0.45 * (2 * i / 5 - 1)) for i in range(6)], (0.78, bit("lm_rustle", 1, 1.0, 0.3, 500, 7000), 0.6)), wet=0.12, size=0.8)
+# and who else is there, one at a time
+sound("sp_bird", 0.16, 1.2)(lambda: [lay((0, band(ours("fu_bird", k, s), 300, 7000), 1), *([(0.34, band(ours("fu_bird", (k + 1) % 5, s * 1.08), 300, 7000), 0.7)] if k % 2 else [])) for k, s in ((0, 0.52), (1, 0.60), (2, 0.48), (4, 0.57))])
+each("sp_drop", lambda k: lay((0, knock(0.05, 560 + 70 * k, 330, 0.011), 1.0), (0.001, bit("wr_pat", 0, 1.7 + 0.15 * k, 0.05, 250, 6000), 0.55), (0.05, drip(900 + 110 * k, 0.018, 0.09, 1.3), 0.22)), range(4), wet=0.14, size=1.1)
+each("sp_iron", lambda k: lay((0, bit("tb_creak", k, 1.7, 0.22, 350, 5000), 0.6), (0.01, clay(1450 + 130 * k, 0.03, 0.18, 0.5), 0.45)), range(3), wet=0.24, size=1.6)
+each("sp_leaf", lambda k: lay((0, bit("lm_rustle", k, 0.85, 0.28, 400, 6500), 0.8), (0.26, bit("wr_leaf", 0, 1.3 + 0.1 * k, 0.3), 0.6)), range(2), wet=0.12, size=0.9)
+each("sp_gecko", lambda k: lay(*[(0.10 * i + 0.01 * (i % 2), lay((0, bit("fu_pop", i + k, 0.62, 0.03, 700, 5200), 1), (0, clay(1250 - 30 * i, 0.008, 0.04, 0.5), 0.5)), 0.6 + 0.1 * min(i, 4)) for i in range(5 + k)]), (0, 1), wet=0.12, size=0.8)
+each("sp_fish", lambda k: band(ours("tb_fish", k, 0.9, 1.0), 200, 6500), range(3), wet=0.10, size=1.0)
+each("sp_frog", lambda k: lay((0, croak(430 + 40 * k, 7 + 2 * k), 1), (0.46 + 0.08 * k, croak(445 + 40 * k, 5 + k), 0.75)), range(3), wet=0.14, size=1.2)
+each("sp_plink", lambda k: lay((0, drip(640 + 170 * k, 0.05, 0.3, 1.6), 1)), range(4), wet=0.24, size=1.6)
+each("sp_wings", lambda k: lay((0, flutter(13 + 4 * k, 36, 260, 3200, 11 + k), 1, -0.3), (0.5, flutter(9, 38, 300, 3600, 15 + k), 0.6, 0.4)), range(2), wet=0.06, size=0.7)
+each("sp_cricket", lambda k: lay(*[(0.27 * i, chirp(4350 + 130 * k, 4 + k % 2), 1 - 0.15 * i) for i in range(2 + k)]), range(3), wet=0.14, size=1.2)
+each("sp_owl", lambda k: band(ours("fu_owl", k, 0.96), 250, 1400), range(3), wet=0.2, size=1.4)
+each("sp_moth", lambda k: lay((0, flutter(7 + 3 * k, 17, 180, 2400, 21 + k, 0.6), 1, 0.2)), range(3), wet=0.06, size=0.6)

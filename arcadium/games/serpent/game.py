@@ -12,6 +12,7 @@ from ...core.tween import clamp, out_back
 from ...gfx import draw, icons, theme
 from ...gfx.text import draw_vtext
 from ..base import GameScene
+from . import sound
 from .layouts import COLS, LAYOUTS, ROWS
 
 CELL = 32
@@ -20,6 +21,7 @@ FW, FH = FIELD.w, FIELD.h
 
 BASE_STEP = 0.165            # seconds per cell at the start
 MIN_STEP = 0.072
+FASTEST = 28                 # fruits until it can't get any faster
 SLOW_FACTOR = 1.75           # step time multiplier while slow-mo is active
 SLOW_TIME = 6.0
 GOLD_TTL = 8.0
@@ -43,16 +45,19 @@ def center(cx: float, cy: float) -> tuple[float, float]:
 
 
 class Item:
-    __slots__ = ("kind", "pos", "age", "ttl")
+    __slots__ = ("kind", "pos", "age", "ttl", "born")
 
     def __init__(self, kind, pos, ttl=None):
         self.kind = kind
         self.pos = pos
         self.age = 0.0
         self.ttl = ttl
+        self.born = 0.0              # how old it was when it fell down where it is; None once that has been heard
 
 
 class Serpent(GameScene):
+    instead = sound.INSTEAD
+
     def __init__(self, app, info, mode=None):
         super().__init__(app, info, mode)
         self.view = None             # the engine's picture of the game, where there is an engine window
@@ -104,7 +109,12 @@ class Serpent(GameScene):
         self.blink_t = random.uniform(1.5, 3.5)
         self.tongue_t = random.uniform(0.5, 2.0)
 
-        self.audio.warm("coin", "powerup", "boom", "lose", "tick", "charge", "pickup")
+        self.house = sound.house(mode)
+        sound.begin(self.audio, self.house)
+        self.place = sound.Place(self.house)
+        self.soon: list = []         # sounds on their way: [seconds, name, volume, pitch, pan]
+        self.felt = [0, 0.0]         # how much the rumble matters that is still going, and its seconds left
+        self.late = 0.0              # how late somebody turned before something in its way (0-1, 1: at the last moment)
         self._spawn_apple()
         host = getattr(app, "engine", None)
         if host is not None:
@@ -148,6 +158,45 @@ class Serpent(GameScene):
         """Let the engine window's picture react to a moment."""
         if self.view is not None:
             self.view.event(kind, **kw)
+
+    # ------------------------------------------------------------------ what is heard, and felt
+    def hear(self, name: str, volume: float = 1.0, pitch: float = 1.0, pan: float = 0.0, after: float = 0.0) -> None:
+        """Play a sound, now or ``after`` some seconds. While everything is slow it is deeper."""
+        if after > 0.0:
+            self.soon.append([after, name, volume, pitch, pan])
+        else:
+            self.audio.play(name, volume, pitch=pitch * (sound.SLOW if self.slow_t > 0 else 1.0), pan=pan)
+
+    def heard(self, name: str, pan: float) -> float:
+        """Something of the house is about to be heard. Where from, if the engine window's picture has it somewhere."""
+        return pan if self.view is None else self.view.heard(name, pan)
+
+    def feel(self, kind: str, k: float = 1.0) -> None:
+        """Shake the gamepad for a moment, unless something that matters more is still doing so."""
+        low, high, ms, weight = sound.RUMBLE[kind]
+        if self.felt[1] > 0.0 and weight < self.felt[0]:
+            return
+        self.felt[:] = weight, ms / 1000.0
+        self.input.rumble(low * k, high * k, ms)
+
+    def _side(self) -> float:
+        return sound.side(self.body[0][0])
+
+    def _sounds(self, dt: float) -> None:
+        """Whatever was on its way, fruit that comes down, and something of the house now and then."""
+        self.felt[1] -= dt
+        for it in self.soon:
+            it[0] -= dt
+        due, self.soon = [it for it in self.soon if it[0] <= 0.0], [it for it in self.soon if it[0] > 0.0]
+        for _t, name, volume, pitch, pan in due:
+            self.hear(name, volume, pitch, pan)
+        for it in self.items:
+            if it.born is not None and it.age - it.born >= sound.LAND:
+                it.born = None
+                self.hear(f"sp_fall_{self.house}", 0.9 if it.kind == APPLE else 1.0, 1.0 if it.kind == APPLE else 1.12, sound.side(it.pos[0]))
+                self.feel("land")
+        if not self.dying:
+            self.place.update(self, dt)
 
     # ------------------------------------------------------------------ setup
     def _make_field(self) -> pygame.Surface:
@@ -212,12 +261,10 @@ class Serpent(GameScene):
             if c:
                 self.items.append(Item(GOLD, c, GOLD_TTL))
                 self.apples_since_gold = 0
-                self.audio.play("pickup", 0.4, pitch=1.5)
         elif SLOW not in kinds and self.slow_t <= 0 and self.eaten >= 6 and dice.random() < 0.09:
             c = self._free_cell(4, dice)
             if c:
                 self.items.append(Item(SLOW, c, SLOW_TTL))
-                self.audio.play("charge", 0.3, pitch=1.4)
 
     # ------------------------------------------------------------------ input
     def _queue_dir(self, d) -> bool:
@@ -226,6 +273,8 @@ class Serpent(GameScene):
             return False
         if len(self.queue) >= 2:
             return False
+        if self.started and not self.queue and self.ahead()[1]:
+            self.late = clamp(self.acc / self.interval())
         self.queue.append(d)
         return True
 
@@ -238,7 +287,7 @@ class Serpent(GameScene):
         self.h_old = self.body[0]
         self.t_old = self.body[-1]
         self.left.clear()
-        self.audio.play("whoosh", 0.4, pitch=1.2)
+        self.hear(f"sp_turn_{self.house}", 1.0)
         self._tell("start", was=was)
 
     def _cell_at(self, pos) -> tuple[float, float]:
@@ -345,8 +394,15 @@ class Serpent(GameScene):
             if nd != self.dir:
                 self.dir = nd
                 self.turn_pop = 1.0
-                self._tell("turn")
-                self.audio.play("tick", 0.35, pitch=1.3, cooldown=0.04)
+                if self.late > sound.LATE:               # that was close
+                    self._tell("close")
+                    self.hear("sp_close", 0.5 + 0.5 * self.late, pan=self._side())
+                    self.feel("close")
+                else:
+                    self._tell("turn")
+                    self.hear(f"sp_turn_{self.house}", 0.8, pan=self._side())
+                    self.feel("turn")
+            self.late = 0.0
         new, hit = self.ahead()
         if hit:
             self._die(new, hit)
@@ -377,7 +433,8 @@ class Serpent(GameScene):
             self.eaten += 1
             self.apples_since_gold += 1
             self.particles.burst(x, y, theme.RED, 10, 0.8, colors=[theme.RED, theme.PINK, theme.WHITE])
-            self.audio.play("coin", 0.8, pitch=1.0 + 0.1 * (self.streak - 1))
+            self.hear("sp_bite", 0.75 + 0.05 * self.streak, sound.bite(self.streak), sound.side(item.pos[0]))
+            self.feel("bite", 0.6 + 0.08 * self.streak)
             self._spawn_apple()
             self._maybe_spawn_bonus()
         elif item.kind == GOLD:
@@ -391,14 +448,16 @@ class Serpent(GameScene):
             self.golds += 1
             self.particles.burst(x, y, theme.AMBER, 20, 1.0, colors=[theme.AMBER, theme.WHITE, theme.ORANGE])
             self.particles.emit(x, y, 1, theme.AMBER, kind="ring", size=(18, 18), end_size=3.0, life=(0.5, 0.5), speed=(0, 0))
-            self.audio.play("powerup", 0.9)
+            self.hear("sp_gold", 1.0, pan=sound.side(item.pos[0]))
+            self.feel("gold")
             self.shake.add(0.1)
             self.flash.trigger(theme.AMBER, 0.14)
         else:
             pts = 25
+            self.hear("sp_snail", 1.0, pan=sound.side(item.pos[0]))
+            self.feel("slow")
             self.slow_t = SLOW_TIME
             self.particles.burst(x, y, theme.CYAN, 16, 0.9, colors=[theme.CYAN, theme.WHITE, theme.BLUE])
-            self.audio.play("charge", 0.8, pitch=1.2)
             self.flash.trigger(theme.CYAN, 0.12)
             self.floaters.add(x, y - 36, "Slow-mo", theme.CYAN, 20, 1.2, 30)
         self.score += pts
@@ -421,8 +480,10 @@ class Serpent(GameScene):
         if level > self.speed_level:
             self.speed_level = level
             self.floaters.add(FIELD.centerx, FIELD.y + 40, "Speed up", theme.GREEN, 20, 1.1, 24)
-            self.audio.play("blip", 0.5, pitch=1.3)
-            self._tell("faster")
+            self._tell("faster", really=self.eaten <= FASTEST)
+            if self.eaten <= FASTEST:                    # (from then on nothing gets faster any more)
+                self.hear("sp_faster", 0.8, pan=self._side(), after=0.34)
+                self.feel("faster")
         if self.maze and item.kind != SLOW and self.eaten % MAZE_EVERY == 0 and self.incoming is None:
             self._begin_layout_change()
 
@@ -431,7 +492,8 @@ class Serpent(GameScene):
         nxt = LAYOUTS[self.stage % len(LAYOUTS)]
         self.incoming = nxt - set(self.body) - {i.pos for i in self.items}
         self.incoming_t = WARN_TIME
-        self.audio.play("charge", 0.6, pitch=0.9)
+        self.hear("sp_warn", 0.9, after=0.12)
+        self.feel("warn")
         self.floaters.add(FIELD.centerx, FIELD.centery - 70, "Maze shift", theme.VIOLET, 24, 1.4, 20)
 
     def _solidify_layout(self):
@@ -445,36 +507,42 @@ class Serpent(GameScene):
             self.particles.emit(px, py, 1, theme.VIOLET, speed=(20, 80), life=(0.3, 0.5), size=(3, 5))
         self.incoming = None
         self.shake.add(0.15)
-        self.audio.play("boom", 0.4, pitch=1.4)
+        self.hear("sp_pots", 1.0)
+        self.feel("pots")
         # fruit that ended up inside a wall moves to a free tile
         for it in self.items:
             if it.pos in self.obstacles:
                 c = self._free_cell(dice=random.Random(f"moved {self.dice} {self.stage} {it.kind}"))
                 if c:
-                    it.pos = c
+                    it.pos, it.born = c, it.age
 
     def _die(self, bump_cell, hit: str = "wall"):
         self.dying = True
         self.death_t = 0.0
         self.queue.clear()
-        self.audio.play("boom", 0.9)
-        self.audio.play("lose", 0.7)
+        self.soon.clear()
+        self.hear(f"sp_{hit}", 1.0, pan=self._side())
+        self.hear("sp_leaves", 1.0, pan=self._side() * 0.6, after=sound.LEAVES)
+        self.feel("crash")
         self.shake.add(0.8)
         self._tell("bump", cell=bump_cell, hit=hit)
         self.hitstop(0.09)
         self.flash.trigger(theme.RED, 0.3)
         # frozen snapshot of the body for the break-apart animation
         self.death_pts = [center(*c) for c in self.body]
-        dur = 0.6 + 0.035 * len(self.body)
+        dur = max(sound.LOST + 0.45, 0.6 + 0.035 * len(self.body))        # (one has seen it all, and heard the door)
         mins, secs = divmod(int(self.run_time), 60)
         self.game_over(stats=[("Length", len(self.body)), ("Fruit", self.eaten), ("Best streak", f"x{self.best_streak}"),
                               ("Time", f"{mins}:{secs:02d}")], delay=min(2.2, dur))
+        if not self._results["new_best"]:                # (if it is, the results will say it aloud)
+            self.hear("sp_lost", 0.9, after=sound.LOST)
 
     # ------------------------------------------------------------------ frame
     def update(self, dt):
         super().update(dt)
         if self.view is not None and not self.view.loaded:
             return                           # the house is still being built: nothing begins before you can see it
+        self._sounds(dt)
         self.turn_pop = max(0.0, self.turn_pop - dt * 6)
         self.eat_pop = max(0.0, self.eat_pop - dt * 5)
         self.score_pop = max(0.0, self.score_pop - dt * 3)
@@ -508,6 +576,7 @@ class Serpent(GameScene):
             if it.ttl is not None and it.age >= it.ttl:
                 self.items.remove(it)
                 self._tell("gone", item=it)
+                self.hear("sp_gone", 0.8, pan=sound.side(it.pos[0]))
                 x, y = center(*it.pos)
                 self.particles.burst(x, y, theme.TEXT_DIM, 8, 0.4)
         if not self.started:
@@ -522,7 +591,9 @@ class Serpent(GameScene):
             self.slow_t -= dt
             if self.slow_t <= 0:
                 self.acc *= self.interval() / was        # (it is as far on its way as it was, and goes on faster from there)
-                self.audio.play("swap", 0.5, pitch=0.8)
+                self._tell("awake")
+                self.hear("sp_awake", 0.9)
+                self.feel("awake")
         if self.incoming is not None:
             self.incoming_t -= dt
             if self.incoming_t <= 0:

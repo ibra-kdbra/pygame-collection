@@ -70,10 +70,10 @@ def girth(d, long: float) -> np.ndarray:
     return (0.66 + 0.34 * neck * neck * (3 - 2 * neck)) * (0.04 + 0.96 * tail ** 0.72)
 
 
-def body(cells, begin: float, end: float, head: float = 0.0, steps: float = 0.0, lift=None, lumps=(), wind: float = WIND) -> mesh.MeshData:
+def body(cells, begin: float, end: float, head: float = 0.0, steps: float = 0.0, lift=None, lumps=(), wind: float = WIND, rattle=(0.0, 0.0)) -> mesh.MeshData:
     """Its skin, from ``begin`` to ``end`` cells along the way it lies, when its head is ``head`` cells along. ``steps``: how far it has come in all, so that its bends stay where
     they are on the floor. ``lift``: metres that it is raised by, a function of how far along that is. ``lumps``: (how far behind the head,
-    how big) for what it has just swallowed."""
+    how big) for what it has just swallowed. ``rattle``: how far the end of its tail shakes, in cells, and where in the shake it is."""
     n = max(4, int(math.ceil((end - begin) * RINGS)) + 1)
     u = np.unique(np.concatenate([[begin, end], np.arange(math.ceil(begin * RINGS), math.floor(end * RINGS) + 1) / RINGS]))
     if len(u) < 4:
@@ -84,6 +84,8 @@ def body(cells, begin: float, end: float, head: float = 0.0, steps: float = 0.0,
     calm = np.clip(d / 1.6, 0, 1) * np.clip((end - u) / 0.5, 0, 1)
     phase = math.tau * (steps - u) / WAVE
     at = at + side * (wind * calm * np.sin(phase))[:, None]
+    if rattle[0]:
+        at = at + side * (rattle[0] * np.clip(1.0 - (end - u) / 1.7, 0, 1) ** 1.6 * np.sin(rattle[1] + (end - u) * 2.2))[:, None]
     # (its bends turn it a little as well)
     way = way - side * (wind * calm * np.cos(phase) * math.tau / WAVE)[:, None]
     way /= np.linalg.norm(way, axis=1, keepdims=True)
@@ -115,6 +117,20 @@ def body(cells, begin: float, end: float, head: float = 0.0, steps: float = 0.0,
     uv[..., 1] = (d * CELL / SPAN)[:, None]
     idx = mesh._grid_indices(m - 1, SIDES)[:, [0, 2, 1, 3, 5, 4]]
     return mesh.MeshData(pos.reshape(-1, 3), nor.reshape(-1, 3), uv.reshape(-1, 2), idx.reshape(-1), tan.reshape(-1, 4))
+
+
+def sleeve(skin: mesh.MeshData, middle: float, wide: float = 1.9, thick: float = 0.0025) -> mesh.MeshData | None:
+    """Something that lies close around it, ``wide`` cells to both sides of a place ``middle`` cells behind its neck, with its picture once along it. None if there is nothing of it there."""
+    row = SIDES + 1
+    d = skin.uvs[::row, 1] * (SPAN / CELL)
+    a, b = np.searchsorted(d, (middle - wide, middle + wide))
+    if b - a < 3:
+        return None
+    part = slice(a * row, b * row)
+    uv = skin.uvs[part].copy()
+    uv[:, 1] = np.repeat((d[a:b] - middle) / (2 * wide) + 0.5, row)
+    idx = mesh._grid_indices(b - a - 1, SIDES)[:, [0, 2, 1, 3, 5, 4]]
+    return mesh.MeshData(skin.positions[part] + skin.normals[part] * thick, skin.normals[part], uv, idx.reshape(-1), skin.tangents[part])
 
 
 # ---------------------------------------------------------------------------- its head
@@ -151,6 +167,37 @@ def skull(sides: int = 32) -> mesh.MeshData:
     n = out.normals.reshape(len(z), sides + 1, 3)
     n[:, 0] = n[:, -1] = (n[:, 0] + n[:, -1]) / 2                            # (no seam under its chin)
     return mesh.MeshData(out.positions, n / np.linalg.norm(n, axis=2, keepdims=True), out.uvs, idx)
+
+
+HINGE = (MOUTH, -0.10)                               # how high the joint of its jaws is, and how far ahead of the middle, in cells
+GAPE = (0.50, 0.20)                                  # how far the upper one goes up and the lower one down (radians)
+
+
+def jaws(sides: int = 32) -> tuple[mesh.MeshData, mesh.MeshData, mesh.MeshData, mesh.MeshData]:
+    """Its head in two halves that fit together while its mouth is shut, and what is seen when it is open: the roof of its mouth, and the floor of it."""
+    whole = skull(sides)
+    p, n, uv = (np.asarray(v).reshape(-1, sides + 1, k) for v, k in ((whole.positions, 3), (whole.normals, 3), (whole.uvs, 2)))
+    rows, q = len(p), sides // 4                                              # (it begins under the chin: a quarter round is the corner of its mouth)
+    out = []
+    for cols in (np.arange(q, 3 * q + 1), np.arange(3 * q, 5 * q + 1) % sides):
+        u = uv[:, cols].copy()
+        if cols[0] > cols[-1]:
+            u[:, cols < q + 1, 0] += 1.0
+        out.append(mesh.MeshData(p[:, cols].reshape(-1, 3), n[:, cols].reshape(-1, 3), u.reshape(-1, 2), mesh._grid_indices(rows - 1, len(cols) - 1).reshape(-1)))
+    left, right = p[:, 3 * q], p[:, q]
+    t = np.linspace(0, 1, 7)[None, :, None]
+    sheet = left[:, None] * (1 - t) + right[:, None] * t
+    hollow = np.sin(math.pi * t[..., 0]) * 0.055 * CELL
+    for s in (1, -1):
+        part = sheet.copy()
+        part[..., 1] += s * hollow
+        part[..., 0] *= 0.94
+        grid = mesh._grid_indices(rows - 1, 6).reshape(-1, 3)
+        data = mesh.MeshData(part.reshape(-1, 3), None, None, grid.reshape(-1))
+        if data.normals[:, 1].mean() * s > 0:                                 # (the roof looks down, and the floor looks up)
+            data = mesh.MeshData(part.reshape(-1, 3), None, None, grid[:, ::-1].reshape(-1))
+        out.append(data)
+    return tuple(out)
 
 
 def tongue() -> mesh.MeshData:
@@ -202,17 +249,27 @@ class Serpent:
         self.iris = Material("a serpent's eye", base_color_tex=tex(sf.eye(coat)), roughness=0.12, coat=1.0, coat_roughness=0.045, emissive=coat.eye, emissive_strength=0.06)
         self.red = Material("a tongue", base_color=(226, 34, 70), roughness=0.35)
         self.ctx, self.trunks, self.shown = ctx, [], 0
-        self.head, self.ball, self.fork = mesh.Mesh(ctx, skull()), mesh.Mesh(ctx, mesh.sphere(EYE[3] * CELL, 24, 16)), mesh.Mesh(ctx, tongue())
-        self.heads, self.out, self.gaze = [], 0.0, (0.0, 0.0)
+        self.gum = Material("inside its mouth", base_color=(206, 74, 96), roughness=0.3, double_sided=True)
+        self.lid = Material("its eyelids", base_color=coat.back, roughness=0.5, metallic=0.3)
+        self.crown, self.chin, self.roof, self.bed = (mesh.Mesh(ctx, half) for half in jaws())
+        self.ball, self.fork = mesh.Mesh(ctx, mesh.sphere(EYE[3] * CELL, 24, 16)), mesh.Mesh(ctx, tongue())
+        self.heads, self.out, self.gaze, self.gape, self.nod, self.shut, self.flick = [], 0.0, (0.0, 0.0), 0.0, 0.0, 0.0, 0.0
+        self.band = Later(ctx, sf.band(), repeat=False, bleed=False)
+        self.light = Material("light that runs along it", alpha_mode="add", base_color=(0, 0, 0), emissive=(255, 255, 255), emissive_tex=self.band, roughness=1.0, casts_shadow=False)
+        self.sleeves, self.lit = [], []
 
-    def pose(self, cells, begin: float, end: float, steps: float = 0.0, turn: float | None = None, lumps=(), out: float = 0.0, gaze=(0.0, 0.0), dive=None, gone: float = 0.0) -> None:
+    def pose(self, cells, begin: float, end: float, steps: float = 0.0, turn: float | None = None, lumps=(), out: float = 0.0, gaze=(0.0, 0.0), dive=None, gone: float = 0.0,
+             gape: float = 0.0, nod: float = 0.0, shut: float = 0.0, flick: float = 0.0, rattle=(0.0, 0.0), gleams=()) -> None:
         """``cells``: the way it lies from the head on, one step apart. ``begin`` and ``end``: where along that its head and the tip of its tail are. ``turn``: where the
         head looks (radians, from z towards x), else along the way. ``out``: how far its tongue is out, 0 to 1. ``gaze``: where its eyes look, to the side and up.
         ``dive``: where the floor has no edge, its way goes on beyond it. How high it lies at a place out there (metres, for N x 2 cells): it is seen on both
-        sides at once, going down on the one and coming up on the other. ``gone``: how many cells of it aren't there any more, from its head on."""
+        sides at once, going down on the one and coming up on the other. ``gone``: how many cells of it aren't there any more, from its head on.
+        ``gape``: how far its mouth is open, ``nod``: how far its head is bent down (radians), ``shut``: its eyes, ``flick``: how far its tongue is bent up. ``rattle``: see ``body``.
+        ``gleams``: light that runs along it: (how far behind its head, linear colour) each."""
         at, way = spine(cells, [begin], begin)
         turn = math.atan2(-way[0, 0], -way[0, 1]) if turn is None else turn
-        self.out, self.gaze, self.heads, self.shown = out, gaze, [], 0
+        self.out, self.gaze, self.heads, self.shown, self.lit = out, gaze, [], 0, []
+        self.gape, self.nod, self.shut, self.flick = gape, nod, shut, flick
         lumps, end = [(d - BEHIND, big) for d, big in lumps], max(end, begin + BEHIND + 0.6)
         for shift in [(0, 0)] if dive is None else boards(spine(cells, np.linspace(begin, end, 3 * len(cells)), begin)[0]):
             here = np.asarray(cells, np.float64) + shift
@@ -221,28 +278,51 @@ class Serpent:
             y = 0.0 if lift is None else float(lift(np.array([begin]))[0])
             if gone <= 0.0:
                 self.heads.append(m3.translate(x, y, z) @ m3.rotate_y(turn) @ m3.scale(BIG))
-            shape = body(here, begin + max(BEHIND, gone), end, begin, steps, lift, lumps if gone <= 0.0 else ())
+            shape = body(here, begin + max(BEHIND, gone), end, begin, steps, lift, lumps if gone <= 0.0 else (), rattle=rattle)
             if self.shown == len(self.trunks):
                 self.trunks.append(mesh.Moving(self.ctx, shape, room=2600))
             else:
                 self.trunks[self.shown].rewrite(shape)
             self.shown += 1
+            for d, colour in gleams if gone <= 0.0 else ():
+                ring = sleeve(shape, d - BEHIND)
+                if ring is None:
+                    continue
+                if len(self.lit) == len(self.sleeves):
+                    self.sleeves.append(mesh.Moving(self.ctx, ring, room=700))
+                else:
+                    self.sleeves[len(self.lit)].rewrite(ring)
+                self.lit.append(colour)
 
     def draw(self, r) -> None:
         for trunk in self.trunks[:self.shown]:
             r.draw(trunk, self.skin)
+        for sleeve, colour in zip(self.sleeves, self.lit, strict=False):
+            r.draw(sleeve, self.light, None, (*colour, 1.0))
         for at in self.heads:
-            r.draw(self.head, self.face, at)
+            if self.nod:
+                at = at @ m3.translate(0, 0.2 * CELL, -0.35 * CELL) @ m3.rotate_x(self.nod) @ m3.translate(0, -0.2 * CELL, 0.35 * CELL)
+            joint, back = m3.translate(0, HINGE[0] * CELL, HINGE[1] * CELL), m3.translate(0, -HINGE[0] * CELL, -HINGE[1] * CELL)
+            low = at
+            if self.gape > 0.005:
+                low, at = at @ joint @ m3.rotate_x(GAPE[1] * self.gape) @ back, at @ joint @ m3.rotate_x(-GAPE[0] * self.gape) @ back
+                r.draw(self.roof, self.gum, at)
+                r.draw(self.bed, self.gum, low)
+            r.draw(self.crown, self.face, at)
+            r.draw(self.chin, self.face, low)
             for side in (-1, 1):
                 where = m3.translate(side * EYE[0] * CELL, EYE[1] * CELL, EYE[2] * CELL)
+                if self.shut > 0.5:
+                    r.draw(self.ball, self.lid, at @ where)
+                    continue
                 r.draw(self.ball, self.iris, at @ where @ look_along((side * 0.80 + 0.4 * self.gaze[0], 0.62, 0.34 + 0.4 * self.gaze[1])))
             if self.out > 0.02:
-                r.draw(self.fork, self.red, at @ m3.translate(0.0, MOUTH * CELL, 0.63 * CELL) @ m3.scale(1.0, 1.0, 0.72 * self.out))
+                r.draw(self.fork, self.red, low @ m3.translate(0.0, MOUTH * CELL, 0.63 * CELL) @ m3.rotate_x(-self.flick) @ m3.scale(1.0, 1.0, 0.72 * self.out))
 
     @property
     def kept(self) -> list:
-        return [*self.pictures, self.head, self.ball, self.fork]
+        return [*self.pictures, self.band, self.crown, self.chin, self.roof, self.bed, self.ball, self.fork]
 
     def release(self) -> None:
-        for thing in (*self.kept, *self.trunks):
+        for thing in (*self.kept, *self.trunks, *self.sleeves):
             thing.release()

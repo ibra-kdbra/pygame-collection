@@ -42,6 +42,10 @@ LOUD = {"lm_toll": -28.0,          # only the stuff of a ferry's and a buoy's be
         "gc_level": -22.0, "gc_tick": -28.0, "gc_shuffle": -26.0, "gc_end": -23.0, "gc_best": -23.0,
         "fu_wood": -22.0, "fu_land": -23.0, "fu_let": -35.0, "fu_ring": -24.0, "fu_bead": -24.0, "fu_slat": -24.0, "fu_shut": -27.0, "fu_box": -21.5, "fu_box_few": -23.0, "fu_full": -28.0,
         "fu_even": -25.0, "fu_won": -23.0, "fu_lost": -25.0, "fu_best": -26.0, "fu_bird": -33.5, "fu_pop": -33.0, "fu_owl": -35.0, "fu_creak": -35.0, "fu_tool": -33.0, "fu_cloth": -36.0,
+        "sp_turn_palm": -35.0, "sp_turn_lily": -35.0, "sp_turn_night": -35.0, "sp_fall_palm": -31.0, "sp_fall_lily": -31.0, "sp_fall_night": -31.0, "sp_bite": -24.0, "sp_gold": -22.5, "sp_snail": -24.0,
+        "sp_awake": -28.0, "sp_gone": -32.0, "sp_faster": -31.0, "sp_close": -33.0, "sp_warn": -29.0, "sp_pots": -24.0, "sp_wall": -19.5, "sp_pot": -19.5, "sp_body": -20.0, "sp_leaves": -26.0,
+        "sp_lost": -26.0, "sp_best": -24.0, "sp_bird": -31.0, "sp_drop": -33.0, "sp_iron": -36.0, "sp_leaf": -35.0, "sp_gecko": -34.0, "sp_fish": -32.0, "sp_frog": -33.0, "sp_plink": -33.0,
+        "sp_wings": -36.0, "sp_cricket": -36.0, "sp_owl": -35.0, "sp_moth": -37.0,
         "mo_press": -23.0, "mo_hour": -29.0, "mo_hit": -23.5, "mo_splash": -20.0, "mo_best": -23.0,
         **{f"hx_wall_{p}": -20.0 for p in ("lacquer", "clockwork", "ice", "foundry", "above")},
         **{f"hx_{k}_{p}": -26.0 for p in ("lacquer", "clockwork", "ice", "foundry", "above") for k in ("beat", "off")}}      # sounds with nothing older to match

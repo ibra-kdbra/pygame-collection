@@ -43,11 +43,12 @@ Games marked with a legacy title replace an older prototype that used to live in
 | **Word Rescue** | Guess the word before the balloons pop. | Mixed, Animals, Space, Food, Nature, Home, Travel | A-Z: Guess a letter; Click / Tap: Press a key on the screen; Arrows + Enter: Move and pick a key; Tab: Use a hint | Hangman |
 | **Bubble Pop** | Bank shots and pop the hanging clusters. | Puzzle, Arcade | Mouse / Touch: Aim, release to fire; Left / Right: Rotate the aim; Space / Enter: Fire; Shift / X / Right-click: Swap with next bubble; G: Guide: full or short; Q / E: Pick a board (before shooting) | new |
 
-## Classic (6)
+## Classic (7)
 
 | Game | What it is | Modes | Controls | Replaces |
 |---|---|---|---|---|
 | **Noughts & Crosses** | Best of five on a classic grid, or go ultimate. | Vs CPU, 2 Players, Ultimate | Arrows / WASD: Move the cursor; Space / Enter: Place a mark; Click / Tap: Place a mark | Tic Tac Toe |
+| **Serpent** | Glide, grow and never bite your tail. | Classic, Wrap, Maze | Arrows / WASD: Steer; Click / Tap: Turn toward point; Swipe: Turn that way | Snake |
 | **Dots & Boxes** | Close boxes, keep the turn, outscore your rival. | Small vs Easy CPU, Small vs Smart CPU, Large vs Easy CPU, Large vs Smart CPU, 2 Players | Click / Tap: Draw the nearest line; Arrows / WASD: Move between lines; Tab: Next free line; Space / Enter: Draw the line | Dots & Boxes |
 | **Paddle Duel** | Rally, spin and race to seven. | Vs CPU Easy, Vs CPU, Vs CPU Hard, 2 Players | W / S or Up / Down: Move paddle; Mouse / Touch: It follows; Gamepad: Left stick or the cross; 2 Players: W / S vs Up / Down, or a gamepad each; Move as you hit: The ball curves | Pong |
 | **Hand Duel** | First to five. The CPU learns how you play. | Classic, Elements | 1-3 / 1-5: Choose a gesture; Arrows + Space: Move and confirm; Click / Tap: Choose a card | Rock Paper Scissor |
