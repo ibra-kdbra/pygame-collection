@@ -72,6 +72,14 @@ def dive(at) -> np.ndarray:
     return -0.045 - 1.05 * k * k * (3 - 2 * k)
 
 
+def climb(at) -> np.ndarray:
+    """How high it lies on its way into the other two houses, in metres: up over the edge of the floor, and down again on the other side."""
+    at = np.asarray(at, np.float64)
+    off = np.maximum(np.abs(at[:, 0] - (COLS - 1) / 2) - COLS / 2, np.abs(at[:, 1] - (ROWS - 1) / 2) - ROWS / 2)          # cells beyond the floor
+    up, down = np.clip((off + 0.55) / 0.6, 0, 1), np.clip((off - KERB / CELL) / 1.2, 0, 1)
+    return RISE * up * up * (3 - 2 * up) - (RISE + 0.03) * down * down * (3 - 2 * down)
+
+
 def on_screen(cam: Camera, aspect: float, x: float, y: float, z: float) -> tuple[float, float]:
     """Where a point is in the picture: 0-1 across and 0-1 down."""
     v = cam.projection(aspect) @ cam.view() @ np.array((x, y, z, 1.0))

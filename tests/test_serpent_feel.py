@@ -221,14 +221,15 @@ def test_gold_slowness_and_waking_up(app):
 
 
 def test_it_only_rattles_while_it_still_gets_faster(app):
-    for eaten, faster in ((3, True), (27, True), (31, False), (59, False)):
+    for eaten, faster in ((3, True), (4, False), (27, True), (31, False), (59, False)):
         g, said, _felt = _listen(app, "Classic", [(10 - i, 9) for i in range(4)], [(R.APPLE, (11, 9))])
-        g.eaten, g.speed_level = eaten, 1 + eaten // 4
+        g.eaten, g.speed_level = eaten, min(R.TOP, 1 + eaten // 4)
         before = g.interval()
         told = {}
         g._tell = lambda kind, told=told, **kw: told.update({kind: kw})
         _go(g, 0.7)
-        assert g.eaten == eaten + 1 and ("sp_faster" in _names(said)) is faster is told["faster"]["really"] is (g.interval() < before)
+        assert g.eaten == eaten + 1 and ("sp_faster" in _names(said)) is faster is ("faster" in told) and g.speed_level <= R.TOP
+        assert not faster or g.interval() < before
     app.back_to_hub()
 
 

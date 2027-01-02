@@ -5,11 +5,12 @@
     python tools/serpent_shots.py --headless           # offscreen (for checking the tool)
     python tools/serpent_shots.py --only bite,shift    # just these; the sheet uses what is already in OUT
     python tools/serpent_shots.py --feel               # the Feel phase's moments instead, seen from closer by (feel.png)
+    python tools/serpent_shots.py --interface          # the Interface phase's moments (interface.png)
 
 The game is the real one, played by somebody who knows how: before the first step, on the way to a fruit, a bite, a golden fruit and a
 snail, an old serpent of more than sixty cells, the water with its open edges, the Night House before, while and after its pots change,
 a blow, the leaves that a serpent turns into, and the results. ``--feel`` stages how it bites, hisses and runs into something, what that
-leaves on the floor, and who else is in the three houses. In a window it draws two seconds of each
+leaves on the floor, and who else is in the three houses. ``--interface`` stages what is said before, during and after a run. In a window it draws two seconds of each
 and prints the frame rate. Uses a fresh save folder inside OUT, so your own progress is never touched.
 """
 
@@ -27,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 NAMES = ("ready", "way", "bite", "gold", "old", "wall", "leaves", "results", "swim", "through", "slow", "knot", "night", "shift", "risen", "pot")
 FEEL = ("mouth", "gulp", "hiss", "stains", "bird", "gecko", "splash", "fish", "dragonfly", "crumbs", "fireflies", "blow")
+INTERFACE = ("comes", "begin", "ring", "star", "warn", "top", "edge", "shut", "record")
 STEP = 1 / 60
 WAYS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 
@@ -79,8 +81,9 @@ def main(argv=None) -> int:
     p.add_argument("--headless", action="store_true", help="no window (offscreen engine)")
     p.add_argument("--only", help="which moments, separated by commas (all of them)")
     p.add_argument("--feel", action="store_true", help="stage the Feel phase's moments (feel.png)")
+    p.add_argument("--interface", action="store_true", help="stage the Interface phase's moments (interface.png)")
     args = p.parse_args(argv)
-    names, sheet = (FEEL, "feel.png") if args.feel else (NAMES, "serpent.png")
+    names, sheet = (FEEL, "feel.png") if args.feel else (INTERFACE, "interface.png") if args.interface else (NAMES, "serpent.png")
     size = tuple(int(v) for v in args.size.lower().split("x"))
     only = [n.strip() for n in args.only.split(",") if n.strip()] if args.only else names
     unknown = set(only) - set(names)
@@ -108,7 +111,7 @@ def main(argv=None) -> int:
     stage = Stager(app, by_id("serpent"), args.headless)
     for name in only:
         t0 = time.perf_counter()
-        getattr(stage, name)()
+        getattr(stage, {"begin": "begin_"}.get(name, name))()
         img = app.engine.read()
         path = out / f"{name}.png"
         whole = pygame.image.frombytes(img.tobytes(), (img.shape[1], img.shape[0]), "RGB")
@@ -361,6 +364,89 @@ class Stager:
     def pot(self) -> None:
         self._lose("Maze", 22, 43, 0.6)
 
+    # ------------------------------------------------------------------ what is said
+    def _best(self, points: int | None, mode: str = "Classic") -> None:
+        """The best run so far."""
+        game = self.app.storage.game("serpent")
+        game[self.app.storage._best_key(mode)] = points
+        game.get("data", {}).pop("taught", None)
+
+    def _end(self, mode: str, eaten: int, seed: int, best: int | None, after: float = 2.4) -> None:
+        """A run, and the panel that tells it."""
+        self._best(best, mode)
+        self._lose(mode, eaten, seed, 0.0)
+        g = self.g
+        self.until(lambda: g.view.hud.opened > 0.0, 4.0, steer=False)
+        self.run(after, steer=False)
+        self.shown()
+
+    def comes(self) -> None:
+        """The serpent comes out from under the leaves."""
+        self._best(2480)
+        self.begin(started=False)
+        self.run(0.34, steer=False)
+        self.shown()
+
+    def begin_(self) -> None:
+        self._best(1630, "Maze")
+        self.begin("Maze", started=False)
+        self.run(2.0, steer=False)
+        self.shown()
+
+    def ring(self) -> None:
+        """The first bite: what the ring round the next fruit is about."""
+        self._best(None)
+        self.begin(eaten=1, seed=3)
+        self.run(0.7)
+        self.shown()
+
+    def star(self) -> None:
+        self._best(2480)
+        self.begin("Wrap", eaten=17, seed=19)
+        g = self.g
+        g.lesson = None
+        self.drop("gold", 9)
+        g.items.pop(-2) if g.items[-2].kind == "gold" else None
+        g.lesson = ["gold", 4.5, g.items[-1].pos]
+        self.run(0.8)
+        self.shown()
+
+    def warn(self) -> None:
+        self._best(1630, "Maze")
+        self._change(1.1)
+        self.g.lesson = ["pots", 3.0, None]
+        self.shown()
+
+    def top(self) -> None:
+        """Nothing gets faster any more, and it is the best run so far."""
+        self._best(4100)
+        self.begin(eaten=52, seed=11)
+        self.g.lesson = None
+        self.run(0.6)
+        self.shown()
+
+    def edge(self) -> None:
+        self._end("Classic", 8, 17, 2480)
+
+    def shut(self) -> None:
+        """It has shut itself in."""
+        from arcadium.games.serpent import game as rules
+
+        self._best(9800, "Wrap")
+        self.begin("Wrap", eaten=33, seed=31)
+        g = self.g
+        loop = [(13, 8), (13, 7), (14, 7), (15, 7), (16, 7), (16, 8), (16, 9), (16, 10), (15, 10), (14, 10), (13, 10), (12, 10), (11, 10), (11, 9), (11, 8), (11, 7), (11, 6), (12, 6), (13, 6)]
+        g.body = [(12, 8), *loop, *((13 + i, 5) for i in range(len(g.body) - len(loop) - 1))][:len(loop) + 15]
+        g.left.clear()
+        g.queue.clear()
+        g.dir, g.items, g.acc, g.grow = (-1, 0), [rules.Item("apple", (20, 12))], 0.0, 3
+        self.until(lambda: g.dying, 3.0, steer=False)
+        self.until(lambda: g.view.hud.opened > 0.0, 4.0, steer=False)
+        self.run(2.4, steer=False)
+        self.shown()
+
+    def record(self) -> None:
+        self._end("Maze", 31, 43, 1630)
 
     # ------------------------------------------------------------------ how it feels
     def mouth(self) -> None:

@@ -5,16 +5,17 @@
 
 ``key`` is the light that belongs to the game (a flame, the sun, neon), ``fill`` everything else; ``96`` is the samples and
 ``100`` the size in percent of 2560x1440. Everything in the scenes is made here, from nothing;
-The shapes of Flutter, Gem Cascade and Four Up come from the games themselves: run ``python tools/flutter_shapes.py OUT`` first,
-``tools/gem_cascade_shapes.py`` or ``tools/four_up_shapes.py``.
+The shapes of Flutter, Gem Cascade, Four Up and Serpent come from the games themselves: run ``python tools/flutter_shapes.py OUT`` first,
+``tools/gem_cascade_shapes.py``, ``tools/four_up_shapes.py`` or ``tools/serpent_shapes.py``. Instead of ``blender -b --factory-startup -P`` the
+package ``bpy`` does as well, with plain ``python``.
 """
 
 import math
 import random
 import sys
 
+import bpy  # noqa: I001 (before the others: as a package only it knows where they are)
 import bmesh
-import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
@@ -1446,6 +1447,133 @@ elif which == 'four_up':
     for a in (area((-1.6, -2.2, 2.2), (0, 0, 0.45), 1.6, (0.84, 0.90, 1), 50), area((2.4, -1.4, 1.2), (0.1, 0, 0.4), 0.9, (1, 0.86, 0.70), 14), area((1.6, 1.5, 2.3), (0.9, 3.2, 0.7), 1.0, (1, 0.74, 0.48), 62)):
         a.visible_camera = False
     camera((-0.58, -1.66, 0.74), (-0.30, 0, 0.385), 25.5, (0.0, -0.02, 0.40), 1.1)
+
+elif which == 'serpent':
+    # the last sun in the Palm House: somebody has come out from under the leaves, over the edge, and found a strawberry
+    shapes = np.load(f'{out}/serpent.npz')
+    dusk((1.0, 0.62, 0.34), (0.20, 0.34, 0.52), 0.20, 0.55)
+
+    def skin(name, coat=0.0, bumps=1.0, leaf=False, metal=True):
+        """A material with the game's own pictures."""
+        m = mat(name, coat=coat)
+        nt = m.node_tree
+        b = nt.nodes['Principled BSDF']
+        for part, space in (('colour', 'sRGB'), ('surface', 'Non-Color'), ('bumps', 'Non-Color')):
+            if f'{name}.{part}' not in shapes:
+                continue
+            a = shapes[f'{name}.{part}'].astype(np.float32) / 255
+            im = bpy.data.images.new(name + part, a.shape[1], a.shape[0], alpha=True)
+            im.colorspace_settings.name = space
+            im.alpha_mode = 'CHANNEL_PACKED'
+            im.pixels.foreach_set(a.reshape(-1))
+            im.pack()
+            t = nt.nodes.new('ShaderNodeTexImage')
+            t.image = im
+            if part == 'colour':
+                nt.links.new(t.outputs[0], b.inputs['Base Color'])
+                if leaf:                                   # the sun shines through it, and round it there is nothing
+                    nt.links.new(t.outputs['Alpha'], b.inputs['Alpha'])
+                    through, both = nt.nodes.new('ShaderNodeBsdfTranslucent'), nt.nodes.new('ShaderNodeMixShader')
+                    clear, cut = nt.nodes.new('ShaderNodeBsdfTransparent'), nt.nodes.new('ShaderNodeMixShader')
+                    warm = nt.nodes.new('ShaderNodeHueSaturation')
+                    warm.inputs['Hue'].default_value, warm.inputs['Saturation'].default_value, warm.inputs['Value'].default_value = 0.47, 1.15, 1.5
+                    nt.links.new(t.outputs[0], warm.inputs['Color'])
+                    nt.links.new(warm.outputs[0], through.inputs['Color'])
+                    nt.links.new(t.outputs['Alpha'], cut.inputs[0])
+                    nt.links.new(clear.outputs[0], cut.inputs[1])
+                    nt.links.new(through.outputs[0], cut.inputs[2])
+                    both.inputs[0].default_value = 0.42
+                    nt.links.new(b.outputs[0], both.inputs[1])
+                    nt.links.new(cut.outputs[0], both.inputs[2])
+                    nt.links.new(both.outputs[0], nt.nodes['Material Output'].inputs['Surface'])
+            elif part == 'surface':
+                s = nt.nodes.new('ShaderNodeSeparateColor')
+                nt.links.new(t.outputs[0], s.inputs[0])
+                nt.links.new(s.outputs['Green'], b.inputs['Roughness'])
+                if metal:
+                    nt.links.new(s.outputs['Blue'], b.inputs['Metallic'])
+            else:
+                n = nt.nodes.new('ShaderNodeNormalMap')
+                n.inputs['Strength'].default_value = bumps
+                nt.links.new(t.outputs[0], n.inputs['Color'])
+                nt.links.new(n.outputs[0], b.inputs['Normal'])
+        b.inputs['Coat Roughness'].default_value = 0.10
+        return m
+
+    def shape(name, m, place=None, smoother=0):
+        """A shape of the game, in its own metres: x across, y up, z towards the player."""
+        me = bpy.data.meshes.get(name)
+        if me is None:
+            p, n, idx = (shapes[f'{name}/{k}'] for k in 'pni')
+            me = bpy.data.meshes.new(name)
+            me.from_pydata(np.stack([p[:, 0], -p[:, 2], p[:, 1]], axis=1).tolist(), [], idx.reshape(-1, 3).tolist())
+            uv = me.uv_layers.new()
+            uv.data.foreach_set('uv', shapes[f'{name}/u'][idx.reshape(-1)].reshape(-1))
+            me.materials.append(m)
+            me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
+            me.normals_split_custom_set_from_vertices(np.stack([n[:, 0], -n[:, 2], n[:, 1]], axis=1).tolist())
+        o = bpy.data.objects.new(name, me)
+        sc.collection.objects.link(o)
+        if place is not None:
+            o.matrix_world = place
+        return o
+
+    def put(x, y, z, turn=0.0, size=1.0):
+        return Matrix.Translation((x, -z, y)) @ Matrix.Rotation(turn, 4, 'Z') @ Matrix.Scale(size, 4)
+
+    green = {k: skin(k, 0.15, leaf=True) for k in ('monstera', 'banana', 'fern', 'striped', 'blade', 'petal')}
+    green |= {'stalk': mat('stalk', (0.07, 0.16, 0.03), 0.5), 'stamen': mat('stamen', (0.9, 0.6, 0.06), 0.5)}
+    scales, face = skin('scales', 0.30, 0.9), skin('face', 0.35, 0.9)
+    for m in (scales, face):                               # they shimmer
+        b = m.node_tree.nodes['Principled BSDF']
+        b.inputs['Thin Film Thickness'].default_value, b.inputs['Thin Film IOR'].default_value = 420, 1.5
+    shape('scales', scales)
+    shape('face', face)
+    shape('iris', skin('iris', 1.0))
+    bpy.data.materials['iris'].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 0.10
+    shape('gum', mat('gum', (0.42, 0.05, 0.09), 0.3))
+    shape('fork', mat('fork', (0.60, 0.014, 0.05), 0.35))
+    shape('floor', skin('floor', 0.10))
+    shape('kerb', skin('kerb'))
+    shape('soil', skin('soil'))
+    shape('strawberry', skin('strawberry', 0.6))
+    shape('stalk', green['stalk'])
+    shape('fruit.leaf', green['striped'])
+
+    def plant(kind, k, place):
+        for key in [f[:-2] for f in shapes.files if f.startswith(f'{kind}{k}.') and f.endswith('/p')]:
+            shape(key, green[key.split('.')[1]], place)
+    dice = random.Random(12)
+    for kind, count, near, far, low, high in (('striped', 46, 2.56, 3.2, 0.7, 1.0), ('fern', 30, 2.7, 3.8, 0.8, 1.2), ('monstera', 26, 2.9, 4.6, 0.9, 1.3), ('banana', 15, 3.4, 5.4, 1.0, 1.5)):
+        for i in range(count):
+            x, z = -3.6 + 7.2 * (i + dice.random()) / count, -dice.uniform(near, far)
+            if kind in ('striped', 'fern') and 0.25 < x < 1.05 and z > -2.95:       # (somebody has just come this way)
+                continue
+            plant(kind, i % 3, put(x, 0.03, z, dice.uniform(0, 6.3), dice.uniform(low, high)))
+    for x, y, z in ((1.12, 0.33, -2.62), (-0.52, 0.30, -2.66), (1.52, 0.36, -2.70), (-1.25, 0.34, -2.74), (1.90, 0.30, -2.62)):
+        for part in ('petal', 'stamen'):
+            if f'flower.{part}/p' in shapes:
+                shape(f'flower.{part}', green[part], put(x, y, z, dice.uniform(0, 6.3), dice.uniform(0.9, 1.15)))
+    iron = mat('iron', (0.055, 0.075, 0.062), 0.45, 0.4)
+    box((16, 0.05, 7.0), mat('always evening', (0, 0, 0), 1.0, emit=(1.0, 0.56, 0.27), power=0.85), (0, 8.2, 3.4), bev=0.001)
+    for i in range(-9, 10):                                # the glasshouse itself, far behind
+        box((0.055, 0.10, 7.0), iron, (i * 0.72, 7.4, 3.4), bev=0.004)
+    for z in (0.7, 1.9, 3.1):
+        box((14, 0.08, 0.05), iron, (0, 7.38, z), bev=0.004)
+    shade = [box((0.07, 9.0, 0.07), iron, (x, 1.0, 3.3), bev=0.004) for x in (-4.9,)]
+    shade += [box((9.0, 0.06, 0.06), iron, (-2.0, y, 3.3), bev=0.004) for y in (1.8, 4.0)]
+    for i in range(7):                                     # and a palm that leans over it: only its shadow is to be seen
+        shade.append(shape('feather.blade', green['blade'], put(-3.55, 2.2, -2.55, i * 0.9 + 0.2, 1.0)))
+    for o in shade:
+        o.visible_camera = False
+    rays = bpy.data.lights.new('sun', 'SUN')
+    rays.energy, rays.color, rays.angle = 13.0, (1, 0.72, 0.42), math.radians(1.1)
+    sun = own(bpy.data.objects.new('sun', rays))
+    sc.collection.objects.link(sun)
+    sun.rotation_euler = (Vector((0, 0, 0)) - Vector((-0.95, 0.42, 0.62))).to_track_quat('-Z', 'Y').to_euler()
+    for a in (area((1.9, -0.3, 1.7), (0.4, 1.2, 0.05), 1.3, (0.74, 0.86, 1), 16), area((-1.2, 0.2, 1.2), (0.2, 1.1, 0.1), 1.0, (1, 0.88, 0.76), 5)):
+        a.visible_camera = False
+    camera((-0.12, -0.16, 0.52), (-0.03, 1.2, 0.135), 31, (0.27, 1.00, 0.12), 2.6)
 
 KEYS = {'lantern_maze': lambda o: o.data.energy == 330, 'marble_tilt': lambda o: o.data.energy == 5200, 'hex_pulse': lambda o: o.data.type == 'POINT'}.get(which, lambda o: 'own' in o)
 sc.view_settings.view_transform = 'Raw'

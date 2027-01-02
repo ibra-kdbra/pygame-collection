@@ -524,9 +524,10 @@ def _open(app, mode="Classic", body=None, items=(), started=True, draw=False, ca
     app.step(16, 1 / 30)                                          # until the window has faded in
     assert g.view.loaded and not g.started
     g.items = []
+    g.view.sight.come, g.view.sight.rest = 9.0, 0.0               # (how it comes out from under the leaves is another test's business)
     if started:
         g._begin(direction)
-        g.view.sight.swung = 9.0
+        g.view.sight.swung, g.view.hud.start = 9.0, 0.0           # (and the words from before it have gone)
         g.steps = 30
     if body:
         g.body, g.dir, g.head_angle = list(body), direction, math.atan2(direction[1], direction[0])
@@ -777,11 +778,12 @@ def test_a_run_ends_and_the_next_one_begins(engine):
     g.eaten, g.score = 4, 99977
     engine.step(20, 1 / 60)
     assert g.dying and g.over and g.view.sight.bump == "wall"
-    for _ in range(300):
-        engine.step(1, 1 / 60)
+    assert engine.storage.best("serpent", "Classic") == 99977
+    for _ in range(400):
+        engine.step(1, 1 / 20)
         if engine.top is not g:
             break
-    assert engine.top is not g and engine.storage.best("serpent", "Classic") == 99977
+    assert engine.top is not g and g.death_t > R.SHOWN, "the panel tells it first, and then the results come by themselves"
     g.restart()
     engine.step(20, 1 / 30)
     new = engine.current_game
@@ -796,9 +798,10 @@ def test_nothing_is_written_over_the_floor_for_long(engine):
         g.view.cam = art3d.camera(g.view.aspect)
         k = g.view.hud.scale
         top = g.view.screen(COLS / 2, -0.5)[1]
-        assert 106 * k <= top + 1, (size, top)
+        assert 76 * k + 38 * k + 8 <= top, (size, top)
         for x0, x1, down in g.view.hud.notices():
-            assert x1 - x0 > 290 and down + 86 < top + 40, (size, down, top)
+            low = g.view.screen(COLS / 2, ROWS - 0.5)[1]
+            assert x1 - x0 > 290 and (down + 86 < top or low < down and down + 86 <= size[1]), (size, down, top, low)
 
 
 def test_what_a_bite_was_worth_is_told(engine):
@@ -807,7 +810,7 @@ def test_what_a_bite_was_worth_is_told(engine):
     engine.step(16, 1 / 60)
     assert g.eaten == 1
     (text, pos, *_rest), = g.view.hud.words
-    assert text == f"+{g.score}  \u00d73" and pos == (13, 9)
+    assert text == f"+{g.score}  x3" and pos == (13, 9)
     engine.step(int(hud3d.RISE * 60) + 4, 1 / 60)
     assert not g.view.hud.words
 

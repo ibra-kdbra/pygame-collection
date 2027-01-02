@@ -258,12 +258,12 @@ class Serpent:
         self.light = Material("light that runs along it", alpha_mode="add", base_color=(0, 0, 0), emissive=(255, 255, 255), emissive_tex=self.band, roughness=1.0, casts_shadow=False)
         self.sleeves, self.lit = [], []
 
-    def pose(self, cells, begin: float, end: float, steps: float = 0.0, turn: float | None = None, lumps=(), out: float = 0.0, gaze=(0.0, 0.0), dive=None, gone: float = 0.0,
+    def pose(self, cells, begin: float, end: float, steps: float = 0.0, turn: float | None = None, lumps=(), out: float = 0.0, gaze=(0.0, 0.0), dive=None, gone: float = 0.0, twice: bool = True,
              gape: float = 0.0, nod: float = 0.0, shut: float = 0.0, flick: float = 0.0, rattle=(0.0, 0.0), gleams=()) -> None:
         """``cells``: the way it lies from the head on, one step apart. ``begin`` and ``end``: where along that its head and the tip of its tail are. ``turn``: where the
         head looks (radians, from z towards x), else along the way. ``out``: how far its tongue is out, 0 to 1. ``gaze``: where its eyes look, to the side and up.
         ``dive``: where the floor has no edge, its way goes on beyond it. How high it lies at a place out there (metres, for N x 2 cells): it is seen on both
-        sides at once, going down on the one and coming up on the other. ``gone``: how many cells of it aren't there any more, from its head on.
+        sides at once, going down on the one and coming up on the other, unless ``twice`` is False. ``gone``: how many cells of it aren't there any more, from its head on.
         ``gape``: how far its mouth is open, ``nod``: how far its head is bent down (radians), ``shut``: its eyes, ``flick``: how far its tongue is bent up. ``rattle``: see ``body``.
         ``gleams``: light that runs along it: (how far behind its head, linear colour) each."""
         at, way = spine(cells, [begin], begin)
@@ -271,7 +271,7 @@ class Serpent:
         self.out, self.gaze, self.heads, self.shown, self.lit = out, gaze, [], 0, []
         self.gape, self.nod, self.shut, self.flick = gape, nod, shut, flick
         lumps, end = [(d - BEHIND, big) for d, big in lumps], max(end, begin + BEHIND + 0.6)
-        for shift in [(0, 0)] if dive is None else boards(spine(cells, np.linspace(begin, end, 3 * len(cells)), begin)[0]):
+        for shift in [(0, 0)] if dive is None or not twice else boards(spine(cells, np.linspace(begin, end, 3 * len(cells)), begin)[0]):
             here = np.asarray(cells, np.float64) + shift
             lift = None if dive is None else (lambda u, here=here: dive(spine(here, u, begin)[0]))
             x, z = art3d.at_cell(*(at[0] + shift))

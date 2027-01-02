@@ -766,6 +766,15 @@ Progress is recorded below as each phase lands.
   - **Cards that face the camera** are flat shapes that look along z (`fx3d.card_matrices`). `mesh.plane` looks up: turn it first, or it is never seen.
 
   Tests: `tests/test_serpent_feel.py`.
+- **Serpent, phase 4 (Interface)** ([remakes/serpent.md](remakes/serpent.md#phase-4-interface)): words on the picture, and a panel that tells the run. Nothing new in the engine, but patterns worth copying:
+  - **Say it where somebody is looking anyway** (`games/serpent/hud3d.py`, `Hud._floor`): a ring round a thing that runs out says "before it closes", whatever it is that runs out. Use it for one meaning only.
+  - **Advice that is true** (`games/serpent/story.py`): look at the board as it was when the run ended, and only point at a way that can be taken. The test plays on from hundreds of endings.
+  - **Measure where words are** (`tests/test_serpent_interface.py`, `Written`): note every `Canvas.text` of a frame in all window shapes, with the longest numbers there can be, and check that no two boxes meet and none is where the game is played.
+  - **Trophies and words in the same place** (`Hud.notices`, `Hud.hushed`): name other places for notices where there are some, and where there are none let the words wait, with their clock.
+  - **Small pictures of 3D things** (`tools/serpent_fruit.py`): draw each several times larger on nothing (`Renderer3D.sky = False`) and take whatever has a depth afterwards. `Strokes` can't keep pictures, only shapes: draw those after the replay.
+  - **Blender without Blender:** `pip install bpy` in a Python of its own runs `tools/launcher_art.py` too.
+
+  Tests: `tests/test_serpent_interface.py`.
 - **Gem Cascade, phase 1 (Direction)** ([remakes/gem-cascade.md](remakes/gem-cascade.md)): a fountain wall that carries cut stones, with the real game running in the target scene (`tools/demos/gem_cascade_target.py`). New in the engine:
   - **Cut stones** (`engine/cutstone.py`): `cut` makes a body out of flat faces, and `Gems` follows light through it from face to face. The body must be convex. `rays` is what it costs: two for each pixel are hard to tell from three, and three from sixteen.
   - `Renderer3D.draw_solid(thing)`: something solid that draws itself, and again in the mirror. It casts no shadow; give it a `shadow_only` stand-in.

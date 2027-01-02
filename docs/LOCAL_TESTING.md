@@ -953,6 +953,16 @@ the monitor's refresh rate. Report any game that does not.
   - **A gamepad:** is the shaking right for a turn, a bite, new pots and the blow? Is a turn too much?
   - **The blow:** is it clear what you ran into, and are the results there at the right time?
   - **Snakes:** it opens its mouth now. Is that too much for somebody who doesn't like them?
+- **D80** `python tools/serpent_shots.py --interface`: stages nine moments of what Serpent says and saves a sheet (`interface.png`). Then play `arcadium --game serpent` from a fresh save folder (`ARCADIUM_SAVE_DIR`):
+  - **The start:** is it clear how to begin with each device? Press at once: is the serpent there without a jerk?
+  - **The ring round the next fruit:** did you understand it without reading? Does it help, or does it make you hurry too much?
+  - **The multiplier on the left:** do you ever look at it while you play? Do you miss anything that isn't told?
+  - **Lessons:** do they come at the right time, and can you read them while you steer?
+  - **The end:** is the plan of how it ended right? Is the advice true, and does it ever annoy you? Is the panel there soon enough, and can you begin again as fast as you want to?
+  - **Golden points:** play until you beat your best. Do you notice when it happens?
+  - **Touch:** is the pause button easy to hit, and never by mistake?
+  - **The launcher:** choose Serpent. Does the sun come in well, and is the picture too much for somebody who doesn't like snakes?
+  - **Window shapes:** make the window square, upright and very wide, before a run, while playing and at the end.
 
 ### 4.6 Automated tests (U)
 
