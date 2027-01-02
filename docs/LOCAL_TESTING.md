@@ -963,6 +963,15 @@ the monitor's refresh rate. Report any game that does not.
   - **Touch:** is the pause button easy to hit, and never by mistake?
   - **The launcher:** choose Serpent. Does the sun come in well, and is the picture too much for somebody who doesn't like snakes?
   - **Window shapes:** make the window square, upright and very wide, before a run, while playing and at the end.
+- **D81** `python tools/serpent_shots.py --playtest`: stages what the Playtest changed in Serpent and saves a sheet (`playtest.png`). Then play `arcadium --game serpent`:
+  - **The edge:** steer into it on purpose, and turn at the very last moment. Does the serpent still turn when you think it should? Do you notice that it waits, and does it feel kind or like a hitch?
+  - **Quick hands:** turn round in the narrowest way you can, with two fingers on two keys. Does it always do what you meant?
+  - **The mouse and a finger:** click or tap beside its head at high speed. Does it turn at once? Swipe as well: does it ever take a swipe for a tap?
+  - **The snail:** is it clear that the ring round the next fruit closes more slowly too?
+  - **New pots:** do you see that the old ones are gone as soon as the squares light up? Is the maze still hard enough after twenty fruits?
+  - **Pause** in the middle of a run, and go on. Is it clear that the serpent waits for you?
+  - **A long serpent in Wrap:** with fifty fruits or more, is the picture still smooth? Note the frame rate.
+  - **How far you get:** write down your fruits in ten runs in each mode, so that the made-up players can be compared with somebody real.
 
 ### 4.6 Automated tests (U)
 

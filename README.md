@@ -148,12 +148,13 @@ sun coming through its holes. At the end every round of the match is shown again
 from it. Try it with `arcadium --game four_up`. How it was made:
 [docs/remakes/four-up.md](docs/remakes/four-up.md).
 
-**Serpent** is being remade now: the glasshouse of a botanical garden after the
+**Serpent** has been remade too: the glasshouse of a botanical garden after the
 last visitor has gone, and a serpent with shimmering scales that comes out from under the leaves to look
 for fruit. Every mode has a house and a serpent of its own. You hear the glasshouse and no song, and a
 gecko, fish and fireflies keep you company. A ring round the next fruit shows how long your streak still
-holds, and at the end you see how it happened and whether there was a way out. Try it with
-`arcadium --game serpent`. How it is made:
+holds, and at the end you see how it happened and whether there was a way out. Made-up players measured
+it, and a turn that comes a moment too late is now forgiven. Try it with `arcadium --game serpent`.
+How it was made:
 [docs/remakes/serpent.md](docs/remakes/serpent.md).
 
 Jump straight into a game with `arcadium --game orbit_dash`, list all games with

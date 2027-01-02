@@ -48,8 +48,10 @@ def shade(a: float = 1.0) -> dict:
     return dict(shadow=(0, 2, 11, (4, 10, 8, int(225 * a))))
 
 
-def invitation(device: str) -> str:
-    return {"touch": "Swipe to start", "mouse": "Click beside its head to start", "gamepad": "Push the stick to start"}.get(device, "Press an arrow key to start")
+def invitation(device: str, again: bool = False) -> str:
+    """How to begin, or to go on after a pause."""
+    how = {"touch": "Swipe", "mouse": "Click beside its head", "gamepad": "Push the stick"}.get(device, "Press an arrow key")
+    return f"{how} to {'go on' if again else 'start'}"
 
 
 def bars(meals: list, most: int = BARS) -> list[tuple]:
@@ -71,7 +73,8 @@ class Hud:
         self.words: list = []                        # [text, where on the floor (cells), colour, size, seconds since]
         self.shown = 0.0                             # the points, on their way up
         self.pop, self.fast = 0.0, 9.0               # how much its multiplier still swells, and seconds since it last got faster
-        self.start = 1.0                             # how much of what is said before the first step is to be seen
+        self.start = 1.0                             # how much of what is said before the first step is to be seen,
+        self.rest = 0.0                              # and of what is said after a pause
         self.meals: list[tuple] = []                 # every bite: (which fruit, points, streak)
         self.opened = 0.0                            # seconds since the panel at the end began to open
         self.title, self.tip, self.way = "", "", None
@@ -161,6 +164,7 @@ class Hud:
         self.pop *= math.exp(-6.0 * dt)
         self.shown = g.score if calm or g.dying else min(g.score, self.shown + max(40.0, (g.score - self.shown) * 9.0) * dt)
         self.start = float(not g.started) if calm else kit.damp(self.start, float(not g.started), 9, dt)
+        self.rest = float(g.resting) if calm else kit.damp(self.rest, float(g.resting), 12, dt)
         for w in self.words:
             w[4] += dt
         self.words = [w for w in self.words if w[4] < RISE]
@@ -178,6 +182,8 @@ class Hud:
             self._middle(c, W, 1.0 - gone)
         if self.start > 0.02 and not g.dying:
             self._foot(c, W, H, self.start)
+        elif self.rest > 0.02 and not g.dying:
+            self._foot(c, W, H, self.rest, again=True)
         if self.opened > 0.0 and g.app.top is g:     # (the results tell it in their own words)
             self._end(c, W, H)
         self._buttons(c)
@@ -292,11 +298,11 @@ class Hud:
             i, n = fruit3d.FRUIT.index(kind), len(fruit3d.FRUIT)
             c.image(self.pictures, x - size / 2, y - size / 2, size, size, color=(255, 255, 255, int(255 * a)), src=(i / n, 0.0, (i + 1) / n, 1.0))
 
-    def _foot(self, c, W: float, H: float, a: float) -> None:
-        """Before the first step: how to begin, and what this house is about."""
+    def _foot(self, c, W: float, H: float, a: float, again: bool = False) -> None:
+        """Before the first step: how to begin, and what this house is about. ``again``: after a pause it waits for somebody, too."""
         g, k = self.game, self.scale
-        words = invitation(g.input.last_device)
-        sub = f"{RULES.get(g.mode_name, RULES['Classic'])}" + (". The same fruit for everybody" if g.daily is not None and W >= WIDE else "")
+        words = invitation(g.input.last_device, again)
+        sub = "It waits for you" if again else f"{RULES.get(g.mode_name, RULES['Classic'])}" + (". The same fruit for everybody" if g.daily is not None and W >= WIDE else "")
         c.gradient(0, H - 230, W, 230, (*DARK, 0), (*DARK, int(215 * a)))
         c.text(words, W / 2, H - 74, kit.fit_text(c, words, W - 48, 42 * max(k, 0.8), "bold", 20), (*WHITE, int(255 * a)), weight="bold", align="center", **shade(a))
         c.text(sub, W / 2, H - 34, kit.fit_text(c, sub, W - 48, 27 * max(k, 0.8), "semibold", 15), (*GOLD, int(255 * a)), weight="semibold", align="center", **shade(a))

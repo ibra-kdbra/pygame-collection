@@ -250,8 +250,16 @@ def test_running_into_something_is_seen(app):
     s.step(g, 1 / 60)
     s.pose(g, it)
     x = it.head[0]
-    g.update(1 / 60)
-    assert g.dying and s.bump == "body"
+    waited = 0
+    for _ in range(9):
+        g.update(1 / 60)
+        if g.dying:
+            break
+        waited += 1
+        s.step(g, 1 / 60)
+        s.pose(g, it)
+        assert abs(it.head[0] - x) < 0.02, "it waits for a moment"
+    assert g.dying and s.bump == "body" and waited >= 3
     far = []
     for _ in range(22):
         s.step(g, 1 / 60)
@@ -277,7 +285,8 @@ def test_it_looks_at_what_it_ran_into(app):
     g.dir, g.head_angle = (0, 1), math.pi / 2
     g._queue_dir((1, 0))
     g.acc = g.interval() - 1e-6
-    g.update(1 / 60)
+    for _ in range(9):
+        g.update(1 / 60)
     assert g.dying
     for _ in range(20):
         s.step(g, 1 / 60)
@@ -373,8 +382,11 @@ def test_pots_come_up_and_go_down(app):
         return [got.get(c, 0.0) for c in cells]
 
     was = up(new)
+    assert not g.obstacles and set(up(old)) == {1.0}, "from now on the old ones are no walls any more,"
+    down, t = up(old), 0
     while g.incoming:
-        assert set(up(LAYOUTS[1])) == {1.0}, "a wall is up for as long as it is one"
+        assert t == 0 or up(old) < down or set(down) == {0.0}, "and they sink"
+        down, t = up(old), t + 1
         now = up(new)
         assert all(0 <= b - a < 0.05 for a, b in zip(was, now, strict=True)) and max(now) <= view3d.RISEN, "and what is only a warning is never as high"
         was = now
@@ -385,7 +397,7 @@ def test_pots_come_up_and_go_down(app):
     assert min(was) > 0.9 * view3d.RISEN and len(walls) > 5
     for _ in range(int(view3d.SET * 60) + 2):
         s.step(g, 1 / 60)
-    assert set(up(walls)) == {1.0}
+    assert set(up(walls)) == {1.0} and set(down) == {0.0}
     for _ in range(int(view3d.SINK * 60) + 2):
         s.step(g, 1 / 60)
     assert set(up(old | (new - g.obstacles))) == {0.0}

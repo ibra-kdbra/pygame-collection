@@ -1,9 +1,10 @@
 # Serpent remake
 
-**Phases 1 to 3, Direction, [Rebuild](#phase-2-rebuild) and [Feel](#phase-3-feel), are approved.
-[Phase 4, Interface](#phase-4-interface), is ready for review:** words on the picture instead of labels, a
-ring that shows how long a streak still holds, and a panel that tells every run truthfully. This is the
-fifteenth remake on the Arcadium engine.
+**Phases 1 to 4, Direction, [Rebuild](#phase-2-rebuild), [Feel](#phase-3-feel) and
+[Interface](#phase-4-interface), are approved. [Phase 5, Playtest](#phase-5-playtest), is ready for
+review:** made-up players measured the game, and it now waits a moment before something deadly,
+understands quick hands, and slows everything when it says so. This is the fifteenth remake on the
+Arcadium engine.
 Before it came [Neon Highway](neon-highway.md), [Hyperdrive](hyperdrive.md),
 [Dune Runner](dune-runner.md), [Spectre Hunter](spectre-hunter.md),
 [Word Rescue](word-rescue.md), [Lantern Maze](lantern-maze.md),
@@ -154,6 +155,8 @@ For the Playtest to measure:
 - whether the golden fruit can always be reached in time;
 - who gets which trophy.
 
+[Phase 5](#phase-5-playtest) has the answers.
+
 ## Assets
 
 Everything is made in code:
@@ -230,7 +233,7 @@ so scores, trophies, saves and the daily run are shared.
 | Golden fruit and snail | A ring runs down around them. In their last seconds they get restless, but they never vanish |
 | Everything is slow | The picture turns cooler and paler, and the plants sway more slowly |
 | The open edge | It goes under the rope on one side and comes up on the other |
-| The maze changes | Frames show where pots will stand, and their plants come up. When the time is over the pots rise, and the old ones sink |
+| The maze changes | The old pots sink, and frames show where new ones will stand. When the time is over they rise. (Until [phase 5](#phase-5-playtest) the old ones stood until then) |
 | A blow | It hits what is in its way, recoils, and turns into leaves from its head to its tail |
 
 - **Reduced motion:** the camera, the plants and the water stand still, and nothing falls, bounces or
@@ -240,7 +243,7 @@ so scores, trophies, saves and the daily run are shared.
 
 - **Every cell can be seen.** Two big leaves at the front used to hide a few cells of the last row. A
   plant that would hang in front of the floor now steps aside, and a test looks at every cell of the
-  edge in every house. A fruit right behind a pot is seen as well, in all four mazes.
+  edge in every house. A fruit right behind a pot is seen as well, in every maze.
 - **Every fruit stands out.** Measured in the running game against the floor right around it (2 is just
   noticeable): at least 8 in the Palm House, 17 in the Lily House and 12 in the Night House. For three
   kinds of colour blindness it is at least 5.
@@ -306,7 +309,7 @@ No real GPU has run it yet, so 60 frames per second still have to be confirmed.
 - **Interface:** the final HUD, how a run opens and ends, and the "Speed up" that went on being counted
   when nothing got faster any more. [Phase 4](#phase-4-interface) did all of it.
 - **Playtest:** how long runs last, what ends them, and whether the game should forgive a turn that comes
-  a moment too late.
+  a moment too late. [Phase 5](#phase-5-playtest) measured it.
 
 ## Phase 3: Feel
 
@@ -396,7 +399,7 @@ never reaches into a wall; where the visitors are; and what the gamepad is told.
 - **Interface:** the final HUD, how a run opens and ends, and the "Speed up" that went on being counted.
   [Phase 4](#phase-4-interface) did all of it.
 - **Playtest:** how long runs last, what ends them, and whether the game should forgive a turn that comes
-  a moment too late. The hiss already knows when that was.
+  a moment too late. The hiss already knew when that was. [Phase 5](#phase-5-playtest) measured it.
 
 ## Phase 4: Interface
 
@@ -464,4 +467,122 @@ picture above.
 ### Left for later
 
 - **Playtest:** how long runs last, what ends them, and whether the game should forgive a turn that comes a
-  moment too late.
+  moment too late. [Phase 5](#phase-5-playtest) measured it.
+
+## Phase 5: Playtest
+
+![Fruits in the middle run in Classic, before and after. With the keys, and everything together: expert 37 to 49, average 24 to 32, novice 10 to 17, first time 5 to 8. With the mouse, now that a click counts at once: 32 to 34, 16 to 22, 8 to 13, 3 to 7. With taps, now that they count after 50 ms: 28 to 36, 14 to 18, 7 to 10, 3 to 6. Beside it, the serpent waiting after a pause, and old pots that have sunk while squares show where the new ones will stand](media/serpent-playtest.jpg)
+
+### How it was measured
+
+`tools/serpent_playtest.py` lets made-up players play the game itself, frame by frame, without its picture
+and sound: some 25,000 runs in seven minutes on four cores. 28 runs were played again through the whole
+program with the events of a real keyboard, and all of them came out the same, to the last point. The full
+tables are in [serpent-playtest.md](serpent-playtest.md).
+
+Everybody looks for a way to the next fruit, and some look whether there is a way out behind it. Then they
+press for each corner at the moment they think is right, and miss it by a little. Sometimes it is the wrong
+key, and some notice that in time.
+
+| Player | Sees something new after | Misses the right moment by | A key every | Presses the wrong key at |
+|---|---|---|---|---|
+| Expert | 0.21 s | 0.020 s | 0.06 s | 2 of 1,000 corners |
+| Average | 0.27 s | 0.032 s | 0.09 s | 6 of 1,000 |
+| Novice | 0.35 s | 0.046 s | 0.12 s | 14 of 1,000 |
+| First time | 0.47 s | 0.066 s | 0.17 s | 30 of 1,000 |
+
+How good a real player is on this scale is an assumption. What counts is one version of the game against
+the other.
+
+### What it found, and what changed
+
+The first six changed in both windows.
+
+1. **Most runs ended although there was a way out.** That was so for 71 of an expert's 100 runs in Classic,
+   and for 98 of 100 first runs. At top speed a cell takes 72 ms, and the turn came a moment too late.
+   - **Change:** before something deadly the serpent waits for up to 0.08 seconds, and a turn in that time
+     still saves it. On an open floor it never waits, so its rhythm stays.
+   - **Result:** this does the most of all. The middle run has 48 fruits instead of 38 for an expert, and 17
+     instead of 9 for a novice. Waiting for 0.12 seconds would hardly add anything.
+2. **A click or a tap counted only when the button or finger came up again.** That is about
+   0.08 seconds late, and more than a whole cell at top speed.
+   - **Change:** a click counts as soon as the button is down. A finger counts as a tap once it has rested for
+     0.05 seconds, because until then it could be the beginning of a swipe. If it becomes one after all, the
+     swipe counts.
+   - **Result:** with taps the middle run has 36 fruits instead of 28 for an expert, and 10 instead of 7 for a
+     novice.
+3. **The snail cost you your streak.** The serpent was slow, but the four seconds for the next bite were not.
+   Of 100 snails that an average player ate, 62 ended with a broken streak.
+   - **Change:** the streak, the golden fruit and the snail run out more slowly as well.
+   - **Result:** 24 of 100.
+4. **The maze had a wall at twenty fruits.** For two seconds the old pots and the squares for the new ones were
+   both in the way, and the fifth set of pots had narrow hooks.
+   - **Change:** the old pots sink as soon as the new squares light up. The fifth set has no hooks any more,
+     and its passage is wider.
+   - **Result:** of 100 fruits there, 7.3 end an average player's run instead of 10.5.
+5. **A pause was dangerous.** The serpent went on the moment the menu closed, and one average run in eight was
+   over within two seconds.
+   - **Change:** it waits until you steer, press something, or tap. Nothing runs out meanwhile.
+   - **Result:** one run in fifty.
+6. **Two keys in one picture came in the wrong order.** Two fingers that roll over two keys turn the serpent
+   round. On a computer that draws 30 pictures a second, 19 of 100 such turns lost a key.
+   - **Change:** the game takes the keys in the order you pressed them. And a wrong key that hasn't counted yet
+     can be taken back: up and then down is down.
+   - **Result:** all 100 are heard. Taking a key back hardly shows in the numbers, and it harms nobody.
+7. **A long serpent in the water cost too much.** It is seen on several sides at once there, and all of it was
+   worked out anew for each of them, up to 45 ms for a single frame with a serpent of 78 cells.
+   - **Change:** it is worked out once, and each side gets only the part that can be seen there.
+   - **Result:** 8.5 ms instead of 22 for an ordinary frame, and 16 at most. That is the processor's part on
+     the development machine, without drawing. In the other two houses it is 11 ms at most.
+
+### Tried, and left out
+
+- **A turn that still counts after the corner.** The serpent would go back one cell and turn there. Beginners
+  gained a little. But good players press early for the next corner, and the game took that for a late turn:
+  with 0.03 seconds an expert got 37 fruits instead of 48.
+- **Shorter swipes.** A swipe counts after 36 pixels. 24 or 16 made no clear difference.
+
+### How far players get
+
+The middle run, and what it was before:
+
+| | Expert | Average | Novice | First time |
+|---|---|---|---|---|
+| Fruits in Classic | 49 (37) | 32 (24) | 17 (10) | 8 (5) |
+| Fruits in Wrap | 62 (51) | 34 (28) | 20 (18) | 11 (11) |
+| Fruits in Maze | 37 (28) | 24 (16) | 12 (6) | 5 (2) |
+| Seconds in Classic | 100 | 72 | 47 | 25 |
+| Wins *Long and strong* | 89% (74%) | 56% (25%) | 7% (1%) | never |
+| Wins *Maze runner* | 93% (89%) | 83% (57%) | 36% (6%) | 3% (0%) |
+
+**Scores are higher than before:** by a quarter to a half for an expert, and in Classic nearly twice as high for a
+novice. A best from an earlier version is easier to beat now.
+
+### As it should be
+
+- **It gets harder evenly.** In Classic and Wrap there is no speed at which runs suddenly end.
+- **Most good runs end as they should:** of an expert's 100 runs in Classic, 88 end because the serpent was in
+  its own way, and 12 at the edge. Before it was 62 and 38.
+- **Golden fruit can always be reached.** Hardly one fades for somebody who goes for it. It brings more than
+  half of all points, which is a lot, but it is what the game tells you to do.
+- **Swipes are as good as the keys** for an expert, and for the others not far behind. Taps and the mouse are
+  harder, because you have to aim.
+- **The frame rate makes no difference,** except for experts: 41 fruits at 30 pictures a second, 48 at 60 and 57
+  at 144.
+- **Every floor is fair.** No set of pots shuts a cell in, none has a dead end, and all of them are the same
+  from both sides.
+- **The first three trophies** come early: everybody gets *First bite* at once, and more than half of first runs
+  win *Golden touch* and *Hot streak*.
+
+### Tests
+
+`tests/test_serpent_playtest.py`: the wait before something deadly and how long it is, hands of every kind, the
+snail, the pots, the pause, a long serpent in the water of which no part is missing, and made-up players who get
+further than with the old rules. `python tools/serpent_shots.py --playtest` stages the moments in the picture.
+
+After changing a speed, a time or a set of pots, run `python tools/serpent_playtest.py` again.
+
+### Still to be checked by people
+
+No hand, touch screen, gamepad or real GPU was part of this. Whether the wait before the edge is felt as
+kindness or as a hitch, only somebody who plays can tell.

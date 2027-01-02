@@ -7,6 +7,7 @@ game itself deals with. Nothing here changes anything about the rules.
 
 from __future__ import annotations
 
+import functools
 import math
 import random
 import time
@@ -243,10 +244,11 @@ class Sight:
             it = kw["item"]
             self.gone.append([self.kind(it), *art3d.at_cell(*it.pos), 0.55 * BIG, 0.0])
             self._forget(it)
+        elif kind == "sink":
+            self.sinking.append([frozenset(kw["cells"]), 1.0, 0.0])
         elif kind == "shift":
-            old, new = kw["old"], kw["new"]
-            self.sinking.append([frozenset(old - new), 1.0, 0.0])
-            self.fresh, self.set_t = frozenset(new - old), 0.0
+            new = kw["new"]
+            self.fresh, self.set_t = frozenset(new), 0.0
             for c in new if not self.calm else ():
                 x, z = art3d.at_cell(*c)
                 fx.raise_dust(x, z, DUST[self.house], 2)
@@ -448,12 +450,20 @@ def pots(g, sight: Sight) -> list:
     out = [(g.obstacles - fresh, 1.0), (fresh, RISEN + (1.0 - RISEN) * ease(sight.set_t / SET))]
     left = sight.fresh - g.obstacles if sight.set_t < SINK else frozenset()                   # those that would have come up right before its nose
     out.append((left, RISEN * (1.0 - ease(sight.set_t / SINK))))
+    coming, rise = frozenset(), 0.0
     if g.incoming:
-        k = 1.0 - max(0.0, g.incoming_t) / rules.WARN_TIME
-        out.append((g.incoming - g.obstacles, RISEN * ease(k * 1.15)))
+        coming, rise = g.incoming - g.obstacles, RISEN * ease((1.0 - max(0.0, g.incoming_t) / rules.WARN_TIME) * 1.15)
     for cells, up, t in sight.sinking:
-        out.append((cells - g.obstacles, up * (1.0 - ease(t / SINK))))
+        sink = up * (1.0 - ease(t / SINK))
+        out += [(cells - g.obstacles - coming, sink), (cells & coming, max(sink, rise))]      # (the next one may come up where one goes down)
+        coming -= cells
+    out.append((coming, rise))
     return [(cells, up) for cells, up in out if cells and up > 0.01]
+
+
+@functools.lru_cache(maxsize=64)
+def _linear(colour: tuple) -> tuple:
+    return art3d.lin(colour)
 
 
 def compose(r, place: Place, env, ground: GroundLight, bits, g, sight: Sight, cam, clock: float, calm: bool = False) -> None:
@@ -496,8 +506,7 @@ def compose(r, place: Place, env, ground: GroundLight, bits, g, sight: Sight, ca
     sight.fx.draw(r, bits, cam)
     if dark:
         ground.begin()
-        for x, y, z, colour, much in shine:
-            ground.add([(x, y, z)], art3d.lin(colour, much), 1.5)
+        ground.add([one[:3] for one in shine], [[v * much for v in _linear(colour)] for *_at, colour, much in shine], 1.5)
         ground.render()
     r.ground = ground if dark else None
 
